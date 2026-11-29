@@ -1,0 +1,304 @@
+import * as z from 'zod';
+import { createBackup, openBackup, unverifiedBackup } from './backup.js';
+import { parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
+import { canonical, equal, sha256, UserError } from './domain.js';
+import { authenticate, base64url, journalKey, macHex, randomUUID } from './primitives.js';
+import type { Rule } from './policy.js';
+import type { PickerLearning } from './picker-learning.js';
+import type { LearningRecord } from './rule-learning.js';
+import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryChange, Kind } from './domain.js';
+
+export interface Change {
+  rules?: Rule[];
+  removedRules?: string[];
+  destinationBlocks?: { agentId: string; time: string }[];
+  clearedDestinationBlocks?: string[];
+  agents?: Agent[];
+  pairings?: Pairing[];
+  entries?: Entry[];
+  removedEntries?: string[];
+  deletions?: { id: string; expires: number }[];
+  grants?: Grant[];
+  approvals?: Approval[];
+  proposals?: Proposal[];
+  removedProposals?: string[];
+  proposalEntries?: { proposalId: string; entryId: string }[];
+  receipts?: Receipt[];
+  insertedBrowserReceipts?: string[];
+  // A composer receipt whose message was seen to go; `kept` lists the receipt's entries still in it when some were removed.
+  sentBrowserReceipts?: SentBrowserReceipt[];
+  memoryChanges?: MemoryChange[];
+  reviewShownAt?: number;
+  privateKinds?: Kind[];
+  pickerLearning?: PickerLearning;
+  ruleLearning?: LearningRecord[];
+}
+export interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
+
+function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
+  const predecessors = new Map<string, string[]>();
+  for (const { id, supersededBy } of entries) {
+    if (!supersededBy) continue;
+    const linked = predecessors.get(supersededBy) ?? [];
+    linked.push(id);
+    predecessors.set(supersededBy, linked);
+  }
+  const chain = new Set(ids);
+  for (const id of chain) {
+    for (const previous of predecessors.get(id) ?? []) chain.add(previous);
+  }
+  return chain;
+}
+
+export const receiptHeadSchema = z.object({
+  count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+}).strict();
+export type ReceiptHead = z.infer<typeof receiptHeadSchema>;
+
+export abstract class JournalStore {
+  readonly rules = new Map<string, Rule>();
+  readonly destinationBlocks = new Map<string, string>();
+  readonly agents = new Map<string, Agent>();
+  readonly pairings = new Map<string, Pairing>();
+  readonly entries = new Map<string, Entry>();
+  readonly grants = new Map<string, Grant>();
+  readonly approvals = new Map<string, Approval>();
+  readonly proposals = new Map<string, Proposal>();
+  readonly receipts = new Map<string, Receipt>();
+  readonly insertedBrowserReceipts = new Set<string>();
+  readonly sentBrowserReceipts = new Map<string, number[] | undefined>();
+  readonly memoryChanges = new Map<string, MemoryChange>();
+  reviewShownAt = 0;
+  privateKinds = new Set<Kind>();
+  pickerLearning: PickerLearning = {};
+  ruleLearning: LearningRecord[] = [];
+  lastReceipt: string | null = null;
+  #proposalEntries = new Map<string, string>();
+  #deleted = new Map<string, { entries: Entry[]; expires: number }>();
+  protected sequence = 0;
+  protected head: string | null = null;
+  #journalKey: Uint8Array;
+
+
+  protected constructor(protected identity: string, protected readonly recipient: string) {
+    this.#journalKey = journalKey(identity);
+  }
+
+  abstract commit(change: Change): Promise<void>;
+  abstract putEntry(entry: Omit<Entry, 'file' | 'digest'>, markdown: string): Promise<Entry>;
+  abstract readEntry(entry: Entry): Promise<string>;
+  abstract verifyReceipts(): Promise<{count: number; head: string | null}>;
+  abstract purgeDeletions(now: number, compact?: boolean): Promise<void>;
+  abstract erase(home: string, passphrase: string): Promise<void>;
+
+  protected authenticate(text: string) {
+    return macHex(this.#journalKey, text);
+  }
+
+  protected transaction(change: Change): Transaction {
+    return { sequence: this.sequence + 1, previous: this.head, change,
+      ...(change.receipts?.length ? { receiptCheckpoint: true } : {}) };
+  }
+
+  protected accept(transaction: Transaction, mac: string) {
+    if (transaction.sequence !== this.sequence + 1 || transaction.previous !== this.head ||
+        !equal(this.mac(transaction), mac)) throw new Error('Journal authentication failed');
+    this.apply(transaction, mac);
+  }
+
+  protected async restoreContents(ciphertext: Uint8Array) {
+    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
+    const restored = [];
+    for (const { entry, markdown } of entries) {
+      // Everything but the per-app sharing choices comes back: those name apps connected in the old browser only.
+      restored.push(await this.putEntry({ ...entry, sharing: undefined }, markdown));
+    }
+    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
+  }
+
+  async backup() {
+    await this.verifyReceipts();
+    const active = [...this.entries.values()].filter(entry => !entry.supersededBy).map(entry => entry.id);
+    const history = withPredecessors(this.entries.values(), active);
+    const entries = await Promise.all([...history].map(async id => {
+      const entry = this.entries.get(id)!;
+      return { entry, markdown: await this.readEntry(entry) };
+    }));
+    const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
+      proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
+    if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
+    if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
+    if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
+    const ciphertext = await createBackup(this.identity, this.recipient, JSON.stringify(data));
+    await RestoreRehearsal.verify(this.identity, this.recipient, ciphertext, data);
+    return ciphertext;
+  }
+
+  close() {
+    this.identity = '';
+    this.#journalKey.fill(0);
+  }
+
+  projectionProof(agentId: string, nonce: string) {
+    return base64url(authenticate(this.#journalKey, `bleib projection reference\0${agentId}\0${nonce}`));
+  }
+
+  protected mac(transaction: Transaction) {
+    return this.authenticate(canonical(transaction));
+  }
+
+  protected headMac(head: ReceiptHead) {
+    return this.authenticate('bleib receipt checkpoint\0' + canonical(head));
+  }
+
+  protected apply(transaction: Transaction, mac: string) {
+    const { change } = transaction;
+    for (const rule of change.rules ?? []) this.rules.set(rule.id, rule);
+    for (const id of change.removedRules ?? []) this.rules.delete(id);
+    for (const item of change.destinationBlocks ?? []) this.destinationBlocks.set(item.agentId, item.time);
+    for (const id of change.clearedDestinationBlocks ?? []) this.destinationBlocks.delete(id);
+    for (const agent of change.agents ?? []) this.agents.set(agent.id, agent);
+    for (const pairing of change.pairings ?? []) this.pairings.set(pairing.id, pairing);
+    for (const entry of change.entries ?? []) {
+      // Undo writes a new version of the head and reinstates its predecessors as they were.
+      for (const previous of this.#deleted.get(entry.id)?.entries.slice(1) ?? []) this.entries.set(previous.id, previous);
+      this.entries.set(entry.id, entry);
+      this.#deleted.delete(entry.id);
+    }
+    for (const id of change.removedEntries ?? []) this.markDeleted(id, 0);
+    for (const { id, expires } of change.deletions ?? []) this.markDeleted(id, expires);
+    for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
+    for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
+    for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
+    if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
+    if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
+    if (change.ruleLearning) this.ruleLearning = change.ruleLearning;
+    if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
+    for (const id of change.removedProposals ?? []) {
+      this.proposals.delete(id);
+      this.#proposalEntries.delete(id);
+    }
+    for (const proposal of change.proposals ?? []) {
+      this.proposals.set(proposal.id, proposal);
+      // Older save transactions put the new entry first and any superseded entry after it.
+      if (!change.proposalEntries && proposal.status === 'saved' && change.entries?.[0]) {
+        this.#proposalEntries.set(proposal.id, change.entries[0].id);
+      }
+    }
+    for (const { proposalId, entryId } of change.proposalEntries ?? []) this.#proposalEntries.set(proposalId, entryId);
+    for (const receipt of change.receipts ?? []) {
+      const { hash, ...body } = receipt;
+      if (this.receipts.has(receipt.receipt_id) || body.prev_hash !== this.lastReceipt || sha256(canonical(body)) !== hash ||
+          sha256(body.content) !== body.content_digest) throw new Error('Receipt chain verification failed');
+      this.receipts.set(receipt.receipt_id, receipt);
+      this.lastReceipt = hash;
+    }
+    for (const id of change.insertedBrowserReceipts ?? []) {
+      if (!this.receipts.get(id)?.browser_write) throw new Error('Unknown composer receipt');
+      this.insertedBrowserReceipts.add(id);
+    }
+    for (const { id, kept } of change.sentBrowserReceipts ?? []) {
+      const receipt = this.receipts.get(id);
+      if (!receipt?.browser_write || kept && !validKept(kept, receipt.entries.length)) throw new Error('Unknown composer receipt');
+      this.sentBrowserReceipts.set(id, kept);
+    }
+    this.sequence = transaction.sequence;
+    this.head = mac;
+  }
+
+  private sentList(): SentBrowserReceipt[] {
+    return [...this.sentBrowserReceipts].map(([id, kept]) => kept ? { id, kept } : { id });
+  }
+
+  private markDeleted(id: string, expires: number) {
+    if (!this.entries.has(id)) return;
+    const entries = [];
+    for (const member of withPredecessors(this.entries.values(), [id])) {
+      entries.push(this.entries.get(member)!);
+      this.entries.delete(member);
+    }
+    this.#deleted.set(id, { entries, expires });
+  }
+
+  protected snapshot(remove: Set<string>) {
+    const pending = [...this.#deleted].filter(([id]) => !remove.has(id));
+    const proposals = [...this.proposals.values()].filter(item => {
+      const source = this.#proposalEntries.get(item.id);
+      return item.status !== 'saved' || (source !== undefined && !remove.has(source));
+    });
+    return {
+      rules: [...this.rules.values()], destinationBlocks: [...this.destinationBlocks].map(([agentId, time]) => ({ agentId, time })),
+      entries: [...this.entries.values()].filter(entry => !remove.has(entry.id))
+        .concat(pending.flatMap(([, item]) => item.entries)),
+      deletions: pending.map(([id, { expires }]) => ({ id, expires })),
+      agents: [...this.agents.values()], pairings: [...this.pairings.values()], grants: [...this.grants.values()],
+      approvals: [...this.approvals.values()].filter(item =>
+        !item.entries.some(ref => remove.has(ref.id)) && !item.skipped?.some(ref => remove.has(ref.entry.id))),
+      proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
+        .map(([proposalId, entryId]) => ({ proposalId, entryId })),
+      memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
+      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
+      pickerLearning: this.pickerLearning,
+      ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
+    } satisfies Change;
+  }
+
+  protected deletionsDue(now: number) {
+    // Old compactions could leave predecessors pointing to a head that had already been purged.
+    const orphaned = [...this.entries.values()].filter(({ supersededBy }) =>
+      supersededBy && supersededBy !== 'undone' && !this.entries.has(supersededBy)).map(({ id }) => id);
+    const remove = withPredecessors(this.entries.values(), orphaned);
+    for (const { entries, expires } of this.#deleted.values()) {
+      if (expires > now) continue;
+      for (const entry of entries) remove.add(entry.id);
+    }
+    return remove;
+  }
+
+
+  protected adoptCompaction(target: JournalStore, remove: Set<string>) {
+    this.sequence = target.sequence;
+    this.head = target.head;
+    for (const [id, { entries }] of this.#deleted) if (entries.some(entry => remove.has(entry.id))) this.#deleted.delete(id);
+    for (const id of remove) this.entries.delete(id);
+    for (const id of this.approvals.keys()) if (!target.approvals.has(id)) this.approvals.delete(id);
+    for (const id of this.proposals.keys()) {
+      if (target.proposals.has(id)) continue;
+      this.proposals.delete(id);
+      this.#proposalEntries.delete(id);
+    }
+    for (const id of this.memoryChanges.keys()) if (!target.memoryChanges.has(id)) this.memoryChanges.delete(id);
+  }
+}
+
+// Runs the restore a new browser or profile runs, on the exact bytes just written and with the identity the recovery kit
+// holds, on a store that keeps nothing. A backup is only called verified when it restores everything it holds.
+class RestoreRehearsal extends JournalStore {
+  static async verify(identity: string, recipient: string, ciphertext: Uint8Array, data: BackupContents) {
+    const rehearsal = new RestoreRehearsal(identity, recipient);
+    try {
+      await rehearsal.restoreContents(ciphertext);
+      if (rehearsal.entries.size !== data.entries.length || rehearsal.receipts.size !== data.receipts.length ||
+          rehearsal.proposals.size !== data.proposals.length || rehearsal.rules.size !== data.rules.length ||
+          rehearsal.privateKinds.size !== data.privateKinds.length) throw new Error('Restore rehearsal lost records');
+    } catch {
+      throw new UserError(unverifiedBackup);
+    } finally {
+      rehearsal.close();
+    }
+  }
+
+  async commit(change: Change) {
+    const transaction = this.transaction(change);
+    this.accept(transaction, this.mac(transaction));
+  }
+
+  async putEntry(entry: Omit<Entry, 'file' | 'digest'>, markdown: string): Promise<Entry> {
+    return { ...entry, file: `${entry.id}.${entry.version}.${randomUUID()}.md.age`, digest: sha256(markdown) };
+  }
+
+  async readEntry(): Promise<string> { throw new Error('A rehearsal keeps no memories'); }
+  async verifyReceipts() { return { count: this.receipts.size, head: this.lastReceipt }; }
+  async purgeDeletions() {}
+  async erase(): Promise<void> { throw new Error('A rehearsal keeps no memories'); }
+}

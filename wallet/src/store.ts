@@ -1,17 +1,52 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
-import { generateIdentity, identityToRecipient, journalKey, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
+import { recoveryText } from './age.js';
+import { generateIdentity, identityToRecipient, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
-import type { Rule } from './policy.js';
-import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt } from './domain.js';
+import type { Entry } from './domain.js';
+import { JournalStore, receiptHeadSchema, type Change, type Transaction } from './journal.js';
 
 export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
 const walletFile = (home: string) => join(home, 'identity.json');
+const rotatedData = (home: string) => join(home, 'rotated-data');
+const readEnvelope = async (home: string) => parseEnvelope(await readFile(walletFile(home), 'utf8'));
+const dataName = /^data-[0-9a-f-]{36}$/;
+const journalName = /^journal-[0-9a-f-]{36}$/u;
+const entryFileName = /^[0-9a-f-]{36}\.[1-9]\d*\.[0-9a-f-]{36}\.md\.age$/u;
+const entryFileId = (file: string) => file.replace(/^\./u, '').split('.')[0]!;
+const journalStateFile = 'journal-state.age';
+const originalData = (name: string) =>
+  ['entries', 'journal', 'receipt-head.age', journalStateFile].includes(name) || journalName.test(name);
 
-export async function syncDirectory(directory: string) {
+function storagePath(home: string, storage?: string) {
+  return storage === 'rotated' ? rotatedData(home) : storage ? join(home, storage) : home;
+}
+
+async function stageData(home: string, storage: string) {
+  const path = storagePath(home, storage);
+  await mkdir(path, { mode: 0o700 });
+  await mkdir(join(path, 'entries'), { mode: 0o700 });
+  await mkdir(join(path, 'journal'), { mode: 0o700 });
+  await syncDirectory(path);
+  await syncDirectory(home);
+  return path;
+}
+
+async function eraseOldGenerations(home: string, storage: string) {
+  const names = (await readdir(home)).filter(name =>
+    name !== storage && (dataName.test(name) || name === 'rotated-data' || originalData(name)));
+  for (const name of names) await rm(join(home, name), { recursive: true, force: true });
+  if (names.length) await syncDirectory(home);
+}
+
+export async function verifyPassphrase(home: string, passphrase: string) {
+  await unwrapIdentity(await readEnvelope(home), passphrase);
+}
+
+async function syncDirectory(directory: string) {
   const handle = await open(directory, 'r');
   try {
     await handle.sync();
@@ -30,7 +65,7 @@ async function writeNew(path: string, bytes: Uint8Array | string) {
   }
 }
 
-async function publish(path: string, bytes: Uint8Array | string, replace = false, beforePublish?: () => void) {
+export async function publish(path: string, bytes: Uint8Array | string, replace = false, beforePublish?: () => void) {
   const temp = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   try {
     await writeNew(temp, bytes);
@@ -43,7 +78,7 @@ async function publish(path: string, bytes: Uint8Array | string, replace = false
   }
 }
 
-export async function initialized(home: string) {
+async function initialized(home: string) {
   try {
     await stat(walletFile(home));
     return true;
@@ -53,32 +88,29 @@ export async function initialized(home: string) {
   }
 }
 
-export async function prepareKit(home: string, kitPath: string) {
+export async function recoveryKit(home: string, passphrase: string) {
+  const envelope = await readEnvelope(home);
+  return recoveryText(await unwrapIdentity(envelope, passphrase));
+}
+
+export async function replacementRecovery() {
+  const identity = await generateIdentity();
+  return { identity, contents: recoveryText(identity) };
+}
+
+export const hasRotatedIdentity = async (home: string) => (await readEnvelope(home)).storage === 'rotated';
+export const hasLocalKeyOrigin = async (home: string) => (await readEnvelope(home)).keyOrigin === 'local';
+export const hasWallet = initialized;
+
+export async function prepareRecovery(home: string) {
   if (await initialized(home)) throw new UserError('A wallet already exists here.');
-  const kitDirectory = await realpath(dirname(kitPath));
-  const kitTarget = join(kitDirectory, basename(kitPath));
-  const separation = relative(resolve(home), kitTarget);
-  if (separation !== '..' && !separation.startsWith('../') && !isAbsolute(separation)) {
-    throw new UserError('Save the recovery kit outside the wallet directory.');
-  }
   const identity = await generateIdentity();
   const word = `bleib-${secret(9)}`;
-  try {
-    await publish(kitTarget, [
-      'bleib recovery kit', '',
-      'Keep this file private. Anyone with the recovery key and your wallet files can read them.',
-      'Save a separate copy of this kit and back up your encrypted wallet directory.',
-      'To reset a forgotten passphrase, start bleib serve and run bleib recover <kit-file>.', '',
-      `Recovery key: ${identity}`, `Confirmation word: ${word}`, '',
-    ].join('\n'));
-  } catch (error) {
-    if (exists(error)) throw new UserError('The recovery kit path already exists. Choose another file.');
-    throw error;
-  }
-  return {
+  const contents = recoveryText(identity, word);
+  return { contents,
     async confirm(response: string, passphrase: string) {
       if (!equal(word, response.trim())) throw new UserError('The confirmation word did not match. Wallet setup stopped.');
-      const envelope = await wrapIdentity(identity, passphrase);
+      const envelope = await wrapIdentity(identity, passphrase, undefined, 'local');
       await mkdir(home, { mode: 0o700, recursive: true });
       await requirePrivateHome(home);
       await syncDirectory(dirname(home));
@@ -89,12 +121,28 @@ export async function prepareKit(home: string, kitPath: string) {
   };
 }
 
+export async function prepareKit(home: string, kitPath: string) {
+  const kitDirectory = await realpath(dirname(kitPath));
+  const kitTarget = join(kitDirectory, basename(kitPath));
+  const separation = relative(resolve(home), kitTarget);
+  if (separation !== '..' && !separation.startsWith('../') && !isAbsolute(separation)) {
+    throw new UserError('Save the recovery kit outside the wallet directory.');
+  }
+  const setup = await prepareRecovery(home);
+  try { await publish(kitTarget, setup.contents); }
+  catch (error) {
+    if (exists(error)) throw new UserError('The recovery kit path already exists. Choose another file.');
+    throw error;
+  }
+  return setup;
+}
+
 export async function verifyHome(home: string) {
   if (!await initialized(home)) throw new UserError('Create a wallet first with bleib init.');
   await requirePrivateHome(home);
 }
 
-async function requirePrivateHome(home: string) {
+export async function requirePrivateHome(home: string) {
   const details = await stat(home);
   if (process.getuid && (details.uid !== process.getuid() || (details.mode & 0o077) !== 0)) {
     throw new UserError('The wallet directory must be owned by your account and accessible only to you.');
@@ -102,66 +150,43 @@ async function requirePrivateHome(home: string) {
 }
 
 export async function recover(home: string, identity: string, passphrase: string) {
-  const previous = parseEnvelope(await readFile(walletFile(home), 'utf8'));
+  const previous = await readEnvelope(home);
   if (!/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/.test(identity) ||
       await identityToRecipient(identity).catch(() => '') !== previous.recipient) {
     throw new UserError('This recovery kit does not belong to the wallet.');
   }
-  const envelope = await wrapIdentity(identity, passphrase);
+  const envelope = await wrapIdentity(identity, passphrase, previous.storage, previous.keyOrigin);
   await publish(walletFile(home), JSON.stringify(envelope), true);
 }
 
-interface Change {
-  rules?: Rule[];
-  removedRules?: string[];
-  destinationBlocks?: { agentId: string; time: string }[];
-  clearedDestinationBlocks?: string[];
-  agents?: Agent[];
-  pairings?: Pairing[];
-  entries?: Entry[];
-  grants?: Grant[];
-  approvals?: Approval[];
-  proposals?: Proposal[];
-  receipts?: Receipt[];
-}
-interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
-const receiptHeadSchema = z.object({
-  count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
-}).strict();
-type ReceiptHead = z.infer<typeof receiptHeadSchema>;
+const journalStateSchema = z.strictObject({ directory: z.string().regex(journalName), remove: z.array(z.uuid()),
+  removeFiles: z.array(z.string().regex(entryFileName)).optional() });
 type BeforeCommit = (change: Readonly<Change>) => void;
 
-export class Store {
-  readonly rules = new Map<string, Rule>();
-  readonly destinationBlocks = new Map<string, string>();
-  readonly agents = new Map<string, Agent>();
-  readonly pairings = new Map<string, Pairing>();
-  readonly entries = new Map<string, Entry>();
-  readonly grants = new Map<string, Grant>();
-  readonly approvals = new Map<string, Approval>();
-  readonly proposals = new Map<string, Proposal>();
-  readonly receipts = new Map<string, Receipt>();
-  lastReceipt: string | null = null;
-  #sequence = 0;
-  #head: string | null = null;
-  #journalKey: Buffer;
-
+export class Store extends JournalStore {
+  #journal = 'journal';
   private constructor(
     private readonly home: string,
-    private identity: string,
-    private readonly recipient: string,
+    identity: string,
+    recipient: string,
     private readonly beforeCommit?: BeforeCommit,
   ) {
-    this.#journalKey = journalKey(identity);
+    super(identity, recipient);
   }
 
   static async unlock(home: string, passphrase: string, beforeCommit?: BeforeCommit) {
-    const envelope = parseEnvelope(await readFile(walletFile(home), 'utf8'));
+    const envelope = await readEnvelope(home);
     const identity = await unwrapIdentity(envelope, passphrase);
-    const store = new Store(home, identity, envelope.recipient, beforeCommit);
+    const data = storagePath(home, envelope.storage);
+    const store = new Store(data, identity, envelope.recipient, beforeCommit);
     try {
       const checkpoint = await store.replay();
       if (checkpoint?.count !== store.receipts.size) await store.writeReceiptHead();
+      // Finish any interrupted file cleanup before publishing another replacement journal.
+      await store.cleanRetiredJournal(await store.readJournalState());
+      // Undo is kept only for the unlocked session that made the deletion.
+      await store.purgeDeletions(Infinity);
+      if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
     } catch {
       store.close();
@@ -169,25 +194,73 @@ export class Store {
     }
   }
 
-  close() {
-    this.identity = '';
-    this.#journalKey.fill(0);
+  static async restoreBackup(home: string, identity: string, passphrase: string, ciphertext: Uint8Array) {
+    if (await initialized(home)) throw new UserError('Restore your backup in a new bleib.');
+    const storage = `data-${randomUUID()}`;
+    const envelope = await wrapIdentity(identity, passphrase, storage);
+    const directory = await stageData(home, storage);
+    const target = new Store(directory, identity, envelope.recipient);
+    try {
+      await target.restoreContents(ciphertext);
+      await target.writeReceiptHead();
+      await target.verifyReceipts();
+      await publish(walletFile(home), JSON.stringify(envelope));
+    } finally {
+      target.close();
+      // Publishing the envelope activates the staged generation, even if the final sync fails.
+      if (!await initialized(home)) await rm(directory, { recursive: true, force: true });
+    }
   }
 
-  projectionProof(agentId: string, nonce: string) {
-    return createHmac('sha256', this.#journalKey).update(`bleib projection reference\0${agentId}\0${nonce}`).digest('base64url');
+  async erase(home: string, passphrase: string) {
+    const storage = `data-${randomUUID()}`;
+    const envelope = await wrapIdentity(this.identity, passphrase, storage, (await readEnvelope(home)).keyOrigin);
+    const directory = await stageData(home, storage);
+    const target = new Store(directory, this.identity, this.recipient);
+    try {
+      await target.writeReceiptHead();
+      await publish(walletFile(home), JSON.stringify(envelope), true);
+      await eraseOldGenerations(home, storage);
+    } finally {
+      target.close();
+    }
   }
 
-  private mac(transaction: Transaction) {
-    return createHmac('sha256', this.#journalKey).update(canonical(transaction)).digest('hex');
+  static async rotate(home: string, oldPassphrase: string, identity: string, newPassphrase: string) {
+    const previous = await readEnvelope(home);
+    if (previous.storage) throw new UserError('The wallet already has a replacement recovery key.');
+    const oldIdentity = await unwrapIdentity(previous, oldPassphrase);
+    const envelope = await wrapIdentity(identity, newPassphrase, 'rotated', 'local');
+    if (previous.recipient === envelope.recipient) throw new UserError('Choose a new recovery key for this wallet.');
+    const data = rotatedData(home);
+    // Only the envelope selects live data, so an interrupted staging directory can be rebuilt.
+    await rm(data, { recursive: true, force: true });
+    await mkdir(data, { mode: 0o700 });
+    await mkdir(join(data, 'entries'), { mode: 0o700 });
+    await mkdir(join(data, 'journal'), { mode: 0o700 });
+    await syncDirectory(home);
+    const source = new Store(home, oldIdentity, previous.recipient);
+    const target = new Store(data, identity, envelope.recipient);
+    try {
+      await source.copyHistory(target);
+      await target.verifyReceipts();
+      await publish(walletFile(home), JSON.stringify(envelope), true);
+    } finally {
+      source.close();
+      target.close();
+    }
+  }
+
+  static async eraseSupersededData(home: string) {
+    if (!await hasRotatedIdentity(home)) throw new UserError('Finish replacing the recovery key first.');
+    for (const name of (await readdir(home)).filter(originalData)) {
+      await rm(join(home, name), { recursive: true, force: true });
+    }
+    await syncDirectory(home);
   }
 
   private get receiptHeadPath() {
     return join(this.home, 'receipt-head.age');
-  }
-
-  private headMac(head: ReceiptHead) {
-    return createHmac('sha256', this.#journalKey).update('bleib receipt checkpoint\0').update(canonical(head)).digest('hex');
   }
 
   private async readReceiptHead() {
@@ -210,19 +283,38 @@ export class Store {
     await publish(this.receiptHeadPath, bytes, true);
   }
 
-  private async replay() {
+  private async copyHistory(target: Store) {
+    const copied = new Map<string, Pick<Entry, 'digest' | 'file'>>();
+    await this.replay(async change => {
+      if (!change.entries) return target.commit(change);
+      const entries = [];
+      for (const entry of change.entries) {
+        let replacement = copied.get(entry.file);
+        if (!replacement) {
+          const { digest, file } = await target.putEntry(entry, await this.readEntry(entry));
+          replacement = { digest, file };
+          copied.set(entry.file, replacement);
+        }
+        entries.push({ ...entry, ...replacement });
+      }
+      await target.commit({ ...change, entries });
+    });
+    await target.writeReceiptHead();
+  }
+
+  private async replay(onChange?: (change: Change) => Promise<void>) {
+    this.#journal = (await this.readJournalState())?.directory ?? 'journal';
     const checkpoint = await this.readReceiptHead();
     let checkpointMatched = !checkpoint || checkpoint.count === 0;
-    const dir = join(this.home, 'journal');
+    const dir = join(this.home, this.#journal);
     const files = (await readdir(dir)).filter(name => !name.startsWith('.')).sort();
     for (const file of files) {
-      if (file !== this.segment(this.#sequence + 1)) throw new Error('Journal gap');
+      if (file !== this.segment(this.sequence + 1)) throw new Error('Journal gap');
       const raw = await unseal(this.identity, await readFile(join(dir, file)));
       const { transaction, mac } = JSON.parse(raw) as { transaction: Transaction; mac: string };
-      if (transaction.sequence !== this.#sequence + 1 || transaction.previous !== this.#head ||
-          !equal(this.mac(transaction), mac)) throw new Error('Journal authentication failed');
       if (!checkpoint && transaction.receiptCheckpoint) throw new Error('Receipt checkpoint is missing');
-      this.apply(transaction, mac);
+      this.accept(transaction, mac);
+      await onChange?.(transaction.change);
       if (checkpoint?.count === this.receipts.size && checkpoint.hash === this.lastReceipt) checkpointMatched = true;
     }
     if (!checkpointMatched) throw new Error('Receipt history differs from its checkpoint');
@@ -247,40 +339,81 @@ export class Store {
     return `${String(sequence).padStart(16, '0')}.jsonl.age`;
   }
 
-  private apply(transaction: Transaction, mac: string) {
-    const { change } = transaction;
-    for (const rule of change.rules ?? []) this.rules.set(rule.id, rule);
-    for (const id of change.removedRules ?? []) this.rules.delete(id);
-    for (const item of change.destinationBlocks ?? []) this.destinationBlocks.set(item.agentId, item.time);
-    for (const id of change.clearedDestinationBlocks ?? []) this.destinationBlocks.delete(id);
-    for (const agent of change.agents ?? []) this.agents.set(agent.id, agent);
-    for (const pairing of change.pairings ?? []) this.pairings.set(pairing.id, pairing);
-    for (const entry of change.entries ?? []) this.entries.set(entry.id, entry);
-    for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
-    for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
-    for (const proposal of change.proposals ?? []) this.proposals.set(proposal.id, proposal);
-    for (const receipt of change.receipts ?? []) {
-      const { hash, ...body } = receipt;
-      if (this.receipts.has(receipt.receipt_id) || body.prev_hash !== this.lastReceipt || sha256(canonical(body)) !== hash ||
-          sha256(body.content) !== body.content_digest) throw new Error('Receipt chain verification failed');
-      this.receipts.set(receipt.receipt_id, receipt);
-      this.lastReceipt = hash;
-    }
-    this.#sequence = transaction.sequence;
-    this.#head = mac;
-  }
-
-  async commit(change: Change) {
+  async commit(change: Change, updateReceiptHead = true) {
     const hasReceipts = Boolean(change.receipts?.length);
-    const transaction: Transaction = {
-      sequence: this.#sequence + 1, previous: this.#head, change, ...(hasReceipts ? { receiptCheckpoint: true } : {}),
-    };
+    const transaction = this.transaction(change);
     const mac = this.mac(transaction);
     const ciphertext = await seal(this.recipient, JSON.stringify({ transaction, mac }) + '\n');
-    await publish(join(this.home, 'journal', this.segment(transaction.sequence)), ciphertext, false,
+    await publish(join(this.home, this.#journal, this.segment(transaction.sequence)), ciphertext, false,
       () => this.beforeCommit?.(change));
     this.apply(transaction, mac);
-    if (hasReceipts) await this.writeReceiptHead();
+    if (hasReceipts && updateReceiptHead) await this.writeReceiptHead();
+  }
+
+  private journalStateMac(state: z.infer<typeof journalStateSchema>) {
+    return this.authenticate('bleib journal state\0' + canonical(state));
+  }
+
+  private async readJournalState() {
+    const path = join(this.home, journalStateFile);
+    const data = await readFile(path).catch(error => {
+      if (!missing(error)) throw error;
+    });
+    if (!data) return;
+    const { state, mac } = JSON.parse(await unseal(this.identity, data)) as { state: unknown; mac: string };
+    const parsed = journalStateSchema.parse(state);
+    if (!equal(this.journalStateMac(parsed), mac)) throw new Error('Journal state authentication failed');
+    return parsed;
+  }
+
+  private async publishJournalState(state: z.infer<typeof journalStateSchema>) {
+    const bytes = await seal(this.recipient, JSON.stringify({ state, mac: this.journalStateMac(state) }));
+    await publish(join(this.home, journalStateFile), bytes, true);
+  }
+
+  private async cleanRetiredJournal(state: Awaited<ReturnType<Store['readJournalState']>>) {
+    const retired = (await readdir(this.home)).filter(name =>
+      name !== this.#journal && (name === 'journal' || journalName.test(name)));
+    for (const name of retired) await rm(join(this.home, name), { recursive: true, force: true });
+    if (retired.length) await syncDirectory(this.home);
+    if (!state || (!state.remove.length && !state.removeFiles?.length)) return;
+    const ids = new Set(state.remove);
+    const obsolete = new Set(state.removeFiles);
+    const folder = join(this.home, 'entries');
+    for (const file of await readdir(folder)) {
+      if (ids.has(entryFileId(file)) || obsolete.has(file)) await rm(join(folder, file), { force: true });
+    }
+    await syncDirectory(folder);
+    await this.publishJournalState({ directory: state.directory, remove: [] });
+  }
+
+  private async obsoleteEntryFiles(entries: Entry[], remove: Set<string>) {
+    // Pending proposals store their own text. The snapshot holds all the file references needed to resume.
+    const keep = new Set(entries.map(entry => entry.file));
+    return (await readdir(join(this.home, 'entries'))).filter(file =>
+      entryFileName.test(file) && !keep.has(file) && !remove.has(entryFileId(file)));
+  }
+
+  async purgeDeletions(now: number, compact = false) {
+    const remove = this.deletionsDue(now);
+    const change = this.snapshot(remove);
+    const removeFiles = await this.obsoleteEntryFiles(change.entries, remove);
+    if (!compact && !remove.size && !removeFiles.length) return;
+    await this.verifyReceipts();
+    const state = { directory: `journal-${randomUUID()}`, remove: [...remove], removeFiles };
+    const target = new Store(this.home, this.identity, this.recipient);
+    target.#journal = state.directory;
+    try {
+      await mkdir(join(this.home, state.directory), { mode: 0o700 });
+      await target.commit(change, false);
+      // The checkpoint still anchors the same receipts. Publish the new journal before deleting old data.
+      await this.publishJournalState(state);
+      this.#journal = state.directory;
+      this.adoptCompaction(target, remove);
+      await this.cleanRetiredJournal(state);
+    } finally {
+      target.close();
+    }
   }
 
   async putEntry(entry: Omit<Entry, 'file' | 'digest'>, markdown: string): Promise<Entry> {

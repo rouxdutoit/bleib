@@ -1,0 +1,164 @@
+import { reply, type Reply } from './messages';
+
+// L10: when an update changes a default or adds automatic behaviour, bleib tells the person once ("New: …" or
+// "Changed: …"), and Settings keeps the full list under What's New. An entry with a setting opens it (rule 9), so the
+// text never gives directions.
+
+export type WhatsNewEntry = {
+  id: string;
+  // The release that introduces the change.
+  version: string;
+  kind: 'default-changed' | 'new';
+  text: { en: string; de: string };
+  // The owner window route where it can be changed, such as settings/suggestions (owner.html#settings/suggestions).
+  settings?: string;
+};
+
+// Add an entry with every release that changes a default or adds something bleib does by itself.
+export const whatsNew: readonly WhatsNewEntry[] = [
+  { id: 'use-from-bleib', version: '0.9.5', kind: 'new', text: {
+    en: 'New: Use from bleib lists your memories at the message box, and one click adds one.',
+    de: 'Neu: „Aus bleib einfügen“ zeigt deine Erinnerungen direkt am Eingabefeld, ein Klick fügt eine hinzu.',
+  } },
+  { id: 'always-add-adds', version: '0.9.5', kind: 'default-changed', settings: 'settings/ais', text: {
+    en: 'Changed: Always Add now adds by itself in your next chats of that kind.',
+    de: 'Geändert: „Immer hinzufügen“ fügt in deinen nächsten Chats dieser Art jetzt von selbst hinzu.',
+  } },
+  { id: 'everyday-not-private', version: '0.9.5', kind: 'default-changed', settings: 'settings/ais', text: {
+    en: 'Changed: Everyday memories are no longer Private by default. bleib still asks for health, money and other private kinds.',
+    de: 'Geändert: Alltägliche Erinnerungen sind nicht mehr von vornherein privat. Bei Gesundheit, Geld und anderem Privatem fragt bleib weiter.',
+  } },
+  { id: 'typed-secrets', version: '0.9.5', kind: 'new', text: {
+    en: 'New: bleib also catches secrets you type, such as an API key, before you send.',
+    de: 'Neu: bleib erkennt auch Geheimnisse, die du tippst, etwa einen API-Schlüssel, bevor du sendest.',
+  } },
+  { id: 'live-library', version: '0.9.5', kind: 'new', text: {
+    en: 'New: Your bleib shows a memory saved elsewhere without a reload.',
+    de: 'Neu: Dein bleib zeigt eine anderswo gespeicherte Erinnerung, ohne neu zu laden.',
+  } },
+  { id: 'tab-adds', version: '0.9.5', kind: 'new', settings: 'settings/suggestions', text: {
+    en: 'New: Tab adds bleib’s suggestion while it’s showing.',
+    de: 'Neu: Tab fügt bleibs Vorschlag hinzu, solange er angezeigt wird.',
+  } },
+  { id: 'unlock-window', version: '0.9.6', kind: 'new', text: {
+    en: 'New: Unlocking from a chat opens a small window and brings you straight back to your draft.',
+    de: 'Neu: Entsperren aus einem Chat öffnet ein kleines Fenster und bringt dich direkt zu deinem Entwurf zurück.',
+  } },
+  { id: 'sent-receipts', version: '0.9.6', kind: 'default-changed', text: {
+    en: 'Changed: An AI counts as having seen a detail only once you send your message. Activity says when an add wasn’t sent.',
+    de: 'Geändert: Eine KI hat eine Angabe erst gesehen, wenn du deine Nachricht sendest. Die Aktivität zeigt, wenn etwas nicht gesendet wurde.',
+  } },
+  { id: 'save-after-send', version: '0.9.6', kind: 'default-changed', text: {
+    en: 'Changed: bleib offers to save what you said only after you send it, never while you type.',
+    de: 'Geändert: bleib bietet erst nach dem Senden an, etwas zu speichern, nie während du tippst.',
+  } },
+  { id: 'always-add-where-needed', version: '0.9.6', kind: 'default-changed', settings: 'settings/defaults', text: {
+    en: 'Changed: Always Add adds a detail only where a chat needs it, and you can switch it off for a whole category.',
+    de: 'Geändert: „Immer hinzufügen“ fügt eine Angabe nur dort hinzu, wo ein Chat sie braucht, und du kannst es für eine ganze Kategorie ausschalten.',
+  } },
+  { id: 'chat-access-per-ai', version: '0.9.6', kind: 'new', settings: 'settings/chatAccess', text: {
+    en: 'New: Chat Access has one switch for each AI.',
+    de: 'Neu: Der Chat-Zugriff hat einen Schalter für jede KI.',
+  } },
+  { id: 'restore-in-window', version: '0.9.6', kind: 'new', settings: 'settings/backup', text: {
+    en: 'New: A backup brings back missing memories right in this window.',
+    de: 'Neu: Eine Sicherung holt fehlende Erinnerungen direkt in diesem Fenster zurück.',
+  } },
+  { id: 'card-numbers', version: '0.9.6', kind: 'new', text: {
+    en: 'New: The before-you-send check also spots card numbers and AWS keys.',
+    de: 'Neu: Die Prüfung vor dem Senden erkennt auch Kartennummern und AWS-Schlüssel.',
+  } },
+  { id: 'import-reveal', version: '0.9.7', kind: 'new', text: {
+    en: 'New: After an import, bleib shows what the AI kept about you, and one click takes you to its memory switch.',
+    de: 'Neu: Nach einem Import zeigt bleib, was die KI über dich gespeichert hat, und ein Klick bringt dich zu ihrem Gedächtnis-Schalter.',
+  } },
+  { id: 'private-offered', version: '0.9.7', kind: 'default-changed', settings: 'settings/defaults', text: {
+    en: 'Changed: What you keep with Save to bleib? is offered when a chat needs it. bleib asks before it adds anything private.',
+    de: 'Geändert: Was du mit „In bleib speichern?“ behältst, wird angeboten, wenn ein Chat es braucht. Bevor bleib etwas Privates hinzufügt, fragt es dich.',
+  } },
+  { id: 'more-everyday', version: '0.9.7', kind: 'default-changed', settings: 'settings/defaults', text: {
+    en: 'Changed: More everyday memories save by themselves, such as how you pack, how you like to travel, foods you like and how long answers should be. Places you travel to ask first.',
+    de: 'Geändert: Mehr alltägliche Erinnerungen werden von selbst gespeichert, etwa wie du packst, wie du am liebsten reist, was du gern isst und wie lang Antworten sein sollen. Bei Orten, an die du reist, fragt bleib zuerst.',
+  } },
+  { id: 'import-reads-answer', version: '0.9.7', kind: 'new', text: {
+    en: 'New: When you come back from the AI during an import, bleib reads the answer you copied for you.',
+    de: 'Neu: Kommst du während eines Imports von der KI zurück, liest bleib die kopierte Antwort für dich ein.',
+  } },
+  { id: 'import-secrets', version: '0.9.8', kind: 'default-changed', text: {
+    en: 'Changed: An import reads your clipboard only when it holds the answer bleib asked for, and never ticks a line that looks like a password or key.',
+    de: 'Geändert: Ein Import liest die Zwischenablage nur, wenn sie die Antwort enthält, um die bleib gebeten hat, und hakt nie eine Zeile an, die wie ein Passwort oder Schlüssel aussieht.',
+  } },
+  { id: 'import-everyday', version: '0.9.8', kind: 'default-changed', text: {
+    en: 'Changed: Imports keep everyday lines, such as the language you write in, your devices and your routines, out of Private.',
+    de: 'Geändert: Importe lassen alltägliche Angaben wie die Sprache, in der du schreibst, deine Geräte und deine Gewohnheiten nicht privat.',
+  } },
+  { id: 'import-reveal-all', version: '0.9.8', kind: 'new', text: {
+    en: 'New: The reveal lists everything an AI kept, with what was already in your bleib, and your library fills in behind it.',
+    de: 'Neu: Die Übersicht nach einem Import zeigt alles, was eine KI gespeichert hat, auch was schon in deinem bleib war, und deine Erinnerungen erscheinen sofort dahinter.',
+  } },
+];
+
+export const whatsNewKey = 'whatsNewV1';
+export type WhatsNewState = { queue: string[]; seen: string[] };
+type Area = Pick<chrome.storage.StorageArea, 'get' | 'set'>;
+
+export function compareVersions(a: string, b: string) {
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const difference = (left[index] || 0) - (right[index] || 0);
+    if (difference) return Math.sign(difference);
+  }
+  return 0;
+}
+
+export function readWhatsNew(value: unknown, registry = whatsNew): WhatsNewState {
+  const known = new Set(registry.map(entry => entry.id));
+  const ids = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter(id => known.has(id)))] as string[] : [];
+  const stored = value && typeof value === 'object' ? value as Partial<Record<keyof WhatsNewState, unknown>> : {};
+  const seen = ids(stored.seen);
+  return { queue: ids(stored.queue).filter(id => !seen.includes(id)), seen };
+}
+
+// A fresh install starts with today's defaults, so it has nothing to be told; an update queues each change
+// newer than the version it came from, once.
+export function afterInstall(state: WhatsNewState, reason: string, previous: string | undefined, current: string,
+  registry = whatsNew): WhatsNewState {
+  const released = registry.filter(entry => compareVersions(entry.version, current) <= 0);
+  if (reason === 'install') return { queue: [], seen: [...new Set([...state.seen, ...released.map(entry => entry.id)])] };
+  if (reason !== 'update' || !previous) return state;
+  const fresh = released.filter(entry => compareVersions(entry.version, previous) > 0 &&
+    !state.seen.includes(entry.id) && !state.queue.includes(entry.id));
+  return { ...state, queue: [...state.queue, ...fresh.map(entry => entry.id)] };
+}
+
+export const nextTell = (state: WhatsNewState, registry = whatsNew) => registry.find(entry => entry.id === state.queue[0]);
+
+export function dismissTell(state: WhatsNewState, id: string): WhatsNewState {
+  return { queue: state.queue.filter(item => item !== id), seen: [...new Set([...state.seen, id])] };
+}
+
+// What's New in Settings: every change up to this version, newest first.
+export const whatsNewList = (current: string, registry = whatsNew) =>
+  registry.filter(entry => compareVersions(entry.version, current) <= 0).sort((a, b) => compareVersions(b.version, a.version));
+
+export async function recordInstall(reason: string, previous: string | undefined, current: string, area: Area = chrome.storage.local) {
+  const state = readWhatsNew((await area.get(whatsNewKey))[whatsNewKey]);
+  await area.set({ [whatsNewKey]: afterInstall(state, reason, previous, current) });
+}
+
+export async function whatsNewReply(message: Record<string, unknown>, current: string, area: Area = chrome.storage.local): Promise<Reply> {
+  const state = readWhatsNew((await area.get(whatsNewKey))[whatsNewKey]);
+  switch (message.action) {
+    case 'whats-new': {
+      const entry = nextTell(state);
+      return entry ? { state: 'ready', value: entry } : reply('quiet');
+    }
+    case 'whats-new-dismiss':
+      if (typeof message.id !== 'string' || !whatsNew.some(entry => entry.id === message.id)) return reply('invalid');
+      await area.set({ [whatsNewKey]: dismissTell(state, message.id) });
+      return reply('updated');
+    case 'whats-new-list': return { state: 'ready', value: whatsNewList(current) };
+    default: return reply('denied');
+  }
+}

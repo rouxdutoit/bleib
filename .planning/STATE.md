@@ -49,7 +49,7 @@ Progress: [░░░░░░░░░░] 0%
 ## Accumulated Context
 
 ### Roadmap Evolution
-- Phase 4 added (24 Nov 2026): Browser extension: save and fill, like a password manager. Founder: the extension is crucial to reaching ordinary users.
+- Phase 4 added (24 Nov 2026): Browser extension: save and fill with your bleib. Founder: the extension is crucial to reaching ordinary users.
 
 ### Decisions
 
@@ -101,3 +101,31 @@ Resume file: None
 - Branch `wallet` implemented plans 03-01 through 03-03 on 24 November 2026. Remembered permissions follow agent, kind and destination. A stated purpose is recorded on every receipt. Hosted model names remain optional at pairing, and proxy receipts record the observed name.
 - Vitest passed 33 tests on Node 20.0.0 and 24.22.2. Chromium passed 36 axe scans at 360 and 1280 px in light and dark. All five snippets passed SDK disclosure tests. Claude Code, OpenClaw and Hermes also connected in their native CLI checks. See [Phase 3 verification](phases/03-full-control-and-proof/03-VERIFICATION.md).
 - The independent Phase 2 review remained pending at the verification cut. Native Claude Desktop and Cursor acceptance and founder publication remain open. The standalone OpenClaw final-request adapter is deferred.
+
+
+## Phase 4 — Browser extension worktree
+
+- Branch `extension` has Chrome and Firefox MV3 builds, native wallet pairing, provider adapters, review-queue import and a scheduled page watcher.
+- The Chromium tracer completed capture, wallet review, destination consent and exact draft insertion with a durable receipt. Wallet tests passed 39/39 on Node 20 and 24. Chromium completed 17 extension flows and 105 accessibility scans. Firefox completed 32 content-surface scans. The existing wallet browser suite completed 36 scans.
+- Founder acceptance remains open for signed-in provider layouts, stock Firefox native pairing, a populated watcher run and coding-agent assignment. No package or store release was published. [Phase 4 verification](phases/04-browser-extension-save-and-fill/04-VERIFICATION.md)
+
+
+## Phase 4 — Founder follow-up: automatic minimum
+
+- The follow-up supersedes the earlier Phase 3/4 default of per-kind and per-insert approval. Local matching selects at most two relevant excerpts. The first disclosure to each AI/destination asks; later ordinary matches flow automatically. Sensitive, owner-private and unknown content needs fresh approval. Receipt-before-release, rules and revocation remain enforced.
+- Implemented quiet ordinary saves with Undo, encrypted weekly review, quiet new-chat filling with reversible drafts, one-action visible-memory imports, normalized duplicate merging, explicit-slot maintenance history and confirmed setup for detected tools.
+- Built a Linux desktop .deb with a bundled runtime, OS-keyring setup, recovery export, native host registration and login startup. Added macOS companion build source. Native Linux installer/keyring and macOS acceptance remain open. A temporary isolated Secret Service probe was blocked by the host’s AppArmor environment; no successful native round-trip is claimed.
+- Final checks: 51/51 wallet tests on Node 20.0.0 and 24.22.2; 8/8 extension tests; 27 Chromium E2E flows, 109 Chromium extension axe scans, 32 Firefox scans and 44 wallet axe scans, with zero axe violations. Lint, typechecks, Knip, audits, watcher syntax/actionlint and Linux packaging passed. macOS helper syntax parsed successfully.
+- The revised plans, CONS wording and EXT-08–11 traceability are ready for Claude’s review. Windows, universal password-manager/iCloud recovery exchange and provider-profile mirroring are deferred with reasons. Signed distribution, a published Chrome ID, dedicated provider accounts, stock Firefox native pairing and watcher acceptance are release gates.
+- The measured post-install browser walkthrough uses 12 clicks/tab activations and 3 confirmations, plus typing; owner unlock adds one click and prompt if needed. Full installer/store/keyring totals are unmeasured and platform-dependent. See [follow-up verification](phases/04-browser-extension-save-and-fill/04-VERIFICATION.md) and [installation guide](../extension/README.md).
+- Git sandbox note: the worktree index directory is mounted read-only. Commits were created through `/tmp/bleib-follow-git/index` and the `extension` ref was updated. The actual files match the committed tree. Outside this sandbox, run `git read-tree HEAD` in this worktree to refresh the stale default index before using normal status; no source reset is needed.
+
+
+## Phase 4 — Independent security review and About me
+
+- Branch `extension` closes the reported C1/H1/H2/M1/M2 paths in `1355923`, with regression coverage. HTTP cannot trigger system unlock; every recovery export requires a passphrase; owner sessions expire and repeat unlock preserves them. Linux no longer stores unlock/recovery secrets in the login keyring. Prototype migration preserves access until owner-confirmed off-device backup and successful rewrap/unlock.
+- Automatic sharing requires an explicit introduction decision; Allow Once and old receipts do not create it. Quiet capture follows fresh trusted typing and refuses page rewrites. Protected captured slots retain their privacy. Browser output is a capped About me / Über mich data line, with unsafe/unclassifiable candidates omitted and recorded in encrypted receipts. Context removal preserves the person's words and cannot recall sharing.
+- L1/L2/L4/L7/L8/L9 have code fixes; L5 enforces absolute helper paths with signing/native acceptance still gated; L6 requires claiming the Firefox ID on AMO. L3 uses top-layer/important styling and owned authorization surfaces, while the remaining page-JavaScript presentation limitation is explicitly documented. See the per-finding [security dispositions](phases/04-browser-extension-save-and-fill/04-VERIFICATION.md).
+- Final checks: 73/73 wallet tests in 12 files on Node 24.22.2 and Node 20.0.0 (two workers); 11/11 extension tests; 37 Chromium E2E flows; 111 Chromium extension, 32 Firefox content-surface and 44 wallet axe scans, zero violations. Typechecks, lint, Knip, audits, watcher checks, Linux package rebuild/module comparison and Swift syntax parsing passed.
+- A fresh read-only patch review helped identify and correct unsafe imperative parsing, negative-fact loss, destructive migration, repeat-pairing, old-grant, missing-Keychain and removal regressions. Native Linux/macOS prompts/signing, live provider variants, stock Firefox native pairing and store ownership remain release gates; no native OS acceptance is claimed from mocked tests.
+- Updated setup, consent and release guidance is in `dde0fe6`. The default worktree index remains read-only; commits used `/tmp/bleib-security-git/index` and updated the branch ref. Refresh normal staging outside the sandbox with `git read-tree HEAD`; actual source files match the committed tree.

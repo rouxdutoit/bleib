@@ -1,60 +1,49 @@
-import { chmod, lstat, realpath, rm } from 'node:fs/promises';
+import { runBrowserCore } from './browser-route.js';
+import { chmod, lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { credentialPattern, sha256, UserError } from './domain.js';
 import { json, jsonBody, text } from './http.js';
+import { agentSocket } from './local-agent.js';
 import { handleBridge, McpHttp } from './mcp.js';
 import { verifyHome } from './store.js';
 import { handleProxy, isProxyPath, type ProxyRoutes } from './proxy.js';
-import { Browser } from './ui.js';
+import { BrowserConnections } from './browser-connections.js';
+import { ownerCommand, OwnerSessions, runOwner, type OwnerCommand } from './owner-commands.js';
 import { Wallet } from './wallet.js';
+import { acquireWriterLock } from './writer-lock.js';
+import { browserCommand, pairingCode, type BrowserCommand } from './browser-memory.js';
 
+const browserCaller = z.string().regex(/^(?:bleib@bleib\.dev|chrome-extension:\/\/[a-p]{32}\/)$/);
 const socketPath = (home: string) => join(home, 'owner.sock');
+const retiredHandoff = /^\.owner-open-[0-9a-f-]{36}\.html$/;
 
 export function walletOrigin(home: string) {
   const port = home === join(homedir(), '.bleib') ? 8847 : 20000 + parseInt(sha256(home).slice(0, 8), 16) % 25000;
   return `http://127.0.0.1:${port}`;
 }
 
-const command = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('unlock'), passphrase: z.string().max(1024) }),
-  z.object({ action: z.literal('lock') }),
-  z.object({ action: z.literal('recover'), identity: z.string().max(100), passphrase: z.string().max(1024) }),
-  z.object({ action: z.literal('import'), path: z.string().max(4096), dialect: z.enum(['openclaw', 'hermes']) }),
-  z.object({ action: z.literal('pair'), name: z.string().max(100), destination: z.string().max(115), model: z.string().max(100).optional(), proxy: z.enum(['openai', 'anthropic']).optional() }),
-  z.object({ action: z.literal('revoke'), target: z.string().max(100) }),
-  z.object({ action: z.literal('ui') }),
-  z.object({ action: z.literal('summary') }),
-  z.object({ action: z.literal('verify-receipts') }),
-  z.object({ action: z.literal('export-receipts'), id: z.string().max(100).optional() }),
-  z.object({ action: z.literal('receipts'), id: z.string().max(100).optional() }),
-]);
+const redeemSchema = z.object({ code: pairingCode }).strict();
 
-type OwnerCommand = z.infer<typeof command>;
-const redeemSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{24}$/) }).strict();
-
-async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, res: ServerResponse) {
-  if (req.method !== 'POST' || req.url !== '/owner') return text(res, 404, 'Page not found.');
-  const parsed = command.safeParse(await jsonBody(req));
-  if (!parsed.success) throw new UserError('The wallet command was not understood.');
-  const cmd = parsed.data;
+async function runBrowser(wallet: Wallet, connections: BrowserConnections, req: IncomingMessage, res: ServerResponse) {
+  const parsed = z.strictObject({ caller: browserCaller, command: browserCommand }).safeParse(await jsonBody(req, 145 * 1024));
+  if (!parsed.success) return json(res, 400, { value: { state: 'invalid' } });
+  const { caller, command: cmd } = parsed.data;
   let value: unknown;
   switch (cmd.action) {
-    case 'unlock': value = await wallet.unlock(cmd.passphrase); break;
-    case 'lock': value = await wallet.lock(); break;
-    case 'recover': value = await wallet.recover(cmd.identity, cmd.passphrase); break;
-    case 'import': value = await wallet.importWorkspace(cmd.path, cmd.dialect); break;
-    case 'pair': value = await wallet.pair(cmd.name, cmd.destination, cmd.model, cmd.proxy); break;
-    case 'revoke': value = await wallet.revoke(cmd.target); break;
-    case 'ui': value = await browser.openFromCli(); break;
-    case 'verify-receipts': value = await wallet.verifyReceipts(); break;
-    case 'export-receipts': value = await wallet.exportReceipts(cmd.id); break;
-    case 'summary': value = await wallet.summary(); break;
-    case 'receipts': value = await wallet.receipts(cmd.id); break;
+    case 'begin-connect': value = connections.begin(caller, cmd.request); break;
+    case 'connection': value = connections.take(caller, cmd.request); break;
+    case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked' }; break;
+    default: value = await runBrowserCore(wallet, cmd);
   }
-  json(res, 200, { value: value ?? null });
+  if ('credential' in cmd && 'state' in (value as { state?: unknown }) &&
+      (value as { state?: unknown }).state === 'denied') {
+    const status = await wallet.browserStatus(cmd.credential);
+    if (status.state === 'consent_withdrawn') value = status;
+  }
+  return json(res, 200, { value });
 }
 
 function handle(handler: (req: IncomingMessage, res: ServerResponse) => Promise<unknown>) {
@@ -85,16 +74,17 @@ function close(server: Server) {
   });
 }
 
-export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes }) {
+export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; localOnly?: boolean }) {
   await verifyHome(directory);
   const home = await realpath(directory);
   const origin = walletOrigin(home);
   const address = new URL(origin);
-  const wallet = new Wallet(home, origin, { ...options, onLock: () => browser.clear() });
-  const browser = new Browser(wallet, origin);
+  const connections = new BrowserConnections(options.now);
+  const sessions = new OwnerSessions(options.now);
+  const wallet = new Wallet(home, origin, { ...options, onLock: () => { connections.clear(); sessions.clear(); } });
   const mcp = new McpHttp(wallet);
   let stopping = false;
-  const ui = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {
+  const agent = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {
     if (stopping) return text(res, 503, 'The wallet is stopping.');
     if (req.headers.host !== address.host || (req.headers.origin && req.headers.origin !== origin)) {
       return text(res, 403, 'This address is blocked.');
@@ -103,53 +93,95 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
     const { pathname, origin: requestOrigin } = new URL(req.url, origin);
     if (requestOrigin !== origin) return text(res, 400, 'Invalid address.');
     if (isProxyPath(pathname)) return handleProxy(wallet, options.routes ?? {}, req, res, pathname);
-    if (pathname === '/stdio' && req.method === 'POST') return handleBridge(wallet, req, res);
     if (pathname === '/mcp') return mcp.handle(req, res);
     if (pathname === '/pair' && req.method === 'POST') {
       const parsed = redeemSchema.safeParse(await jsonBody(req));
       if (!parsed.success) throw new UserError('The pairing code is invalid.');
       return json(res, 200, await wallet.redeem(parsed.data.code));
     }
-    return browser.handle(req, res, pathname);
+    return text(res, 404, 'Page not found.');
   }));
+
+  const localAgent = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
+    handle(async (req, res) => {
+      if (stopping) return text(res, 503, 'The wallet is stopping.');
+      if (req.method !== 'POST' || req.url !== '/stdio') return text(res, 404, 'Page not found.');
+      return handleBridge(wallet, req, res);
+    }));
 
   const owner = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
     handle(async (req, res) => {
       if (stopping) return text(res, 503, 'The wallet is stopping.');
-      return runOwner(wallet, browser, req, res);
+      if (req.method !== 'POST') return text(res, 404, 'Page not found.');
+      if (req.url === '/extension') return runBrowser(wallet, connections, req, res);
+      if (req.url !== '/owner' && req.url !== '/browser-owner') return text(res, 404, 'Page not found.');
+      const body = await jsonBody(req, 768 * 1024);
+      if (req.url === '/owner') {
+        const parsed = ownerCommand.safeParse(body);
+        if (!parsed.success) throw new UserError('The wallet command was not understood.');
+        return json(res, 200, { value: await runOwner(wallet, connections, parsed.data) ?? null });
+      }
+      const parsed = z.strictObject({ caller: browserCaller, session: z.string().regex(credentialPattern).optional(),
+        command: ownerCommand }).safeParse(body);
+      if (!parsed.success) throw new UserError('The wallet command was not understood.');
+      const { caller, session, command } = parsed.data;
+      return json(res, 200, { value: await runOwner(wallet, connections, command, { caller, session, sessions }) ?? null });
     }));
+  const releaseWriter = await acquireWriterLock(home);
   try {
-    await listen(ui, { host: '127.0.0.1', port: Number(address.port) });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-      throw new UserError('The wallet daemon address is busy. Check whether bleib serve is already running.');
+    if (!options.localOnly) await listen(agent, { host: '127.0.0.1', port: Number(address.port) });
+    for (const name of await readdir(home)) {
+      if (retiredHandoff.test(name)) await rm(join(home, name), { force: true });
     }
-    throw error;
-  }
-  try {
-    // The per-home loopback listener is the writer lock. Only its holder may replace a stale socket.
     await rm(socketPath(home), { force: true });
     await listen(owner, { path: socketPath(home) });
     await chmod(socketPath(home), 0o600);
+    await rm(agentSocket(home), { force: true });
+    await listen(localAgent, { path: agentSocket(home) });
+    await chmod(agentSocket(home), 0o600);
   } catch (error) {
     if (owner.listening) await close(owner);
-    await close(ui);
+    if (localAgent.listening) await close(localAgent);
+    if (agent.listening) await close(agent);
+    await releaseWriter();
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+      throw new UserError('The wallet transport address is busy.');
+    }
     throw error;
   }
+  let shutdown: Promise<void> | undefined;
   return {
     origin,
     wallet,
-    async close() {
+    close() {
       stopping = true;
-      await close(owner);
-      await mcp.close();
-      await wallet.lock();
-      await close(ui);
+      return shutdown ??= (async () => {
+        try {
+          await Promise.all([close(owner), close(localAgent)]);
+          await mcp.close();
+          await wallet.lock();
+        } finally {
+          if (agent.listening) await close(agent);
+          await releaseWriter();
+        }
+      })();
     },
   };
 }
 
-export async function callOwner(home: string, input: OwnerCommand): Promise<unknown> {
+export function callOwner(home: string, input: OwnerCommand) {
+  return callSocket(home, '/owner', input);
+}
+
+export function callBrowser(home: string, input: BrowserCommand, caller = 'bleib@bleib.dev') {
+  return callSocket(home, '/extension', { caller, command: input });
+}
+
+export function callBrowserOwner(home: string, caller: string, command: OwnerCommand, session?: string) {
+  return callSocket(home, '/browser-owner', { caller, command, session });
+}
+
+async function callSocket(home: string, path: string, input: OwnerCommand | { caller: string; command: BrowserCommand | OwnerCommand; session?: string }): Promise<unknown> {
   await verifyHome(home);
   const socket = socketPath(home);
   const info = await lstat(socket).catch(() => undefined);
@@ -159,7 +191,7 @@ export async function callOwner(home: string, input: OwnerCommand): Promise<unkn
   const packet = JSON.stringify(input);
   return new Promise((resolve, reject) => {
     const req = request({
-      socketPath: socket, method: 'POST', path: '/owner',
+      socketPath: socket, method: 'POST', path,
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(packet) },
     }, res => {
       const parts: Buffer[] = [];
@@ -175,20 +207,9 @@ export async function callOwner(home: string, input: OwnerCommand): Promise<unkn
         }
       });
     });
+    const action = 'action' in input ? input.action : input.command.action;
+    if (!['migrate', 'finish-migration', 'backup', 'export-all', 'delete-all'].includes(action)) req.setTimeout(15_000, () => req.destroy());
     req.on('error', () => reject(new UserError('Start bleib serve in another terminal, then try again.')));
     req.end(packet);
   });
-}
-
-export async function redeemCode(home: string, code: string) {
-  const origin = walletOrigin(await realpath(home));
-  const res = await fetch(`${origin}/pair`, {
-    method: 'POST', redirect: 'error',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
-  }).catch(() => { throw new UserError('Start bleib serve in another terminal, then try again.'); });
-  const result = await res.json() as { credential?: string; error?: string; proxy?: 'openai' | 'anthropic' };
-  if (!res.ok || !result.credential || !credentialPattern.test(result.credential)) {
-    throw new UserError(result.error ?? 'The pairing code could not be used.');
-  }
-  return { origin, credential: result.credential, proxy: result.proxy };
 }

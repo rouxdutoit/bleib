@@ -1,0 +1,79 @@
+name: Watch supported AI pages
+
+on:
+  schedule:
+    - cron: '29 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: extension-page-watcher
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: chatgpt
+            secret: BLEIB_WATCH_CHATGPT_STATE
+          - provider: claude
+            secret: BLEIB_WATCH_CLAUDE_STATE
+          - provider: gemini
+            secret: BLEIB_WATCH_GEMINI_STATE
+    steps:
+      - name: Check whether a dedicated session was configured
+        id: enabled
+        env:
+          BLEIB_WATCH_SESSION: ${{ secrets[matrix.secret] }}
+        run: |
+          if [[ -z "$BLEIB_WATCH_SESSION" ]]; then
+            echo 'No dedicated session configured. Skipping.'
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.enabled.outputs.run == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.enabled.outputs.run == 'true'
+        with:
+          node-version: '24'
+      - name: Build the checked-in adapter and install Chromium
+        if: steps.enabled.outputs.run == 'true'
+        working-directory: extension
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Check provider without sending a chat
+        if: steps.enabled.outputs.run == 'true'
+        id: probe
+        env:
+          BLEIB_WATCH_SESSION: ${{ secrets[matrix.secret] }}
+          BLEIB_WATCH_PROVIDER: ${{ matrix.provider }}
+        run: node .github/scripts/extension-watch.mjs "$BLEIB_WATCH_PROVIDER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.probe.outputs.status != '' && steps.probe.outputs.status != 'passed'
+        with:
+          name: extension-watch-${{ matrix.provider }}-${{ github.run_attempt }}
+          path: extension-watch-evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Open or reuse a watcher issue and assign adapter drift
+        if: steps.probe.outputs.status != '' && steps.probe.outputs.status != 'passed'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BLEIB_WATCH_AGENT_TOKEN: ${{ secrets.BLEIB_WATCH_AGENT_TOKEN }}
+          BLEIB_WATCH_BASE: ${{ github.event.repository.default_branch }}
+          BLEIB_WATCH_PROVIDER: ${{ matrix.provider }}
+          BLEIB_WATCH_STATUS: ${{ steps.probe.outputs.status }}
+        run: node .github/scripts/extension-watch-issue.mjs "$BLEIB_WATCH_PROVIDER" "$BLEIB_WATCH_STATUS"

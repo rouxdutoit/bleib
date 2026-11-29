@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { startDaemon } from '../src/daemon.js';
@@ -60,13 +59,10 @@ it.each(clients)('prints usable %s config and connects from the generated entry'
   const output = await cli(['setup', name, '--paired'], credential + '\n');
   const config = name === 'hermes' ? parseYaml(output) : JSON.parse(output);
   const sdk = new Client({ name, version: 'test' });
-  if (name === 'openclaw') {
-    const entry = config.mcp.servers.bleib as { url: string; headers: Record<string, string> };
-    await sdk.connect(new StreamableHTTPClientTransport(new URL(entry.url), { requestInit: { headers: entry.headers } }));
-  } else {
-    const entry = (name === 'hermes' ? config.mcp_servers.bleib : config.mcpServers.bleib) as Stdio;
-    await sdk.connect(new StdioClientTransport({ ...entry, stderr: 'pipe' }));
-  }
+  const entry = (name === 'openclaw' ? config.mcp.servers.bleib
+    : name === 'hermes' ? config.mcp_servers.bleib : config.mcpServers.bleib) as Stdio;
+  expect(output).not.toMatch(/localhost|127\.0\.0\.1|Authorization/u);
+  await sdk.connect(new StdioClientTransport({ command: entry.command, args: entry.args, env: entry.env, stderr: 'pipe' }));
   try {
     expect((await sdk.callTool({ name: 'bleib_status' })).structuredContent).toMatchObject({ state: 'ready', agent: name });
     const ask = () => sdk.callTool({ name: 'bleib_context_request',
@@ -83,7 +79,7 @@ it.each(clients)('prints usable %s config and connects from the generated entry'
 
 it('verifies and exports receipts through the packaged CLI entry point', async () => {
   expect(await cli(['verify-receipts'])).toContain('Verified 5 receipts.');
-  const raw = await cli(['export-receipts']);
+  const raw = await cli(['export-receipts'], passphrase + '\n');
   expect(raw).not.toContain('My preferred tea');
   const report = JSON.parse(raw);
   expect(report.chain.count).toBe(5);

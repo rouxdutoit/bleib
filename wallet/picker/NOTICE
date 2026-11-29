@@ -1,0 +1,12 @@
+MiniLM multilingual L12 model from Sentence Transformers and Microsoft (Apache-2.0).
+The int8 ONNX encoder and tokenizer are from Xenova/paraphrase-multilingual-MiniLM-L12-v2
+at 2c4055b12046f11709e9df2c122e59ffbdc2f900.
+https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2
+
+The two int8 classification heads are bleib's original work from the Q2 model spike.
+See docs/research/local-model-q2.md and spikes/local-model/q2 on the spike-model
+branch at 88050ad for the original training data, evaluation and export.
+
+Hugging Face Tokenizers (JavaScript), Copyright Hugging Face, Inc. (Apache-2.0).
+ONNX Runtime, Copyright Microsoft Corporation (MIT).
+The distributed dependency files include their upstream notices where supplied.

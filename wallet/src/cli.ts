@@ -1,17 +1,24 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { desktopDialog } from './keyring.js';
+import { installMcp } from './mcp-install.js';
+import { desktop } from './desktop.js';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
-import { callOwner, redeemCode, startDaemon, walletOrigin } from './daemon.js';
-import { credentialPattern, UserError, type ProxyProtocol, type Receipt } from './domain.js';
-import { proxyRoutes } from './proxy.js';
+import { callOwner, startDaemon } from './daemon.js';
+import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
+import { recoveryKeyLine } from './age.js';
 import { prepareKit } from './store.js';
+import { installBrowserHost, serveBrowserHost } from './native-host.js';
+import { restoreBackupFile } from './owner-files.js';
+import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
+import { codingClient } from './mcp-protocol.js';
+import { skillFolderPath } from './skill-folder.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -23,11 +30,24 @@ Usage: bleib [--home <directory>] <command>
   lock                                  Lock now
   recover <kit-file>                    Set a new passphrase from your recovery kit
   import openclaw|hermes <workspace>      Import workspace notes
-  pair <agent> --destination <place> [--model <name>] [--via-proxy openai|anthropic]
+  pair <agent> --destination <place> [--model <name>]
                                         Create a one-time pairing code
+  connect <client> [--browser chrome|edge|firefox] [--extension-id <id>] [--rotate-key]
+                                        Connect an AI app to the browser extension
+                                        Add --learn-rules to install an opt-in prompt hook
+                                        Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
+  sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
+                                        Review and update a local working rules file
+                                        and the bleib-rules skill
+  import-rules <file>|--skills [--project <path>] [--browser chrome|edge|firefox]
+                                        Review a rules file, SKILL.md or skill zip in the
+                                        browser wallet. --skills reads the skill folders
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
-  ui                                    Open the local wallet page
+  ui                                    Open the desktop app
+  restore <backup-file> <kit-file>       Restore an encrypted backup in a new bleib
+  browser-install chrome|firefox <id> [--browser-profile <directory>]
+                                        Register the local browser connection
   revoke <agent-or-permission-id>        Revoke access
   summary                               See what your AI saw this week
   receipts [receipt-id]                 List receipts or open one
@@ -62,26 +82,17 @@ async function newPassphrase(ask: (label: string) => Promise<string>) {
   return passphrase;
 }
 
-function settings(home: string, origin: string, credential: string, proxy?: ProxyProtocol) {
-  return {
-    stdio: { type: 'stdio', command: 'bleib', args: ['mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } },
-    ...(proxy ? { modelProxy: { protocol: proxy, baseUrl: `${origin}/v1`, apiKey: credential } } : {}),
-    http: { type: 'http', url: `${origin}/mcp`, headers: { Authorization: `Bearer ${credential}` } },
-  };
-}
-
-function openBrowser(url: string) {
-  const command = process.platform === 'darwin' ? 'open' : 'xdg-open';
-  const child = spawn(command, [url], { stdio: 'ignore', detached: true });
-  child.on('error', () => {});
-  child.unref();
+function settings(home: string, credential: string) {
+  return { stdio: { type: 'stdio', command: 'bleib', args: ['mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } } };
 }
 
 async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true, options: {
-      home: { type: 'string' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
-      destination: { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' }, model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
+      destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
+      model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' }, skills: { type: 'boolean' },
     },
   });
   const [command, first, second] = positionals;
@@ -103,8 +114,8 @@ async function main(argv: string[]) {
     case 'serve': {
       const idle = Number(values['idle-minutes'] ?? '15');
       if (!Number.isFinite(idle) || idle <= 0 || idle > 1440) throw new UserError('Set an idle time above zero and at most 1,440 minutes.');
-      const daemon = await startDaemon(home, { idleMs: Math.max(1, Math.round(idle * 60_000)), routes: proxyRoutes(process.env) });
-      console.log(`Wallet available at ${daemon.origin} · locked`);
+      const daemon = await startDaemon(home, { idleMs: Math.max(1, Math.round(idle * 60_000)), localOnly: true });
+      console.log('Wallet available on this device · locked');
       const stop = () => { void daemon.close().then(() => { process.exitCode = 0; }); };
       process.once('SIGINT', stop);
       process.once('SIGTERM', stop);
@@ -121,7 +132,7 @@ async function main(argv: string[]) {
     case 'recover': {
       if (!first) throw new UserError('Usage: bleib recover <kit-file>');
       const file = await readFile(resolve(first), 'utf8').catch(() => { throw new UserError('That recovery kit could not be opened.'); });
-      const identity = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/m.exec(file)?.[1];
+      const identity = recoveryKeyLine.exec(file)?.[1];
       if (!identity) throw new UserError('That file does not contain a bleib recovery key.');
       await prompt(async ask => { await callOwner(home, { action: 'recover', identity, passphrase: await newPassphrase(ask) }); });
       console.log('Passphrase reset. Run bleib unlock to open the wallet.');
@@ -134,41 +145,69 @@ async function main(argv: string[]) {
       break;
     }
     case 'pair': {
-      if (!first || !values.destination) throw new UserError('Usage: bleib pair <agent> --destination <place> [--model <name>] [--via-proxy openai|anthropic]');
-      const proxy = values['via-proxy'];
-      if (proxy !== undefined && proxy !== 'openai' && proxy !== 'anthropic') throw new UserError('Choose openai or anthropic for the proxy.');
-      const result = await callOwner(home, {
-        action: 'pair', name: first, destination: values.destination, model: values.model, proxy,
-      }) as { code: string; expiresInMinutes: number };
+      if (!first || !values.destination) throw new UserError('Usage: bleib pair <agent> --destination <place> [--model <name>]');
+      if (values['via-proxy'] !== undefined) throw new UserError('The model proxy needs an authenticated transport. Use a local app connection instead.');
+      const result = await prompt(async ask => callOwner(home, {
+        action: 'pair', name: first, destination: values.destination!, model: values.model, passphrase: await ask('Passphrase: '),
+      })) as { code: string; expiresInMinutes: number };
       console.log(`Pairing code (one use, ${result.expiresInMinutes} minutes): ${result.code}\nRun bleib connect with the same wallet home to redeem it.`);
-      console.log(JSON.stringify(settings(home, walletOrigin(home), '<credential from bleib connect>', proxy), null, 2));
+      console.log(JSON.stringify(settings(home, '<credential from bleib connect>'), null, 2));
       break;
     }
     case 'connect': {
-      const result = await prompt(async ask => redeemCode(home, (await ask('Pairing code: ')).trim()));
-      console.log(JSON.stringify(settings(home, result.origin, result.credential, result.proxy), null, 2));
+      if (first) {
+        const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
+          profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
+        console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
+        const skill = codingClient.safeParse(first).success ? skillFolderPath(codingClient.parse(first), '~') : undefined;
+        if (skill) console.log('With automatic file updates on, bleib also keeps the skill in ' + skill + ' current.');
+        break;
+      }
+      const code = await prompt(async ask => (await ask('Pairing code: ')).trim());
+      const result = await callOwner(home, { action: 'redeem', code }) as { credential: string };
+      console.log(JSON.stringify(settings(home, result.credential), null, 2));
       break;
     }
+    case 'sync':
+      await prompt(ask => syncWorkingRules(first, values, ask));
+      break;
+    case 'import-rules':
+      await importWorkingRules(first, values);
+      break;
     case 'setup': {
       const client = clientName(first);
       const credential = values.paired ? await prompt(ask => ask('Agent credential: ')) : '<credential from bleib connect>';
       if (values.paired && !credentialPattern.test(credential)) throw new UserError('Enter the credential from bleib connect.');
       const { location, snippet } = setupSnippet(
-        client, home, walletOrigin(home), credential, process.execPath, await realpath(process.argv[1]!),
+        client, home, credential, process.execPath, await realpath(process.argv[1]!),
       );
       process.stderr.write(`Merge the bleib entry into ${location}. Keep your other entries and store the credential privately.\n`);
       console.log(snippet);
       break;
     }
-    case 'ui': {
-      const origin = walletOrigin(home);
-      const path = await callOwner(home, { action: 'ui' }) as string;
-      console.log(origin);
-      openBrowser(new URL(path, origin).href);
+    case 'restore':
+      if (!first || !second) throw new UserError('Usage: bleib restore <backup-file> <kit-file>');
+      await prompt(async ask => restoreBackupFile(home, resolve(first), resolve(second), await newPassphrase(ask)));
+      console.log('Your bleib was restored.');
       break;
-    }
+    case 'ui':
+    case 'desktop':
+      try {
+        await desktop(home, await realpath(process.argv[1]!), values.background);
+      } catch (error) {
+        const message = error instanceof UserError ? error.message : 'bleib could not open your wallet.';
+        await desktopDialog(['--error', '--title', 'bleib', '--text', message]).catch(() => {});
+        process.exitCode = 1;
+      }
+      break;
+    case 'browser-install':
+      console.log(await installBrowserHost(home, first, second, await realpath(process.argv[1]!), values['browser-profile']));
+      break;
+    case 'browser-host':
+      await serveBrowserHost(home, first, positionals.slice(2));
+      break;
     case 'mcp':
-      await serveStdio(walletOrigin(home), process.env.BLEIB_AGENT_TOKEN ?? '');
+      await serveStdio(home, process.env.BLEIB_AGENT_TOKEN ?? '');
       break;
     case 'revoke':
       if (!first) throw new UserError('Usage: bleib revoke <agent-or-permission-id>');
@@ -187,7 +226,7 @@ async function main(argv: string[]) {
       break;
     }
     case 'export-receipts':
-      console.log(JSON.stringify(await callOwner(home, { action: 'export-receipts', id: first }), null, 2));
+      console.log(JSON.stringify(await prompt(async ask => callOwner(home, { action: 'export-receipts', id: first, passphrase: await ask('Passphrase: ') })), null, 2));
       break;
     case 'receipts': {
       const receipts = await callOwner(home, { action: 'receipts', id: first }) as Receipt[];

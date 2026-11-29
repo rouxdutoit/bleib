@@ -1,0 +1,57 @@
+// The words of the reveal that ends every import from an AI (founder, 28 Nov): what that AI kept, counted, and the one
+// next step. Pure, so the unit tests read every singular, plural and zero in both languages.
+type Language = 'en' | 'de';
+type Group = 'about' | 'preferences' | 'memories';
+
+const words = (language: Language, en: string, de: string) => language === 'de' ? de : en;
+const counted = (language: Language, count: number, one: string, many: string) =>
+  `${new Intl.NumberFormat(language).format(count)} ${count === 1 ? one : many}`;
+
+// “Claude’s”, and a name that already ends in s takes the apostrophe alone.
+export const possessive = (name: string) => /s$/iu.test(name) ? `${name}’` : `${name}’s`;
+
+export const revealTitle = (language: Language, name: string) =>
+  words(language, `This is what ${name} kept about you.`, `Das hat ${name} über dich gespeichert.`);
+
+// “47 memories, 12 preferences”; a part that is zero is left out. The count describes everything the AI kept, and what
+// bleib already had is said after it: “3 memories · 2 already in your bleib” (loop 3 P1-2).
+export function revealCount(language: Language, memories: number, preferences: number, already = 0) {
+  const kept = [
+    memories ? counted(language, memories, words(language, 'memory', 'Erinnerung'), words(language, 'memories', 'Erinnerungen')) : '',
+    preferences ? counted(language, preferences, words(language, 'preference', 'Vorliebe'), words(language, 'preferences', 'Vorlieben')) : '',
+  ].filter(Boolean).join(', ');
+  return already ? `${kept} · ${counted(language, already, alreadyLabel(language), alreadyLabel(language))}` : kept;
+}
+
+const alreadyLabel = (language: Language) => words(language, 'already in your bleib', 'schon in deinem bleib');
+// The quiet pill on a row the AI kept that bleib already had.
+export const alreadyPill = (language: Language) => words(language, 'Already in your bleib', 'Schon in deinem bleib');
+// The quiet pill on a row the AI kept that the person left unticked in the review.
+export const leftPill = (language: Language) => words(language, 'Not kept', 'Nicht behalten');
+
+// The founder's line when everything the AI kept is now in bleib; when a line went unread or a row was left out, it says
+// only what is true: you own what you kept (promise audit 3 N21).
+export const revealLine = (language: Language, name: string, complete = true) => complete
+  ? words(language, `Now you see what ${name} owns of yours. Now you own it all.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`)
+  : words(language, `Now you see what ${name} owns of yours. Now you own what you kept.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört dir, was du behalten hast.`);
+
+// The closing line as the reveal sets it, one sentence per line; the words are revealLine's, unchanged.
+export const revealSentences = (line: string) => line.split(/(?<=\.) /u);
+
+// The lines bleib couldn't read, one quiet click away from the line that says not everything came over.
+export const unreadToggle = (language: Language, count: number, shown: boolean) => count === 1
+  ? shown ? words(language, 'Hide Unread Line', 'Ungelesene Zeile ausblenden') : words(language, 'Show Unread Line', 'Ungelesene Zeile anzeigen')
+  : shown ? words(language, 'Hide Unread Lines', 'Ungelesene Zeilen ausblenden') : words(language, 'Show Unread Lines', 'Ungelesene Zeilen anzeigen');
+export const unreadHeading = (language: Language) => words(language, 'Lines bleib couldn’t read', 'Zeilen, die bleib nicht lesen konnte');
+
+// The one command that opens an AI's Memory settings with bleib's memory guide, named the same everywhere.
+export const switchOffMemory = (language: Language, name: string) =>
+  words(language, `Switch Off ${possessive(name)} Memory`, `Gedächtnis von ${name} ausschalten`);
+
+// The review's groups, in its order; the reveal lists what was kept under the same headings.
+export const importGroupOrder: readonly Group[] = ['about', 'preferences', 'memories'];
+export const importGroupLabel = (language: Language, group: Group) => ({
+  about: words(language, 'About you', 'Über dich'),
+  preferences: words(language, 'How AIs should answer', 'Wie KIs antworten sollen'),
+  memories: words(language, 'Memories', 'Erinnerungen'),
+})[group];

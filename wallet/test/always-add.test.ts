@@ -1,0 +1,177 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { browserCredential } from '../src/browser-memory.js';
+import { LocalPicker, type Picker } from '../src/picker.js';
+import { prepareKit } from '../src/store.js';
+import { Wallet } from '../src/wallet.js';
+import { validKept } from '../src/backup-records.js';
+
+// Founder decision 9: Always add is offered after TWO confirmed one-time additions of the same kind,
+// in the same account and workspace. These run with the extension's own wallet options.
+const passphrase = 'synthetic always add wallet';
+const draft = 'Plan a flight to Lisbon';
+const account = 'a'.repeat(32);
+const otherWorkspace = 'b'.repeat(32);
+const model: Picker = { needs: async () => [{ slot: 'travel.seat', score: 0.99 }], memory: async () => [] };
+let root: string;
+let wallet: Wallet;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'bleib-always-add-'));
+  const home = join(root, 'wallet');
+  const kit = join(root, 'kit');
+  const setup = await prepareKit(home, kit);
+  await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
+  const picker = new LocalPicker(async () => model);
+  await picker.load();
+  wallet = new Wallet(home, 'http://127.0.0.1', { idleMs: 60_000, picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true });
+  await wallet.unlock(passphrase);
+  const owner = await wallet.connectBrowser(() => true);
+  await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: browserCredential(owner, 'chatgpt'),
+    note: 'I prefer aisle seats', capture: 'offer' });
+  expect((await wallet.entries()).map(entry => entry.slot)).toEqual(['travel.seat']);
+});
+afterEach(async () => { await wallet?.lock(); await rm(root, { recursive: true, force: true }); });
+
+async function session(workspace: string) {
+  const credential = browserCredential('workspace ' + workspace, 'claude');
+  await expect(wallet.browserCredentialFor('claude', credential, workspace)).resolves.toEqual({ state: 'ready' });
+  return credential;
+}
+
+async function suggest(credential: string) {
+  const shown = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: draft, language: 'en' });
+  if (shown.state !== 'suggested') throw new Error(`Expected a suggestion, received ${shown.state}`);
+  return shown;
+}
+
+async function addOnce(credential: string, confirm = true) {
+  const shown = await suggest(credential);
+  const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [0], mode: 'once' });
+  if (released.state !== 'released') throw new Error(`Expected a release, received ${released.state}`);
+  if (confirm) await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+  return shown;
+}
+
+const canAlwaysAdd = (shown: Awaited<ReturnType<typeof suggest>>) => shown.pills.every(pill => 'canAlwaysAdd' in pill && pill.canAlwaysAdd);
+
+it('offers Always add after two confirmed one-time additions, not three', async () => {
+  const credential = await session(account);
+  expect(canAlwaysAdd(await addOnce(credential))).toBe(false);
+  expect(canAlwaysAdd(await addOnce(credential))).toBe(false);
+  const third = await suggest(credential);
+  expect(canAlwaysAdd(third)).toBe(true);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.ticket, include: [0], mode: 'introduce' }))
+    .resolves.toMatchObject({ state: 'released' });
+  expect(await suggest(credential)).toMatchObject({ automaticIndices: [0] });
+});
+
+it('counts only confirmed insertions in the same account and workspace', async () => {
+  const credential = await session(account);
+  await addOnce(credential);
+  await addOnce(credential, false);
+  // The receipt stays even when the write is never confirmed; Activity marks it Insertion not confirmed, and a
+  // confirmed one Added to a draft · not sent until its message goes.
+  expect((await wallet.activityReceipts(undefined, () => true)).map(item => 'insertion' in item && item.insertion))
+    .toEqual(['unconfirmed', 'unsent']);
+  const unconfirmed = await suggest(credential);
+  expect(canAlwaysAdd(unconfirmed)).toBe(false);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: unconfirmed.ticket, include: [0], mode: 'introduce' }))
+    .resolves.toEqual({ state: 'stale' });
+  await addOnce(credential);
+  expect(canAlwaysAdd(await suggest(credential))).toBe(true);
+  expect(canAlwaysAdd(await suggest(await session(otherWorkspace)))).toBe(false);
+});
+
+// Loop 1 P1-8: an add counts as shared only once its message is sent. Before that the receipt reads "not sent" and
+// stays out of the counts, Used and Shared with; a message sent without some details counts only the rest.
+it('counts a draft add as shared only after its message is sent', async () => {
+  const credential = await session(account);
+  const shown = await suggest(credential);
+  const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [0], mode: 'once' });
+  if (released.state !== 'released') throw new Error('Expected a release');
+  const seat = (await wallet.entries())[0]!;
+  const usedOf = async () => (await wallet.memoryIndex(() => true)).find(item => item.id === seat.id)?.lastUsed;
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(false);
+  await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+  expect(await wallet.summary(() => true)).toMatchObject({ agents: 0, facts: 0 });
+  expect(await wallet.browserOverview()).toMatchObject({ week: { agents: 0, facts: 0 } });
+  expect(await usedOf()).toBeUndefined();
+  expect((await wallet.memoryDetail(seat.id, () => true)).history).toEqual([]);
+  expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'unsent' });
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, [0], () => true)).resolves.toBe(false);
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(true);
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(false);
+  expect(await wallet.summary(() => true)).toMatchObject({ agents: 1, facts: 1 });
+  expect(await wallet.browserOverview()).toMatchObject({ week: { agents: 1, facts: 1 } });
+  expect(await usedOf()).toBeTruthy();
+  expect((await wallet.memoryDetail(seat.id, () => true)).history).toHaveLength(1);
+  expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'sent' });
+  // The sent state survives a lock and reopen.
+  await wallet.lock();
+  await wallet.unlock(passphrase);
+  expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'sent' });
+});
+
+it('records the details still in a sent message as a strict, ordered subset', () => {
+  expect(validKept([0, 2], 3)).toBe(true);
+  expect(validKept([1], 2)).toBe(true);
+  for (const kept of [[], [0, 1], [1, 0], [0, 0], [2], [-1], [0.5]]) expect(validKept(kept, 2)).toBe(false);
+});
+
+// Promise audit P61: Always Add adds a memory by itself only to a draft whose task needs its category, only in the
+// account and workspace that chose it, and the receipt names that task. The picker here scores the seat high for every
+// draft, so a request without that task still only offers it.
+async function alwaysAdded(credential: string) {
+  await addOnce(credential);
+  await addOnce(credential);
+  const third = await suggest(credential);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.ticket, include: [0], mode: 'introduce' }))
+    .resolves.toMatchObject({ state: 'released' });
+}
+
+async function quiet(credential: string, request: string) {
+  return wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request, language: 'en' });
+}
+
+it('adds by itself only where the task needs the category, in this account, naming the task', async () => {
+  const credential = await session(account);
+  await alwaysAdded(credential);
+  for (const request of ['Explain how photosynthesis works', 'Write a haiku about autumn', 'Make me a running plan for next month']) {
+    const shown = await quiet(credential, request);
+    expect(shown.state === 'suggested' ? shown.automaticIndices : [], request).toEqual([]);
+  }
+  const travel = await suggest(credential);
+  expect(travel.automaticIndices).toEqual([0]);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: travel.ticket, include: [0], mode: 'automatic' }))
+    .resolves.toMatchObject({ state: 'released' });
+  const [receipt] = await wallet.receipts(undefined, () => true);
+  expect(receipt).toMatchObject({ browser_share_mode: 'automatic' });
+  expect(receipt!.purpose).toMatch(/^Trip planning → /u);
+  expect((await suggest(await session(otherWorkspace))).automaticIndices).toEqual([]);
+});
+
+// Promise audit X04: the memory shows Always Add while bleib adds it, and switching it off on the memory or for its
+// category holds from the next draft.
+it('switches Always Add off on the memory and for its category', async () => {
+  const credential = await session(account);
+  await alwaysAdded(credential);
+  const [seat] = await wallet.entries();
+  const choice = async () => (await wallet.memoryDetail(seat!.id, () => true)).choices.find(item => item.override !== undefined || item.choice === 'always');
+  const ai = (await choice())!;
+  expect(ai).toMatchObject({ choice: 'always', allowed: true });
+  await wallet.memorySharing(seat!.id, seat!.version, ai.id, 'ask', () => true);
+  expect((await wallet.memoryDetail(seat!.id, () => true)).choices.find(item => item.id === ai.id)).toMatchObject({ choice: 'ask' });
+  expect((await suggest(credential)).automaticIndices).toEqual([]);
+  await wallet.memorySharing(seat!.id, seat!.version, ai.id, 'always', () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([0]);
+  expect(await wallet.sharingDefaults(() => true)).toContainEqual(expect.objectContaining({ id: ai.id, kind: 'travel', active: 'always', allowed: true }));
+  await wallet.sharingDefault(ai.id, 'travel', 'ask', () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([]);
+  expect((await wallet.memoryDetail(seat!.id, () => true)).choices.find(item => item.id === ai.id)).toMatchObject({ choice: 'ask' });
+  expect(await wallet.sharingDefaults(() => true)).toContainEqual(expect.objectContaining({ id: ai.id, kind: 'travel', active: 'ask' }));
+  await wallet.sharingDefault(ai.id, 'travel', 'always', () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([0]);
+});

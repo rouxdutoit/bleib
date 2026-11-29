@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { access, mkdir } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+import AxeBuilder from '@axe-core/playwright';
+import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-check.mjs';
+import { checkTokenDocs } from './design-tokens.mjs';
+import { checkDesignRules } from './design-rules.mjs';
+import { crossInkIssues } from './cross-ink.mjs';
+import { geometryIssues } from './geometry.mjs';
+import { checkSidebar } from './sidebar.mjs';
+import { checkSheets } from './sheets.mjs';
+
+const extension = fileURLToPath(new URL('..', import.meta.url));
+const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
+await checkStyleOwnership();
+await checkTokenDocs();
+await checkDesignRules();
+execFileSync(process.execPath, ['build.mjs'], { cwd: extension, env: { ...process.env, BLEIB_UI_GALLERY: '1' } });
+for (const target of ['chrome', 'firefox']) {
+  await assert.rejects(access(resolve(extension, 'dist', target, 'ui-gallery.html')), { code: 'ENOENT' });
+}
+await mkdir(artifacts, { recursive: true });
+const browser = await chromium.launch(process.env.BLEIB_CHROMIUM ? { executablePath: process.env.BLEIB_CHROMIUM } : {});
+let audits = 0;
+let checks = 0;
+const axe = async page => {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), []);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  audits++;
+};
+try {
+  for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
+    const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
+    await page.locator('.gallery-title').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const file = resolve(artifacts, `${language}-${colorScheme}-gallery-${width}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery ' + language + ' ' + width);
+      checks++;
+      // The components sheet measures itself: every reading equals the token it names.
+      await page.waitForFunction(() => document.querySelectorAll('.gallery-measure[data-match]').length >= 100);
+      assert.deepEqual(await page.locator('.gallery-measure[data-match=false]').allTextContents(), [], 'measured sizes match their tokens');
+    }
+    if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      // Light and dark come from design.css's own blocks: the dark palette shows the dark tokens on a light page,
+      // and choosing Dark themes the whole sheet, which still passes the computed-value check.
+      assert.equal(await page.locator('.gallery-theme[data-appearance=dark] .gallery-chip').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(10, 10, 10)');
+      await page.locator('.gallery-appearance').getByRole('radio', { name: 'Dark', exact: true }).check();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 10, 10)');
+      await checkDesktopDesign(page, 'gallery forced dark');
+      await page.screenshot({ path: file.replace(/\.png$/u, '-forced-dark.png'), fullPage: true });
+      await page.locator('.gallery-appearance').getByRole('radio', { name: 'System', exact: true }).check();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(246, 231, 154)');
+      const oneOff = await page.addStyleTag({ content: '#states .gallery-state > .primary[data-state=hover] { background-color: rgb(1, 2, 3); }' });
+      await assert.rejects(checkDesktopDesign(page, 'one-off state colour'), /one-off state colour/u);
+      await oneOff.evaluate(node => node.remove());
+      const mutation = await page.addStyleTag({ content: '#buttons .primary { font-size: 19px; padding-left: 7px; background: red; }' });
+      await assert.rejects(checkDesktopDesign(page, 'intentional fixture drift'), /intentional fixture drift/u);
+      await mutation.evaluate(node => node.remove());
+      const oversized = await page.addStyleTag({ content: '.search-field .owner-icon { inline-size: 300px; block-size: 300px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'oversized search glyph'), /component bounds/u);
+      await oversized.evaluate(node => node.remove());
+      const tallAsk = await page.addStyleTag({ content: '.chat-ask { block-size: 45px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'oversized chat ask'), /compact chat ask/u);
+      await tallAsk.evaluate(node => node.remove());
+      const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
+      await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
+      await backing.evaluate(node => node.remove());
+      const subtitle = page.locator('#display .grouped-list .cell-copy .secondary');
+      const subtitleText = await subtitle.textContent();
+      await subtitle.evaluate(node => {
+        const heading = node.closest('.grouped-list').querySelector('.group-heading');
+        node.textContent = `${heading.textContent} · ${node.textContent}`;
+      });
+      await assert.rejects(checkDesktopDesign(page, 'repeated group heading fixture'), /secondary text must not repeat the section heading/u);
+      await subtitle.evaluate((node, original) => { node.textContent = original; }, subtitleText);
+      const misaligned = await page.addStyleTag({ content: '.menu-trigger .button-icon { transform: translateY(1px); }' });
+      await assert.rejects(checkDesktopDesign(page, 'misaligned button icon'), /button icon optical centre differs by over 0.5 px/u);
+      await misaligned.evaluate(node => node.remove());
+      const oversize = await page.addStyleTag({ content: '#split-example .split-view { --memory-list-width: 400px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'oversize memory pane'), /requires a 320–380 px list/u);
+      await oversize.evaluate(node => node.remove());
+      const icon = await page.getByRole('button', { name: 'Edit answer', exact: true }).elementHandle();
+      await icon.evaluate(control => control.removeAttribute('aria-label'));
+      await assert.rejects(checkDesktopDesign(page, 'unnamed icon fixture'), /icon button needs an accessible name/u);
+      await icon.evaluate(control => control.setAttribute('aria-label', 'Edit answer'));
+      const primary = page.locator('#buttons .primary').first();
+      await primary.scrollIntoViewIfNeeded();
+      const before = await primary.boundingBox();
+      const checkHover = () => primary.evaluate(node => {
+        const original = node.style.backgroundColor;
+        node.style.backgroundColor = 'var(--button-primary-hover)';
+        const expected = getComputedStyle(node).backgroundColor;
+        node.style.backgroundColor = original;
+        return getComputedStyle(node).backgroundColor === expected;
+      });
+      assert.equal(await checkHover(), false);
+      await primary.hover();
+      assert.equal(await checkHover(), true);
+      await page.mouse.down();
+      assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
+      assert.deepEqual(await primary.boundingBox(), before);
+      await page.mouse.up();
+      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      const copy = page.getByRole('button', { name: 'Copy', exact: true });
+      assert.equal(await copy.getAttribute('title'), 'Copy');
+      assert.equal((await copy.boundingBox()).height, 32);
+      await copy.click();
+      const copied = page.locator('.copy-command.done');
+      const outcome = await Promise.race([copied.waitFor().then(() => 'copied'),
+        page.getByText('Couldn’t copy the command.', { exact: true }).waitFor().then(() => 'failed')]);
+      assert.equal(outcome, 'copied');
+      assert.equal(await page.locator('.copy-announce').textContent(), 'Copied');
+      assert.equal(await copied.evaluate(node => getComputedStyle(node.querySelector('.copy-tick')).opacity), '1');
+      await copied.waitFor({ state: 'detached', timeout: 3000 });
+      assert.equal(await page.locator('.copy-announce').textContent(), '');
+      // The sidebar's disclosure chevron shows while the pointer is over its section: a 24 px accessory, measured as such.
+      await page.locator('#sidebar .sidebar-section').first().hover();
+      await page.locator('#sidebar .sidebar-disclosure').first().waitFor({ state: 'visible' });
+      await checkDesktopDesign(page, 'sidebar disclosure on hover');
+      await page.mouse.move(0, 0);
+      await page.emulateMedia({ contrast: 'more' });
+      const material = page.locator('.notification').first();
+      assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+      await page.emulateMedia({ contrast: 'no-preference' });
+    }
+    const menu = page.locator('#menus .menu-trigger:not(.more-menu, .add-menu)');
+    await menu.click();
+    await page.getByRole('menu').waitFor();
+    assert.equal(await page.getByRole('menu').evaluate(panel => [...panel.querySelectorAll('button')].some(item =>
+      item.matches(':focus-visible') || getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)')), false);
+    await page.keyboard.press('Escape');
+    await menu.press('ArrowDown');
+    await page.getByRole('menu').waitFor();
+    assert.equal(await page.getByRole('menu').locator('button:not(:disabled)').first().evaluate(item => item === document.activeElement), true);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'open gallery menu');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-menu.png'), fullPage: true });
+    await page.keyboard.press(language === 'en' ? 'T' : 'R');
+    assert.equal(await page.locator('[role=menuitemradio]:focus').innerText(), language === 'en' ? 'Travel' : 'Reisen');
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.evaluate(item => item === document.activeElement), true);
+    await menu.press('Shift+F10');
+    await page.getByRole('menu').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: language === 'en' ? 'About Receipts' : 'Über Belege' }).press('Enter');
+    await page.getByRole('dialog').waitFor();
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery popover');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-popover.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.locator('#dialogs button').first().press('Enter');
+    await page.getByRole('dialog').waitFor();
+    if (width !== 360) await page.waitForFunction(() => [...document.querySelectorAll('#dialogs .gallery-measure')]
+      .some(node => node.dataset.token === '--sheet-width' && node.dataset.match === 'true'));
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery sheet');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-sheet.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.locator('#dialogs button').nth(1).press('Enter');
+    await page.getByRole('alertdialog').waitFor();
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery destructive alert');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+    // A sheet's next step, as an import ends in its reveal.
+    await page.getByRole('button', { name: language === 'en' ? 'Show Next Step' : 'Nächsten Schritt zeigen', exact: true }).press('Enter');
+    await page.getByRole('button', { name: language === 'en' ? 'Save to bleib' : 'In bleib speichern', exact: true }).press('Enter');
+    await page.locator('dialog.import-reveal .sheet-note').waitFor();
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery next step');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-next-step.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    const toggle = page.getByRole('switch').first();
+    assert.equal(await toggle.isChecked(), true);
+    await toggle.press('Space');
+    assert.equal(await toggle.isChecked(), false);
+    assert.deepEqual(await toggle.evaluate(input => {
+      const track = getComputedStyle(input.nextElementSibling);
+      return [track.outlineStyle, track.transitionDuration];
+    }), ['solid', '0s']);
+    await toggle.press('Space');
+    const chatOpen = page.locator('#dialogs').getByRole('button', {
+      name: language === 'en' ? 'Open Composer' : 'Eingabe öffnen', exact: true,
+    });
+    await chatOpen.press('Enter');
+    const chat = page.locator('dialog.chat-sheet');
+    await chat.waitFor();
+    await chat.evaluate(node => Promise.allSettled(node.getAnimations().map(animation => animation.finished)));
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery chat sheet');
+      checks++;
+    }
+    if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      const drift = await page.addStyleTag({ content: '.switch-track::after { width: 25px; } .site-composer { border-radius: 18px; } .bleib-card { padding: 4px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'site geometry drift'), error =>
+        /switch must use/u.test(error.message) && /composer must match/u.test(error.message) &&
+        /notification must use the website BleibCard/u.test(error.message));
+      await drift.evaluate(node => node.remove());
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-chat.png') });
+    await page.keyboard.press('Escape');
+    await chat.waitFor({ state: 'detached' });
+    assert.equal(await chatOpen.evaluate(item => item === document.activeElement), true);
+    await page.getByRole('button', { name: language === 'en' ? 'Show the Guide' : 'Hinweis zeigen' }).press('Enter');
+    await page.locator('.guide-outline').waitFor({ state: 'visible' });
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'guide outline');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-guide.png') });
+    if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      const change = await page.addStyleTag({ content: '.guide-outline { pointer-events: auto !important; }' });
+      await assert.rejects(checkDesktopDesign(page, 'guide outline drift'), /pointer-transparent/u);
+      await change.evaluate(node => node.remove());
+    }
+    const save = page.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
+    await save.press('Enter');
+    await page.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
+    await context.close();
+  }
+  // Every × (pill, ask, warning, tell and tip) is measured in pixels at 1× and 2×, light and dark (founder item 2).
+  let crosses = 0;
+  for (const colorScheme of ['light', 'dark']) for (const deviceScaleFactor of [1, 2]) {
+    const context = await browser.newContext({ colorScheme, deviceScaleFactor, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+    await page.locator('.gallery-title').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByRole('button', { name: 'Show Popover Tip', exact: true }).click();
+    await page.locator('.tip-popover:popover-open .tip-dismiss').waitFor();
+    const where = `${colorScheme} ${deviceScaleFactor}× `;
+    const { issues, measured } = await crossInkIssues(page, '.notice-x', where);
+    const measuredIssues = () => page.evaluate(`(${geometryIssues.toString()})()`);
+    const placed = (await measuredIssues()).filter(issue => issue.includes('×')).map(issue => where + issue);
+    assert.deepEqual([...issues, ...placed], [], 'Every × is centred in its circle');
+    // Toolbar search and counted pills: the fill and no edge, light and dark, at 1× and 2× (founder: no border, no grey ring).
+    const toolbarIssue = issue => /search field|magnifier|pill/u.test(issue);
+    assert.deepEqual((await measuredIssues()).filter(toolbarIssue), [], where + 'toolbar search and pills');
+    if (colorScheme === 'light' && deviceScaleFactor === 1) {
+      const drift = await page.addStyleTag({ content: '.search-field input { border: 1px solid gray; } .category-pill[aria-pressed=true] .pill { box-shadow: inset 0 0 0 1px gray; } .category-pill:hover { background: gray; }' });
+      await page.locator('#pills .category-pill[aria-pressed=true]').first().hover();
+      const found = (await measuredIssues()).filter(toolbarIssue);
+      assert.ok(found.some(issue => issue.includes('search field draws an edge')) && found.some(issue => issue.includes('pill draws an edge')) &&
+        found.some(issue => issue.includes('target draws around the pill')), 'the toolbar check catches an edge and a ring');
+      await drift.evaluate(node => node.remove());
+      await page.mouse.move(0, 0);
+    }
+    // Every pop-up, a select or a menu pop-up in each state, left to right and right to left: the title and the macOS
+    // up/down chevrons centred, equal insets, the quiet fill and no edge; a pull-down keeps its one down chevron.
+    const popUpIssue = issue => /pop-up|pull-down/u.test(issue);
+    assert.deepEqual((await measuredIssues()).filter(popUpIssue), [], where + 'pop-up buttons');
+    assert.ok(await page.locator('select:has(> .pop-up-face)').count() >= 8 && await page.locator('.menu-trigger.pop-up').count() >= 6);
+    if (colorScheme === 'light' && deviceScaleFactor === 1) {
+      const drift = await page.addStyleTag({ content: '.pop-up-chevrons { translate: 0 1px; } select { border: 1px solid gray; } select::picker-icon { display: block !important; }' });
+      const found = (await measuredIssues()).filter(popUpIssue);
+      assert.ok(found.some(issue => issue.includes('pop-up chevron is')) && found.some(issue => issue.includes('pop-up draws an edge')) &&
+        found.some(issue => issue.includes('browser\'s ▼')), 'the pop-up check catches a low chevron, an edge and the ▼');
+      await drift.evaluate(node => node.remove());
+    }
+    assert.ok(measured >= 4, `measured ${measured} × circles`);
+    crosses += measured;
+    await context.close();
+  }
+  console.log(`Measured ${crosses} × circles in pixels at 1× and 2×.`);
+  await checkSidebar(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('The sidebar lists the categories with counts, one Tab stop, arrow keys and a folding section; the narrow pop-up lists them too.');
+  await checkSheets(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('Sheets and alerts: window inert, footer order, Tab kept inside, Return confirms, Escape cancels, focus returned.');
+} finally {
+  await browser.close();
+}
+console.log(`Gallery passed ${checks} desktop design checks and ${audits} axe and reflow checks.`);

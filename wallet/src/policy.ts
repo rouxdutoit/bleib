@@ -1,4 +1,5 @@
-import { canonical, kindSchema, labels, normalize, sha256, UserError } from './domain.js';
+import { kindSchema } from './request-schema.js';
+import { canonical, normalize, sha256, UserError } from './domain.js';
 import type { Agent, Ask, Kind } from './domain.js';
 
 const phrase = (input: string) => normalize(input).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -41,16 +42,6 @@ function parseKind(input: string | undefined) {
   const kind = kindSchema.safeParse(input);
   if (!kind.success) throw new UserError('Use a wallet kind such as health, finances, or work.');
   return kind.data;
-}
-
-export function describeRule(policy: Policy) {
-  if (policy.type === 'block') {
-    return `Block ${labels[policy.kind].toLowerCase()} ${policy.hosted ? 'for hosted models' : 'for all agents'}.`;
-  }
-  if (policy.type === 'restrict') {
-    return `Block ${labels[policy.kind].toLowerCase()} for every agent except ${policy.agentName}. That agent still needs permission.`;
-  }
-  return `Tell agents to keep ${policy.topic} under €${policy.cents / 100} when a permitted request mentions that topic.`;
 }
 
 export function blocked(rules: Iterable<Rule>, agent: Agent, ask: Ask) {

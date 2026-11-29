@@ -1,34 +1,19 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { z } from 'zod';
+import type { ChoiceHistory, MemoryCategory, SharingChoice } from './memory-assistance.js';
+import type { BrowserSite } from './browser-memory.js';
+import type { RuleMeta } from './working-rules.js';
+export { equal, secret, sha256 } from './primitives.js';
+import type { Ask, Proposed } from './request-schema.js';
+export type { Ask, Proposed } from './request-schema.js';
 
 export const kinds = [
   'identity', 'contact', 'preferences', 'work', 'education', 'location', 'schedule',
-  'activities', 'health', 'finances', 'relationships', 'credentials', 'private',
+  'activities', 'health', 'finances', 'relationships', 'credentials', 'private', 'working-rules',
 ] as const;
 export type Kind = (typeof kinds)[number];
-export const labels: Record<Kind, string> = {
-  identity: 'About you', contact: 'Contact details', preferences: 'Preferences',
-  work: 'Work and projects', education: 'Education and skills', location: 'Places',
-  schedule: 'Plans and appointments', activities: 'Activities and interests',
-  health: 'Health', finances: 'Finances', relationships: "Other people’s private details",
-  credentials: 'Credentials', private: 'Unsorted private notes',
-};
+// Private by default: these kinds always ask before an AI sees them. A home city or a job is an everyday fact
+// (journey B P0-4); the person can still mark any memory Private.
 export const sensitiveKind = (kind: Kind) =>
-  ['health', 'finances', 'relationships', 'credentials', 'private'].includes(kind);
-
-export const kindSchema = z.enum(kinds);
-export const askSchema = z.object({
-  purpose: z.string().trim().min(1).max(240).regex(/^[^\p{Cc}\p{Cf}]+$/u),
-  kinds: z.array(kindSchema).min(1).max(kinds.length),
-  question: z.string().trim().max(500).optional(),
-}).strict();
-export const proposeSchema = z.object({
-  content: z.string().trim().min(1).max(8000),
-  kind: kindSchema,
-  reason: z.string().trim().min(1).max(500),
-}).strict();
-export type Ask = z.infer<typeof askSchema>;
-export type Proposed = z.infer<typeof proposeSchema>;
+  ['health', 'finances', 'relationships', 'contact', 'identity', 'credentials', 'private'].includes(kind);
 
 export type ProxyProtocol = 'openai' | 'anthropic';
 export type Destination = {
@@ -50,15 +35,30 @@ export function destination(value: string, model?: string): Destination {
   return { value: `${match?.[1]}:${provider}`, provider, model: model?.trim() ?? null };
 }
 
-export interface EntryRef { id: string; version: number }
+export const captureSlots = ['seat', 'tea', 'residence'] as const;
+export type CaptureSlot = (typeof captureSlots)[number];
+
+interface EntryRef { id: string; version: number }
 export interface Entry extends EntryRef {
   ownerOnly?: boolean;
+  sharing?: Record<string, SharingChoice>;
+  category?: 'food' | 'travel';
+  reviewedAt?: number;
+  addedAt?: number;
+  alwaysAdd?: true;
   file: string;
   digest: string;
   title: string;
   kind: Kind;
   sensitive: boolean;
   sourceId?: string;
+  slot?: string;
+  captureSlot?: CaptureSlot;
+  supersededBy?: string;
+  automaticCapture?: true;
+  captureAgentId?: string;
+  providerScope?: BrowserSite;
+  workingRule?: RuleMeta;
 }
 
 export interface Pairing {
@@ -68,6 +68,7 @@ export interface Pairing {
   codeHash: string;
   expires: number;
   used: boolean;
+  browser?: true;
 }
 export interface Agent {
   id: string;
@@ -75,19 +76,34 @@ export interface Agent {
   destination: Destination;
   credentialHash: string;
   revoked: boolean;
+  browserSite?: BrowserSite;
+  browserCredentialVersion?: 2;
+  mcpKey?: string;
+  mcpRuleHook?: true;
+  mcpFileSync?: string;
+  browserConsentWithdrawn?: true;
+  browserRecipientUnknown?: true;
+  memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
+  memoryDefaults?: Partial<Record<MemoryCategory, SharingChoice>>;
+  introduced?: { destination: string; time: string };
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
 export interface Grant extends Scope {
   id: string;
-  duration: 'once' | 'always' | 'denied';
+  duration: 'once' | 'always' | 'automatic' | 'denied';
   sensitive: boolean;
   lastUsed: number;
   decidedAt?: string;
   revoked: boolean;
+  withdrawn?: true;
   consumePreview?: { request: string; fingerprint: string; expires: number };
 }
+type SkippedFact = { entry: EntryRef; reason: 'unsafe_fact' | 'fact_limit' };
 export interface Preview {
+  skipped?: SkippedFact[];
   content: string;
+  // A browser draft line's memories, one stored sentence each, in `entries` order (browser-memory.ts).
+  facts?: string[];
   entries: EntryRef[];
   sensitiveKinds: Kind[];
   releasedKinds: Kind[];
@@ -98,6 +114,11 @@ export interface Approval extends Preview {
   agentName: string;
   destination: Destination;
   ask: Ask;
+  ownerTask?: string;
+  browserSuggestion?: true;
+  browserScoped?: true;
+  mcp?: true;
+  workingRules?: { projects: string[]; project?: string; mode: 'session' | 'sync' | 'remove' };
   needed: Kind[];
   request: string;
   fingerprint: string;
@@ -106,7 +127,13 @@ export interface Approval extends Preview {
 }
 export interface Proposal extends Proposed {
   id: string; agent: string; agentId?: string; time: string;
-  pastedFrom?: 'ChatGPT' | 'Claude'; status?: 'saved' | 'dismissed';
+  pastedFrom?: 'ChatGPT' | 'Claude' | 'Gemini';
+  exportSource?: 'memory' | 'chat';
+  importId?: string;
+  observedAt?: number;
+  importHistory?: { content: string; source: 'memory' | 'chat'; observedAt?: number }[];
+  browserCapture?: true;
+  status?: 'saved' | 'dismissed';
 }
 export interface Receipt {
   receipt_id: string;
@@ -115,9 +142,14 @@ export interface Receipt {
   agent_id: string;
   destination: string;
   destination_basis: 'declared' | 'observed';
+  browser_site?: BrowserSite;
+  browser_account_hint?: string;
+  browser_share_mode?: 'automatic';
+  browser_write?: 'acknowledge';
+  working_rules?: { tool: string; project?: string; count: number };
   destination_host?: string;
   outbound_digest?: string;
-  decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always'; decided_at?: string }[];
+  decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always' | 'automatic'; decided_at?: string }[];
   provider: string | null;
   model: string | null;
   purpose: string;
@@ -126,24 +158,26 @@ export interface Receipt {
   grant_ids: string[];
   content: string;
   content_digest: string;
+  sensitive_kinds?: Kind[];
+  not_shared_kinds?: Kind[];
+  skipped?: SkippedFact[];
   entries: EntryRef[];
   prev_hash: string | null;
   hash: string;
 }
+// A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go
+// (loop 1 P1-8); `sent_entries` lists the entries still in a message from which some were removed.
+export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[] };
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
-  | { state: 'no_match'; constraints?: string[] }
+  | { state: 'no_match'; constraints?: string[]; ruleOffer?: true }
   | { state: 'ready'; agent: string; destination: string; kinds: readonly Kind[] }
-  | { state: 'approval_required'; grant_request_id: string; approve_url: string; fresh?: boolean }
-  | { state: 'released'; receipt_id: string; content: string; constraints?: string[] }
+  | { state: 'approval_required'; grant_request_id: string; fresh?: boolean }
+  | { state: 'released'; receipt_id: string; content: string; constraints?: string[]; skill?: string }
   | { state: 'proxy_ready'; reference: string; constraints?: string[] }
   | { state: 'proposal_pending'; proposal_id: string };
 
 export class UserError extends Error {}
-export const secret = (bytes = 32) => randomBytes(bytes).toString('base64url');
-export const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-export const equal = (a: string, b: string) =>
-  Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 export const credentialPattern = /^[A-Za-z0-9_-]{43}$/;
 export const normalize = (s: string) => s.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 
@@ -153,4 +187,12 @@ export function canonical(value: unknown): string {
   const record = value as Record<string, unknown>;
   return `{${Object.keys(record).sort().filter(key => record[key] !== undefined)
     .map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;
+}
+
+export interface MemoryChange {
+  id: string;
+  time: string;
+  action: 'saved' | 'superseded' | 'undo';
+  entry: { id: string; version: number };
+  previous?: { id: string; version: number };
 }

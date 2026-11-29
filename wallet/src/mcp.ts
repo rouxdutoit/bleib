@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
+import { realpath } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { InitializeResultSchema, isInitializeRequest, type JSONRPCMessage, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { askSchema, credentialPattern, equal, proposeSchema, sha256 } from './domain.js';
+import { localAgentRequest } from './local-agent.js';
+import { codingClient, mcpClientSchema, mcpRequest, type McpRequest } from './mcp-protocol.js';
+import { extensionRequest } from './mcp-extension-client.js';
+import { workingProject } from './working-rule-project.js';
+import { rulesDeliveryLimit } from './working-rules.js';
+import { askSchema, proposeSchema } from './request-schema.js';
+import { credentialPattern, equal, sha256 } from './domain.js';
 import type { Ask, Proposed, ToolReply } from './domain.js';
 import { json, jsonBody } from './http.js';
 import type { Wallet } from './wallet.js';
@@ -16,7 +24,7 @@ export interface AgentOperations {
   propose(input: Proposed): Promise<ToolReply>;
 }
 
-export function operations(wallet: Wallet, credential: string): AgentOperations {
+function operations(wallet: Wallet, credential: string): AgentOperations {
   return {
     status: () => wallet.status(credential),
     ask: input => wallet.ask(credential, input),
@@ -33,6 +41,7 @@ function format(result: ToolReply): CallToolResult {
     const { content, ...status } = result;
     return { content: [{ type: 'text', text: content }], structuredContent: status };
   }
+  if (result.state === 'locked') return { content: [{ type: 'text', text: 'bleib is locked; open bleib to continue' }], structuredContent: { state: 'locked' } };
   const status = { ...result };
   if ('fresh' in status) delete status.fresh;
   return { content: [{ type: 'text', text: JSON.stringify(status) }], structuredContent: status };
@@ -46,36 +55,32 @@ async function safe(action: () => Promise<ToolReply>): Promise<ToolReply> {
   }
 }
 
-export function createMcp(ops: AgentOperations) {
+function createMcp(ops: AgentOperations, extension = false, working?: () => Promise<ToolReply>) {
   const server = new McpServer({ name: 'bleib', version: '0.2.0' }, {
-    instructions: 'Call bleib_status first. If asked for approval, show the person the approval link and retry after they decide.',
+    instructions: extension ? 'Call bleib_status first. Ask for up to two kinds for a specific task. If approval is needed, ask the person to open the bleib browser toolbar, then retry the same request.' : 'Call bleib_status first. If asked for approval, ask the person to open Sharing requests in bleib and retry after they decide.',
   });
   server.registerTool('bleib_status', {
     description: 'Call first to check wallet availability and your connection.',
   }, async () => format(await safe(ops.status)));
   server.registerTool('bleib_context_request', {
-    description: 'Ask for brief matching excerpts. State the specific purpose. If a proxy reference is returned, preserve it as tool-result text.',
+    description: extension ? 'Ask for one or two kinds of matching details for a specific task.'
+      : 'Ask for brief matching excerpts. State the specific purpose. If a proxy reference is returned, preserve it as tool-result text.',
     inputSchema: askSchema,
   }, async (input, extra) => {
     const result = await safe(() => ops.ask(input));
-    if (result.state !== 'approval_required' || !result.fresh) return format(result);
+    if (extension || result.state !== 'approval_required' || !result.fresh) return format(result);
     const capability = server.server.getClientCapabilities()?.elicitation;
-    if (!capability || extra.signal.aborted) return format(result);
+    if (!capability || (!capability.form && capability.url) || extra.signal.aborted) return format(result);
     const options = { relatedRequestId: extra.requestId, signal: extra.signal, timeout: 45_000 };
     try {
-      const reply = capability.url
-        ? await server.server.elicitInput({
-          mode: 'url', elicitationId: result.grant_request_id, url: result.approve_url,
-          message: 'Open your bleib wallet to review a sharing request.',
-        }, options)
-        : await server.server.elicitInput({
+      const reply = await server.server.elicitInput({
           mode: 'form', requestedSchema: { type: 'object', properties: {} },
-          message: `Review the sharing request in your bleib wallet: ${result.approve_url}`,
+          message: 'Open Sharing requests in bleib, decide, then return here.',
         }, options);
-      // Elicitation only surfaces the link. The wallet checks the independent owner decision.
+      // The client's answer cannot approve the request.
       if (reply.action === 'accept' && !extra.signal.aborted) return format(await safe(() => ops.ask(input)));
     } catch {
-      // The same link remains actionable if the client dismisses or cannot render the prompt.
+      // The request can still be decided in either owner app.
     }
     return format(result);
   });
@@ -83,16 +88,41 @@ export function createMcp(ops: AgentOperations) {
     description: 'Suggest a note for the owner to review. This gives no permission to read anything.',
     inputSchema: proposeSchema,
   }, async input => format(await safe(() => ops.propose(input))));
+  if (working) {
+    server.registerTool('bleib_working_rules', { description: 'Read your approved working rules for this tool and project. Ask the person to review the request in the bleib toolbar if prompted.' },
+      async () => format(await safe(working)));
+    server.registerResource('working-rules', 'bleib://working-rules', { mimeType: 'text/plain', title: 'Working rules' }, async uri => ({
+      contents: [{ uri: uri.href, mimeType: 'text/plain', text: format(await safe(working)).content.map(item => item.type === 'text' ? item.text : '').join('\n') }],
+    }));
+  }
   return server;
 }
 
-export function bearer(req: IncomingMessage) {
+export class WorkingRulesStdio extends StdioServerTransport {
+  constructor(private readRules: () => Promise<ToolReply>) { super(); }
+
+  override async send(message: JSONRPCMessage) {
+    if ('result' in message && InitializeResultSchema.safeParse(message.result).success) {
+      const rules = await safe(this.readRules);
+      const base = typeof message.result.instructions === 'string' ? message.result.instructions : '';
+      const instructions = rules.state === 'released' && Buffer.byteLength(rules.content) <= rulesDeliveryLimit
+        ? base + '\n\nWorking rules from the person using this tool:\n' + rules.content
+        : rules.state === 'approval_required' ? base + '\nWorking rules are waiting for approval. Use bleib_working_rules after the person decides.' : base;
+      return super.send({ ...message, result: { ...message.result, instructions } });
+    }
+    return super.send(message);
+  }
+}
+
+function bearer(req: IncomingMessage) {
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7) : '';
   return credentialPattern.test(token) ? token : '';
 }
 
 const sessionLifetime = 30 * 60 * 1000;
+const sessionLimit = 128;
+const sessionsPerPairing = 4;
 interface Session {
   server: McpServer;
   transport: StreamableHTTPServerTransport;
@@ -102,6 +132,8 @@ interface Session {
 
 export class McpHttp {
   private sessions = new Map<string, Session>();
+  private opening = new Map<string, number>();
+  private openingCount = 0;
 
   constructor(private wallet: Wallet) {}
 
@@ -130,7 +162,14 @@ export class McpHttp {
     if (req.method !== 'POST') return json(res, 400, { state: 'denied' });
     const message = await jsonBody(req);
     if (!isInitializeRequest(message)) return json(res, 400, { state: 'denied' });
-    if (this.sessions.size >= 128) return json(res, 503, { state: 'unavailable' });
+    if ((await this.wallet.status(token)).state !== 'ready') return json(res, 401, { state: 'denied' });
+    const opening = this.opening.get(tokenHash) ?? 0;
+    const active = [...this.sessions.values()].filter(session => equal(session.tokenHash, tokenHash)).length;
+    if (active + opening >= sessionsPerPairing || this.sessions.size + this.openingCount >= sessionLimit) {
+      return json(res, 503, { state: 'unavailable' });
+    }
+    this.opening.set(tokenHash, opening + 1);
+    this.openingCount++;
 
     const server = createMcp(operations(this.wallet, token));
     const transport = new StreamableHTTPServerTransport({
@@ -138,10 +177,14 @@ export class McpHttp {
       onsessioninitialized: id => { this.sessions.set(id, { server, transport, tokenHash, touched: now }); },
     });
     transport.onclose = () => { if (transport.sessionId) this.sessions.delete(transport.sessionId); };
-    await server.connect(transport);
     try {
+      await server.connect(transport);
       await transport.handleRequest(req, res, message);
     } finally {
+      this.openingCount--;
+      const remaining = (this.opening.get(tokenHash) ?? 1) - 1;
+      if (remaining) this.opening.set(tokenHash, remaining);
+      else this.opening.delete(tokenHash);
       if (!transport.sessionId) await server.close();
     }
   }
@@ -176,18 +219,10 @@ export async function handleBridge(wallet: Wallet, req: IncomingMessage, res: Se
   return json(res, 200, result);
 }
 
-export async function serveStdio(origin: string, credential: string) {
-  async function send(request: BridgeRequest): Promise<ToolReply> {
-    if (!credentialPattern.test(credential)) return { state: 'denied' };
-    return safe(async () => {
-      const response = await fetch(`${origin}/stdio`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
-        headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      });
-      if (!response.ok) return { state: response.status === 401 ? 'denied' : 'unavailable' };
-      return await response.json() as ToolReply;
-    });
+export async function serveStdio(home: string, credential: string) {
+  function send(request: BridgeRequest): Promise<ToolReply> {
+    if (!credentialPattern.test(credential)) return Promise.resolve({ state: 'denied' });
+    return safe(() => localAgentRequest(home, credential, request));
   }
 
   const server = createMcp({
@@ -196,4 +231,26 @@ export async function serveStdio(origin: string, credential: string) {
     propose: input => send({ action: 'propose', input }),
   });
   await server.connect(new StdioServerTransport());
+}
+
+export async function serveExtensionStdio(root: string, client: string) {
+  async function send(request: McpRequest): Promise<ToolReply> {
+    const parsed = mcpRequest.safeParse(request);
+    if (!parsed.success) return { state: 'denied' };
+    return safe(() => extensionRequest(root, client, parsed.data));
+  }
+  const project = codingClient.safeParse(client).success && (async () => {
+    const cwd = await realpath(process.cwd());
+    return cwd === await realpath(homedir()) ? { projects: [] } : workingProject(cwd);
+  })().catch(() => ({ projects: [] }));
+  const working = mcpClientSchema.safeParse(client).success ? async () => {
+    const { projects, project: name } = { projects: [], project: undefined, ...await project };
+    return send({ action: 'working-rules', mode: 'session', projects, project: name });
+  } : undefined;
+  const server = createMcp({
+    status: () => send({ action: 'status' }),
+    ask: input => send({ action: 'ask', input }),
+    propose: input => send({ action: 'propose', input }),
+  }, true, working);
+  await server.connect(working ? new WorkingRulesStdio(working) : new StdioServerTransport());
 }
