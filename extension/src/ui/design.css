@@ -560,7 +560,8 @@ button, .action {
 .plain { color: var(--ink); background: transparent; backdrop-filter: none; }
 /* Cancel and Not Now are one bordered push button in every sheet and alert footer, as macOS 27 draws them in a Mail
    sheet, a Save panel and an NSAlert alike (loop 4 design P1-2): never quiet text in one and a capsule in the next. */
-:is(.sheet-actions, .alert-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
+/* The small approval window over a chat is that kind of decision too (journey loop 4 P1-4). */
+:is(.sheet-actions, .alert-actions, .approve-card > .setup-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
 a:not(.action, .primary) { color: var(--ink); }
 button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
@@ -571,7 +572,7 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
   }
   :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
   :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
-  :is(.sheet-actions, .alert-actions) > :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) {
+  :is(.sheet-actions, .alert-actions, .approve-card > .setup-actions) > :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) {
     background-color: var(--button-secondary-hover);
   }
 }
@@ -2433,7 +2434,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .popup-search-results:empty { display: none; }
 .popup-search-results button { text-align: start; min-inline-size: 0; }
-.popup .popup-search-results button {
+/* Result rows only: the told card's pill × keeps its 18 px circle (journey loop 4 P1-6). */
+.popup .popup-search-results button:not(.notice-x) {
   display: flex; justify-content: space-between; min-block-size: var(--row-height-single);
   padding: var(--space-1) var(--space-2); border-radius: var(--radius-control);
   background: var(--fill); color: var(--ink); font: var(--type-body); font-weight: var(--weight-medium);

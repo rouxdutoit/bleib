@@ -304,6 +304,9 @@ async function run(path, output, locale, color) {
     assert.equal(await search.inputValue(), '', `${prefix}: the field clears for the next thing`);
     assert.ok((await found(de ? 'Jasmintee' : 'jasmine')).value.length, `${prefix}: the popup saved the sentence`);
     await shot('popup-told');
+    // The pill's × is the 18 px circle every bleib card uses, never a stretched result-row button.
+    const cross = await told.locator('.pill-remove').evaluate(node => { const box = node.getBoundingClientRect(); return [box.width, box.height]; });
+    assert.deepEqual(cross, [18, 18], `${prefix}: the told pill’s × is ${cross.join(' × ')} px`);
     await told.locator('.pill-remove').click();
     await told.waitFor({ state: 'detached' });
     assert.equal((await found(de ? 'Jasmintee' : 'jasmine')).value.length, 0, `${prefix}: Undo takes it out again`);

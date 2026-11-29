@@ -534,6 +534,9 @@ async function c14({ owner, context }) {
   assert.equal(owner.url(), ownerUrl, 'P1-4: the bleib tab is not brought forward for the approval');
   const panel = window.locator('.approve-card');
   await panel.waitFor();
+  // Not Now is the same bordered secondary button as Cancel on every sheet and alert (loop 4 design P1-2), never quiet text.
+  const notNow = await panel.getByRole('button', { name: 'Not Now', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor);
+  assert.notEqual(notNow, 'rgba(0, 0, 0, 0)', 'P1-4: the approval window’s Not Now is quiet text, unlike Cancel on every sheet');
   assert.equal(await panel.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
   assert.equal(await panel.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
   await shot(window, 'p1-4-approve-window');
