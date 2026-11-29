@@ -148,18 +148,9 @@ const en = {
       title: 'Share your health notes with Claude?',
       message: 'For your running plan. Health is sensitive, so bleib asks first.',
       action: 'Allow Once',
+      deny: 'Not Now',
       allowed: 'Allowed',
-      later: { ai: 'Claude', title: 'Added for Claude', sub: 'Aisle seat', icon: 'airline_seat', tag: 'Always on' },
-    },
-    need: {
-      rows: [
-        { k: 'Travel', v: 'Aisle seat', icon: 'airline_seat', use: true },
-        { k: 'Travel', v: 'Carry-on only', icon: 'luggage', use: true },
-        { k: 'Work', v: 'Product designer', icon: 'work' },
-        { k: 'Health', v: 'Private', icon: 'favorite', locked: true },
-      ],
-      asks: 'Asks first',
-      draft: 'Plan a weekend in Lisbon for me.',
+      draft: 'Plan my running week.',
     },
     receipt: {
       title: 'Added for Gemini',
@@ -346,18 +337,9 @@ const de: Strings = {
       title: 'Gesundheitsnotizen mit Claude teilen?',
       message: 'Für deinen Laufplan. Gesundheit ist sensibel, darum fragt bleib vorher.',
       action: 'Einmal erlauben',
+      deny: 'Nicht jetzt',
       allowed: 'Erlaubt',
-      later: { ai: 'Claude', title: 'Für Claude hinzugefügt', sub: 'Gangplatz', icon: 'airline_seat', tag: 'Immer an' },
-    },
-    need: {
-      rows: [
-        { k: 'Reisen', v: 'Gangplatz', icon: 'airline_seat', use: true },
-        { k: 'Reisen', v: 'Nur Handgepäck', icon: 'luggage', use: true },
-        { k: 'Arbeit', v: 'Produktdesign', icon: 'work' },
-        { k: 'Gesundheit', v: 'Privat', icon: 'favorite', locked: true },
-      ],
-      asks: 'Fragt zuerst',
-      draft: 'Plane ein Wochenende in Lissabon für mich.',
+      draft: 'Plane meine Laufwoche.',
     },
     receipt: {
       title: 'Für Gemini hinzugefügt',
