@@ -550,6 +550,9 @@ export async function checkEmptyAnswer(build, memory) {
       const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
       await waitFor(async () => await toggle.getAttribute('aria-checked') === 'false', 'Switch It Off did not switch it off', 15_000);
       await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'no confirmation in the chat', 10_000);
+      // The confirmation says it all: no guide asking the person to switch off what bleib just switched off.
+      await delay(800);
+      assert.doesNotMatch(await chatCardText(ai), /Switch off Memory in ChatGPT\?/u, 'the memory guide still asks after bleib switched it off');
     }
   } finally { await s.close(); }
 }

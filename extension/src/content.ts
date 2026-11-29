@@ -524,6 +524,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // During an import the tour paints its own card here and carries on once Memory is off; the plain guide would
       // cover that card and stop the tour (seen with the AI tab in view).
       if (tour.blocking()) return;
+      // Once bleib has switched it off here itself, the confirmation says it all: no guide asking to switch it off.
+      if (switchedOffHere && observedMemory === 'off') { controls.replaceChildren(); return; }
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
       // The import checklist stops offering "Switch Off Memory" once the person has switched it off here.
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
@@ -543,10 +545,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Switch It Off from bleib opened this page: bleib switches the memory off here and confirms it, or says it couldn't
   // and leaves the outlined switch to the person (founder, loop 5).
   let autoOffAsked = false;
+  let switchedOffHere = false;
   async function autoSwitchOff(site: Site) {
     if ((await request('memory-auto-off')).state !== 'ready') return;
     await settledMemoryState(site);
     const off = await switchMemoryOff(site);
+    switchedOffHere = off;
     observedMemory = memoryState(site);
     resting();
     if (off) void send({ action: 'tour-memory-off' });
