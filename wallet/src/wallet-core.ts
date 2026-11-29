@@ -41,6 +41,15 @@ type BrowserPreview = { agentId: string; ask: Ask; request: string; fingerprint:
 type Consent = { grants: Map<Kind, Grant>; needed: Kind[] };
 
 
+// A browser AI the person disconnected, once per AI and account. The newest agent for that account decides, so an
+// account that has since connected again (a new consent scope gives it a new agent) never also reads as disconnected.
+function disconnectedBrowserAgents(store: Store, site?: BrowserSite) {
+  const newest = new Map<string, Agent>();
+  for (const agent of store.agents.values()) if (agent.browserSite) newest.set(`${agent.browserSite} ${agent.destination.value}`, agent);
+  return [...newest.values()].filter(agent => agent.revoked && !agent.browserConsentWithdrawn && !agent.mcpKey &&
+    agent.browserCredentialVersion === 2 && (!site || agent.browserSite === site));
+}
+
 const scopeFor = (agent: Agent, kind: Kind, purpose: string): Scope => ({
   agentId: agent.id, kind, destination: agent.destination.value, purpose: normalize(purpose),
 });
@@ -1933,6 +1942,46 @@ export class WalletCore {
     }, authorize);
   }
 
+  // Undoes Disconnect for a browser AI: its account adds again with the choices it had. Coding tools pair again
+  // instead, and a withdrawn chat consent is renewed by allowing chat access, never here.
+  reconnect(id: string, authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const agent = disconnectedBrowserAgents(store).find(item => item.id === id);
+      if (!agent) throw new UserError('This AI is already connected.');
+      await store.commit({ agents: [{ ...agent, revoked: false }] });
+    }, authorize);
+  }
+
+  // The worker's side of the same: "Turn On" in a chat reconnects that chat's own account, and switching an AI's
+  // chat access on reconnects every account of that AI.
+  reconnectBrowser(site: BrowserSite, credential?: string) {
+    return this.serial(async () => {
+      const store = this.#state;
+      if (!store) return { state: 'locked' } as const;
+      const hash = credential === undefined ? undefined : sha256(credential);
+      const agents = disconnectedBrowserAgents(store, site).filter(agent => !hash || equal(agent.credentialHash, hash));
+      if (agents.length) await store.commit({ agents: agents.map(agent => ({ ...agent, revoked: false })) });
+      return { state: agents.length ? 'reconnected' : 'unchanged' } as const;
+    });
+  }
+
+  // Read only, so looking at a chat never adds an AI to the list: is this chat's account one the person disconnected?
+  browserDisconnected(site: BrowserSite, credential: string) {
+    return this.serial(() => {
+      const hash = sha256(credential);
+      return Boolean(this.#state && disconnectedBrowserAgents(this.#state, site).some(agent => equal(agent.credentialHash, hash)));
+    });
+  }
+
+  disconnectedSites() {
+    return this.serial(() => {
+      const store = this.#state;
+      if (!store) return [];
+      const connected = new Set([...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked).map(agent => agent.browserSite));
+      return [...new Set(disconnectedBrowserAgents(store).map(agent => agent.browserSite!))].filter(site => !connected.has(site));
+    });
+  }
+
   memoryIndex(authorize?: OwnerGuard) {
     return this.owner(async store => {
       await this.migrateSlots(store, 32);
@@ -2325,8 +2374,11 @@ export class WalletCore {
       const grants = [...store.grants.values()].filter(grant => !grant.revoked && !store.agents.get(grant.agentId)?.revoked &&
         (grant.duration !== 'always' || now - grant.lastUsed < grantLifetime) &&
         (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now));
-      const agents = [...store.agents.values()].filter(agent => !agent.revoked).map(agent => ({
+      const disconnected = new Set(disconnectedBrowserAgents(store));
+      // A disconnected browser AI keeps its row, as "Disconnected" with Reconnect (journey loop 4 P0-1).
+      const agents = [...store.agents.values()].filter(agent => !agent.revoked || disconnected.has(agent)).map(agent => ({
         id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite, mcp: Boolean(agent.mcpKey),
+        disconnected: agent.revoked,
         mcpRuleHook: Boolean(agent.mcpRuleHook), mcpFileSync: Boolean(agent.mcpFileSync),
         automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
           !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&

@@ -90,6 +90,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('always-add'), id, version: z.int().positive(), enabled: z.boolean() }),
   z.strictObject({ action: z.literal('automatic'), id, enabled: z.boolean() }),
   z.strictObject({ action: z.literal('revoke'), target: z.string().max(100) }),
+  z.strictObject({ action: z.literal('reconnect'), id }),
   z.strictObject({ action: z.literal('private-kinds') }),
   z.strictObject({ action: z.literal('mark-private'), kinds: z.array(kindSchema).max(32) }),
   z.strictObject({ action: z.literal('rules') }),
@@ -190,6 +191,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'always-add': return wallet.setAlwaysAdd(cmd.id, cmd.version, cmd.enabled, allowed);
     case 'automatic': return wallet.automatic(cmd.id, cmd.enabled, allowed);
     case 'revoke': return wallet.revoke(cmd.target, allowed);
+    case 'reconnect': return wallet.reconnect(cmd.id, allowed);
     case 'private-kinds': return wallet.privateKinds(allowed);
     case 'mark-private': return wallet.markPrivateKinds(cmd.kinds, allowed);
     case 'rules': return wallet.rules(allowed);
