@@ -4,8 +4,7 @@
  * the scene's headline (Rule No. 1: Apple HIG patterns throughout). It plays when seen (scene 1 again each time).
  * Every card reads top to bottom as cause, then result, so the eye ends on the outcome.
  * Steps are driven by scripts/story.ts: it sets data-step="n" and cumulative classes s1..sn.
- * Moves come from the motion kit in global.css (Reveal, Crossfade, Settle via .at-N and .dim-N);
- *   .pick-at-N  a choice is pressed at step N and turns bleib yellow, done
+ * Moves come from the motion kit in global.css (Reveal, Crossfade, Settle via .at-N and .dim-N).
  */
 import DrawTick from './DrawTick.astro';
 import Window from './Window.astro';
@@ -29,8 +28,9 @@ const svg = (name: string, cls = 'g') => icon(name as IconName, cls);
 const cx = (n: number) => `reveal at-${n}`;
 /** What plays the steps (scripts/story.ts) and holds the finished height (scripts/reserve.js). Scene 2 is a chat window,
  *  so, as in the hero, the window's body plays and holds it, and the message box never moves. */
-/** Scene 1 replays each time it comes back into view, and plays a calm crossfade with reduced motion (scripts/story.ts). */
-const replay = scene === 0 ? { 'data-replay': '' } : {};
+/** Scenes 1 and 4 replay each time they come back into view, and still play with reduced motion, calmly, since their
+ *  point is the change itself: the scramble, and the ask before the tap (scripts/story.ts). */
+const replay = scene === 0 || scene === 3 ? { 'data-replay': '' } : {};
 const play = { ...replay, 'data-sv': '', 'data-steps': STEPS[scene], 'data-interval': INTERVAL[scene], 'data-start': START[scene], 'data-gaps': GAPS[scene] || undefined, 'data-step': '0' };
 const chat = scene === 1;
 /** What each finished card shows, in words, for screen readers (the card itself is a hidden picture). */
@@ -39,7 +39,7 @@ const caption = [
   `${c.wallet.title}: ${c.wallet.rows.map((r) => `${r.k}, ${r.v}, ${c.wallet.fromLabel} ${r.from}`).join('; ')}. ${c.wallet.footer}`,
   `${c.propose.app}: “${c.propose.said}” ${c.propose.title}: ${c.propose.fact}.`,
   `${c.wallet.title}: ${c.any.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.any.usedBy} ${names}. ${c.any.caption}`,
-  `${c.ask.draft} ${c.ask.title} ${c.ask.message} ${c.ask.action}.`,
+  `${c.ask.draft} ${c.ask.title} ${c.ask.action}: ${c.ask.done}, ${c.ask.fact}.`,
   `${c.receipt.title}, ${c.receipt.time}. ${c.receipt.purpose}. ${c.receipt.shared.map((x) => x.t).join(', ')}. ${c.receipt.notShared}.`,
   `${c.off.imported}, ${c.off.from}. ${names}: ${c.off.setting} off. ${c.off.note}`,
 ][scene];
@@ -112,22 +112,13 @@ const caption = [
       )}
 
       {scene === 3 && (
-        /* It only asks when it matters: you type a request that needs your health notes, and bleib stops to ask, as an
-           alert with the heart of what it's about; Allow Once is pressed and turns bleib yellow. One question, one tap. */
-        <>
-          <div class="card need-draft"><Composer typed={c.ask.draft} filled /></div>
-          <div class={cx(2)}><div class="reveal-in">
-            <div class="card alert">
-              <span class="alert-sym" set:html={svg('favorite')} />
-              <p class="t-headline">{c.ask.title}</p>
-              <p class="t-foot c-2 msg">{c.ask.message}</p>
-              <div class="pills">
-                <span class="pill t-body crossfade press pick-at-3 at-3"><span>{c.ask.action}</span><span class="done"><span class="tick"><DrawTick /></span>{c.ask.allowed}</span></span>
-                <span class="pill t-body dim-3">{c.ask.deny}</span>
-              </div>
-            </div>
-          </div></div>
-        </>
+        /* It only asks when it matters: you type a request that needs your health notes, and before it goes, bleib's
+           yellow notice drops in above the message box to ask, as all its notices do; Allow once is tapped and the notice
+           says what it added. One question, one tap. */
+        <div class="card need-draft">
+          <BleibCard title={c.ask.done} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} />
+          <Composer typed={c.ask.draft} filled />
+        </div>
       )}
 
       {scene === 4 && (
@@ -253,7 +244,7 @@ const caption = [
   .seal :global(.ch) { position: relative; display: inline-block; text-align: center; }
   .seal :global(.ch.sg) { visibility: hidden; }
   .seal :global(.ch.sg::after) { position: absolute; inset-block-start: 0; inset-inline-start: 50%; transform: translateX(-50%); visibility: visible; color: var(--label-2); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 400; line-height: normal; letter-spacing: 0; content: attr(data-g); }
-  .need-draft { padding: 12px 14px 14px; }
+  .need-draft { --bleib-card-margin: 0 0 8px; padding: 12px 14px 14px; }
   .used { padding: 8px 16px 0; }
   /* The provider's name crossfades in step with the strip. */
   .swap { display: inline-grid; }
@@ -280,23 +271,6 @@ const caption = [
   /* Scene 1: each row says which AI the detail came from, under its kind. */
   .import-card .cell { min-height: 56px; }
   .from { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-
-  /* Alert */
-  .alert { padding: 22px 16px 16px; text-align: center; }
-  /* Like an Apple alert: the symbol of what it is about above the question; Health is the pink heart. */
-  .alert-sym { display: block; width: 30px; height: 30px; margin: 0 auto 10px; color: #ff2d55; }
-  .alert-sym :global(svg) { width: 100%; height: 100%; display: block; }
-  :root[data-theme='dark'] .alert-sym { color: #ff375f; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .alert-sym { color: #ff375f; } }
-  .msg { margin-top: 4px !important; }
-  .pills { display: grid; gap: 8px; margin-top: 18px; }
-  .pill { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--label); font-weight: 500; transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
-  /* Like Added: the pressed choice crossfades to its done label and turns bleib yellow as a tick draws. */
-  .pill.crossfade { display: grid; place-items: center; }
-  .done { display: inline-flex; align-items: center; gap: 6px; }
-  .tick { display: grid; }
-  .tick :global(.draw-tick) { width: 16px; height: 16px; }
-  .s2 .pick-at-2, .s3 .pick-at-3 { background: #f6e79a; color: #0a0a0a; }
 
   /* Notification */
   /* On the marketing site the light theme's page and tray are already yellow, so here a notice is a white card like

@@ -146,10 +146,9 @@ const en = {
     },
     ask: {
       title: 'Share your health notes with Claude?',
-      message: 'For your running plan. Health is sensitive, so bleib asks first.',
-      action: 'Allow Once',
-      deny: 'Not Now',
-      allowed: 'Allowed',
+      action: 'Allow',
+      done: 'Added once for Claude',
+      fact: 'Health notes',
       draft: 'Plan my running week.',
     },
     receipt: {
@@ -335,10 +334,9 @@ const de: Strings = {
     },
     ask: {
       title: 'Gesundheitsnotizen mit Claude teilen?',
-      message: 'Für deinen Laufplan. Gesundheit ist sensibel, darum fragt bleib vorher.',
-      action: 'Einmal erlauben',
-      deny: 'Nicht jetzt',
-      allowed: 'Erlaubt',
+      action: 'Erlauben',
+      done: 'Einmal für Claude hinzugefügt',
+      fact: 'Gesundheitsnotizen',
       draft: 'Plane meine Laufwoche.',
     },
     receipt: {
