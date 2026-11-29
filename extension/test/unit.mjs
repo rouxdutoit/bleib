@@ -1827,9 +1827,30 @@ test('the import checklist keeps its progress in storage until it is finished or
   assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
 });
 
+// The extension's own IndexedDB, as lock-store.ts uses it: one object store, get, put and delete.
+function memoryIndexedDB() {
+  const records = new Map();
+  return { open() {
+    const request = {};
+    const db = { createObjectStore() {}, close() {}, transaction() {
+      const tx = { objectStore: () => ({
+        get: key => ({ result: records.get(key) }),
+        put: (value, key) => { records.set(key, value); return {}; },
+        delete: key => { records.delete(key); return {}; },
+      }) };
+      setTimeout(() => tx.oncomplete?.());
+      return tx;
+    } };
+    setTimeout(() => { request.result = db; request.onupgradeneeded?.(); request.onsuccess?.(); });
+    return request;
+  }, records };
+}
+
 test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
   const previousChrome = globalThis.chrome;
-  t.after(() => { globalThis.chrome = previousChrome; });
+  const previousDB = globalThis.indexedDB;
+  t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
+  globalThis.indexedDB = memoryIndexedDB();
   const session = {};
   const area = values => ({
     get: async keys => Object.fromEntries([keys].flat().map(key => [key, values[key]])),
@@ -1878,6 +1899,62 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   await current.syncRules();
   assert.equal(host.sent.at(-1).type, 'working-rule-files');
   current.stop();
+});
+
+test('a page that writes storage.local cannot switch the app connection on (loop 4 security P2-4)', async t => {
+  const previousChrome = globalThis.chrome;
+  const previousDB = globalThis.indexedDB;
+  t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
+  const local = { mcpEnabled: true };
+  let connects = 0;
+  const install = () => {
+    globalThis.chrome = {
+      permissions: { contains: async () => true },
+      storage: { local: { get: async key => ({ [key]: local[key] }), remove: async key => { delete local[key]; } }, session: { get: async () => ({}) } },
+      alarms: { clear: async () => true, create: async () => {} },
+      runtime: { connectNative: () => { connects++; return { onDisconnect: { addListener() {} }, onMessage: { addListener() {} }, disconnect() {} }; } },
+    };
+  };
+  const { McpBridge } = await bundle('mcp-bridge', { FIREFOX: 'false', FIXTURE_ORIGIN: '""', GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]' });
+  const bridge = () => new McpBridge({ ready: async () => undefined, activeNow: () => false }, async task => task(), () => 1);
+  // A pairing from before 0.9.9 is adopted once and leaves storage.local.
+  globalThis.indexedDB = memoryIndexedDB();
+  install();
+  await bridge().start();
+  assert.equal(connects, 1);
+  assert.equal(local.mcpEnabled, undefined);
+  assert.equal(globalThis.indexedDB.records.get('policy:mcpEnabled'), true);
+  // Once decided, a key planted in storage.local starts nothing.
+  const unpaired = memoryIndexedDB();
+  globalThis.indexedDB = unpaired;
+  await bridge().start();
+  assert.equal(unpaired.records.get('policy:mcpEnabled'), false);
+  local.mcpEnabled = true;
+  connects = 0;
+  await bridge().start();
+  assert.equal(connects, 0, 'a page switched the app connection on through storage.local');
+  const source = await readFile(new URL('../src/mcp-bridge.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
+});
+
+test('paste access goes back when the last bleib window closes mid-checklist (loop 4 security P2-5)', async t => {
+  const previousChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = previousChrome; });
+  let granted = true;
+  let contexts = [];
+  globalThis.chrome = {
+    permissions: { contains: async () => granted, remove: async () => { granted = false; return true; } },
+    runtime: { getURL: path => 'chrome-extension://id/' + path, ContextType: { TAB: 'TAB' }, getContexts: async () => contexts },
+  };
+  const { releaseClipboardWithoutWindow } = await bundle('clipboard-grant', { FIREFOX: 'false' });
+  contexts = [{ tabId: 4, documentUrl: 'chrome-extension://id/owner.html#settings' }, { tabId: 7, documentUrl: 'chrome-extension://id/popup.html' }];
+  await releaseClipboardWithoutWindow(9);
+  assert.equal(granted, true, 'another bleib window still runs the checklist');
+  await releaseClipboardWithoutWindow(4);
+  assert.equal(granted, false, 'the last bleib window closed and paste access stayed');
+  const background = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
+  assert.match(background, /tabs\.onRemoved\.addListener\(tab => \{\n  void releaseClipboardWithoutWindow\(tab\)/u);
+  assert.match(background, /onStartup\.addListener\(\(\) => \{\n  showLockMenu\(\);\n  void releaseClipboardWithoutWindow\(\)/u);
 });
 
 test('every pop-up draws the same chevron.up.chevron.down', async () => {

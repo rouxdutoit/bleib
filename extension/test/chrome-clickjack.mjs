@@ -4,7 +4,8 @@
 //   screen readers;
 // - a page popover opened over the ask with a decoy and pointer-events: none swallows nothing: a real click on the
 //   decoy leaves the draft untouched;
-// - once the cover is gone, the same click on Add adds, so the guard never blocks a person who can see the ask.
+// - once the cover is gone, the same click on Add adds, so the guard never blocks a person who can see the ask;
+// - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -113,6 +114,19 @@ export async function checkClickjacking(dist) {
     await waitFor(async () => (await editor.innerText()) !== task, 'Add did nothing once the ask was visible again');
     assert.match(await editor.innerText(), /vegetarian|aisle/iu);
 
+    // P2-4: storage.local is shared with content scripts. Rewriting the vault's marker, this AI's credential scope and
+    // the app connection switch there neither fakes "storage lost", nor breaks the next ask, nor starts anything.
+    await owner.evaluate(async () => {
+      const { vaultRecovery } = await chrome.storage.local.get('vaultRecovery');
+      await chrome.storage.local.set({ vaultRecovery: { ...vaultRecovery, id: 'forged', consentScope: 'forged' },
+        'providerScope:chatgpt': 'forged', mcpEnabled: true });
+    });
+    const status = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
+    assert.equal(status?.value?.phase, 'ready', `a rewritten marker made bleib report ${JSON.stringify(status?.value?.phase)}`);
+    await chat.goto('https://chatgpt.com/?again');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    await editor.pressSequentially('Plan a weekend trip to Porto');
+    await waitFor(() => control('button', 'Add'), 'a rewritten credential scope silenced the next ask');
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });

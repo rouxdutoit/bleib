@@ -29,8 +29,9 @@ import { setupCheck } from './setup-check-service';
 import { skillReply } from './skill-service';
 import { runSetupFix } from './setup-check';
 import { recordInstall, whatsNewReply } from './whats-new';
-import { BrowserVault, memoryStorage } from './vault-session';
+import { BrowserVault, memoryStorage, renewProviderScope } from './vault-session';
 import { lockAlarm, scheduleLock } from './lock-alarm';
+import { releaseClipboardWithoutWindow } from './clipboard-grant';
 import { placeRoute } from './bleib-places';
 
 const life = 10 * 60_000;
@@ -868,6 +869,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
 });
 chrome.runtime.onStartup.addListener(() => {
   showLockMenu();
+  void releaseClipboardWithoutWindow().catch(() => {});
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
@@ -935,8 +937,7 @@ chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
   if (!affected.length) return;
   invalidateReleases();
   tickets.clear();
-  const scopes = Object.fromEntries(affected.map(site => [`providerScope:${site}`, crypto.randomUUID()]));
-  const changed = storage.set(scopes);
+  const changed = Promise.all(affected.map(renewProviderScope));
   queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
 });
 chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
@@ -965,6 +966,7 @@ chrome.windows.onRemoved.addListener(id => {
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
+  void releaseClipboardWithoutWindow(tab).catch(() => {});
   void memoryStorage.remove(tabAccountKey(tab)).catch(() => {});
   void forgetTab(tab).catch(() => {});
 });

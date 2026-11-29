@@ -12,7 +12,7 @@ import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
 import { passkeyRp } from './passkey-rp';
 import { lockDeadline, noTimer, type LockSettings } from './lock-settings';
-import { forgetIdentity, keepIdentity, keptIdentity, readLockSettings, saveLockSettings } from './lock-store';
+import { forgetIdentity, keepIdentity, keptIdentity, readLockSettings, readPolicy, saveLockSettings, writePolicy } from './lock-store';
 import { cancelLock, scheduleLock } from './lock-alarm';
 
 type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
@@ -31,10 +31,30 @@ type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: 
   protectionNotice?: number; protectionPopup?: number; protectionContextShown?: true };
 const day = 24 * 60 * 60_000;
 type ProofThrottle = { attempts: number; retryAt: number };
+type RecoveryIdentity = { id: string; consentScope?: string };
 
 export const memoryStorage = chrome.storage.session;
 // Firefox exposes storage.session to extension pages and the background only.
 const trusted = FIREFOX ? Promise.resolve() : memoryStorage.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }) ?? Promise.resolve();
+
+// A new scope each time an AI's access is withdrawn, so a credential from before never works again.
+const legacyScope = (site: Site) => `providerScope:${site}`;
+// The first read after the update adopts a scope kept in storage.local before 0.9.9 ('' records that there was none).
+export async function providerScope(site: Site) {
+  let owned = await readPolicy<string>(`scope:${site}`);
+  if (owned === undefined) {
+    const legacy = (await chrome.storage.local.get(legacyScope(site)))[legacyScope(site)];
+    owned = typeof legacy === 'string' ? legacy : '';
+    await writePolicy(`scope:${site}`, owned);
+    await chrome.storage.local.remove(legacyScope(site));
+  }
+  return owned || undefined;
+}
+
+export async function renewProviderScope(site: Site) {
+  await writePolicy(`scope:${site}`, crypto.randomUUID());
+  await chrome.storage.local.remove(legacyScope(site));
+}
 
 export class BrowserVault {
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
@@ -77,11 +97,21 @@ export class BrowserVault {
     return next;
   }
 
+  // The vault's id and consent scope come from the extension's own database, so a page that rewrites storage.local
+  // can neither fake "storage lost" nor move the credential scope; the rest of the marker is reminders only.
   async recovery() {
-    return (await chrome.storage.local.get(markersKey))[markersKey] as Recovery | undefined;
+    const [stored, owned] = await Promise.all([chrome.storage.local.get(markersKey), readPolicy<RecoveryIdentity>('recovery')]);
+    const marker = stored[markersKey] as Recovery | undefined;
+    if (!owned) {
+      // Installs from before 0.9.9 kept the id in storage.local only: adopt it once.
+      if (marker) await writePolicy<RecoveryIdentity>('recovery', { id: marker.id, consentScope: marker.consentScope });
+      return marker;
+    }
+    return { ready: false, ...marker, id: owned.id, consentScope: owned.consentScope } satisfies Recovery;
   }
 
   private async saveRecovery(value: Recovery) {
+    await writePolicy<RecoveryIdentity>('recovery', { id: value.id, consentScope: value.consentScope });
     await chrome.storage.local.set({ [markersKey]: value });
   }
 
@@ -350,8 +380,7 @@ export class BrowserVault {
     if (!await this.ready() || !this.active) return { state: 'locked' } as const;
     const marker = await this.recovery();
     const account = recipient && sha256(canonical([recipient, container])).slice(0, 32);
-    const key = `providerScope:${site}`;
-    const siteScope = (await chrome.storage.local.get(key))[key] as string | undefined;
+    const siteScope = await providerScope(site);
     const scope = siteScope ? [site, account, container, marker?.consentScope, siteScope] : [site, account, container, marker?.consentScope];
     if (!this.active) return { state: 'locked' } as const;
     const credential = base64url(authenticate(this.active.identity, canonical(scope)));

@@ -7,11 +7,22 @@ import type { WalletCore } from '../../wallet/src/wallet-core';
 import { appConnectionsKey } from './mcp-command';
 import { reply } from './messages';
 import { memoryStorage, type BrowserVault } from './vault-session';
+import { readPolicy, writePolicy } from './lock-store';
 import { ruleOfferKey, ruleUpdatesKey } from './working-rule-ask';
 
 const mcpPermission: chrome.permissions.Permissions = { permissions: ['nativeMessaging'] };
 const mcpPendingChanged = 'mcpPendingChanged';
 const enabledKey = 'mcpEnabled';
+// Whether the app connection may start lives in the extension's own database (loop 4 security P2-4). The first check
+// after the update adopts a pairing recorded in storage.local before 0.9.9; after that, storage.local is never read.
+async function mcpEnabled() {
+  const owned = await readPolicy<boolean>(enabledKey);
+  if (owned !== undefined) return owned;
+  const legacy = (await chrome.storage.local.get(enabledKey))[enabledKey] === true;
+  await writePolicy(enabledKey, legacy);
+  await chrome.storage.local.remove(enabledKey);
+  return legacy;
+}
 const reconnect = 'mcp-reconnect';
 const consentExpiry = 'mcp-consent-expiry';
 const maxQueued = 16;
@@ -64,7 +75,7 @@ export class McpBridge {
     // Chrome can grant the permission while a live worker still lacks the API binding.
     const restart = typeof chrome.runtime.connectNative !== 'function';
     await wallet.connectMcp(parsed.data.join(':'), () => this.vault.activeNow(), { learn, sync });
-    await chrome.storage.local.set({ [enabledKey]: true });
+    await writePolicy(enabledKey, true);
     if (restart && !FIREFOX) await this.retry();
     else if (!restart) await this.start();
     await this.syncRules();
@@ -89,7 +100,7 @@ export class McpBridge {
     if (this.port || this.starting) return;
     this.starting = true;
     try {
-      if (!(await chrome.storage.local.get(enabledKey))[enabledKey] || !await chrome.permissions.contains(mcpPermission)) return;
+      if (!await mcpEnabled() || !await chrome.permissions.contains(mcpPermission)) return;
       if (typeof chrome.runtime.connectNative !== 'function') return;
       const port = chrome.runtime.connectNative(mcpHost);
       this.port = port;
@@ -238,7 +249,7 @@ export class McpBridge {
   }
 
   async pending() {
-    if (!(await chrome.storage.local.get(enabledKey))[enabledKey] || !await chrome.permissions.contains(mcpPermission)) return [];
+    if (!await mcpEnabled() || !await chrome.permissions.contains(mcpPermission)) return [];
     const wallet = await this.vault.ready();
     return (await wallet?.approvals())?.filter(item => item.mcp).map(({ id, agentName, expires }) => ({ id, agentName, expires })) ?? [];
   }
