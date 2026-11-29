@@ -192,3 +192,23 @@ export function pickWorkingRules<T>(rules: WorkingRule<T>[], target: RuleAudienc
   }
   return { picked, conflicts };
 }
+
+// A rule offered at the message box must fit the task (journey loop 4 P2-15): "When I ask for code, always use
+// TypeScript." belongs on "Write a function that…", never on a cover letter. A rule about code, or one whose "when I
+// ask for…" names code, fits only a coding task; one whose condition names another subject needs that subject in the
+// task; any other rule fits every task bleib adds rules to.
+const codeTopic = /\b(?:code|coding|coder|program\w*|typescript|javascript|python|rust|golang|java|kotlin|swift|php|ruby|sql|regex\w*|css|html|apis?|bugs?|debug\w*|refactor\w*|repos?|repositor\w*|commits?|compil\w*|snippets?|functions?|bash|shell|terminal|frontend|backend|programmier\w*|quellcode|funktion\w*)\b|```|[{};]\s*$/imu;
+const conditionClause = /^(?:when(?:ever)?|if|wenn|sobald|falls)\s+(?:i|you|ich|du)\b([^,;:.!?]{2,80}),/iu;
+const conditionFiller = /^(?:i|you|ich|du|me|mich|mir|ask|asking|asks|need|want|write|am|are|work|working|for|about|to|with|a|an|the|some|any|nach|um|über|für|frage|fragst|brauche|will|möchte|schreibe|arbeite|bin|eine?n?|der|die|das|etwas)$/iu;
+
+export function ruleFitsTask(rule: string, task: string) {
+  const condition = conditionClause.exec(rule.normalize('NFKC').trim())?.[1];
+  const subject = condition ?? rule;
+  if (codeTopic.test(subject)) return codeTopic.test(task);
+  if (!condition) return true;
+  const stems = condition.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2 && !conditionFiller.test(word))
+    .map(word => word.slice(0, Math.max(4, word.length - 2)));
+  if (!stems.length) return true;
+  const words = task.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  return stems.some(stem => words.some(word => word.startsWith(stem)));
+}

@@ -3,7 +3,7 @@ import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
 import { importRuleFile } from './skill-file.js';
 import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict, workingRulesFor } from './working-rule-store.js';
-import { learnInstruction, ruleCandidate, sameInstruction } from './rule-learning.js';
+import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
@@ -1368,7 +1368,24 @@ export class WalletCore {
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {
-    return this.owner(async store => this.captureFact(store, 'owner', note, ticket), authorize);
+    return this.owner(async (store, now) => {
+      const rule = ticket ? undefined : toldRule(note);
+      return rule ? this.saveToldRule(store, rule, now) : this.captureFact(store, 'owner', note, ticket);
+    }, authorize);
+  }
+
+  // An instruction told to bleib is a working rule for every tool, offered where the task fits (journey loop 4 P2-15).
+  private async saveToldRule(store: Store, text: string, now: number) {
+    const rule = parsePersonalRule(text, { target: 'all' });
+    const same = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/[\s.!]+$/u, '').replace(/\s+/gu, ' ');
+    for (const entry of store.entries.values()) {
+      if (entry.workingRule && !entry.supersededBy && same(splitMarkdown(await store.readEntry(entry)).body) === same(rule.text)) {
+        return { state: 'duplicate' as const, kind: workingRulesKind };
+      }
+    }
+    const entry = await putWorkingRule(store, rule.text, rule.meta, now);
+    await store.commit({ entries: [entry] });
+    return { state: 'saved' as const, id: entry.id, kind: workingRulesKind, rule: true as const };
   }
 
   private async saveConfirmedCapture(store: Store, captureBy: string, note: string, assessment: ReturnType<typeof assessFact>, now: number) {

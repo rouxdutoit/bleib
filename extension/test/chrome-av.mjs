@@ -66,7 +66,7 @@ export async function checkChatSheet(page, locale, photo) {
   await draft.fill(sensitive);
   await draft.press('Enter');
   // Telling bleib is saving (journey loop 4 P1-6): a Private sentence is saved at once, as Private, with Undo.
-  const privately = sheet.locator('.chat-saved[data-private]');
+  const privately = sheet.locator('.chat-saved[data-told="private"]');
   await privately.getByRole('heading', { name: t('Saved as Private', 'Als privat gespeichert'), exact: true }).waitFor();
   assert.equal(await sheet.getByRole('heading', { name: t('Save to bleib?', 'In bleib speichern?') }).count(), 0);
   assert.ok(await has(sensitive));

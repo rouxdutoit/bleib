@@ -28,6 +28,9 @@ export async function checkWorkingRules(page, locale, photo) {
   assert.equal(await page.locator('dialog[open]').count(), 1, 'Add a Working Rule replaces Tell bleib in place');
   assert.deepEqual(await editor.locator('.sheet-actions button').allTextContents(), [t('Back', 'Zurück'), t('Save', 'Speichern')]);
   await editor.getByLabel(t('Applies to', 'Gilt für')).selectOption('coding');
+  // The project fields wait behind Only for a Project… (journey loop 4 P2-15).
+  assert.equal(await editor.getByLabel(t('Project type', 'Projektart')).isVisible(), false);
+  assert.equal(await editor.getByRole('button', { name: t('Only for a Project…', 'Nur für ein Projekt …'), exact: true }).isVisible(), true);
   await photo('working-rule-edit');
   await editor.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).click();
   // Saved, the conversation comes back and answers with the rule (decision 4).
@@ -37,6 +40,16 @@ export async function checkWorkingRules(page, locale, photo) {
   await page.locator('.memory-detail-title').filter({ hasText: text }).waitFor();
   assert.equal(await page.locator('.sidebar-children .nav-item').filter({ hasText: new RegExp(scope, 'u') }).count(), 1);
   await photo('working-rule-detail');
+
+  // An instruction told to Tell bleib is saved as a rule at once, with Undo (journey loop 4 P2-15).
+  await openTell();
+  const told = t('When I ask for code, always use TypeScript.', 'Wenn ich nach Code frage, nutze TypeScript.');
+  await tell.getByRole('textbox').fill(told);
+  await tell.getByRole('textbox').press('Enter');
+  await tell.locator('.chat-saved[data-told="rule"]').getByRole('heading', { name: t('Saved as a rule', 'Als Regel gespeichert'), exact: true }).waitFor();
+  await photo('working-rule-told');
+  await done.click();
+  await page.locator('.memory-detail-title').filter({ hasText: told }).waitFor();
 
   await openTell();
   await more.press('Enter');

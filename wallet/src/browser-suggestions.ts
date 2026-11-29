@@ -8,7 +8,7 @@ import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } fr
 import { isSlot, type Slot } from './slots.js';
 import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
 import { workingRulesFor } from './working-rule-store.js';
-import { workingRulesKind } from './working-rules.js';
+import { pickWorkingRules, ruleFitsTask, workingRulesKind } from './working-rules.js';
 
 function privacyFromProjection(projection: Preview) {
   return new Set(projection.entries.filter((_, index) => projection.sensitiveKinds.includes(projection.releasedKinds[index]!)).map(entry => entry.id));
@@ -17,15 +17,13 @@ function privacyFromProjection(projection: Preview) {
 const sendPrivate = /\b(?:send|forward|post|publish|sende|schick\p{L}*|veröffentliche)\b.{0,120}\b(?:all|everyone|contacts|alle|jeden|kontakte)\b/iu;
 const responseTask = /\b(?:write|draft|design|format|answer|reply|respond|explain|summari[sz]e|schreib\p{L}*|antwort\p{L}*|formuliere|erklär\p{L}*|entwirf|gestalte)\b/iu;
 
-// A rule about code joins only a draft about code: a cover letter never gets "Use TypeScript strict mode" (task coverage).
-const codeWords = /(?<![\p{L}\p{N}])(?:code|coding|program\p{L}*|typescript|javascript|python|sql|unit tests?|tests?|commits?|pull requests?|functions?|variables?|lint\p{L}*|refactor\p{L}*|repo\p{L}*|branch\p{L}*|api|endpoints?|bugs?|stack traces?|compiler|deploy\p{L}*|npm|git|programmier\p{L}*|funktion\p{L}*|variable\p{L}*)(?![\p{L}\p{N}])/iu;
-
+// At most two rules that fit the task, in 360 bytes (a code rule never rides on a cover letter, journey loop 4 P2-15).
 async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite) {
   const question = ask.question ?? '';
   if (!site || !ask.kinds.includes(workingRulesKind) || !responseTask.test(question)) return [];
-  const coding = codeWords.test(question);
-  return (await workingRulesFor(store, now, 'chat', [], 360)).picked.filter(({ text }) => coding || !codeWords.test(text))
-    .slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
+  const fitting = (await workingRulesFor(store, now, 'chat', [], Number.MAX_SAFE_INTEGER)).picked.filter(({ text }) => ruleFitsTask(text, question));
+  const { picked } = pickWorkingRules(fitting, 'chat', [], 360);
+  return picked.slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
 }
 
 type Candidate = { entry: Entry; body: string };

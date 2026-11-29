@@ -1,7 +1,7 @@
 import { isSkillZip } from './owner-skills';
 import { pill } from './cards';
 import { shortLabel } from './short-label';
-import { memoryStatements } from './detect';
+import { tellNotes, toldGroup, toldGroups, toldTitle, type TellOutcome, type Told } from './tell-bleib';
 import { ownerCall } from './owner-transport';
 import type { OwnerView } from './owner-controls';
 import { button, element } from './ui/elements';
@@ -15,10 +15,7 @@ import { importRuleTitle, importWorkingRulesView, workingRuleForm } from './work
 import { menuButton } from './ui/menu';
 import { isRuleFile } from '../../wallet/src/working-rules';
 
-// Telling bleib is saving (journey loop 4 P1-6): every sentence is saved at once, Private when its kind is, with Undo.
-type Saved = { state: 'saved'; id: string; kind?: string; private?: true; replaced?: { id: string; text: string } };
-type Capture = Saved | { state: 'duplicate' };
-type Turn = { replies: HTMLElement; saved: { outcome: Saved; note: string }[] };
+type Turn = { replies: HTMLElement; saved: { outcome: Told; note: string }[] };
 
 export function memoryComposer(view: OwnerView, updated: (id?: string) => Promise<void>, closed: () => void) {
   const { copy, stage } = view;
@@ -26,7 +23,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const log = element('div', '', 'chat-transcript');
   log.setAttribute('role', 'log');
   const output = alert();
-  const kept = new Map<string, Saved>();
+  const kept = new Map<string, Told>();
   let busy = false;
   let changed = false;
   let selected: string | undefined;
@@ -51,7 +48,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   async function capture(turn: Turn, note: string) {
     const result = await ownerCall({ action: 'capture-memory', note });
     if (!view.report(result, output)) return;
-    const outcome = result.value as Capture;
+    const outcome = result.value as TellOutcome;
     if (outcome.state === 'saved') {
       changed = true;
       kept.set(outcome.id, outcome);
@@ -64,21 +61,21 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     }
   }
 
-  // One card for what was saved as everyday and one "Saved as Private" card, each pill's × its Undo.
+  // One card each for what was saved as everyday, as Private and as a rule, each pill's × its Undo.
   function renderSaved(turn: Turn) {
-    const cards = [false, true].flatMap(privately => {
-      const items = turn.saved.filter(item => Boolean(item.outcome.private) === privately);
+    const cards = toldGroups.flatMap(group => {
+      const items = turn.saved.filter(item => toldGroup(item.outcome) === group);
       if (!items.length) return [];
       const pills = cardPills(...items.map(item => {
-        const memory = memoryPill(item.note, item.outcome.kind);
+        const memory = group === 'rule' ? symbolPill(item.note, 'checklist') : memoryPill(item.note, item.outcome.kind);
         pillRemove(memory, copy.undo + ': ' + item.note, () => undo(turn, item));
         return memory;
       }));
       const replacements = items.flatMap(({ outcome }) => outcome.replaced
         ? [element('p', t(`Replaced: ${outcome.replaced.text}`, `Ersetzt: ${outcome.replaced.text}`), 'secondary')] : []);
-      const saved = chatPanel(privately ? copy.savedPrivate : copy.savedYours, pills, ...replacements);
+      const saved = chatPanel(toldTitle(group, view.language), pills, ...replacements);
       saved.classList.add('chat-saved');
-      if (privately) saved.dataset.private = '';
+      saved.dataset.told = group;
       return [saved];
     });
     turn.replies.querySelectorAll('.chat-saved').forEach(card => card.remove());
@@ -89,9 +86,11 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     if (busy) return;
     busy = true;
     try {
-      const result = await ownerCall({ action: 'undo-capture-memory', id: item.outcome.id });
+      // A told rule is new and unedited, so taking it out is deleting its first version, as the rule form's Undo does.
+      const result = await ownerCall(item.outcome.rule ? { action: 'delete', id: item.outcome.id, version: 1 }
+        : { action: 'undo-capture-memory', id: item.outcome.id });
       if (!view.report(result, output)) return;
-      if ((result.value as { state: string }).state !== 'undone') {
+      if (!item.outcome.rule && (result.value as { state: string }).state !== 'undone') {
         output.textContent = t('That memory has changed since you saved it.', 'Diese Erinnerung hat sich seit dem Speichern geändert.');
         return;
       }
@@ -170,8 +169,8 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
 
   async function submit(text: string) {
     if (busy) return;
-    const notes = memoryStatements(text, view.language);
-    if (!notes.length || notes.length > 10 || notes.some(note => note.length < 2 || note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note))) {
+    const notes = tellNotes(text, view.language);
+    if (!notes) {
       output.textContent = t('Try up to ten short details, one per line.', 'Schreib bis zu zehn kurze Angaben, eine pro Zeile.');
       return;
     }
