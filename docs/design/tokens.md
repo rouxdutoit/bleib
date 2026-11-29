@@ -345,6 +345,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
+| `--control-shadow` | `0 .5px 1px rgb(10 10 10 / .14)`, `0 .5px 1px rgb(0 0 0 / .4)` |
 | `--window-ink` | `var(--ink)` |
 | `--window-label` | `var(--label)` |
 | `--window-label-2` | `var(--label-2)` |

@@ -401,6 +401,8 @@
   --glass-edge: var(--hairline);
   --backdrop: rgb(0 0 0 / .38);
   --shadow: 0 8px 32px rgb(10 10 10 / .15);
+  /* A push button on a grouped row: the 1-step lift System Settings draws under its row commands. */
+  --control-shadow: 0 .5px 1px rgb(10 10 10 / .14);
   accent-color: var(--btn);
   color: var(--ink);
 }
@@ -444,6 +446,7 @@
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
     --shadow: 0 8px 32px rgb(0 0 0 / .4);
+    --control-shadow: 0 .5px 1px rgb(0 0 0 / .4);
   }
 }
 
@@ -1339,6 +1342,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
 }
+/* One button size in the popover (loop 4 design P1-2): a sub-view's decision (Allow Access) is the small push button the
+   lock row uses, 32 px tall. */
+.popup .footer-actions > :is(button, .action) {
+  min-block-size: var(--control-height); padding-block: 0; padding-inline: var(--control-small-inset);
+  font: var(--type-control-small); letter-spacing: var(--track-footnote);
+}
 /* The popover's 312 px measure holds "Other Ways to Unlock" and "Unlock with Passkey" side by side at the small size. */
 .popup .popup-locked .setup-actions > button, .popup .popup-locked .setup-actions > .menu-anchor > .menu-trigger {
   padding-inline: var(--control-small-inset); font: var(--type-control-small); letter-spacing: var(--track-footnote);
@@ -1690,7 +1699,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .menu-trigger.form-popup {
   min-block-size: var(--form-popup-height);
   padding-block: 0;
-  background: var(--fill);
+  background: var(--btn2);
   backdrop-filter: none;
 }
 /* macOS 27 pop-up button: the current value on the quiet fill, no edge, and chevron.up.chevron.down centred on the
@@ -1708,7 +1717,7 @@ select {
   border: 0;
   border-radius: var(--button-radius);
   color: var(--btn2-ink);
-  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--fill);
+  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--btn2);
   font: var(--type-control);
   font-feature-settings: var(--button-font-features);
   letter-spacing: var(--track-control);
@@ -1719,7 +1728,7 @@ select:dir(rtl) { background-position: left calc(var(--form-popup-inset) - var(-
 select:disabled { opacity: var(--dimmed-opacity); cursor: default; }
 select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-pressed-opacity); }
 @media (hover: hover) {
-  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--fill-hover); }
+  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--button-secondary-hover); }
 }
 .pop-up-face, .pop-up-title > .pop-up-sizer { display: none; }
 .menu-items {
@@ -1867,7 +1876,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
    Its menu is the macOS menu that menu.ts draws: the same panel, rows and highlight. */
 @supports (appearance: base-select) {
   select, ::picker(select) { appearance: base-select; }
-  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--fill); }
+  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--btn2); }
   select:has(> .pop-up-face)::picker-icon { display: none; }
   select > .pop-up-face {
     display: flex; align-items: center; gap: var(--button-gap);
@@ -2319,7 +2328,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;
 }
-.settings-form .owner-cell > :is(button, .action):not(.done, .primary) { background: var(--fill); }
+/* One secondary push button (loop 4 design P1-2): on a grouped row it is lifted off the grey group, the cell fill with a
+   hairline and a 1-step shadow, as System Settings draws its row commands and pop-ups; 12 px in at 32 px tall. */
+.settings-form .owner-cell > :is(button, .action, select):not(.done, .primary, .plain),
+.settings-form .owner-cell > .menu-anchor > .menu-trigger {
+  background-color: var(--cell); box-shadow: 0 0 0 var(--rule) var(--hairline), var(--control-shadow);
+}
+.settings-form .owner-cell > :is(button, .action):not(.done, .primary, .plain) { padding-inline: var(--control-inline-inset); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
   .owner-window > .owner-nav {

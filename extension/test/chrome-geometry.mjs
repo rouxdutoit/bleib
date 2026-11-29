@@ -567,6 +567,10 @@ async function windowLocale(color, locale) {
       // Escape from Automatic Backups' sheet rightly leaves its switch ringed; the capture is of the pane at rest.
       await page.evaluate(() => document.activeElement?.blur());
       await measure(page, `switches-${pane}-${locale}`, color);
+      // Loop 4 design P1-2: every row command and pop-up in a pane is one secondary push button, lifted off the group.
+      const looks = await page.evaluate(pane => [...new Set([...document.querySelectorAll(`[data-settings-pane="${pane}"] .owner-cell > :is(button, .action):not(.primary, .plain, .done, .owner-cell), [data-settings-pane="${pane}"] .owner-cell > .menu-anchor > .menu-trigger`)]
+        .filter(node => node.checkVisibility()).map(node => { const css = getComputedStyle(node); return [css.backgroundColor, css.boxShadow, css.minHeight, css.font].join(' | '); }))], pane);
+      if (looks.length > 1 || looks.some(look => look.split(' | ')[1] === 'none')) (found[`${color} ${locale} ${pane} row commands`] ??= []).push(`row commands are drawn ${looks.length} ways: ${looks.join(' / ')}`);
     }
     // A working rule's Enabled, and a memory's Private in its Edit sheet.
     await page.goto(base + '/owner.html#your');
