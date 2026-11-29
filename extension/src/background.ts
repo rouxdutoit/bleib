@@ -34,6 +34,7 @@ import { lockAlarm, scheduleLock } from './lock-alarm';
 import { releaseClipboardWithoutWindow } from './clipboard-grant';
 import { placeRoute } from './bleib-places';
 import { sentFact } from './detect';
+import { adoptMirrored, policyArea, restoreMirror } from './policy-mirror';
 
 const life = 10 * 60_000;
 const receiptLife = 3 * 60 * 60_000;
@@ -665,7 +666,7 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     }
     case 'enable':
       if (!options || !sites.includes(message.site as Site)) return reply('invalid');
-      await storage.set({ [`muted:${message.site}`]: message.enabled !== true });
+      await policyArea.set({ [`muted:${message.site}`]: message.enabled !== true });
       return reply('updated');
     default: return reply('denied');
   }
@@ -710,7 +711,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     // switching a site off always takes bleib out of it; switching it on again clears both.
     const origins = [sitePattern(message.site as Site)];
     await chrome.permissions.remove({ origins }).catch(() => false);
-    await storage.set({ [`muted:${message.site}`]: true });
+    await policyArea.set({ [`muted:${message.site}`]: true });
     await syncProviderScripts();
     return reply('updated');
   }
@@ -806,11 +807,11 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
   if ((owns || options) && message.action === 'provider-remove') invalidateReleases();
   if ((owns || options) && message.action === 'consent-withdraw') {
     invalidateReleases();
-    return storage.remove('providerTextConsentV1');
+    return policyArea.remove('providerTextConsentV1');
   }
   if (options && message.action === 'enable' && message.enabled !== true && sites.includes(message.site as Site)) {
     invalidateReleases();
-    return storage.set({ [`muted:${message.site}`]: true });
+    return policyArea.set({ [`muted:${message.site}`]: true });
   }
   const command = message.command as { action?: string } | undefined;
   if (owns && (['vault-delete-all', 'mcp-connect'].includes(String(message.action)) ||
@@ -969,7 +970,11 @@ function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, 
     : area === 'local' && keys.some(key => key === askPreferencesKey || key.startsWith('muted:') ||
       ['providerTextConsentV1', 'providerPermissionsChanged'].includes(key));
 }
+// Loop 4 security P2-4: the worker owns Chat Access consent, the pauses and the ask's exclusions from its first start,
+// and puts their storage.local mirror back whenever anything else rewrites it.
+void adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', ...sites.map(site => `muted:${site}`)]).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local') void restoreMirror(changes).catch(() => {});
   if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
   if (area === 'session' && changes.vaultUnlock && Boolean(changes.vaultUnlock.newValue) !== Boolean(changes.vaultUnlock.oldValue)) {
     updateLockMenu(Boolean(changes.vaultUnlock.newValue));

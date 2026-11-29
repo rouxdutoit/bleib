@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
 
 const phrase = 'offline restore round trip passphrase';
 const chatgpt = 'https://chatgpt.com/';
@@ -157,10 +158,7 @@ async function fill(browser, owner, command) {
   await command({ action: 'save-rule', text: policy.text, fingerprint: policy.fingerprint });
 
   // In ChatGPT: a shared receipt whose message is sent, then a quiet save after Send.
-  await owner.evaluate(async () => {
-    await chrome.storage.local.set({ providerTextConsentV1: true });
-    await chrome.runtime.sendMessage({ action: 'consent-status' });
-  });
+  await giveChatAccess(owner);
   const chat = await browser.context.newPage();
   await chat.setViewportSize({ width: 1280, height: 800 });
   const cdp = await browser.context.newCDPSession(chat);

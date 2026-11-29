@@ -18,6 +18,7 @@ async function bundle(name, define = {}) {
 }
 
 import { session } from '../../.github/scripts/extension-watch.mjs';
+import { memoryIndexedDB } from './memory-indexeddb.mjs';
 
 const { candidateFact } = await bundle('detect');
 const { sendsDraft } = await bundle('ui/chat-composer');
@@ -701,6 +702,52 @@ test('packages a dedicated owner document with only local assets for both browse
   }
 });
 
+test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s own copy; a rewritten mirror goes back (loop 4 security P2-4)', async t => {
+  const local = { providerTextConsentV1: true, askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } };
+  const previousChrome = globalThis.chrome;
+  const previousDB = globalThis.indexedDB;
+  t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
+  globalThis.indexedDB = memoryIndexedDB();
+  globalThis.chrome = {
+    permissions: { contains: async () => true },
+    storage: { local: {
+      get: async keys => Object.fromEntries([keys].flat().filter(key => key in local).map(key => [key, local[key]])),
+      set: async values => { Object.assign(local, values); },
+      remove: async keys => { for (const key of [keys].flat()) delete local[key]; },
+    } },
+  };
+  const mirror = await bundle('policy-mirror');
+  const { providerTextAccess } = await bundle('provider-consent', { FIXTURE_ORIGIN: '""' });
+  const { loadAskPreferences } = await bundle('ask-preferences');
+  // The worker's first start adopts what an install from before 0.9.9 kept in storage.local.
+  await mirror.adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', 'muted:chatgpt']);
+  assert.equal(await providerTextAccess('chatgpt'), 'allowed');
+
+  // A compromised page renderer rewrites the shared storage: consent gone, ChatGPT paused, every kind excluded.
+  const forged = { 'muted:chatgpt': true, askPreferencesV1: { hosts: [{ host: 'chatgpt.com', site: 'chatgpt', at: 1 }], kinds: [], tabAdds: false } };
+  const changes = { providerTextConsentV1: { oldValue: true }, 'muted:chatgpt': { newValue: true }, askPreferencesV1: { newValue: forged.askPreferencesV1 } };
+  delete local.providerTextConsentV1;
+  Object.assign(local, forged);
+  assert.equal(await providerTextAccess('chatgpt'), 'allowed', 'the forged mirror decided Chat Access');
+  assert.deepEqual((await loadAskPreferences()).hosts, [], 'the forged mirror decided the ask\'s exclusions');
+  // The worker's storage.onChanged puts the mirror back, so open AI tabs see the person's choice again.
+  await mirror.restoreMirror(changes);
+  assert.deepEqual(local, { providerTextConsentV1: true, askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } });
+
+  // The extension's own changes land in both, and its own echo leaves the mirror alone.
+  await mirror.writeMirrored({ 'muted:chatgpt': true });
+  assert.equal(local['muted:chatgpt'], true);
+  assert.equal(await providerTextAccess('chatgpt'), 'quiet');
+  await mirror.restoreMirror({ 'muted:chatgpt': { newValue: true } });
+  assert.equal(local['muted:chatgpt'], true);
+  await mirror.policyArea.remove('providerTextConsentV1');
+  assert.equal('providerTextConsentV1' in local, false);
+  local.providerTextConsentV1 = true;
+  assert.equal(await providerTextAccess('chatgpt'), 'consent_required', 'a forged consent switched Chat Access on');
+  await mirror.restoreMirror({ providerTextConsentV1: { newValue: true } });
+  assert.equal('providerTextConsentV1' in local, false);
+});
+
 test('provider consent serializes registration, withdrawal and re-consent', async t => {
   const settings = { 'muted:claude': true };
   const calls = [];
@@ -708,7 +755,9 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
   let origins = [];
   const listeners = new Set();
   const previousChrome = globalThis.chrome;
-  t.after(() => { globalThis.chrome = previousChrome; });
+  const previousDB = globalThis.indexedDB;
+  t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
+  globalThis.indexedDB = memoryIndexedDB();
   globalThis.chrome = {
     permissions: {
       getAll: async () => ({ origins }),
@@ -1903,24 +1952,6 @@ test('the import checklist keeps its progress in storage until it is finished or
   assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
 });
 
-// The extension's own IndexedDB, as lock-store.ts uses it: one object store, get, put and delete.
-function memoryIndexedDB() {
-  const records = new Map();
-  return { open() {
-    const request = {};
-    const db = { createObjectStore() {}, close() {}, transaction() {
-      const tx = { objectStore: () => ({
-        get: key => ({ result: records.get(key) }),
-        put: (value, key) => { records.set(key, value); return {}; },
-        delete: key => { records.delete(key); return {}; },
-      }) };
-      setTimeout(() => tx.oncomplete?.());
-      return tx;
-    } };
-    setTimeout(() => { request.result = db; request.onupgradeneeded?.(); request.onsuccess?.(); });
-    return request;
-  }, records };
-}
 
 test('the popup drops Bring Your Memories once every AI is in, even after Done clears the checklist', async () => {
   const checklist = await ts('import-checklist');

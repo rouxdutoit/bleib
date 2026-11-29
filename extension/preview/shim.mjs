@@ -19,6 +19,25 @@ document.addEventListener('DOMContentLoaded', () => {
     if (rule instanceof CSSMediaRule) rule.media.mediaText = replaceTheme(rule.media.mediaText);
   }
 }, { once: true });
+// The extension's own policy copy (src/policy-mirror.ts) lives in IndexedDB; in the preview it starts empty on each
+// page, so it adopts the shim's storage below and follows the preview's phase.
+const lockRecords = new Map();
+const openDatabase = indexedDB.open.bind(indexedDB);
+indexedDB.open = (name, version) => {
+  if (name !== 'bleib-lock') return openDatabase(name, version);
+  const request = {};
+  const db = { createObjectStore() {}, close() {}, transaction() {
+    const tx = { objectStore: () => ({
+      get: key => ({ result: lockRecords.get(key) }),
+      put: (value, key) => { lockRecords.set(key, value); return {}; },
+      delete: key => { lockRecords.delete(key); return {}; },
+    }) };
+    setTimeout(() => tx.oncomplete?.());
+    return tx;
+  } };
+  setTimeout(() => { request.result = db; request.onupgradeneeded?.(); request.onsuccess?.(); });
+  return request;
+};
 Object.assign(window.chrome ??= {}, {
   permissions: { contains: async () => true, request: async () => true },
   runtime: {

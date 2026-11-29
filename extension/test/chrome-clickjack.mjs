@@ -5,7 +5,11 @@
 // - a page popover opened over the ask with a decoy and pointer-events: none swallows nothing: a real click on the
 //   decoy leaves the draft untouched;
 // - once the cover is gone, the same click on Add adds, so the guard never blocks a person who can see the ask;
-// - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing.
+// - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing, and neither does
+//   rewriting Chat Access consent, a pause or the ask's exclusions there: the worker decides from its own copy and puts
+//   the mirror back;
+// - the same guard covers what a press starts beyond the draft: Add on a Private detail, which opens the approval
+//   window by itself, and Turn On in the composer mark's menu of a disconnected AI.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -17,6 +21,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
 
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const phrase = 'offline clickjack fixture passphrase';
@@ -24,7 +29,7 @@ const phrase = 'offline clickjack fixture passphrase';
 async function waitFor(read, message, timeout = 15_000) {
   const expires = performance.now() + timeout;
   do {
-    const value = await read().catch(() => undefined);
+    const value = await Promise.resolve().then(read).catch(() => undefined);
     if (value) return value;
     await delay(50);
   } while (performance.now() < expires);
@@ -54,15 +59,14 @@ export async function checkClickjacking(dist) {
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     await skipFirstImport(owner);
+    const call = command => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
+    const saved = {};
     for (const [body, category] of [['I prefer aisle seats.', 'travel'], ['I am vegetarian.', 'food']]) {
-      const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }),
-        { action: 'new-memory', body, kind: 'preferences', category, sensitive: false });
+      const reply = await call({ action: 'new-memory', body, kind: 'preferences', category, sensitive: false });
       assert.equal(reply.state, 'owner_ok');
+      saved[category] = reply.value;
     }
-    await owner.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(owner);
 
     const chat = await browser.context.newPage();
     await chat.setViewportSize({ width: 1280, height: 800 });
@@ -91,7 +95,7 @@ export async function checkClickjacking(dist) {
     assert.deepEqual(found, { vegetarian: false, aisle: false, task: true }, 'window.find tests which details the ask shows');
 
     // P2-1: a later page popover covers the ask with a decoy; the click falls through to where Add is.
-    await chat.evaluate(({ x, y }) => {
+    const cover = at => chat.evaluate(({ x, y }) => {
       const decoy = document.createElement('div');
       decoy.id = 'decoy';
       decoy.setAttribute('popover', 'manual');
@@ -100,7 +104,13 @@ export async function checkClickjacking(dist) {
         background: '#fafafa', pointerEvents: 'none' });
       document.body.append(decoy);
       decoy.showPopover();
-    }, point);
+    }, at);
+    const uncover = () => chat.evaluate(() => document.getElementById('decoy').remove());
+    const centre = async node => {
+      const { model: { border: edge } } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendDOMNodeId });
+      return { x: (edge[0] + edge[4]) / 2, y: (edge[1] + edge[5]) / 2 };
+    };
+    await cover(point);
     await delay(400);
     await chat.mouse.click(point.x, point.y);
     await delay(1500);
@@ -108,7 +118,7 @@ export async function checkClickjacking(dist) {
     assert.ok(await control('button', 'Add'), 'the covered ask is still waiting');
 
     // The cover goes; the person sees the ask and one click on Add adds.
-    await chat.evaluate(() => document.getElementById('decoy').remove());
+    await uncover();
     await delay(400);
     await chat.mouse.click(point.x, point.y);
     await waitFor(async () => (await editor.innerText()) !== task, 'Add did nothing once the ask was visible again');
@@ -127,6 +137,70 @@ export async function checkClickjacking(dist) {
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     await editor.pressSequentially('Plan a weekend trip to Porto');
     await waitFor(() => control('button', 'Add'), 'a rewritten credential scope silenced the next ask');
+
+    // P2-4, the rest: Chat Access consent, ChatGPT's pause and the ask's exclusions, rewritten in storage.local as a
+    // compromised renderer could, decide nothing, and the worker puts the mirror back for the open tabs.
+    const forged = { 'muted:chatgpt': true, askPreferencesV1: { hosts: [{ host: 'chatgpt.com', site: 'chatgpt', at: Date.now() }], kinds: [], tabAdds: false } };
+    await owner.evaluate(async values => {
+      await chrome.storage.local.remove('providerTextConsentV1');
+      await chrome.storage.local.set(values);
+    }, forged);
+    assert.equal((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-status' })))?.state !== 'consent_required', true,
+      'a removed consent in storage.local switched Chat Access off');
+    await waitFor(() => owner.evaluate(async () => {
+      const mirror = await chrome.storage.local.get(['providerTextConsentV1', 'muted:chatgpt', 'askPreferencesV1']);
+      return mirror.providerTextConsentV1 === true && !mirror['muted:chatgpt'] && !mirror.askPreferencesV1?.hosts?.length;
+    }), 'the worker left the rewritten consent, pause and exclusions in storage.local');
+    await chat.goto('https://chatgpt.com/?forged');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    await editor.pressSequentially('Plan a weekend trip to Madrid');
+    await waitFor(() => control('button', 'Add'), 'a rewritten consent, pause or exclusion silenced the next ask');
+
+    // Add on a Private detail opens the approval window by itself, so a covered Add must open nothing.
+    const vegetarian = saved.food;
+    assert.equal((await call({ action: 'edit', id: vegetarian.id, version: vegetarian.version ?? 1, title: 'I am vegetarian.',
+      body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
+    await chat.goto('https://chatgpt.com/?private');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    await editor.pressSequentially('What should I cook tonight?');
+    const privateAdd = await centre(await waitFor(() => control('button', 'Add'), 'no ask for the Private detail'));
+    const approvals = () => browser.context.pages().filter(page => page.url().includes('#approve/')).length;
+    await cover(privateAdd);
+    await delay(400);
+    await chat.mouse.click(privateAdd.x, privateAdd.y);
+    await delay(1500);
+    assert.equal(approvals(), 0, 'a click on the decoy opened the approval window through the covered ask');
+    assert.equal(await control('StaticText', 'Confirm in the bleib window.'), undefined, 'the covered ask went on to wait for an approval');
+    await uncover();
+    await delay(400);
+    await chat.mouse.click(privateAdd.x, privateAdd.y);
+    await waitFor(() => approvals() === 1, 'Add on the visible ask did not open the approval window');
+    for (const page of browser.context.pages().filter(page => page.url().includes('#approve/'))) await page.close();
+
+    // Turn On in the composer mark's menu of a disconnected ChatGPT acts only while nothing covers it.
+    const grants = await call({ action: 'grants' });
+    const agent = grants.value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
+    assert.equal((await call({ action: 'revoke', target: agent.id })).state, 'owner_ok');
+    const disconnected = async () => (await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'disconnected-sites' }))).value.includes('chatgpt');
+    await waitFor(disconnected, 'ChatGPT did not disconnect');
+    await chat.goto('https://chatgpt.com/?off');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    await editor.click();
+    const mark = await waitFor(() => control('button', 'bleib is off for ChatGPT'), 'the composer mark does not say bleib is off');
+    const markAt = await centre(mark);
+    await chat.mouse.click(markAt.x, markAt.y);
+    const turnOn = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the mark has no Turn On'));
+    await cover(turnOn);
+    await delay(400);
+    await chat.mouse.click(turnOn.x, turnOn.y);
+    await delay(1500);
+    assert.equal(await disconnected(), true, 'a click on the decoy turned bleib on through the covered menu');
+    await uncover();
+    await delay(400);
+    if (!await control('menuitem', 'Turn On')) await chat.mouse.click(markAt.x, markAt.y);
+    const visible = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the menu is gone'));
+    await chat.mouse.click(visible.x, visible.y);
+    await waitFor(async () => !await disconnected(), 'Turn On in the visible menu did not reconnect');
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });

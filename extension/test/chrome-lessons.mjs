@@ -14,6 +14,7 @@ import { attachPopup, brandedChrome, developerMode } from './chrome-session.mjs'
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_LESSONS_PORT ?? 65440);
@@ -87,10 +88,7 @@ async function setUp(browser) {
   for (const [body, kind, category] of memories) {
     assert.equal((await call({ action: 'owner', command: { action: 'new-memory', body, kind, category, sensitive: false } })).state, 'owner_ok');
   }
-  await owner.evaluate(async () => {
-    await chrome.storage.local.set({ providerTextConsentV1: true });
-    await chrome.runtime.sendMessage({ action: 'consent-status' });
-  });
+  await giveChatAccess(owner);
   const worker = browser.context.serviceWorkers().find(item => item.url().startsWith(`chrome-extension://${id}/`)) ??
     await browser.context.waitForEvent('serviceworker');
   return { id, owner, call, send, worker };

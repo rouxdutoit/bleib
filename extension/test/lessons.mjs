@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { build } from 'esbuild';
+import { memoryIndexedDB } from './memory-indexeddb.mjs';
 
 // Bundles one module with its imports, as unit.mjs does, so each lesson's logic is tested without a browser.
 async function bundle(name, define = {}) {
@@ -165,6 +166,10 @@ test('L4: excluded kinds leave the ask, automatic additions included, and an emp
 });
 
 test('L4: the ask may exclude or undo only its own site, and Settings sees the same list', async t => {
+  // The worker's own copy of consent, pauses and exclusions (policy-mirror.ts), fresh for each test.
+  const previousDB = globalThis.indexedDB;
+  globalThis.indexedDB = memoryIndexedDB();
+  t.after(() => { globalThis.indexedDB = previousDB; });
   const prefs = await bundle('ask-preferences');
   const area = memoryArea();
   const previous = globalThis.chrome;
@@ -235,6 +240,10 @@ test('L3: each tab has one status, in the order the person can act on it', async
 });
 
 test('L3: a disconnected account is checked by its own tab and remembered for the popup; pushes ask the tab again', async t => {
+  // The worker's own copy of consent, pauses and exclusions (policy-mirror.ts), fresh for each test.
+  const previousDB = globalThis.indexedDB;
+  globalThis.indexedDB = memoryIndexedDB();
+  t.after(() => { globalThis.indexedDB = previousDB; });
   const service = await bundle('tab-status-service');
   const area = (initial = {}) => {
     const data = { ...initial };
@@ -281,6 +290,10 @@ test('P2-16: one content instance per version runs in a tab, and an update repla
 });
 
 test('P2-16: after an update the new version goes into open tabs of allowed and paused AIs only', async t => {
+  // The worker's own copy of consent, pauses and exclusions (policy-mirror.ts), fresh for each test.
+  const previousDB = globalThis.indexedDB;
+  globalThis.indexedDB = memoryIndexedDB();
+  t.after(() => { globalThis.indexedDB = previousDB; });
   const { injectAfterUpdate } = await bundle('provider-consent');
   const local = { providerTextConsentV1: true, 'muted:claude': true };
   const injected = [];
@@ -305,6 +318,7 @@ test('P2-16: after an update the new version goes into open tabs of allowed and 
     'one failed tab does not stop the rest; incognito, discarded and not-allowed AIs are left alone');
   injected.length = 0;
   delete local.providerTextConsentV1;
+  globalThis.indexedDB = memoryIndexedDB(); // the worker's copy, now saying chat access is off
   await injectAfterUpdate();
   assert.deepEqual(injected, [], 'nothing goes in with chat access off');
 });

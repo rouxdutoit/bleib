@@ -5,6 +5,7 @@ import type { VaultStatus } from './vault-onboarding';
 import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey, providerTextAccess } from './provider-consent';
+import { readMirrored } from './policy-mirror';
 import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
@@ -473,7 +474,7 @@ async function options() {
   prefs.append(element('h2', copy.siteSettings));
   for (const site of sites) {
     const toggle = input('', 'checkbox');
-    toggle.checked = !(await chrome.storage.local.get(`muted:${site}`))[`muted:${site}`];
+    toggle.checked = !await readMirrored(`muted:${site}`);
     toggle.addEventListener('change', async event => {
       if (!event.isTrusted) return;
       if ((await send({ action: 'enable', site, enabled: toggle.checked })).state !== 'updated') {

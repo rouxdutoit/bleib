@@ -1,4 +1,5 @@
 import { destination, providers, sites, type Site } from './providers';
+import { policyArea, readMirrored } from './policy-mirror';
 
 export const consentKey = 'providerTextConsentV1';
 const scriptId = 'bleib-providers';
@@ -16,11 +17,10 @@ export async function requestSite(site: Site) {
 }
 
 export async function providerTextAccess(site?: Site) {
-  const mute = site && `muted:${site}`;
-  const prefs = await chrome.storage.local.get(mute ? [consentKey, mute] : consentKey);
-  if (prefs[consentKey] !== true) return 'consent_required';
+  // The extension's own copy decides (policy-mirror.ts); storage.local only mirrors it for open AI tabs.
+  if (await readMirrored(consentKey) !== true) return 'consent_required';
   if (site && !await chrome.permissions?.contains({ origins: [sitePattern(site)] })) return 'consent_required';
-  return mute && prefs[mute] ? 'quiet' : 'allowed';
+  return site && await readMirrored(`muted:${site}`) ? 'quiet' : 'allowed';
 }
 
 export function onConsentWithdrawn(stop: () => void, site?: Site) {
@@ -46,8 +46,7 @@ export function syncProviderScripts(choice?: boolean) {
 
 async function applyConsent(choice?: boolean) {
   if (choice !== undefined) {
-    if (choice) await chrome.storage.local.set({ [consentKey]: true });
-    else await chrome.storage.local.remove(consentKey);
+    await policyArea.set({ [consentKey]: choice ? true : undefined });
   }
   const allowed = await providerTextAccess() === 'allowed';
   const origins = allowed ? (await chrome.permissions.getAll()).origins ?? [] : [];
@@ -80,7 +79,7 @@ async function injectOpenTabs(site: Site) {
 
 export async function grantSite(site: Site) {
   if (!await chrome.permissions.contains({ origins: [sitePattern(site)] })) return false;
-  await chrome.storage.local.remove(`muted:${site}`);
+  await policyArea.remove(`muted:${site}`);
   await syncProviderScripts(true);
   await injectOpenTabs(site);
   return true;

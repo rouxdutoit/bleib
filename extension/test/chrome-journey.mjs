@@ -11,6 +11,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
+import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -91,10 +92,7 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   for (const [body, kind, category, sensitive = false] of memories) {
     assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive })).state, 'owner_ok');
   }
-  await owner.evaluate(async () => {
-    await chrome.storage.local.set({ providerTextConsentV1: true });
-    await chrome.runtime.sendMessage({ action: 'consent-status' });
-  });
+  await giveChatAccess(owner);
   return { browser, context: browser.context, owner, base, call };
 }
 
@@ -777,10 +775,7 @@ async function p4({ owner, context, base }) {
   };
   // Chat access not given yet, as on the review's day 1: its tip outranks the rest and holds the band.
   const consent = await owner.evaluate(async () => (await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1);
-  await owner.evaluate(async () => {
-    await chrome.storage.local.remove('providerTextConsentV1');
-    await chrome.runtime.sendMessage({ action: 'consent-status' });
-  });
+  await setPolicyKeys(owner, { providerTextConsentV1: undefined });
   const day1 = await visit();
   assert.equal(day1.offered, day1.protect > 0, `P1-4: day 1 recorded the offer ${day1.offered ? 'without' : 'with'} its tip on screen (${day1.showing})`);
   // A day later: the tips' clock and the offer's mark move back, a new generation so no open tab merges them back.
@@ -799,16 +794,15 @@ async function p4({ owner, context, base }) {
   assert.notEqual(day3.showing, 'protect', 'P1-4: Protect is still in the library after its offer');
   // The popup too: the offer is due again, but the popup can't show its tip (here its tip was closed, as when the popup
   // shuts before the tip mounts). Asking must not use the offer up; only a Protect tip on the popup's screen does.
-  await owner.evaluate(async given => {
+  await owner.evaluate(async () => {
     const { vaultRecovery: recovery } = await chrome.storage.local.get('vaultRecovery');
     for (const key of ['protectionNotice', 'protectionContextShown', 'protectionPopup']) delete recovery[key];
     // Chat access back, so the popup shows its commands rather than the consent screen.
     const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
     tips.closed = [...new Set([...tips.closed, 'protect'])];
-    await chrome.storage.local.set({ vaultRecovery: recovery, providerTextConsentV1: given,
-      bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
-    await chrome.runtime.sendMessage({ action: 'consent-status' });
-  }, consent);
+    await chrome.storage.local.set({ vaultRecovery: recovery, bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
+  });
+  await setPolicyKeys(owner, { providerTextConsentV1: consent });
   const popup = await context.newPage();
   await popup.goto(base + '/popup.html');
   // The popup has asked and settled its tip once its weekly line is written, the last thing it does.

@@ -10,6 +10,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
 
 export async function instrumentPasskeysAndFolder(context) {
   await context.addInitScript(() => {
@@ -181,10 +182,7 @@ export async function checkPermissionUpgrade(dist, output, waitFor) {
     const after = await warningTexts(legacy, next);
     assert.deepEqual(before, ['Read and change your data on chatgpt.com, claude.ai, and gemini.google.com', 'Manage your downloads']);
     assert.deepEqual(after, ['Read and change your data on bleib.dev', 'Manage your downloads']);
-    await legacy.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(legacy);
     await writeFile(manifestPath, JSON.stringify(next));
     assert.equal(await browser.install(path), id);
     const page = await browser.context.newPage();

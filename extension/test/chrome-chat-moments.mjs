@@ -16,6 +16,7 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
@@ -181,10 +182,7 @@ export async function chatMoments({ color, locale, output, found }) {
       return reply.value;
     };
     for (const [body, kind, category] of say.memories) await command({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' });
-    await owner.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(owner);
 
     for (const site of Object.keys(sites)) {
       const chat = await browser.context.newPage();
@@ -908,10 +906,7 @@ export async function siteDemo({ locale, found }) {
     else await command({ action: 'capture-memory', note: health, ticket: review.value.ticket });
     const kept = (await command({ action: 'memory-index' })).value.items;
     if (!kept.find(item => item.title === health)?.privateEntry) problems.push(`${health} is not Private`);
-    await owner.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(owner);
 
     const chat = await browser.context.newPage();
     await chat.setViewportSize({ width: 1280, height: 800 });

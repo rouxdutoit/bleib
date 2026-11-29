@@ -2,6 +2,7 @@ import { kinds } from '../../wallet/src/domain';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import type { Reply, SuggestedPill } from './messages';
 import { providers, sites, type Site } from './providers';
+import { policyArea } from './policy-mirror';
 
 // L4: the ask's "Not on this site" and "Don't suggest this kind" stick until the person undoes them in Settings.
 // Both only quiet bleib's suggestions; the before-you-send check keeps protecting every site.
@@ -15,7 +16,7 @@ export type AskPreferenceChange =
   | { type: 'not-on-site'; site: Site } | { type: 'restore-site'; host: string }
   | { type: 'not-this-kind'; kind: string } | { type: 'restore-kind'; kind: string }
   | { type: 'tab-adds'; enabled: boolean };
-type Area = Pick<chrome.storage.StorageArea, 'get' | 'set'>;
+type Area = { get(key: string): Promise<Record<string, unknown>>; set(values: Record<string, unknown>): Promise<void> };
 
 export const providerHost = (site: Site) => new URL(providers[site].origin).host;
 const time = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -48,11 +49,12 @@ export function applyAskPreference(current: AskPreferences, change: AskPreferenc
   }
 }
 
-export async function loadAskPreferences(area: Area = chrome.storage.local) {
+// The extension's own copy decides (policy-mirror.ts); open AI tabs read the storage.local mirror.
+export async function loadAskPreferences(area: Area = policyArea) {
   return readAskPreferences((await area.get(askPreferencesKey))[askPreferencesKey]);
 }
 
-export async function changeAskPreferences(change: AskPreferenceChange, area: Area = chrome.storage.local, now = Date.now()) {
+export async function changeAskPreferences(change: AskPreferenceChange, area: Area = policyArea, now = Date.now()) {
   const next = applyAskPreference(await loadAskPreferences(area), change, now);
   if (next) await area.set({ [askPreferencesKey]: next });
   return next;

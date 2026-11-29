@@ -15,6 +15,7 @@ import { titleCaseIssues } from './title-case.mjs';
 import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
@@ -529,10 +530,7 @@ async function windowLocale(color, locale) {
     await skipFirstImport(page);
     for (const [body, kind, category] of say.memories) await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     await owner({ action: 'working-rule-save', text: say.rule, fields: { target: 'all' } }, page);
-    await page.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(page);
     const chat = await browser.context.newPage();
     await chat.setViewportSize({ width: 1280, height: 800 });
     await chat.goto('https://chatgpt.com/');
@@ -663,10 +661,7 @@ async function run(color) {
     const copy = await owner({ action: 'new-memory', body: 'I prefer brief replies.', kind: 'preferences', sensitive: false }, page);
     await owner({ action: 'edit', id: copy.id, version: 1, title: 'I prefer short answers.', body: 'I prefer short answers.', kind: 'preferences', sensitive: false }, page);
     await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
-    await page.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(page);
     await page.reload();
     await page.locator('.memory-choice').first().waitFor();
     // The identical copies merge on load and say so in a tell, which the measure checks against the heading and controls.
@@ -924,7 +919,7 @@ async function run(color) {
     // While no AI is allowed the popup teaches Use bleib with an AI with a tip, its row staying in place (loop 2 P2-6);
     // its subview replaces the rows and fits 600 px in German too.
     const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));
-    await page.evaluate(values => chrome.storage.local.set(values), quiet);
+    await setPolicyKeys(page, quiet);
     for (const german of [false, true]) {
       const view = await browser.context.newPage();
       if (german) await view.addInitScript(() => Object.defineProperty(navigator, 'language', { get: () => 'de-DE' }));

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
 
 const sites = {
   chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0',
@@ -60,10 +61,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     const { id: otherKind } = await command({ action: 'new-memory', body: 'I prefer brief meeting agendas.', kind: 'work', sensitive: false });
     const { id: health } = await command({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true });
     await command({ action: 'always-add', id: memory, enabled: true, version: 1 });
-    await owner.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(owner);
     assert.equal(await owner.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts())[0].runAt), 'document_start');
 
     let chat = await browser.context.newPage();
@@ -267,10 +265,7 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       return reply.value;
     };
     await command({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: false });
-    await owner.evaluate(async () => {
-      await chrome.storage.local.set({ providerTextConsentV1: true });
-      await chrome.runtime.sendMessage({ action: 'consent-status' });
-    });
+    await giveChatAccess(owner);
     let chat = await browser.context.newPage();
     let editor, cdp;
     const control = async (role, name) => {
