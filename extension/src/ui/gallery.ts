@@ -234,7 +234,7 @@ function sheetStates() {
         const figure = element('p', '2', 'reveal-figure');
         figure.setAttribute('aria-hidden', 'true');
         back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph, figure,
-          body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealSentences(revealLine(words, 'ChatGPT')), footer: [notNow, primary] });
+          body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealSentences(revealLine(words)), footer: [notNow, primary] });
         dialog.classList.add('import-reveal');
         primary.focus();
       }, true);

@@ -79,7 +79,7 @@ export async function checkSheets(browser, url) {
     const reveal = page.getByRole('dialog', { name: 'This is what ChatGPT kept about you.' });
     await reveal.waitFor();
     assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), '2 memories');
-    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now you see what ChatGPT owns of yours. Now you own it all.');
+    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now they’re yours.');
     assert.deepEqual((await reveal.locator('.sheet-actions > *').allTextContents()), ['Not Now', 'Switch Off ChatGPT’s Memory']);
     assert.equal(await focusedName(page), 'Switch Off ChatGPT’s Memory', 'the next step focuses its primary');
     assert.deepEqual(await page.evaluate(revealIssues), [], 'the next step’s measured geometry');

@@ -178,7 +178,7 @@ export async function checkImportRead(build) {
     for (const line of prose) assert.ok(!text.includes(line), `P1-2: prose around the JSON was read: "${line}"`);
     assert.equal((text.match(/Reads like an instruction to an AI, so bleib leaves it out unless you tick it\./gu) ?? []).length, steering.length);
     // Journey P2-1: only bleib's own safety holds are left out, so the founder's line keeps "all", with a quiet line.
-    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now you see what ChatGPT owns of yours. Now you own it all.');
+    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now they’re yours.');
     assert.equal(await reveal.locator('.reveal-held-back > .secondary').textContent(), '1 secret, 4 instructions left out');
     await reveal.locator('.reveal-held-back').getByRole('button', { name: 'Show', exact: true }).click();
     assert.equal(await reveal.evaluate(dialog => dialog.ownerDocument.activeElement?.closest('label')?.textContent?.trim().startsWith('In every answer') ||

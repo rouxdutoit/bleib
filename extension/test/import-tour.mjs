@@ -399,8 +399,7 @@ async function provider(page, locale, site, first) {
     assert.match(await sheet.locator('.import-reveal-row').filter({ hasText: t('I have asthma.', 'Ich habe Asthma.') }).innerText(), de ? /Privat/u : /Private/u);
     assert.equal(await sheet.getByRole('checkbox', { name: answer.preferences[0], exact: true }).isChecked(), true);
     // The line bleib couldn't read waits behind Show Unread Line; fixing it in place adds it, and the line says all is in.
-    assert.equal(await sheet.locator('.sheet-note').textContent(), words.line.replace(t('Now you own it all.', 'Jetzt gehört alles dir.'),
-      t('Now you own what you kept.', 'Jetzt gehört dir, was du behalten hast.')));
+    assert.equal(await sheet.locator('.sheet-note').textContent(), words.partLine);
     await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
     await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
     assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);

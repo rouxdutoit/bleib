@@ -6,11 +6,11 @@ import { geometryIssues } from './geometry.mjs';
 // geometry gate expect of it, in English and German.
 const possessive = name => /s$/iu.test(name) ? `${name}’` : `${name}’s`;
 export const revealWords = (locale, name) => locale === 'de-DE' ? {
-  title: `Das hat ${name} über dich gespeichert.`, line: `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`,
+  title: `Das hat ${name} über dich gespeichert.`, line: 'Jetzt gehören sie dir.', partLine: 'Jetzt gehören dir die, die du behalten hast.',
   primary: `Gedächtnis von ${name} ausschalten`, notNow: 'Nicht jetzt', undo: 'Import widerrufen', already: 'Schon in deinem bleib',
   groups: { about: 'Über dich', preferences: 'Wie KIs antworten sollen', memories: 'Erinnerungen' },
 } : {
-  title: `This is what ${name} kept about you.`, line: `Now you see what ${name} owns of yours. Now you own it all.`,
+  title: `This is what ${name} kept about you.`, line: 'Now they’re yours.', partLine: 'Now the ones you kept are yours.',
   primary: `Switch Off ${possessive(name)} Memory`, notNow: 'Not Now', undo: 'Undo Import', already: 'Already in your bleib',
   groups: { about: 'About you', preferences: 'How AIs should answer', memories: 'Memories' },
 };
@@ -87,7 +87,7 @@ export function revealIssues() {
   if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the count');
   // The founder's line is the headline statement: each sentence on its own single line at desktop sizes, German included.
   const lines = note ? [...note.querySelectorAll(':scope > .sheet-note-line')] : [];
-  if (note && lines.length < 2) issues.push('the closing line is not set one sentence per line');
+  if (note && (!lines.length || lines.some(line => line.textContent.split(/(?<=\.) /u).length > 1))) issues.push('the closing line is not set one sentence per line');
   if (innerWidth >= 1000) for (const line of lines) {
     if (line.getBoundingClientRect().height > parseFloat(getComputedStyle(note).lineHeight) + 0.5) issues.push(`“${line.textContent}” wraps`);
   }

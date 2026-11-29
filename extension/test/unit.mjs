@@ -2155,28 +2155,26 @@ test('the import reveal counts what came in and names the AI in English and Germ
   assert.equal(revealCount('en', 0, 0), '');
   assert.equal(revealTitle('en', 'ChatGPT'), 'This is what ChatGPT kept about you.');
   assert.equal(revealTitle('de', 'Gemini'), 'Das hat Gemini über dich gespeichert.');
-  assert.equal(revealLine('en', 'Claude'), 'Now you see what Claude owns of yours. Now you own it all.');
-  assert.equal(revealLine('de', 'ChatGPT'), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört alles dir.');
+  // LOOPFIX 6 P1-10: the reveal line of the 0.10 spec.
+  assert.equal(revealLine('en'), 'Now they’re yours.');
+  assert.equal(revealLine('de'), 'Jetzt gehören sie dir.');
   assert.deepEqual(['ChatGPT', 'Claude', 'Gemini'].map(name => switchOffMemory('en', name)),
     ['Switch Off ChatGPT’s Memory', 'Switch Off Claude’s Memory', 'Switch Off Gemini’s Memory']);
   assert.equal(switchOffMemory('de', 'Claude'), 'Gedächtnis von Claude ausschalten');
   assert.equal(possessive('Copilot Labs'), 'Copilot Labs’');
-  for (const text of [revealTitle('en', 'ChatGPT'), revealLine('de', 'Claude'), switchOffMemory('en', 'Gemini')]) assert.doesNotMatch(text, /!/u);
+  for (const text of [revealTitle('en', 'ChatGPT'), revealLine('de'), switchOffMemory('en', 'Gemini')]) assert.doesNotMatch(text, /!/u);
   // Loop 3 P1-2: the count describes everything the AI kept, saying what bleib already had.
   assert.equal(revealCount('en', 3, 0, 2), '3 memories · 2 already in your bleib');
   assert.equal(revealCount('en', 1, 2, 1), '1 memory, 2 preferences · 1 already in your bleib');
   assert.equal(revealCount('de', 2, 1, 2), '2 Erinnerungen, 1 Vorliebe · 2 schon in deinem bleib');
   // Promise audit 3 N21: when anything was left out, the line never says "all".
-  assert.equal(revealLine('en', 'ChatGPT', false), 'Now you see what ChatGPT owns of yours. Now you own what you kept.');
-  assert.equal(revealLine('de', 'ChatGPT', false), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört dir, was du behalten hast.');
-  for (const language of ['en', 'de']) assert.doesNotMatch(revealLine(language, 'Gemini', false), /\ball\b|alles/u);
-  // Reveal polish: the founder's line is set one sentence per line, with its words unchanged.
-  for (const language of ['en', 'de']) for (const complete of [true, false]) for (const name of ['ChatGPT', 'Claude', 'Gemini']) {
-    const sentences = revealSentences(revealLine(language, name, complete));
-    assert.equal(sentences.length, 2);
-    assert.equal(sentences.join(' '), revealLine(language, name, complete));
+  assert.equal(revealLine('en', false), 'Now the ones you kept are yours.');
+  assert.equal(revealLine('de', false), 'Jetzt gehören dir die, die du behalten hast.');
+  for (const language of ['en', 'de']) assert.notEqual(revealLine(language, false), revealLine(language));
+  // The founder's line is one sentence, set on its own line, with its words unchanged.
+  for (const language of ['en', 'de']) for (const complete of [true, false]) {
+    assert.deepEqual(revealSentences(revealLine(language, complete)), [revealLine(language, complete)]);
   }
-  assert.deepEqual(revealSentences(revealLine('de', 'ChatGPT')), ['Jetzt siehst du, was ChatGPT von dir hat.', 'Jetzt gehört alles dir.']);
 });
 
 test('a training goal and whom you cook for read as short pills, beside "Vegetarian" (loop 5 journey P2-14)', async () => {

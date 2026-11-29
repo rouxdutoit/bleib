@@ -29,11 +29,11 @@ export const alreadyPill = (language: Language) => words(language, 'Already in y
 // The quiet pill on a row the AI kept that the person left unticked in the review.
 export const leftPill = (language: Language) => words(language, 'Not kept', 'Nicht behalten');
 
-// The founder's line when everything the AI kept is now in bleib; when a line went unread or a row was left out, it says
-// only what is true: you own what you kept (promise audit 3 N21).
-export const revealLine = (language: Language, name: string, complete = true) => complete
-  ? words(language, `Now you see what ${name} owns of yours. Now you own it all.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`)
-  : words(language, `Now you see what ${name} owns of yours. Now you own what you kept.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört dir, was du behalten hast.`);
+// The founder's line when everything the AI kept is now in bleib (0.10 spec: "Now they're yours."); when a line went
+// unread or a row was left out, it says only what is true: the ones you kept are yours (promise audit 3 N21).
+export const revealLine = (language: Language, complete = true) => complete
+  ? words(language, 'Now they’re yours.', 'Jetzt gehören sie dir.')
+  : words(language, 'Now the ones you kept are yours.', 'Jetzt gehören dir die, die du behalten hast.');
 
 // The quiet line under the founder's line when bleib itself left lines out for safety (loop 5 journey P2-1): the line
 // keeps "all", and this says what bleib held back, with Show beside it.
