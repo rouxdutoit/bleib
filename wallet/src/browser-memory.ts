@@ -172,8 +172,9 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
   if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
     const template = templateSlot(text);
     // Closed templates only: a stated condition ("I have hay fever.") comes from a fixed list, as a role or a cuisine does.
+    // A home in any city is letters only, and the instruction words above stay out (task coverage: weekend plans).
     if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && template !== 'education.course' &&
-      template !== 'health.condition' && template !== 'activities.sport' && !template?.startsWith('people.')) return;
+      template !== 'health.condition' && template !== 'activities.sport' && template !== 'location.home' && !template?.startsWith('people.')) return;
   }
   // The limits apply to what the memory says; the draft gets the whole stored sentence.
   const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');

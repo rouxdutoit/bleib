@@ -35,6 +35,7 @@ function namedKind(text: string): Kind | undefined {
   const slot = templateSlot(content);
   if (slot?.startsWith('health.') || slot === 'food.allergy') return 'health';
   if (slot?.startsWith('people.')) return 'relationships';
+  if (slot?.startsWith('activities.')) return 'activities';
   if (pet.test(content)) return 'preferences';
   // A daily routine is an activity, not a plan: "I read the news every morning." (journey loop 4 P2-18).
   if (everydayRoutine(content)) return 'activities';

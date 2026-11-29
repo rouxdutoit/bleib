@@ -17,9 +17,15 @@ function privacyFromProjection(projection: Preview) {
 const sendPrivate = /\b(?:send|forward|post|publish|sende|schick\p{L}*|veröffentliche)\b.{0,120}\b(?:all|everyone|contacts|alle|jeden|kontakte)\b/iu;
 const responseTask = /\b(?:write|draft|design|format|answer|reply|respond|explain|summari[sz]e|schreib\p{L}*|antwort\p{L}*|formuliere|erklär\p{L}*|entwirf|gestalte)\b/iu;
 
+// A rule about code joins only a draft about code: a cover letter never gets "Use TypeScript strict mode" (task coverage).
+const codeWords = /(?<![\p{L}\p{N}])(?:code|coding|program\p{L}*|typescript|javascript|python|sql|unit tests?|tests?|commits?|pull requests?|functions?|variables?|lint\p{L}*|refactor\p{L}*|repo\p{L}*|branch\p{L}*|api|endpoints?|bugs?|stack traces?|compiler|deploy\p{L}*|npm|git|programmier\p{L}*|funktion\p{L}*|variable\p{L}*)(?![\p{L}\p{N}])/iu;
+
 async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite) {
-  if (!site || !ask.kinds.includes(workingRulesKind) || !responseTask.test(ask.question ?? '')) return [];
-  return (await workingRulesFor(store, now, 'chat', [], 360)).picked.slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
+  const question = ask.question ?? '';
+  if (!site || !ask.kinds.includes(workingRulesKind) || !responseTask.test(question)) return [];
+  const coding = codeWords.test(question);
+  return (await workingRulesFor(store, now, 'chat', [], 360)).picked.filter(({ text }) => coding || !codeWords.test(text))
+    .slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
 }
 
 type Candidate = { entry: Entry; body: string };
