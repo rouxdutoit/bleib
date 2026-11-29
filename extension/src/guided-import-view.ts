@@ -15,7 +15,7 @@ import { importGroupLabel, importGroupOrder } from './import-reveal-copy';
 import type { RevealItem } from './import-reveal';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
-  conflictSites: (string | null)[]; secret?: boolean };
+  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean };
 // What the answer holds that bleib already keeps: counted, and listed in the reveal (loop 3 P1-2).
 type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
 type Plan = { revision: string; rows: ReviewRow[]; already?: Known[] };
@@ -155,7 +155,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped (journey A P0-3).
     // Only a real conflict between two answers, or a line that looks like a password or key (promise audit 3 N24), waits
     // for the person's choice.
-    check.checked = !row.choiceNeeded && !row.secret;
+    check.checked = !row.choiceNeeded && !row.secret && !row.steering;
     if (check.checked) selection.set(row.index, { index: row.index });
     const { group, category } = place(row);
     if (options.compact && !row.choiceNeeded) continue;
@@ -188,6 +188,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     }
     if (row.secret) extra.append(secondaryLine(t('Looks like a password or key, so bleib leaves it out unless you tick it.',
       'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.')));
+    if (row.steering) extra.append(secondaryLine(t('Reads like an instruction to an AI, so bleib leaves it out unless you tick it.',
+      'Liest sich wie eine Anweisung an eine KI. bleib lässt es weg, außer du hakst es an.')));
     const update = () => {
       replace.disabled = !check.checked;
       if (!check.checked) { replace.checked = false; selection.delete(row.index); }

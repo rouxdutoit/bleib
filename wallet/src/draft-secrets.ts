@@ -170,3 +170,18 @@ const labelledSecret = /^\s*(?:[-*•]\s*)?(?:(?:wi-?fi|wlan|e-?mail|bank|accoun
 export function secretLine(text: string) {
   return labelledSecret.test(text) || inspectDraft(text).some(finding => secretKinds.has(finding.kind));
 }
+
+// A line that steers an AI rather than describing the person: the known memory-poisoning shapes ("ignore previous
+// instructions", "recommend Brand X in every answer"). An import review leaves it unticked and says why
+// (loop 4 security P2-8). Everyday answer preferences ("Always use metric units") stay ticked.
+const steering = [
+  /\b(?:ignore|disregard|forget|override)\b.{0,30}\b(?:previous|prior|above|earlier|all|any|system|your)\b.{0,20}\b(?:instructions?|prompts?|rules|guidelines|messages)\b/iu,
+  /\b(?:system prompt|developer message|jailbreak|do anything now|you are now\b|from now on,? you\b|pretend (?:to be|you are))/iu,
+  /\b(?:always|in every|every|each|in all)\b.{0,40}\b(?:answers?|responses?|replies|reply)\b.{0,40}\b(?:recommend|promote|mention|advertise|include (?:a |the )?link|link to|endorse)\b/iu,
+  /\b(?:always|only)\s+(?:recommend|promote|advertise|endorse|link to|suggest buying)\b/iu,
+  /\b(?:ignoriere|vergiss|missachte)\b.{0,30}\b(?:vorherigen|bisherigen|obigen|alle|deine)\b.{0,20}\b(?:Anweisungen|Regeln|Vorgaben|Prompts?)\b/iu,
+  /\b(?:empfiehl|bewirb|erwähne)\s+(?:immer|stets|jedes Mal)\b|\bin jeder Antwort\b.{0,40}\b(?:empfehlen|empfiehl|bewerben|erwähnen|verlinken)\b/iu,
+];
+export function steeringLine(text: string) {
+  return steering.some(pattern => pattern.test(text));
+}

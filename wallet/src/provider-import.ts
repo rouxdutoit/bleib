@@ -3,7 +3,7 @@ import { canonical, UserError, type Entry, type Kind, type Proposal } from './do
 import { memoryDefaults } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
-import { secretLine } from './draft-secrets.js';
+import { secretLine, steeringLine } from './draft-secrets.js';
 import { formatMemory, splitMarkdown } from './memory.js';
 import type { MemoryApp } from './paste.js';
 import { equivalentAnswer, exclusiveAnswer } from './guided-answers.js';
@@ -210,7 +210,9 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     const { kind, sensitive } = classify(store, content);
     // A password, key or card number in an answer is never ticked for the person (promise audit 3 N24).
     const secret = secretLine(content);
-    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret }];
+    // So is a line that tells the AI what to do instead of saying something about the person (loop 4 security P2-8).
+    const steering = !secret && steeringLine(content);
+    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret, steering }];
   });
   const revision = sha256(JSON.stringify(rows));
   return { rows, revision, already };
