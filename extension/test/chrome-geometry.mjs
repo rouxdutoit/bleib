@@ -948,7 +948,7 @@ async function run(color) {
       await view.locator('.popup-main').waitFor();
       await view.close();
     }
-    await page.evaluate(keys => chrome.storage.local.remove(keys), Object.keys(quiet));
+    await setPolicyKeys(page, Object.fromEntries(Object.keys(quiet).map(key => [key, undefined])));
 
     const chat = await browser.context.newPage();
     await chat.setViewportSize({ width: 1280, height: 800 });
