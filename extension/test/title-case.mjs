@@ -81,7 +81,8 @@ export function titleCaseIssues(root = document) {
       if (naming) return false;
       if (!index || /[.!?:]$/u.test(words[index - 1])) return false;
       const letters = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
-      if (!letters || /[^\p{L}'’-]/u.test(letters) || /\p{Lu}/u.test(letters.slice(1)) || names.has(letters)) return false;
+      // A name keeps its capital in the possessive too (“Claude’s memory”).
+      if (!letters || /[^\p{L}'’-]/u.test(letters) || /\p{Lu}/u.test(letters.slice(1)) || names.has(letters) || names.has(letters.replace(/[’']s?$/u, ''))) return false;
       // "Memory" is a name beside the AI whose feature it is ("Switch off Memory in ChatGPT").
       if (letters === 'Memory' && /\b(?:ChatGPT|Claude|Gemini|AIs)\b/u.test(text)) return false;
       return letters[0] !== letters[0].toLowerCase();

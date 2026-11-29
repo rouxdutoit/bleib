@@ -824,8 +824,8 @@ async function failedReceipt(t) {
 }
 
 const providerNames = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
-const settingsPaths = { chatgpt: '/chatgpt/?memory=1#settings/Personalization',
-  claude: '/claude/settings/personalization', gemini: '/gemini/personalization-settings' };
+// Each AI's memory settings as bleib opens them today (spike, 29 Nov 2026), on the fixture origin.
+const settingsPaths = Object.fromEntries(Object.entries(fixturePaths).map(([site, paths]) => [site, paths.memory]));
 
 async function memoryGuideFlow(t, site, width, color, locale) {
   const address = new URL(settingsPaths[site], origin);
@@ -960,7 +960,6 @@ const exportFixtures = {
 // Private kinds wait for review; everyday preferences are kept at once (journey B P0-4).
 const expectExport = { chatgpt: 'I like tea.', claude: 'My partner is a nurse.', gemini: 'I have asthma when hiking.' };
 // ChatGPT's Memory settings (memory-guide.ts), on the fixture's origin.
-const memorySettings = { chatgpt: /\/chatgpt\/#settings\/Personalization$/u };
 const exportUrls = {
   chatgpt: 'https://chatgpt.com/#settings/DataControls', claude: 'https://claude.ai/settings/privacy', gemini: 'https://takeout.google.com/',
 };
@@ -1739,7 +1738,7 @@ try {
       const link = new URL(await guide.getByRole('link').getAttribute('href'));
       const expected = new URL(settingsPaths[site], origin);
       assert.equal(link.origin + link.pathname + link.hash, expected.origin + expected.pathname + expected.hash);
-      assert.equal(await guide.getByRole('listitem').count(), 2);
+      assert.equal(await guide.getByRole('listitem').count(), site === 'gemini' ? 3 : 2);
     }
     assert.match(await options.locator('main').innerText(), /90 (?:days|Tagen)/u);
     for (const site of Object.keys(fixturePaths)) await importExport(t, locale, site, 360, 'light', site === 'chatgpt' ? options : undefined);

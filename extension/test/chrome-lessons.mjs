@@ -500,7 +500,7 @@ async function setupCheckView({ owner, id }) {
   }
   await titleCase(owner, 'Setup Check');
   // Journey loop 4 P2-17: the changed page's row copies the report in place.
-  const checkReport = context.waitForEvent('page');
+  const checkReport = owner.context().waitForEvent('page');
   await owner.locator('[data-check-id="page-recognised"]').getByRole('button', { name: 'Report…', exact: true }).click();
   const checkPage = await checkReport;
   await checkPage.waitForURL(/#report\/gemini\/chat$/u);

@@ -207,7 +207,7 @@ async function providerMemory(view: OwnerView) {
     item.dataset.providerMemory = site;
     if (off) item.dataset.memoryOff = '';
     item.append(rowContent(element('div'), providerIcon(name),
-      textPair(name, off ? t(`${name}’s memory is off`, `Das Gedächtnis von ${name} ist aus`) : memorySteps(site, view.language).at(-1)), open));
+      textPair(name, off ? t(`${name}’s memory is off`, `Das Gedächtnis von ${name} ist aus`) : memorySteps(site, view.language)[1]), open));
     rows.append(item);
   }
   // System Settings never repeats the pane's title as a group heading.

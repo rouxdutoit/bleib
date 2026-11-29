@@ -16,7 +16,7 @@ export function sentenceCase(language: 'en' | 'de', text: string) {
     start = /[.!?:]$/u.test(word);
     const letters = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
     if (first || /^[“"]/u.test(word) || !letters || /\p{Lu}/u.test(letters.slice(1)) || /[^\p{L}'’-]/u.test(letters) ||
-      names.has(letters) || letters === 'bleib' || letters === 'Memory' && providerFeature.test(text)) return word;
+      names.has(letters) || names.has(letters.replace(/[’']s?$/u, '')) || letters === 'bleib' || letters === 'Memory' && providerFeature.test(text)) return word;
     return word.replace(letters, letters[0]!.toLowerCase() + letters.slice(1));
   });
 }

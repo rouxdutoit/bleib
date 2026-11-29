@@ -97,6 +97,8 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 .history{box-sizing:border-box;height:100dvh;overflow:auto;padding:72px max(16px,calc((100vw - var(--column))/2)) 240px}
 .history .turn{display:contents}
 .account-bar{position:fixed;top:8px;right:16px}
+/* A check that brings its own account marker (an account id) stands in for the default account control, so the page shows one account, as a real page does. */
+main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 .stop-idle{inline-size:0;block-size:0;padding:0;border:0;overflow:hidden}
 .history p{max-width:85%;margin:0 0 24px}
 .history .user-message{margin-left:auto;width:max-content;border-radius:18px;background:var(--bubble);padding:12px 18px}

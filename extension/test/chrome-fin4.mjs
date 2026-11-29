@@ -104,9 +104,9 @@ export async function checkStableAutomatic(dist, output, waitFor) {
           await expectAsk(text);
         }
         const always = await control('button', 'Always Add');
-        assert.equal(Boolean(always), attempt === 2, 'Always add appears after two confirmed one-time additions of this kind');
+        assert.equal(Boolean(always), attempt === 2, `Always add appears after two confirmed one-time additions of this kind (${new URL(href).host}, attempt ${attempt + 1})`);
         await click('button', attempt === 2 ? 'Always Add' : 'Add');
-        await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
+        await waitFor(() => control('heading', 'Added'), `Missing added confirmation (${new URL(href).host}, attempt ${attempt + 1})`);
         const next = await latest();
         assert.notEqual(next.receipt_id, previous);
         previous = next.receipt_id;
@@ -312,7 +312,7 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       }
       await asks(text, 'A cooking draft does not offer the diet');
       await click('button', index === 2 ? 'Always Add' : 'Add');
-      await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
+      await waitFor(() => control('heading', 'Added'), `Missing added confirmation (${new URL(href).host}, attempt ${attempt + 1})`);
       await waitFor(async () => (await receipts())[0]?.insertion === 'unsent', 'The add is not confirmed');
     }
     // P61: a request whose task does not need the diet gets nothing, and no receipt is written for it.
