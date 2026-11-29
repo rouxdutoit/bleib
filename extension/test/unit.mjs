@@ -487,7 +487,8 @@ test('production manifests require the passkey host and keep AI sites optional',
     assert.equal(manifest.update_url, undefined);
     assert.deepEqual(manifest.host_permissions, ['https://bleib.dev/*']);
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', ...(browser === 'chrome' ? ['alarms'] : [])]);
+    // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
     assert.equal(manifest.content_scripts, undefined);
@@ -1493,6 +1494,29 @@ test('only trusted input on a bleib surface keeps the wallet open, at most twice
   assert.match(source, /state === 'locked'\) void serialize\(async \(\) => \{ if \(\(await vault\.lockSettings\(\)\)\.withDevice\) await lockNow\(\)/u,
     'bleib locks when the device locks, unless the person switched that off');
   assert.match(await readFile(new URL('../build.mjs', import.meta.url), 'utf8'), /'downloads', 'idle'/u);
+});
+
+test('Lock Automatically sets an alarm at each deadline, none for Never or quitting, and every idle change checks it', async () => {
+  const calls = [];
+  globalThis.chrome = { alarms: {
+    create: async (name, info) => { calls.push(['create', name, info]); },
+    clear: async name => { calls.push(['clear', name]); return true; },
+  } };
+  try {
+    const { scheduleLock, cancelLock, lockAlarm } = await bundle('lock-alarm');
+    const { noTimer } = await ts('lock-settings');
+    await scheduleLock(1_800_000_000_000);
+    await scheduleLock(noTimer);
+    await cancelLock();
+    assert.deepEqual(calls, [['create', lockAlarm, { when: 1_800_000_000_000 }], ['clear', lockAlarm], ['clear', lockAlarm]]);
+  } finally { delete globalThis.chrome; }
+  const session = await readFile(new URL('../src/vault-session.ts', import.meta.url), 'utf8');
+  // Unlock, a moved idle deadline and a changed choice each reschedule; locking removes the alarm with the key.
+  assert.equal(session.match(/scheduleLock\(expires\)/gu)?.length, 3);
+  assert.equal(session.match(/cancelLock\(\)/gu)?.length, 2);
+  const background = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
+  assert.match(background, /chrome\.alarms\?\.onAlarm\.addListener\(\(\{ name \}\) => \{\n  if \(name === lockAlarm\) void checkDeadline\(\)/u);
+  assert.match(background, /else void checkDeadline\(\)/u, 'idle and active changes run the deadline check too');
 });
 
 test('Lock Automatically: ten minutes by default, each span idle-based, and only Never or no device lock warns', async () => {

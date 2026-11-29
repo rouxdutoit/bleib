@@ -47,7 +47,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
-    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', ...(target === 'chrome' ? ['alarms'] : [])],
+    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms'],
     // Passkeys use bleib.dev as their relying party, so its access is granted at install and never prompts mid-ceremony.
     host_permissions: fixtureOrigin ? [...matches, installationSite] : [installationSite],
     ...(!fixtureOrigin ? { optional_host_permissions: matches } : {}),

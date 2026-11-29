@@ -13,6 +13,7 @@ import type { Site } from './providers';
 import { passkeyRp } from './passkey-rp';
 import { lockDeadline, noTimer, type LockSettings } from './lock-settings';
 import { forgetIdentity, keepIdentity, keptIdentity, readLockSettings, saveLockSettings } from './lock-store';
+import { cancelLock, scheduleLock } from './lock-alarm';
 
 type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
@@ -49,7 +50,7 @@ export class BrowserVault {
     closeModels();
     this.picker.release();
     this.active = undefined;
-    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity()]).catch(() => {});
+    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()]).catch(() => {});
   } });
   private policy?: LockSettings;
   private restoreTried = false;
@@ -70,7 +71,7 @@ export class BrowserVault {
     const expires = lockDeadline(next.after, Date.now());
     this.active = { ...unlocked, expires };
     await memoryStorage.set({ [sessionKey]: this.active, [idleKey]: { generation: unlocked.generation, expires } satisfies IdleDeadline });
-    await this.wallet.extend(expires);
+    await Promise.all([this.wallet.extend(expires), scheduleLock(expires)]);
     if (next.after === 'never') await keepIdentity(unlocked.id, unlocked.identity, unlocked.viaRecovery === true);
     else await forgetIdentity();
     return next;
@@ -109,7 +110,7 @@ export class BrowserVault {
     try {
       await trusted;
       // Have the built-in picker ready for the first draft after unlock or a background restart.
-      await Promise.all([memoryStorage.set({ [sessionKey]: this.active }), this.picker.load()]);
+      await Promise.all([memoryStorage.set({ [sessionKey]: this.active }), scheduleLock(expires), this.picker.load()]);
       if (generation === undefined && after === 'never') await keepIdentity(id, identity, viaRecovery);
     } catch (error) {
       await this.lock();
@@ -125,7 +126,7 @@ export class BrowserVault {
     if (expires - this.active.expires < 1000) return true;
     this.active = { ...this.active, expires };
     await memoryStorage.set({ [idleKey]: { generation: this.active.generation, expires } satisfies IdleDeadline });
-    await this.wallet.extend(expires);
+    await Promise.all([this.wallet.extend(expires), scheduleLock(expires)]);
     return true;
   }
 
@@ -188,7 +189,7 @@ export class BrowserVault {
     this.active = undefined;
     closeModels();
     this.picker.release();
-    await memoryStorage.remove([sessionKey, idleKey]);
+    await Promise.all([memoryStorage.remove([sessionKey, idleKey]), cancelLock()]);
     await this.wallet.lock();
   }
 
