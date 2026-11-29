@@ -1707,7 +1707,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .setup-footer-stack > .import-privacy { margin: 0; }
 /* Screen 1's AIs as selectable tiles side by side (Setup Assistant's choices): the mark, the name and the account line,
    a check badge while chosen; a tap anywhere on the tile toggles it. At narrow widths they stack. */
-.import-checklist.import-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.import-checklist.import-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
 @media (max-width: 400px) { .import-checklist.import-tiles { grid-template-columns: minmax(0, 1fr); } }
 .owner .import-checklist.import-tiles > * + *::before { content: none; }
 .import-checklist-row.import-tile {
