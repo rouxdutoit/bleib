@@ -13,6 +13,7 @@
 // - P2-4: a second chat's approval waits for the open window instead of replacing it, and its window starts nothing by
 //   itself once the first is decided.
 // - Journey P2-4: on a passphrase vault the window opens with its field focused.
+// - Journey P2-5: Not Now on the Private detail in the window declines only that detail; the everyday one goes in.
 // node test/chrome-loop5.mjs [unpacked-dir | release.zip] (chrome.mjs runs it in the gate on dist/chrome).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -223,6 +224,24 @@ export async function checkApprovalQueue(build) {
   } finally { await s.close(); }
 }
 
+export async function checkDeclinePrivate(build) {
+  const s = await session(build);
+  try {
+    assert.equal((await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false })).state, 'owner_ok');
+    assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
+    await giveChatAccess(s.owner);
+    const chat = await chatPage(s.context, 'https://chatgpt.com/?decline');
+    await chat.editor.pressSequentially('Plan a hike for this weekend.');
+    const opened = s.context.waitForEvent('page');
+    await chat.click('button', 'Add');
+    const window = await opened;
+    await window.waitForURL(/#approve\//u);
+    await window.locator('.approve-card').getByRole('button', { name: 'Not Now', exact: true }).click();
+    await waitFor(async () => /10k/u.test(await chat.editor.innerText()), 'journey P2-5: declining the Private detail dropped the everyday one too');
+    assert.doesNotMatch(await chat.editor.innerText(), /asthma/iu, 'the declined Private detail went in');
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -315,5 +334,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'import') console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', await checkImportRead(build));
   if (!only || only === 'tell') { await checkPopupTell(build); console.log('loop 5 P2-3: Tell bleib in the popup holds a likely secret for Save Anyway'); }
   if (!only || only === 'queue') { await checkApprovalQueue(build); console.log('loop 5 P2-4: a second approval waits its turn'); }
+  if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: Not Now declines only the Private detail'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }

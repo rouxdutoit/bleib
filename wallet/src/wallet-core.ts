@@ -1142,6 +1142,9 @@ export class WalletCore {
         });
         return { state: 'dismissed' } as const;
       }
+      // Once the person has decided the approval (declined the Private detail), the rest of the offer may still go in
+      // without it; anything it holds that needs approval asks again (loop 5 journey P2-5).
+      if (offer.approval && offer.approval.include !== include.join() && store.approvals.get(offer.approval.id)?.decided !== false) offer.approval = undefined;
       if (!include.length || include.some((index, i) => !offer.projection.entries[index] || offer.removed.has(index) ||
           i > 0 && index <= include[i - 1]!) || offer.approval && offer.approval.include !== include.join()) {
         return { state: 'invalid' } as const;
@@ -1669,10 +1672,10 @@ export class WalletCore {
         if (!await fresh()) throw new UserError('Unlock the wallet first.');
         if (approval.expires <= this.now()) throw new UserError('This request is no longer active.');
       }
+      // Declining keeps the chat's offer for what needs no approval, so the everyday details can still go in without the
+      // declined one (loop 5 journey P2-5); the chat dismisses it otherwise, and it expires on its own.
       if (choice === 'no' && pending) {
         await store.commit({ approvals: [{ ...approval, decided: true }] });
-        const ticket = [...this.#browserOffers].find(([, offer]) => offer === pending)?.[0];
-        if (ticket) this.#browserOffers.delete(ticket);
         return;
       }
       const grants = [];

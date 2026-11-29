@@ -835,16 +835,25 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
         shortcutAdd = undefined;
-        showApproval(outcome.grant_request_id, () => release(include, mode), reply => {
+        const added = (reply: Reply, indices: number[]) => {
           if (!matches()) return;
-          const remove = insertChoice(editor, expected, reply, include, recipient);
+          const remove = insertChoice(editor, expected, reply, indices, recipient);
           if (!remove) return;
           const fromRow = controls.contains(shadow.activeElement);
           offer.done({ remove, firstMessage,
             receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined,
             continued: tour.practice() ? tour.continued() : undefined });
           if (fromRow) offer.focusResult();
-        }, dismiss);
+          return true;
+        };
+        // Not Now on the Private detail declines only that detail (loop 5 journey P2-5): the everyday ones still go in.
+        const declined = async () => {
+          const everyday = include.filter(index => !pills.find(item => item.index === index)?.privateDetail);
+          const rest = everyday.length ? await release(everyday, mode) : undefined;
+          if (rest?.state === 'released' && added(rest, everyday)) { rememberDismissal(['private']); return; }
+          await dismiss();
+        };
+        showApproval(outcome.grant_request_id, () => release(include, mode), reply => { added(reply, include); }, declined);
         return;
       }
       const remove = insertChoice(editor, expected, outcome, include, recipient);
