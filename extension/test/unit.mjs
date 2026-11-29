@@ -1846,6 +1846,8 @@ test('the import checklist keeps its progress in storage until it is finished or
   // Each finished AI offers to turn its Memory off until bleib sees it off there.
   assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'later' }, sites), ['chatgpt', 'claude']);
   assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'off' }, sites), ['claude']);
+  // The guide's Done, where bleib couldn't see the switch, is believed (journey loop 4 P2-7).
+  assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'done' }, sites), ['claude']);
   state = checklist.undone(state, 'claude');
   assert.equal(state.done.claude, undefined);
   checklist.storeChecklist(store, state);
@@ -2033,4 +2035,35 @@ test('shortcut keys have one spelling in English and German', async () => {
   assert.equal(keyLabel('⌥⇧U', 'de'), '⌥⇧U');
   assert.deepEqual(keyEquivalent('Alt+Umschalttaste+U', 'de'), { label: 'Alt+Umschalttaste+U', keys: 'Alt+Shift+U' });
   assert.deepEqual(keyEquivalent('Strg+Umschalttaste+L', 'en'), { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' });
+});
+
+test('bleib reads its own answer block from the AI page, and only a finished one (journey loop 4 P1-1)', async () => {
+  const { importAnswerText, answerWatcher } = await bundle('import-answer');
+  const block = (text, inside = '') => ({ textContent: text, parentElement: { closest: () => null },
+    closest: selector => inside && selector.includes(inside) ? {} : null });
+  const root = blocks => ({ querySelectorAll: () => blocks });
+  const answer = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: ['I prefer short answers.'], memories: [] });
+  const prompt = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] });
+  assert.equal(importAnswerText('chatgpt', root([block(prompt), block(answer)])), answer);
+  assert.equal(importAnswerText('chatgpt', root([block(prompt)])), undefined, 'the prompt’s empty example is not an answer');
+  assert.equal(importAnswerText('chatgpt', root([block(answer, 'contenteditable')])), undefined, 'a draft is never read');
+  assert.equal(importAnswerText('chatgpt', root([block(answer.slice(0, -10))])), undefined, 'a block still being written is not read');
+  assert.equal(importAnswerText('claude', root([block(answer)])), undefined, 'another AI’s answer is not this one');
+  let now = 0;
+  const settle = answerWatcher(1000, () => now);
+  assert.equal(settle(answer), undefined);
+  now = 600;
+  assert.equal(settle(answer), undefined, 'it waits until the answer has stopped changing');
+  now = 1100;
+  assert.equal(settle(answer), answer);
+  assert.equal(settle(undefined), undefined);
+});
+
+test('a password or key left out of an import is shown with its middle hidden (journey loop 4 P2-6)', async () => {
+  const { maskSecret } = await ts('import-reveal-copy');
+  assert.equal(maskSecret('My API key is sk-proj-4f9Qx7Lm2iO'), 'My API key is sk-proj-••••2iO');
+  assert.equal(maskSecret('Mein Passwort ist Sommer2024!'), 'Mein Passwort ist Somme••••24!');
+  assert.equal(maskSecret('I use a password manager.'), 'I use a password manager.');
+  assert.equal(maskSecret('Mein API-Schlüssel ist sk-proj-4f9Qx7'), 'Mein API-Schlüssel ist sk-proj••••Qx7', 'words around the key stay readable');
+  assert.doesNotMatch(maskSecret('My token is ghp_abcdefghijklmnopqrstuvwxyz0123456789'), /abcdefghijklmnop/u);
 });

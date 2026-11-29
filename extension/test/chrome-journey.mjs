@@ -136,27 +136,24 @@ async function a2(session) {
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
   await ai.getByText('bleib wrote this for you. Press Send.', { exact: true }).waitFor();
   await ai.locator('#provider-send').click();
-  // A P1-5: after Send the card says the next step.
-  await ai.getByText('Copy ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
-  await byName(ai, 'Review the Answer').click();
-  await owner.bringToFront();
-  // The paste box waits in the sheet, focused, with no Paste Manually step (loop 2).
-  await owner.getByRole('textbox', { name: 'ChatGPT’s answer', exact: true }).fill(JSON.stringify(answer));
-  await byName(owner, 'Review Memories and Preferences').click();
-  const sheet = owner.getByRole('dialog').filter({ has: owner.locator('.import-review-row') });
-  await sheet.waitFor();
-  // P0-3: everything is kept by default; the health detail is kept as Private, not dropped.
+  // A P1-5 and journey loop 4 P1-1: after Send the card says bleib reads the answer itself; nobody copies it.
+  await ai.getByText('bleib reads ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
+  await ai.evaluate(text => {
+    const pre = document.createElement('pre');
+    pre.textContent = text;
+    document.querySelector('.history').append(pre);
+  }, JSON.stringify(answer));
+  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  await reveal.waitFor({ timeout: 10_000 });
+  // P0-3: everything is kept by default, ticked in the reveal itself; the health detail is kept as Private, not dropped.
   const facts = [...answer.about, ...answer.preferences, ...answer.memories];
-  for (const fact of facts) assert.equal(await owner.getByLabel(fact, { exact: true }).isChecked(), true, `A P0-3: "${fact}" is ticked`);
-  const asthma = sheet.locator('.import-review-row').filter({ hasText: 'I have asthma.' });
+  for (const fact of facts) assert.equal(await reveal.getByRole('checkbox', { name: fact, exact: true }).isChecked(), true, `A P0-3: "${fact}" is ticked`);
+  const asthma = reveal.locator('.import-reveal-row').filter({ hasText: 'I have asthma.' });
   assert.match(await asthma.innerText(), /Private/u, 'A P0-3: the health detail is marked Private');
   for (const fact of ['I work as a product designer.', 'I live in Berlin.']) {
-    assert.doesNotMatch(await sheet.locator('.import-review-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
+    assert.doesNotMatch(await reveal.locator('.import-reveal-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
-  await sheet.getByText(`${facts.length} found · ${facts.length} kept`, { exact: true }).waitFor();
-  // Saving shows the reveal (founder, 28 Nov), which waits for the person; its one primary switches ChatGPT's Memory off.
-  await byName(owner, 'Save to bleib').click();
-  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
   await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
   // Loop 3 P1-1: the library behind the reveal already shows what was saved, before the sheet closes.
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: the library behind the reveal is empty', 5000);
@@ -188,8 +185,11 @@ async function a2(session) {
   await owner.bringToFront();
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
   results.push('A P0-1 the library shows the imported memories on return, without a reload');
+  // Journey loop 4 P1-1: Continue Tour goes straight on to the next AI chosen at Start, in the same tab.
   await next.click();
-  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring your memories' }).waitFor();
+  await ai.waitForURL(origin + fixturePaths.claude.chat);
+  await ai.getByText('2 of 3 · Claude', { exact: true }).waitFor();
+  results.push('journey loop 4 P1-1 bleib reads the answer from the page, the reveal is the review, and the tour goes on to Claude');
   await ai.close();
 }
 

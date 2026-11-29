@@ -79,7 +79,9 @@ export function revealIssues() {
   const sequence = [titleRow, figure, description, noteRow].map(node => node?.getBoundingClientRect());
   if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, figure, count and closing line are out of order');
   // The figure is the one hero: what every row adds up to, larger than anything else in the sheet.
-  const listed = card.querySelectorAll('.import-reveal-row:not(.unread)').length;
+  // The reveal is the review (journey loop 4 P1-1): a row bleib left out for safety counts once ticked, a fixed line once added.
+  const listed = card.querySelectorAll('.import-reveal-row:not(.unread):not([data-uncounted])').length +
+    card.querySelectorAll('.import-unread-rows input[type="checkbox"]:checked').length;
   if (figure && figure.textContent.replace(/\D/gu, '') !== String(listed)) issues.push(`the hero figure reads ${figure.textContent} for ${listed} rows`);
   if (figure && note && parseFloat(getComputedStyle(figure).fontSize) < 2 * parseFloat(getComputedStyle(note).fontSize)) issues.push('the hero figure does not lead the hierarchy');
   if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the count');
@@ -99,7 +101,7 @@ export function revealIssues() {
   if (controls.filter(node => node.matches('.primary')).length !== 1) issues.push('the footer needs exactly one primary');
   const row = card.querySelector('.sheet-description-row');
   const count = row?.querySelector(':scope > p');
-  const undo = row?.querySelector(':scope > button');
+  const undo = row?.querySelector(':scope > button:not([hidden])');
   if (count && undo) {
     const range = document.createRange();
     range.selectNodeContents(count);
@@ -112,13 +114,14 @@ export function revealIssues() {
   if (count && parseFloat(getComputedStyle(count).lineHeight) && count.getBoundingClientRect().height > parseFloat(getComputedStyle(count).lineHeight) + 0.5)
     issues.push('the count wraps onto a second line');
   const rows = [...card.querySelectorAll('.import-reveal-row')];
-  if (rows.some(node => node.querySelector('input, button'))) issues.push('a reveal row has a control');
+  // A row's own tick or choice is the review in place; anything more (a button) would be a second action per row.
+  if (rows.some(node => node.querySelector('button:not(.pop-up-face)'))) issues.push('a reveal row has a button');
   return issues;
 }
 
 // The reveal at the end of a paste import, as the tour drives it: words, count, list, focus, axe and geometry, and that
 // nothing moves on by itself for three seconds.
-export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0 }) {
+export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0, undo = true }) {
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
@@ -128,7 +131,8 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   // The one hero figure: everything the AI kept, the count's total (reveal polish).
   if (figure) assert.equal(await sheet.locator('.sheet-header > .reveal-figure').textContent(), figure, 'the reveal’s hero figure');
   assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), words.line.split(/(?<=\.) /u), 'the founder’s line, one sentence per line');
-  const listed = await sheet.locator('.sheet-body .grouped-list').evaluateAll(sections => sections.map(section => [
+  // The lines bleib couldn't read keep their own list (fixed there, they count in the figure and the count).
+  const listed = await sheet.locator('.sheet-body .grouped-list:not(:has(.import-unread-rows))').evaluateAll(sections => sections.map(section => [
     section.querySelector('.group-heading')?.textContent, [...section.querySelectorAll('.import-reveal-row > .cell-copy')].map(node => node.textContent)]));
   assert.deepEqual(listed, Object.entries(groups).map(([group, items]) => [words.groups[group], items]), 'the reveal lists what came in, grouped as the review');
   if (privateRow) assert.match(await sheet.locator('.import-reveal-row').filter({ hasText: privateRow }).innerText(), locale === 'de-DE' ? /Privat/u : /Private/u);
@@ -139,7 +143,9 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   const footer = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.classList.contains('primary')]));
   assert.deepEqual(footer, [[words.notNow, false], [words.primary, true]], 'Not Now leads and the one primary trails');
   assert.equal(await sheet.getByRole('button', { name: words.primary, exact: true }).evaluate(node => node === document.activeElement), true, 'the primary is focused');
-  assert.equal(await sheet.getByRole('button', { name: words.undo, exact: true }).count(), 1, 'the import’s undo is one quiet click away');
+  // Saved at once, the import's undo is one quiet click away; where nothing came in (a kept conflict), there is nothing to undo.
+  await page.waitForTimeout(500);
+  assert.equal(await sheet.getByRole('button', { name: words.undo, exact: true }).count(), undo ? 1 : 0, 'the import’s undo is one quiet click away');
   assert.equal(await sheet.locator('.sheet-actions').getByRole('button', { name: words.undo }).count(), 0, 'the undo is not a footer button');
   assert.equal(await page.locator('dialog[open]').count(), 1, 'the reveal is the import sheet itself, not a second sheet');
   for (const colorScheme of ['light', 'dark']) {

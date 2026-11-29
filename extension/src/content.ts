@@ -1050,7 +1050,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       insertion = undefined;
       resting();
       // Undo removes the detail, never the way on: the tour's next step stays in the tell (journey A P0-2).
-      const continued = tour.practice() ? tour.continued() : undefined;
+      const continued = tour.practice() ? tour.continued(false) : undefined;
       tells.show(notification(copy.draftRemoved, ...(continued ? [actions(continued)] : [])));
     } else {
       added.parts = rest;

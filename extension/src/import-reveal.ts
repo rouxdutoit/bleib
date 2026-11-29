@@ -11,7 +11,13 @@ import type { Site } from './providers';
 
 // `already` marks what the AI kept that bleib already had, `left` what the person left unticked: listed and counted with
 // the rest, quietly, so the reveal describes everything the AI kept (loop 3 P1-2).
-export type RevealItem = { content: string; group: ImportGroup; category: MemoryCategory; sensitive: boolean; already?: boolean; left?: boolean };
+export type RevealItem = { content: string; group: ImportGroup; category: MemoryCategory; sensitive: boolean; already?: boolean; left?: boolean;
+  // Where the reveal is also the review (journey loop 4 P1-1): the row's own tick or choice in place of its plain text, a
+  // secondary line under it (why it waits, what it differs from), and whether it counts in the hero right now (a line bleib
+  // left out for safety counts only once the person ticks it, P2-5).
+  control?: HTMLElement; extra?: HTMLElement; counted?: () => boolean };
+// What the import's live state lets the caller change: the figure, count and line follow the ticks.
+export type RevealLive = { refresh(): void; undo?: HTMLButtonElement };
 type Reveal = {
   name: string;
   // The AI's own mark leads the sheet (loop 3 P2-7).
@@ -20,7 +26,12 @@ type Reveal = {
   // Lines of the answer bleib couldn't read and the person didn't add; `complete` is false when anything the AI kept
   // isn't in bleib (an unread line, a row left unticked), so the closing line never says "all" (promise audit 3 N21).
   unread?: string[];
-  complete?: boolean;
+  complete?: boolean | (() => boolean);
+  // An editable list of the unread lines (the review's own), shown in place of the read-only one.
+  unreadSection?: HTMLElement;
+  // Lines the person fixed in that list, counted with the rest.
+  fixed?: () => RevealItem[];
+  bind?: (live: RevealLive) => void;
   // Leading Not Now, then the one primary: Switch Off {AI}'s Memory.
   footer: [HTMLButtonElement, HTMLElement];
   // Anything still to decide about this import, such as private memories from a data export, follows the list.
@@ -35,13 +46,21 @@ type Reveal = {
 // the last thing before the footer, which offers switching that AI's Memory off, focused, with Not Now leading. Nothing
 // moves on alone.
 export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Reveal) {
-  const t = (en: string, de: string) => view.language === 'de' ? de : en;
-  const preferences = reveal.items.filter(item => item.group === 'preferences').length;
-  const already = reveal.items.filter(item => item.already).length;
+  const counted = () => [...reveal.items.filter(item => item.counted?.() ?? true), ...reveal.fixed?.() ?? []];
+  // A row bleib left out for safety is listed but not counted until it is ticked; the geometry gate reads the mark.
+  const markCounted = () => {
+    for (const item of reveal.items) if (item.counted) item.control?.closest('.import-reveal-row')?.toggleAttribute('data-uncounted', !item.counted());
+  };
+  const complete = () => typeof reveal.complete === 'function' ? reveal.complete() : reveal.complete !== false && !unread.length;
+  const countText = () => {
+    const items = counted();
+    const preferences = items.filter(item => item.group === 'preferences').length;
+    return revealCount(view.language, items.length - preferences, preferences, items.filter(item => item.already).length);
+  };
   const title = revealTitle(view.language, reveal.name);
-  const count = revealCount(view.language, reveal.items.length - preferences, preferences, already);
+  const count = countText();
   const unread = reveal.unread ?? [];
-  const line = revealLine(view.language, reveal.name, reveal.complete !== false && !unread.length);
+  const line = revealLine(view.language, reveal.name, complete());
   const output = alert();
   const spoken = announcer();
   // Escape answers the sheet as Not Now does (HIG: Escape is the dismissal), so it never strands the person mid-tour.
@@ -51,15 +70,17 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   };
   let restore = () => {};
   const back = () => { shell.classList.remove('import-reveal'); shell.removeEventListener('cancel', dismiss); restore(); };
-  const undo = reveal.undo && quietButton(t('Undo Import', 'Import widerrufen'), () => reveal.undo!(output, back));
-  const unreadSection = unread.length ? unreadRows(view, unread) : undefined;
-  const toggle = unreadSection && quietButton(unreadToggle(view.language, unread.length, false), () => {
+  const undo = reveal.undo && quietButton(t(view, 'Undo Import', 'Import widerrufen'), () => reveal.undo!(output, back));
+  const unreadSection = reveal.unreadSection ?? (unread.length ? unreadRows(view, unread) : undefined);
+  const toggle = unreadSection && unread.length ? quietButton(unreadToggle(view.language, unread.length, false), () => {
     unreadSection.hidden = !unreadSection.hidden;
     toggle!.textContent = unreadToggle(view.language, unread.length, !unreadSection.hidden);
     toggle!.setAttribute('aria-expanded', String(!unreadSection.hidden));
     if (!unreadSection.hidden) unreadSection.scrollIntoView({ block: 'nearest' });
-  });
+  }) : undefined;
   if (toggle && unreadSection) {
+    unreadSection.id ||= `reveal-unread-${crypto.randomUUID()}`;
+    unreadSection.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', unreadSection.id);
   }
@@ -67,19 +88,31 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   lead?.classList.add('reveal-glyph');
   // The one hero: how much the AI kept, as a figure, with the count spelled out under it. The figure repeats the count,
   // so assistive tech reads the words only.
-  const figure = element('p', new Intl.NumberFormat(view.language).format(reveal.items.length), 'reveal-figure');
+  const figure = element('p', new Intl.NumberFormat(view.language).format(counted().length), 'reveal-figure');
   figure.setAttribute('aria-hidden', 'true');
   restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory: toggle, lead, figure,
     body: [output, ...revealGroups(view, reveal.items), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');
   shell.addEventListener('cancel', dismiss);
+  markCounted();
   // Focus goes to the primary, so the sheet's own title is spoken from the polite status instead.
   spoken.say(`${title} ${count} ${line}`);
   reveal.footer[1].focus();
+  reveal.bind?.({ undo, refresh() {
+    markCounted();
+    figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
+    const description = shell.querySelector('.sheet-description-row > p');
+    if (description) description.textContent = countText();
+    const note = shell.querySelector('.sheet-note');
+    note?.replaceChildren(...revealSentences(revealLine(view.language, reveal.name, complete()))
+      .flatMap((sentence, index) => [...(index ? [' '] : []), element('span', sentence, 'sheet-note-line')]));
+  } });
   // Where the footer's actions report a problem while the reveal shows.
   return output;
 }
+
+const t = (view: OwnerView, en: string, de: string) => view.language === 'de' ? de : en;
 
 // What came in, read-only, grouped and ordered as the review showed it: the exact statement, then its category and
 // Private pills trailing. What bleib already had follows in each group, in secondary text with one quiet pill.
@@ -91,12 +124,13 @@ function revealGroups(view: OwnerView, items: RevealItem[]) {
     rows.classList.add('text-rows');
     const quiet = (entry: RevealItem) => entry.already || entry.left;
     for (const item of [...kept.filter(entry => !quiet(entry)), ...kept.filter(quiet)]) {
-      const text = element('span', item.content, 'cell-copy');
+      const text = item.control ?? element('span', item.content, 'cell-copy');
       text.dir = 'auto';
       const pills = item.already ? actions(symbolPill(alreadyPill(view.language))) : item.left ? actions(symbolPill(leftPill(view.language)))
         : actions(kindPill(view, item.category), ...(item.sensitive && item.category !== 'private' ? [symbolPill(view.language === 'de' ? 'Privat' : 'Private')] : []));
       const row = element('li');
       row.append(rowContent(element('div', '', `import-review-row import-reveal-row${item.already ? ' already' : item.left ? ' left' : ''}`), null, text, pills));
+      if (item.extra) row.append(item.extra);
       rows.append(row);
     }
     return [rowList(importGroupLabel(view.language, group), rows)];

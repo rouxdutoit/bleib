@@ -1,0 +1,149 @@
+import { recordImported } from './tip-catalog';
+import { answerStyle } from '../../wallet/src/everyday-facts';
+import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-assistance';
+import type { ImportGroup } from '../../wallet/src/provider-reply';
+import type { Kind } from '../../wallet/src/domain';
+import type { GuidedSelection, GuidedSource, ImportSummary } from '../../wallet/src/provider-import';
+import type { OwnerView } from './owner-controls';
+import { ownerCall } from './owner-transport';
+import { element } from './ui/elements';
+import { field, input, select } from './ui/forms';
+import { libraryChanged, secondaryLine, unreadLines } from './guided-import-view';
+import { showReveal, type RevealItem, type RevealLive } from './import-reveal';
+import { maskSecret } from './import-reveal-copy';
+import type { Site } from './providers';
+
+type Row = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
+  conflictSites: (string | null)[]; secret?: boolean };
+type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
+type Plan = { revision: string; rows: Row[]; already?: Known[] };
+type Saved = ImportSummary & { canUndo: boolean };
+// A conflict with what bleib already has is a choice between the two, never an unticked puzzle (journey loop 4 P2-4).
+type Decision = 'keep' | 'use' | 'both';
+
+export type ImportReveal = {
+  name: GuidedSource;
+  site: Site;
+  facts: string[];
+  groups: ImportGroup[];
+  unread: string[];
+  // Leading Not Now, then the one primary; both wait for `settle` before they act.
+  footer(settle: () => Promise<boolean>): [HTMLButtonElement, HTMLElement];
+  // What is in bleib now from this import, after each change (the checklist's count).
+  saved(count: number): void;
+};
+
+// The reveal is the review (journey loop 4 P1-1): the answer is saved at once with bleib's ticks, as an import fills the
+// library behind its summary, and every tick, choice or fixed line changes what is saved in place. A line that looks
+// like a password or key waits unticked with its reason; Undo Import takes everything back out.
+// A row without its own tick keeps its words on the ticked rows' text edge.
+function pastTick(content: string) {
+  return element('span', content, 'cell-copy past-tick');
+}
+
+export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal) {
+  const t = (en: string, de: string) => view.language === 'de' ? de : en;
+  const preview = await ownerCall({ action: 'guided-import-preview', facts: options.facts });
+  if (!view.report(preview, report)) return false;
+  const { rows } = preview.value as Plan;
+  const known = (preview.value as Plan).already ?? [];
+  const groupOf = (index: number, content: string, category: MemoryCategory): ImportGroup =>
+    category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups[index] ?? 'memories';
+  const placed = (content: string, kind: Kind, index: number) => {
+    const category = memoryCategory({ title: content, kind });
+    return { category, group: groupOf(index, content, category) };
+  };
+  const ticks = new Map<number, HTMLInputElement>();
+  const decisions = new Map<number, HTMLSelectElement>();
+  let live: RevealLive | undefined;
+  const unread = unreadLines(view, options.unread, options.facts.length, () => changed());
+  const selection = (): GuidedSelection[] => rows.flatMap(row => {
+    const decision = decisions.get(row.index)?.value as Decision | undefined;
+    if (decision) return decision === 'keep' ? [] : [{ index: row.index, replace: decision === 'use' }];
+    return ticks.get(row.index)?.checked ? [{ index: row.index }] : [];
+  });
+  const items: RevealItem[] = rows.map(row => {
+    const { category, group } = placed(row.content, row.kind, row.index);
+    const item: RevealItem = { content: row.content, group, category, sensitive: row.sensitive };
+    if (row.conflicts.length) {
+      const existing = [...new Set(row.conflicts)];
+      const both = row.conflictSites.every(site => site && site !== options.site) && group === 'preferences';
+      const choice = select([['keep', t(`Keep “${existing[0]}”`, `„${existing[0]}“ behalten`)], ['use', t(`Use “${row.content}”`, `„${row.content}“ verwenden`)],
+        ...(both ? [['both', t('Keep Both, One for Each AI', 'Beide behalten, je KI eine')] as [string, string]] : [])], 'keep');
+      choice.setAttribute('aria-label', t(`Choose for “${row.content}”`, `Auswahl für „${row.content}“`));
+      choice.addEventListener('change', () => changed());
+      decisions.set(row.index, choice);
+      const extra = element('div', '', 'import-review-extra');
+      extra.append(...existing.map(content => secondaryLine(t(`Already in your bleib: ${content}`, `Schon in deinem bleib: ${content}`))), choice);
+      return { ...item, extra, control: pastTick(row.content) };
+    }
+    const check = input('', 'checkbox');
+    // Everything comes over, as Safari's import does; sensitive kinds are kept Private. Only a contradiction inside the
+    // answer or a line that looks like a password or key waits for the person (promise audit 3 N24).
+    check.checked = !row.choiceNeeded && !row.secret;
+    check.addEventListener('change', () => changed());
+    ticks.set(row.index, check);
+    // The review's own row: the tick and the statement as one label, its hit target, in the copy column.
+    const label = element('div', '', 'cell-copy');
+    label.append(field(row.secret ? maskSecret(row.content) : row.content, check, 'checkbox'));
+    const reason = row.secret ? t('Looks like a password or key, so bleib leaves it out unless you tick it.',
+      'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.')
+      : row.choiceNeeded ? t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.') : '';
+    const extra = reason ? element('div', '', 'import-review-extra') : undefined;
+    extra?.append(secondaryLine(reason));
+    return { ...item, control: label, extra, counted: row.secret ? () => check.checked : undefined };
+  });
+  for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: true,
+    control: pastTick(item.content) });
+
+  let saved: { key: string; id?: string } = { key: '' };
+  let queue: Promise<boolean> = Promise.resolve(true);
+  let recorded = false;
+  const facts = () => [...options.facts, ...unread.added()];
+  const wanted = () => JSON.stringify([selection(), unread.added()]);
+  // One save at a time, always for the latest ticks: take back what the last save added, then save the current choice.
+  async function apply(): Promise<boolean> {
+    const key = wanted();
+    if (key === saved.key) return true;
+    if (saved.id && !view.report(await ownerCall({ action: 'undo-import', id: saved.id }), report)) return false;
+    saved = { key: JSON.stringify([[], []]) };
+    const chosen = [...selection(), ...unread.added().map((_, index) => ({ index: options.facts.length + index }))];
+    if (chosen.length) {
+      const all = facts();
+      const plan = await ownerCall({ action: 'guided-import-preview', facts: all });
+      if (!view.report(plan, report)) return false;
+      const planned = new Set((plan.value as Plan).rows.map(row => row.index));
+      const result = await ownerCall({ action: 'guided-import-save', provider: options.name, facts: all,
+        revision: (plan.value as Plan).revision, selection: chosen.filter(item => planned.has(item.index)) });
+      if (!view.report(result, report)) return false;
+      saved = { key, id: (result.value as Saved).canUndo ? (result.value as Saved).id : undefined };
+      if (!recorded) { recorded = true; void recordImported(options.name); }
+    } else saved = { key };
+    libraryChanged();
+    options.saved(chosen.length);
+    if (live?.undo) live.undo.hidden = !saved.id;
+    return true;
+  }
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const settle = () => { clearTimeout(pending); return queue = queue.then(apply, apply); };
+  // The figure and line follow at once; the save waits for a pause, so fixing a line isn't a save per key.
+  function changed() {
+    live?.refresh();
+    clearTimeout(pending);
+    pending = setTimeout(() => void settle(), 400);
+  }
+  const complete = () => !unread.left().length && rows.every(row => decisions.has(row.index) || ticks.get(row.index)?.checked);
+  showReveal(view, shell, { name: options.name, site: options.site, items, unread: options.unread, complete,
+    unreadSection: unread.section, fixed: () => unread.added().map(content => ({ content, sensitive: false,
+      ...placed(content, 'preferences', options.facts.length) })), footer: options.footer(settle), bind: value => { live = value; },
+    undo: async () => {
+      // Undo Import takes this import back out of bleib; ticking a row brings it back.
+      for (const check of ticks.values()) check.checked = false;
+      for (const choice of decisions.values()) choice.value = 'keep';
+      unread.clear();
+      live?.refresh();
+      await settle();
+    } });
+  if (!items.some(item => !item.already)) return true;
+  return settle();
+}

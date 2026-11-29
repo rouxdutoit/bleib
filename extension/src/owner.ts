@@ -31,7 +31,7 @@ import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerToolbar, successTell } from './ui/layout';
 import { importDialog } from './owner-import';
 import { providers, sites, type Site } from './providers';
-import { importAnswer, importPicker } from './owner-import-tour';
+import { importAnswer, importDone, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
@@ -428,6 +428,10 @@ async function render() {
     if (exportSite) {
       importDialog(view, exportSite, true);
       history.replaceState(null, '', 'owner.html');
+    }
+    if (route === 'import-done') {
+      history.replaceState(null, '', 'owner.html');
+      void importDone(view);
     }
     if (['import-reply', 'bring', 'next-ai'].includes(route)) {
       const leave = () => { history.replaceState(null, '', 'owner.html'); };

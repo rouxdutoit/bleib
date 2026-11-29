@@ -62,8 +62,9 @@ export function undone(checklist: Checklist, site: Site): Checklist {
 }
 
 // Each finished AI offers to switch its own Memory off until bleib sees it off; the person flips the switch there.
+// The guide's Done, where bleib couldn't see the switch, is believed: that AI counts as off too (journey loop 4 P2-7).
 export function memoryOffers(checklist: Checklist, choices: MemoryChoices, sites: readonly Site[]) {
-  return sites.filter(site => checklist.done[site] !== undefined && choices[site] !== 'off');
+  return sites.filter(site => checklist.done[site] !== undefined && choices[site] !== 'off' && choices[site] !== 'done');
 }
 
 export function progress(checklist: Checklist, sites: readonly Site[]) {

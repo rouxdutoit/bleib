@@ -1910,6 +1910,8 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 }
 .owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
+/* In the reveal that is also the review, a row without a tick (a choice, or already in bleib) starts on the text edge. */
+.import-reveal-row > .past-tick { padding-inline-start: calc(var(--checkbox-glyph) + var(--action-gap)); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
 /* The import's paste step: a borderless well with the paste keys in its corner until something is pasted. */
 .paste-step { display: grid; }

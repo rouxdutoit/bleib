@@ -83,7 +83,7 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   // On the settings page after an import, the person already chose Switch Off: the guide says only what is left to do,
   // and never asks again or repeats the step bleib took them through (journey loop 4 P2-2).
   const here = afterImport && inSettings;
-  const title = here ? (de ? 'Gedächtnis ausschalten' : 'Switch off Memory') : de ? `Gedächtnis von ${name} ausschalten?` : `Switch off Memory in ${name}?`;
+  const title = here ? (de ? 'Gedächtnis ausschalten' : 'Switch off memory') : de ? `Gedächtnis von ${name} ausschalten?` : `Switch off Memory in ${name}?`;
   const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du das Gedächtnis hier ausschalten.'
     : 'Once you’ve kept the details you want, you can switch off Memory here.');
   const steps = element('ol', '', 'memory-steps');
