@@ -613,10 +613,15 @@ async function exportsGuide(page, locale, site) {
     await byName(reveal, words.notNow).click();
     await reveal.waitFor({ state: 'detached' });
   } else {
-    // Nothing new: the footer's one Done replaces Cancel and the save.
-    await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).waitFor();
+    // Nothing new: the reveal still shows what the AI kept, each row marked as already in your bleib (loop 3 P1-2).
+    const words = revealWords(locale, brands[places.indexOf(site)]);
+    const reveal = page.getByRole('dialog', { name: words.title, exact: true });
+    await reveal.locator('.import-reveal-row.already').first().waitFor();
+    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
+    assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
     await capture(page, locale, 'ap-export-imported-' + site);
-    await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
+    await byName(reveal, words.notNow).click();
+    await reveal.waitFor({ state: 'detached' });
   }
   await settings.close();
   flows++;
