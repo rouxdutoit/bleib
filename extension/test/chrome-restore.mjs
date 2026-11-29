@@ -208,24 +208,28 @@ async function saveFiles(owner, method, folder) {
   await kit.saveAs(join(folder, 'kit.txt'));
   await owner.keyboard.press('Escape');
   await proof.sheet.waitFor({ state: 'detached' });
-  // Back Up Now, with no folder chosen, saves the encrypted backup and says it is verified only once it restores.
+  // Back Up Now, with no folder chosen, saves the encrypted backup and says it is verified only once it restores. It is
+  // one step (loop 5 journey P2-9): a passkey is asked at once, a passphrase in a sheet, and success closes everything.
   pane = await settingsBackup(owner);
-  await pane.getByRole('button', { name: 'Back Up Now', exact: true }).click();
-  proof = await confirmSheet(owner, method, 'Save…');
   const saved = owner.waitForEvent('download', { timeout: 20_000 });
   saved.catch(() => {});
-  await proof.button.click();
-  // A backup that would not restore is never saved: the sheet says so instead of offering the Save panel.
-  const problem = proof.sheet.locator('[role=alert]').filter({ hasText: /\S/u });
+  await pane.getByRole('button', { name: 'Back Up Now', exact: true }).click();
+  let backupSheet;
+  if (method === 'passphrase') {
+    proof = await confirmSheet(owner, method, 'Save…');
+    backupSheet = proof.sheet;
+    await proof.button.click();
+  } else assert.equal(await owner.locator('dialog[open]').count(), 0, 'Back Up Now with a passkey opened a sheet');
+  // A backup that would not restore is never saved: bleib says so instead of offering the Save panel.
+  const problem = owner.locator('[role=alert]').filter({ hasText: /\S/u });
   const outcome = await Promise.race([saved.then(file => ({ file })),
-    problem.waitFor({ timeout: 20_000 }).then(async () => ({ problem: await problem.textContent() }), () => new Promise(() => {}))]);
+    problem.first().waitFor({ timeout: 20_000 }).then(async () => ({ problem: await problem.first().textContent() }), () => new Promise(() => {}))]);
   if (outcome.problem) throw new Error('Back Up Now: ' + outcome.problem);
   const backup = outcome.file;
-  await proof.sheet.locator('.complete-action.done .done-label').filter({ hasText: 'Backup verified' }).waitFor();
-  assert.deepEqual((await proof.sheet.locator('[role=alert]').allTextContents()).filter(Boolean), [], 'Back Up Now reports no problem');
   await backup.saveAs(join(folder, 'backup.age'));
-  await owner.keyboard.press('Escape');
-  await proof.sheet.waitFor({ state: 'detached' });
+  await owner.locator('.status-banner').getByText('Backup verified', { exact: true }).waitFor({ timeout: 20_000 });
+  if (backupSheet) await backupSheet.waitFor({ state: 'detached' });
+  await pane.getByText(/^Last verified /u).waitFor();
   // The automatic folder backup writes its own verified copy.
   pane = await settingsBackup(owner);
   await pane.getByRole('button', { name: 'Choose…', exact: true }).click();

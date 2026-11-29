@@ -12,7 +12,7 @@ import { restoreRow } from './owner-restore';
 import { backupReminder, type VaultStatus } from './vault-onboarding';
 import { ownerSymbol } from './ui/owner-symbols';
 import { vaultCopy } from './vault-copy';
-import { saveKit } from './vault-files';
+import { downloadFile, saveKit } from './vault-files';
 import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
@@ -25,6 +25,7 @@ import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
+import type { Reply } from './messages';
 import { providers, sites } from './providers';
 import { chatAccessPane } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
@@ -88,8 +89,13 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const label = t('Back Up Now', 'Jetzt sichern');
-  const manual = exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
-    why: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') }, vault);
+  const showLast = (last: number) => {
+    const line = row.querySelector('.secondary') ?? row.appendChild(element('span', '', 'secondary'));
+    line.textContent = t('Last verified ' + formatDateTime(last, language), 'Zuletzt geprüft ' + formatDateTime(last, language));
+  };
+  const manual = desktop || !vault ? exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
+    why: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') }, vault)
+    : backUpToFile(view, vault, label, showLast);
   if (desktop || !vault) return manual;
   void ownerMessage({ action: 'vault-folder-status' }).then(answer => {
     const folder = answer.state === 'owner_ok' ? answer.value as { active?: boolean; issue?: string } | undefined : undefined;
@@ -99,15 +105,50 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
       // A retry that worked clears the folder's issue, so the pane shows its state afresh.
       if (folder.issue) return view.reload();
       const last = (reply.value as { last?: number } | undefined)?.last;
-      if (!last) return;
-      const line = row.querySelector('.secondary') ?? row.appendChild(element('span', '', 'secondary'));
-      line.textContent = t('Last verified ' + formatDateTime(last, language), 'Zuletzt geprüft ' + formatDateTime(last, language));
+      if (last) showLast(last);
     });
     // A row's command is a regular control; the window's one primary belongs to a footer.
     direct.classList.remove('primary');
     manual.replaceWith(direct);
   });
   return manual;
+}
+
+// Without a folder, Back Up Now is one step, as Time Machine's is (loop 5 journey P2-9): with a passkey it asks for it at
+// once and then the Save panel; with a passphrase a sheet asks for it first. Success closes everything, says "Backup
+// verified" and shows the time in the row; nothing is left to dismiss.
+function backUpToFile(view: OwnerView, vault: VaultStatus, label: string, showLast: (last: number) => void) {
+  const { copy, language } = view;
+  const t = (en: string, de: string) => words(language, en, de);
+  const finished = (reply: Reply) => {
+    if (reply.state !== 'owner_ok') return false;
+    showLast(Date.now());
+    view.banner(copy.backupDone);
+    return true;
+  };
+  const control = button(label, async () => {
+    const direct = ownerVerification(view, vault);
+    if (direct.usesPasskey()) {
+      control.disabled = true;
+      try {
+        const reply = await downloadFile('backup', language, direct.run);
+        if (reply.state !== 'cancelled' && !finished(reply)) view.report(reply);
+      } finally { control.disabled = false; }
+      return;
+    }
+    dialog(view, copy.backup, shell => {
+      const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
+      const output = alert();
+      const save = button(t('Save…', 'Sichern …'), async () => {
+        const reply = await downloadFile('backup', language, proof.run);
+        if (finished(reply)) shell.close();
+        else if (reply.state !== 'cancelled') view.report(reply, output);
+      }, true);
+      return { body: [...proof.controls, output], primary: save,
+        subtitle: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') };
+    });
+  });
+  return control;
 }
 
 function backupForm(view: OwnerView, vault?: VaultStatus) {
