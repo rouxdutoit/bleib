@@ -1,4 +1,4 @@
-import { medicationFact } from './browser-capture.js';
+import { medicationFact, servingsPattern } from './browser-capture.js';
 import { everydayFact } from './everyday-facts.js';
 import { assessFact } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
@@ -25,7 +25,7 @@ const rules: [Slot, RegExp][] = [
   ['food.cuisine', /^(?:i (?:like|love|prefer) spicy (?:food|meals)|ich (?:mag|liebe) (?:scharfes essen|es scharf))$/iu],
   ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
   ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
-  ['food.servings', /^(?:(?:i|we) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:eine person|zwei|drei|vier|[1-8]))$/iu],
+  ['food.servings', new RegExp(`^${servingsPattern}$`, 'iu')],
   ['format.units', /^(?:i prefer (?:metric|imperial) units|ich bevorzuge (?:metrische|imperiale) einheiten)$/iu],
   ['format.language', /^(?:i prefer (?:english|german) (?:replies|answers)|ich bevorzuge (?:englische|deutsche) antworten)$/iu],
   ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],

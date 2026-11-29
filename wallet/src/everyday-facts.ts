@@ -49,7 +49,12 @@ const drinks: Values = {
   'black coffee': ['Black coffee', 'Schwarzer Kaffee'], 'schwarzen kaffee': ['Black coffee', 'Schwarzer Kaffee'],
   decaf: ['Decaf', 'Entkoffeinierter Kaffee'], 'decaf coffee': ['Decaf', 'Entkoffeinierter Kaffee'],
   'entkoffeinierten kaffee': ['Decaf', 'Entkoffeinierter Kaffee'], espresso: ['Espresso', 'Espresso'], cappuccino: ['Cappuccino', 'Cappuccino'],
-  'flat white': ['Flat white', 'Flat White'], latte: ['Latte', 'Latte'], 'café au lait': ['Café au lait', 'Milchkaffee'],
+  'flat white': ['Flat white', 'Flat White'], 'flat whites': ['Flat white', 'Flat White'], latte: ['Latte', 'Latte'], lattes: ['Latte', 'Latte'],
+  // Coffee made with oat milk: "I drink oat flat whites." (classifier gaps, 0.9.8).
+  'oat flat white': ['Oat flat white', 'Flat White mit Hafermilch'], 'oat flat whites': ['Oat flat white', 'Flat White mit Hafermilch'],
+  'oat latte': ['Oat latte', 'Latte mit Hafermilch'], 'oat lattes': ['Oat latte', 'Latte mit Hafermilch'],
+  'oat milk latte': ['Oat latte', 'Latte mit Hafermilch'], 'oat milk lattes': ['Oat latte', 'Latte mit Hafermilch'],
+  'oat cappuccino': ['Oat cappuccino', 'Cappuccino mit Hafermilch'], 'oat cappuccinos': ['Oat cappuccino', 'Cappuccino mit Hafermilch'], 'café au lait': ['Café au lait', 'Milchkaffee'],
   'cafe au lait': ['Café au lait', 'Milchkaffee'], milchkaffee: ['Café au lait', 'Milchkaffee'], 'oat milk': ['Oat milk', 'Hafermilch'], hafermilch: ['Oat milk', 'Hafermilch'],
   'soy milk': ['Soy milk', 'Sojamilch'], sojamilch: ['Soy milk', 'Sojamilch'], 'sparkling water': ['Sparkling water', 'Sprudelwasser'],
   sprudelwasser: ['Sparkling water', 'Sprudelwasser'], 'still water': ['Still water', 'Stilles Wasser'], 'stilles wasser': ['Still water', 'Stilles Wasser'],
@@ -130,6 +135,10 @@ const dishes: Values = {
   salads: ['Salad', 'Salat'], salat: ['Salad', 'Salat'], soup: ['Soup', 'Suppe'], soups: ['Soup', 'Suppe'], suppe: ['Soup', 'Suppe'],
   suppen: ['Soup', 'Suppe'], fish: ['Fish', 'Fisch'], fisch: ['Fish', 'Fisch'], seafood: ['Seafood', 'Meeresfrüchte'],
   meeresfrüchte: ['Seafood', 'Meeresfrüchte'], tofu: ['Tofu', 'Tofu'], fruit: ['Fruit', 'Obst'], obst: ['Fruit', 'Obst'],
+  // How hot someone likes food: "Ich esse gern scharf.", "Ich mag es scharf.", "I like it spicy." (site testing, 0.9.8).
+  spicy: ['Spicy food', 'Scharfes Essen'], 'it spicy': ['Spicy food', 'Scharfes Essen'], 'spicy dishes': ['Spicy food', 'Scharfes Essen'],
+  'spicy meals': ['Spicy food', 'Scharfes Essen'], scharf: ['Spicy food', 'Scharfes Essen'], 'es scharf': ['Spicy food', 'Scharfes Essen'],
+  'scharfe gerichte': ['Spicy food', 'Scharfes Essen'], 'scharfes': ['Spicy food', 'Scharfes Essen'],
   vegetables: ['Vegetables', 'Gemüse'], gemüse: ['Vegetables', 'Gemüse'], mushrooms: ['Mushrooms', 'Pilze'], pilze: ['Mushrooms', 'Pilze'],
   olives: ['Olives', 'Oliven'], oliven: ['Olives', 'Oliven'], avocado: ['Avocado', 'Avocado'], avocados: ['Avocado', 'Avocado'],
 };
@@ -162,8 +171,10 @@ const forms: Form[] = [
     `|(?:morgens|abends|zum frühstück) trinke ich ${oft}${value}|ich (?:mag|liebe) ${tageszeit}${value}(?: (?:zum frühstück|am morgen|morgens))?)$`, 'u') },
   { slot: 'food.drink', values: milks, pattern: value => new RegExp(
     `^(?:i ${often}(?:like|prefer|take|have|use|want|drink|put) ${value} (?:in|with) my (?:coffee|tea|latte|cereal|muesli)` +
+    `|i ${often}(?:drink|have|take|like|prefer) (?:my )?(?:coffee|tea|lattes?|cappuccinos?|flat whites?) with ${value}` +
     `|ich (?:nehme|trinke|mag|möchte|tue) ${oft}${value} (?:in den|in meinen|im|in meinem|zum) (?:kaffee|tee|müsli)` +
-    `|ich trinke meinen (?:kaffee|tee) ${oft}mit ${value})$`, 'u') },
+    // "Ich trinke Kaffee mit Hafermilch." as well as "… meinen Kaffee …" (classifier gaps, 0.9.8).
+    `|ich (?:trinke|mag|nehme) ${oft}(?:meinen |den )?(?:kaffee|tee|latte|cappuccino|flat white) ${oft}mit ${value})$`, 'u') },
   { slot: 'format.units', values: units, pattern: value => new RegExp(
     `^(?:i ${often}(?:prefer|use|like|want|work in|think in|measure in|go by)(?: (?:temperatures?|units|measurements|distances|weights) in)? (?:the )?(?:degrees )?${value}` +
     `(?: (?:units|system|measurements|degrees|for temperatures?))?(?: please)?` +
