@@ -1583,7 +1583,9 @@ async function paused(t, width, color) {
     const page = await pageAt(url(fixturePaths.chatgpt.chat + query));
     await page.getByText(t.paused).waitFor();
     assert.equal(await page.getByRole('button', { name: t.use }).count(), 0);
-    assert.match(await page.locator('aside a').getAttribute('href'), /^https:\/\/github\.com\//);
+    // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
+    assert.equal(await page.locator('aside a[href*="github"]').count(), 0);
+    await page.locator('aside').getByRole('button', { name: /^(?:Copy Report|Bericht kopieren)$/u }).waitFor();
     await axe(page, 'paused message', width, color, 'aside');
     await page.close();
   }
