@@ -11,6 +11,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 export async function instrumentPasskeysAndFolder(context) {
   await context.addInitScript(() => {
@@ -236,6 +237,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     await browser.context.route(/^https?:\/\//u, route => route.fulfill({ contentType: 'text/html', body: '<title>Offline provider fixture</title>' }));
     await state.getByRole('button', { name: 'Other Options', exact: true }).click();
     await state.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await chooseOwnPassphrase(state);
     await state.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic permission fixture passphrase');
     await state.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('Synthetic permission fixture passphrase');
     await state.getByRole('button', { name: 'Create Your bleib', exact: true }).click();

@@ -91,6 +91,28 @@ export function input(value = '', type = 'text', maximum = 1024) {
   return field;
 }
 
+// A passphrase field's show/hide eye, inside its label after the field (founder, loop 5). The eye shows what is typed in
+// clear and back; the field keeps its name and focus.
+export function revealToggle(control: HTMLInputElement, labels: { show: string; hide: string }) {
+  const eye = button('', () => {
+    const shown = control.type === 'text';
+    control.type = shown ? 'password' : 'text';
+    eye.setAttribute('aria-label', shown ? labels.show : labels.hide);
+    eye.setAttribute('aria-pressed', String(!shown));
+    eye.replaceChildren(materialSymbol(shown ? 'visibility' : 'visibility_off'));
+    eye.querySelector('svg')?.classList.add('button-icon');
+  });
+  eye.type = 'button';
+  eye.dataset.ui = 'icon-button';
+  eye.classList.add('reveal-toggle', 'plain');
+  eye.setAttribute('aria-label', labels.show);
+  eye.setAttribute('aria-pressed', 'false');
+  const icon = materialSymbol('visibility');
+  icon.classList.add('button-icon');
+  eye.append(icon);
+  return eye;
+}
+
 export function password() {
   const control = input('', 'password');
   control.autocomplete = 'current-password';

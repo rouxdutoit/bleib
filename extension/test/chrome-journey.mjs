@@ -12,6 +12,7 @@ import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -82,6 +83,7 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab', 15_000);
   await byName(owner, de ? 'Weitere Optionen' : 'Other Options').click();
   await owner.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
+  await chooseOwnPassphrase(owner);
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await byName(owner, de ? 'Dein bleib erstellen' : 'Create Your bleib').click();

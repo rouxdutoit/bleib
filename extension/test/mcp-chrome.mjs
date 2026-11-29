@@ -22,6 +22,7 @@ import { ruleFilePath } from '../../wallet/dist/rules-file.js';
 import { skillFolderPath } from '../../wallet/dist/skill-folder.js';
 import { extensionRequest } from '../../wallet/dist/mcp-extension-client.js';
 import { skipFirstImport } from './first-import.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');
@@ -77,6 +78,7 @@ async function prepare(page, t) {
     await other.click();
     await page.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
   }
+  await chooseOwnPassphrase(page);
   await passphrase.fill(phrase);
   await page.getByRole('button', { name: t('Create Your bleib', 'Dein bleib erstellen'), exact: true }).click();
   await skipFirstImport(page);

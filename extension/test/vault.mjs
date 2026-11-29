@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'bleib-vault-test-'));
@@ -179,6 +180,7 @@ async function onboard(page, locale) {
   await picture(page, locale, 'restore-selected');
   await page.getByRole('button', { name: t.back, exact: true }).press('Enter');
   if (await page.getByRole('button', { name: t.passkey, exact: true }).isVisible()) await openSetupOption(page, t, t.fallback);
+  await chooseOwnPassphrase(page);
   await picture(page, locale, 'first-passphrase');
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);

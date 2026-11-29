@@ -22,6 +22,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const phrase = 'offline clickjack fixture passphrase';
@@ -55,6 +56,7 @@ export async function checkClickjacking(dist) {
     const owner = await waitFor(async () => browser.context.pages().find(page => page.url() === `${base}/owner.html`), 'Missing setup');
     await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
     await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await chooseOwnPassphrase(owner);
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();

@@ -17,6 +17,7 @@ import { geometryIssues } from './geometry.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
@@ -172,6 +173,7 @@ export async function chatMoments({ color, locale, output, found }) {
     }
     await owner.getByRole('button', { name: say.more, exact: true }).click();
     await owner.getByRole('menuitem', { name: say.passphrase }).click();
+    await chooseOwnPassphrase(owner);
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
@@ -890,6 +892,7 @@ export async function siteDemo({ locale, found }) {
     }
     await owner.getByRole('button', { name: say.more, exact: true }).click();
     await owner.getByRole('menuitem', { name: say.passphrase }).click();
+    await chooseOwnPassphrase(owner);
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();

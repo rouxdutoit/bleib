@@ -1027,6 +1027,20 @@ input:not([type=checkbox], [type=radio]), textarea, pre {
   padding: var(--field-block-inset) var(--field-inset);
   font: var(--type-callout); letter-spacing: var(--track-callout);
 }
+/* A passphrase field's show/hide eye sits inside the field's trailing edge, as Passwords draws it (founder, loop 5). */
+.reveal-field { position: relative; display: block; }
+.reveal-field > input { padding-inline-end: calc(var(--target) + var(--field-inset)); }
+.reveal-field > .reveal-toggle {
+  position: absolute; inset-inline-end: 0; inset-block-end: 0;
+  inline-size: var(--target); block-size: var(--target);
+  padding: 0; display: grid; place-items: center; background: transparent; color: var(--muted); border-radius: var(--radius-control);
+}
+/* The suggested passphrase in clear with its Copy button, as Safari's Strong Password shows it. */
+.suggested-passphrase-row { display: flex; align-items: flex-end; gap: var(--action-gap); }
+.suggested-passphrase-row > label { flex: 1; min-inline-size: 0; }
+.suggested-passphrase-row > button { flex: none; min-block-size: var(--target); }
+input.suggested-passphrase { font-variant-ligatures: none; }
+.choose-own { align-self: flex-start; }
 /* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip (loop 5 journey P2-13). */
 textarea { resize: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -18,6 +18,7 @@ import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
 import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
 import { launchFirefox } from './firefox.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const places = ['chatgpt', 'claude', 'gemini'];
 const brands = ['ChatGPT', 'Claude', 'Gemini'];
@@ -186,6 +187,7 @@ async function openOwner(locale) {
   }
   const early = await page.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'chatgpt', allow: true }));
   assert.equal(early.state, 'owner_locked');
+  await chooseOwnPassphrase(page);
   await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
   await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('Synthetic import fixture passphrase');
   const create = byName(page, t('Create Your bleib', 'Dein bleib erstellen'));

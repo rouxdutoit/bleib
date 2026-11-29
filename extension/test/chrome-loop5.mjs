@@ -27,6 +27,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const phrase = 'loop five offline regression passphrase';
@@ -96,6 +97,7 @@ export async function session(build, { clipboard = false, passkey = false, local
     const de = locale.startsWith('de');
     await owner.getByRole('button', { name: de ? 'Weitere Optionen' : 'Other Options', exact: true }).click();
     await owner.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
+    await chooseOwnPassphrase(owner);
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(de ? 'Bestätigen' : 'Confirm').fill(phrase);
     await owner.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create Your bleib', exact: true }).click();
@@ -286,6 +288,62 @@ export async function checkGermanTaskFacts(build) {
     await waitFor(async () => (await chatCardText(chat.page)).includes('„Ich wohne in Berlin.“ auf Hamburg aktualisieren'),
       'journey P2-7: "Ich bin gerade nach Hamburg gezogen" offered no Update');
   } finally { await s.close(); }
+}
+
+// Founder, loop 5: password managers can't fill bleib's own page, so bleib suggests the passphrase, as Safari's Strong
+// Password does. Five common words in clear, Copy, "Save it in your password manager.", Use This Passphrase; the bleib
+// then opens with exactly that passphrase. Choose My Own opens the two fields, each with a show/hide eye.
+export async function checkSuggestedPassphrase(build, locale = 'en-US') {
+  const de = locale.startsWith('de');
+  const t = (en, german) => de ? german : en;
+  const path = await unpacked(build);
+  const browser = await brandedChrome(locale);
+  try {
+    await browser.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const id = await browser.install(path);
+    const base = `chrome-extension://${id}`;
+    const owner = await waitFor(() => browser.context.pages().find(page => page.url() === `${base}/owner.html`), 'Setup did not open', 20_000);
+    await owner.getByRole('button', { name: t('Other Options', 'Weitere Optionen'), exact: true }).click();
+    await owner.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
+    const shown = owner.getByLabel(t('Suggested passphrase', 'Vorgeschlagene Passphrase'), { exact: true });
+    const suggestion = await shown.inputValue();
+    assert.match(suggestion, /^[a-z]+(?:-[a-z]+){4}$/u, 'the suggestion is five words with hyphens');
+    assert.ok(suggestion.length >= 20, 'the suggestion is shorter than 20 characters');
+    assert.equal(await shown.getAttribute('type'), 'text', 'the suggestion is not shown in clear');
+    await owner.getByText(t('Save it in your password manager.', 'Speichere sie in deinem Passwort-Manager.'), { exact: true }).waitFor();
+    // Choose My Own: two empty fields, each with an eye that shows and hides what is typed.
+    await owner.getByRole('button', { name: t('Choose My Own', 'Eigene wählen'), exact: true }).click();
+    const own = owner.getByLabel('Passphrase', { exact: true }).first();
+    await own.fill('my own passphrase here');
+    assert.equal(await own.getAttribute('type'), 'password');
+    const eyes = owner.getByRole('button', { name: t('Show Passphrase', 'Passphrase anzeigen'), exact: true });
+    assert.equal(await eyes.count(), 2, 'each field has its eye');
+    await eyes.first().click();
+    assert.equal(await own.getAttribute('type'), 'text', 'the eye does not show the passphrase');
+    const hide = owner.getByRole('button', { name: t('Hide Passphrase', 'Passphrase ausblenden'), exact: true });
+    assert.equal(await hide.getAttribute('aria-pressed'), 'true');
+    await hide.click();
+    assert.equal(await own.getAttribute('type'), 'password', 'the eye does not hide the passphrase again');
+    // Back to the suggestion: Copy puts it on the clipboard, and Use This Passphrase creates the bleib with it.
+    await owner.getByRole('button', { name: t('Back', 'Zurück'), exact: true }).click();
+    await owner.getByRole('button', { name: t('Other Options', 'Weitere Optionen'), exact: true }).click();
+    await owner.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
+    await shown.waitFor();
+    const chosen = await shown.inputValue();
+    await owner.getByRole('button', { name: t('Copy', 'Kopieren'), exact: true }).click();
+    await owner.getByRole('button', { name: t('Copied', 'Kopiert'), exact: true }).waitFor();
+    assert.equal(await owner.evaluate(() => navigator.clipboard.readText()), chosen, 'Copy did not copy the suggestion');
+    await owner.getByRole('button', { name: t('Use This Passphrase', 'Diese Passphrase verwenden'), exact: true }).click();
+    await skipFirstImport(owner);
+    await owner.locator('.toolbar-lock').click();
+    const card = owner.locator('.lock-card');
+    await card.getByLabel('Passphrase', { exact: true }).fill(chosen);
+    await card.getByRole('button', { name: t('Unlock', 'Entsperren'), exact: true }).click();
+    await card.waitFor({ state: 'detached', timeout: 20_000 });
+  } finally {
+    await browser.close();
+    await rm(path, { recursive: true, force: true });
+  }
 }
 
 // Founder, loop 5: no browser validation bubble on the lock screen; a wrong passphrase shakes and selects the field with
@@ -738,6 +796,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'queue') { await checkApprovalQueue(build); console.log('loop 5 P2-4: a second approval waits its turn'); }
   if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: Not Now declines only the Private detail'); }
   if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
+  if (!only || only === 'suggest') { await checkSuggestedPassphrase(build); await checkSuggestedPassphrase(build, 'de-DE'); console.log('loop 5 founder: bleib suggests the passphrase'); }
   if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
   if (!only || only === 'bring') { await checkBringSheet(build); await checkBringSheet(build, 'de-DE'); console.log('loop 5 founder: Bring your memories'); }
   if (!only || only === 'report') { await checkPageChange(build); console.log('loop 5 founder: challenge pages and the page report'); }

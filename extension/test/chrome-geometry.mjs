@@ -16,6 +16,7 @@ import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
@@ -628,6 +629,10 @@ async function run(color) {
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    // bleib suggests the passphrase first (founder, loop 5): the same panel, its primary in the same place.
+    await page.getByRole('button', { name: 'Use This Passphrase', exact: true }).waitFor();
+    await setupStep(page, 'setup-suggested', color);
+    await chooseOwnPassphrase(page);
     await page.getByLabel('Passphrase', { exact: true }).first().waitFor();
     await setupStep(page, 'setup-passphrase', color);
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');

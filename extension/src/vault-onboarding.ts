@@ -3,7 +3,8 @@ import { button, element, submitButton, setLines } from './ui/elements';
 import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
-import { alert, field } from './ui/forms';
+import { alert, field, input, revealToggle } from './ui/forms';
+import { copyForAWhile, suggestPassphrase } from './passphrase-suggest';
 import { newPassphrase, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
 import { ownerMessage } from './owner-transport';
@@ -87,15 +88,62 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase(false, true) }] : []),
     { label: copy.restore, run: restore },
   ]);
-  function choosePhrase(failed = false, chosen = false) {
-    const { form, submit, passphrase } = phraseForm(copy.create, async value => {
+  // Choose a passphrase: bleib suggests a strong one first, as Safari's Strong Password does, because a password manager
+  // can't fill bleib's own page (founder, loop 5). Use This Passphrase creates the bleib with it; Choose My Own opens
+  // the two fields, each with a show/hide eye.
+  function create(value: string) {
+    return async () => {
       await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase: value });
-      if (!view.report(reply, output)) return;
+      if (!view.report(reply, output)) return false;
       sessionStorage.setItem(firstImportKey, '1');
       await view.reload();
-    });
+      return true;
+    };
+  }
+  const leading = () => passkeyOffered ? back : alternatives.root;
+  function choosePhrase(failed = false, chosen = false) {
+    const suggestion = suggestPassphrase(view.language === 'de' ? 'de' : 'en');
     setLines(output, failed ? copy.passkeySetupFailed : '');
+    const shown = input(suggestion, 'text');
+    shown.readOnly = true;
+    shown.spellcheck = false;
+    shown.autocomplete = 'off';
+    shown.classList.add('suggested-passphrase');
+    shown.dir = 'ltr';
+    const copied = alert();
+    copied.setAttribute('role', 'status');
+    const copyButton = button(copy.copyPhrase, async () => {
+      try {
+        await copyForAWhile(suggestion);
+        copyButton.textContent = copy.copiedPhrase;
+        setTimeout(() => { copyButton.textContent = copy.copyPhrase; }, 1500);
+        setLines(copied, '');
+      } catch {
+        shown.select();
+        setLines(copied, copy.copyPhraseFailed);
+      }
+    });
+    copyButton.classList.add('small');
+    const row = element('div', '', 'suggested-passphrase-row');
+    row.append(field(copy.suggestedPhrase, shown), copyButton);
+    const own = button(copy.chooseOwn, () => ownPhrase());
+    own.classList.add('plain', 'choose-own');
+    const form = element('form', '', 'setup-form');
+    const submit = submitButton(copy.useSuggested);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!event.isTrusted || submit.disabled) return;
+      submit.disabled = true;
+      try { await create(suggestion)(); } finally { submit.disabled = false; }
+    });
+    setupStep(panel, copy.proofTitle, [output, row, element('p', copy.saveInManager, 'secondary'), copied, own],
+      setupActions(submit, leading()), form);
+    if (chosen || failed) submit.focus();
+  }
+  function ownPhrase() {
+    const { form, submit, passphrase } = phraseForm(copy.create, async value => { await create(value)(); });
+    setLines(output, '');
     // The step's line names the rule, so the field points at it (P2-19).
     const rule = element('p', copy.firstProof);
     rule.id = 'passphrase-rule';
@@ -116,11 +164,16 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     form.addEventListener('input', () => check());
     confirmation.addEventListener('blur', () => check(true));
     form.addEventListener('submit', () => { confirmation.value = ''; });
-    setupStep(panel, copy.proofTitle, [rule, output, field(view.copy.passphrase, passphrase),
-      field(de ? 'Bestätigen' : 'Confirm', confirmation), mismatch],
-      setupActions(submit, passkeyOffered ? back : alternatives.root), form);
+    const eyes = { show: copy.showPhrase, hide: copy.hidePhrase };
+    const first = field(view.copy.passphrase, passphrase);
+    first.append(revealToggle(passphrase, eyes));
+    const second = field(de ? 'Bestätigen' : 'Confirm', confirmation);
+    second.append(revealToggle(confirmation, eyes));
+    first.classList.add('reveal-field');
+    second.classList.add('reveal-field');
+    setupStep(panel, copy.proofTitle, [rule, output, first, second, mismatch], setupActions(submit, leading()), form);
     check();
-    if (chosen || failed) passphrase.focus();
+    passphrase.focus();
   }
   const passkey = doneAction(view, copy.continuePasskey, copy.passkeyReady, async () => {
     alternatives.trigger.disabled = true;

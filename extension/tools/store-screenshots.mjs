@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chooseOwnPassphrase } from '../test/setup-helpers.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const adjacentWorktree = fileURLToPath(new URL('../..', import.meta.url));
@@ -63,6 +64,7 @@ async function setupOwner(context, id, t) {
     await byName(owner, t('Other Options', 'Weitere Optionen')).click();
     await owner.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
   }
+  await chooseOwnPassphrase(owner);
   await owner.getByLabel('Passphrase', { exact: true }).first().fill('Fictional screenshots only. A picnic by the river.');
   await owner.getByLabel(t('Confirm', 'Bestätigen'), { exact: true }).fill('Fictional screenshots only. A picnic by the river.');
   await create.click();

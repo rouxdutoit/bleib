@@ -13,6 +13,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const phrase = 'offline restore round trip passphrase';
 const chatgpt = 'https://chatgpt.com/';
@@ -62,6 +63,7 @@ async function createVault(browser, owner, method) {
   } else {
     await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
     await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await chooseOwnPassphrase(owner);
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();

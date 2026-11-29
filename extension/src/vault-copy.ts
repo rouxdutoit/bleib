@@ -33,6 +33,9 @@ const en = {
   back: 'Back',
   proofTitle: 'Choose a passphrase',
   firstProof: 'Use at least 12 characters. You’ll type it to open your bleib.',
+  suggestedPhrase: 'Suggested passphrase', useSuggested: 'Use This Passphrase', chooseOwn: 'Choose My Own',
+  copyPhrase: 'Copy', copiedPhrase: 'Copied', saveInManager: 'Save it in your password manager.',
+  copyPhraseFailed: 'Select the passphrase, then copy it.', showPhrase: 'Show Passphrase', hidePhrase: 'Hide Passphrase',
   kitHelp: 'Keep this file somewhere safe. It helps you open your bleib if you lose your passkey.',
   storageTitle: 'Storage on this device',
   storage: {
@@ -110,6 +113,9 @@ const de: typeof en = {
   back: 'Zurück',
   proofTitle: 'Wähle eine Passphrase',
   firstProof: 'Nimm mindestens 12 Zeichen. Damit öffnest du dein bleib.',
+  suggestedPhrase: 'Vorgeschlagene Passphrase', useSuggested: 'Diese Passphrase verwenden', chooseOwn: 'Eigene wählen',
+  copyPhrase: 'Kopieren', copiedPhrase: 'Kopiert', saveInManager: 'Speichere sie in deinem Passwort-Manager.',
+  copyPhraseFailed: 'Markiere die Passphrase und kopiere sie dann.', showPhrase: 'Passphrase anzeigen', hidePhrase: 'Passphrase ausblenden',
   kitHelp: 'Bewahre diese Datei sicher auf. Damit öffnest du dein bleib, falls dein Passkey verloren geht.',
   storageTitle: 'Speicher auf diesem Gerät',
   storage: {

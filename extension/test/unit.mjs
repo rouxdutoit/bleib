@@ -2294,3 +2294,47 @@ test('a password or key left out of an import is shown with its middle hidden (j
   assert.equal(maskSecret('Mein API-Schlüssel ist sk-proj-4f9Qx7'), 'Mein API-Schlüssel ist sk-proj••••Qx7', 'words around the key stay readable');
   assert.doesNotMatch(maskSecret('My token is ghp_abcdefghijklmnopqrstuvwxyz0123456789'), /abcdefghijklmnop/u);
 });
+
+test('bleib suggests a passphrase of five common words, uniformly picked, and clears it from the clipboard only if unchanged', async () => {
+  const { suggestPassphrase, passphraseWords, copyForAWhile } = await bundle('passphrase-suggest');
+  for (const language of ['en', 'de']) {
+    const words = new Set(passphraseWords[language]);
+    assert.ok(words.size >= 450, `${language}: the list is too short for a strong passphrase`);
+    for (const word of words) assert.match(word, /^[a-z]{3,9}$/u, `${language}: "${word}" is not a plain lowercase word`);
+    for (let index = 0; index < 50; index++) {
+      const phrase = suggestPassphrase(language);
+      assert.ok(phrase.length >= 20);
+      const parts = phrase.split('-');
+      assert.equal(parts.length, 5);
+      for (const part of parts) assert.ok(words.has(part), `${part} is not in the list`);
+    }
+  }
+  // Random values at or above the last whole multiple of the list's size are drawn again, so no word is favoured.
+  const size = passphraseWords.en.length;
+  const limit = Math.floor(0x1_0000_0000 / size) * size;
+  const draws = [limit, limit + 1, 0, 1, 2, 3, 4];
+  const picked = suggestPassphrase('en', 5, values => { values[0] = draws.shift(); return values; });
+  assert.equal(picked, passphraseWords.en.slice(0, 5).join('-'));
+  assert.equal(draws.length, 0, 'the biased draws were not drawn again');
+  // Copy, then after 90 seconds clear it, unless something else was copied since.
+  let clipboard = '';
+  const later = [];
+  const board = { writeText: async text => { clipboard = text; }, readText: async () => clipboard };
+  await copyForAWhile('maple-river-candle-orbit-quiet', board, 90_000, (run, ms) => later.push([run, ms]));
+  assert.equal(clipboard, 'maple-river-candle-orbit-quiet');
+  assert.equal(later[0][1], 90_000);
+  later[0][0]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(clipboard, '', 'the copied passphrase was not cleared');
+  await copyForAWhile('maple-river-candle-orbit-quiet', board, 90_000, (run, ms) => later.push([run, ms]));
+  clipboard = 'something the person copied since';
+  later[1][0]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(clipboard, 'something the person copied since', 'bleib cleared something it did not copy');
+  // Where the browser won't let bleib read the clipboard, it leaves it alone.
+  const closed = { writeText: async text => { clipboard = text; }, readText: async () => { throw new DOMException('denied', 'NotAllowedError'); } };
+  await copyForAWhile('maple-river-candle-orbit-quiet', closed, 90_000, (run, ms) => later.push([run, ms]));
+  later[2][0]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(clipboard, 'maple-river-candle-orbit-quiet');
+});

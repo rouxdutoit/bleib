@@ -15,6 +15,7 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_LESSONS_PORT ?? 65440);
@@ -79,6 +80,7 @@ async function setUp(browser) {
   const owner = await waitFor(() => browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`), 'Setup tab');
   await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
   await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+  await chooseOwnPassphrase(owner);
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();

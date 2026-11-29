@@ -14,6 +14,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture } from './fixtures.mjs';
 import { instrumentOwner, measureWarmup, modelEvent, modelEvents } from './model-lifecycle.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const unpacked = resolve(dir, 'dist/model-chrome');
@@ -47,6 +48,7 @@ async function setup(page) {
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Use a Passphrase Instead', exact: true }).click();
   }
+  await chooseOwnPassphrase(page);
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await create.click();

@@ -14,6 +14,7 @@ import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-c
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic wallet test passphrase';
@@ -84,6 +85,7 @@ async function localWallet(locale, target) {
     await ownerTab.getByRole('button', { name: de ? 'Weitere Optionen' : 'Other Options' }).click();
     await ownerTab.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
   }
+  await chooseOwnPassphrase(ownerTab);
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await ownerTab.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(passphrase);
   await create.click();

@@ -16,7 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
-import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkTourSwitchOff, checkSignedOutAndHidden } from './chrome-loop5.mjs';
+import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkSuggestedPassphrase, checkTourSwitchOff, checkSignedOutAndHidden } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -379,6 +379,7 @@ await checkImportTabClosed(resolve(dir, 'dist/chrome'));
 await checkImportVolume(resolve(dir, 'dist/chrome'));
 for (const memory of ['off', 'on', 'none']) await checkEmptyAnswer(resolve(dir, 'dist/chrome'), memory);
 await checkSwitchOffFails(resolve(dir, 'dist/chrome'));
+for (const locale of ['en-US', 'de-DE']) await checkSuggestedPassphrase(resolve(dir, 'dist/chrome'), locale);
 await checkTourSwitchOff(resolve(dir, 'dist/chrome'));
 await checkSignedOutAndHidden(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
