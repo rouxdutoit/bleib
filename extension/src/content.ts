@@ -1,5 +1,5 @@
 import { recordTipEvent, showTip, tipActionPerformed, type TipPresentation } from './ui/tips';
-import { importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
+import { chatSessionTips, countsTowardSessionCap, importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
@@ -105,6 +105,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let repaint: ReturnType<typeof setTimeout> | undefined;
   let editing = false;
   let filled = false;
+  // Whether this chat session (this page, until it reloads) already showed a capped teaching tip.
+  let sessionTipShown = false;
   let attempted = '';
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
@@ -378,11 +380,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Each chat moment is taught once, the first time it happens: a TipKit popover pointing at bleib's own control,
   // inline beside the card at compact widths. `ids` are the tips this moment may present; nothing else shows.
+  // One teaching tip per chat session (design loop 4 P2-8); the exempt tips still come at once.
   function chatTip(event: string | undefined, ids: string[], place: (id: string) => TipPresentation | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
     if (muted) return Promise.resolve(undefined);
     const recorded = event ? recordTipEvent(event) : Promise.resolve();
-    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place, { ...onlyTips(...ids), ...parameters }));
+    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place,
+      { ...onlyTips(...ids), ...parameters, ...chatSessionTips(sessionTipShown) })).then(node => {
+      if (node?.dataset.tip && countsTowardSessionCap(node.dataset.tip)) sessionTipShown = true;
+      return node;
+    });
   }
 
   // An ask's tip is folded into the ask as its first section: one yellow card, so two yellow cards never stack and
@@ -854,7 +861,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       tells.show(node);
       if ((keyboard || focused) && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       positionControls();
-      tellTip(undefined, ['first-added'], node, node.querySelector<HTMLElement>('.receipt-popover > button'));
     }, change => { void excludeFromAsk(change, dismiss); });
     // A keyboard add (Alt+Shift+U or Tab) can be cycled while the draft stays as bleib left it.
     const addByKey = async () => {
@@ -1179,7 +1185,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren();
       const tell = card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : []));
       tells.show(tell);
-      tellTip('chat-added', ['first-added'], tell, tell.querySelector<HTMLElement>('.receipt-popover > button'));
+      void recordTipEvent('chat-added');
     }
     return ok;
   }

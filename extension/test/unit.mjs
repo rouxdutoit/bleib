@@ -1622,6 +1622,28 @@ test('a receipt shows each purpose task once, as a pill, and leaves the details 
   assert.deepEqual(purposeTasks(undefined), []);
 });
 
+test('one chat session shows one teaching tip; the first ask, the secret warning and protection still come at once', async () => {
+  const { tipRules, onlyTips, chatSessionTips, countsTowardSessionCap } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  const { nextTip, emptyTipState, day } = await bundle('ui/tips');
+  const now = 30 * day;
+  const state = emptyTipState();
+  Object.assign(state.events, { 'chat-ask-shown': 1, 'chat-saved': 1, 'save-ask-shown': 1, 'rule-offered': 1, 'draft-warning': 1,
+    'chat-automatic': 1, 'always-add-offered': 1 });
+  // A session starts open: the first capped moment teaches.
+  const fresh = (id, shown) => nextTip(tipRules, state, 'chat', now, { ...onlyTips(id), ...chatSessionTips(shown) })?.id;
+  for (const id of ['first-saved', 'first-save-ask', 'working-rule', 'first-automatic', 'always-add']) {
+    assert.equal(countsTowardSessionCap(id), true, `${id} is capped`);
+    assert.equal(fresh(id, false), id, `${id} teaches when nothing showed yet`);
+    assert.equal(fresh(id, true), undefined, `${id} waits once a tip showed in this chat session`);
+  }
+  for (const id of ['first-card', 'first-warning']) {
+    assert.equal(countsTowardSessionCap(id), false);
+    assert.equal(fresh(id, true), id, `${id} stays immediate`);
+  }
+  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true, ...chatSessionTips(true) })?.id, 'protect');
+  assert.deepEqual(chatSessionTips(false), {});
+});
+
 test('journey tips: each chat moment teaches once at its control, nudges wait, and doing the thing retires them', async () => {
   const { tipRules, tipContents, onlyTips, chatTipIds } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   const { nextTip, emptyTipState, day } = await bundle('ui/tips');
@@ -1653,9 +1675,8 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['always-add-chosen'] = 1;
   state.events['chat-added'] = 1;
   assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
-  assert.equal(chat('first-added'), 'first-added', 'the first add teaches the receipt and ×');
-  state.events['receipt-opened'] = 1;
-  assert.equal(chat('first-added'), undefined);
+  // The Added card already carries View Receipt and the pill's ×, so no tip repeats it (design loop 4 P2-8).
+  assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: true }).id, 'protect',

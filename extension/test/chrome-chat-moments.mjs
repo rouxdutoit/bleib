@@ -328,12 +328,14 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
           (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
-        // The first Added tell reads its tip inside its own time: 8 s in all from when it appeared, not 6 s plus a
-        // 12 s hold (loop-1 P2-2). Its receipt is opened on the next add.
-        await expectTip('added', 'first-added');
+        // The Added card carries View Receipt and the pill's × itself, so no tip repeats it and it stays a tell's
+        // ordinary 6 s (design loop 4 P2-8). Its receipt is opened on the next add.
+        await delay(600);
+        const tipOnAdded = await inShadow('function (root) { return root.querySelector(".chat-tells .guidance-tip")?.dataset.tip ?? null; }');
+        if (tipOnAdded) (found[`${color} ${locale} ${site} added`] ??= []).push(`the Added tell carries the ${tipOnAdded} tip`);
         await waitShadow('.chat-tells > .bleib-card', true);
         const stayed = performance.now() - addedAt;
-        if (stayed < 7500 || stayed > 8800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 8 s`);
+        if (stayed < 5500 || stayed > 6800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 6 s`);
       } else await receipt();
 
       if (site === 'chatgpt') {
@@ -424,7 +426,12 @@ export async function chatMoments({ color, locale, output, found }) {
       await delay(250);
       const after = await chat.evaluate(composerState);
       await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
-      if (site === 'chatgpt') await expectTip('save-ask', 'first-save-ask');
+      if (site === 'chatgpt') {
+        // The Saved tip was this chat session's one teaching tip, so Save to bleib? shows none (design loop 4 P2-8).
+        await delay(600);
+        const extra = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].map(node => node.dataset.tip).join(",") || null; }');
+        if (extra) (found[`${color} ${locale} ${site} save-ask`] ??= []).push(`a second tip showed in one chat session: ${extra}`);
+      }
       await chat.keyboard.press('Escape');
       await waitShadow('.save-offer', true);
       if (site === 'chatgpt') {
