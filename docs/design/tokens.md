@@ -14,12 +14,14 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-large-title` | `var(--weight-bold) 1.625rem/1.2307693 var(--font-ui)` |
 | `--type-title` | `var(--weight-bold) 1.375rem/1.1818182 var(--font-ui)` |
 | `--type-title-2` | `var(--weight-bold) 1.0625rem/1.294118 var(--font-ui)` |
+| `--type-title-3` | `var(--weight-semibold) .9375rem/1.3333334 var(--font-ui)` |
 | `--type-instructions` | `var(--weight-regular) .9375rem/1.3333334 var(--font-ui)` |
 | `--type-body` | `var(--weight-regular) .8125rem/1.2307693 var(--font-ui)` |
 | `--type-headline` | `var(--weight-semibold) .8125rem/1.2307693 var(--font-ui)` |
 | `--type-callout` | `var(--type-body)` |
 | `--type-subhead` | `var(--type-body)` |
 | `--type-display-number` | `var(--type-large-title)` |
+| `--type-hero-number` | `var(--weight-bold) 3.5rem/1.0714286 var(--font-ui)`, `var(--weight-bold) 2.5rem/1.1 var(--font-ui)` |
 | `--type-footnote` | `var(--weight-regular) .75rem/1.25 var(--font-ui)` |
 | `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` |
 | `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
@@ -31,12 +33,14 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
 | `--track-title-2` | `-.026em` |
+| `--track-title-3` | `var(--track-instructions)` |
 | `--track-instructions` | `-.016em` |
 | `--track-body` | `-.006em` |
 | `--track-headline` | `var(--track-body)` |
 | `--track-callout` | `var(--track-body)` |
 | `--track-subhead` | `var(--track-body)` |
 | `--track-display-number` | `var(--track-large-title)` |
+| `--track-hero-number` | `-.024em` |
 | `--track-footnote` | `0` |
 | `--track-section-label` | `var(--track-footnote)` |
 | `--track-site-body` | `-.025em` |
@@ -88,6 +92,13 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--alert-width` | `25rem` |
 | `--alert-compact-width` | `16.25rem` |
 | `--alert-glyph` | `var(--space-8)` |
+| `--reveal-mark` | `var(--space-5)` |
+| `--scroll-edge` | `var(--space-6)` |
+| `--scroll-edge-top` | `0%` |
+| `--reveal-figure-gap` | `var(--space-2)`, `var(--space-1)` |
+| `--reveal-statement-gap` | `var(--space-4)`, `var(--space-3)` |
+| `--reveal-list-gap` | `var(--space-2)`, `0px` |
+| `--scroll-edge-bottom` | `0%` |
 | `--proof-width` | `28rem` |
 | `--setup-height` | `25rem` |
 | `--setup-footer-primary` | `13rem` |

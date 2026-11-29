@@ -15,9 +15,10 @@ export const revealWords = (locale, name) => locale === 'de-DE' ? {
   groups: { about: 'About you', preferences: 'How AIs should answer', memories: 'Memories' },
 };
 
-// Measured in the page (founder item 17): the sheet centred in the window, its padding symmetric, header, body, closing
-// line and footer on one leading and one trailing edge, every footer control at one height on one centre line with the
-// primary trailing, and the quiet undo on the count's centre line. Returns a list of problems.
+// Measured in the page (founder item 17): the sheet centred in the window, its padding symmetric, header, body and footer
+// on one leading and one trailing edge, the moment centred in order (mark and title, hero figure, count, closing line one
+// sentence per line), every footer control at one height on one centre line with the primary trailing, and the quiet undo
+// on the count's centre line. Returns a list of problems.
 export function revealIssues() {
   const issues = [];
   const near = (a, b, tolerance = 0.5) => Math.abs(a - b) <= tolerance;
@@ -42,16 +43,53 @@ export function revealIssues() {
   }
   const order = parts.map(([, part]) => part?.getBoundingClientRect().top ?? 0);
   if (order.some((top, index) => index && top < order[index - 1])) issues.push('the header, list and footer are out of order');
-  // The founder's line is part of the moment: right under the count in the header, the list last before the footer (loop 3 P2-7).
-  const noteRow = card.querySelector(':scope > .sheet-header > .sheet-note-row');
-  const description = card.querySelector(':scope > .sheet-header > .sheet-description-row');
-  if (!noteRow?.querySelector(':scope > .sheet-note')) issues.push('the closing line is not in the header');
-  else if (description && noteRow.getBoundingClientRect().top < description.getBoundingClientRect().bottom - 0.5) issues.push('the closing line is not under the count');
-  const glyph = card.querySelector(':scope > .sheet-header > .reveal-glyph');
-  const heading = card.querySelector(':scope > .sheet-header > .sheet-title');
-  if (!glyph) issues.push('the reveal has no AI mark over its title');
-  else if (heading && glyph.getBoundingClientRect().bottom > heading.getBoundingClientRect().top + 0.5) issues.push('the AI mark is not above the title');
-  else if (!near(glyph.getBoundingClientRect().left, left)) issues.push('the AI mark is off the leading edge');
+  // The moment, centred (reveal polish, 29 Nov): the AI's mark leading the title on its line, one hero figure, the count
+  // with its quiet undo beside it, then the founder's line, one sentence per line; the list last before the footer.
+  const header = card.querySelector(':scope > .sheet-header');
+  const titleRow = header?.querySelector(':scope > .sheet-title-row');
+  const figure = header?.querySelector(':scope > .reveal-figure');
+  const description = header?.querySelector(':scope > .sheet-description-row');
+  const noteRow = header?.querySelector(':scope > .sheet-note-row');
+  const note = noteRow?.querySelector(':scope > .sheet-note');
+  const centre = (left + right) / 2;
+  const centred = (node, name) => {
+    if (!node) { issues.push(`the reveal has no ${name}`); return; }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rect = node.matches('.sheet-note') ? range.getBoundingClientRect() : node.getBoundingClientRect();
+    if (!near(rect.left + rect.width / 2, centre, 1)) issues.push(`the ${name} is ${(rect.left + rect.width / 2 - centre).toFixed(2)} px off the sheet's centre`);
+  };
+  const glyph = titleRow?.querySelector(':scope > .reveal-glyph');
+  const heading = titleRow?.querySelector(':scope > .sheet-title');
+  if (!glyph || !heading) issues.push('the reveal has no AI mark leading its title');
+  else {
+    const [mark, words] = [glyph.getBoundingClientRect(), heading.getBoundingClientRect()];
+    if (mark.right > words.left + 0.5) issues.push('the AI mark does not lead the title');
+    if (!near(mark.top + mark.height / 2, words.top + words.height / 2)) issues.push('the AI mark is off the title\'s centre line');
+    if (words.height > parseFloat(getComputedStyle(heading).lineHeight) + 0.5) issues.push('the title wraps onto a second line');
+  }
+  // The title row's content (mark and title), not the row box, is what sits on the centre.
+  if (glyph && heading) {
+    const [start, end] = [glyph.getBoundingClientRect().left, heading.getBoundingClientRect().right];
+    if (!near((start + end) / 2, centre, 1)) issues.push(`the title is ${((start + end) / 2 - centre).toFixed(2)} px off the sheet's centre`);
+  }
+  centred(figure, 'hero figure');
+  centred(description, 'count');
+  centred(note, 'closing line');
+  const sequence = [titleRow, figure, description, noteRow].map(node => node?.getBoundingClientRect());
+  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, figure, count and closing line are out of order');
+  // The figure is the one hero: what every row adds up to, larger than anything else in the sheet.
+  const listed = card.querySelectorAll('.import-reveal-row:not(.unread)').length;
+  if (figure && figure.textContent.replace(/\D/gu, '') !== String(listed)) issues.push(`the hero figure reads ${figure.textContent} for ${listed} rows`);
+  if (figure && note && parseFloat(getComputedStyle(figure).fontSize) < 2 * parseFloat(getComputedStyle(note).fontSize)) issues.push('the hero figure does not lead the hierarchy');
+  if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the count');
+  // The founder's line is the headline statement: each sentence on its own single line at desktop sizes, German included.
+  const lines = note ? [...note.querySelectorAll(':scope > .sheet-note-line')] : [];
+  if (note && lines.length < 2) issues.push('the closing line is not set one sentence per line');
+  if (innerWidth >= 1000) for (const line of lines) {
+    if (line.getBoundingClientRect().height > parseFloat(getComputedStyle(note).lineHeight) + 0.5) issues.push(`“${line.textContent}” wraps`);
+  }
+  if (note && description && noteRow.getBoundingClientRect().top < description.getBoundingClientRect().bottom - 0.5) issues.push('the closing line is not under the count');
   const controls = [...card.querySelectorAll(':scope > .sheet-actions > *')].filter(node => node.checkVisibility());
   const rects = controls.map(node => node.getBoundingClientRect());
   if (controls.length !== 2) issues.push(`the footer holds ${controls.length} controls`);
@@ -68,8 +106,7 @@ export function revealIssues() {
     const text = range.getBoundingClientRect();
     const action = undo.getBoundingClientRect();
     if (!near(text.top + text.height / 2, action.top + action.height / 2)) issues.push('the undo is off the count\'s centre line');
-    // A quiet button's label sits on the edge; its padding hangs past it by the negative margin.
-    if (!near(action.right + parseFloat(getComputedStyle(undo).marginRight), right)) issues.push('the undo does not trail the count');
+    if (action.left < text.right) issues.push('the undo does not follow the count');
   }
   // The count stays on one line beside its quiet undo, in German too (side-by-side check, loop 3).
   if (count && parseFloat(getComputedStyle(count).lineHeight) && count.getBoundingClientRect().height > parseFloat(getComputedStyle(count).lineHeight) + 0.5)
@@ -81,13 +118,16 @@ export function revealIssues() {
 
 // The reveal at the end of a paste import, as the tour drives it: words, count, list, focus, axe and geometry, and that
 // nothing moves on by itself for three seconds.
-export async function checkReveal(page, ai, { locale, provider, count, groups, privateRow, already = 0 }) {
+export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0 }) {
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
   assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), count, 'the reveal counts what came in');
   assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-description-row > p').getAttribute('id'));
   assert.equal(await sheet.locator('.sheet-note').textContent(), words.line);
+  // The one hero figure: everything the AI kept, the count's total (reveal polish).
+  if (figure) assert.equal(await sheet.locator('.sheet-header > .reveal-figure').textContent(), figure, 'the reveal’s hero figure');
+  assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), words.line.split(/(?<=\.) /u), 'the founder’s line, one sentence per line');
   const listed = await sheet.locator('.sheet-body .grouped-list').evaluateAll(sections => sections.map(section => [
     section.querySelector('.group-heading')?.textContent, [...section.querySelectorAll('.import-reveal-row > .cell-copy')].map(node => node.textContent)]));
   assert.deepEqual(listed, Object.entries(groups).map(([group, items]) => [words.groups[group], items]), 'the reveal lists what came in, grouped as the review');

@@ -1,7 +1,7 @@
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import { kindPill, type OwnerView } from './owner-controls';
-import { alreadyPill, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
+import { alreadyPill, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
 import { announcer } from './ui/announcer';
 import { restageSheet } from './ui/dialog';
 import { actions, element, pressButton, quietButton } from './ui/elements';
@@ -29,9 +29,11 @@ type Reveal = {
   undo?: (report: HTMLElement, back: () => void) => Promise<void>;
 };
 
-// The peak of an import (founder, 28 Nov): the sheet itself becomes the reveal. The AI's mark leads, the title says what
-// it kept about you, the count describes it, the founder's line follows right under the count, and the list is the last
-// thing before the footer, which offers switching that AI's Memory off, focused, with Not Now leading. Nothing moves on alone.
+// The peak of an import (founder, 28 Nov): the sheet itself becomes the reveal, drawn as Apple draws a summary moment
+// (Safari's Privacy Report, Health's highlights): the AI's mark leads the title on its line, one hero figure says how much
+// it kept, the count spells it out, and the founder's line is the headline statement, one sentence per line. The list is
+// the last thing before the footer, which offers switching that AI's Memory off, focused, with Not Now leading. Nothing
+// moves on alone.
 export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Reveal) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   const preferences = reveal.items.filter(item => item.group === 'preferences').length;
@@ -63,7 +65,11 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   }
   const lead = reveal.site ? providerIcon(reveal.site) : undefined;
   lead?.classList.add('reveal-glyph');
-  restore = restageSheet(shell, { title, description: count, accessory: undo, note: line, noteAccessory: toggle, lead,
+  // The one hero: how much the AI kept, as a figure, with the count spelled out under it. The figure repeats the count,
+  // so assistive tech reads the words only.
+  const figure = element('p', new Intl.NumberFormat(view.language).format(reveal.items.length), 'reveal-figure');
+  figure.setAttribute('aria-hidden', 'true');
+  restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory: toggle, lead, figure,
     body: [output, ...revealGroups(view, reveal.items), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');

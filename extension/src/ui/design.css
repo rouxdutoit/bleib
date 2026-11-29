@@ -19,12 +19,16 @@
   --type-large-title: var(--weight-bold) 1.625rem/1.2307693 var(--font-ui);
   --type-title: var(--weight-bold) 1.375rem/1.1818182 var(--font-ui);
   --type-title-2: var(--weight-bold) 1.0625rem/1.294118 var(--font-ui);
+  /* macOS Title 3 (15/20, semibold when emphasised): the reveal's title, leading into its hero figure. */
+  --type-title-3: var(--weight-semibold) .9375rem/1.3333334 var(--font-ui);
   --type-instructions: var(--weight-regular) .9375rem/1.3333334 var(--font-ui);
   --type-body: var(--weight-regular) .8125rem/1.2307693 var(--font-ui);
   --type-headline: var(--weight-semibold) .8125rem/1.2307693 var(--font-ui);
   --type-callout: var(--type-body);
   --type-subhead: var(--type-body);
   --type-display-number: var(--type-large-title);
+  /* One hero figure per moment, as Safari's Privacy Report and Health's highlights set theirs: 56/60, bold, tight. */
+  --type-hero-number: var(--weight-bold) 3.5rem/1.0714286 var(--font-ui);
   --type-footnote: var(--weight-regular) .75rem/1.25 var(--font-ui);
   --type-section-label: var(--weight-semibold) .75rem/1.25 var(--font-ui);
   --type-site-body: var(--weight-regular) 17px/22px var(--font-ui);
@@ -39,12 +43,14 @@
   --track-large-title: .008em;
   --track-title: -.012em;
   --track-title-2: -.026em;
+  --track-title-3: var(--track-instructions);
   --track-instructions: -.016em;
   --track-body: -.006em;
   --track-headline: var(--track-body);
   --track-callout: var(--track-body);
   --track-subhead: var(--track-body);
   --track-display-number: var(--track-large-title);
+  --track-hero-number: -.024em;
   --track-footnote: 0;
   --track-section-label: var(--track-footnote);
   --track-site-body: -.025em;
@@ -103,6 +109,16 @@
   /* NSAlert's compact width (about 260 pt, apple-reference §13) for a plain decision; --alert-width when it has fields. */
   --alert-compact-width: 16.25rem;
   --alert-glyph: var(--space-8);
+  /* The AI's mark leads the reveal's title on its line, at the title's line height. */
+  --reveal-mark: var(--space-5);
+  /* macOS 27's soft scroll edge: how far a scrolling body's content fades out under a fixed header or footer. */
+  --scroll-edge: var(--space-6);
+  --scroll-edge-top: 0%;
+  /* The reveal's rhythm: title to figure, count to the founder's line, and the extra step before the list. */
+  --reveal-figure-gap: var(--space-2);
+  --reveal-statement-gap: var(--space-4);
+  --reveal-list-gap: var(--space-2);
+  --scroll-edge-bottom: 0%;
   --proof-width: 28rem;
   --setup-height: 25rem;
   --setup-footer-primary: 13rem;
@@ -1915,20 +1931,46 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .field-error-glyph { flex: none; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--danger); }
 .owner .field-error > p { flex: 1; min-inline-size: 0; margin: 0; color: var(--label); font: var(--type-body); letter-spacing: var(--track-body); }
 .field-error > button { flex: none; }
-/* A sheet's next step (restageSheet): an optional symbol over the title, the description with one quiet control trailing
-   it on its line, and the closing line right under it, so the header is the moment and the list comes last (loop 3 P2-7). */
+/* A sheet's next step (restageSheet): an optional symbol leading the title on its line, an optional hero figure, the
+   description with one quiet control beside it, and the closing statement under it, so the header is the moment and the
+   list comes last (loop 3 P2-7). */
 .sheet-description-row, .sheet-note-row { display: flex; align-items: center; justify-self: stretch; gap: var(--action-gap); min-inline-size: 0; }
 .owner :is(.sheet-description-row, .sheet-note-row) > p { flex: 1; min-inline-size: 0; margin: 0; }
 :is(.sheet-description-row, .sheet-note-row) > .quiet-action { flex: none; }
-.owner .sheet-header > .sheet-note-row { margin-block-start: var(--space-1); flex-wrap: wrap; row-gap: 0; }
-/* The closing line is a sentence: it takes the row, and its quiet control (Show Unread Lines) sits under it, leading. */
-.owner .sheet-note-row > .sheet-note { flex-basis: 100%; }
-.owner .sheet-note-row > .sheet-note {
-  color: var(--label); text-wrap: pretty;
-  font: var(--type-instructions); font-weight: var(--weight-medium); letter-spacing: var(--track-instructions);
+.owner .sheet-header > .sheet-note-row { flex-wrap: wrap; row-gap: 0; }
+/* The closing statement takes the row, one sentence per line, and its quiet control (Show Unread Lines) sits under it. */
+.owner .sheet-note-row > .sheet-note { flex-basis: 100%; color: var(--ink); text-wrap: balance; font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.sheet-note-line { display: block; }
+/* The reveal is a summary moment, centred, as Safari's Privacy Report and Setup Assistant's privacy page are: the AI's
+   mark and the title on one line, one hero figure (how much it kept), the count spelled out with its quiet Undo Import
+   beside it, then the founder's line as the headline statement. The list below starts a step further down than a plain
+   sheet's body, and only it reads from the leading edge. */
+.owner dialog.import-reveal .sheet-header { justify-items: center; gap: 0; margin-block-end: var(--reveal-list-gap); text-align: center; }
+.owner dialog.import-reveal .sheet-title-row { justify-content: center; gap: var(--space-2); }
+.owner dialog.import-reveal .sheet-title-row > .sheet-title { font: var(--type-title-3); letter-spacing: var(--track-title-3); }
+.owner .sheet-title-row > .reveal-glyph { flex: none; inline-size: var(--reveal-mark); block-size: var(--reveal-mark); }
+.owner .sheet-header > .reveal-figure {
+  margin-block-start: var(--reveal-figure-gap); color: var(--ink); font: var(--type-hero-number); letter-spacing: var(--track-hero-number);
+  font-variant-numeric: tabular-nums;
 }
-/* The AI's own mark leads the reveal, at the alert glyph's size, as a setup-complete moment leads with its subject. */
-.owner .sheet-header > .reveal-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); margin-block-end: var(--space-1); }
+.owner dialog.import-reveal .sheet-header > .sheet-description-row { justify-content: center; justify-self: center; max-inline-size: 100%; }
+.owner dialog.import-reveal .sheet-description-row > p { flex: 0 1 auto; }
+.owner dialog.import-reveal .sheet-header > .sheet-note-row { justify-content: center; row-gap: var(--space-1); margin-block-start: var(--reveal-statement-gap); }
+/* In a short window the moment tightens (a smaller figure, closer steps), so the list still shows a run of rows. */
+@media (max-height: 40rem) {
+  :root {
+    --type-hero-number: var(--weight-bold) 2.5rem/1.1 var(--font-ui);
+    --reveal-figure-gap: var(--space-1);
+    --reveal-statement-gap: var(--space-3);
+    --reveal-list-gap: 0px;
+  }
+}
+/* The soft scroll edge: what scrolls on past the body's top or bottom fades out under the header or the footer. */
+.owner dialog.import-reveal .sheet-body[data-more-above] { --scroll-edge-top: var(--scroll-edge); }
+.owner dialog.import-reveal .sheet-body[data-more-below] { --scroll-edge-bottom: var(--scroll-edge); }
+.owner dialog.import-reveal .sheet-body:is([data-more-above], [data-more-below]) {
+  mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--scroll-edge-top), var(--ink) calc(100% - var(--scroll-edge-bottom)), transparent);
+}
 /* The reveal lists what came in, read-only, under the review's headings: one-line rows at the 40 px list height with the
    statement leading and its pills trailing. */
 .owner .import-reveal-row { min-block-size: var(--row-height-single); padding-block: var(--space-1); }

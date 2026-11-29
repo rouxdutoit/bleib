@@ -1908,7 +1908,7 @@ test('the store builds never mention a desktop app or Touch ID', async () => {
 // The reveal after an import (founder, 28 Nov): its count says singular and plural correctly in both languages and
 // leaves out a part that is zero; its title, line and primary name the AI, with the right possessive.
 test('the import reveal counts what came in and names the AI in English and German', async () => {
-  const { possessive, revealCount, revealLine, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  const { possessive, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
   assert.equal(revealCount('en', 47, 12), '47 memories, 12 preferences');
   assert.equal(revealCount('en', 1, 1), '1 memory, 1 preference');
   assert.equal(revealCount('en', 2, 0), '2 memories');
@@ -1938,6 +1938,13 @@ test('the import reveal counts what came in and names the AI in English and Germ
   assert.equal(revealLine('en', 'ChatGPT', false), 'Now you see what ChatGPT owns of yours. Now you own what you kept.');
   assert.equal(revealLine('de', 'ChatGPT', false), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört dir, was du behalten hast.');
   for (const language of ['en', 'de']) assert.doesNotMatch(revealLine(language, 'Gemini', false), /\ball\b|alles/u);
+  // Reveal polish: the founder's line is set one sentence per line, with its words unchanged.
+  for (const language of ['en', 'de']) for (const complete of [true, false]) for (const name of ['ChatGPT', 'Claude', 'Gemini']) {
+    const sentences = revealSentences(revealLine(language, name, complete));
+    assert.equal(sentences.length, 2);
+    assert.equal(sentences.join(' '), revealLine(language, name, complete));
+  }
+  assert.deepEqual(revealSentences(revealLine('de', 'ChatGPT')), ['Jetzt siehst du, was ChatGPT von dir hat.', 'Jetzt gehört alles dir.']);
 });
 
 // Loop 3 P2-6: one spelling for a key everywhere: menu symbols on a Mac, Apple's German modifier names elsewhere.

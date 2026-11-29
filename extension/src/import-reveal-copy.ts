@@ -35,6 +35,9 @@ export const revealLine = (language: Language, name: string, complete = true) =>
   ? words(language, `Now you see what ${name} owns of yours. Now you own it all.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`)
   : words(language, `Now you see what ${name} owns of yours. Now you own what you kept.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört dir, was du behalten hast.`);
 
+// The closing line as the reveal sets it, one sentence per line; the words are revealLine's, unchanged.
+export const revealSentences = (line: string) => line.split(/(?<=\.) /u);
+
 // The lines bleib couldn't read, one quiet click away from the line that says not everything came over.
 export const unreadToggle = (language: Language, count: number, shown: boolean) => count === 1
   ? shown ? words(language, 'Hide Unread Line', 'Ungelesene Zeile ausblenden') : words(language, 'Show Unread Line', 'Ungelesene Zeile anzeigen')

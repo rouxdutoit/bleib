@@ -5,7 +5,7 @@ import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
 import { confirmEditedMemory, requestDialogClose, restageSheet, showAlert, showChatSheet, showDialog } from './dialog';
-import { importGroupLabel, revealCount, revealLine, revealTitle, switchOffMemory } from '../import-reveal-copy';
+import { importGroupLabel, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } from '../import-reveal-copy';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
@@ -77,7 +77,7 @@ const heading = (name: string) => element('h3', name, 'gallery-subhead');
 // Tokens: the type scale and hierarchy, spacing, control heights, corners and colours, light and dark side by side.
 function tokenSheet() {
   const types: [string, string][] = [['large-title', text('Large Title', 'Großer Titel')], ['title', text('Title', 'Titel')],
-    ['title-2', text('Title 2', 'Titel 2')], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
+    ['title-2', text('Title 2', 'Titel 2')], ['title-3', text('Title 3', 'Titel 3')], ['hero-number', '23'], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
     ['body', text('Body', 'Fließtext')], ['control', text('Control', 'Bedienelement')], ['button', text('Large Button', 'Große Taste')],
     ['footnote', text('Footnote', 'Fußnote')], ['section-label', text('Section Label', 'Abschnitt')], ['code', 'npx @bleib/wallet'],
     ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
@@ -95,6 +95,8 @@ function tokenSheet() {
   return [
     heading(text('Type', 'Schrift')), typeScale(types),
     heading(text('Spacing', 'Abstände')), spaceScale(['--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16']),
+    heading(text('Import reveal and scroll edge', 'Import-Moment und Scrollkante')), spaceScale(['--reveal-mark', '--reveal-figure-gap', '--reveal-statement-gap',
+      '--reveal-list-gap', '--scroll-edge']),
     heading(text('Control heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
       '--chat-ask-height', '--target-large', '--row-height', '--toolbar-height']),
     heading(text('Corner radii', 'Eckenradien')), radiusScale(['--radius-segment', '--radius-menu-item', '--radius-control', '--radius-group',
@@ -205,8 +207,9 @@ function sheetStates() {
     }, cancel);
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
-  // A sheet's next step (restageSheet), as an import ends in its reveal: the title, the count with its quiet Undo Import,
-  // the list, the closing line and the footer change in place, the primary takes focus, and Undo steps back exactly.
+  // A sheet's next step (restageSheet), as an import ends in its reveal: the mark and title, the hero figure, the count
+  // with its quiet Undo Import, the list, the closing line and the footer change in place, the primary takes focus, and
+  // Undo steps back exactly.
   const nextStep = button(text('Show Next Step', 'Nächsten Schritt zeigen'), () => {
     const words = german ? 'de' : 'en';
     showDialog(content, text('From ChatGPT', 'Von ChatGPT'), dialog => {
@@ -226,8 +229,11 @@ function sheetStates() {
         const undo = quietButton(text('Undo Import', 'Import widerrufen'), () => { dialog.classList.remove('import-reveal'); back(); save.focus(); });
         const glyph = providerIcon('chatgpt');
         glyph.classList.add('reveal-glyph');
-        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph,
-          body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealLine(words, 'ChatGPT'), footer: [notNow, primary] });
+        // The reveal's one hero figure: what the list adds up to, read out as the count's words only.
+        const figure = element('p', '2', 'reveal-figure');
+        figure.setAttribute('aria-hidden', 'true');
+        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph, figure,
+          body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealSentences(revealLine(words, 'ChatGPT')), footer: [notNow, primary] });
         dialog.classList.add('import-reveal');
         primary.focus();
       }, true);
@@ -306,7 +312,8 @@ function sheetStates() {
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),
-      measure(open('.owner dialog.chat-sheet[open]'), '--chat-window-width', 'width', text('Composer', 'Eingabe'))),
+      measure(open('.owner dialog.chat-sheet[open]'), '--chat-window-width', 'width', text('Composer', 'Eingabe')),
+      measure(open('.owner dialog.import-reveal[open] .reveal-glyph'), '--reveal-mark', 'width', text('AI mark', 'Zeichen der KI'))),
     success, successMoment(text('Backed up.', 'Gesichert.'),
     text('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen noch da.')), actions(focusQuiet, quiet)];
 }

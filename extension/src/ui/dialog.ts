@@ -36,13 +36,14 @@ export function describeDialog(shell: HTMLDialogElement, text: string) {
   description.hidden = !text;
 }
 
-type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string;
-  noteAccessory?: HTMLElement; lead?: Element; footer: HTMLElement[] };
+type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string | string[];
+  noteAccessory?: HTMLElement; lead?: Element; figure?: HTMLElement; footer: HTMLElement[] };
 
 // A sheet that goes on to its next step keeps its frame and changes what it says, as Setup Assistant's pages do: an
-// optional symbol over the title, the title, the description (with one quiet control trailing it, if any), the closing
-// line right under it (with its own quiet control, if any), the scrolling body and the footer. The header is the moment;
-// the list is the last thing before the buttons (loop 3 P2-7). It returns the way back to the step before, exactly as it was.
+// optional symbol leading the title on its line, the title, an optional hero figure under it, the description (with one
+// quiet control beside it, if any), the closing statement (one sentence per line, with its own quiet control, if any),
+// the scrolling body and the footer. The header is the moment; the list is the last thing before the buttons (loop 3
+// P2-7). It returns the way back to the step before, exactly as it was.
 export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
   const card = shell.querySelector<HTMLElement>(':scope > .card');
   const header = card?.querySelector<HTMLElement>(':scope > .sheet-header');
@@ -56,23 +57,54 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
   description.id = `description-${heading.id}`;
   const row = element('div', '', 'sheet-description-row');
   row.append(description, ...(step.accessory ? [step.accessory] : []));
-  const note = element('p', step.note, 'sheet-note');
+  const note = element('p', '', 'sheet-note');
   note.dir = 'auto';
+  // Each sentence of a closing statement takes its own line; the spoken text stays one statement.
+  const sentences = typeof step.note === 'string' ? [step.note] : step.note;
+  note.append(...sentences.flatMap((sentence, index) => [...(index ? [' '] : []), element('span', sentence, 'sheet-note-line')]));
   const noteRow = element('div', '', 'sheet-note-row');
   noteRow.append(note, ...(step.noteAccessory ? [step.noteAccessory] : []));
   heading.textContent = step.title;
-  header.replaceChildren(...(step.lead ? [step.lead] : []), heading, row, noteRow);
+  let title: HTMLElement = heading;
+  if (step.lead) {
+    title = element('div', '', 'sheet-title-row');
+    title.append(step.lead, heading);
+  }
+  header.replaceChildren(title, ...(step.figure ? [step.figure] : []), row, noteRow);
   shell.setAttribute('aria-describedby', description.id);
   body.replaceChildren(...step.body);
   body.scrollTop = 0;
+  const edges = scrollEdges(body);
   footer.replaceChildren(...step.footer);
   return () => {
+    edges();
     heading.textContent = before.title;
     header.replaceChildren(...before.header);
     if (before.described) shell.setAttribute('aria-describedby', before.described);
     else shell.removeAttribute('aria-describedby');
     body.replaceChildren(...before.body);
     footer.replaceChildren(...before.footer);
+  };
+}
+
+// macOS 27's soft scroll edge: where a scrolling body has more above or below, its content fades out under the header
+// or the footer, so a long list reads as longer than the sheet. Returns the way to stop watching.
+export function scrollEdges(scroller: HTMLElement) {
+  const update = () => {
+    const more = scroller.scrollHeight - scroller.clientHeight;
+    scroller.toggleAttribute('data-more-above', scroller.scrollTop > 1);
+    scroller.toggleAttribute('data-more-below', more - scroller.scrollTop > 1);
+  };
+  const resize = new ResizeObserver(update);
+  resize.observe(scroller);
+  for (const child of scroller.children) resize.observe(child);
+  scroller.addEventListener('scroll', update, { passive: true });
+  update();
+  return () => {
+    resize.disconnect();
+    scroller.removeEventListener('scroll', update);
+    scroller.removeAttribute('data-more-above');
+    scroller.removeAttribute('data-more-below');
   };
 }
 
