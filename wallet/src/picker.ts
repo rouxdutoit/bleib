@@ -38,6 +38,14 @@ const rules: [Slot, RegExp][] = [
   ['people.child', /^(?:my (?:daughter|son|child)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:tochter|sohn|kind) (?:heißt|ist)) \p{L}{2,20}$/iu],
   ['people.sibling', /^(?:my (?:sister|brother)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:schwester|bruder) (?:heißt|ist)) \p{L}{2,20}$/iu],
   ['people.parent', /^(?:my (?:mother|father|mum|mom|dad)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:mutter|vater|mama|papa) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  // What someone close likes, so a gift for them uses it (loop 5 journey P2-6): "My partner loves board games.",
+  // "Meine Schwester mag Klettern."
+  ...([
+    ['people.partner', 'partner|wife|husband|girlfriend|boyfriend', 'partner(?:in)?|frau|mann|freund(?:in)?'],
+    ['people.child', 'daughter|son|child|kids?', 'tochter|sohn|kind(?:er)?'],
+    ['people.sibling', 'sister|brother', 'schwester|bruder'],
+    ['people.parent', 'mother|father|mum|mom|dad|parents', 'mutter|vater|mama|papa|eltern'],
+  ] as const).map(([slot, en, de]) => [slot, new RegExp(`^(?:my (?:${en}) (?:loves?|likes?|enjoys?|adores?|collects|is into|is (?:a |an )?(?:big |huge )?fan of|(?:is|are) (?:really )?into)|mein\\p{L}* (?:${de}) (?:liebt|liebe|mag|mögen|sammelt|sammeln|(?:spielt|spielen|liest|lesen|kocht|kochen|wandert|wandern|reist|reisen|malt|malen|backt|backen) (?:sehr )?gern|ist (?:ein\\p{L}* )?(?:großer? |riesige[rn]? )?fan von|steht auf)) .{2,60}$`, 'iu')] as [Slot, RegExp]),
 ];
 
 const exclusions = [

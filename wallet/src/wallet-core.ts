@@ -15,7 +15,7 @@ import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
 import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, modelSlotFits, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
-import { assessFact, cleanFact } from './local-memory.js';
+import { assessFact, cleanFact, homeStatement } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
@@ -1348,7 +1348,7 @@ export class WalletCore {
       const previous = offer.replaces && store.entries.get(offer.replaces.id);
       if (previous && previous.version === offer.replaces!.version && !previous.supersededBy) {
         // The person chose Update: the new home takes the old one's place and stays as everyday as it was.
-        return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'location' }, false, previous);
+        return this.saveCaptured(store, captureBy, homeStatement(note), { ...assessment, kind: 'location' }, false, previous);
       }
       return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }

@@ -25,7 +25,7 @@ const families = [
     label: { en: 'Trip planning', de: 'Reiseplanung' },
     intent: {
       en: /\b(?:plan(?:ning)?|find|book|organise|organize|recommend)\b.{0,55}\b(?:trip|holiday|vacation|getaway|city break|flights?|fligths?|fly|flying|hotels?|itinerary|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b|^(?:flights?|hotels?) (?:to|from|in)\b/u,
-      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|organisier\p{L}*).{0,55}(?:\p{L}*reise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|\p{L}*urlaub\p{L}*|\bwochenende(?: \p{L}+){0,3} (?:in|nach)|\bwochenendtrip|\p{L}*trip\b|\bausflug\p{L}*)|^fl[uü]g\p{L}* (?:nach|ab|von)\b|\bflieg\p{L}*\b.{0,100}\b(?:was sollte|wo kann|wie buch)\p{L}*/u,
+      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empf(?:iehl|ehl)\p{L}*|organisier\p{L}*).{0,55}(?:\p{L}*reise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|\p{L}*urlaub\p{L}*|\bwochenende(?: \p{L}+){0,3} (?:in|nach)|\bwochenendtrip|\p{L}*trip\b|\bausflug\p{L}*)|^fl[uü]g\p{L}* (?:nach|ab|von)\b|\bflieg\p{L}*\b.{0,100}\b(?:was sollte|wo kann|wie buch)\p{L}*/u,
     },
     slots: [],
     when: [
@@ -50,7 +50,7 @@ const families = [
     label: { en: 'Meal planning', de: 'Essensplanung' },
     intent: {
       en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|breakfast|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
-      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|mach\p{L}*|gib mir)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
+      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empf(?:iehl|ehl)\p{L}*|mach\p{L}*|gib mir|schlag\p{L}*|vorschl\p{L}*)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann) ich (?:zum|als) (?:frühstück|abendessen|mittagessen)\b|\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü)\b.{0,40}\b(?:empfehlen|vorschlagen|planen|zusammenstellen)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
     },
     slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
     when: [
@@ -82,7 +82,7 @@ const families = [
     label: { en: 'Gift ideas', de: 'Geschenkideen' },
     intent: {
       en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b|\bwhat (?:should|can|could) i bring\b.{0,65}\b(?:hosts?|thank|invited)\b|\bwhat (?:should|can|could) i (?:get|buy|give)\b.{0,65}\b(?:birthday|christmas|anniversary|present|gift)\b/u,
-      de: /\b(?:such\p{L}*|find\p{L}*|kauf\p{L}*|empfiehl\p{L}*)\b.{0,55}\bgeschenk\p{L}*|\bgeschenkideen?|\bgeschenke? für\b|\bwas (?:soll|kann|könnte) ich\b.{0,65}\b(?:schenken|mitbringen)\b/u,
+      de: /\b(?:such\p{L}*|find\p{L}*|kauf\p{L}*|empf(?:iehl|ehl)\p{L}*)\b.{0,55}\bgeschenk\p{L}*|\bgeschenkideen?|\bgeschenke? für\b|\bwas (?:soll|kann|könnte) ich\b.{0,65}\b(?:schenken|mitbringen)\b/u,
     },
     slots: ['money.budget'],
     when: [
@@ -133,14 +133,14 @@ const families = [
     label: { en: 'Weekend plans', de: 'Wochenendplanung' },
     intent: {
       en: /\b(?:plan|ideas?|suggest|recommend|what (?:should|can|could) (?:i|we) do)\b.{0,40}\b(?:this|the|my|next|a free|on the) weekend\b|\bweekend (?:plans?|ideas?|activities)\b|\bthings to do (?:this|at the|on the) weekend\b/u,
-      de: /\b(?:plan\p{L}*|ideen?|empfiehl\p{L}*|was (?:soll|kann|könnte|können) (?:ich|wir))\b.{0,40}\b(?:am|dieses|das|mein|nächstes|fürs) wochenende\b|\bwochenendpl\p{L}*|\bideen fürs wochenende\b/u,
+      de: /\b(?:plan\p{L}*|ideen?|empf(?:iehl|ehl)\p{L}*|was (?:soll|kann|könnte|können) (?:ich|wir))\b.{0,40}\b(?:am|dieses|das|mein|nächstes|fürs) wochenende\b|\bwochenendpl\p{L}*|\bideen fürs wochenende\b/u,
     },
     slots: ['location.home', 'activities.sport'],
   }, {
     label: { en: 'Shopping', de: 'Einkauf' },
     intent: {
       en: /\b(?:buy|find|shop for|compare|recommend|pick|choose|looking for)\b.{0,50}\b(?:laptop[s]?|headphones|earbuds|shoes|trainers|sneakers|boots|clothes|clothing|products?)\b|^(?:laptops?|headphones|shoes) to buy\b|^which\b.{0,45}\b(?:laptops?|headphones|earbuds|shoes)\b/u,
-      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|aussuch\p{L}*|empfiehl\p{L}*|ich brauch\p{L}*|welche)\b.{0,50}\b(?:laptop\p{L}*|notebook\p{L}*|kopfhörer\p{L}*|\p{L}*schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b|\b(?:\p{L}*schuhe|sneaker)\b.{0,50}\b(?:aussuch\p{L}*|kauf\p{L}*|finden)\b/u,
+      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|aussuch\p{L}*|empf(?:iehl|ehl)\p{L}*|ich brauch\p{L}*|welche)\b.{0,50}\b(?:laptop\p{L}*|notebook\p{L}*|kopfhörer\p{L}*|\p{L}*schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b|\b(?:\p{L}*schuhe|sneaker)\b.{0,50}\b(?:aussuch\p{L}*|kauf\p{L}*|finden)\b/u,
     },
     slots: ['money.budget'],
     when: [
@@ -154,15 +154,17 @@ const families = [
   }, {
     label: { en: 'Going out', de: 'Ausgehen' },
     intent: {
-      en: /\b(?:find|book|recommend|suggest|pick|plan)\b.{0,50}\b(?:restaurants?|caf[eé]s?|events?|tables?|night out|going out)\b|^(?:restaurants?|events?) (?:near|in)\b/u,
-      de: /\b(?:find\p{L}*|such\p{L}*|buch\p{L}*|empfiehl\p{L}*|plan\p{L}*)\b.{0,50}\b(?:restaurant\p{L}*|caf[eé]s?|veranstaltung\p{L}*|aktivitäten|ausgehen)\b/u,
+      en: /\b(?:find|book|recommend|suggest|pick|plan)\b.{0,50}\b(?:restaurants?|caf[eé]s?|events?|tables?|night out|going out)\b|^(?:restaurants?|events?) (?:near|in)\b|\bwhere (?:can|should|do|could) i (?:get|find|have|grab|go for)\b.{0,40}\b(?:coffee|breakfast|brunch|lunch|dinner)\b/u,
+      // Where to get a coffee or breakfast in a city is going out too (loop 5 journey P2-6).
+      de: /\b(?:find\p{L}*|such\p{L}*|buch\p{L}*|empf(?:iehl|ehl)\p{L}*|plan\p{L}*|schlag\p{L}*)\b.{0,50}\b(?:restaurant\p{L}*|caf[eé]s?|veranstaltung\p{L}*|aktivitäten|ausgehen)\b|\bwo (?:bekomme|finde|kriege|gibt es|bekommt|findet)\b.{0,40}\b(?:kaffee|cappuccino|espresso|frühstück|brunch|mittagessen|abendessen)\b|\bwo kann (?:ich|man)\b.{0,40}\b(?:frühstücken|brunchen|kaffee trinken|essen gehen)\b|\b(?:restaurant\p{L}*|caf[eé]s?|bars?|veranstaltung\p{L}*)\b.{0,50}\b(?:empfehlen|vorschlagen|finden|suchen|buchen|zeigen)\b/u,
     },
     slots: [],
     when: [
       // A restaurant asks what the person eats and which food they love: "I love Thai food." (site testing, 0.9.7).
       [{ en: /\b(?:restaurants?|caf[eé]s?|tables?|dinner|food)\b/u, de: /\b(?:restaurant\p{L}*|caf[eé]s?|tisch|abendessen|essen)\b/u }, 'food.diet'],
       [{ en: /\b(?:restaurants?|dinner|food|takeaway|takeout)\b/u, de: /\b(?:restaurant\p{L}*|abendessen|essen)\b/u }, 'food.cuisine'],
-      [{ en: /\b(?:caf[eé]s?|coffee shops?|tea ?rooms?|brunch)\b/u, de: /\b(?:caf[eé]s?|teestuben?|brunch)\b/u }, 'food.drink'],
+      [{ en: /\b(?:caf[eé]s?|coffee(?: shops?)?|tea ?rooms?|brunch|breakfast)\b/u, de: /\b(?:caf[eé]s?|teestuben?|brunch|kaffee|cappuccino|espresso|frühstück\p{L}*)\b/u }, 'food.drink'],
+      [{ en: /\b(?:breakfast|brunch|lunch)\b/u, de: /\b(?:frühstück\p{L}*|brunch\p{L}*|mittagessen)\b/u }, 'food.diet'],
       [{ en: /\b(?:near me|nearby|local|my area)\b/u, de: /\b(?:in meiner nähe|in der nähe|in meinem viertel|bei mir)\b/u }, 'location.home'],
     ],
   }, {

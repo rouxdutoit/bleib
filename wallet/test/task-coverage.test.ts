@@ -78,3 +78,22 @@ it.each(['en', 'de'] as const)('keeps a coding rule and a running memory out of 
   const code = language === 'de' ? 'Schreib eine Funktion, die die Tests repariert' : 'Write a function that fixes the failing tests';
   expect((await offered(code, language)).some(item => /TypeScript/u.test(item ?? ''))).toBe(true);
 });
+
+// Loop 5 journey P2-6, P2-7: a gift uses what the person told bleib about the person it is for; German breakfast and
+// coffee tasks, and German tasks with the verb at the end, ask as English ones do.
+it.each(['en', 'de'] as const)('gifts use what you told bleib about the person, and everyday food tasks ask (%s)', async language => {
+  const t = (en: string, de: string) => language === 'de' ? de : en;
+  await tell(t('My partner loves board games.', 'Mein Partner liebt Brettspiele.'), t('My sister loves climbing.', 'Meine Schwester mag Klettern.'),
+    t('I drink oat flat whites.', 'Ich trinke Kaffee mit Hafermilch.'), t('I am vegetarian.', 'Ich esse vegetarisch.'));
+  for (const gift of language === 'de'
+    ? ['Was soll ich meinem Partner zum Geburtstag schenken?', 'Geschenkideen für meinen Partner', 'Such mir ein Geschenk für meinen Partner']
+    : ['What should I get my partner for her birthday?', 'Gift ideas for my partner', 'Suggest a present for my partner', 'Help me find a gift for my partner']) {
+    expect(await offered(gift, language), gift).toEqual(['Private']);
+  }
+  expect(await offered(t('Gift ideas for my sister', 'Geschenkideen für meine Schwester'), language)).toEqual(['Private']);
+  const coffee = detail(t('I drink oat flat whites.', 'Ich trinke Kaffee mit Hafermilch.'));
+  const diet = detail(t('I am vegetarian.', 'Ich esse vegetarisch.'));
+  expect(await offered(t('Suggest a breakfast for tomorrow.', 'Schlag mir ein Frühstück für morgen vor.'), language)).toEqual(expect.arrayContaining([coffee, diet]));
+  expect(await offered(t('Where can I get a good coffee in Lisbon?', 'Wo bekomme ich in Lissabon einen guten Kaffee?'), language)).toEqual([coffee]);
+  expect(await offered(t('Can you recommend cafés in Hamburg?', 'Kannst du mir Cafés in Hamburg empfehlen?'), language)).toEqual(expect.arrayContaining([coffee, diet]));
+});

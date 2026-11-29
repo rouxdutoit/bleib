@@ -63,6 +63,13 @@ const haushalt = '(?:mit (?:meine[mnr]|unsere[mnr]) (?:partner(?:in)?|frau|mann|
 const residence = new RegExp('^(?:i (?:(?:now |currently )?live ' + household + 'in|(?:just |recently )?moved to|(?:have|[\'’]ve) (?:just |recently )?moved to)' +
   '|ich (?:(?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?' + haushalt + 'in|bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach))' +
   ' ([\\p{L}][\\p{L} -]{1,60}?)(?: gezogen)?[.!]?$', 'iu');
+// A move is kept as the home it names: "I just moved to Hamburg" becomes "I live in Hamburg." (loop 5 journey P2-14).
+export function homeStatement(text: string) {
+  const content = plainQuotes(text).trim();
+  const city = residence.exec(content)?.[1]?.trim();
+  if (!city || !/\b(?:moved|gezogen|nach)\b/iu.test(content)) return text;
+  return /^ich\b/iu.test(content) ? `Ich wohne in ${city}.` : `I live in ${city}.`;
+}
 const everyday = /^(?:(?:i (?:prefer|like|love|avoid|always choose)|my (?:preferred|favorite|favourite) (?:tea|coffee|drink|food|seat|format) is|ich (?:bevorzuge|mag|meide)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{2,96}|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu;
 
 // The site promises that everyday diet and drink choices save quietly, so these closed forms count as ordinary.
@@ -82,7 +89,7 @@ function ordinaryPreference(content: string) {
 
 // Travel habits, holiday places and favourite cities are everyday (founder, 28 Nov 2026); only precise personal places
 // (an address, the street someone lives on, an exact location) and sensitive details stay private.
-const travelHabit = /^(?:i(?: am|['’]m) (?:planning|going on|taking|booking) (?:a |an |my )?(?:trip|holiday|vacation|journey|city break|weekend away) to|ich plane (?:eine |einen |meinen |meine )?(?:reise|urlaub|trip|städtereise) nach) [\p{L}][\p{L}\p{N} ,’'–-]{1,60}[.!]?$|^(?:i (?:travel|fly|go|holiday|vacation|visit|spend (?:my |the )?(?:summers?|winters?|holidays?|weekends?)|love travel(?:l)?ing to)|ich (?:reise|fliege|fahre|verbringe (?:den |meinen |die )?(?:sommer|winter|urlaub|ferien|wochenenden?)|besuche|mache (?:gern )?urlaub)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{1,90}[.!]?$|^(?:my (?:favou?rite) (?:city|place|country|holiday (?:place|destination)|destination) is|meine lieblings(?:stadt|reiseziel|land) ist|mein lieblings(?:ort|reiseziel|land) ist) [\p{L}][\p{L}\p{N} ,’'–-]{1,60}[.!]?$/iu;
+const travelHabit = /^(?:i(?: am|['’]m) (?:planning|going on|taking|booking) (?:a |an |my )?(?:trip|holiday|vacation|journey|city break|weekend away) to|ich plane (?:(?:im|ab|für|zu|nächsten|nächste|nächstes|diesen|diese|dieses|kommenden|kommende|kommendes) [\p{L}\p{N}]{2,12} (?:[\p{L}\p{N}]{2,12} )?)?(?:eine |einen |meinen |meine )?(?:reise|urlaub|trip|städtereise) nach) [\p{L}][\p{L}\p{N} ,’'–-]{1,60}[.!]?$|^(?:i (?:travel|fly|go|holiday|vacation|visit|spend (?:my |the )?(?:summers?|winters?|holidays?|weekends?)|love travel(?:l)?ing to)|ich (?:reise|fliege|fahre|verbringe (?:den |meinen |die )?(?:sommer|winter|urlaub|ferien|wochenenden?)|besuche|mache (?:gern )?urlaub)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{1,90}[.!]?$|^(?:my (?:favou?rite) (?:city|place|country|holiday (?:place|destination)|destination) is|meine lieblings(?:stadt|reiseziel|land) ist|mein lieblings(?:ort|reiseziel|land) ist) [\p{L}][\p{L}\p{N} ,’'–-]{1,60}[.!]?$/iu;
 const precisePlace = /\b(address|street|road|avenue|postcode|zip|apartment|flat|floor|exact|coordinates|adresse|straße|strasse|weg|platz|hausnummer|postleitzahl|wohnung|stock)\b|\d{3,}/iu;
 
 const everydayTravel = (content: string) =>

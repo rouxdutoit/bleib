@@ -121,7 +121,7 @@ it('keeps the store answer lines everyday in English and German (classifier gaps
   for (const [note, kind, category] of [
     ['I drink oat flat whites.', 'preferences', 'food'], ['I cook for two most weeknights.', 'preferences', 'food'],
     ['Ich trinke Kaffee mit Hafermilch.', 'preferences', 'food'], ['Ich koche meistens für zwei.', 'preferences', 'food'],
-    ['I am planning a trip to Japan in April.', 'activities', 'activities'], ['Ich plane eine Reise nach Japan im April.', 'activities', 'activities'],
+    ['I am planning a trip to Japan in April.', 'activities', 'activities'], ['Ich plane eine Reise nach Japan im April.', 'activities', 'activities'], ['Ich plane im April eine Reise nach Japan.', 'activities', 'activities'],
     ['I live with my partner in Lisbon.', 'location', 'location'], ['Ich wohne mit meinem Partner in Lissabon.', 'location', 'location'],
     ['Ich esse gern scharf.', 'preferences', 'food'], ['Ich mag es scharf.', 'preferences', 'food'],
   ] as const) {

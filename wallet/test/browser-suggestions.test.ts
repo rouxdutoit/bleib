@@ -343,7 +343,10 @@ it.each([['I live in Berlin.', 'I just moved to Hamburg'], ['Ich wohne in Berlin
   if (saved.state !== 'saved') throw new Error('Expected a save.');
   const entries = await wallet.entries();
   expect(entries.map(entry => entry.title)).not.toContain(home);
-  expect(entries.find(entry => entry.id === saved.id)).toMatchObject({ slot: 'location.home', sensitive: false });
+  // A move is kept as the home it names, a full sentence (loop 5 journey P2-14).
+  const kept = /^Ich/u.test(moved) ? 'Ich wohne' : 'I live';
+  expect(entries.find(entry => entry.id === saved.id)).toMatchObject({ slot: 'location.home', sensitive: false,
+    title: moved.includes('jetzt') || moved.includes('now') ? moved : `${kept} in Hamburg.` });
   expect(await wallet.undoCapture({ action: 'undo-save', site: 'chatgpt', credential: credential('chatgpt'), id: saved.id })).toEqual({ state: 'undone' });
   expect((await wallet.entries()).find(entry => entry.id === before.id)).toMatchObject({ title: home });
 });
