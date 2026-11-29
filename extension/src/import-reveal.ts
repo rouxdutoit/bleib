@@ -3,6 +3,7 @@ import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import { kindPill, type OwnerView } from './owner-controls';
 import { alreadyPill, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
 import { announcer } from './ui/announcer';
+import { focusQuietly } from './ui/focus';
 import { restageSheet } from './ui/dialog';
 import { actions, element, pressButton, quietButton } from './ui/elements';
 import { alert, symbolPill } from './ui/forms';
@@ -96,9 +97,10 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   shell.classList.add('import-reveal');
   shell.addEventListener('cancel', dismiss);
   markCounted();
-  // Focus goes to the primary, so the sheet's own title is spoken from the polite status instead.
+  // Focus goes to the primary, so the sheet's own title is spoken from the polite status instead. bleib moved it, so it
+  // shows no ring until the keyboard is used (founder item 6), even when the reveal follows an Escape on the last one.
   spoken.say(`${title} ${count} ${line}`);
-  reveal.footer[1].focus();
+  focusQuietly(reveal.footer[1]);
   reveal.bind?.({ undo, refresh() {
     markCounted();
     figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
