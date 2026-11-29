@@ -1,4 +1,5 @@
 import { useClick } from '../messages';
+import { guardControl, unobscured } from './click-guard';
 
 const nativeControls = {
   a: 'link', button: 'button', input: 'input', textarea: 'text-field',
@@ -28,7 +29,8 @@ export function button(title: string, action: (event: MouseEvent) => void | Prom
     }
   };
   presses.set(control, run);
-  control.addEventListener('click', async event => { if (useClick(event)) await run(event); });
+  guardControl(control);
+  control.addEventListener('click', async event => { if (useClick(event) && unobscured(control, event)) await run(event); });
   return control;
 }
 

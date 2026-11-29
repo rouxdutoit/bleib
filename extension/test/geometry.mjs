@@ -27,12 +27,16 @@ export function geometryIssues(root = document) {
     });
     const range = document.createRange();
     let rect;
-    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      range.selectNodeContents(text);
-      const next = range.getBoundingClientRect();
+    const add = next => {
       rect = rect ? { left: Math.min(rect.left, next.left), right: Math.max(rect.right, next.right),
         top: Math.min(rect.top, next.top), bottom: Math.max(rect.bottom, next.bottom) } : next;
+    };
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      range.selectNodeContents(text);
+      add(range.getBoundingClientRect());
     }
+    // On an AI's page a label is generated content (ui/page-text.ts): its box is the text's box.
+    for (const label of node.querySelectorAll('.page-label')) if (live(label)) add(label.getBoundingClientRect());
     return rect;
   };
   const centre = (a, b) => (a + b) / 2;

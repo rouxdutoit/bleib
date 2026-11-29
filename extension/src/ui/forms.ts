@@ -1,6 +1,7 @@
 import { closeGlyph, materialSymbol, popUpChevrons, type SymbolName } from './icons';
 import { ownerIcon } from './layout';
 import { button, element, iconButton } from './elements';
+import { pageLabel } from './page-text';
 
 export function section(title: string, ...items: HTMLElement[]) {
   const card = element('section', '', 'card');
@@ -131,7 +132,7 @@ export function symbolPill(label: string, symbol?: SymbolName) {
     icon.dataset.symbol = symbol;
     pill.append(icon);
   }
-  pill.append(element('span', label));
+  pill.append(pageLabel(label));
   return pill;
 }
 

@@ -874,6 +874,8 @@ html:has(> body.popup) { overflow: hidden; }
   margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot); font-weight: var(--weight-semibold); white-space: nowrap;
 }
+/* A label on an AI's page, drawn as generated content so page script cannot find it (ui/page-text.ts). */
+.page-label::before { content: attr(data-label); }
 /* Spoken only: clipped to nothing, and its overflow hidden so a long exact sentence never makes a pill or the ask scroll. */
 .chat-ask-label-hidden {
   position: absolute; inset: 0; margin: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none;

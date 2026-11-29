@@ -1,4 +1,6 @@
 import { button, buttonIconLabel, element } from './elements';
+import { pageLabel } from './page-text';
+import { onPage } from './click-guard';
 import { downChevron, materialSymbol, plusGlyph, popUpChevrons } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
@@ -36,7 +38,9 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   if (entry.checked !== undefined) control.setAttribute('aria-checked', String(entry.checked));
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');
-  control.append(check, element('span', entry.label, 'menu-label'));
+  control.append(check, pageLabel(entry.label, 'menu-label'));
+  // A label drawn as generated content on an AI's page is also the item's name, for every assistive technology.
+  if (onPage) control.setAttribute('aria-label', entry.label);
   if (entry.shortcut) {
     control.setAttribute('aria-keyshortcuts', entry.shortcut.keys);
     const keys = element('span', entry.shortcut.label, 'menu-shortcut');
