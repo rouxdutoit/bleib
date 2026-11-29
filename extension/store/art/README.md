@@ -1,4 +1,4 @@
-# bleib 0.9.9 store screenshots
+# bleib 0.9.10 store screenshots
 
 Captured in Google Chrome 158 using the Chrome Web Store package from release commit `923a272d3fcf7fc40eff24b1b3ca17053914645f`. The provider scenes use an offline ChatGPT fixture with fictional data. The yellow backgrounds, headlines and window frames surround screenshots of the running extension.
 
