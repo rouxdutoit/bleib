@@ -465,11 +465,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // out with its × or edited away is left out, and an add taken out entirely never counts.
   function sentReceipts(editor: HTMLElement, text: string): SentReceipt[] {
     if (insertion?.editor !== editor) return [];
-    return insertion.receipts.flatMap(({ id, facts, line }) => {
-      if (!facts) return text.includes(line) ? [{ id }] : [];
-      const kept = facts.flatMap((fact, index) => text.includes(fact) ? [index] : []);
-      return !kept.length ? [] : kept.length === facts.length ? [{ id }] : [{ id, kept }];
+    return insertion.receipts.flatMap(receipt => {
+      const kept = keptFacts(receipt, text);
+      return !kept.length ? [] : kept.length === (receipt.facts?.length ?? 1) ? [{ id: receipt.id }] : [{ id: receipt.id, kept }];
     });
+  }
+
+  // Which of a receipt's sentences the draft still holds; a receipt without sentences counts as one line.
+  function keptFacts({ facts, line }: InsertedReceipt, text: string) {
+    if (!facts) return text.includes(line) ? [0] : [];
+    return facts.flatMap((fact, index) => text.includes(fact) ? [index] : []);
   }
 
   async function composerEmptied(editor: HTMLElement) {
@@ -1059,14 +1064,26 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       badge();
       void tipActionPerformed('receipt-opened');
       const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[]; sent: boolean };
+      const { details, exact } = meta.sent ? meta : unsentReceipt(id, meta);
       // The same labels as the ask's pills (loop 1 P1-5): "Gangplatz", not the kind "Vorlieben".
       // Until the message goes, the receipt says the AI has not received it (loop 1 P1-8).
       return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
         state: meta.sent ? words.sent : words.state,
-        exact: meta.exact, pills: meta.details.map(({ kind, detail }) => pill('', kind, shortLabel(detail ?? '', kind, language))) };
+        exact, pills: details.map(({ kind, detail }) => pill('', kind, shortLabel(detail ?? '', kind, language))) };
     }, async () => {
       if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
     }, true);
+  }
+
+  // Before Send, a receipt shows what the draft still holds: a detail taken out with its × or edited away leaves its pill
+  // and its sentence (real-site finding 18), as the sent receipt does.
+  function unsentReceipt(id: string, meta: { exact: string; details: { kind: string; detail?: string }[] }) {
+    const receipt = insertion?.receipts.find(item => item.id === id);
+    if (!receipt?.facts || receipt.facts.length !== meta.details.length || page.state !== 'chat' || insertion?.editor !== page.editor) return meta;
+    const kept = keptFacts(receipt, draft(page.editor));
+    if (kept.length === receipt.facts.length) return meta;
+    return { details: meta.details.filter((_, index) => kept.includes(index)),
+      exact: kept.length ? aboutLine(language, kept.map(index => receipt.facts![index]!)) : '' };
   }
 
   function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts: InsertedPart[] | undefined, receipts: InsertedReceipt[]) {
@@ -1078,18 +1095,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function removeInserted(added: Insertion, part?: InsertedPart) {
     afterInput.settle();
     const { editor, prefix, tickets, parts } = added;
-    if (insertion !== added || page.state !== 'chat' || page.editor !== editor || location.href !== href) return false;
     if (part && !parts?.includes(part)) return false;
     const current = draft(editor);
-    if (!current.startsWith(prefix)) return false;
     const rest = part ? parts!.filter(item => item !== part) : [];
     const revised = rest.length ? aboutLine(language, rest.map(item => item.text)) + '\n' : '';
     editing = true;
-    const restored = revised
-      ? replaceDraftRange(editor, current, 0, prefix.length - 1, revised.slice(0, -1))
-      : undoPrefix(editor, current.slice(prefix.length), prefix);
+    const restored = insertion === added && page.state === 'chat' && page.editor === editor && location.href === href &&
+      current.startsWith(prefix) && (revised
+        ? replaceDraftRange(editor, current, 0, prefix.length - 1, revised.slice(0, -1))
+        : undoPrefix(editor, current.slice(prefix.length), prefix));
     editing = false;
-    if (!restored) return false;
+    if (!restored) { removalFailed(); return false; }
     privacy.changePrefix(current, prefix, revised, draft(editor));
     if (!rest.length) {
       for (const ticket of tickets) void request('undo-add', { ticket });
@@ -1104,6 +1120,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       positionControls();
     }
     return true;
+  }
+
+  // Undo always works or says so (real-site finding 17): the Added tell keeps its other pills and says to take the line
+  // out in the box.
+  function removalFailed() {
+    const shown = tells.region.querySelector<HTMLElement>(':scope > .bleib-card');
+    if (!shown) { tells.show(notification(copy.notRemoved)); return; }
+    shown.querySelector(':scope > .removal-failed')?.remove();
+    const line = status(copy.notRemoved);
+    line.classList.add('removal-failed');
+    shown.append(line);
   }
 
   function keyCycleIntact() {

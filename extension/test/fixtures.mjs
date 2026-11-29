@@ -104,6 +104,9 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 .history .user-message{margin-left:auto;width:max-content;border-radius:18px;background:var(--bubble);padding:12px 18px}
 .composer-dock{position:fixed;bottom:20px;left:50%;translate:-50%;width:min(var(--column),calc(100% - 32px));display:grid;gap:4px}
 .chatgpt{--composer-radius:24px;--send-size:36px}
+/* ChatGPT's composer is ProseMirror with its pre-wrap text (real-site finding 17): a line break is a literal "\n" in the
+   paragraph, not a <br>. */
+.chatgpt .ProseMirror{white-space:pre-wrap}
 .claude{--column:736px;--composer-radius:18px;--send-size:34px;--send-fill:#a34e39;--send-ink:white}
 .gemini{--column:760px;--composer-radius:28px;--send-size:40px;--send-fill:#d9e6fc;--send-ink:#192d4d}
 @media(prefers-color-scheme:dark){
