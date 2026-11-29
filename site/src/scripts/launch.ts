@@ -49,7 +49,9 @@ export async function initLaunch(): Promise<void> {
     root.querySelector<HTMLElement>('[data-l="desktop"]')!.hidden = !store;
     root.querySelector<HTMLElement>('[data-l="mobile"]')!.hidden = Boolean(store);
     root.querySelectorAll<HTMLElement>('[data-l-connectors]').forEach((el) => { el.hidden = !connectors; });
-    root.querySelectorAll<HTMLElement>('[data-l-noconnectors]').forEach((el) => { el.hidden = connectors; });
+    // The AI app capsules exist only where their connector URLs do; without them, the share capsule stays.
+    const caps = Boolean(root.querySelector('[data-l-connectors]'));
+    root.querySelectorAll<HTMLElement>('[data-l-noconnectors]').forEach((el) => { el.hidden = connectors && caps; });
     root.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void share(root)));
   }
 
@@ -60,7 +62,9 @@ export async function initLaunch(): Promise<void> {
   // The header's main button follows the hero: the same store button on a computer, gone on a phone or Safari.
   const header = document.querySelector<HTMLAnchorElement>('header a[data-install]');
   const primaries = [...document.querySelectorAll<HTMLAnchorElement>('[data-l-primary]'), ...(header ? [header] : [])];
-  if (!store) { if (header) header.hidden = true; return; }
+  // No store URL yet for this browser: no button at all, rather than one that goes nowhere (the dev server's preview
+  // keeps it, pointing at '#').
+  if (!store || (!store.url && !import.meta.env.DEV)) { primaries.forEach((a) => { a.hidden = true; }); return; }
   if (header) header.hidden = false;
   // The browser's own colour logo beside its name (browser-logos; see CREDITS.md).
   const logo = ({ Chrome: '/browsers/chrome.svg', Edge: '/browsers/edge.svg', Firefox: '/browsers/firefox.svg' } as Record<string, string>)[store.browser];

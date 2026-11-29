@@ -53,7 +53,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
       </div>
     </header>
     <div class="doc-body">
-        {d.sections.map((sec) => (
+        {d.sections.filter((sec) => sec.when !== 'paid' || paid || import.meta.env.DEV).map((sec) => (
           <section class="band has-rails" id={sec.id} data-when={sec.when} hidden={sec.when === 'paid' ? !paid : sec.when === 'before' ? paid : undefined}>
             <Rails />
             <div class="wrap sec">
