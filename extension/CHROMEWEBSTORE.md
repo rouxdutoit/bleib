@@ -61,3 +61,7 @@ Follow the [release checklist](../docs/release-checklist.md) for signing, review
 ## Optional package review
 
 The optional artifact packages IBM Granite Embedding Multilingual R2 97M A, the tokenizer, both int8 heads and the WASM runtime locally. The owner page starts a dedicated worker subject to the extension’s self-only script, worker and network policy. The package includes IBM attribution, the upstream Apache-2.0 licence, and the ONNX Runtime and Hugging Face Tokenizers licences. Use `BLEIB_MODEL=granite npm run build` for this artifact. [Bundle provenance](https://github.com/rouxdutoit/bleib/blob/aaaada9618297bc73f4b995011379138e0370cf9/granite-97m-a-int8-96/THIRD-PARTY.md) · [Chrome extension content security policy](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy)
+
+## Provider marks
+
+The Bring your memories sheet and the extension's rows show the ChatGPT, Claude and Gemini marks in their own colours only to name the services bleib works with (nominative use); bleib does not suggest it is made or endorsed by OpenAI, Anthropic or Google, and the marks belong to them. The bundled SVGs are from LobeHub's MIT-licensed icon set (`src/owner-icons/LICENSE.txt`).
