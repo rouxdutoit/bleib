@@ -702,10 +702,11 @@ async function run(color) {
       await page.locator('.memory-choice').filter({ hasText: title }).click();
       await page.locator('.memory-detail-title').filter({ hasText: title }).waitFor();
       await measure(page, name, color);
-      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02); a memory is read-only until
-      // Edit (Passwords), so its Details are plain text: no pill, switch or pop-up. A working rule keeps its Enabled switch.
+      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02). Its Details hold only the
+      // category pop-up and the Private switch, so marking a memory Private is two clicks (journey loop 4 P2-12); no pill
+      // or other control. A working rule keeps its Enabled switch.
       const stray = await page.locator('.memory-detail-content').evaluate((root, memory) =>
-        [...root.querySelectorAll('.destructive, input:disabled' + (memory ? ', section.grouped-list:first-of-type :is(button, input, .pill)' : ''))]
+        [...root.querySelectorAll('.destructive, input:disabled' + (memory ? ', section.grouped-list:first-of-type :is(button:not(.form-popup), input:not([role=switch]), .pill)' : ''))]
           .map(node => node.outerHTML.slice(0, 80)), name === 'library-private');
       if (stray.length) (found[`${color} ${name}`] ??= []).push(...stray.map(html => 'read view shows ' + html));
     }

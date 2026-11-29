@@ -758,7 +758,12 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
+      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude. Claude's offer
+      // teaches in a chat session of its own, since a session shows one teaching tip (design loop 4 P2-8).
+      if (site === 'claude' && color !== 'light') {
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
       if (site !== 'gemini') {
         await clear();
         await editor.pressSequentially(say.rules[site === 'chatgpt' ? 0 : 1]);

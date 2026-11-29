@@ -41,16 +41,6 @@ export async function checkWorkingRules(page, locale, photo) {
   assert.equal(await page.locator('.sidebar-children .nav-item').filter({ hasText: new RegExp(scope, 'u') }).count(), 1);
   await photo('working-rule-detail');
 
-  // An instruction told to Tell bleib is saved as a rule at once, with Undo (journey loop 4 P2-15).
-  await openTell();
-  const told = t('When I ask for code, always use TypeScript.', 'Wenn ich nach Code frage, nutze TypeScript.');
-  await tell.getByRole('textbox').fill(told);
-  await tell.getByRole('textbox').press('Enter');
-  await tell.locator('.chat-saved[data-told="rule"]').getByRole('heading', { name: t('Saved as a rule', 'Als Regel gespeichert'), exact: true }).waitFor();
-  await photo('working-rule-told');
-  await done.click();
-  await page.locator('.memory-detail-title').filter({ hasText: told }).waitFor();
-
   await openTell();
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Import working rules…', 'Arbeitsregeln importieren …'), exact: true }).press('Enter');
@@ -97,6 +87,18 @@ export async function checkWorkingRules(page, locale, photo) {
   await photo('working-rule-pack');
   await enabled.press('Space');
   await page.locator('.memory-detail-content input[role=switch]:not(:checked)').waitFor({ state: 'attached' });
+
+  // An instruction told to Tell bleib is saved as a rule at once, with Undo (journey loop 4 P2-15).
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  await openTell();
+  const told = t('When I ask for code, always use TypeScript.', 'Wenn ich nach Code frage, nutze TypeScript.');
+  await tell.getByRole('textbox').fill(told);
+  await tell.getByRole('textbox').press('Enter');
+  await tell.locator('.chat-saved[data-told="rule"]').getByRole('heading', { name: t('Saved as a rule', 'Als Regel gespeichert'), exact: true }).waitFor();
+  await photo('working-rule-told');
+  await done.click();
+  await page.locator('.memory-detail-title').filter({ hasText: told }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 }
 
 async function dropPack(page, sheet, text) {
