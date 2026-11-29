@@ -23,9 +23,10 @@ import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
-import { actions, button, element, link } from './ui/elements';
+import { actions, button, element } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
-import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
+import { fromExtension, reply, send, type Reply } from './messages';
+import { copyPageReport, reportCopy } from './page-report';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
@@ -498,7 +499,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren();
       syncUse();
     } else {
-      show(copy.paused, link(copy.report, reportUrl, true));
+      // Journey loop 4 P2-17: a report anyone can send, copied on the device, never a GitHub page.
+      const site = destination(href)?.site ?? initialRoute.site;
+      show(copy.paused, button(reportCopy(language).copy, async () => { show(await copyPageReport([site], language)); }));
     }
   }
 

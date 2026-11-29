@@ -145,6 +145,14 @@ async function statuses({ call, send }, context) {
   const changed = await chatPage(context, 'gemini', '?unknown=1');
   await bleibReady(changed);
   await waitFor(async () => await status(changed) === 'page-changed', 'page changed', 6000);
+  // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  const paused = changed.locator('aside .notification').filter({ hasText: 'bleib paused here: the page changed.' });
+  assert.equal(await paused.locator('a[href*="github"]').count(), 0);
+  await paused.getByRole('button', { name: 'Copy Report', exact: true }).click();
+  await changed.locator('aside .notification').getByText('Report copied. Paste it into an email to hello@bleib.dev.', { exact: true }).waitFor();
+  const report = await changed.evaluate(() => navigator.clipboard.readText());
+  assert.match(report, /^bleib: page change\nAI: Gemini \(gemini\.google\.com\)\nWhat changed: bleib can’t find the message box\.\nbleib version: \d+\.\d+\.\d+\nBrowser: Chrome \d+\nDate: \d{4}-\d{2}-\d{2}$/u);
   await changed.close();
   results.push('L3 status: active, locked, paused-on-site and page-changed reach the page; the popup reads the same');
 }
@@ -473,6 +481,16 @@ async function setupCheckView({ owner, id }) {
     if (id !== 'lock-timer') assert.equal(await warn.locator('button, a').count(), 1, `${id} has its fix`);
   }
   await titleCase(owner, 'Setup Check');
+  // Journey loop 4 P2-17: the changed page's row copies the report in place.
+  // An extension page can't be granted clipboard reading, so the test notes what bleib writes.
+  await owner.evaluate(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    window.bleibCopied = [];
+    navigator.clipboard.writeText = text => { window.bleibCopied.push(text); return write(text); };
+  });
+  await owner.locator('[data-check-id="page-recognised"]').getByRole('button', { name: 'Copy Report', exact: true }).click();
+  await owner.locator('.status-banner .notification').getByText('Report copied. Paste it into an email to hello@bleib.dev.', { exact: true }).waitFor();
+  assert.match((await owner.evaluate(() => window.bleibCopied))[0], /^AI: Gemini \(gemini\.google\.com\)$/mu);
   await kit.getByRole('button', { name: 'Set Up…' }).click();
   await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');

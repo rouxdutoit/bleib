@@ -1392,7 +1392,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
     // The reveal's already-in-your-bleib and unread rows, everyday devices and routines, and the parser's prose and dated
     // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21). Fitness, pet, routine and residence forms, the
-    // slot guard and relation labels add about 3 KB (journey loop 4 P1-3, P2-18).
+    // slot guard and relation labels add about 3 KB (journey loop 4 P1-3, P2-18). Disconnect's alert, Undo and Reconnect, the
+    // calm Setup Check suggestions and the copied page report add about 4 KB (journey loop 4 P0-1, P2-17, design P2-9).
     for (const [file, maximum] of [['owner.js', 516 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);

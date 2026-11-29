@@ -19,7 +19,8 @@ import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton } from './ui/elements';
 import { materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
-import { reportUrl, send } from './messages';
+import { send } from './messages';
+import { copyPageReport, reportCopy } from './page-report';
 import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
@@ -309,10 +310,10 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
     if (result.state === 'updated') void tabStatusRow(main, output).then(() => row.remove());
     else report(output, result.state);
   });
-  const reportLink = element('a', de ? 'Melden …' : 'Report…', 'button');
-  reportLink.href = reportUrl;
-  reportLink.target = '_blank';
-  reportLink.rel = 'noopener';
+  // Journey loop 4 P2-17: copies a report anyone can email, instead of a GitHub page most people can't use.
+  const reportLink = button(reportCopy(language).copy, async () => {
+    output.textContent = await copyPageReport([site], language);
+  });
   const states: Record<string, [string, HTMLElement?]> = {
     active: [de ? `Aktiv in ${name}` : `Active on ${name}`],
     'paused-on-site': [de ? `In ${name} pausiert` : `Paused on ${name}`, resume],

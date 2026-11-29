@@ -335,15 +335,32 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
 test('L7: a fix from the popup opens its place in the owner window and refuses unknown actions', async () => {
   const { runSetupFix } = await bundle('setup-check');
   const opened = [];
-  const urls = [];
   const open = async section => { opened.push(section); return { state: 'opened' }; };
-  const openUrl = async url => { urls.push(url); };
-  assert.deepEqual(await runSetupFix('back-up-now', open, openUrl), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('resume-ai', open, openUrl), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('report-page', open, openUrl), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('https://example.org', open, openUrl), { state: 'invalid' });
-  assert.deepEqual(opened, ['protect', 'settings/chatAccess']);
-  assert.match(urls[0], /^https:\/\/github\.com\/rouxdutoit\/bleib\/issues\/new/u);
+  assert.deepEqual(await runSetupFix('back-up-now', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('resume-ai', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('reconnect-ai', open), { state: 'opened' });
+  // Journey loop 4 P2-17: the page report is copied in Setup Check, never a GitHub page.
+  assert.deepEqual(await runSetupFix('report-page', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('https://example.org', open), { state: 'invalid' });
+  assert.deepEqual(opened, ['protect', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
+});
+
+test('P2-17: a page report names the AI, the part, bleib and the browser, and nothing from the page or the person', async () => {
+  const { pageReport, browserName, reportCopy } = await bundle('page-report');
+  const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+  assert.equal(browserName(chrome), 'Chrome 158');
+  assert.equal(browserName(chrome + ' Edg/158.0.1.2'), 'Edge 158');
+  assert.equal(browserName(chrome.replace('Chrome/', 'HeadlessChrome/')), 'Chrome 158');
+  assert.equal(browserName('Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0'), 'Firefox 153');
+  const date = new Date('2026-11-29T10:00:00Z');
+  assert.equal(pageReport(['chatgpt'], 'en', '0.9.9', chrome, date), ['bleib: page change', 'AI: ChatGPT (chatgpt.com)',
+    'What changed: bleib can’t find the message box.', 'bleib version: 0.9.9', 'Browser: Chrome 158', 'Date: 2026-11-29'].join('\n'));
+  const german = pageReport(['claude', 'gemini'], 'de', '0.9.9', chrome, date);
+  assert.match(german, /^KI: Claude \(claude\.ai\), Gemini \(gemini\.google\.com\)$/mu);
+  assert.match(german, /bleib findet das Eingabefeld nicht\./u);
+  assert.doesNotMatch(german + pageReport(['chatgpt'], 'en', '0.9.9', chrome, date), /github|https?:|X11|Linux/iu);
+  assert.equal(reportCopy('en').copy, 'Copy Report');
+  assert.match(reportCopy('de').copied, /^Bericht kopiert\. Füg ihn in eine E-Mail an hello@bleib\.dev ein\.$/u);
 });
 
 test('L10: an update queues each new default once, a fresh install queues nothing, and dismissing retires it', async () => {

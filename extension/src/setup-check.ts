@@ -1,4 +1,4 @@
-import { reply, reportUrl, type Reply } from './messages';
+import { reply, type Reply } from './messages';
 import type { Site } from './providers';
 import { lockIsSafe, type LockSettings } from './lock-settings';
 
@@ -56,21 +56,16 @@ export function setupRows(input: SetupInput): SetupRow[] {
   ];
 }
 
-// Where each fix lives in the owner window; report-page opens the public report form instead.
-export const setupFixSection: Record<Exclude<SetupFix, 'report-page'>, string> = {
+// Where each fix lives in the owner window. The report is copied in Setup Check, which the popup opens for it.
+export const setupFixSection: Record<SetupFix, string> = {
   'allow-ai': 'settings/chatAccess', 'resume-ai': 'settings/chatAccess', 'reconnect-ai': 'settings/ais', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
-  'fix-backup-folder': 'protect', 'lock-settings': 'settings/unlockMethods',
+  'fix-backup-folder': 'protect', 'lock-settings': 'settings/unlockMethods', 'report-page': 'settings/setupCheck',
 };
 
 const fixes: readonly string[] = ['allow-ai', 'resume-ai', 'reconnect-ai', 'report-page', 'save-recovery-kit', 'back-up-now', 'fix-backup-folder', 'lock-settings'];
 
-// From the popup, a fix opens its place in the owner window, or the report form for a changed page.
-export async function runSetupFix(fix: unknown, open: (section: string) => Promise<Reply>,
-  openUrl: (url: string) => Promise<unknown>): Promise<Reply> {
+// From the popup, a fix opens its place in the owner window.
+export async function runSetupFix(fix: unknown, open: (section: string) => Promise<Reply>): Promise<Reply> {
   if (!fixes.includes(fix as string)) return reply('invalid');
-  if (fix === 'report-page') {
-    await openUrl(reportUrl);
-    return reply('opened');
-  }
-  return open(setupFixSection[fix as Exclude<SetupFix, 'report-page'>]);
+  return open(setupFixSection[fix as SetupFix]);
 }

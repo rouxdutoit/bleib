@@ -717,7 +717,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
     return whatsNewReply(message, chrome.runtime.getManifest().version);
   }
-  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section), url => chrome.tabs.create({ url }));
+  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section));
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
     const result = await mcp.pair(message.code, message.learn === true, message.sync === true);

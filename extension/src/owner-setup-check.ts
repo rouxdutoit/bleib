@@ -1,12 +1,13 @@
 import type { SettingsPane } from './bleib-places';
 import { formatDate, words } from './memory-library-copy';
-import { reportUrl, send } from './messages';
+import { send } from './messages';
+import { copyPageReport, reportCopy } from './page-report';
 import type { OwnerView } from './owner-controls';
 import { protectWallet } from './owner-protection';
 import { requestSite } from './provider-consent';
 import { providers, type Site } from './providers';
 import type { SetupRow } from './setup-check';
-import { button, link } from './ui/elements';
+import { button } from './ui/elements';
 import { formGroup, groupFooter, listRows, rowList, textPair } from './ui/layout';
 import { checkRow } from './ui/settings-rows';
 import type { VaultStatus } from './vault-onboarding';
@@ -92,11 +93,10 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
       if (result.state === 'consent_granted') await done();
       else view.report(result);
     });
-    case 'report-page': {
-      const report = link(t('Report…', 'Melden …'), reportUrl, true);
-      report.setAttribute('aria-label', t('Report the changed page…', 'Geänderte Seite melden …'));
-      return report;
-    }
+    // Journey loop 4 P2-17: a report anyone can email, copied on the device, never a GitHub page.
+    case 'report-page': return button(reportCopy(view.language).copy, async () => {
+      view.banner(await copyPageReport(row.sites ?? [], view.language));
+    });
     case 'save-recovery-kit': return vault ? button(fix, () => protectWallet(view, vault)) : undefined;
     case 'back-up-now': return vault && (!vault.backupAt || !vault.kitSaved)
       ? button(fix, () => protectWallet(view, vault)) : button(fix, () => open('backup'));
