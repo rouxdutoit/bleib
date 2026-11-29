@@ -150,7 +150,7 @@ async function reviewImport(context, owner, lang, t, capture) {
     await chat.waitForURL(provider + '/');
     await chat.setViewportSize(viewport);
     const controls = await closedShadow(chat, context);
-    const editor = chat.locator('#prompt-textarea');
+    const editor = chat.locator('[role="textbox"][data-composer-markdown]');
     await editor.filter({ hasText: 'bleib-import' }).waitFor();
     await chat.locator('#provider-send').click();
     await controls.click('aside button:not(:disabled)', t('Review the Answer', 'Antwort prüfen'));
@@ -242,9 +242,9 @@ async function openChat(context, scene, t) {
   await page.bringToFront();
   const controls = await closedShadow(page, context);
   // Use from bleib rests at the composer while it is focused and empty, as AutoFill's key does.
-  await page.locator('#prompt-textarea').focus();
+  await page.locator('[role="textbox"][data-composer-markdown]').focus();
   await controls.wait('aside .composer-use', t('Use from bleib', 'Aus bleib einfügen'));
-  return { page, controls, editor: page.locator('#prompt-textarea') };
+  return { page, controls, editor: page.locator('[role="textbox"][data-composer-markdown]') };
 }
 
 async function expectComposerAsk(page, controls) {
