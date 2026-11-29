@@ -115,7 +115,7 @@ function fromYou(line: string) {
     .replace(/\byours\b/giu, 'mine')
     .replace(/\byour\b/giu, 'my')
     .replace(/\byou\b/giu, (_match, offset: number, whole: string) =>
-      /(?:^|[,;:]|\b(?:and|but|or|that|because|when|if|so|while|who))\s*$/iu.test(whole.slice(0, offset)) ? 'I' : 'me');
+      /(?:^|[,;:]|\b(?:and|but|or|that|because|when|where|if|so|while|who))\s*$/iu.test(whole.slice(0, offset)) ? 'I' : 'me');
 }
 
 const englishIrregular: Record<string, string> = { is: 'am', has: 'have', does: 'do', was: 'was', goes: 'go' };
@@ -326,6 +326,8 @@ function splitLabel(line: string) {
 
 const tidy = (text: string) => text
   .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/gu, '')
+  // ChatGPT's saved memories carry their date first: "[2025-03-02]. User prefers aisle seats." (loop 3 P2-3).
+  .replace(/^\[?\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?\]?[.:]?\s+(?=\S)/u, '')
   .replace(/^[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{fe0f}\s]+|[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{fe0f}\s]+$/gu, '')
   .replace(/\s*(?:【[^】]*】|\[\d{1,3}\])/gu, '')
   .trim();
@@ -393,6 +395,8 @@ function heading(line: string) {
   return marked ? unmark(marked[1]!) : undefined;
 }
 
+const clauses = (sentence: string) => sentence.replace(reporting, '').split(/,?\s+(?:and\s+)?that\s+(?=you\b|you['’]|your\b)|,?\s+(?:und\s+)?dass\s+(?=du\b|dein)/iu)
+  .map((part, index, all) => index < all.length - 1 ? part.replace(/[,;]\s*$/u, '') : part).filter(part => part.trim());
 const sentences = (line: string) => line.split(/(?<=[.!?])\s+(?=["“„]?[\p{Lu}])/u);
 
 function readText(text: string, out: Collector) {
@@ -409,9 +413,12 @@ function readText(text: string, out: Collector) {
     const tagged = tags.exec(item.text);
     const lineGroup = tagged ? tagGroup(tagged[1]!) : group;
     const body = tagged ? item.text.slice(tagged[0].length) : item.text;
-    for (const part of item.listed || tagged ? [body] : sentences(body)) {
-      if (!item.listed && !tagged && remark(part)) continue;
-      out.add(statement(part, item.listed || Boolean(tagged), out.language), lineGroup, unmark(tidy(part)));
+    for (const sentence of item.listed || tagged ? [body] : sentences(body)) {
+      if (!item.listed && !tagged && remark(sentence)) continue;
+      // Prose lists several facts in one sentence; each "that you …" clause is its own fact (loop 3 P2-3).
+      for (const part of item.listed || tagged ? [sentence] : clauses(sentence)) {
+        out.add(statement(part, item.listed || Boolean(tagged), out.language), lineGroup, unmark(tidy(part)));
+      }
     }
   }
 }

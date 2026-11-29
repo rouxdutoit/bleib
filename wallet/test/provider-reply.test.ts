@@ -193,3 +193,18 @@ describe('what the clipboard and the review may take (promise audit 3 N24)', () 
       'I read the news every morning.']) expect(secretLine(line), line).toBe(false);
   });
 });
+
+describe('parser edges from loop 3 (P2-3)', () => {
+  it('splits prose into its facts, each in the first person', () => {
+    expect(parseProviderReply('You’ve told me you prefer aisle seats, that you’re vegetarian, and that you live in Berlin where you work as a product designer.').facts
+      .map(fact => fact.content)).toEqual(['I prefer aisle seats.', 'I’m vegetarian.', 'I live in Berlin where I work as a product designer.']);
+    expect(parseProviderReply('Du hast mir erzählt, dass du gern Tee trinkst und dass du in Berlin wohnst.', 'de').facts
+      .map(fact => fact.content)).toEqual(['Ich trinke gern Tee.', 'Ich wohne in Berlin.']);
+  });
+
+  it('reads ChatGPT’s dated “User …” memories', () => {
+    const reply = parseProviderReply('1. [2025-03-02]. User prefers aisle seats.\n2. [2025-04-11]. User is vegetarian.\n3. [2025-05-20]. User lives in Berlin.');
+    expect(reply.facts.map(fact => fact.content)).toEqual(['I prefer aisle seats.', 'I am vegetarian.', 'I live in Berlin.']);
+    expect(reply.unread).toEqual([]);
+  });
+});
