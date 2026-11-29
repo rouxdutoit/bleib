@@ -1,18 +1,27 @@
-# Store artwork
+# bleib 0.9.9 store screenshots
 
-Use the five 1280 × 800 PNGs in order for [English](en/) and [German](de/). The [small tile](promo-small-440x280.png) is 440 × 280 and the [large tile](promo-large-1400x560.png) is 1400 × 560. Both use the outlined ink lockup on bleib yellow. Edge’s separate [300 px logo](../edge/logo-300.png) uses the mark on its own.
+Captured in Google Chrome 158 using the Chrome Web Store package from release commit `923a272d3fcf7fc40eff24b1b3ca17053914645f`. The provider scenes use an offline ChatGPT fixture with fictional data. The yellow backgrounds, headlines and window frames surround screenshots of the running extension.
 
-| File | What it shows |
-| --- | --- |
-| `01-your-bleib.png` | Saved memories and a selected preference |
-| `02-import.png` | The reveal after an import: what ChatGPT kept about you, the count and list, and Switch Off ChatGPT’s Memory |
-| `03-add.png` | The compact Add suggestion above the draft |
-| `04-saved.png` | A quiet confirmation with three saved details |
-| `05-before-you-send.png` | A draft warning for a fictional API key |
+## EN
 
-Build the store archive before capturing. The screenshots use a fresh Chrome 158 profile and offline provider fixtures. Use a separate output directory to keep the 1280 × 800 and 640 × 400 variants together. The 640 × 400 images are for review or a Chrome fallback. Use the larger images for Edge.
+| 1280 × 800 | 640 × 400 | Headline |
+| --- | --- | --- |
+| [en/01-your-bleib.png](en/01-your-bleib.png) | [en-640/01-your-bleib.png](en-640/01-your-bleib.png) | Your memories, in one private place. |
+| [en/02-import.png](en/02-import.png) | [en-640/02-import.png](en-640/02-import.png) | Bring what ChatGPT already knows. |
+| [en/03-add.png](en/03-add.png) | [en-640/03-add.png](en-640/03-add.png) | Each AI gets just what it needs. |
+| [en/04-saved.png](en/04-saved.png) | [en-640/04-saved.png](en-640/04-saved.png) | Tell an AI once. bleib remembers. |
+| [en/05-before-you-send.png](en/05-before-you-send.png) | [en-640/05-before-you-send.png](en-640/05-before-you-send.png) | Your API key stays with you. |
 
-```sh
-npm --prefix extension run package
-BLEIB_ARTIFACTS=/path/to/screens npm --prefix extension run test:chrome -- --store
-```
+## DE
+
+| 1280 × 800 | 640 × 400 | Headline |
+| --- | --- | --- |
+| [de/01-your-bleib.png](de/01-your-bleib.png) | [de-640/01-your-bleib.png](de-640/01-your-bleib.png) | Deine Erinnerungen bleiben bei dir. |
+| [de/02-import.png](de/02-import.png) | [de-640/02-import.png](de-640/02-import.png) | Nimm mit, was ChatGPT schon weiß. |
+| [de/03-add.png](de/03-add.png) | [de-640/03-add.png](de-640/03-add.png) | Deine KI erfährt nur, was sie braucht. |
+| [de/04-saved.png](de/04-saved.png) | [de-640/04-saved.png](de-640/04-saved.png) | Sag’s einmal. bleib merkt es sich. |
+| [de/05-before-you-send.png](de/05-before-you-send.png) | [de-640/05-before-you-send.png](de-640/05-before-you-send.png) | Dein API-Schlüssel bleibt bei dir. |
+
+## Reproduce
+
+Run `npm ci` in `wallet/` and `extension/` in the release worktree. Run `node extension/tools/store-screenshots.mjs` from that worktree, or run the [copied script](store-screenshots.mjs) with `BLEIB_SHOTS_WORKTREE` set to its path. The script accepts an optional output directory. Set `BLEIB_SHOTS_ARCHIVE` to use a Chrome Web Store ZIP at a different path.

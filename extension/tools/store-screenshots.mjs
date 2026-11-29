@@ -164,6 +164,8 @@ async function reviewImport(context, owner, lang, t, capture) {
     const health = [t('I have asthma.', 'Ich habe Asthma.'), t('I am allergic to penicillin.', 'Ich bin allergisch gegen Penicillin.')];
     await sheet.getByRole('textbox', { name: t('ChatGPT’s answer', 'Antwort von ChatGPT'), exact: true }).fill(chatgptAnswer(lang));
     await byName(sheet, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+    // The reveal is the review (journey loop 4 P1-1): it opens on the answer, already saved with bleib's ticks.
+    await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
     const rows = sheet.locator('.import-review-row');
     await rows.nth(total - 1).waitFor();
     assert.equal(await rows.count(), total);
@@ -172,8 +174,6 @@ async function reviewImport(context, owner, lang, t, capture) {
     for (const line of health) assert.match(await rows.filter({ hasText: line }).innerText(), lang === 'de' ? /Privat/u : /Private/u);
     assert.equal(await sheet.getByRole('button', { name: /Show Lines|Zeilen anzeigen/u }).count(), 0, 'every line of the answer was read');
     // The shot is the reveal, the moment the import is for: what ChatGPT kept, and one click to switch its memory off.
-    await byName(sheet, t('Save to bleib', 'In bleib speichern')).click();
-    await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
     assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), t('18 memories, 5 preferences', '18 Erinnerungen, 5 Vorlieben'));
     assert.equal(await sheet.locator('.reveal-figure').textContent(), String(total));
     // The list runs on past the footer: the soft scroll edge shows there is more.
@@ -181,13 +181,11 @@ async function reviewImport(context, owner, lang, t, capture) {
     // Behind the reveal, the library already holds everything imported, and nothing else.
     await until(async () => await owner.locator('.memory-row').count() === total, 'the library behind the reveal shows the import');
     await capture(owner, 1, 'bleib');
-    // Undo Import takes the sheet back to the review with nothing saved, so the next shots start from the same bleib.
+    // Undo Import takes the import back out, so the next shots start from the same empty bleib; then the sheet closes.
     await byName(sheet, t('Undo Import', 'Import widerrufen')).click();
-    // The reveal's own rows share the review's row class, so wait for the review's Save to come back.
-    await byName(sheet, t('Save to bleib', 'In bleib speichern')).waitFor();
+    await until(async () => await owner.locator('.memory-row').count() === 0, 'Undo Import left memories in the library');
     await owner.keyboard.press('Escape');
-    await byName(owner.getByRole('alertdialog'), t('Discard', 'Verwerfen')).click();
-    await sheet.waitFor({ state: 'hidden' });
+    await until(async () => await owner.locator('dialog[open]').count() === 0 || (await owner.keyboard.press('Escape'), false), 'the import sheet stays open');
   } finally {
     await chat.close();
   }
