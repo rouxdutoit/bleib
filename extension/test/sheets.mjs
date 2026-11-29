@@ -41,6 +41,10 @@ export async function checkSheets(browser, url) {
     assert.ok(buttons[0].right <= buttons[1].left && buttons[0].top === buttons[1].top && buttons[1].trailing === 0,
       'the footer trails on one line: ' + JSON.stringify(buttons));
     assert.equal(await sheet.locator('.sheet-title').evaluate(node => getComputedStyle(node).fontSize), '22px');
+    // Loop 4 design P1-2: Cancel in a sheet is the same bordered push button as Cancel in an alert, never quiet text.
+    const bezel = node => { const css = getComputedStyle(node); return [css.backgroundColor, css.color, css.minHeight, css.paddingLeft, css.fontWeight]; };
+    const sheetCancel = await sheet.getByRole('button', { name: 'Cancel', exact: true }).evaluate(bezel);
+    assert.notEqual(sheetCancel[0], 'rgba(0, 0, 0, 0)', 'the sheet’s Cancel is quiet text');
 
     // Tab stays inside: past the last control it comes back to the first, and Shift-Tab goes the other way.
     await sheet.getByRole('button', { name: 'Export', exact: true }).focus();
@@ -143,6 +147,8 @@ export async function checkSheets(browser, url) {
     assert.deepEqual(layout, { align: 'center', centred: true, fieldWidth: true, primary: false, sameBezel: true, danger: true, equal: true,
       disabled: true }, 'one alert layout with an accessory');
     assert.equal(await focusedName(page), 'Cancel', 'the wide alert opens on Cancel');
+    assert.deepEqual(await wide.getByRole('button', { name: 'Cancel', exact: true }).evaluate(bezel), sheetCancel,
+      'Cancel looks the same in a sheet and in an alert');
     await page.keyboard.press('Escape');
     await wide.waitFor({ state: 'detached' });
 

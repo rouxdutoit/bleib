@@ -555,6 +555,9 @@ button, .action {
 }
 .primary.soft-disabled:disabled { color: var(--muted); background: var(--fill); opacity: 1; }
 .plain { color: var(--ink); background: transparent; backdrop-filter: none; }
+/* Cancel and Not Now are one bordered push button in every sheet and alert footer, as macOS 27 draws them in a Mail
+   sheet, a Save panel and an NSAlert alike (loop 4 design P1-2): never quiet text in one and a capsule in the next. */
+:is(.sheet-actions, .alert-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
 a:not(.action, .primary) { color: var(--ink); }
 button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
@@ -565,6 +568,9 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
   }
   :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
   :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
+  :is(.sheet-actions, .alert-actions) > :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) {
+    background-color: var(--button-secondary-hover);
+  }
 }
 :is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill, .pop-up-face) { opacity: var(--button-pressed-opacity); }
 
