@@ -119,7 +119,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const later = button(t('Not Now', 'Nicht jetzt'), async () => { await sendTour('continue', {}); });
       later.classList.add('plain');
       const forward = state === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: false }); }, true)] : [];
-      show(memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true), null);
+      show(memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true, true), null);
     }
 
   }
