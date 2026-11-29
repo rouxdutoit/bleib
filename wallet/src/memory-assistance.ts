@@ -1,6 +1,7 @@
 import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
+import type { Slot } from './slots.js';
 import { everydayDevice, everydayRoutine } from './everyday-facts.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
 import { classifyMemory, kindMatches } from './memory-kinds.js';
@@ -49,6 +50,23 @@ export function memoryDefaults(text: string) {
   const named = namedKind(text);
   const kind = named ?? 'preferences';
   return { kind, sensitive: !named || sensitiveKind(kind) };
+}
+
+// The kinds a slot family can hold. A slot the on-device model guessed must agree with the words: a health, money,
+// people or contact slot only for a memory that is Private by its words, any other only for a matching kind, so "I have
+// a dog called Juno." never lands in health.condition nor "I am training for a 10k run." in education.course (journey
+// loop 4 P1-3). Authored templates are checked before the model and need no such guard.
+const slotKinds: Readonly<Record<string, readonly Kind[]>> = {
+  travel: ['preferences', 'activities'], food: ['preferences', 'health'], format: ['preferences'], work: ['work'],
+  shopping: ['preferences'], activities: ['activities'], location: ['location', 'work'], schedule: ['schedule', 'work'],
+  education: ['education'], health: ['health'], money: ['finances'], people: ['relationships'], contact: ['contact'],
+};
+const sensitiveSlot = (slot: Slot) => /^(?:health|money|people|contact)\./u.test(slot) || slot === 'food.allergy';
+
+export function modelSlotFits(slot: Slot, text: string) {
+  const named = namedKind(text);
+  if (sensitiveSlot(slot)) return named === undefined || sensitiveKind(named);
+  return named === undefined || Boolean(slotKinds[slot.split('.')[0]!]?.includes(named));
 }
 
 // Whether the words themselves are about health, money, people, contact, identity or sign-in, which keeps a memory

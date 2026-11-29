@@ -14,7 +14,7 @@ import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
-import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
+import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, modelSlotFits, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
@@ -952,7 +952,8 @@ export class WalletCore {
     if (template) return template;
     const picker = await this.picker.load();
     try {
-      return await memorySlot(statement.trim(), picker);
+      const slot = await memorySlot(statement.trim(), picker);
+      return slot !== 'unclassified' && !modelSlotFits(slot, statement) ? 'unclassified' : slot;
     } catch {
       this.picker.failed();
       return 'unclassified';

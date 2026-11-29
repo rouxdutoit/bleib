@@ -161,16 +161,19 @@ function containsLink(text: string) {
   });
 }
 
+// A closed fitness sentence uses "run" as a noun ("I am training for a 10k run."); its template admits no free words.
+const fitnessRun = (text: string) => templateSlot(text) === 'activities.sport' ? text.replace(/(?<=\b(?:5k|10k|km|a) )run\b/iu, 'race') : text;
+
 function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) {
   if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»·]/u.test(text) ||
       containsLink(text) ||
-      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(text)) return;
+      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(fitnessRun(text))) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
   if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
     const template = templateSlot(text);
     // Closed templates only: a stated condition ("I have hay fever.") comes from a fixed list, as a role or a cuisine does.
     if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && template !== 'education.course' &&
-      template !== 'health.condition' && !template?.startsWith('people.')) return;
+      template !== 'health.condition' && template !== 'activities.sport' && !template?.startsWith('people.')) return;
   }
   // The limits apply to what the memory says; the draft gets the whole stored sentence.
   const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
