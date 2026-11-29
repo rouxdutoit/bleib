@@ -1699,6 +1699,9 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .unlock-window > .approve-card > .approve-glyph { inline-size: var(--space-8); block-size: var(--space-8); }
 .owner .unlock-window > .approve-card > :is(.shared-quote, label, .setup-actions) { justify-self: stretch; text-align: start; }
 .owner .unlock-window > .approve-card .setup-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
+/* A decision of two, as an alert's: Not Now and Allow Once side by side at one width (macOS 27 NSAlert). */
+.owner .unlock-window > .approve-card > .setup-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.owner .unlock-window > .approve-card > .setup-actions > button { min-inline-size: 0; max-inline-size: none; margin-inline-start: 0; }
 .owner .alert-actions { justify-content: end; }
 .owner .alert-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
 .owner .setting-choice { flex-wrap: wrap; }
