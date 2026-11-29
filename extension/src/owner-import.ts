@@ -103,8 +103,8 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
                 if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site });
                 shell.addEventListener('close', () => void view.reload(), { once: true });
                 if (!done.items.length) { finished(); return; }
-                showReveal(view, shell, { name: providers[parsed.site].name, items: done.items, undo: done.undo,
-                  footer: revealFooter(view, shell, parsed.site) });
+                showReveal(view, shell, { name: providers[parsed.site].name, site: parsed.site, items: done.items, undo: done.undo,
+                  unread: done.unread, complete: done.complete, footer: revealFooter(view, shell, parsed.site) });
               },
             });
             return { state: 'cancelled' };
@@ -137,7 +137,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
         // Every import from an AI ends in the same reveal; private memories from the export wait below the list.
         const items = summary.added.map(({ content, kind }) => ({ content, group: 'memories' as const,
           category: memoryCategory({ title: content, kind }), sensitive: false }));
-        showReveal(view, shell, { name: providers[chosen].name, items, after: summary.sensitive ? [review] : [],
+        showReveal(view, shell, { name: providers[chosen].name, site: chosen, items, after: summary.sensitive ? [review] : [],
           footer: revealFooter(view, shell, chosen), undo: !summary.canUndo ? undefined : async (report, back) => {
             if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), report)) return;
             libraryChanged();

@@ -1356,7 +1356,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // short labels it gives every pill add about 11 KB (review P1-2, P2-3). The wallet's answer parser, which reads every
     // shape the AIs reply in, EN and DE, and the review’s unread lines and paste step add about 25 KB (loop 2 P0-1, P1-1).
     // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
-    for (const [file, maximum] of [['owner.js', 500 * 1024], ['background.js', 900 * 1024]]) {
+    // The reveal's already-in-your-bleib and unread rows, everyday devices and routines, and the parser's prose and dated
+    // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21).
+    for (const [file, maximum] of [['owner.js', 512 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -1928,4 +1930,13 @@ test('the import reveal counts what came in and names the AI in English and Germ
   assert.equal(switchOffMemory('de', 'Claude'), 'Gedächtnis von Claude ausschalten');
   assert.equal(possessive('Copilot Labs'), 'Copilot Labs’');
   for (const text of [revealTitle('en', 'ChatGPT'), revealLine('de', 'Claude'), switchOffMemory('en', 'Gemini')]) assert.doesNotMatch(text, /!/u);
+  // Loop 3 P1-2: the count describes everything the AI kept, saying what bleib already had.
+  assert.equal(revealCount('en', 3, 0, 2), '3 memories · 2 already in your bleib');
+  assert.equal(revealCount('en', 1, 2, 1), '1 memory, 2 preferences · 1 already in your bleib');
+  assert.equal(revealCount('de', 2, 1, 2), '2 Erinnerungen, 1 Vorliebe · 2 schon in deinem bleib');
+  // Promise audit 3 N21: when anything was left out, the line never says "all".
+  assert.equal(revealLine('en', 'ChatGPT', false), 'Now you see what ChatGPT owns of yours. Now you own what you kept.');
+  assert.equal(revealLine('de', 'ChatGPT', false), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört dir, was du behalten hast.');
+  for (const language of ['en', 'de']) assert.doesNotMatch(revealLine(language, 'Gemini', false), /\ball\b|alles/u);
 });
+

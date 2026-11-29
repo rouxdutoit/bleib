@@ -1,5 +1,6 @@
 import { recordImported } from './tip-catalog';
 import { importFact, importItemsLimit } from '../../wallet/src/provider-reply';
+import { answerStyle } from '../../wallet/src/everyday-facts';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { Kind } from '../../wallet/src/domain';
@@ -15,11 +16,14 @@ import type { RevealItem } from './import-reveal';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
   conflictSites: (string | null)[]; secret?: boolean };
-type Plan = { revision: string; rows: ReviewRow[] };
+// What the answer holds that bleib already keeps: counted, and listed in the reveal (loop 3 P1-2).
+type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
+type Plan = { revision: string; rows: ReviewRow[]; already?: Known[] };
 type Saved = ImportSummary & { canUndo: boolean };
-// What an import from an AI brought in, for the reveal: each kept item as the review grouped it, and the import's undo,
-// which reports into the reveal and steps the sheet back (`back`) before the review returns.
-type Finished = { items: RevealItem[]; undo?: (report: HTMLElement, back: () => void) => Promise<void> };
+// What an import from an AI brought in, for the reveal: each kept item as the review grouped it (with what bleib already
+// had), the lines left unread, whether everything the AI kept is now in bleib, and the import's undo, which reports into
+// the reveal and steps the sheet back (`back`) before the review returns.
+export type Finished = { items: RevealItem[]; unread?: string[]; complete?: boolean; undo?: (report: HTMLElement, back: () => void) => Promise<void> };
 // The library behind the sheet shows what an import changed at once, before the reveal (loop 3 P1-1).
 export const libraryChanged = () => document.dispatchEvent(new Event('bleib-library-changed'));
 type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void;
@@ -37,6 +41,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const reply = await ownerCall({ action: 'guided-import-preview', facts, private: options.private });
   if (!root.isConnected || !view.report(reply, output)) return;
   const { rows, revision } = reply.value as Plan;
+  const known = (reply.value as Plan).already ?? [];
   const selection = new Map<number, GuidedSelection>();
   const list = element('div', '', 'stack');
   const saved = element('div', '', 'stack');
@@ -47,12 +52,20 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   let saving = { facts, selection: [] as GuidedSelection[] };
   // Where each row sits in the review (its group, category and Private), so the reveal lists it the same way.
   const placed = new Map<number, Omit<RevealItem, 'content'>>();
+  // Food and travel are memories; a line that says how AIs should answer is a preference, whichever list the AI put it in,
+  // so the reveal's count agrees with its headings (loop 3 P2-1).
+  const groupOf = (index: number, content: string, category: RevealItem['category']): ImportGroup =>
+    category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups?.[index] ?? 'memories';
   const place = (row: ReviewRow) => {
     const category = memoryCategory({ title: row.content, kind: row.kind });
-    const group: ImportGroup = category === 'food' || category === 'travel' ? 'memories' : options.groups?.[row.index] ?? 'memories';
+    const group = groupOf(row.index, row.content, category);
     placed.set(row.index, { group, category, sensitive: row.sensitive });
     return { group, category };
   };
+  const alreadyItems = (): RevealItem[] => known.map(item => {
+    const category = memoryCategory({ title: item.content, kind: item.kind });
+    return { content: item.content, group: groupOf(item.index, item.content, category), category, sensitive: item.sensitive, already: true };
+  });
   const summary = doneAction(view, saveText(0), view.copy.saved, async () => {
     const extra = unread.added();
     if (!selection.size && !extra.length) { options.skipped?.(); return { state: 'cancelled' }; }
@@ -86,7 +99,9 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (provider !== 'bleib') {
       // An import from an AI ends in the reveal, which the sheet shows; the undo is handed to it.
       const items = [...saving.selection].sort((a, b) => a.index - b.index).map(item => ({ content: saving.facts[item.index]!, ...placed.get(item.index)! }));
-      options.saved(value, contents, { items, undo: !value.canUndo ? undefined : async (report, back) => {
+      const left = unread.left();
+      options.saved(value, contents, { items: [...items, ...alreadyItems()], unread: left,
+        complete: !left.length && rows.every(row => selection.has(row.index)), undo: !value.canUndo ? undefined : async (report, back) => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), report)) return;
         libraryChanged();
         back();
@@ -112,16 +127,21 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   });
   if (!rows.length && !unread.count) {
     root.append(element('p', t('These memories are already in your bleib.', 'Diese Erinnerungen sind schon in deinem bleib.')));
-    options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, [], { items: [] });
+    // An AI that kept only what bleib has still gets its reveal, every row marked as already in your bleib.
+    options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, [],
+      { items: provider === 'bleib' ? [] : alreadyItems(), complete: true });
     return;
   }
   const saveLabel = summary.querySelector('.action-label');
   const count = element('p', '', 'secondary');
   function choose() {
     const kept = selection.size + unread.added().length;
-    const found = unread.count ? t(`${rows.length} of ${rows.length + unread.count} found`, `${rows.length} von ${rows.length + unread.count} gefunden`)
-      : t(`${rows.length} found`, `${rows.length} gefunden`);
-    count.textContent = `${found} · ${t(`${kept} kept`, `${kept} behalten`)}`;
+    // Found counts everything the AI kept, with what bleib already had said at the end (loop 3 P1-2).
+    const read = rows.length + known.length;
+    const found = unread.count ? t(`${read} of ${read + unread.count} found`, `${read} von ${read + unread.count} gefunden`)
+      : t(`${read} found`, `${read} gefunden`);
+    count.textContent = [found, t(`${kept} kept`, `${kept} behalten`),
+      ...(known.length ? [t(`${known.length} already in your bleib`, `${known.length} schon in deinem bleib`)] : [])].join(' · ');
     if (saveLabel) saveLabel.textContent = kept || !options.skipped ? saveText(kept) : t('Done', 'Fertig');
     if (!options.skipped) summary.disabled = !kept;
   }
@@ -201,7 +221,9 @@ function unreadLines(view: OwnerView, lines: string[], factCount: number, change
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   const rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[] = [];
   const added = () => rows.flatMap(row => row.check.checked ? [importFact(row.text.value)!] : []);
-  if (!lines.length) return { count: 0, added, notice: undefined, section: undefined };
+  // The lines still not added, as they read now, for the reveal.
+  const left = () => rows.flatMap(row => row.check.checked ? [] : [row.text.value.trim()]).filter(Boolean);
+  if (!lines.length) return { count: 0, added, left, notice: undefined, section: undefined };
   const one = lines.length === 1;
   const group = listRows();
   group.classList.add('text-rows', 'import-unread-rows');
@@ -220,7 +242,7 @@ function unreadLines(view: OwnerView, lines: string[], factCount: number, change
   notice.append(element('p', t(one ? 'bleib couldn’t read 1 line.' : `bleib couldn’t read ${lines.length} lines.`,
     one ? 'bleib konnte 1 Zeile nicht lesen.' : `bleib konnte ${lines.length} Zeilen nicht lesen.`), 'secondary'), toggle);
   for (const line of lines) group.append(unreadRow(view, line, rows, () => factCount + added().length < importItemsLimit, changed));
-  return { count: lines.length, added, notice, section };
+  return { count: lines.length, added, left, notice, section };
 }
 
 function unreadRow(view: OwnerView, line: string, rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[], room: () => boolean, changed: () => void) {

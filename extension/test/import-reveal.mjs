@@ -7,11 +7,11 @@ import { geometryIssues } from './geometry.mjs';
 const possessive = name => /s$/iu.test(name) ? `${name}’` : `${name}’s`;
 export const revealWords = (locale, name) => locale === 'de-DE' ? {
   title: `Das hat ${name} über dich gespeichert.`, line: `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`,
-  primary: `Gedächtnis von ${name} ausschalten`, notNow: 'Nicht jetzt', undo: 'Import rückgängig machen',
+  primary: `Gedächtnis von ${name} ausschalten`, notNow: 'Nicht jetzt', undo: 'Import rückgängig machen', already: 'Schon in deinem bleib',
   groups: { about: 'Über dich', preferences: 'Wie KIs antworten sollen', memories: 'Erinnerungen' },
 } : {
   title: `This is what ${name} kept about you.`, line: `Now you see what ${name} owns of yours. Now you own it all.`,
-  primary: `Switch Off ${possessive(name)} Memory`, notNow: 'Not Now', undo: 'Undo Import',
+  primary: `Switch Off ${possessive(name)} Memory`, notNow: 'Not Now', undo: 'Undo Import', already: 'Already in your bleib',
   groups: { about: 'About you', preferences: 'How AIs should answer', memories: 'Memories' },
 };
 
@@ -32,7 +32,7 @@ export function revealIssues() {
     issues.push(`the sheet's padding is ${['Top', 'Right', 'Bottom', 'Left'].map(pad).join(' / ')}`);
   const inner = card.getBoundingClientRect();
   const [left, right] = [inner.left + pad('Left'), inner.right - pad('Right')];
-  const parts = ['.sheet-header', '.sheet-body', '.sheet-note', '.sheet-actions'].map(selector => [selector, card.querySelector(`:scope > ${selector}`)]);
+  const parts = ['.sheet-header', '.sheet-body', '.sheet-actions'].map(selector => [selector, card.querySelector(`:scope > ${selector}`)]);
   for (const [selector, part] of parts) {
     if (!part) { issues.push(`the reveal has no ${selector}`); continue; }
     const rect = part.getBoundingClientRect();
@@ -41,7 +41,17 @@ export function revealIssues() {
     if (!near(rect.left + ring, left) || !near(rect.right - ring, right)) issues.push(`${selector} is off the sheet's edges: ${rect.left + ring}–${rect.right - ring} against ${left}–${right}`);
   }
   const order = parts.map(([, part]) => part?.getBoundingClientRect().top ?? 0);
-  if (order.some((top, index) => index && top < order[index - 1])) issues.push('the header, list, line and footer are out of order');
+  if (order.some((top, index) => index && top < order[index - 1])) issues.push('the header, list and footer are out of order');
+  // The founder's line is part of the moment: right under the count in the header, the list last before the footer (loop 3 P2-7).
+  const noteRow = card.querySelector(':scope > .sheet-header > .sheet-note-row');
+  const description = card.querySelector(':scope > .sheet-header > .sheet-description-row');
+  if (!noteRow?.querySelector(':scope > .sheet-note')) issues.push('the closing line is not in the header');
+  else if (description && noteRow.getBoundingClientRect().top < description.getBoundingClientRect().bottom - 0.5) issues.push('the closing line is not under the count');
+  const glyph = card.querySelector(':scope > .sheet-header > .reveal-glyph');
+  const heading = card.querySelector(':scope > .sheet-header > .sheet-title');
+  if (!glyph) issues.push('the reveal has no AI mark over its title');
+  else if (heading && glyph.getBoundingClientRect().bottom > heading.getBoundingClientRect().top + 0.5) issues.push('the AI mark is not above the title');
+  else if (!near(glyph.getBoundingClientRect().left, left)) issues.push('the AI mark is off the leading edge');
   const controls = [...card.querySelectorAll(':scope > .sheet-actions > *')].filter(node => node.checkVisibility());
   const rects = controls.map(node => node.getBoundingClientRect());
   if (controls.length !== 2) issues.push(`the footer holds ${controls.length} controls`);
@@ -68,7 +78,7 @@ export function revealIssues() {
 
 // The reveal at the end of a paste import, as the tour drives it: words, count, list, focus, axe and geometry, and that
 // nothing moves on by itself for three seconds.
-export async function checkReveal(page, ai, { locale, provider, count, groups, privateRow }) {
+export async function checkReveal(page, ai, { locale, provider, count, groups, privateRow, already = 0 }) {
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
@@ -79,6 +89,10 @@ export async function checkReveal(page, ai, { locale, provider, count, groups, p
     section.querySelector('.group-heading')?.textContent, [...section.querySelectorAll('.import-reveal-row > .cell-copy')].map(node => node.textContent)]));
   assert.deepEqual(listed, Object.entries(groups).map(([group, items]) => [words.groups[group], items]), 'the reveal lists what came in, grouped as the review');
   if (privateRow) assert.match(await sheet.locator('.import-reveal-row').filter({ hasText: privateRow }).innerText(), locale === 'de-DE' ? /Privat/u : /Private/u);
+  // What bleib already had is listed quietly, each with one pill saying so (loop 3 P1-2).
+  const quiet = sheet.locator('.import-reveal-row.already');
+  assert.equal(await quiet.count(), already, 'the reveal lists what bleib already had');
+  for (const pill of await quiet.locator('.pill').allTextContents()) assert.equal(pill.trim(), words.already);
   const footer = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.classList.contains('primary')]));
   assert.deepEqual(footer, [[words.notNow, false], [words.primary, true]], 'Not Now leads and the one primary trails');
   assert.equal(await sheet.getByRole('button', { name: words.primary, exact: true }).evaluate(node => node === document.activeElement), true, 'the primary is focused');

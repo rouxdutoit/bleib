@@ -15,7 +15,7 @@ import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
 import { makeToolbar } from '../ask-toolbar';
 import { brandLockup } from './brand';
 import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
-  notification, status, successMoment, successTell, textPair, windowLayout } from './layout';
+  notification, providerIcon, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
 import { receiptPopover } from './receipt-popover';
@@ -224,7 +224,9 @@ function sheetStates() {
         const primary = button(switchOffMemory(words, 'ChatGPT'), () => { outcome.textContent = text('Opened Memory settings.', 'Gedächtnis-Einstellungen geöffnet.'); dialog.close(); }, true);
         let back = () => {};
         const undo = quietButton(text('Undo Import', 'Import rückgängig machen'), () => { dialog.classList.remove('import-reveal'); back(); save.focus(); });
-        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo,
+        const glyph = providerIcon('chatgpt');
+        glyph.classList.add('reveal-glyph');
+        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph,
           body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealLine(words, 'ChatGPT'), footer: [notNow, primary] });
         dialog.classList.add('import-reveal');
         primary.focus();

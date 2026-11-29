@@ -135,16 +135,24 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
 
 const byName = (page, name) => page.getByRole('button', { name, exact: true });
 const memoryChoices = page => page.evaluate(async () => (await chrome.storage.local.get('importTourChoicesV1')).importTourChoicesV1 ?? {});
-// What each AI's answer brings in, as the review groups it, and the reveal's count (founder, 28 Nov).
+// What each AI's answer brings in, as the review groups it, and the reveal's count (founder, 28 Nov). The second and third AI
+// list everything they kept, what bleib already had last in each group (loop 3 P1-2), and a line about how AIs should
+// answer is a preference whichever list the AI put it in (loop 3 P2-1).
 const revealExpected = {
   chatgpt: t => ({ count: t('3 memories, 1 preference', '3 Erinnerungen, 1 Vorliebe'), privateRow: t('I have asthma.', 'Ich habe Asthma.'), groups: {
     preferences: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.'), t('I read the news every morning.', 'Ich lese jeden Morgen Zeitung.')],
   } }),
-  claude: t => ({ count: t('1 memory', '1 Erinnerung'), groups: { memories: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.')] } }),
-  gemini: t => ({ count: t('1 memory, 1 preference', '1 Erinnerung, 1 Vorliebe'), groups: {
-    preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.')],
-    memories: [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.')],
+  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), already: 2,
+    known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
+    preferences: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
+    memories: [t('I have asthma.', 'Ich habe Asthma.')],
+  } }),
+  gemini: t => ({ count: t('1 memory, 3 preferences · 2 already in your bleib', '1 Erinnerung, 3 Vorlieben · 2 schon in deinem bleib'), already: 2,
+    known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
+    preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.'), t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'),
+      t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
+    memories: [t('I have asthma.', 'Ich habe Asthma.')],
   } }),
 };
 async function openOwner(locale) {
@@ -428,7 +436,11 @@ async function provider(page, locale, site, first) {
     assert.deepEqual(await review.locator('.sheet-actions > button:not([hidden])').evaluateAll(nodes => nodes.map(node =>
       (node.querySelector('.action-label') ?? node).textContent.trim())), [t('Cancel', 'Abbrechen'), t('Save to bleib', 'In bleib speichern')]);
     const titles = (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
-    for (const items of Object.values(expected.groups)) for (const item of items) assert.ok(!titles.includes(item), `Undo Import removed "${item}"`);
+    for (const items of Object.values(expected.groups)) for (const item of items) {
+      // What bleib already had stays; only what this import added goes.
+      if ((expected.known ?? []).includes(item)) assert.ok(titles.includes(item), `Undo Import kept "${item}"`);
+      else assert.ok(!titles.includes(item), `Undo Import removed "${item}"`);
+    }
     await byName(review, t('Save to bleib', 'In bleib speichern')).click();
     await reveal.locator('.sheet-note').waitFor();
     assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), expected.count);

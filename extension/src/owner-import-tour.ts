@@ -328,7 +328,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           const switchOff = button(switchOffMemory(view.language, name), move(false), true);
           if (finished.items.length) {
             revealing = true;
-            report = showReveal(view, shell, { name, items: finished.items, footer: [notNow, switchOff], undo: finished.undo });
+            report = showReveal(view, shell, { name, site, items: finished.items, unread: finished.unread, complete: finished.complete,
+              footer: [notNow, switchOff], undo: finished.undo });
             return;
           }
           // Nothing new came in (already in your bleib): the sheet says so and offers the same next step, without a reveal.

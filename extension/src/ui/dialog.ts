@@ -36,11 +36,13 @@ export function describeDialog(shell: HTMLDialogElement, text: string) {
   description.hidden = !text;
 }
 
-type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string; footer: HTMLElement[] };
+type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string;
+  noteAccessory?: HTMLElement; lead?: Element; footer: HTMLElement[] };
 
-// A sheet that goes on to its next step keeps its frame and changes what it says, as Setup Assistant's pages do: the
-// title, the description (with one quiet control trailing it, if any), the scrolling body, a closing line that stays
-// above the footer, and the footer. It returns the way back to the step before, exactly as it was.
+// A sheet that goes on to its next step keeps its frame and changes what it says, as Setup Assistant's pages do: an
+// optional symbol over the title, the title, the description (with one quiet control trailing it, if any), the closing
+// line right under it (with its own quiet control, if any), the scrolling body and the footer. The header is the moment;
+// the list is the last thing before the buttons (loop 3 P2-7). It returns the way back to the step before, exactly as it was.
 export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
   const card = shell.querySelector<HTMLElement>(':scope > .card');
   const header = card?.querySelector<HTMLElement>(':scope > .sheet-header');
@@ -54,14 +56,15 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
   description.id = `description-${heading.id}`;
   const row = element('div', '', 'sheet-description-row');
   row.append(description, ...(step.accessory ? [step.accessory] : []));
+  const note = element('p', step.note, 'sheet-note');
+  note.dir = 'auto';
+  const noteRow = element('div', '', 'sheet-note-row');
+  noteRow.append(note, ...(step.noteAccessory ? [step.noteAccessory] : []));
   heading.textContent = step.title;
-  header.replaceChildren(heading, row);
+  header.replaceChildren(...(step.lead ? [step.lead] : []), heading, row, noteRow);
   shell.setAttribute('aria-describedby', description.id);
   body.replaceChildren(...step.body);
   body.scrollTop = 0;
-  const note = element('p', step.note, 'sheet-note');
-  note.dir = 'auto';
-  footer.before(note);
   footer.replaceChildren(...step.footer);
   return () => {
     heading.textContent = before.title;
@@ -69,7 +72,6 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
     if (before.described) shell.setAttribute('aria-describedby', before.described);
     else shell.removeAttribute('aria-describedby');
     body.replaceChildren(...before.body);
-    note.remove();
     footer.replaceChildren(...before.footer);
   };
 }
