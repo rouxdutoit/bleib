@@ -174,6 +174,11 @@
   --group-inset: var(--space-5);
   --divider-inset: .625rem;
   --action-gap: var(--space-2);
+  /* Bring your memories (founder, loop 5): Apple spaces the privacy note from the list and the buttons, never a rule. */
+  --import-privacy-before: var(--space-4);
+  --import-privacy-after: var(--space-5);
+  --import-tile-logo: 2rem;
+  --import-tile-badge: 1.25rem;
   --section-gap: var(--space-4);
   --panel-inset: var(--space-6);
   --menu-inset: .375rem;
@@ -1690,13 +1695,41 @@ dialog > .card > .sheet-actions { flex: none; }
 .import-checklist-row.unchosen > :not(.checkbox), .import-checklist-row.unchosen > .checkbox > :not(input) { opacity: var(--dimmed-opacity); }
 .import-checklist-row > .import-account { flex: none; }
 .import-account > button { min-block-size: var(--chat-ask-button-height); padding-inline: var(--control-inline-inset); }
-.owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block-start: var(--space-3); }
+.owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block: var(--import-privacy-before) var(--import-privacy-after); }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
 .owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
 .owner :is(.setup-flow, .sheet-card, dialog) .import-privacy-text > p, .owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.owner .import-privacy-link { font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--ink); }
-.owner .setup-footer-stack { display: grid; gap: var(--space-2); }
+/* The standard text link, as Setup Assistant's "See how your data is managed…": the text's own column and type, no
+   underline until hover. */
+.owner .import-privacy-link { justify-self: start; margin: 0; padding: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--ink); text-decoration: none; }
+@media (hover: hover) { .owner .import-privacy-link:hover { text-decoration: underline; } }
+.owner .setup-footer-stack { display: grid; gap: var(--import-privacy-after); padding-block-start: var(--import-privacy-before); }
 .owner .setup-footer-stack > .import-privacy { margin: 0; }
+/* Screen 1's AIs as selectable tiles side by side (Setup Assistant's choices): the mark, the name and the account line,
+   a check badge while chosen; a tap anywhere on the tile toggles it. At narrow widths they stack. */
+.import-checklist.import-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 400px) { .import-checklist.import-tiles { grid-template-columns: minmax(0, 1fr); } }
+.owner .import-checklist.import-tiles > * + *::before { content: none; }
+.import-checklist-row.import-tile {
+  position: relative; display: grid; justify-items: center; align-content: start; gap: var(--space-1);
+  padding: var(--space-4) var(--space-2) var(--space-3); border: var(--rule) solid var(--owner-border); border-radius: var(--radius-control);
+  background: var(--cell); text-align: center;
+}
+.import-checklist-row.import-tile:has(.import-tile-box:checked) { border-color: var(--label); }
+.import-checklist-row.import-tile:has(.import-tile-box:focus-visible) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+.import-tile-choice { display: grid; justify-items: center; gap: var(--space-1); }
+.import-tile .import-tile-box { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.import-tile-logo { inline-size: var(--import-tile-logo); block-size: var(--import-tile-logo); }
+.import-tile-badge {
+  position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2);
+  inline-size: var(--import-tile-badge); block-size: var(--import-tile-badge); border-radius: var(--radius-round);
+  display: grid; place-items: center; color: var(--brand-ink); background: var(--bleib);
+}
+.import-tile-badge > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); }
+.import-tile:not(:has(.import-tile-box:checked)) .import-tile-badge { visibility: hidden; }
+.import-tile > .import-account { position: relative; z-index: 1; min-block-size: var(--target-accessory); display: grid; place-items: center; }
+.import-tile > .import-account > button { min-block-size: var(--target-accessory); }
+.import-checklist-row.import-tile.unchosen > :is(.import-tile-choice, .import-account) { opacity: var(--dimmed-opacity); }
 .owner .data-plain { display: grid; gap: var(--space-2); margin: 0; }
 .owner .data-plain > dt { font-weight: var(--weight-semibold); }
 .owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }

@@ -407,6 +407,36 @@ export async function checkBringSheet(build, locale = 'en-US') {
     const signIn = row('ChatGPT').getByRole('button', { name: t('Sign in to ChatGPT', 'Bei ChatGPT anmelden'), exact: true });
     await signIn.waitFor({ timeout: 10_000 });
     for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await row(name).locator('img.provider-icon').count(), 1, `${name} has no mark`);
+    // Founder, loop 5: three selectable tiles side by side, each with its mark at 32 px, its name, a status line and a check
+    // badge while chosen; an AI this browser hasn't seen yet offers Sign In… too.
+    const tiles = await sheet.locator('.import-tile').evaluateAll(nodes => nodes.map(node => {
+      const box = node.getBoundingClientRect();
+      const logo = node.querySelector('.import-tile-logo').getBoundingClientRect();
+      const badge = node.querySelector('.import-tile-badge');
+      return { top: Math.round(box.top), logo: Math.round(logo.width), badge: getComputedStyle(badge).visibility, status: node.querySelector('.import-account').textContent.trim() };
+    }));
+    assert.equal(tiles.length, 3, 'the AIs are not tiles');
+    assert.equal(new Set(tiles.map(tile => tile.top)).size, 1, 'the tiles are not side by side');
+    for (const tile of tiles) {
+      assert.equal(tile.logo, 32, 'a tile’s mark is not 32 px');
+      assert.equal(tile.badge, 'visible', 'a chosen tile has no check badge');
+      assert.match(tile.status, de ? /^(?:Angemeldet|Anmelden …)$/u : /^(?:Signed In|Sign In…)$/u, 'a tile has no account line');
+    }
+    // Apple spaces the privacy note: 16 px or more above it, 20 px or more to the buttons, and no rule.
+    const spacing = await sheet.evaluate(dialog => {
+      const note = dialog.querySelector('.import-privacy').getBoundingClientRect();
+      const list = dialog.querySelector('.import-tiles').getBoundingClientRect();
+      const buttons = dialog.querySelector('.sheet-actions').getBoundingClientRect();
+      const link = dialog.querySelector('.import-privacy-link');
+      const text = dialog.querySelector('.import-privacy-text > p');
+      return { above: note.top - list.bottom, below: buttons.top - note.bottom, rule: getComputedStyle(dialog.querySelector('.sheet-actions')).borderTopStyle,
+        underline: getComputedStyle(link).textDecorationLine, aligned: Math.abs(link.getBoundingClientRect().left - text.getBoundingClientRect().left) < 0.5 };
+    });
+    assert.ok(spacing.above >= 16, `the privacy note sits ${spacing.above} px under the AIs`);
+    assert.ok(spacing.below >= 20, `the privacy note sits ${spacing.below} px over the buttons`);
+    assert.equal(spacing.rule, 'none', 'a rule separates the note from the buttons');
+    assert.equal(spacing.underline, 'none', 'the data link is underlined');
+    assert.equal(spacing.aligned, true, 'the data link is off the text column');
     assert.equal(await row('Gemini').locator('img').getAttribute('data-brand'), 'gemini-color', 'Gemini’s mark is not in its own colours');
     await sheet.getByText(/^bleib (?:sends one question|stellt jeder KI)/u).waitFor();
     await sheet.getByRole('link', { name: t('How bleib handles your data…', 'So geht bleib mit deinen Daten um …'), exact: true }).click();
@@ -417,6 +447,16 @@ export async function checkBringSheet(build, locale = 'en-US') {
     // Unticking dims the row; Continue waits for an AI that can be asked.
     await sheet.getByRole('checkbox', { name: 'Claude', exact: true }).uncheck();
     assert.equal(await row('Claude').evaluate(node => node.classList.contains('unchosen')), true, 'an unticked row does not dim');
+    assert.equal(await row('Claude').locator('.import-tile-badge').evaluate(node => getComputedStyle(node).visibility), 'hidden', 'an unchosen tile keeps its badge');
+    // A tap anywhere on the tile toggles it, and the tiles stack in a narrow window.
+    await row('Claude').click({ position: { x: 12, y: 12 } });
+    assert.equal(await sheet.getByRole('checkbox', { name: 'Claude', exact: true }).isChecked(), true, 'a tap on the tile does not choose it');
+    await sheet.getByRole('checkbox', { name: 'Claude', exact: true }).uncheck();
+    const wide = s.owner.viewportSize();
+    await s.owner.setViewportSize({ width: 360, height: 760 });
+    const stacked = await sheet.locator('.import-tile').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().left)));
+    assert.equal(new Set(stacked).size, 1, 'the tiles do not stack in a narrow window');
+    await s.owner.setViewportSize(wide);
     await sheet.getByRole('checkbox', { name: 'Gemini', exact: true }).uncheck();
     const proceed = sheet.getByRole('button', { name: t('Continue', 'Weiter'), exact: true });
     assert.equal(await proceed.isDisabled(), true, 'Continue goes with only a signed-out AI ticked');

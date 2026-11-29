@@ -13,7 +13,7 @@ import { begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingA
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton, setLines } from './ui/elements';
-import { alert, field, fieldError, input } from './ui/forms';
+import { alert, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows, successTell, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
@@ -59,6 +59,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
   const body = (close: () => void) => {
     const rows = listRows();
     rows.classList.add('import-checklist');
+    if (!existing) rows.classList.add('import-tiles');
     const output = alert();
     const intro = element('p', t('Choose the AIs you use. bleib asks each one what it remembers about you.',
       'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'));
@@ -117,11 +118,20 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
         row.append(state, providerIcon(site), textPair(name, detail));
         if (!empty && count !== undefined) offers.set(site, row);
       } else {
+        // Screen 1: a selectable tile per AI, as Setup Assistant offers its choices side by side: the AI's mark, its name and
+        // its account line ("Signed In" or Sign In…), with a check badge while chosen. A tap anywhere on the tile toggles it.
+        row.classList.add('import-tile');
         const control = input('', 'checkbox');
         control.checked = true;
+        control.classList.add('import-tile-box');
         selection.set(site, control);
-        const choice = field(name, control, 'checkbox');
-        control.after(providerIcon(site));
+        const choice = element('label', '', 'import-tile-choice');
+        const badge = element('span', '', 'import-tile-badge done');
+        badge.setAttribute('aria-hidden', 'true');
+        badge.append(drawTick());
+        const logo = providerIcon(site);
+        logo.classList.add('import-tile-logo');
+        choice.append(control, badge, logo, element('strong', name, 'import-tile-name'));
         const status = element('span', '', 'import-account');
         statuses.set(site, status);
         row.append(choice, status);
@@ -140,12 +150,14 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
       for (const [site, status] of statuses) {
         signedIn[site] = seen?.[site];
         if (seen?.[site] === true) status.replaceChildren(element('span', t('Signed In', 'Angemeldet'), 'secondary'));
-        else if (seen?.[site] === false) {
+        else {
+          // Signed out, or not seen in this browser yet: Sign In… opens the AI's own sign-in page in its tab; an AI that is
+          // already signed in sends you straight to its chat there, and the tile turns to Signed In by itself.
           const signIn = button(t('Sign In…', 'Anmelden …'), async () => { await tourMessage('sign-in', { site }); });
           signIn.classList.add('small');
           signIn.setAttribute('aria-label', t(`Sign in to ${providers[site].name}`, `Bei ${providers[site].name} anmelden`));
           status.replaceChildren(signIn);
-        } else status.replaceChildren();
+        }
       }
       primary.disabled = !ready();
     };
