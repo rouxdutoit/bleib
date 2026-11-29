@@ -436,6 +436,15 @@ async function render() {
       else importPicker(view, undefined, undefined, route === 'next-ai');
     }
   }
+  // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
+  // last, so Tab then Space never locks by surprise; the window toolbar still draws first (loop 4 design P2-6). The
+  // library mounts its panes while it loads, so the toolbar moves after whatever it adds.
+  if (current === 'your') {
+    new MutationObserver((_, observer) => {
+      if (revision !== version) observer.disconnect();
+      else if (stage.lastElementChild !== toolbar) stage.append(toolbar);
+    }).observe(stage, { childList: true });
+  }
   switch (current) {
     case 'your': {
       let nudge: LibraryOptions['nudge'];
@@ -473,9 +482,6 @@ async function render() {
   }
   // A pane's own toolbar commands (Review's Import, Activity's More) come before Lock, which always ends the toolbar.
   if (revision === version && lock.parentElement === toolbar) toolbar.append(lock);
-  // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
-  // last, so Tab then Space never locks by surprise; the window toolbar still draws first (loop 4 design P2-6).
-  if (revision === version && current === 'your') stage.append(toolbar);
 }
 
 let vaultChanged = false;

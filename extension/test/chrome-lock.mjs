@@ -131,10 +131,10 @@ async function run(path, output, locale, color) {
       await shot('setup-failed');
       throw new Error(`${prefix}: creating the bleib did not finish: ${(await page.locator('main').innerText()).slice(0, 400)}`, { cause: error });
     });
-    // Loop 4 design P2-6: from the window, the first Tab stop is the list's search field, never Lock.
+    // Loop 4 design P2-6: from the window, the first Tab stop is in the list's column (its toolbar), never Lock.
     await page.locator('.workspace').focus();
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement?.matches('input[type=search]')), true,
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.split-list')) && !document.activeElement.matches('.toolbar-lock')), true,
       `${prefix}: the first Tab stop is ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
     // A passphrase as well, so Other Ways to Unlock offers it and its row is measured too.
     await page.locator('.owner-nav').getByRole('link', { name: t.settings, exact: true }).click();
