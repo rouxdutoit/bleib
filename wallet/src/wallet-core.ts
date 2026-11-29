@@ -1179,7 +1179,10 @@ export class WalletCore {
           }))) {
         return { state: 'stale' } as const;
       }
-      if ((introduce || mode === 'once') && !agent.browserRecipientUnknown && !projection.sensitiveKinds.length) {
+      // The person's Add tap in the page is the consent for everyday details, on the first share to an AI too, and
+      // whether or not bleib can read the chat's account (LOOPFIX 6 P1-3): only Private details open the approval
+      // window, and an unknown account only keeps automatic adding off (Always Add was refused above).
+      if ((introduce || mode === 'once') && !projection.sensitiveKinds.length) {
         for (const kind of consent.needed.splice(0)) {
           consent.grants.set(kind, { ...scopeFor(agent, kind, ask.purpose), id: randomUUID(), duration: 'once',
             lastUsed: now, decidedAt: new Date(now).toISOString(), revoked: true, sensitive: false });

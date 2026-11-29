@@ -828,7 +828,66 @@ async function p4({ owner, context, base }) {
   results.push(`Loop 2 P1-4 Protect your bleib shows once by day 2 (day 1: ${day1.showing}), recorded only when on screen, in the popup too (${popupState.tip})`);
 }
 
+// LOOPFIX 6 P1-3 (real-site finding 16): the Add tap is the consent for an everyday detail. On a page whose account
+// bleib can't read (real ChatGPT's profile button carries no account id), the first Add and every later one go in
+// with no bleib window: typing → Add → Send is 2 clicks. A Private detail still opens the approval window.
+async function f16({ context }) {
+  const budget = [];
+  const unknownChat = async () => {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(origin + fixturePaths.chatgpt.chat + '?unknownAccount=1');
+    await page.locator('html > div[popover]').waitFor({ state: 'attached' });
+    return page;
+  };
+  const send = async (question, label) => {
+    const ai = await unknownChat();
+    let clicks = 0;
+    let windows = 0;
+    const opened = () => { windows++; };
+    context.on('page', opened);
+    await ai.getByRole('textbox', { name: 'Message' }).click();
+    await ai.keyboard.type(question, { delay: 15 });
+    clicks++;
+    const approval = context.waitForEvent('page', { timeout: 2500 }).catch(() => undefined);
+    await byName(ai, 'Add').click();
+    const window = await approval;
+    if (window) {
+      // The old path: Allow Once in the separate bleib window, then back to the chat.
+      await window.waitForLoadState();
+      clicks++;
+      await byName(window, 'Allow Once').click();
+      await ai.bringToFront();
+    }
+    await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+    assert.match(await ai.getByRole('textbox', { name: 'Message' }).innerText(), /spicy food/u, `${label}: the detail is not in the draft`);
+    clicks++;
+    await ai.locator('#provider-send').click();
+    context.off('page', opened);
+    budget.push(`${label}: ${clicks} clicks, ${windows} bleib window${windows === 1 ? '' : 's'}`);
+    await ai.close();
+  };
+  await send('What should I cook tonight?', 'first Add');
+  await send('What should I cook for dinner on Sunday?', 'next chat');
+  console.log('Click budget (typing → Add → Send): ' + budget.join('; '));
+  assert.deepEqual(budget, ['first Add: 2 clicks, 0 bleib windows', 'next chat: 2 clicks, 0 bleib windows'],
+    'P1-3: an everyday Add needs a separate bleib window');
+  // A Private detail keeps its approval window.
+  const trip = await unknownChat();
+  await trip.getByRole('textbox', { name: 'Message' }).click();
+  await trip.keyboard.type('Plan a weekend in Lisbon', { delay: 15 });
+  await trip.locator('aside .chat-ask.chat-add .pill').filter({ hasText: /ask/iu }).waitFor();
+  const privateWindow = context.waitForEvent('page', { timeout: 5000 }).catch(() => undefined);
+  await byName(trip, 'Add').click();
+  const window = await privateWindow;
+  assert.ok(window, 'P1-3: a Private detail went in without the approval window');
+  await window.close();
+  await trip.close();
+  results.push('LOOPFIX 6 P1-3 everyday Add is the consent: ' + budget.join('; ') + '; a Private detail still opens the approval window');
+}
+
 const checks = {
+  f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },
   a8: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: a8 },
