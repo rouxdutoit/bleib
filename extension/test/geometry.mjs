@@ -213,6 +213,14 @@ export function geometryIssues(root = document) {
     }
   }
 
+  // Sheet footers (HIG Sheets, loop 3 P1-3): never three buttons; at most one leading and one default, on one line.
+  for (const footer of all('dialog[open] .sheet-actions, .setup-actions').filter(live)) {
+    const buttons = [...footer.querySelectorAll(':scope > :is(button, a.action, .action)')].filter(live);
+    if (buttons.length > 2) issues.push(`${name(footer)}: the footer holds ${buttons.length} buttons`);
+    const tops = new Set(buttons.map(node => Math.round(centre(box(node).top, box(node).bottom))));
+    if (tops.size > 1) issues.push(`${name(footer)}: the footer's buttons wrap onto ${tops.size} lines`);
+  }
+
   // Menus: items share one height and their highlight is concentric with the menu.
   for (const menu of all('.menu-items').filter(live)) {
     const items = [...menu.querySelectorAll(':scope > .menu-item')].filter(live);

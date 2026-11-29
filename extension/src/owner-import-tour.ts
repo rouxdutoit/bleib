@@ -153,6 +153,9 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       }
     });
     const upcoming = pendingSite(checklist);
+    // Once every AI is in, Skip and Done mean the same: the footer keeps Done and, when an AI's Memory is still on, the
+    // one primary that switches it off; never three buttons (HIG Sheets, loop 3 P1-3).
+    if (existing && !upcoming) after.hidden = true;
     if (existing) intro.textContent = upcoming
       ? `${existing.selected.indexOf(upcoming) + 1} ${t('of', 'von')} ${existing.selected.length}: ${providers[upcoming].name}`
       : t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.');
