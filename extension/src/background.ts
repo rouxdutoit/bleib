@@ -55,16 +55,18 @@ const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
 const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
   JSON.stringify([tab, href, document, recipient, documentId, container]);
 
-const tabAccountKey = (tab: number) => `tab-account:${tab}`;
+// One record per tab and AI (loop 5 journey P2-3): going to another AI in the same tab and back keeps that AI's account
+// judged on its own, so Always Add isn't lost for the life of the tab; a switch of account on one AI still blocks it.
+const tabAccountKey = (tab: number, site: Site) => `tab-account:${tab}:${site}`;
 const accountMarker = ({ site, recipient, container }: Target) => recipient && sha256(JSON.stringify([site, recipient, container]));
 
 async function tabAccount(target: Target) {
-  const key = tabAccountKey(target.tab);
+  const key = tabAccountKey(target.tab, target.site);
   return (await memoryStorage.get(key))[key] as TabAccount | undefined;
 }
 
 async function trackTabAccount(target: Target, message: Record<string, unknown>) {
-  const key = tabAccountKey(target.tab);
+  const key = tabAccountKey(target.tab, target.site);
   const prior = await tabAccount(target);
   if (message.action === 'account-changed') {
     if (prior?.document === target.document && !prior.blocked) await memoryStorage.set({ [key]: { ...prior, blocked: true } });
@@ -1106,6 +1108,6 @@ chrome.windows.onRemoved.addListener(id => {
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
   void releaseClipboardWithoutWindow(tab).catch(() => {});
-  void memoryStorage.remove(tabAccountKey(tab)).catch(() => {});
+  void memoryStorage.remove(sites.map(site => tabAccountKey(tab, site))).catch(() => {});
   void forgetTab(tab).catch(() => {});
 });

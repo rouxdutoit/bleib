@@ -249,6 +249,7 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
     browser = await brandedChrome();
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
+      if (url.host === 'claude.ai') return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.claude.chat, url.origin)).replace('</main>', `${markers.claude}</main>`) });
       if (url.host !== 'chatgpt.com') return route.abort();
       let identity = markers.chatgpt;
       if (url.searchParams.has('otherAccount')) identity = identity.replaceAll('account-a1', 'account-b1');
@@ -300,7 +301,15 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
     // Founder decision 9: Always Add is offered after two confirmed one-time adds of the kind, here on cooking drafts.
     const cooking = ['What should I cook tonight?', 'Find a dinner recipe for tonight', 'Plan dinner for this evening'];
     for (const [index, text] of cooking.entries()) {
-      await draft(text);
+      await draft(index === 2 ? '' : text);
+      // Loop 5 journey P2-3: the third draft is in a tab that went to Claude and back; Always Add is still offered.
+      if (index === 2) {
+        await chat.goto('https://claude.ai/new');
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        await chat.goto('https://chatgpt.com/');
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        await editor.pressSequentially(text);
+      }
       await asks(text, 'A cooking draft does not offer the diet');
       await click('button', index === 2 ? 'Always Add' : 'Add');
       await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
