@@ -643,6 +643,7 @@ const en: Docs = {
         h: 'What AI providers can see',
         blocks: [
           { p: 'bleib picks the relevant minimum on your device and saves a receipt before adding anything. As soon as it places details in an AI’s message box, the AI provider can read them, even before you press Send. You can remove them from the draft, but the provider may already have seen them. The provider’s privacy policy applies to what it receives.' },
+          { p: 'ChatGPT, Claude and Gemini can tell bleib is installed when it shows on their page: they can see the layer bleib draws there and the font it loads for it.' },
           { p: 'If you choose Always add for a kind of detail, bleib adds it to new chats in that account by itself. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
           { p: 'If you connect an AI app on your computer, it starts on Ask and gets only details your choices allow. bleib asks each time before sharing private details. The app may keep or forward what it receives.' },
         ],
@@ -671,7 +672,7 @@ const en: Docs = {
       },
       {
         h: 'Contact',
-        blocks: [{ p: 'For questions about bleib and your data, write to privacy@bleib.dev. Last updated 27 November 2026.' }],
+        blocks: [{ p: 'For questions about bleib and your data, write to privacy@bleib.dev. Last updated 29 November 2026.' }],
       },
     ],
   },
@@ -1258,6 +1259,7 @@ const de: Docs = {
         h: 'Was KI-Anbieter sehen können',
         blocks: [
           { p: 'bleib wählt auf deinem Gerät nur das Nötige aus und speichert einen Beleg, bevor es etwas einfügt. Sobald bleib Angaben in das Nachrichtenfeld einer KI einfügt, kann der Anbieter sie lesen, auch bevor du auf Senden tippst. Du kannst sie aus dem Entwurf entfernen, doch der Anbieter kann sie dann schon gesehen haben. Für erhaltene Daten gilt die Datenschutzerklärung des jeweiligen Anbieters.' },
+          { p: 'ChatGPT, Claude und Gemini können erkennen, dass bleib installiert ist, wenn es auf ihrer Seite erscheint: Sie sehen die Ebene, die bleib dort zeigt, und die Schrift, die es dafür lädt.' },
           { p: 'Wählst du für eine Art von Angaben „Immer hinzufügen“, ergänzt bleib sie in neuen Chats dieses Kontos von selbst. Um Konten auseinanderzuhalten, liest es Kontohinweise auf der Seite, und der Beleg behält einen Einweg-Fingerabdruck dieses Hinweises.' },
           { p: 'Wenn du eine KI-App auf deinem Rechner verbindest, fragt bleib anfangs jedes Mal nach, und die App bekommt nur Angaben, die deine Freigaben erlauben. Bei privaten Angaben fragt bleib jedes Mal. Die App kann die Angaben behalten oder weitergeben.' },
         ],
@@ -1286,7 +1288,7 @@ const de: Docs = {
       },
       {
         h: 'Kontakt',
-        blocks: [{ p: 'Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. Stand 27. November 2026.' }],
+        blocks: [{ p: 'Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. Stand 29. November 2026.' }],
       },
     ],
   },
