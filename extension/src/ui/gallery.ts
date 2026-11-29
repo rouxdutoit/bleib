@@ -323,8 +323,8 @@ function displayStates() {
   const rows = element('div', '', 'group-rows');
   // A setting's row goes where it changes in one click (System Settings), never to a line saying where that is.
   const opened = status();
-  const row = navigationRow(textPair(text('How Your bleib Opens', 'So öffnest du dein bleib')), ownerSymbol('unlockMethods'),
-    () => { opened.textContent = text('Opens Settings, How Your bleib Opens.', 'Öffnet Einstellungen, So öffnest du dein bleib.'); }, 'Passphrase');
+  const row = navigationRow(textPair(text('Passkey & Passphrase', 'Passkey & Passphrase')), ownerSymbol('unlockMethods'),
+    () => { opened.textContent = text('Opens Settings, Passkey & Passphrase.', 'Öffnet Einstellungen, Passkey & Passphrase.'); }, 'Passphrase');
   rows.append(rowContent(element('div'), ownerSymbol('language'), textPair(text('Language', 'Sprache'))),
     rowContent(element('div'), ownerIcon('favorite'), textPair(text('Private', 'Privat'),
       text('bleib asks before any AI sees it.', 'bleib fragt, bevor eine KI es sieht.')), lockedValue(text('Always private', 'Immer privat'))));
@@ -705,7 +705,7 @@ function settingsListStates() {
     // A new bleib's first backup is a calm suggestion until Protect is offered (design loop 4 P2-9).
     checkRow('suggest', text('Suggested', 'Empfohlen'), text('Backup', 'Sicherung'),
       text('No backup yet', 'Noch keine Sicherung'), button(text('Set Up…', 'Einrichten …'), () => {})));
-  // How Your bleib Opens → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.
+  // Passkey & Passphrase → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.
   let after = text('Never', 'Nie');
   const lockAfter = element('div');
   const choices = [text('After 10 Minutes', 'Nach 10 Minuten'), text('When the Browser Quits', 'Beim Beenden des Browsers'), text('Never', 'Nie')];

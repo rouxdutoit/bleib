@@ -1,4 +1,4 @@
-// Settings → How Your bleib Opens → Lock Automatically, as Passwords' "Lock after" and Bitwarden's vault timeout.
+// Settings → Passkey & Passphrase → Lock Automatically, as Passwords' "Lock after" and Bitwarden's vault timeout.
 // Timers count idle time: each real use on a bleib surface moves the deadline (vault-activity.ts).
 export const lockChoices = ['1', '5', '10', '30', '60', '240', 'quit', 'never'] as const;
 export type LockAfter = typeof lockChoices[number];

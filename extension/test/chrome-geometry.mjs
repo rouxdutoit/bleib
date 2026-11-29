@@ -723,10 +723,10 @@ async function run(color) {
         await importConflict(page, color);
       }
     }
-    // How Your bleib Opens is a navigation row showing today's method, and one click opens its pane.
+    // Passkey & Passphrase is a navigation row showing today's method, and one click opens its pane.
     const method = await page.locator('[data-settings-link="unlockMethods"]').evaluate(row =>
       [row.tagName, row.querySelector('.row-accessory .secondary')?.textContent, Boolean(row.querySelector('.chevron'))]);
-    if (JSON.stringify(method) !== '["BUTTON","Passphrase",true]') (found[`${color} settings`] ??= []).push('How Your bleib Opens row: ' + JSON.stringify(method));
+    if (JSON.stringify(method) !== '["BUTTON","Passphrase",true]') (found[`${color} settings`] ??= []).push('Passkey & Passphrase row: ' + JSON.stringify(method));
     for (const pane of ['backup', 'suggestions', 'chatAccess', 'unlockMethods', 'providerMemory', 'ais']) {
       await page.locator(`[data-settings-link="${pane}"]`).click();
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();

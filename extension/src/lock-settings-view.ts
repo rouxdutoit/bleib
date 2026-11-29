@@ -8,7 +8,7 @@ import { input, switchField } from './ui/forms';
 import { formGroup, groupFooter, textPair } from './ui/layout';
 import { menuButton } from './ui/menu';
 
-// Settings → How Your bleib Opens → Lock: the "Lock after" pop-up of Passwords' settings and macOS Lock Screen,
+// Settings → Passkey & Passphrase → Lock: the "Lock after" pop-up of Passwords' settings and macOS Lock Screen,
 // and the device-lock switch. Each change commits at once and rolls back if bleib refuses it.
 type T = (en: string, de: string) => string;
 

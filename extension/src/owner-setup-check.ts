@@ -101,7 +101,7 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
     case 'back-up-now': return vault && (!vault.backupAt || !vault.kitSaved)
       ? button(fix, () => protectWallet(view, vault)) : button(fix, () => open('backup'));
     case 'fix-backup-folder': return button(fix, () => open('backup'));
-    // Lock Automatically and the device switch live in How Your bleib Opens; a browser without an idle signal has no fix.
+    // Lock Automatically and the device switch live in Passkey & Passphrase; a browser without an idle signal has no fix.
     case 'lock-settings': return row.lock?.deviceSignal === false && row.lock.after !== 'never' ? undefined : button(fix, () => open('unlockMethods'));
   }
 }

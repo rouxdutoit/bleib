@@ -54,7 +54,7 @@ Residual risk: someone who uses the unlocked browser before the timer runs out c
 
 ## APPLY · Choosing when bleib locks
 
-Settings → How Your bleib Opens → Lock lets the person choose **Lock Automatically**: after 1, 5, 10 (the default), or 30 minutes, after 1 or 4 hours of idle time, when the browser quits, or never. Installs that never chose follow the default, so the earlier fixed 15 minutes became 10 without a stored migration. **Lock When Your Computer Locks** is on by default. Lock is also in the window toolbar, the popup header, the toolbar icon's menu and the browser key Alt+Shift+L (⌥⇧L on a Mac), which the person can change at the browser's shortcut page.
+Settings → Passkey & Passphrase → Lock lets the person choose **Lock Automatically**: after 1, 5, 10 (the default), or 30 minutes, after 1 or 4 hours of idle time, when the browser quits, or never. Installs that never chose follow the default, so the earlier fixed 15 minutes became 10 without a stored migration. **Lock When Your Computer Locks** is on by default. Lock is also in the window toolbar, the popup header, the toolbar icon's menu and the browser key Alt+Shift+L (⌥⇧L on a Mac), which the person can change at the browser's shortcut page.
 
 What is stored where:
 

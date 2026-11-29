@@ -171,7 +171,7 @@ export async function checkSheets(browser, url) {
     assert.equal(await row.evaluate(node => node.tagName), 'BUTTON');
     assert.equal(await row.locator('.chevron').count(), 1);
     await row.click();
-    await page.getByText('Opens Settings, How Your bleib Opens.', { exact: true }).waitFor();
+    await page.getByText('Opens Settings, Passkey & Passphrase.', { exact: true }).waitFor();
 
     // In a narrow window, or the toolbar popup, the sheet takes the full width.
     await page.setViewportSize({ width: 344, height: 600 });

@@ -21,7 +21,7 @@ Use the reduced owner shell with no unlocked navigation. Use `--page` outside an
 
 Lock is in four places, all one command (founder decision 14): the window toolbar's trailing Lock ([blueprint 01](01-owner-window.md)), the popup header's trailing Lock ([blueprint 09](09-toolbar-popup.md)), **Lock bleib** in the toolbar icon's own menu (`chrome.contextMenus`, `contexts: ['action']`, greyed out while locked), and the browser command Alt+Shift+L (⌥⇧L on a Mac), which works from any tab and which the person can change at the browser's shortcut page. Tooltips read “Lock bleib  {key}” with the key the browser reports. Any lock shows this screen at once in an open bleib window.
 
-bleib also locks by itself after the idle time chosen in Settings → How Your bleib Opens → Lock Automatically (10 minutes by default; trusted input on a bleib surface counts as use), when the computer locks (unless switched off), and when the browser quits, except with Never, which reopens after a restart from a sealed key (`docs/fin-security.md`). Short timers stay painless because unlocking is one tap: with a passkey set up, the passkey capsule is the focused default.
+bleib also locks by itself after the idle time chosen in Settings → Passkey & Passphrase → Lock Automatically (10 minutes by default; trusted input on a bleib surface counts as use), when the computer locks (unless switched off), and when the browser quits, except with Never, which reopens after a restart from a sealed key (`docs/fin-security.md`). Short timers stay painless because unlocking is one tap: with a passkey set up, the passkey capsule is the focused default.
 
 ## Actions and states
 
