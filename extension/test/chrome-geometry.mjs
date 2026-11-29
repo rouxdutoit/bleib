@@ -531,6 +531,7 @@ async function windowLocale(color, locale) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: say.more, exact: true }).click();
     await page.getByRole('menuitem', { name: say.passphrase }).click();
+    await chooseOwnPassphrase(page);
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
     await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('geometry fixture passphrase');
     await page.getByRole('button', { name: say.create, exact: true }).click();
