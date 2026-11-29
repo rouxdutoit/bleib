@@ -211,8 +211,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--bleib-card-remove-symbol` | `var(--notice-x-glyph)` |
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
-| `--notification-time` | `6000ms` |
-| `--notification-tip-time` | `8000ms` |
+| `--notification-time` | `8000ms` |
+| `--notification-tip-time` | `10000ms` |
 | `--chat-ask-height` | `var(--space-10)` |
 | `--chat-ask-button-height` | `var(--target-accessory)` |
 | `--chat-ask-mark` | `var(--space-4)` |
@@ -221,6 +221,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-close-inset` | `calc((var(--chat-ask-height) - var(--notice-x)) / 2)` |
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
+| `--chat-ask-compact-min` | `192px` |
+| `--chat-tell-compact-min` | `240px` |
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--window-tell-inset` | `var(--space-3)` |
 | `--window-tell-narrow-inset` | `var(--space-2)` |
@@ -265,6 +267,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--full-turn` | `1turn` |
 | `--composer-bottom` | `0px` |
 | `--composer-width` | `100vw` |
+| `--composer-inline` | `auto` |
+| `--heading-room` | `100vw` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
 | `--tip-arrow` | `50%` |

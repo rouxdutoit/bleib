@@ -1,7 +1,7 @@
 import { recordTipEvent, showTip, tipActionPerformed, type TipPresentation } from './ui/tips';
 import { chatSessionTips, countsTowardSessionCap, importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse } from './ui/chat-ask';
-import { draftCheck, isSendControl } from './draft-check-view';
+import { draftCheck, isSendControl, sendSelector } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type ChatScope } from './chat-scope';
@@ -80,7 +80,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   controls.lang = language;
   controls.setAttribute('aria-label', copy.pageLabel);
   const outline = guideOutline();
-  const anchor = composerAnchor(controls);
   const badge = () => { void send({ action: 'chat-tell-badge' }); };
   // Rule 7 and P1-1: one polite status, mounted before anything shows, speaks each ask and tell once; the composer's
   // description names the key path to them (ask-toolbar.ts).
@@ -92,6 +91,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card =>
     live.say([cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' ')));
   tells.region.lang = language;
+  const anchor = composerAnchor(controls, tells.region);
   // Popover tips live in their own layer, never inside `controls`, whose children decide what rests at the composer.
   const tipLayer = element('div', '', 'chat-tip-layer');
   tipLayer.lang = language;
@@ -626,7 +626,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // composer or the window moved, and the guide outline only while a tour runs.
   let placedFor = '';
   function placement() {
-    const frame = page.state === 'chat' ? composerFrame(page.editor).getBoundingClientRect() : undefined;
+    const frame = page.state === 'chat' ? composerFrame(page.editor, sendSelector).getBoundingClientRect() : undefined;
     return frame ? [frame.top, frame.left, frame.width, frame.height, innerWidth, innerHeight].join() : '';
   }
 
@@ -639,8 +639,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const touring = () => tour.blocking() !== undefined || !outline.hidden;
 
   function positionBanner() {
-    const frame = page.state === 'chat' && controls.querySelector('.chat-card, .composer-use') ? composerFrame(page.editor) : undefined;
-    anchor.place(frame);
+    anchor.place(page.state === 'chat' ? composerFrame(page.editor, sendSelector) : undefined);
     const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
       ? controls.querySelector<HTMLElement>(':scope > .chat-card') ?? undefined : undefined;
     leaveRoomForAsk(tells.region, ask);
@@ -724,7 +723,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
     } : undefined);
     const memoryButton = saved.querySelector<HTMLButtonElement>('.pill-remove')!;
-    tells.show(saved, id ? 'saved' : undefined);
+    tells.show(saved, id ? 'saved' : undefined, true);
     // Protection rides on a save when the background says it is due (decision 12); the tip carries its action.
     const protect = async () => { await request('protect-wallet'); };
     if (id) tellTip('chat-saved', ['protect', 'first-saved'], saved, memoryButton, { protect: Boolean(result.suggestProtection) },
@@ -873,7 +872,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         });
         return node;
       })), ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
-      tells.show(added);
+      tells.show(added, undefined, true);
       tellTip('chat-automatic', ['first-automatic'], added, added.querySelector<HTMLElement>('.pill-remove'));
       expected = draft(editor);
       pills = pills.filter(item => !auto.includes(item.index));
@@ -932,7 +931,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       activeOffer = undefined;
       const focused = controls.contains(shadow.activeElement);
       controls.replaceChildren();
-      tells.show(node);
+      tells.show(node, undefined, true);
       if ((keyboard || focused) && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       positionControls();
     }, change => { void excludeFromAsk(change, dismiss); });
@@ -1207,6 +1206,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       else resting();
     }
     if (!event.isTrusted && !committed) return;
+    tells.draftEdited();
     pauses.typed();
     clearTimeout(timer);
     clearTimeout(ruleTimer);
@@ -1290,7 +1290,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const site = destination(href)?.site;
       controls.replaceChildren();
       const tell = card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : []));
-      tells.show(tell);
+      tells.show(tell, undefined, true);
       void recordTipEvent('chat-added');
     }
     return ok;
