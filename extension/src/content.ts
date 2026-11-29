@@ -43,6 +43,8 @@ import { afterPaint } from './after-paint';
 import { typingPauses } from './typing-pause';
 
 type Target = { id: string; href: string; editor: HTMLElement };
+// How long a page may stay without its composer before bleib says it paused there.
+const pausedAfter = 2000;
 type InsertedPart = { text: string };
 // A receipt for text bleib put in this draft: its memories' sentences in receipt order, or the whole line.
 type InsertedReceipt = { id: string; facts?: string[]; line: string };
@@ -105,6 +107,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let timer: ReturnType<typeof setTimeout>;
   let ruleTimer: ReturnType<typeof setTimeout>;
   let repaint: ReturnType<typeof setTimeout> | undefined;
+  let pausedTimer: ReturnType<typeof setTimeout> | undefined;
   let editing = false;
   let filled = false;
   // Whether this chat session (this page, until it reloads) already showed a capped teaching tip.
@@ -538,14 +541,23 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (page.state === 'chat') {
       controls.replaceChildren();
       syncUse();
-    } else if (challengePage()) {
-      // A "Verify you are human" or consent step: bleib waits quietly and carries on once the chat box appears.
-      controls.replaceChildren();
     } else {
-      // Report a Page Change opens bleib's own small window, which can't fail: what happened, the details, Copy.
-      const site = destination(href)?.site ?? initialRoute.site;
-      show(copy.paused, button(copy.reportChange, async () => { await request('page-report', { site, step: tour.blocking() ? 'import' : 'chat' }); }));
+      // A "Verify you are human" or consent step: bleib waits quietly and carries on once the chat box appears. A new
+      // address (ChatGPT's temporary chat moving to /c/…) drops the composer for a moment, so "paused" waits until the
+      // page has stayed without one (real-site finding 29).
+      controls.replaceChildren();
+      clearTimeout(pausedTimer);
+      if (!challengePage()) pausedTimer = setTimeout(showPaused, pausedAfter);
     }
+  }
+
+  function showPaused() {
+    const route = destination(href);
+    if (signal.aborted || page.state === 'chat' || route && isMemorySettings(route) || challengePage()) return;
+    // Report a Page Change opens bleib's own small window, which can't fail: what happened, the details, Copy.
+    const site = route?.site ?? initialRoute.site;
+    show(copy.paused, button(copy.reportChange, async () => { await request('page-report', { site, step: tour.blocking() ? 'import' : 'chat' }); }));
+    positionControls();
   }
 
   // Switch It Off from bleib opened this page: bleib switches the memory off here and confirms it, or says it couldn't
@@ -1493,6 +1505,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     clearTimeout(timer);
     clearTimeout(ruleTimer);
     clearTimeout(repaint);
+    clearTimeout(pausedTimer);
     observer.disconnect();
     bannerSize.disconnect();
     anchor.disconnect();
