@@ -307,8 +307,7 @@ async function provider(page, locale, site, first) {
   const ai = tourTab;
   await ai.waitForURL(origin + fixturePaths[site].chat, { timeout: 15_000 });
   const composer = ai.getByRole('textbox', { name: 'Message' });
-  const coach = ai.getByText(first ? t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.') :
-    t(`Press Send to ask ${provider}.`, `Drück auf Senden, um ${provider} zu fragen.`), { exact: true });
+  const coach = ai.getByText(t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'), { exact: true });
   await coach.waitFor();
   const total = primary ? 1 : places.length;
   if (total > 1) await ai.getByText(t(`${places.indexOf(site) + 1} of ${total} · ${provider}`, `${places.indexOf(site) + 1} von ${total} · ${provider}`), { exact: true }).waitFor();
@@ -1434,7 +1433,7 @@ async function importEdges(owner) {
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
     }
     const editor = ai.getByRole('textbox', { name: 'Message' });
-    await ai.getByText(/Press Send to ask|bleib wrote this for you/u).waitFor();
+    await ai.getByText(/bleib wrote this for you/u).waitFor();
     assert.match(await editor.innerText(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });

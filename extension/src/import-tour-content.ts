@@ -11,7 +11,7 @@ import { placeGuideOutline, placePopover } from './ui/position';
 import { drawTick } from './ui/icons';
 import { noticeClose } from './ui/bleib-card';
 
-type Tour = { stage: string; language: 'en' | 'de'; example?: string; returning?: boolean; position?: number; total?: number };
+type Tour = { stage: string; language: 'en' | 'de'; example?: string; position?: number; total?: number };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 const sample = {
   flight: ['Plan a flight.', 'Plane einen Flug.'],
@@ -229,8 +229,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       // Between AIs the card says where the import is ("2 of 3"), as the checklist did, so no stop is needed there.
       const step = current.position && current.total && current.total > 1
         ? [status(t(`${current.position} of ${current.total} · ${name}`, `${current.position} von ${current.total} · ${name}`))] : [];
-      card(current.returning ? t(`Press Send to ask ${name}.`, `Drück auf Senden, um ${name} zu fragen.`) :
-        t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'), ...step,
+      // One coach line for every AI (loop 5 journey P2-14); the step line says which AI it is.
+      card(t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'), ...step,
         element('p', t('bleib reads the answer when it’s ready.', 'bleib liest die Antwort, sobald sie fertig ist.')),
         actions(review));
       void readAnswer(site);

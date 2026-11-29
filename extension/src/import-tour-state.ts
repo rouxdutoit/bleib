@@ -14,7 +14,7 @@ const duration = 40 * 60_000;
 type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'example' | 'practice' | 'export';
 // `queue` holds the AIs the person chose at Start that come after this one, so the tour goes straight on to the next AI
 // (journey loop 4 P1-1); `answer` is the bleib-import block read from the AI's page, handed to the owner window once.
-type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean;
+type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string;
   checklist?: boolean; retried?: boolean; queue?: Site[]; position?: number; total?: number; answer?: string };
 type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
 
@@ -118,9 +118,8 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
       const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, ...(!FIREFOX && { openerTabId: here }),
         windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
       if (tab === undefined) return reply('unavailable');
-      const returning = (await store.get('importCoachSeenV1')).importCoachSeenV1 === true;
       const queue = Array.isArray(message.queue) ? [...new Set(message.queue.filter(validSite))].filter(item => item !== site) : [];
-      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning, checklist: message.checklist === true,
+      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, checklist: message.checklist === true,
         queue, position: 1, total: queue.length + 1 }, 'draft', chat(site));
     }
   }
@@ -164,7 +163,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   const normal = !at.hash && providers[tour.site].route.test(at.path);
   const signIn = /^(?:\/login|\/sign-in|\/auth\/login)\/?$/u.test(at.path);
   if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || tour.stage === 'settings' && isMemorySettings(at) || tour.stage === 'export')) {
-    return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example, returning: tour.returning,
+    return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example,
       position: tour.position, total: tour.total } };
   }
   // The AI's answer, read by bleib from its own conversation: only the bleib-import JSON object, nothing around it, only
@@ -242,7 +241,7 @@ async function focusWindowOf(tab: number) {
 async function nextAi(tour: Tour, inOwner = false): Promise<Reply> {
   const [site, ...queue] = tour.queue ?? [];
   if (site && await providerTextAccess(site) === 'allowed') {
-    return tourMove({ ...tour, site, queue, position: (tour.position ?? 1) + 1, answer: undefined, example: undefined, returning: true,
+    return tourMove({ ...tour, site, queue, position: (tour.position ?? 1) + 1, answer: undefined, example: undefined,
       retried: false }, 'draft', chat(site));
   }
   await session.remove(tourKey);
