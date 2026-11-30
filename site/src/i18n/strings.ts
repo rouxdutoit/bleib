@@ -76,9 +76,7 @@ const en = {
   },
   preview: {
     examples: 'Examples',
-    ask: 'Add to your message?',
-    add: 'Add',
-    title: 'Added for {ai}',
+    title: 'Added for you',
     sub: 'Just what {ai} needs',
     attachment: 'About me',
     tabs: [
@@ -272,9 +270,7 @@ const de: Strings = {
   },
   preview: {
     examples: 'Beispiele',
-    ask: 'Mitsenden?',
-    add: 'Hinzufügen',
-    title: 'Hinzugefügt',
+    title: 'Für dich hinzugefügt',
     sub: 'Nur das Nötige für {ai}',
     attachment: 'Über mich',
     tabs: [
