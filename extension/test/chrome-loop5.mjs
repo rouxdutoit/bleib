@@ -594,7 +594,7 @@ export async function checkBringSheet(build, locale = 'en-US') {
   const t = (en, german) => de ? german : en;
   try {
     // 0.9.11 P2: at 390 px Setup Assistant's Bring your memories page has no small scroller inside the panel: the tiles
-    // stack, nothing is clipped, the window scrolls, and Not Now and Continue keep one row.
+    // stack, nothing is clipped, the window scrolls, and Continue and Not Now stack at full width, Continue on top.
     const desk = s.owner.viewportSize();
     await s.owner.setViewportSize({ width: 390, height: 844 });
     await s.owner.evaluate(() => sessionStorage.setItem('bleib-first-import', '1'));
@@ -607,9 +607,15 @@ export async function checkBringSheet(build, locale = 'en-US') {
       const tiles = [...panel.querySelectorAll('.import-tile')].map(node => node.getBoundingClientRect());
       return { scroll: body.scrollHeight - body.clientHeight, columns: new Set(tiles.map(box => Math.round(box.left))).size,
         clipped: tiles.some(box => box.bottom > room.bottom + 0.5 || box.top < room.top - 0.5),
-        rows: new Set([...panel.querySelectorAll('.setup-actions > *')].map(node => Math.round(node.getBoundingClientRect().top))).size };
+        footer: [...panel.querySelectorAll('.setup-actions > *')].map(node => {
+          const box = node.getBoundingClientRect();
+          const row = node.parentElement.getBoundingClientRect();
+          return [node.textContent.trim(), Math.round(box.top), Math.abs(box.width - row.width) <= 1];
+        }).sort((a, b) => a[1] - b[1]).map(([label, , full]) => [label, full]),
+        overflow: document.documentElement.scrollWidth > innerWidth };
     });
-    assert.deepEqual(narrow, { scroll: 0, columns: 1, clipped: false, rows: 1 }, 'Bring your memories at 390 px');
+    assert.deepEqual(narrow, { scroll: 0, columns: 1, clipped: false, overflow: false,
+      footer: [[t('Continue', 'Weiter'), true], [t('Not Now', 'Nicht jetzt'), true]] }, 'Bring your memories at 390 px');
     await s.owner.setViewportSize(desk);
     await skipFirstImport(s.owner);
     await giveChatAccess(s.owner);
