@@ -135,11 +135,19 @@ function cborItem(bytes: Uint8Array, start: number): [unknown, number] {
   throw new UserError('passkey_failed');
 }
 
+// An RSA modulus or exponent, as JWK writes it: its big-endian bytes without leading zeros.
 const unsigned = (value: unknown) => {
   if (!(value instanceof Uint8Array)) throw new UserError('passkey_failed');
   let start = 0;
   while (start < value.length - 1 && value[start] === 0) start++;
   return base64url(value.subarray(start));
+};
+
+// A P-256 coordinate keeps all 32 bytes, leading zeros included, in COSE (RFC 9053) and in JWK (RFC 7518), so about
+// one key in 128, whose x or y begins with a zero byte, still matches.
+const coordinate = (value: unknown) => {
+  if (!(value instanceof Uint8Array) || value.length !== 32) throw new UserError('passkey_failed');
+  return base64url(value);
 };
 
 // The public key bleib pins must be the one the authenticator attested in this response.
@@ -151,7 +159,7 @@ async function attestedKeyMatches(key: RegisteredPasskey, cose: Uint8Array) {
     await crypto.subtle.importKey('spki', passkeyPublicKey(key.publicKey, key.algorithm), params, true, ['verify']));
   const [map] = cborItem(cose, 0);
   if (!(map instanceof Map) || map.get(3) !== key.algorithm) return false;
-  if (ec) return map.get(1) === 2 && map.get(-1) === 1 && unsigned(map.get(-2)) === pinned.x && unsigned(map.get(-3)) === pinned.y;
+  if (ec) return map.get(1) === 2 && map.get(-1) === 1 && coordinate(map.get(-2)) === pinned.x && coordinate(map.get(-3)) === pinned.y;
   return map.get(1) === 3 && unsigned(map.get(-1)) === pinned.n && unsigned(map.get(-2)) === pinned.e;
 }
 

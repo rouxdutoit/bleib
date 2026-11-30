@@ -1301,6 +1301,51 @@ test('a passkey created with PRF is accepted only as one coherent create ceremon
   }
 });
 
+// Failure A of the lf7 gate: about one P-256 key in 128 has an x or y that begins with a zero byte. COSE and JWK both
+// keep all 32 bytes of a coordinate, so such a key is still the attested one and creating the bleib must not fail.
+test('a passkey created with PRF is accepted when its key has a coordinate with a leading zero byte', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/passkey-proof.ts', import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
+  const { verifyCreation } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const origin = 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const originalLocation = globalThis.location;
+  globalThis.location = { origin };
+  try {
+    const encoder = new TextEncoder();
+    const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode('bleib.dev')));
+    // Keys are drawn until one has the zero byte where asked, so the case is always the one tested.
+    const keyWith = async coordinate => {
+      for (;;) {
+        const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+        const x = Buffer.from(jwk.x, 'base64url');
+        const y = Buffer.from(jwk.y, 'base64url');
+        if ((coordinate === 'x' ? x : y)[0] === 0) return { x, y, spki: new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)) };
+      }
+    };
+    for (const coordinate of ['x', 'y']) {
+      const { x, y, spki } = await keyWith(coordinate);
+      assert.equal(x.length, 32);
+      assert.equal(y.length, 32);
+      const cose = (cx, cy) => [0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, cx.length, ...cx, 0x22, 0x58, cy.length, ...cy];
+      const rawId = crypto.getRandomValues(new Uint8Array(16));
+      const key = { id: Buffer.from(rawId).toString('base64url'), rpId: 'bleib.dev', algorithm: -7,
+        evaluation: new Array(32).fill(0), publicKey: [...spki] };
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const clientData = [...encoder.encode(JSON.stringify({ type: 'webauthn.create', origin, challenge: Buffer.from(challenge).toString('base64url') }))];
+      const authenticator = key => [...rp, 0x45, 0, 0, 0, 0, ...new Array(16).fill(0), 0, rawId.length, ...rawId, ...key];
+      const creation = { id: key.id, clientData, authenticatorData: authenticator(cose(x, y)), prf: new Array(32).fill(7) };
+      assert.deepEqual([...await verifyCreation(key, challenge, creation)], creation.prf, `a key whose ${coordinate} begins with 0x00`);
+      // The same coordinate with its zero byte dropped is not what COSE carries, so it is refused.
+      const short = coordinate === 'x' ? cose(x.subarray(1), y) : cose(x, y.subarray(1));
+      await assert.rejects(verifyCreation(key, challenge, { ...creation, authenticatorData: authenticator(short) }), /passkey_failed/u);
+    }
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else globalThis.location = originalLocation;
+  }
+});
+
 test('a passkey registration carries exactly one PRF source', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/vault-passkey-actions.ts', import.meta.url).pathname],
     bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
