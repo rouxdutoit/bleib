@@ -1462,8 +1462,10 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The secret check's BIP-39 word table and the added key formats, which the import review shares, add about 10 KB
     // (loop 4 security P1-2, P2-3). Loop 5 adds about 15 KB, with room for the page report sheet: Bring your memories' accounts, privacy line and data sheet,
     // Forgot Passphrase and Erase, the reconnect window, the approval queue, the held-back reveal line, one-step Back Up
-    // Now and the passphrase checks that replace the browser's.
-    for (const [file, maximum] of [['owner.js', 576 * 1024], ['background.js', 900 * 1024]]) {
+    // Now and the passphrase checks that replace the browser's. LOOPFIX 6 adds about 8 KB: the import run's live progress,
+    // stall message and summary sheet, the practice task chosen from what was kept, Claude's Pause question and the
+    // settings guide's Switch Off, alongside the in-page ask and sharing changes merged with them.
+    for (const [file, maximum] of [['owner.js', 584 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
