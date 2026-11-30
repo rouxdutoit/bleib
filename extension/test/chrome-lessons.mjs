@@ -335,6 +335,9 @@ async function askAccess({ send }, context) {
   await waitFor(inEditor, 'the caret is back in the draft after Add');
   await waitFor(async () => /^Added .+ Alt\+Shift\+Down Arrow to undo\.$/u.test(await chat.locator('p.visually-hidden[role=status]').first().textContent() ?? ''),
     'the added tell is spoken with its undo key');
+  // 0.9.11 P2: once read out, the sentence goes, so it never lingers into the next chat where the page can find it.
+  await waitFor(async () => (await chat.locator('p.visually-hidden[role=status]').first().textContent()) === '', 'the spoken Added stays in the live region', 12_000);
+  assert.equal(await chat.evaluate(() => window.find('Alt+Shift+Down Arrow to undo')), false, 'the page can still find the spoken Added');
   await chat.close();
   results.push('Ask access: described on the composer, spoken once, a toolbar reached by Alt+Shift+Down, menu and tell by keyboard, paused key resumes');
 }

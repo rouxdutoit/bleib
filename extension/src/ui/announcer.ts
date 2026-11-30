@@ -2,19 +2,28 @@ import { element } from './elements';
 
 // Rule 7: success and new asks are spoken once from a polite status that is mounted before anything can appear.
 // Screen readers ignore a live region inserted together with its text, so the region stays and only its text changes.
+// Long enough for a screen reader to read a queued sentence in full.
+const announcedFor = 8000;
+
 export function announcer() {
   const node = element('p', '', 'visually-hidden');
   node.setAttribute('role', 'status');
   node.setAttribute('aria-live', 'polite');
   node.setAttribute('aria-atomic', 'true');
   let pending: ReturnType<typeof setTimeout> | undefined;
+  let spoken: ReturnType<typeof setTimeout> | undefined;
   return {
     node,
     say(text: string) {
       clearTimeout(pending);
+      clearTimeout(spoken);
       node.textContent = '';
-      // A new sentence after an empty frame, so the same words twice are spoken twice.
-      if (text) pending = setTimeout(() => { node.textContent = text; }, 50);
+      // A new sentence after an empty frame, so the same words twice are spoken twice. Once it has been read out it
+      // goes, so an old "Added …" never lingers into the next chat where the page could find it (0.9.11 P2).
+      if (text) pending = setTimeout(() => {
+        node.textContent = text;
+        spoken = setTimeout(() => { node.textContent = ''; }, announcedFor);
+      }, 50);
     },
   };
 }

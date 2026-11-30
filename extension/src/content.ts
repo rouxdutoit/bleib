@@ -638,7 +638,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const carried = Date.now() - lastSend.time < 10_000 && destination(lastSend.at)?.site === route?.site;
       const saveOffer = carried ? controls.querySelector<HTMLElement>(':scope > .save-offer') : null;
       clearTimeout(ruleTimer);
-      if (!carried) tells.clear();
+      if (!carried) { tells.clear(); live.say(''); }
       resumeAfterUnlock = undefined;
       heldFact = undefined;
       href = location.href;
