@@ -197,7 +197,8 @@ export function memoryOffLine(site: Site, language: 'en' | 'de') {
 export function settingsGuide(site: Site, state: MemoryState, language: 'en' | 'de', switchOff: () => Promise<void>, done: () => void) {
   const de = language === 'de';
   const name = providers[site].name;
-  if (state === 'off') return card(de ? `Gedächtnis von ${name}` : `${possessive(name)} memory`, memoryOffLine(site, language),
+  // As a notification names its app, the card names the AI and the line says the rest, once.
+  if (state === 'off') return card(name, memoryOffLine(site, language),
     actions(button(de ? 'Fertig' : 'Done', done, true)));
   const title = de ? `Gedächtnis von ${name} ausschalten?` : `Switch off ${possessive(name)} memory?`;
   if (state === 'on') return card(title, actions(button(switchOffMemory(language, name), switchOff, true)));

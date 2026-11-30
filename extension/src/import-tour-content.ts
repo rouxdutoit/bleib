@@ -225,7 +225,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (previousState === shown) return;
     previousState = shown;
     if (shown === 'off') {
-      show(chatPanel(t(`${nameOf(site)}’s memory`, `Gedächtnis von ${nameOf(site)}`), memoryOffLine(site, current!.language)), null);
+      show(chatPanel(nameOf(site), memoryOffLine(site, current!.language)), null);
       // The person switched it off where bleib couldn't: bleib sees it and carries the run on after a moment.
       if (switchOutcome !== 'off') setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off') void sendTour('continue', { off: true }); }, 1500);
       return;
