@@ -726,6 +726,27 @@ async function inPageAsk(t, locale) {
   await editor.press('Escape');
   await chat.close();
 
+  // Real-site run, 0.9.11: a conversation already under way asks too. After a Send the page moves to its conversation's
+  // address, as Claude and ChatGPT do, and a conversation opened at its own address asks the same.
+  {
+    const moved = await pageAt(url(fixturePaths.claude.chat + '?memoryOff=1'));
+    await bleibReady(moved);
+    await field(moved).pressSequentially(say('Thanks, that helps.', 'Danke, das hilft.'));
+    await sendDraft(moved);
+    await moved.evaluate(() => history.pushState(null, '', location.pathname.replace(/\/new$/u, '/chat/0d9c6f2e-sent') + location.search));
+    await setTimeout(600);
+    await field(moved).pressSequentially(task);
+    await ask(moved).waitFor({ timeout: 8000 });
+    await moved.close();
+    for (const conversation of ['/claude/chat/0d9c6f2e-open', '/chatgpt/c/6a1b2c3d-open']) {
+      const opened = await pageAt(url(conversation + '?memoryOff=1'));
+      await bleibReady(opened);
+      await field(opened).pressSequentially(task);
+      await ask(opened).waitFor({ timeout: 8000 });
+      await opened.close();
+    }
+  }
+
   // Finding 19: a fact told with a task, either order, across ";" and a dash, is offered once sent; a Private one with the lock.
   for (const [message, fact] of de ? [
     ['Buch mir einen Tisch für zwei am Freitag; ich bin allergisch gegen Erdnüsse.', 'ich bin allergisch gegen Erdnüsse.'],

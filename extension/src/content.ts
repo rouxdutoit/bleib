@@ -795,14 +795,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     else chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer));
   }
 
-  const newChat = () => {
+  // Any chat asks, a new one or a conversation already under way: people start new tasks mid-conversation too
+  // (real-site run, 0.9.11; it asked only in new chats before).
+  const chatRoute = () => {
     const route = destination(href);
-    return route && ['/', '/new', '/new/', '/app', '/app/'].includes(route.path) ? route : undefined;
+    return route && providers[route.site].route.test(route.path) ? route : undefined;
   };
 
   async function quietFill(editor: HTMLElement, original: string, at: string) {
     if (inspectDraft(original).length) return;
-    const route = newChat();
+    const route = chatRoute();
     // bleib's line taken out by hand leaves nothing filled, however the page emptied the box.
     if (filled && !(insertion?.editor === editor && original.startsWith(insertion.prefix))) startOver();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
@@ -836,7 +838,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
   }
 
-  async function offerChoice(site: NonNullable<ReturnType<typeof newChat>>['site'], editor: HTMLElement,
+  async function offerChoice(site: NonNullable<ReturnType<typeof chatRoute>>['site'], editor: HTMLElement,
     original: string, at: string, recipient: string | undefined, result: Reply) {
     const ticket = result.ticket!;
     activeOffer = { ticket, at };
