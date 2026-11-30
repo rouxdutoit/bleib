@@ -1,22 +1,23 @@
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import { kindPill, type OwnerView } from './owner-controls';
-import { alreadyPill, heldBackLine, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
+import { alreadyPill, askedNote, heldBackLine, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
 import { announcer } from './ui/announcer';
 import { focusQuietly } from './ui/focus';
 import { restageSheet } from './ui/dialog';
 import { actions, element, pressButton, quietButton } from './ui/elements';
 import { alert, symbolPill } from './ui/forms';
-import { listRows, providerIcon, rowContent, rowList } from './ui/layout';
+import { groupFooter, listRows, providerIcon, rowContent, rowList } from './ui/layout';
 import type { Site } from './providers';
 
 // `already` marks what the AI kept that bleib already had, `left` what the person left unticked: listed and counted with
 // the rest, quietly, so the reveal describes everything the AI kept (loop 3 P1-2).
-export type RevealItem = { content: string; group: ImportGroup; category: MemoryCategory; sensitive: boolean; already?: boolean; left?: boolean;
+export type RevealGroup = ImportGroup | 'asked';
+export type RevealItem = { content: string; group: RevealGroup; category: MemoryCategory; sensitive: boolean; already?: boolean; left?: boolean;
   // Where the reveal is also the review (journey loop 4 P1-1): the row's own tick or choice in place of its plain text, a
   // secondary line under it (why it waits, what it differs from), and whether it counts in the hero right now (a line bleib
   // left out for safety counts only once the person ticks it, P2-5).
-  control?: HTMLElement; extra?: HTMLElement; counted?: () => boolean };
+  control?: HTMLElement; extra?: HTMLElement; counted?: () => boolean; asked?: boolean };
 // What the import's live state lets the caller change: the figure, count and line follow the ticks.
 export type RevealLive = { refresh(): void; undo?: HTMLButtonElement };
 type Reveal = {
@@ -113,7 +114,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const figure = element('p', new Intl.NumberFormat(view.language).format(counted().length), 'reveal-figure');
   figure.setAttribute('aria-hidden', 'true');
   restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory, lead, figure,
-    body: [output, ...revealGroups(view, reveal.items), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
+    body: [output, ...revealGroups(view, reveal.items, reveal.name), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');
   shell.addEventListener('cancel', dismiss);
@@ -143,7 +144,7 @@ const foldShow = 8;
 
 // What came in, read-only, grouped and ordered as the review showed it: the exact statement, then its category and
 // Private pills trailing. What bleib already had follows in each group, in secondary text with one quiet pill.
-function revealGroups(view: OwnerView, items: RevealItem[]) {
+function revealGroups(view: OwnerView, items: RevealItem[], name: string) {
   return importGroupOrder.flatMap(group => {
     const kept = items.filter(item => item.group === group);
     if (!kept.length) return [];
@@ -164,7 +165,8 @@ function revealGroups(view: OwnerView, items: RevealItem[]) {
       const row = element('li');
       row.append(rowContent(element('div', '', `import-review-row import-reveal-row${item.already ? ' already' : item.left ? ' left' : ''}`), null, text, pills));
       if (item.extra) row.append(item.extra);
-      const waits = Boolean(item.extra || item.counted);
+      // A past question waits unticked but folds with the rest: its group says why, once.
+      const waits = Boolean(item.extra || item.counted && !item.asked);
       if (kept.length > foldAfter && !waits && shown >= foldShow) { row.hidden = true; folded.push(row); } else if (!waits) shown++;
       rows.append(row);
     }
@@ -178,7 +180,9 @@ function revealGroups(view: OwnerView, items: RevealItem[]) {
       more.append(all);
       rows.append(more);
     }
-    return [rowList(importGroupLabel(view.language, group), rows)];
+    const list = rowList(importGroupLabel(view.language, group, name), rows);
+    if (group === 'asked') list.append(groupFooter(askedNote(view.language)));
+    return [list];
   });
 }
 

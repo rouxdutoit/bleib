@@ -9,6 +9,7 @@ import { ruleFlag, workingRulesKind } from './working-rules.js';
 import { taskNeeds, type TaskPick } from './task-rules.js';
 import { project } from './memory.js';
 import { aboutFacts, aboutLine, aboutSentence } from './about-line.js';
+import { everydayName } from './memory-topics.js';
 
 export const browserSites = {
   chatgpt: { name: 'ChatGPT', origin: 'https://chatgpt.com' },
@@ -187,6 +188,7 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
 const everydayKinds = new Set<Kind>(['preferences', 'work', 'education', 'location', 'schedule', 'activities']);
 
 function ordinaryBrowserFact(kind: Kind, statement: string) {
+  if (kind === 'identity') return everydayName(statement);
   const assessment = assessBrowserCapture(statement);
   return assessment.kind === kind && assessment.automatic;
 }

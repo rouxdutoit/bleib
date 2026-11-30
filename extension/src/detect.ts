@@ -1,7 +1,7 @@
 import { assessBrowserCapture, medicationFact } from '../../wallet/src/browser-capture';
 import { everydayFact, replyStyleFact } from '../../wallet/src/everyday-facts';
 import { templateSlot } from '../../wallet/src/picker';
-import { memoryDefaults } from '../../wallet/src/memory-assistance';
+import { memoryDefaults, placedMemory } from '../../wallet/src/memory-assistance';
 import { plainQuotes } from '../../wallet/src/plain-text';
 
 const closedDiet = /^I (?:eat (?:vegetarian|vegan|pescatarian)|(?:don['’]t|do not|never) eat meat)[.!]?$/iu;
@@ -59,10 +59,13 @@ function clauses(text: string, language: 'en' | 'de') {
 
 // A statement bleib knows how to keep: an everyday form, a place, a known or Private kind, a closed template or an
 // everyday like, never "I'm trying to…" or "I have a question".
+// What the person is doing right now ("I'm trying to write a cover letter.") is the task, not a fact to keep.
+const intention = /^(?:I(?:['’]m| am) (?:trying|going|about|hoping) to|I (?:want|need|would like|have|hope) to|I['’]d like to|Ich (?:versuche|möchte|will|muss|würde gern)\b)/iu;
+
 function placeable(sentence: string) {
-  if (!candidateFact(sentence)) return false;
+  if (!candidateFact(sentence) || intention.test(sentence)) return false;
   const { automatic, kind } = assessBrowserCapture(sentence);
-  return automatic || kind !== 'private' || templateSlot(sentence) !== undefined || !memoryDefaults(sentence).sensitive;
+  return automatic || kind !== 'private' || templateSlot(sentence) !== undefined || placedMemory(sentence) && !memoryDefaults(sentence).sensitive;
 }
 
 // The background saves a note only from a sent message: the whole message, or one fact it told on the way to a task.

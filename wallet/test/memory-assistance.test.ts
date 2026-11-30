@@ -13,7 +13,8 @@ it('prefills bilingual categories and protects sensitive or unknown details', ()
   expect(memoryCategory({ kind: 'preferences', title: 'I am vegetarian' })).toBe('food');
   expect(memoryDefaults('I have asthma')).toEqual({ kind: 'health', sensitive: true });
   expect(memoryDefaults('Mein Gehalt steigt')).toEqual({ kind: 'finances', sensitive: true });
-  expect(memoryDefaults('Some unfamiliar detail').sensitive).toBe(true);
+  // A detail bleib can't place is everyday, not Private (LOOPFIX 6 P0-2: real imports were 90% Private).
+  expect(memoryDefaults('Some unfamiliar detail').sensitive).toBe(false);
   expect(privateMemory({ kind: 'work', sensitive: false }, new Set(['work']))).toBe(true);
   expect(privateMemory({ kind: 'health', sensitive: false }, new Set())).toBe(true);
 });
@@ -66,8 +67,8 @@ it('uses the same categories for imported and saved memories', () => {
   expect(memoryCategory({ kind: 'private', title: 'Some unfamiliar detail' })).toBe('preferences');
 });
 
-it('never files a memory under Private, and asks each time only for what it cannot place', () => {
-  expect(memoryDefaults('Some unfamiliar detail')).toEqual({ kind: 'preferences', sensitive: true });
+it('never files a memory under Private, and keeps a detail it cannot place everyday', () => {
+  expect(memoryDefaults('Some unfamiliar detail')).toEqual({ kind: 'preferences', sensitive: false });
   expect(sensitiveMemory('Some unfamiliar detail')).toBe(false);
   expect(sensitiveMemory('My partner is called Sam.')).toBe(true);
   for (const text of ['Antworte immer auf Deutsch.', 'xyzzy', 'Mein Auto ist blau.']) expect(memoryKind(text), text).not.toBe('private');
@@ -112,7 +113,7 @@ it('files everyday memories under a real category and keeps only sensitive kinds
     ['I like hiking in the Alps.', 'activities', false], ['I have a dog named Max.', 'preferences', false],
     ['8 years in UX.', 'work', false], ['I work as a product designer.', 'work', false], ['I live in Berlin.', 'location', false],
     ['I prefer rail travel.', 'preferences', false], ['I like a calm, direct tone.', 'preferences', false],
-    ['Ich arbeite als Produktdesigner.', 'work', false], ['My name is Sam.', 'identity', true], ['I have asthma.', 'health', true], ['My partner is called Alex.', 'relationships', true],
+    ['Ich arbeite als Produktdesigner.', 'work', false], ['My name is Sam.', 'identity', false], ['I have asthma.', 'health', true], ['My partner is called Alex.', 'relationships', true],
   ];
   for (const [text, kind, sensitive] of expected) expect(memoryDefaults(text), text).toEqual({ kind, sensitive });
 });

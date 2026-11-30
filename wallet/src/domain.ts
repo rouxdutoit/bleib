@@ -11,9 +11,10 @@ export const kinds = [
 ] as const;
 export type Kind = (typeof kinds)[number];
 // Private by default: these kinds always ask before an AI sees them. A home city or a job is an everyday fact
-// (journey B P0-4); the person can still mark any memory Private.
+// (journey B P0-4); the person can still mark any memory Private. Identity is Private by its words, not its kind: a
+// birthday, an ID or pronouns are (memory-topics.ts), "My name is Mika." isn't (real-site finding 14).
 export const sensitiveKind = (kind: Kind) =>
-  ['health', 'finances', 'relationships', 'contact', 'identity', 'credentials', 'private'].includes(kind);
+  ['health', 'finances', 'relationships', 'contact', 'credentials', 'private'].includes(kind);
 
 export type ProxyProtocol = 'openai' | 'anthropic';
 export type Destination = {

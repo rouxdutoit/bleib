@@ -58,10 +58,15 @@ const exclusions = [
 
 export const pickerAbstains = (text: string) => exclusions.some(pattern => pattern.test(plainQuotes(text)));
 
+// An injury or an operation the person had, so a training plan or a hike can ask about it (real-site findings 14, 15:
+// "I had knee surgery last year and avoid running downhill." went to Activities and was never offered).
+const injury = /^(?:i(?: have|['’]ve| had)?|my|ich (?:habe|hatte)|mein\p{L}*)\b.{0,60}\b(?:surgery|operation|injur(?:y|ies|ed)|torn|fractured?|broke my|sprained|dislocated|knee problems?|bad knee|operiert|op(?![\p{L}])|operation|knieoperation|verletz\p{L}*|gebrochen|kreuzbandriss|meniskusriss|bänderriss)\b/iu;
+
 export function templateSlot(text: string): Slot | undefined {
   const statement = plainQuotes(text).trim().replace(/[.!]$/u, '');
   const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
   if (slot) return slot;
+  if (injury.test(statement) && statement.length <= 160) return 'health.injury';
   const everyday = everydayFact(statement)?.slot;
   if (everyday) return everyday;
   if (medicationFact(statement)) return 'health.medication';

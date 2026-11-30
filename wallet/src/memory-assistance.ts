@@ -6,6 +6,7 @@ import { everydayDevice, everydayRoutine } from './everyday-facts.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
 import { classifyMemory, kindMatches } from './memory-kinds.js';
 import { plainQuotes } from './plain-text.js';
+import { everydayName, everydayTopic, pastQuestion, pastQuestionTopic, sensitiveTopic, workTopic } from './memory-topics.js';
 
 export type MemoryCategory = Kind | 'food' | 'travel';
 
@@ -27,43 +28,69 @@ const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L
 // the closest category bleib has (journey loop 4 P2-18).
 const pet = /^(?:(?:i|we) (?:have|['’]ve got|own)|ich habe|wir haben) (?:an? |two |three |zwei |drei |einen |eine |ein )?(?:old |young |little |alten |jungen |kleinen )?(?:dogs?|cats?|pupp(?:y|ies)|kittens?|rabbits?|hamsters?|guinea pigs?|parrots?|budgies?|tortoises?|hund|hunde|hündin|katze|katzen|kater|welpen|kaninchen|hamster|meerschweinchen|papagei|wellensittich|schildkröte)(?: (?:called|named|namens) \p{L}{2,20}(?: (?:and|und) \p{L}{2,20})?)?[.!]?$/iu;
 
-// The kind bleib can name for a memory the person typed or kept, or undefined when it can't tell.
-function namedKind(text: string): Kind | undefined {
-  const content = plainQuotes(text).trim();
+type Placed = { kind: Kind; sensitive: boolean };
+
+// The kind bleib can name for a memory the person typed or kept, and whether its words are sensitive, or undefined when
+// it can't tell. A past question ("I have asked about …") is filed by what it asked about.
+function placedKind(text: string): Placed | undefined {
+  const quoted = plainQuotes(text).trim();
+  const content = pastQuestion(quoted) ? pastQuestionTopic(quoted) || quoted : quoted;
+  const sensitiveWords = sensitiveTopic(content);
+  const by = (kind: Kind, everyday = false): Placed => ({ kind, sensitive: !everyday && (sensitiveKind(kind) || sensitiveWords !== undefined) });
   // A stated condition or a named relative is health or People even when it is not one of the usual words ("I have hay
   // fever.", "My sister is called Mia.").
   const slot = templateSlot(content);
-  if (slot?.startsWith('health.') || slot === 'food.allergy') return 'health';
-  if (slot?.startsWith('people.')) return 'relationships';
-  if (slot?.startsWith('activities.')) return 'activities';
-  if (pet.test(content)) return 'preferences';
+  if (slot?.startsWith('health.') || slot === 'food.allergy') return by('health');
+  if (slot?.startsWith('people.')) return by('relationships');
+  // "My name is Mika." is how to address someone, not a secret (real-site finding 14).
+  if (everydayName(content)) return by('identity', true);
+  const captured = assessBrowserCapture(content);
+  // A home city, with whom someone lives there, is a place ("I live with my partner in Lisbon."); a street address isn't.
+  if (captured.kind === 'location' && captured.slot === 'residence') return { kind: 'location', sensitive: sensitiveWords === 'contact' };
+  // Health, money, IDs, an exact address, relationships, contact details and credentials stay Private whatever else the
+  // line says: "I had knee surgery last year and avoid running downhill." is health, not Activities (finding 14).
+  if (sensitiveWords) return by(sensitiveWords);
+  // Below here a sensitive kind needs sensitive words: "email templates" or "customers in their thirties" aren't Private.
+  const plain = (kind: Kind) => !sensitiveKind(kind);
+  if (slot?.startsWith('activities.')) return by('activities');
+  if (pet.test(content)) return by('preferences');
   // A daily routine is an activity, not a plan: "I read the news every morning." (journey loop 4 P2-18).
-  if (everydayRoutine(content)) return 'activities';
-  const captured = assessBrowserCapture(content).kind;
-  if (captured !== 'private') return captured;
+  if (everydayRoutine(content)) return by('activities');
+  if (captured.automatic || captured.kind !== 'private' && captured.kind !== 'preferences' && plain(captured.kind)) return by(captured.kind);
+  // Building a company and doing the work is Work, never Preferences (finding 8).
+  if (workTopic(content) || workFacts.test(content)) return by('work');
   const named = classifyMemory(content).kind;
-  if (named !== 'private') return named;
+  if (named !== 'private' && plain(named)) return by(named);
   // "I like hiking" names a liking and an activity: the activity is the more useful category.
   const specific = kindMatches(content).filter(kind => kind !== 'preferences');
-  if (specific.length === 1 && !sensitiveKind(specific[0]!)) return specific[0]!;
-  if (workFacts.test(content)) return 'work';
-  if (everydayActivities.test(content) || everydayRoutine(content)) return 'activities';
-  if (everydayDevice(content)) return 'preferences';
+  if (specific.length === 1 && !sensitiveKind(specific[0]!)) return by(specific[0]!);
+  if (everydayActivities.test(content)) return by('activities');
+  if (everydayDevice(content)) return by('preferences');
+  const everyday = everydayTopic(content);
+  if (everyday) return by(everyday);
+  if (captured.kind === 'preferences') return by('preferences');
 }
 
 // The kind a memory belongs to: always a real category, so "Private" stays the flag and never a bin for anything
 // bleib can't name (journey C P1-1, review P1-2). A sentence bleib can't place files under Preferences.
 export function memoryKind(text: string): Kind {
-  return namedKind(text) ?? 'preferences';
+  return placedKind(text)?.kind ?? 'preferences';
 }
 
-// Only sensitive kinds start Private, and a sentence bleib can't place, which it asks about each time until the person
-// says otherwise; everything else is shared after the first-share consent.
+// Private only for what is sensitive by its kind or its words (health, money, IDs, an exact address, relationships,
+// contact details, credentials). A sentence bleib can't place is an everyday preference, not Private (founder, LOOPFIX 6
+// P0-2: real imports were 90% Private, so bleib asked before adding nearly everything).
 export function memoryDefaults(text: string) {
-  const named = namedKind(text);
-  const kind = named ?? 'preferences';
-  return { kind, sensitive: !named || sensitiveKind(kind) };
+  const placed = placedKind(text);
+  const sensitive = placed ? placed.sensitive : sensitiveTopic(text) !== undefined;
+  return { kind: placed?.kind ?? 'preferences', sensitive };
 }
+
+// Whether bleib can name a category for the sentence at all; a sentence it can't place is never offered as a fact.
+export const placedMemory = (text: string) => placedKind(text) !== undefined;
+
+// "I have asked about …": a past question an AI kept as chat history, offered in the reveal unticked (finding 8).
+export { pastQuestion } from './memory-topics.js';
 
 // The kinds a slot family can hold. A slot the on-device model guessed must agree with the words: a health, money,
 // people or contact slot only for a memory that is Private by its words, any other only for a matching kind, so "I have
@@ -77,14 +104,14 @@ const slotKinds: Readonly<Record<string, readonly Kind[]>> = {
 const sensitiveSlot = (slot: Slot) => /^(?:health|money|people|contact)\./u.test(slot) || slot === 'food.allergy';
 
 export function modelSlotFits(slot: Slot, text: string) {
-  const named = namedKind(text);
+  const named = placedKind(text)?.kind;
   if (sensitiveSlot(slot)) return named === undefined || sensitiveKind(named);
   return named === undefined || Boolean(slotKinds[slot.split('.')[0]!]?.includes(named));
 }
 
 // Whether the words themselves are about health, money, people, contact, identity or sign-in, which keeps a memory
 // Private whatever category the person picks.
-export const sensitiveMemory = (text: string) => sensitiveKind(memoryKind(text));
+export const sensitiveMemory = (text: string) => memoryDefaults(text).sensitive;
 
 export function privateMemory(entry: Pick<Entry, 'sensitive' | 'ownerOnly' | 'kind'>, kinds: ReadonlySet<Kind>) {
   return entry.sensitive || entry.ownerOnly === true || sensitiveKind(entry.kind) || kinds.has(entry.kind);

@@ -8,14 +8,14 @@ import type { GuidedSource, GuidedSelection, ImportSummary } from '../../wallet/
 import { doneAction, kindPill, type OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
 import { actions, element, quietButton, setLines } from './ui/elements';
-import { listRows, notification, rowContent, rowList } from './ui/layout';
+import { groupFooter, listRows, notification, rowContent, rowList } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { alert, field, input, symbolPill } from './ui/forms';
-import { importGroupLabel, importGroupOrder } from './import-reveal-copy';
-import type { RevealItem } from './import-reveal';
+import { askedNote, importGroupLabel, importGroupOrder } from './import-reveal-copy';
+import type { RevealGroup, RevealItem } from './import-reveal';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
-  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean };
+  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean; pastQuestion?: boolean };
 // What the answer holds that bleib already keeps: counted, and listed in the reveal (loop 3 P1-2).
 type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
 type Plan = { revision: string; rows: ReviewRow[]; already?: Known[] };
@@ -58,7 +58,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups?.[index] ?? 'memories';
   const place = (row: ReviewRow) => {
     const category = memoryCategory({ title: row.content, kind: row.kind });
-    const group = groupOf(row.index, row.content, category);
+    const group: RevealGroup = row.pastQuestion ? 'asked' : groupOf(row.index, row.content, category);
     placed.set(row.index, { group, category, sensitive: row.sensitive });
     return { group, category };
   };
@@ -148,14 +148,15 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (saveLabel) saveLabel.textContent = kept || !options.skipped ? saveText(kept) : t('Done', 'Fertig');
     if (!options.skipped) summary.disabled = !kept;
   }
-  const groups = new Map<ImportGroup, HTMLElement>();
-  const sections = new Map<ImportGroup, HTMLElement>();
+  const groups = new Map<RevealGroup, HTMLElement>();
+  const sections = new Map<RevealGroup, HTMLElement>();
   for (const row of rows) {
     const check = input('', 'checkbox');
     // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped (journey A P0-3).
     // Only a real conflict between two answers, or a line that looks like a password or key (promise audit 3 N24), waits
     // for the person's choice.
-    check.checked = !row.choiceNeeded && !row.secret && !row.steering;
+    // So does a past question ("I have asked about …"), which waits unticked in its own group (real-site finding 8).
+    check.checked = !row.choiceNeeded && !row.secret && !row.steering && !row.pastQuestion;
     if (check.checked) selection.set(row.index, { index: row.index });
     const { group, category } = place(row);
     if (options.compact && !row.choiceNeeded) continue;
@@ -164,7 +165,9 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       groupRows = listRows();
       groupRows.classList.add('text-rows');
       groups.set(group, groupRows);
-      sections.set(group, rowList(importGroupLabel(view.language, group), groupRows));
+      const section = rowList(importGroupLabel(view.language, group, provider === 'bleib' ? undefined : provider), groupRows);
+      if (group === 'asked') section.append(groupFooter(askedNote(view.language)));
+      sections.set(group, section);
     }
     const item = element('li');
     const keep = element('div', '', 'cell-copy');

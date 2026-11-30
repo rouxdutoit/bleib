@@ -9,12 +9,12 @@ import { ownerCall } from './owner-transport';
 import { element } from './ui/elements';
 import { field, input, select } from './ui/forms';
 import { libraryChanged, secondaryLine, unreadLines } from './guided-import-view';
-import { showReveal, type RevealItem, type RevealLive } from './import-reveal';
+import { showReveal, type RevealGroup, type RevealItem, type RevealLive } from './import-reveal';
 import { fromLocationSetting, locationSettingNote, maskSecret } from './import-reveal-copy';
 import { providers, type Site } from './providers';
 
 type Row = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
-  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean };
+  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean; pastQuestion?: boolean };
 type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
 type Plan = { revision: string; rows: Row[]; already?: Known[] };
 type Saved = ImportSummary & { canUndo: boolean };
@@ -50,11 +50,11 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const known = (preview.value as Plan).already ?? [];
   const groupOf = (index: number, content: string, category: MemoryCategory): ImportGroup =>
     category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups[index] ?? 'memories';
-  const placed = (content: string, kind: Kind, index: number): { category: MemoryCategory; group: ImportGroup } => {
+  const placed = (content: string, kind: Kind, index: number, asked = false): { category: MemoryCategory; group: RevealGroup } => {
     // A row's chip matches its heading: Gemini's location setting is a place among the memories (finding 25).
     if (fromLocationSetting(options.site, content)) return { category: 'location', group: 'memories' };
     const category = memoryCategory({ title: content, kind });
-    return { category, group: groupOf(index, content, category) };
+    return { category, group: asked ? 'asked' : groupOf(index, content, category) };
   };
   // Where a row came from, when it isn't something the AI remembered.
   const origin = (content: string) => fromLocationSetting(options.site, content)
@@ -62,6 +62,8 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const ticks = new Map<number, HTMLInputElement>();
   // Lines bleib itself leaves out for safety: they don't make the founder's line say less, they get a quiet line of their own.
   const heldBack = (row: Row) => Boolean(row.secret || row.steering);
+  // What bleib leaves unticked by itself: those, and past questions (real-site finding 8). None makes the line say less.
+  const leftByBleib = (row: Row) => heldBack(row) || Boolean(row.pastQuestion);
   const decisions = new Map<number, HTMLSelectElement>();
   let live: RevealLive | undefined;
   const unread = unreadLines(view, options.unread, options.facts.length, () => changed());
@@ -71,7 +73,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     return ticks.get(row.index)?.checked ? [{ index: row.index }] : [];
   });
   const items: RevealItem[] = rows.map(row => {
-    const { category, group } = placed(row.content, row.kind, row.index);
+    const { category, group } = placed(row.content, row.kind, row.index, row.pastQuestion);
     const item: RevealItem = { content: row.content, group, category, sensitive: row.sensitive };
     if (row.conflicts.length) {
       const existing = [...new Set(row.conflicts)];
@@ -89,7 +91,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     // Everything comes over, as Safari's import does; sensitive kinds are kept Private. Only a contradiction inside the
     // answer, a line that looks like a password or key (promise audit 3 N24) or one that steers an AI (loop 5 security
     // P1-1) waits for the person.
-    check.checked = !row.choiceNeeded && !row.secret && !row.steering;
+    check.checked = !row.choiceNeeded && !leftByBleib(row);
     check.addEventListener('change', () => changed());
     ticks.set(row.index, check);
     // The review's own row: the tick and the statement as one label, its hit target, in the copy column.
@@ -103,7 +105,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     const notes = [...origin(row.content), ...(why ? [secondaryLine(why)] : [])];
     const extra = notes.length ? element('div', '', 'import-review-extra') : undefined;
     extra?.append(...notes);
-    return { ...item, control: label, extra, counted: heldBack(row) ? () => check.checked : undefined };
+    return { ...item, control: label, extra, counted: leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
   });
   for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: true,
     control: pastTick(item.content) });
@@ -138,12 +140,12 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const settle = () => queue = queue.then(apply, apply);
   // The figure and lines follow each tick at once; nothing is saved until a forward action calls `settle`.
   function changed() { live?.refresh(); }
-  const left = (row: Row) => heldBack(row) && !ticks.get(row.index)?.checked;
+  const left = (row: Row) => leftByBleib(row) && !ticks.get(row.index)?.checked;
   // "All" holds while only lines bleib left out for safety are unticked; the person leaving a line out, or an unread line,
   // makes it say only what is true (loop 5 journey P2-1).
   const complete = () => !unread.left().length && rows.every(row => decisions.has(row.index) || ticks.get(row.index)?.checked || left(row));
   const held = () => {
-    const out = rows.filter(left);
+    const out = rows.filter(row => heldBack(row) && left(row));
     return { secrets: out.filter(row => row.secret).length, instructions: out.filter(row => !row.secret).length,
       first: out.length ? ticks.get(out[0]!.index) : undefined };
   };

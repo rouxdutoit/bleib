@@ -1,6 +1,6 @@
 import { randomUUID, sha256 } from './primitives.js';
 import { canonical, UserError, type Entry, type Kind, type Proposal } from './domain.js';
-import { memoryDefaults } from './memory-assistance.js';
+import { memoryDefaults, pastQuestion } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { secretLine, steeringLine } from './draft-secrets.js';
@@ -212,7 +212,9 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     const secret = secretLine(content);
     // So is a line that tells the AI what to do instead of saying something about the person (loop 4 security P2-8).
     const steering = !secret && steeringLine(content);
-    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret, steering }];
+    // "I have asked about …" is chat history, rarely useful as context: it waits unticked in its own group (finding 8).
+    const asked = !secret && !steering && pastQuestion(content);
+    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret, steering, pastQuestion: asked }];
   });
   const revision = sha256(JSON.stringify(rows));
   return { rows, revision, already };

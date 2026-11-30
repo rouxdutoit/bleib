@@ -1,7 +1,7 @@
 // The words of the reveal that ends every import from an AI (founder, 28 Nov): what that AI kept, counted, and the one
 // next step. Pure, so the unit tests read every singular, plural and zero in both languages.
 type Language = 'en' | 'de';
-type Group = 'about' | 'preferences' | 'memories';
+type Group = 'about' | 'preferences' | 'memories' | 'asked';
 
 const words = (language: Language, en: string, de: string) => language === 'de' ? de : en;
 const counted = (language: Language, count: number, one: string, many: string) =>
@@ -59,12 +59,17 @@ export const switchOffMemory = (language: Language, name: string) =>
   words(language, `Switch Off ${possessive(name)} Memory`, `Gedächtnis von ${name} ausschalten`);
 
 // The review's groups, in its order; the reveal lists what was kept under the same headings.
-export const importGroupOrder: readonly Group[] = ['about', 'preferences', 'memories'];
-export const importGroupLabel = (language: Language, group: Group) => ({
+export const importGroupOrder: readonly Group[] = ['about', 'preferences', 'memories', 'asked'];
+export const importGroupLabel = (language: Language, group: Group, name = 'ChatGPT') => ({
   about: words(language, 'About you', 'Über dich'),
   preferences: words(language, 'How AIs should answer', 'Wie KIs antworten sollen'),
   memories: words(language, 'Memories', 'Erinnerungen'),
+  // ChatGPT keeps "I have asked about …" as chat history (real-site finding 8): its own group, unticked.
+  asked: words(language, `Things you asked ${name} about`, `Was du ${name} gefragt hast`),
 })[group];
+// Under the past questions: why they wait unticked, in one line.
+export const askedNote = (language: Language) =>
+  words(language, 'Past questions, rarely useful as context. Tick any you want to keep.', 'Frühere Fragen, als Kontext selten nützlich. Hak an, was du behalten möchtest.');
 
 // A password or key bleib left out is shown with its middle hidden, so the reveal never prints it (journey loop 4 P2-6).
 export function maskSecret(text: string) {
