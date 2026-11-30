@@ -609,7 +609,7 @@ function setupState() {
   const setup = setupPanel();
   const other = menuButton(text('Other Options', 'Weitere Optionen'), [{ label: text('Use a Passphrase Instead', 'Passphrase verwenden'), run() {} }]);
   setupStep(setup, text('Create your bleib', 'Erstelle dein bleib'), [
-    element('p', text('Confirm it’s you, for example with your device PIN.', 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte‑PIN.')),
+    element('p', text('Create a passkey, for example with your device PIN.', 'Erstelle einen Passkey, zum Beispiel mit deiner Geräte‑PIN.')),
   ], setupActions(button(text('Continue with Passkey', 'Mit Passkey fortfahren'), () => {}, true), other.root));
   return spec(setup, measure(() => setup, '--proof-width', 'width', width), measure(() => setup, '--setup-height', 'height', height));
 }

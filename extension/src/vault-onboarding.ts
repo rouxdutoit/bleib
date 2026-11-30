@@ -213,7 +213,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   }, output, view.reload);
   const open = () => {
     output.textContent = '';
-    if (passkeyOffered) setupStep(panel, copy.setupPasskey, [element('p', copy.passkeyHelp), output], setupActions(passkey, alternatives.root));
+    if (passkeyOffered) setupStep(panel, copy.setupPasskey, [element('p', copy.passkeyHelp), output], setupActions(passkey, alternatives.root), undefined, true);
     else choosePhrase();
   };
   open();

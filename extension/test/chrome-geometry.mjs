@@ -103,7 +103,11 @@ async function setupStep(page, name, color, loaded = false) {
       scroll: (() => { const body = panel.querySelector('.setup-body'); return body ? body.scrollHeight - body.clientHeight : 0; })() };
   });
   const issues = [];
-  if (step.width !== setupFrame.width || step.height !== setupFrame.height) issues.push(`the setup panel is ${step.width} × ${step.height}`);
+  // Create with a passkey has one line to say, so its panel is sized to it (0.9.11 P2: it was mostly empty); every other
+  // step keeps the one fixed panel.
+  const fitted = name === 'setup-passkey';
+  if (step.width !== setupFrame.width || (fitted ? step.height >= setupFrame.height : step.height !== setupFrame.height))
+    issues.push(`the setup panel is ${step.width} × ${step.height}`);
   if (!step.primary) issues.push('the setup panel has no trailing primary');
   else if (setupPrimary && JSON.stringify(step.primary) !== JSON.stringify(setupPrimary)) issues.push(`the primary moved to ${JSON.stringify(step.primary)}`);
   else setupPrimary ??= step.primary;

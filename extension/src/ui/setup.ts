@@ -2,8 +2,10 @@ import { actions, element } from './elements';
 import { mark } from './icons';
 
 // One Setup Assistant page: the mark and title, a body that scrolls on short screens,
-// and the footer with the trailing primary in the same place on every step (blueprint 07).
-export function setupStep(panel: HTMLElement, title: string, body: HTMLElement[], footer: HTMLElement, form?: HTMLFormElement) {
+// and the footer with the trailing primary in the same place on every step (blueprint 07). A `fit` page with one line to
+// say is sized to it, as a short sheet is, rather than leaving the fixed panel mostly empty.
+export function setupStep(panel: HTMLElement, title: string, body: HTMLElement[], footer: HTMLElement, form?: HTMLFormElement, fit = false) {
+  panel.classList.toggle('setup-fit', fit);
   const content = element('div', '', 'setup-body');
   content.append(...body);
   const header = setupHeading(title);

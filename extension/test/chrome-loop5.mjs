@@ -750,6 +750,11 @@ export async function checkPasskeyFailStates(build) {
     await cdp.send('WebAuthn.enable');
     const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
       transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: false, hasPrf: true, automaticPresenceSimulation: true } });
+    // 0.9.11 P2: Create says what the passkey step does and is sized to its one line, not a mostly empty panel.
+    await owner.getByText('Create a passkey, for example with your device PIN.', { exact: true }).waitFor({ timeout: 15_000 });
+    const gap = await owner.locator('.setup-flow').evaluate(panel => panel.querySelector('.setup-actions').getBoundingClientRect().top -
+      panel.querySelector('.setup-body > p').getBoundingClientRect().bottom);
+    assert.ok(gap <= 48, `Create leaves ${gap} px empty between its line and its buttons`);
     await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 15_000 });
     // The refused ceremony: either Try Again with the passphrase one menu away, or the passphrase step with its reason.
     const retry = owner.getByRole('button', { name: 'Try Again', exact: true });

@@ -80,7 +80,7 @@ async function timeKdf(cdp) {
 const labels = {
   'en-US': {
     other: 'Other Options', back: 'Back', passkey: 'Continue with Passkey', fallback: 'Use a Passphrase Instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with Passkey', openKit: 'Open with Recovery Kit',
-    passkeyHelp: 'Confirm it’s you, for example with your device PIN.', cancel: 'Cancel',
+    passkeyHelp: 'Create a passkey, for example with your device PIN.', cancel: 'Cancel',
     create: 'Create Your bleib', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore Your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
@@ -90,7 +90,7 @@ const labels = {
   },
   'de-DE': {
     other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
-    passkeyHelp: 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte‑PIN.', cancel: 'Abbrechen',
+    passkeyHelp: 'Erstelle einen Passkey, zum Beispiel mit deiner Geräte‑PIN.', cancel: 'Abbrechen',
     create: 'Dein bleib erstellen',
     kit: 'Wiederherstellungspaket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',

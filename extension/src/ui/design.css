@@ -1803,6 +1803,8 @@ dialog > .card > .sheet-actions { flex: none; }
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; align-items: start;
   block-size: min(var(--setup-height), calc(100dvh - 2 * var(--panel-inset))); overflow: hidden;
 }
+/* A step with one line to say (Create, with a passkey) is sized to its content, up to the same panel. */
+.setup-flow.setup-fit { block-size: auto; max-block-size: min(var(--setup-height), calc(100dvh - 2 * var(--panel-inset))); }
 .setup-form { display: contents; }
 .setup-body {
   display: flex; flex-direction: column; gap: var(--setup-content-gap); align-self: stretch; min-block-size: 0; overflow: auto;
