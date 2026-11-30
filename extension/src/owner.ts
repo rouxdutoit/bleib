@@ -556,7 +556,7 @@ async function render() {
       history.replaceState(null, '', 'owner.html');
       void importDone(view);
     }
-    if (['import-reply', 'bring', 'next-ai', 'import-paused'].includes(route)) {
+    if (['import-reply', 'bring', 'next-ai', 'import-paused', 'import-run'].includes(route)) {
       const leave = () => { history.replaceState(null, '', 'owner.html'); };
       leave();
       if (route === 'import-reply') void importAnswer(view, leave);

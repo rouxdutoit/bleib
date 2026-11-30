@@ -524,7 +524,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // During an import the tour paints its own card here and carries on once Memory is off; the plain guide would
       // cover that card and stop the tour (seen with the AI tab in view).
       if (tour.blocking()) return;
-      // Once the person said Done to "memory is off", nothing more needs saying here.
+      // Once the person said Done to the line that says the memory is off, nothing more needs saying here.
       if (guideDone && observedMemory === 'off') { controls.replaceChildren(); return; }
       const site = route.site;
       controls.replaceChildren(settingsGuide(site, observedMemory ?? 'unknown', language, () => switchOffHere(site),
@@ -554,7 +554,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     await switchOffHere(site);
   }
   // The same switch-off the import uses, from the guide's Switch Off or from Switch It Off in bleib: bleib flips the
-  // switches itself and answers Claude's question with Pause memory. The guide then shows "memory is off" with Done, or
+  // switches itself and answers Claude's question with Pause memory. The guide then says the AI's memory is off, with Done, or
   // a tell says why bleib couldn't.
   async function switchOffHere(site: Site) {
     const outcome = await switchMemoryOff(site);

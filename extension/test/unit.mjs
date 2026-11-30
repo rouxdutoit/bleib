@@ -2336,3 +2336,55 @@ test('bleib suggests a passphrase of five common words, uniformly picked, and cl
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(clipboard, 'maple-river-candle-orbit-quiet');
 });
+
+test('Bring your memories says "Reading…" only while bleib reads, and a step that never started says so (LOOPFIX 6 findings 1, 2, 6)', async () => {
+  const { rowState, stalled, running } = await bundle('import-progress', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const { startChecklist, begin, absorbRun } = await ts('import-checklist');
+  const now = 1_000_000;
+  // A checklist left over from a run that never started: no progress, only each AI's account line (finding 1).
+  const stale = begin(startChecklist(['chatgpt', 'claude', 'gemini']), 'chatgpt');
+  for (const site of ['chatgpt', 'claude', 'gemini']) assert.deepEqual(rowState('en', site, stale, undefined, now), { account: true });
+  // While bleib asks: only the AI it is on says what it is doing; the rest wait; nothing reads before the prompt is sent.
+  const steps = [{ site: 'chatgpt' }, { site: 'claude' }, { site: 'gemini' }];
+  const opening = { site: 'chatgpt', stage: 'draft', steps, since: now - 2000, heard: true };
+  assert.equal(rowState('en', 'chatgpt', stale, opening, now).text, 'Opening…');
+  assert.equal(rowState('en', 'claude', stale, opening, now).text, 'Waiting');
+  const reading = { ...opening, stage: 'sent' };
+  assert.equal(rowState('en', 'chatgpt', stale, reading, now).text, 'Reading…');
+  assert.equal(rowState('de', 'chatgpt', stale, reading, now).text, 'Wird gelesen …');
+  // An answer read counts, an unreadable one asks to be pasted, and the next AI is the one reading.
+  const later = { site: 'gemini', stage: 'sent', steps: [{ site: 'chatgpt', count: 214 }, { site: 'claude', unread: true }, { site: 'gemini' }] };
+  assert.deepEqual(rowState('en', 'chatgpt', stale, later, now), { done: true, text: '214 found' });
+  assert.equal(rowState('en', 'claude', stale, later, now).text, 'Paste the answer in bleib');
+  assert.equal(rowState('en', 'gemini', stale, later, now).text, 'Reading…');
+  // Finding 2: a step whose page never answered within 10 s has stalled; one that answered has not.
+  const silent = { site: 'chatgpt', stage: 'draft', steps, since: now - 10_000 };
+  assert.equal(stalled(silent, now), true);
+  assert.equal(stalled({ ...silent, heard: true }, now), false);
+  assert.equal(stalled({ ...silent, since: now - 9000 }, now), false);
+  assert.deepEqual(rowState('en', 'chatgpt', stale, silent, now), { text: 'Didn’t start', stalled: true });
+  // Once the run is over its findings stay for the summary: an empty answer and an AI left out.
+  const done = { site: 'gemini', stage: 'done', steps: [{ site: 'chatgpt', count: 4 }, { site: 'claude', empty: true }, { site: 'gemini', skipped: true }] };
+  assert.equal(running(done, now), false);
+  const kept = absorbRun(stale, done.steps);
+  assert.deepEqual(kept.empty, ['claude']);
+  assert.deepEqual(kept.skipped, ['gemini']);
+  assert.equal(rowState('en', 'claude', kept, done, now, {}, { claude: 'off' }).text, 'Claude remembers nothing about you, and its own memory is off.');
+  assert.equal(rowState('en', 'gemini', kept, done, now).text, 'Not used');
+  // The summary says whose memory is off, after what came in (findings 10, 24).
+  const saved = { ...kept, done: { ...kept.done, chatgpt: 4 } };
+  assert.equal(rowState('en', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 found · ChatGPT’s memory is off');
+  assert.equal(rowState('de', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 gefunden · Das Gedächtnis von ChatGPT ist aus');
+});
+
+test('practice starts from what the person brought in, then every other everyday task (LOOPFIX 6 finding 11)', async () => {
+  const { practiceCandidates } = await bundle('practice-task', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const seat = practiceCandidates(['I prefer aisle seats.'], 'en');
+  assert.equal(seat[0].text, 'Plan a flight.');
+  assert.equal(practiceCandidates(['I am vegetarian.'], 'en')[0].text, 'What should I cook tonight?');
+  assert.equal(practiceCandidates(['Ich esse vegetarisch.'], 'de')[0].text, 'Was soll ich heute Abend kochen?');
+  assert.equal(new Set(seat.map(task => task.text)).size, seat.length, 'a task is offered twice');
+  assert.ok(seat.length <= 12 && seat.every(task => task.language === 'en' && task.text.length <= 120 && !/\n/u.test(task.text)));
+  assert.ok(!seat.some(task => /Lisbon|Lissabon/u.test(task.text)), 'the built-in fallback is not a candidate');
+});
+

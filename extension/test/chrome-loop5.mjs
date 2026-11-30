@@ -149,18 +149,14 @@ export async function checkImportRead(build) {
     const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
     // An earlier reply in the same chat already holds a block, before Send (the reviewer's "early").
     await ai.evaluate(text => window.fixtureReply(text, { streamMs: 0 }), planted('early'));
-    await ai.locator('#provider-send').click();
-    await waitFor(async () => (await chatCardText(ai)).includes('bleib reads ChatGPT’s answer when it’s ready.'), 'the card did not say bleib reads the answer');
+    await bleibSent(ai);
+    await waitFor(async () => (await chatCardText(ai)).includes('Reading ChatGPT’s answer…'), 'the card did not say bleib reads the answer');
     // After Send: a block in a sidebar and one in the person's own message ("nav", "user").
     await ai.evaluate(text => window.fixtureReply(text, { where: 'nav' }), planted('nav'));
     await ai.evaluate(text => window.fixtureReply(text, { where: 'user' }), planted('user'));
     await delay(5000);
     assert.equal(await reveal.count(), 0, 'P1-2: a block before Send, in a sidebar or in the person’s message opened the reveal');
     assert.deepEqual(await s.titles(), [], 'P1-2: something was saved from outside the AI’s new reply');
-    // The AI's reply has no clean block: bleib offers Paste Answer.
-    await ai.evaluate(() => window.fixtureReply('Sorry, I can’t list what I remember.', { streamMs: 300 }));
-    await waitFor(async () => (await chatCardText(ai)).includes('bleib couldn’t find the list in ChatGPT’s answer.'), 'P1-2: no Paste Answer for a reply without a block', 10_000);
-    assert.match(await chatCardText(ai), /Paste Answer/u);
     // The AI's real reply: prose around the JSON in the same block, steering lines and a token inside it.
     const before = performance.now();
     await ai.evaluate(text => window.fixtureReply(text), `Here is your list:\n${JSON.stringify(answer, null, 1)}\n${prose.join('\n')}\n`);
@@ -588,7 +584,7 @@ export async function checkImportVolume(build) {
     const ai = await opened;
     const composer = ai.getByRole('textbox', { name: 'Message' });
     await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
-    await ai.locator('#provider-send').click();
+    await bleibSent(ai);
     const item = index => `I keep a notebook for project ${index + 1}.`;
     const answer = { format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: Array.from({ length: 10 }, (_, index) => `I collect postcards from town ${index + 1}.`),
       preferences: Array.from({ length: 30 }, (_, index) => `I prefer answers with ${index + 2} examples.`), memories: Array.from({ length: 360 }, (_, index) => item(index)) };
@@ -629,12 +625,13 @@ export async function checkEmptyAnswer(build, memory) {
     const ai = await opened;
     const composer = ai.getByRole('textbox', { name: 'Message' });
     await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
-    await ai.locator('#provider-send').click();
+    await bleibSent(ai);
     await ai.evaluate(() => window.fixtureReply(JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] })));
     // No reveal; the tab goes to the settings page by itself and back to a chat.
     await ai.waitForURL(/\/settings\/personalization/u, { timeout: 20_000 });
     assert.equal(await s.owner.getByRole('dialog', { name: /kept about you/u }).count(), 0, 'an empty answer opened a reveal');
-    const banner = s.owner.locator('.status-banner');
+    // The summary is a sheet that waits (LOOPFIX 6 finding 24), with what bleib found on ChatGPT's row.
+    const banner = s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
     await banner.getByText('Your AIs remember nothing about you.', { exact: false }).waitFor({ timeout: 30_000 });
     const line = { off: 'ChatGPT remembers nothing about you, and its own memory is off.', on: 'ChatGPT remembers nothing yet, but its own memory is still on.',
       none: 'ChatGPT remembers nothing about you.' }[memory];
@@ -643,14 +640,16 @@ export async function checkEmptyAnswer(build, memory) {
     assert.equal(await s.titles().then(list => list.length), 0, 'an empty answer saved something');
     if (memory === 'on') {
       // One tap in bleib: bleib switches ChatGPT's memory off on its page and confirms it.
+      // The run gave its ChatGPT tab back when it ended (LOOPFIX 6 finding 24), so Switch Off opens ChatGPT again.
       await banner.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
-      await ai.waitForURL(/\/settings\/personalization/u, { timeout: 15_000 });
-      const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
+      const settings = await waitFor(() => s.context.pages().find(page => /\/settings\/personalization/u.test(page.url())), 'Switch Off did not open ChatGPT’s settings', 15_000);
+      assert.equal(ai.isClosed(), true, 'the run left its ChatGPT tab open');
+      const toggle = settings.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
       await waitFor(async () => await toggle.getAttribute('aria-checked') === 'false', 'Switch It Off did not switch it off', 15_000);
-      await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'no confirmation in the chat', 10_000);
+      await waitFor(async () => (await chatCardText(settings)).includes('ChatGPT’s memory is off.'), 'no confirmation in the chat', 10_000);
       // The confirmation says it all: no guide asking the person to switch off what bleib just switched off.
       await delay(800);
-      assert.doesNotMatch(await chatCardText(ai), /Switch off ChatGPT’s memory\?/u, 'the memory guide still asks after bleib switched it off');
+      assert.doesNotMatch(await chatCardText(settings), /Switch off ChatGPT’s memory\?/u, 'the memory guide still asks after bleib switched it off');
     }
   } finally { await s.close(); }
 }
@@ -685,19 +684,22 @@ export async function checkTourSwitchOff(build) {
     const composer = ai.getByRole('textbox', { name: 'Message' });
     await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
     await ai.bringToFront();
-    await ai.locator('#provider-send').click();
+    await bleibSent(ai);
     await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
       about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.'] }));
     const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
     await reveal.waitFor({ timeout: 15_000 });
     await reveal.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
+    // bleib switches it off in ChatGPT's tab, and the reveal says so (LOOPFIX 6 findings 10, 24); with the tab in view, its
+    // own card says so too, and the plain memory guide never covers it.
     await ai.bringToFront();
     await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
-    await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT won’t keep new memories.'), 'the tour card did not say the memory is off', 15_000);
-    assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'false', 'bleib did not switch the memory off');
+    await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'the tour card did not say the memory is off', 15_000);
     assert.doesNotMatch(await chatCardText(ai), /Switch off ChatGPT’s memory\?/u, 'the plain memory guide covered the tour');
-    // The tour carries on by itself: the try-it example in a chat.
-    await ai.waitForURL(url => !/settings/u.test(url.pathname), { timeout: 15_000 });
+    await reveal.locator('.setup-success').filter({ hasText: 'ChatGPT’s memory is off.' }).waitFor({ timeout: 15_000 });
+    assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('importTourChoicesV1'))).importTourChoicesV1?.chatgpt, 'off', 'bleib did not switch the memory off');
+    // The run carries on by itself: the summary, which waits, offers practice in ChatGPT.
+    await s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true }).getByRole('button', { name: 'Try It in ChatGPT', exact: true }).waitFor({ timeout: 15_000 });
   } finally { await s.close(); }
 }
 
@@ -729,7 +731,7 @@ export async function checkSignedOutAndHidden(build) {
     await proceed.click();
     const ai = await opened;
     await waitFor(async () => /bleib-import/u.test(await ai.getByRole('textbox', { name: 'Message' }).textContent()), 'the prompt was not written', 20_000);
-    await ai.locator('#provider-send').click();
+    await bleibSent(ai);
     // The tab goes to the background as far as bleib can tell (its own world sees the page hidden), then the reply ends.
     const cdp = await s.context.newCDPSession(ai);
     const contexts = new Map();
@@ -816,6 +818,11 @@ export async function checkDualApproval(build) {
     });
     assert.equal((await s.call({ action: 'approvals' })).value.items.length, 0, 'the request is still waiting');
   } finally { await s.close(); }
+}
+
+// bleib sends its import prompt itself, once, after Continue (LOOPFIX 6 finding 3); the person never presses Send.
+async function bleibSent(ai) {
+  await waitFor(async () => (await ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length)) === 1, 'bleib did not send its prompt', 15_000);
 }
 
 // bleib's chat card lives in a closed shadow root; the accessibility tree reads it as a person's screen reader does.

@@ -130,14 +130,15 @@ async function a2(session) {
   const answer = { format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: ['My name is Sam.', 'I work as a product designer.'], preferences: ['I prefer short answers.'],
     memories: ['I am vegetarian.', 'I have asthma.', 'I live in Berlin.'] };
+  // LOOPFIX 6: one AI here; the whole run (every AI asked before any reveal) is the import tour's own suite.
+  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
   const opened = context.waitForEvent('page');
   await byName(owner, 'Continue').click();
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
-  await ai.getByText('bleib wrote this for you. Press Send.', { exact: true }).waitFor();
-  await ai.locator('#provider-send').click();
-  // A P1-5 and journey loop 4 P1-1: after Send the card says bleib reads the answer itself; nobody copies it.
-  await ai.getByText('bleib reads ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
+  // LOOPFIX 6 finding 3: Continue was the consent; bleib sends its question itself and reads the answer, nobody copies it.
+  await ai.getByText('Reading ChatGPT’s answer…', { exact: true }).waitFor({ timeout: 8000 });
+  assert.equal(await ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length), 1, 'bleib did not send its prompt itself');
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify(answer));
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
   await reveal.waitFor({ timeout: 10_000 });
@@ -156,38 +157,36 @@ async function a2(session) {
   assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
   for (const fact of facts) assert.equal(await rows(owner).filter({ hasText: fact }).count(), 0, `loop 5 security P1-1: "${fact}" was saved before the person chose`);
   await byName(reveal, 'Switch Off ChatGPT’s Memory').click();
-  const memory = ai.getByRole('switch').last();
-  await memory.waitFor();
-  // Loop 3 P1-1: coming back to bleib before finishing the memory guide shows a full library, not an empty one.
-  await owner.bringToFront();
+  // bleib switched ChatGPT's memory off itself after the tap, in ChatGPT's tab, and the reveal says so (LOOPFIX 6 finding 10).
+  await reveal.locator('.setup-success').filter({ hasText: 'ChatGPT’s memory is off.' }).waitFor({ timeout: 10_000 });
+  // Loop 3 P1-1: behind the summary, the library is full, not empty.
+  const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+  await summary.waitFor({ timeout: 10_000 });
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: bleib looks empty after Switch Off', 5000);
   assert.equal(await owner.getByText('Your memories will appear here.', { exact: true }).count(), 0);
-  results.push('loop 5 security P1-1 the reveal saves nothing until Switch Off; the library is full when you come back');
+  results.push('loop 5 security P1-1 the reveal saves nothing until Switch Off; the library is full behind the summary');
+  await byName(summary, 'Try It in ChatGPT').click();
   await ai.bringToFront();
-  // bleib switched ChatGPT's memory off itself after the tap, and confirms it (founder, loop 5).
-  await waitFor(async () => await memory.getAttribute('aria-checked') === 'false', 'bleib did not switch ChatGPT’s memory off', 10_000);
-  await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   // P0-2: Undo on the staged Add keeps the tour's next step.
   await ai.locator('.chat-tells .pill-remove, .chat-tells button[aria-label^="Undo"]').first().click();
   await ai.getByText('Removed from your draft.', { exact: true }).waitFor();
-  const next = byName(ai, 'Continue Tour');
+  const next = byName(ai, 'Continue');
   await next.waitFor();
   await delay(7000);
-  assert.equal(await next.isVisible(), true, 'A P0-2: Continue Tour is still there after the tell would have faded');
+  assert.equal(await next.isVisible(), true, 'A P0-2: Continue is still there after the tell would have faded');
   results.push('A P0-3 import keeps every fact by default and keeps the health detail Private; job and city stay everyday');
-  results.push('A P0-2 Undo on the staged Add keeps Continue Tour');
+  results.push('A P0-2 Undo on the staged Add keeps Continue');
   // P0-1: back in bleib through the tab bar, the library already shows the import.
   await owner.bringToFront();
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
   results.push('A P0-1 the library shows the imported memories on return, without a reload');
-  // Journey loop 4 P1-1: Continue Tour goes straight on to the next AI chosen at Start, in the same tab.
+  // LOOPFIX 6 finding 24: Continue ends practice, and the tab bleib opened for ChatGPT is given back.
   await next.click();
-  await ai.waitForURL(origin + fixturePaths.claude.chat);
-  await ai.getByText('2 of 3 · Claude', { exact: true }).waitFor();
-  results.push('journey loop 4 P1-1 bleib reads the answer from the page, the reveal is the review, and the tour goes on to Claude');
-  await ai.close();
+  await waitFor(() => ai.isClosed(), 'the practice tab was not given back', 10_000);
+  await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor();
+  results.push('LOOPFIX 6 bleib sends its own prompt, reads the answer, switches memory off in the background, and gives the tab back');
 }
 
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.

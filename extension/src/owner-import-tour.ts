@@ -1,5 +1,4 @@
 import { permissionExplanation, requestSite, sitePattern } from './provider-consent';
-import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
 import { bleibImportBlock, importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { revealImport } from './import-review-reveal';
@@ -8,14 +7,17 @@ import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
-import { begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingAnywhere, pendingSite, readChecklist as readStored, rememberedNothing, returned, startChecklist,
-  storeChecklist as storeStored, type Checklist, type MemoryChoices } from './import-checklist';
+import { absorbRun, begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingAnywhere, pendingSite, readChecklist as readStored, returned, startChecklist,
+  storeChecklist as storeStored, tourKey, type Checklist, type MemoryChoices } from './import-checklist';
+import { rowState, running, stalled, type EmptyState, type LiveRun } from './import-progress';
+import { memoryOffLine, pauseAdvice } from './memory-guide';
+import { practiceTask } from './practice-task';
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton, setLines } from './ui/elements';
 import { alert, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
-import { notification, ownerIcon, providerIcon, listRows, successTell, textPair } from './ui/layout';
+import { notification, ownerIcon, providerIcon, listRows, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { complete, completeButton } from './ui/button-state';
 import { clipboard, releaseClipboard } from './clipboard-grant';
@@ -44,10 +46,10 @@ const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, che
 
 
 // "Bring your memories", as System Settings → Internet Accounts lists accounts and Setup Assistant ends a privacy step
-// (founder, loop 5). Screen 1 chooses and signs in: one row per AI with a leading tick, its mark and name, and a
-// trailing "Signed In" or "Sign In…" (the AI's own sign-in page); unticking dims the row. The privacy line sits above
-// the buttons with "How bleib handles your data…". Continue runs the chosen AIs in order by itself. Screen 2 (the same
-// sheet once the import runs) shows each row's progress and leads into the reveal; no step counter, no per-row Import.
+// (founder, loop 5). Screen 1 chooses and signs in: one tile per AI with its mark, its name and its account line ("Signed
+// In" or "Sign In…"); unticking dims the tile. The privacy line sits above the buttons with "How bleib handles your
+// data…". Continue asks every AI chosen by itself. Screen 2 (the same sheet once the run starts) shows each AI's progress
+// live while bleib asks, and becomes the summary that waits once the run is over (findings 1, 6, 24).
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opened: boolean) => void | Promise<void>, next = false) {
   const t = translate(view);
   const title = t('Bring your memories', 'Erinnerungen mitnehmen');
@@ -56,149 +58,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     existing = returned(existing);
     storeChecklist(existing);
   }
-  const body = (close: () => void) => {
-    const rows = listRows();
-    rows.classList.add('import-checklist');
-    if (!existing) rows.classList.add('import-tiles');
-    const output = alert();
-    const intro = element('p', t('Choose the AIs you use. bleib asks each one what it remembers about you.',
-      'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'));
-    const selection = new Map<Site, HTMLInputElement>();
-    const signedIn: Partial<Record<Site, boolean>> = {};
-    let checklist = existing ?? startChecklist([]);
-    const finish = async () => {
-      clearChecklist(localStorage);
-      releaseClipboard();
-      close();
-      if (mount) await skip?.(false);
-    };
-    const after = button(t('Not Now', 'Nicht jetzt'), finish);
-    after.classList.add('plain');
-    const start = async (site: Site, granted: Promise<boolean>, allow = false): Promise<void> => {
-      checklist = begin(checklist, site);
-      storeChecklist(checklist);
-      // The AIs still to come after this one, in the order chosen, so the tour goes straight on to each (journey loop 4 P1-1).
-      const queue = checklist.selected.filter(item => item !== site && checklist.done[item] === undefined && !checklist.skipped.includes(item));
-      const result = await tourMessage('start', { site, language: view.language, allow: allow || await granted === true, checklist: true, queue });
-      if (result.state === 'opened') {
-        close();
-        if (mount) await skip?.(true);
-      } else if (result.state === 'consent_required' && !allow) {
-        intro.textContent = FIXTURE_ORIGIN
-          ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
-          : permissionExplanation(site, view.language);
-        const allowAccess = button(t('Allow Chat Access', 'Zugriff auf Chats erlauben'), async () => {
-          if (await requestSite(site)) await start(site, Promise.resolve(true), true);
-        }, true);
-        primary.replaceWith(allowAccess);
-      } else view.report(result, output);
-    };
-    // One browser prompt covers the AIs being brought in. It must start before any other await in the click.
-    // Chrome asks for paste access in the same prompt, so Paste Answer later opens no second one (journey A target).
-    // The offline fixtures already hold their site access and can't answer a browser prompt, so they ask for sites only.
-    const ask = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))],
-      ...(!FIREFOX && !FIXTURE_ORIGIN && { permissions: clipboard.permissions }) }).catch(() => false);
-    const offers = new Map<Site, HTMLElement>();
-    const statuses = new Map<Site, HTMLElement>();
-    // Continue goes once at least one ticked AI can be asked: signed in, or not seen signed out in this browser.
-    const ready = () => [...selection].some(([site, box]) => box.checked && signedIn[site] !== false);
-    for (const site of sites) {
-      const name = providers[site].name;
-      const row = element('li', '', 'import-checklist-row');
-      const count = checklist.done[site];
-      if (existing) {
-        // Screen 2: what is happening with each AI, as a row of progress; nothing to press per row.
-        const state = element('span', '', 'import-checklist-state done');
-        if (count !== undefined) state.append(drawTick());
-        const empty = checklist.empty?.includes(site);
-        const detail = empty ? t(`${name} remembers nothing about you`, `${name} weiß nichts über dich`)
-          : count === 0 ? t('Nothing new', 'Nichts Neues') : count !== undefined ? t(`${count} found`, `${count} gefunden`)
-          : checklist.skipped.includes(site) || !checklist.selected.includes(site) ? t('Not used', 'Nicht genutzt')
-          : checklist.active === site ? t('Reading…', 'Wird gelesen …') : t('Waiting', 'Wartet');
-        row.append(state, providerIcon(site), textPair(name, detail));
-        if (!empty && count !== undefined) offers.set(site, row);
-      } else {
-        // Screen 1: a selectable tile per AI, as Setup Assistant offers its choices side by side: the AI's mark, its name and
-        // its account line ("Signed In" or Sign In…), with a check badge while chosen. A tap anywhere on the tile toggles it.
-        row.classList.add('import-tile');
-        const control = input('', 'checkbox');
-        control.checked = true;
-        control.classList.add('import-tile-box');
-        selection.set(site, control);
-        const choice = element('label', '', 'import-tile-choice');
-        const badge = element('span', '', 'import-tile-badge done');
-        badge.setAttribute('aria-hidden', 'true');
-        badge.append(drawTick());
-        const logo = providerIcon(site);
-        logo.classList.add('import-tile-logo');
-        choice.append(control, badge, logo, element('strong', name, 'import-tile-name'));
-        const status = element('span', '', 'import-account');
-        statuses.set(site, status);
-        row.append(choice, status);
-        control.addEventListener('change', () => {
-          row.classList.toggle('unchosen', !control.checked);
-          primary.disabled = !ready();
-        });
-      }
-      rows.append(row);
-    }
-    // Each AI's account as this browser last saw it: "Signed In", or "Sign In…", which opens that AI's own sign-in page in
-    // its tab; the row turns to Signed In by itself once bleib sees the chat box there.
-    const paintAccounts = async () => {
-      const stored: Record<string, unknown> = await chrome.storage.session.get(signedInKey).catch(() => ({}));
-      const seen = stored[signedInKey] as Partial<Record<Site, boolean>> | undefined;
-      for (const [site, status] of statuses) {
-        signedIn[site] = seen?.[site];
-        if (seen?.[site] === true) status.replaceChildren(element('span', t('Signed In', 'Angemeldet'), 'secondary'));
-        else {
-          // Signed out, or not seen in this browser yet: Sign In… opens the AI's own sign-in page in its tab; an AI that is
-          // already signed in sends you straight to its chat there, and the tile turns to Signed In by itself.
-          const signIn = button(t('Sign In…', 'Anmelden …'), async () => { await tourMessage('sign-in', { site }); });
-          signIn.classList.add('small');
-          signIn.setAttribute('aria-label', t(`Sign in to ${providers[site].name}`, `Bei ${providers[site].name} anmelden`));
-          status.replaceChildren(signIn);
-        }
-      }
-      primary.disabled = !ready();
-    };
-    const watchAccounts = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'session' && changes[signedInKey] && rows.isConnected) void paintAccounts();
-      else if (!rows.isConnected) chrome.storage.onChanged.removeListener(watchAccounts);
-    };
-    if (!existing) chrome.storage.onChanged.addListener(watchAccounts);
-    // Each AI brought in can still have its Memory switched off from here; bleib does it after the tap (founder, loop 5).
-    if (offers.size) void tourMessage('memory-choices').then(result => {
-      const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
-      for (const site of memoryOffers(checklist, choices, sites)) {
-        // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there.
-        const output = alert();
-        const switchOff = button(switchOffMemory(view.language, providers[site].name), async () => {
-          const result = await ownerMessage({ action: 'memory-switch-off', site });
-          if (result.state !== 'opened') view.report(result, output);
-        });
-        switchOff.classList.add('small');
-        offers.get(site)?.append(switchOff, output);
-      }
-    });
-    const upcoming = pendingSite(checklist);
-    if (existing && !upcoming) after.hidden = true;
-    if (existing) intro.textContent = upcoming ? t('bleib asks each AI in turn.', 'bleib fragt jede KI der Reihe nach.')
-      : t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.');
-    const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Continue', 'Weiter'), async () => {
-      if (!existing) checklist = startChecklist(sites.filter(site => selection.get(site)?.checked && signedIn[site] !== false));
-      const site = pendingSite(checklist);
-      const granted = site ? ask(checklist.selected) : undefined;
-      if (!site) {
-        await finish();
-        if (!mount) await finishTour(view);
-        return;
-      }
-      await start(site, granted!);
-    }, true);
-    const notice = existing ? undefined : privacyNotice(view);
-    if (!existing) void paintAccounts();
-    return { body: [intro, rows, ...(notice && !mount ? [notice] : []), output], primary, after, notice };
-  };
+  const body = (close: () => void) => existing ? progressSheet(view, existing, close) : choiceSheet(view, close, mount, skip);
   if (mount) {
     const picker = body(() => {});
     // In Setup Assistant the privacy line sits with the buttons, so the list keeps the step's room.
@@ -210,6 +70,246 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     const picker = body(() => shell.close());
     return { body: picker.body, primary: picker.primary, cancel: picker.after, initialFocus: 'title' };
   }, view.copy.close);
+}
+
+type Sheet = { body: HTMLElement[]; primary: HTMLButtonElement; after: HTMLButtonElement; notice?: HTMLElement };
+
+// One browser prompt covers the AIs being brought in. It must start before any other await in the click. Chrome asks
+// for paste access in the same prompt, so Paste Answer later opens no second one (journey A target). The offline
+// fixtures already hold their site access and can't answer a browser prompt, so they ask for sites only.
+const askAccess = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))],
+  ...(!FIREFOX && !FIXTURE_ORIGIN && { permissions: clipboard.permissions }) }).catch(() => false);
+
+// Continue: the tap is the consent for every AI chosen (the sheet says bleib sends one question to each), so the
+// background turns Chat Access on for each and asks the first one; the sheet becomes the run's progress (finding 6).
+async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<boolean>, close: () => void,
+  consent: (site: Site) => void, output: HTMLElement, skip?: (opened: boolean) => void | Promise<void>) {
+  const site = pendingSite(checklist);
+  if (!site) return;
+  await granted;
+  // The AIs still to come after this one, in the order chosen, so the run goes straight on to each (journey loop 4 P1-1).
+  const queue = checklist.selected.filter(item => item !== site && checklist.done[item] === undefined && !checklist.skipped.includes(item));
+  const result = await tourMessage('start', { site, language: view.language, checklist: true, queue });
+  if (result.state === 'consent_required') { consent(site); return; }
+  if (result.state !== 'opened') { view.report(result, output); return; }
+  // "Reading…" is stored only once bleib really asks (finding 1).
+  storeChecklist(begin(checklist, site));
+  history.replaceState(null, '', '#import-run');
+  close();
+  if (skip) await skip(true);
+  else importPicker(view);
+}
+
+// Screen 1: a selectable tile per AI, as Setup Assistant offers its choices side by side: the AI's mark, its name and its
+// account line ("Signed In" or Sign In…), with a check badge while chosen. A tap anywhere on the tile toggles it.
+function choiceSheet(view: OwnerView, close: () => void, mount?: HTMLElement, skip?: (opened: boolean) => void | Promise<void>): Sheet {
+  const t = translate(view);
+  const rows = listRows();
+  rows.classList.add('import-checklist', 'import-tiles');
+  const output = alert();
+  const intro = element('p', t('Choose the AIs you use. bleib asks each one what it remembers about you.',
+    'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'));
+  const selection = new Map<Site, HTMLInputElement>();
+  const signedIn: Partial<Record<Site, boolean>> = {};
+  const statuses = new Map<Site, HTMLElement>();
+  const after = button(t('Not Now', 'Nicht jetzt'), async () => {
+    clearChecklist(localStorage);
+    releaseClipboard();
+    close();
+    if (mount) await skip?.(false);
+  });
+  after.classList.add('plain');
+  // Continue goes once at least one ticked AI can be asked: signed in, or not seen signed out in this browser.
+  const ready = () => [...selection].some(([site, box]) => box.checked && signedIn[site] !== false);
+  for (const site of sites) {
+    const row = element('li', '', 'import-checklist-row import-tile');
+    const control = input('', 'checkbox');
+    control.checked = true;
+    control.classList.add('import-tile-box');
+    selection.set(site, control);
+    const choice = element('label', '', 'import-tile-choice');
+    const badge = element('span', '', 'import-tile-badge done');
+    badge.setAttribute('aria-hidden', 'true');
+    badge.append(drawTick());
+    const logo = providerIcon(site);
+    logo.classList.add('import-tile-logo');
+    choice.append(control, badge, logo, element('strong', providers[site].name, 'import-tile-name'));
+    const status = element('span', '', 'import-account');
+    statuses.set(site, status);
+    row.append(choice, status);
+    control.addEventListener('change', () => {
+      row.classList.toggle('unchosen', !control.checked);
+      primary.disabled = !ready();
+    });
+    rows.append(row);
+  }
+  const consent = (site: Site) => {
+    intro.textContent = FIXTURE_ORIGIN
+      ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
+      : permissionExplanation(site, view.language);
+    const allowAccess = button(t('Allow Chat Access', 'Zugriff auf Chats erlauben'), async () => {
+      const granted = requestSite(site);
+      await startRun(view, startChecklist(sites.filter(item => selection.get(item)?.checked && signedIn[item] !== false)), granted, close, consent, output, mount ? skip : undefined);
+    }, true);
+    primary.replaceWith(allowAccess);
+  };
+  const primary = button(t('Continue', 'Weiter'), async () => {
+    const checklist = startChecklist(sites.filter(site => selection.get(site)?.checked && signedIn[site] !== false));
+    await startRun(view, checklist, askAccess(checklist.selected), close, consent, output, mount ? skip : undefined);
+  }, true);
+  const paint = () => {
+    void paintAccounts(view, statuses, signedIn).then(() => { primary.disabled = !ready(); });
+  };
+  watchAccounts(rows, paint);
+  paint();
+  const notice = privacyNotice(view);
+  return { body: [intro, rows, ...(mount ? [] : [notice]), output], primary, after, notice };
+}
+
+// Each AI's account as this browser last saw it: "Signed In", or "Sign In…", which opens that AI's own sign-in page in
+// its tab; the row turns to Signed In by itself once bleib sees the chat box there.
+async function paintAccounts(view: OwnerView, statuses: Map<Site, HTMLElement>, signedIn: Partial<Record<Site, boolean>>) {
+  const t = translate(view);
+  const stored: Record<string, unknown> = await chrome.storage.session.get(signedInKey).catch(() => ({}));
+  const seen = stored[signedInKey] as Partial<Record<Site, boolean>> | undefined;
+  for (const [site, status] of statuses) {
+    signedIn[site] = seen?.[site];
+    if (seen?.[site] === true) { status.replaceChildren(element('span', t('Signed In', 'Angemeldet'), 'secondary')); continue; }
+    // Signed out, or not seen in this browser yet: an AI that is already signed in sends you straight to its chat there.
+    const signIn = button(t('Sign In…', 'Anmelden …'), async () => { await tourMessage('sign-in', { site }); });
+    signIn.classList.add('small');
+    signIn.setAttribute('aria-label', t(`Sign in to ${providers[site].name}`, `Bei ${providers[site].name} anmelden`));
+    status.replaceChildren(signIn);
+  }
+}
+
+// Repaints while the sheet is open: the accounts this browser sees, and the run the background keeps.
+function watchAccounts(root: HTMLElement, paint: () => void, keys = [signedInKey]) {
+  const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    if (!root.isConnected) { chrome.storage.onChanged.removeListener(listener); return; }
+    if (area === 'session' && keys.some(key => changes[key])) paint();
+  };
+  chrome.storage.onChanged.addListener(listener);
+}
+
+async function readRun(): Promise<LiveRun | undefined> {
+  const stored: Record<string, unknown> = await chrome.storage.session.get(tourKey).catch(() => ({}));
+  return stored[tourKey] as LiveRun | undefined;
+}
+
+// Screen 2: each AI's row says what is happening, live (findings 1, 6): its account line before anything runs, "Opening…"
+// and "Reading…" only while bleib does that, then what it found. A step that hasn't started within 10 s says so with
+// Try Again (finding 2). Once the run is over it is the summary, which waits for Done (finding 24): what each AI kept,
+// whose memory is off, Switch Off where it is still on, and Try It where practice waits.
+function progressSheet(view: OwnerView, checklist: Checklist, close: () => void): Sheet {
+  const t = translate(view);
+  const rows = listRows();
+  rows.classList.add('import-checklist');
+  const output = alert();
+  const problem = alert();
+  const intro = element('p', '');
+  const cells = new Map<Site, { row: HTMLElement; state: HTMLElement; copy: HTMLElement; trailing: HTMLElement }>();
+  const statuses = new Map<Site, HTMLElement>();
+  const signedIn: Partial<Record<Site, boolean>> = {};
+  for (const site of sites) {
+    const row = element('li', '', 'import-checklist-row');
+    const cell = { row, state: element('span', '', 'import-checklist-state done'), copy: textPair(providers[site].name), trailing: element('span', '', 'import-checklist-trailing') };
+    row.append(cell.state, providerIcon(site), cell.copy, cell.trailing);
+    cells.set(site, cell);
+    rows.append(row);
+  }
+  let run: LiveRun | undefined;
+  let choices: MemoryChoices = {};
+  let empty: Partial<Record<Site, EmptyState>> = {};
+  const practice = () => Boolean(run && ['example', 'practice'].includes(run.stage) && (run.expires ?? Infinity) > Date.now());
+  const finish = async () => {
+    clearChecklist(localStorage);
+    releaseClipboard();
+    await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
+    if (run && ['example', 'practice', 'done'].includes(run.stage)) await tourMessage('finish');
+    close();
+    if (nothingAnywhere(checklist) && !sites.some(site => empty[site] === 'on')) {
+      const status = await ownerMessage({ action: 'vault-status' });
+      if (status.state === 'owner_ok') protectWallet(view, status.value as VaultStatus);
+    } else await finishTour(view);
+  };
+  const primary = button('', async () => {
+    const now = Date.now();
+    if (stalled(run, now)) { view.report(await tourMessage('retry'), output); return; }
+    if (pendingSite(checklist) && !running(run, now)) {
+      await startRun(view, checklist, askAccess([pendingSite(checklist)!]), close, () => void tourMessage('sign-in', { site: pendingSite(checklist)! }), output);
+      return;
+    }
+    if (practice()) { await tourMessage('practice'); after.hidden = true; paintFooter(); return; }
+    await finish();
+  }, true);
+  const after = button(t('Not Now', 'Nicht jetzt'), async () => {
+    if (running(run, Date.now())) { close(); return; }
+    await finish();
+  });
+  after.classList.add('plain');
+  const switchOff = (site: Site) => {
+    const report = alert();
+    // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there.
+    const control = button(switchOffMemory(view.language, providers[site].name), async () => {
+      const result = await ownerMessage({ action: 'memory-switch-off', site });
+      if (result.state !== 'opened') view.report(result, report);
+    });
+    control.classList.add('small');
+    return [control, report];
+  };
+  const paintFooter = () => {
+    const now = Date.now();
+    const live = running(run, now);
+    const waiting = pendingSite(checklist);
+    const name = run ? providers[run.site].name : '';
+    problem.replaceChildren(...(stalled(run, now) ? [element('span', t(`${name} didn’t open.`, `${name} hat sich nicht geöffnet.`))] : []));
+    primary.textContent = stalled(run, now) ? t('Try Again', 'Noch einmal versuchen') : live || waiting ? t('Continue', 'Weiter')
+      : practice() && !after.hidden ? t(`Try It in ${name}`, `In ${name} ausprobieren`) : t('Done', 'Fertig');
+    primary.hidden = live && !stalled(run, now);
+    after.textContent = live ? view.copy.close : practice() ? t('Done', 'Fertig') : t('Not Now', 'Nicht jetzt');
+    after.hidden = !live && !waiting && !(practice() && primary.textContent !== t('Done', 'Fertig'));
+    intro.textContent = live || waiting ? t('bleib asks each AI in turn.', 'bleib fragt jede KI der Reihe nach.')
+      : nothingAnywhere(checklist) ? t('Your AIs remember nothing about you.', 'Deine KIs wissen nichts über dich.')
+      : t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.');
+  };
+  const paint = () => {
+    const now = Date.now();
+    for (const [site, cell] of cells) {
+      const state = rowState(view.language, site, checklist, run, now, choices, empty);
+      cell.state.replaceChildren(...(state.done ? [drawTick()] : []));
+      const offers = memoryOffers(checklist, choices, sites).includes(site) || empty[site] === 'on' && checklist.empty?.includes(site);
+      const copy = textPair(providers[site].name, state.text);
+      cell.copy.replaceWith(copy);
+      cell.copy = copy;
+      if (state.account) {
+        // Before anything runs, the row says how this browser last saw the AI's account (finding 1).
+        const status = element('span', '', 'import-account');
+        statuses.set(site, status);
+        cell.trailing.replaceChildren(status);
+      } else {
+        statuses.delete(site);
+        cell.trailing.replaceChildren(...(running(run, now) || !offers ? [] : switchOff(site)));
+      }
+    }
+    if (statuses.size) void paintAccounts(view, statuses, signedIn);
+    paintFooter();
+  };
+  const refresh = async () => {
+    run = await readRun();
+    const stored: Record<string, unknown> = await chrome.storage.local.get(emptyMemoryKey).catch(() => ({}));
+    empty = (stored[emptyMemoryKey] ?? {}) as Partial<Record<Site, EmptyState>>;
+    const result = await tourMessage('memory-choices');
+    choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
+    checklist = absorbRun(readChecklist() ?? checklist, run?.steps);
+    storeChecklist(checklist);
+    if (rows.isConnected || !cells.size) paint();
+  };
+  watchAccounts(rows, () => void refresh(), [tourKey, signedInKey]);
+  // The 10 s without a start is a moment, not a change in storage: the sheet looks again each second while bleib asks.
+  const clock = setInterval(() => { if (!rows.isConnected) clearInterval(clock); else if (running(run, Date.now())) paint(); }, 1000);
+  void refresh();
+  return { body: [intro, rows, problem, output], primary, after };
 }
 
 // The AI's tab closed mid-import: the sheet shows where it stands, and Continue opens that AI again.
@@ -249,8 +349,8 @@ function dataSheet(view: OwnerView) {
   const place = mac() ? t('this Mac', 'diesem Mac') : t('this computer', 'diesem Computer');
   dialog(view, t('How bleib handles your data', 'So geht bleib mit deinen Daten um'), () => {
     const items = [
-      [t('What is sent', 'Was gesendet wird'), t('One question, bleib’s import prompt, in a new chat with each AI you choose. You press Send yourself, from your own account.',
-        'Eine Frage, die Import-Anfrage von bleib, in einem neuen Chat mit jeder KI, die du wählst. Du drückst selbst auf Senden, in deinem eigenen Konto.')],
+      [t('What is sent', 'Was gesendet wird'), t('One question, bleib’s import prompt, in a new chat with each AI you choose. bleib sends it for you from your own account once you choose Continue.',
+        'Eine Frage, die Import-Anfrage von bleib, in einem neuen Chat mit jeder KI, die du wählst. bleib sendet sie für dich aus deinem eigenen Konto, sobald du „Weiter“ wählst.')],
       [t('To whom', 'An wen'), t('Only to that AI. Nothing goes to bleib or anyone else.', 'Nur an diese KI. Nichts geht an bleib oder an andere.')],
       [t('What bleib reads', 'Was bleib liest'), t('Only the list in that AI’s reply to the question, never other answers or your own messages.',
         'Nur die Liste in der Antwort der KI auf diese Frage, nie andere Antworten oder deine eigenen Nachrichten.')],
@@ -265,12 +365,35 @@ function dataSheet(view: OwnerView) {
   }, view.language === 'de' ? 'Fertig' : 'Done');
 }
 
-function sample(contents: string[]) {
-  const slots = contents.map(exclusiveAnswer);
-  if (slots.includes('seat')) return 'flight';
-  if (slots.includes('diet') || contents.some(item => /\b(?:tea|tee|chocolate|schokolade)\b/iu.test(item))) return 'dinner';
-  if (slots.includes('role') || slots.includes('work-tone') || slots.includes('length')) return 'work';
-  return 'weekend';
+// The run's next sheet in this window: the next reveal, or the summary.
+function carryOnTo(value: unknown) {
+  if (value === 'next-reveal') location.hash = 'import-reply';
+  else if (value === 'import-done') location.hash = 'import-done';
+}
+
+// Practice happens in the last AI the run asks (the background's choice too), so its task is checked there.
+function practiceSite(fallback: Site) {
+  const checklist = readChecklist();
+  return [...checklist?.selected ?? []].reverse().find(item => !checklist?.skipped.includes(item)) ?? fallback;
+}
+
+// What the AI's settings page reported for the reveal's Switch Off, from the run in session storage; nothing once the
+// sheet is gone.
+function switchOutcome(site: Site, shell: HTMLDialogElement) {
+  return new Promise<string | undefined>(resolve => {
+    const done = (value: string | undefined) => { chrome.storage.onChanged.removeListener(listener); resolve(value); };
+    const check = (value: unknown) => {
+      const switched = (value as { switched?: { site: Site; outcome: string } } | undefined)?.switched;
+      if (!shell.isConnected) done(undefined);
+      else if (switched?.site === site) done(switched.outcome);
+    };
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session' && changes[tourKey]) check(changes[tourKey].newValue);
+      else if (!shell.isConnected) done(undefined);
+    };
+    chrome.storage.onChanged.addListener(listener);
+    void readRun().then(check);
+  });
 }
 
 export async function importAnswer(view: OwnerView, leave: () => void) {
@@ -288,6 +411,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   const previouslyImported = localStorage.getItem(providerKey) !== null;
   const sheet = dialog(view, t(`From ${name}`, `Von ${name}`), shell => {
     const output = alert();
+    // Where the sheet reports: its own alert, then the reveal's once the sheet has become the reveal.
+    let report: HTMLElement = output;
     // The paste box is there at once, borderless, with the paste keys (the hosted app's paste step); focus waits in it.
     const reply = element('textarea', '', 'paste-field');
     reply.rows = 6;
@@ -359,30 +484,56 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       primary.replaceWith(control);
       primary = control;
     }
-    // The next step is switching off this AI's Memory: one tap saves what is ticked and opens its settings with the
-    // memory guide (founder). Not Now saves too and carries the import on to the next AI; it never ends it (P1-2).
+    // The next step is switching off this AI's memory: one tap saves what is ticked, and bleib switches it off in that AI's
+    // tab while this sheet says what happened (findings 10, 24). Not Now saves too and carries the run on to the next
+    // reveal; it never ends it (P1-2).
     const footerFor = (contents: string[]) => (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
       const move = (later: boolean) => async () => {
         if (!await settle()) return;
-        await tourMessage('example-type', { example: sample(contents) });
+        // Practice uses a task from what the person kept, one bleib can add to (finding 11).
+        await tourMessage('example-type', { example: await practiceTask(contents, view.language, practiceSite(site)) });
         const result = await tourMessage('memory', later ? { later } : {});
-        if (result.state !== 'opened') { view.report(result, output); return; }
-        continueTour = true;
-        // The checklist or the closing line return on the sheet's own close, never on a timer racing it (loop 3 P2-8).
-        if (result.value === 'next-ai') shell.addEventListener('close', () => importPicker(view, undefined, undefined, true), { once: true });
-        else if (result.value === 'import-done') shell.addEventListener('close', () => void importDone(view), { once: true });
-        shell.close();
+        if (result.state !== 'opened') { view.report(result, report); return; }
+        if (result.value === 'switching') await switching(notNow, switchOff);
+        else carryOn(result.value);
       };
       const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
       notNow.classList.add('plain');
-      return [notNow, button(switchOffMemory(view.language, name), move(false), true)];
+      const switchOff = button(switchOffMemory(view.language, name), move(false), true);
+      return [notNow, switchOff];
     };
+    // The next reveal, or the summary, once this sheet has closed (never a timer racing it, loop 3 P2-8). The window's
+    // own route opens it, so it lands in the window as it is now, even if it was drawn again behind this sheet.
+    const carryOn = (value: unknown) => {
+      continueTour = true;
+      shell.addEventListener('close', () => carryOnTo(value), { once: true });
+      shell.close();
+    };
+    // bleib switches the memory off in that AI's tab, out of sight; the sheet says so as it happens: "Switching off
+    // ChatGPT's memory…", then "ChatGPT's memory is off" with a tick, then the next reveal. Where the page didn't let bleib,
+    // that tab comes forward with the guide, and this sheet says where to finish.
+    async function switching(notNow: HTMLButtonElement, primary: HTMLButtonElement) {
+      notNow.disabled = true;
+      primary.disabled = true;
+      primary.textContent = t('Switching Off…', 'Wird ausgeschaltet …');
+      setLines(report, t(`Switching off ${possessive(name)} memory…`, `bleib schaltet das Gedächtnis von ${name} aus …`));
+      report.setAttribute('role', 'status');
+      const outcome = await switchOutcome(site, shell);
+      if (outcome === 'off') {
+        report.replaceChildren(memoryOffLine(site, view.language));
+        primary.textContent = t('Switched Off', 'Ausgeschaltet');
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        const result = await tourMessage('next');
+        if (result.state === 'opened') carryOn(result.value);
+        else view.report(result, report);
+        return;
+      }
+      if (outcome) setLines(report, outcome === 'unsafe' && site === 'claude' ? pauseAdvice[view.language]
+        : t(`bleib couldn’t switch off ${possessive(name)} memory. Finish it in ${name}.`, `bleib konnte das Gedächtnis von ${name} nicht ausschalten. Mach es in ${name} fertig.`));
+    }
     async function review(text: string) {
       // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full (loop 5 security P1-2).
       const { facts, unread } = parseProviderReply(text, view.language, { jsonOnly: text === answer });
-      // The AI answered with every list empty: it remembers nothing about the person. That is a result, said calmly,
-      // and the tour goes on as after any reveal (spike, 29 Nov 2026: Claude with memory off).
-      if (!facts.length && !unread.length && text === answer) { await nothingKept(); return; }
       if (!facts.length) throw new Error('Empty reply');
       await rememberReviewed(text);
       reply.value = '';
@@ -403,20 +554,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           // This AI is done either way: what is in bleib from it now, or nothing new (it still offers Switch Off Memory).
           if (checklist) storeChecklist(imported(checklist, site, count));
         } });
-      if (!shown && !shell.classList.contains('import-reveal')) { revealing = false; step.hidden = false; }
-    }
-    // The AI answered with an empty list: no reveal and no Switch Off step. This window stays behind; bleib reads that
-    // AI's memory switch in its tab with no click and goes on to the next AI. The end of the run says what it found
-    // (founder, loop 5).
-    async function nothingKept() {
-      reply.value = '';
-      revealing = true;
-      const checklist = readChecklist();
-      if (checklist) storeChecklist(rememberedNothing(checklist, site));
-      const result = await tourMessage('check-empty');
-      if (result.state !== 'opened') { revealing = false; view.report(result, output); return; }
-      continueTour = true;
-      shell.close();
+      if (shown) report = shown;
+      else if (!shell.classList.contains('import-reveal')) { revealing = false; step.hidden = false; }
     }
     // Nothing bleib can read: say what to do, on the field, with the prompt one tap away (loop 2 P1-1).
     const copyPrompt = button(t('Copy Prompt', 'Prompt kopieren'), async () => {
@@ -478,8 +617,9 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     cancel.classList.add('plain');
     shell.addEventListener('close', () => {
       reply.value = '';
-      if (!continueTour && !revealing) void tourMessage('clear');
       leave();
+      // Cancel on the paste step leaves this AI out; the run goes on to the next reveal or the summary.
+      if (!continueTour && !revealing) void tourMessage('memory', { later: true }).then(result => carryOnTo(result.value));
     }, { once: true });
     const step = element('div', '', 'paste-step');
     step.append(box, problem.root);
@@ -495,79 +635,11 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   takeAnswer?.();
 }
 
-// After the run, what bleib found for the AIs that remembered nothing, in one line per finding (founder, loop 5): memory
-// off, memory on (with Switch It Off, which bleib does after this one tap), or only that it remembers nothing when bleib
-// couldn't read the switch. Nothing per row during the import.
-type EmptyState = 'on' | 'off' | 'unknown';
-export function emptyLine(language: 'en' | 'de', names: string[], state: EmptyState) {
-  const de = language === 'de';
-  const many = names.length > 1;
-  const list = many ? `${names.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${names.at(-1)}` : names[0] ?? '';
-  // Whose memory it is, on the same line: "memory" alone reads as bleib's own (founder, loop 5).
-  if (de) return state === 'off' ? `${list} ${many ? 'wissen' : 'weiß'} nichts über dich, und ${many ? 'ihr eigenes' : 'sein eigenes'} Gedächtnis ist aus.`
-    : state === 'on' ? `${list} ${many ? 'wissen' : 'weiß'} noch nichts über dich, aber ${many ? 'ihr eigenes' : 'sein eigenes'} Gedächtnis ist noch an.`
-    : `${list} ${many ? 'wissen' : 'weiß'} nichts über dich.`;
-  return state === 'off' ? `${list} ${many ? 'remember' : 'remembers'} nothing about you, and ${many ? 'their' : 'its'} own memory is off.`
-    : state === 'on' ? `${list} ${many ? 'remember' : 'remembers'} nothing yet, but ${many ? 'their' : 'its'} own memory is still on.`
-    : `${list} ${many ? 'remember' : 'remembers'} nothing about you.`;
-}
-
-async function emptyStates(): Promise<Partial<Record<Site, EmptyState>>> {
-  const stored: Record<string, unknown> = await chrome.storage.local.get(emptyMemoryKey).catch(() => ({}));
-  return (stored[emptyMemoryKey] ?? {}) as Partial<Record<Site, EmptyState>>;
-}
-
-async function emptyResult(view: OwnerView, empty: Site[]): Promise<HTMLElement[] & { memoryOn?: boolean }> {
-  if (!empty.length) return [];
-  const t = translate(view);
-  const states = await emptyStates();
-  await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
-  const nodes: HTMLElement[] & { memoryOn?: boolean } = (['off', 'on', 'unknown'] as const).flatMap(state => {
-    const group = empty.filter(site => (states[site] ?? 'unknown') === state);
-    if (!group.length) return [];
-    const line = element('p', emptyLine(view.language, group.map(site => providers[site].name), state), 'secondary');
-    if (state !== 'on') return [line];
-    const output = alert();
-    // The button names whose memory it switches off, never "it".
-    const names = group.map(site => providers[site].name);
-    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} ${view.language === 'de' ? 'und' : 'and'} ${names.at(-1)}` : names[0]!;
-    const off = button(names.length > 1 ? t(`Switch Off ${names.slice(0, -1).map(possessive).join(', ')} and ${possessive(names.at(-1)!)} Memory`,
-      `Gedächtnis von ${list} ausschalten`) : switchOffMemory(view.language, list), async () => {
-      for (const site of group) {
-        const result = await ownerMessage({ action: 'memory-switch-off', site });
-        if (result.state !== 'opened') { view.report(result, output); return; }
-      }
-    });
-    return [line, actions(off), output];
-  });
-  nodes.memoryOn = empty.some(site => states[site] === 'on');
-  return nodes;
-}
-
-// Every AI answered with nothing: a calm result instead of a reveal, then straight on to protecting bleib.
-async function rememberedNothingAnywhere(view: OwnerView) {
-  const t = translate(view);
-  const keep = await emptyResult(view, readChecklist()?.empty ?? []);
-  clearChecklist(localStorage);
-  releaseClipboard();
-  view.banner(...successTell(t('Your AIs remember nothing about you.', 'Deine KIs wissen nichts über dich.'), ...keep));
-  // Switch It Off comes first where a memory is still on; Protect then waits for the library's own tip.
-  if (keep.memoryOn) return;
-  const status = await ownerMessage({ action: 'vault-status' });
-  if (status.state === 'owner_ok') protectWallet(view, status.value as VaultStatus);
-}
-
-// The last AI is in: the window says so once and the checklist is finished; nothing else opens on top (journey loop 4 P1-1,
-// P2-9: Protect waits for the library's own tip, a calm later moment).
+// The run is over: the summary sheet says what each AI kept and whose memory is off, and waits for Done (finding 24);
+// where practice waits in the last AI, its primary is Try It.
 export async function importDone(view: OwnerView) {
-  const t = translate(view);
-  const checklist = readChecklist();
-  if (checklist && nothingAnywhere(checklist)) { await rememberedNothingAnywhere(view); return; }
-  const keep = await emptyResult(view, checklist?.empty ?? []);
-  clearChecklist(localStorage);
-  releaseClipboard();
-  view.banner(...successTell(t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.'), ...keep));
-  await finishTour(view);
+  if (readChecklist()) importPicker(view);
+  else await finishTour(view);
 }
 
 async function finishTour(view: OwnerView) {
