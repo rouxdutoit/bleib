@@ -104,6 +104,11 @@ it.each([
   expect(memoryDefaults(text)).toEqual({ kind, sensitive });
 });
 
+// A card brand or a senior's discount is not a residency status.
+it.each(['I pay with my Visa card.', 'Ich zahle mit meiner Visa-Karte.', 'I am a senior citizen.'])('keeps “%s” out of Identity (founder, 30 Nov)', text => {
+  expect(memoryDefaults(text).kind).not.toBe('identity');
+});
+
 it('gives an injury its health slot, so a training plan can ask about it (finding 14)', () => {
   expect(templateSlot('I had knee surgery last year and avoid running downhill.')).toBe('health.injury');
   expect(templateSlot('Ich hatte letztes Jahr eine Knieoperation.')).toBe('health.injury');

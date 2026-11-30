@@ -61,10 +61,10 @@ const sensitiveTopics: [Kind, RegExp][] = [
   ['finances', stems('gehalt|meine miete|miete (?:ist|beträgt)|mein einkommen|ich verdiene|schulden|kredit(?:karte|würdig)?|hypothek|darlehen|kontonummer|iban|steuer-?id|steuernummer|steuererklärung|privatinsolvenz|insolvenz|unterhalt(?:szahlung\\p{L}*)?(?![\\p{L}])|rente(?:n|nversicherung)?(?![\\p{L}])|vermögen|ersparnisse|dispo(?:kredit)?(?![\\p{L}])')],
   ['identity', words('passport(?: number)?|id card number|identity card|national id|driver[\'’]?s licen[cs]e(?: number)?|social security number|ssn|date of birth|born on|my birthday is|birthday is on|pronouns|sexual orientation|i am (?:gay|lesbian|bisexual|trans|transgender|queer|non-binary)|my religion|i am (?:muslim|christian|jewish|hindu|buddhist|atheist)|i vote for|political views?|criminal record'
     // Citizenship and residency are Private by default (founder, 30 Nov): status, permits, visas, asylum and applying for them.
-    + '|citizenship|citizen of|(?:i am|i[\'’]m) an? (?:\\p{L}+ )?citizen|nationality|naturali[sz](?:ation|ed|e|ing)|residen(?:ce|cy) (?:permit|status|card|title)'
-    + '|permanent residen(?:ce|cy|t)|green card|work permit|visas?(?! ?card)|immigration(?: status)?|immigrant|asylum(?: seeker)?|refugee(?: status)?')],
+    + '|citizenship|citizen of|(?:i am|i[\'’]m) an? (?!senior )(?:\\p{L}+ )?citizen|nationality|naturali[sz](?:ation|ed|e|ing)|residen(?:ce|cy) (?:permit|status|card|title)'
+    + '|permanent residen(?:ce|cy|t)|green card|work permit|visas?(?![ -]?(?:card|karte))|immigration(?: status)?|immigrant|asylum(?: seeker)?|refugee(?: status)?')],
   ['identity', stems('reisepass|personalausweis|ausweisnummer|führerschein|geburtsdatum|geboren am|mein geburtstag ist|pronomen|sexuelle orientierung|ich bin (?:schwul|lesbisch|bisexuell|trans|queer|nicht-binär)|meine religion|ich wähle (?:die )?(?:partei|cdu|csu|spd|grüne|afd|fdp|linke)|vorstrafe'
-    + '|staatsbürger|staatsangehörig|einbürger|aufenthalts(?:titel|erlaubnis|genehmigung|status|recht)|niederlassungserlaubnis|daueraufenthalt|arbeitserlaubnis|visum|visa(?![\\p{L}-])|asyl|flüchtlingsstatus')],
+    + '|staatsbürger|staatsangehörig|einbürger|aufenthalts(?:titel|erlaubnis|genehmigung|status|recht)|niederlassungserlaubnis|daueraufenthalt|arbeitserlaubnis|visum|visa(?![\\p{L}]|[ -]?(?:card|karte))|asyl|flüchtlingsstatus')],
   ['contact', words('my (?:email|e-mail)(?: address)?|my (?:phone|mobile|cell)(?: number)?|my address|i live at|postcode|post code|zip code|[\\p{L}.+-]+@[\\p{L}-]+\\.[\\p{L}]{2,}|\\+?\\d[\\d ()-]{7,}\\d')],
   ['contact', stems('meine (?:e-?mail|telefonnummer|handynummer|adresse|anschrift)|ich wohne in der |postleitzahl|plz')],
   ['relationships', words([
