@@ -11,7 +11,7 @@ VERSION = json.loads(Path('package.json').read_text())['version']
 FILES = {
     'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
     'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
-    'fill.html', 'owner.html', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
+    'fill.html', 'owner.html', 'private-ask.html', 'private-ask.js', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
     'THIRD-PARTY-NOTICES.txt',
     '_locales/en/messages.json', '_locales/de/messages.json',
     'picker/save-static.bin', 'picker/request-static.bin',
@@ -125,7 +125,12 @@ def check_promises(browser, archive, manifest):
     assert sum('suggested_key' in command for command in manifest['commands'].values()) <= 4
     policy = manifest['content_security_policy']['extension_pages']
     assert "connect-src 'self';" in policy and "script-src 'self' 'wasm-unsafe-eval';" in policy, policy
-    assert 'web_accessible_resources' not in manifest
+    # Only bleib's private ask is web-accessible, only to the AIs' pages (per-session address in Chrome), and only they
+    # may frame bleib's pages (founder, 30 Nov: the private ask is drawn where the AI's page can't read it).
+    sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']
+    assert manifest['web_accessible_resources'] == [{'resources': ['private-ask.html'], 'matches': sites,
+                                                     **({'use_dynamic_url': True} if chrome else {})}], manifest['web_accessible_resources']
+    assert policy.endswith('; frame-ancestors https://chatgpt.com https://claude.ai https://gemini.google.com'), policy
     assert not any(name.startswith('picker/granite/') or name.endswith('.onnx') for name in archive.namelist()), 'Store builds ship no model'
     if not chrome:
         assert 'gecko_android' not in manifest['browser_specific_settings']
