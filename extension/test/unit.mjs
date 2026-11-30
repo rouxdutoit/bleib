@@ -864,9 +864,10 @@ test('quiet capture accepts only fresh typed text and refuses page rewrites and 
     text += letter;
     assert.equal(typed.input(text, letter, 'insertText', 1010), true);
   }
-  assert.equal(typed.read(text, 2300), text);
-  assert.equal(typed.read('I prefer window seats', 2300), undefined);
-  assert.equal(typed.read(text, 3101), undefined);
+  assert.equal(typed.read(text), text);
+  assert.equal(typed.read('I prefer window seats'), undefined);
+  // A pause before Send changes nothing: the text is still the person's own typing (LOOPFIX 6, lf5 Decide 4).
+  assert.equal(typed.read(text, 60_000), text);
   typed.key('!', 'I prefer window seats', 2400, false);
   assert.equal(typed.input('I prefer window seats!', '!', 'insertText', 2410), false);
   const paste = new TypedDraft();
@@ -931,7 +932,7 @@ test('quiet capture follows composed, dictated and replaced text the browser ann
   const swapped = new TypedDraft();
   swapped.beforeInput('insertCompositionText', 'ä', '');
   assert.equal(swapped.input('evil', 'ä', 'insertCompositionText', 1000), false);
-  assert.equal(swapped.read('evil', 1000), undefined);
+  assert.equal(swapped.read('evil'), undefined);
   // Pasted text is never quiet-captured, whatever the browser announced.
   const pasted = new TypedDraft();
   pasted.beforeInput('insertFromPaste', 'I prefer tea', '');

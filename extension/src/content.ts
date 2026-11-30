@@ -470,7 +470,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const editor = page.editor;
     const text = draft(editor);
     if (!text.trim()) return;
-    const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text, Date.now());
+    const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text);
     // Facts told on the way to a task are offered one by one (journey loop 4 P1-5).
     const facts = typedText ? taskFacts(typedText, language) : [];
     const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : facts.length ? undefined : typedText && candidateFact(typedText);
@@ -1249,7 +1249,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const secret = await privacy.check(editor, () => !signal.aborted && href === location.href && href === at &&
           page.state === 'chat' && page.editor === editor && editor.isConnected);
         if (secret || !typedHere) return;
-        const text = typed.read(draft(editor), Date.now());
+        const text = typed.read(draft(editor));
         if (text === undefined) return;
         // A fact on the way to a task still lets the task get its ask; the fact is offered once the message is sent.
         const fact = taskFacts(text, language).length ? undefined : candidateFact(text);
@@ -1370,7 +1370,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         else if (action === 'cycle') await cycleKeyAdd();
         else if (action === 'manual-fill' && page.state === 'chat') await openPicks();
         else if (page.state === 'chat') {
-          const text = typed.read(draft(page.editor), Date.now());
+          const text = typed.read(draft(page.editor));
           if (text && !candidateFact(text) && !filled) {
             shortcutDraft = { editor: page.editor, text, at: href };
             clearTimeout(timer);
