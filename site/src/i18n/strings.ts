@@ -76,8 +76,8 @@ const en = {
   },
   preview: {
     examples: 'Examples',
-    title: 'Added for you',
-    sub: 'Just what {ai} needs',
+    title: 'Added automatically',
+    sub: 'From your bleib',
     attachment: 'About me',
     tabs: [
       {
@@ -270,8 +270,8 @@ const de: Strings = {
   },
   preview: {
     examples: 'Beispiele',
-    title: 'Für dich hinzugefügt',
-    sub: 'Nur das Nötige für {ai}',
+    title: 'Automatisch hinzugefügt',
+    sub: 'Aus deinem bleib',
     attachment: 'Über mich',
     tabs: [
       {
