@@ -41,8 +41,12 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
 <style>
   /* One continuous glide with no overshoot, so it never settles back. It stays on its own layer before, during and
      after, so the browser never redraws the tile and text when the motion ends (that redraw nudged them by a pixel). */
-  .drop { opacity: 0; transform: translateY(-14px); will-change: transform, opacity; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease); }
-  :global(.s2) .drop.at-2, :global(.s3) .drop.at-3 { opacity: 1; transform: none; }
+  .drop { position: relative; z-index: 1; opacity: 0; transform: translateY(calc(var(--lift, 0px) - 14px)); will-change: transform, opacity; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease); }
+  :global(.s2) .drop.at-2, :global(.s3) .drop.at-3 { opacity: 1; transform: translateY(var(--lift, 0px)); }
+  /* Above a message box that will take bleib's attachment (AttachChip), it waits lower by the attachment's height and
+     rises with the box's outline when the attachment lands, by transform alone, so its tile and text never shift. */
+  :global(:has(.composer > .attach.at-3)) > .drop { --lift: var(--attach-h, 0px); }
+  :global(.s3:has(.composer > .attach.at-3)) > .drop { --lift: 0px; }
   /* With real buttons, the card can't be reached by keyboard until it has dropped in. */
   .has-controls { visibility: hidden; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease), visibility 0s linear var(--t-open); }
   :global(.s2) .has-controls.at-2, :global(.s3) .has-controls.at-3 { visibility: visible; transition-delay: 0s; }
