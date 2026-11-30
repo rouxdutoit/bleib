@@ -33,11 +33,14 @@ export async function expectSeparateChatOverlays(page) {
   assert.deepEqual(issues, []);
 }
 
-export async function expectTopCentre(page, selector, width) {
+// A tell takes the ask's place, 8 px above the composer on its leading edge, never the top of the window (real-site
+// finding 23).
+export async function expectDockedTell(page, selector) {
   const item = page.locator(selector);
   const box = await item.boundingBox();
-  assert.ok(box && box.y >= 0 && box.y <= 12.5 && box.y + box.height <= page.viewportSize().height &&
-    Math.abs(width - 2 * box.x - box.width) < 1, JSON.stringify(box));
+  const frame = await page.locator('.composer-dock :is(form,fieldset,rich-textarea)').boundingBox();
+  assert.ok(box && box.y >= 0 && Math.abs(frame.y - box.y - box.height - 8) < 0.5 && Math.abs(frame.x - box.x) < 0.5,
+    JSON.stringify({ box, frame }));
   const fill = await item.evaluate(node => getComputedStyle(
     node.matches('.bleib-card') ? node : node.querySelector(':scope > .bleib-card'),
   ).backgroundColor);
@@ -80,7 +83,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
       throw new Error(`${id}: save ${index + 1} did not merge (${await ai.locator('aside:visible').allTextContents()})`, { cause: error });
     });
   }
-  await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
+  await expectDockedTell(ai, '.chat-tells > .bleib-card');
   // Pills wrap rather than clip, so every pill's × (its undo) stays inside the card (P1-13).
   const pillLayout = await tells.evaluate(card => {
     const frame = card.getBoundingClientRect();
@@ -114,7 +117,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
   const arrived = ai.getByRole('heading', { name: arrival });
   await arrived.waitFor();
   await expectAYBadge(context, ai);
-  await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
+  await expectDockedTell(ai, '.chat-tells > .bleib-card');
   await ai.screenshot({ path: join(output, 'moments', id + '-export-arrived.png') });
   await ai.waitForTimeout(4900);
   await tells.hover();

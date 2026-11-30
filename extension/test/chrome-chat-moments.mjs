@@ -878,6 +878,16 @@ export async function chatMoments({ color, locale, output, found }) {
       const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
       const compact = await inShadow('function (root) { return root.querySelector("aside.surface:not(.chat-tells)")?.dataset.compact ?? "none"; }');
       await capture('ask-greeting', compact === 'none' ? [...greeted, 'the ask over the greeting kept its full width'] : greeted);
+      if (site === 'chatgpt') {
+        // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
+        await clickShadow('.chat-add .share-confirm');
+        await waitShadow('.chat-tells > .bleib-card');
+        await editor.press('ControlOrMeta+Home');
+        await editor.pressSequentially('X');
+        await clickShadow('.chat-tells .pill-remove');
+        await waitShadow('.chat-tells .removal-failed');
+        await capture('undo-failed');
+      }
       await owner.locator('.owner-nav').waitFor();
       await chat.close();
     }

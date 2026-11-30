@@ -519,8 +519,9 @@ async function saveCards(t, locale, color) {
   await sized(page, 360, color);
   await bleibReady(page);
   const editor = page.getByRole('textbox', { name: 'Message' });
-  const note = locale === 'en-US' ? (color === 'light' ? 'I have asthma' : 'I prefer an unknown blend')
-    : (color === 'light' ? 'Ich habe Asthma' : 'Ich mag unbekannte Sorten');
+  // Private things ask first and save with the lock; an everyday like is kept as everyday instead (real-site finding 32).
+  const note = locale === 'en-US' ? (color === 'light' ? 'I have asthma' : 'My partner is called Sam')
+    : (color === 'light' ? 'Ich habe Asthma' : 'Mein Partner heißt Sam');
   const before = (await daemon.wallet.entries()).length;
   const queued = (await daemon.wallet.proposals()).length;
   await editor.pressSequentially(note);
@@ -529,7 +530,7 @@ async function saveCards(t, locale, color) {
   await sendDraft(page);
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   // A private save names what it saves, with the lock (review P2-4).
-  const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Unknown blend' : 'Unbekannte Sorten';
+  const detail = color === 'light' ? 'Asthma' : 'Sam · Partner';
   await expectPills(page, [detail], ['lock']);
   const material = await page.locator('aside .save-offer').evaluate(card => {
     const style = getComputedStyle(card);
@@ -556,7 +557,7 @@ async function saveCards(t, locale, color) {
   // Private and offered asking first, never kept from the AIs altogether (promise audit 2 N03).
   assert.ok(stored?.sensitive && !stored.ownerOnly);
   // It stays Private by its flag and gets a real category, never Private as a category (review P1-2).
-  assert.equal(stored.kind, color === 'light' ? 'health' : 'preferences');
+  assert.equal(stored.kind, color === 'light' ? 'health' : 'relationships');
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit saved card', 360, color, 'aside');
   await screenshot(page, locale, color, 'saved');
@@ -650,6 +651,8 @@ async function inPageAsk(t, locale) {
     await setTimeout(600);
     await show.click();
     await chat.locator('.chat-tells').getByText(t.nothingFits, { exact: true }).waitFor();
+    await mkdir(artifacts, { recursive: true });
+    await chat.screenshot({ path: join(artifacts, `${locale}-nothing-fits.png`), animations: 'disabled' });
     await worker.evaluate(() => chrome.storage.session.remove('importTourV1'));
     await chat.close();
   }
@@ -700,6 +703,7 @@ async function inPageAsk(t, locale) {
   await editor.pressSequentially('X');
   await pillRemove(say('Aisle seat', 'Gangplatz')).click();
   await chat.locator('.chat-tells').getByText(t.notRemoved, { exact: true }).waitFor();
+  await chat.screenshot({ path: join(artifacts, `${locale}-undo-failed.png`), animations: 'disabled' });
   assert.match(await editor.innerText(), new RegExp(`^X${say('About me', 'Über mich')}`, 'u'));
   await clearBox(chat);
   await editor.pressSequentially(say('Book a flight to Rome', 'Buche einen Flug nach Rom'));
@@ -843,7 +847,10 @@ async function automaticAndShortcut(t, locale) {
     await done.waitFor();
     if (attempt === 2) {
       await first.getByText(t.alwaysOn, { exact: true }).waitFor();
-      assert.ok((await first.locator('.chat-tells > .chat-card').boundingBox()).y < 20);
+      // The tell takes the ask's place, 8 px above the composer (real-site finding 23).
+      const tell = await first.locator('.chat-tells > .chat-card').boundingBox();
+      const frame = await first.locator('rich-textarea').boundingBox();
+      assert.ok(Math.abs(frame.y - tell.y - tell.height - 8) < 0.5, JSON.stringify({ tell, frame }));
       await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
       assert.ok(await first.locator('.chat-tells .pill-remove:visible').count());
       for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
