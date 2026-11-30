@@ -1,3 +1,4 @@
+import { languageKey as chatLanguageKey } from './copy';
 import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
@@ -99,6 +100,14 @@ function language(): Language {
   return (locale || navigator.language).toLowerCase().startsWith('de') ? 'de' : 'en';
 }
 
+// The chat, the private ask and the popup follow this window's Language setting through the extension's storage
+// (LOOPFIX 8); the system choice leaves them on the browser's language.
+async function mirrorLanguage() {
+  if (desktop) return;
+  if (locale === 'en' || locale === 'de') await chrome.storage.local.set({ [chatLanguageKey]: locale }).catch(() => {});
+  else await chrome.storage.local.remove(chatLanguageKey).catch(() => {});
+}
+
 function readRoute() {
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
@@ -122,6 +131,7 @@ function localePicker(view: OwnerView) {
       } else if (next) localStorage.setItem(languageKey, next);
       else localStorage.removeItem(languageKey);
       locale = next;
+      await mirrorLanguage();
       await view.reload();
       app.querySelector<HTMLElement>('.language-menu .menu-trigger')?.focus();
     },
@@ -655,6 +665,7 @@ async function start() {
     if (typeof reply.value === 'string') locale = reply.value;
   } else {
     locale = localStorage.getItem(languageKey) ?? '';
+    void mirrorLanguage();
   }
   readRoute();
   await readLockKey();

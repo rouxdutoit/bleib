@@ -265,6 +265,39 @@ export async function checkPrivateUnpaired(build) {
   } finally { await s.close(); }
 }
 
+// LOOPFIX 8 P1-3 (brief P1-5): with the browser in English and bleib set to Deutsch, the chat's ask and bleib's private
+// frame speak German; set back to the system's language, they speak the browser's again.
+export async function checkChatLanguage(build) {
+  const s = await session(build);
+  try {
+    await memories(s);
+    assert.equal((await s.call({ action: 'new-memory', body: 'I like spicy food.', kind: 'preferences', category: 'food', sensitive: false })).state, 'owner_ok');
+    const choose = async label => {
+      await s.owner.goto(`${s.base}/owner.html#settings`);
+      await s.owner.locator('.language-menu .menu-trigger').click();
+      await s.owner.getByRole('menuitemradio', { name: label, exact: true }).click();
+      await s.owner.waitForFunction(lang => document.documentElement.lang === lang, label === 'Deutsch' ? 'de' : 'en');
+    };
+    await choose('Deutsch');
+    const asked = async (query, task) => {
+      const view = await chatPage(s.context, 'https://chatgpt.com/' + query);
+      await view.editor.pressSequentially(task);
+      return view;
+    };
+    const everyday = await asked('?de-everyday', 'What should I cook tonight?');
+    await waitFor(() => everyday.find('button', 'Hinzufügen'), 'with bleib in German, the ask’s Add is not German');
+    await waitFor(async () => (await everyday.nodes()).some(node => node.name?.value === 'Zu deiner Nachricht hinzufügen?'), 'the ask’s title is not German');
+    const secret = await asked('?de-private', hike);
+    const frame = await askFrame(secret.page);
+    assert.equal(await frame.locator('.private-title').textContent(), 'Mit ChatGPT teilen?', 'bleib’s private frame ignores bleib’s language');
+    assert.equal(await frame.locator('html').getAttribute('lang'), 'de');
+    await choose('Gerätesprache');
+    await s.owner.getByRole('menuitemradio').first().waitFor({ state: 'detached' }).catch(() => {});
+    const english = await asked('?en-everyday', 'What should I cook tonight?');
+    await waitFor(() => english.find('button', 'Add'), 'back on the system language, the ask is not English');
+  } finally { await s.close(); }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
@@ -278,5 +311,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
   if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }
   if (!only || only === 'first-session') { await checkPrivateFirstSession(build); console.log('private ask: shows in the session the bleib was made in'); }
+  if (!only || only === 'language') { await checkChatLanguage(build); console.log('private ask: the chat follows bleib’s language'); }
   if (!only || only === 'unpaired') { await checkPrivateUnpaired(build); console.log('private ask: a frame that never pairs keeps the everyday ask'); }
 }

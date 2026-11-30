@@ -1,4 +1,4 @@
-import { language } from './copy';
+import { language, loadLanguage } from './copy';
 import { privateAskPort, privateNotice, privateSettle, type FromFrame, type Notice, type ToFrame } from './private-ask-view';
 
 // bleib's own frame for the private ask, on the AI's page (or, as a safe fallback, bleib's own small window). Its words
@@ -12,7 +12,6 @@ import { privateAskPort, privateNotice, privateSettle, type FromFrame, type Noti
 // A refused press does nothing but show the ask again.
 
 const windowed = new URLSearchParams(location.search).has('window');
-document.documentElement.lang = language;
 document.body.classList.toggle('private-window', windowed);
 // Opened on its own (not in a page, not as bleib's window) it shows nothing and connects to nothing.
 const framed = window.top !== window;
@@ -120,4 +119,8 @@ if (!windowed) document.addEventListener('mousedown', event => { if ((event.targ
 // A focus the page moves here arms nothing: only the person's Tab, here or at their message, does.
 addEventListener('blur', () => { keyArmed = false; });
 
-send({ type: 'ready' });
+// bleib's Language setting, not the browser's (LOOPFIX 8): read before the worker sends the ask.
+void loadLanguage().then(() => {
+  document.documentElement.lang = language;
+  send({ type: 'ready' });
+});

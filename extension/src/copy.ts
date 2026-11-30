@@ -148,10 +148,30 @@ const de: typeof en = {
     unavailable: 'Öffne „Aktivität“, um den Beleg zu sehen.', state: 'Zu einem Entwurf hinzugefügt · nicht gesendet',
     sent: 'Mit deiner Nachricht gesendet', activity: 'In Aktivität öffnen' }),
 };
-export const german = /^de\b/i.test(navigator.language);
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
-export const copy = providerCopy(german ? 'de' : 'en');
-export const language = german ? 'de' : 'en';
+
+// bleib's Language setting (Settings → General), which the bleib window keeps in its own localStorage and mirrors here for
+// the chat, the private ask and the popup; without a choice, the browser's language (LOOPFIX 8).
+export const languageKey = 'bleibLanguageV1';
+const ownerLanguageKey = 'bleib-owner-language';
+const browserLanguage = () => /^de\b/i.test(navigator.language) ? 'de' as const : 'en' as const;
+export const chosenLanguage = (value: unknown) => value === 'de' || value === 'en' ? value : undefined;
+// An extension page (the popup) reads the bleib window's choice at once; a content script never reads the page's storage.
+function ownChoice() {
+  if (typeof window === 'undefined' || !/^(?:chrome|moz)-extension:$/u.test(location.protocol) || window.top !== window) return;
+  try { return chosenLanguage(localStorage.getItem(ownerLanguageKey)); } catch { return undefined; }
+}
+export let language: 'en' | 'de' = ownChoice() ?? browserLanguage();
+export let german = language === 'de';
+export let copy = providerCopy(language);
+export function useLanguage(choice: unknown) {
+  language = chosenLanguage(choice) ?? browserLanguage();
+  german = language === 'de';
+  copy = providerCopy(language);
+}
+export async function loadLanguage() {
+  try { useLanguage((await chrome.storage.local.get(languageKey))[languageKey]); } catch { /* the browser's language */ }
+}
 
 // A status that names a place carries the one button that goes there, never only directions.
 export function statusPlace(state: string): { label: string; action: string; values?: Record<string, unknown> } | undefined {

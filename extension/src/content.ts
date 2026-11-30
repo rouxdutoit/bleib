@@ -23,7 +23,7 @@ import { mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import type { TabStatus } from './tab-status';
 import { chatPanel as card, notification, status } from './ui/layout';
-import { copy, language, statusPlace, statusText } from './copy';
+import { copy, language, languageKey, loadLanguage, statusPlace, statusText, useLanguage } from './copy';
 import { TypedDraft } from './typed-draft';
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
@@ -1880,6 +1880,13 @@ async function startControls() {
     snapshotSent = true;
     if (changed && !active.signal.aborted) void accountMessage('account-changed');
     else if (settled) void accountSettled();
+    // bleib's Language setting, not the browser's, from the first card on; a change applies to the next one.
+    await loadLanguage();
+    const languageChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+      if (area === 'local' && changes[languageKey]) useLanguage(changes[languageKey].newValue);
+    };
+    chrome.storage.onChanged.addListener(languageChanged);
+    active.signal.addEventListener('abort', () => chrome.storage.onChanged.removeListener(languageChanged), { once: true });
     if (!active.signal.aborted) initialize(active.signal, access.state === 'quiet', documentKey,
       recipient => accountState === 'stable_account' && watch.stable(recipient), {
         unanswered: () => accountState === 'pending_account' ? unansweredProfile() : undefined,

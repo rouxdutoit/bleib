@@ -38,6 +38,7 @@ import { placeRoute } from './bleib-places';
 import { sentFact } from './detect';
 import { adoptMirrored, policyArea, restoreMirror } from './policy-mirror';
 import { privateAsks, type AskWords } from './private-ask-service';
+import { languageKey as chatLanguageKey } from './copy';
 
 const life = 10 * 60_000;
 const receiptLife = 3 * 60 * 60_000;
@@ -336,9 +337,21 @@ async function lockNow() {
 // while bleib is locked, as a Mac menu item that does not apply is.
 const lockMenu = 'lock';
 let lockMenuEnabled = false;
-function showLockMenu() {
+// The menu item follows bleib's Language setting (LOOPFIX 8), or the browser's language without one.
+const lockTitles = { en: 'Lock bleib', de: 'bleib sperren' } as const;
+async function lockMenuTitle() {
+  const chosen = (await chrome.storage.local.get(chatLanguageKey).catch(() => ({})) as Record<string, unknown>)[chatLanguageKey];
+  return chosen === 'de' || chosen === 'en' ? lockTitles[chosen] : chrome.i18n.getMessage('lockBleib');
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[chatLanguageKey]) {
+    void lockMenuTitle().then(title => chrome.contextMenus.update(lockMenu, { title }, () => { void chrome.runtime.lastError; }));
+  }
+});
+async function showLockMenu() {
+  const title = await lockMenuTitle();
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: lockMenu, title: chrome.i18n.getMessage('lockBleib'), contexts: ['action'], enabled: false },
+    chrome.contextMenus.create({ id: lockMenu, title, contexts: ['action'], enabled: false },
       () => { void chrome.runtime.lastError; void serialize(async () => updateLockMenu(Boolean(await vault.ready().catch(() => undefined)))); });
   });
 }
@@ -1163,7 +1176,7 @@ async function openFirstSetup(reason: string) {
 }
 
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
-  showLockMenu();
+  void showLockMenu();
   void startBackupAlarm().catch(() => {});
   void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
@@ -1172,7 +1185,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
     .catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
-  showLockMenu();
+  void showLockMenu();
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
