@@ -265,6 +265,29 @@ export async function checkPrivateUnpaired(build) {
   } finally { await s.close(); }
 }
 
+// 0.9.11 P2: on real Claude the frame clipped the notice's bottom corners: bleib's frame drew its notice taller than
+// the page's stand-in. Here the frame draws 24 px taller than the stand-in, as a different font would: the frame grows
+// to hold the whole notice, rounded corners included.
+export async function checkPrivateAskFit(build) {
+  const s = await session(build);
+  try {
+    await memories(s);
+    const { page, editor } = await chat(s, '?fit');
+    await editor.pressSequentially(hike);
+    const frame = await askFrame(page);
+    await frame.evaluate(() => {
+      const style = document.createElement('style');
+      style.textContent = '.private-notice { padding-block-end: calc(var(--private-inset) + 24px) !important; }';
+      document.head.append(style);
+    });
+    await waitFor(async () => {
+      const drawn = await frame.locator('.private-notice').evaluate(node => Math.ceil(node.getBoundingClientRect().height));
+      const box = await (await frame.frameElement()).boundingBox();
+      return box && box.height >= drawn - 0.5;
+    }, 'bleib’s frame is shorter than the notice it draws, so the page clips it');
+  } finally { await s.close(); }
+}
+
 // LOOPFIX 8 P1-3 (brief P1-5): with the browser in English and bleib set to Deutsch, the chat's ask and bleib's private
 // frame speak German; set back to the system's language, they speak the browser's again.
 export async function checkChatLanguage(build) {
@@ -311,6 +334,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
   if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }
   if (!only || only === 'first-session') { await checkPrivateFirstSession(build); console.log('private ask: shows in the session the bleib was made in'); }
+  if (!only || only === 'fit') { await checkPrivateAskFit(build); console.log('private ask: the frame holds its whole notice'); }
   if (!only || only === 'language') { await checkChatLanguage(build); console.log('private ask: the chat follows bleib’s language'); }
   if (!only || only === 'unpaired') { await checkPrivateUnpaired(build); console.log('private ask: a frame that never pairs keeps the everyday ask'); }
 }

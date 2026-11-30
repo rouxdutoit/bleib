@@ -18,7 +18,7 @@ export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FrameP
 export type ButtonBox = { x: number; y: number; width: number; height: number };
 
 // What the frame tells the worker, and what the worker tells it.
-export type FromFrame = { type: 'ready' } | { type: 'share'; keyboard: boolean; button: ButtonBox } |
+export type FromFrame = { type: 'ready' } | { type: 'size'; height: number } | { type: 'share'; keyboard: boolean; button: ButtonBox } |
   { type: 'remove'; index: number } | { type: 'dismiss' } | { type: 'leave'; back: boolean };
 export type ToFrame = { type: 'view'; view: FrameView } | { type: 'reask' } | { type: 'armed' } | { type: 'window' };
 

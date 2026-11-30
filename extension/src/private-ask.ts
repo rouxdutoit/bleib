@@ -30,6 +30,14 @@ let focusedAt = Infinity;
 const now = () => performance.now();
 const ready = () => now() - Math.max(shownAt, trackable ? visibleSince : shownAt) >= privateSettle;
 
+// The notice's drawn height, so the page's stand-in is never shorter than what bleib draws here (0.9.11 P2: on Claude
+// the frame clipped the notice's bottom corners). A Private pill never wraps, so the height says nothing about its words.
+let reportedHeight = 0;
+const sized = new ResizeObserver(entries => {
+  const height = Math.ceil(entries.at(-1)?.borderBoxSize?.[0]?.blockSize ?? 0);
+  if (height && height !== reportedHeight) { reportedHeight = height; send({ type: 'size', height }); }
+});
+
 const observer = new IntersectionObserver(entries => {
   for (const entry of entries) {
     const visible = (entry as IntersectionObserverEntry & { isVisible?: boolean }).isVisible;
@@ -73,6 +81,8 @@ function show(message: Extract<ToFrame, { type: 'view' }>) {
   });
   const focused = previous?.root.contains(document.activeElement);
   document.body.replaceChildren(root);
+  sized.disconnect();
+  if (!windowed) sized.observe(root);
   observer.disconnect();
   observer.observe(share);
   // It glides in once; the done words and a pill taken out change it in place.

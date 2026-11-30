@@ -147,6 +147,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // The private ask showing on this page (bleib's own frame), answering the worker's questions about it.
   type PrivateSession = {
     paired: () => void;
+    fit: (height: number) => void;
     check: (button: ButtonBox | undefined, windowed: boolean) => Record<string, unknown>;
     released: (outcome: Reply, include: number[]) => Promise<boolean>;
     remove: (index: number, done: boolean) => boolean;
@@ -1074,6 +1075,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const shown = () => fallback?.isConnected ?? ask.card.isConnected;
       const session: PrivateSession = {
         paired() { paired = true; },
+        fit(height) { ask.fit(height); positionBanner(); },
         check(button, windowed) {
           if (!matches() || activeOffer?.ticket !== ticket || !shown()) return { ok: false };
           if (fallback && !windowed) return { ok: false };
@@ -1657,6 +1659,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const session = privateSession;
         if (!session || !matchesChat(message, documentKey)) return respond({ ok: false });
         if (message.action === 'private-ask-paired') { session.paired(); return respond({ ok: true }); }
+        if (message.action === 'private-ask-size') {
+          if (typeof message.height === 'number') session.fit(message.height);
+          return respond({ ok: true });
+        }
         if (message.action === 'private-ask-check') return respond(session.check(message.button, message.window === true));
         if (message.action === 'private-ask-released') return respond({ ok: await session.released(message.outcome, message.include) });
         if (message.action === 'private-ask-remove') return respond({ ok: session.remove(message.index, message.done === true) });

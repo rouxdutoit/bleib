@@ -162,7 +162,9 @@ export function privateAsks(deps: Deps) {
         // everyday ask and a way to share the Private detail in bleib's own window (P0, LOOPFIX 8).
         if (!windowed) void deps.tell(ask.target, 'private-ask-paired', { id: ask.id });
       }
-      else if (message?.type === 'share') void share(ask, port, message.button);
+      else if (message?.type === 'size' && !windowed && Number.isFinite(message.height) && message.height > 0 && message.height < 800) {
+        void deps.tell(ask.target, 'private-ask-size', { height: Math.ceil(message.height) });
+      } else if (message?.type === 'share') void share(ask, port, message.button);
       else if (message?.type === 'remove' && Number.isInteger(message.index)) void remove(ask, message.index);
       else if (message?.type === 'dismiss') void deps.tell(ask.target, 'private-ask-dismiss').then(() => close(ask.target.tab));
       else if (message?.type === 'leave' && !windowed) void deps.tell(ask.target, 'private-ask-leave', { back: message.back === true });

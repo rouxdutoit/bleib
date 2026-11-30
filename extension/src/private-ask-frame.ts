@@ -108,6 +108,10 @@ export function privateAskFrame(pills: SuggestedPill[], provider: string, addres
       reload();
       parent.append(card);
     },
+    // The height bleib's frame drew its notice at: the stand-in never leaves the frame shorter than that.
+    fit(height: number) {
+      card.style.minBlockSize = `${Math.min(Math.max(height, 0), 800)}px`;
+    },
     focus() { frame.focus(); },
     stop() { watching = false; },
     // A frame that never paired loads once more from the address this script knows, in case the worker's did not reach
