@@ -262,7 +262,7 @@ h3 {
    Settle     .dim-N                      greys out once done; nothing ever disappears
    Draw       .draw (SVG path)            draws itself on as its crossfade (.crossfade.at-N) turns on
    Press      .press.at-N                 dips as if tapped when its step comes
-   Land       .land.at-N                  drops into place with a small spring, as it is revealed
+   Land       .land.at-N                  glides into place, no overshoot, as it is revealed
    Toggle     .toggle.at-N                an iOS switch, on in system green, that turns off at step N
    Symbol     .fx-pop, -spin, -wave (+ fx-knob, fx-unroll, fx-write, fx-shackle, fx-click)   a headline symbol acts out what it means
    Scenes differ only in when things happen; --delay staggers a single move. */
@@ -329,7 +329,7 @@ h3 {
   animation: press 0.3s var(--ease);
 }
 .s1 .land.at-1, .s2 .land.at-2, .s3 .land.at-3, .s4 .land.at-4, .s5 .land.at-5, .s6 .land.at-6 {
-  animation: land 0.6s var(--spring) calc(var(--delay, 0s) + var(--t-lag)) both;
+  animation: land 0.6s var(--ease) calc(var(--delay, 0s) + var(--t-lag)) both;
 }
 .toggle {
   position: relative;

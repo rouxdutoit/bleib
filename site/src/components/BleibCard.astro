@@ -11,7 +11,7 @@
  * Every notice reads like an iPhone notification (AGENTS.md): line one says what is happening, line two why or where
  * (`sub`), and bleib's tile is as tall as both; neither line wraps, so the tile always matches them. The details
  * follow as pills, and each pill's × shows only once it's added.
- * At step `at` it drops in from above and fades in, like an iPhone banner, into space it already holds, so nothing
+ * At step `at` it glides down and fades in, like an iPhone banner, into space it already holds, so nothing
  * around it moves. Spacing around it comes from --bleib-card-margin on the parent.
  */
 import Mark from './Mark.astro';
@@ -39,10 +39,12 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
 </div>
 
 <style>
-  .drop { opacity: 0; transform: translateY(-14px); transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--spring); }
+  /* One continuous glide with no overshoot, so it never settles back. It stays on its own layer before, during and
+     after, so the browser never redraws the tile and text when the motion ends (that redraw nudged them by a pixel). */
+  .drop { opacity: 0; transform: translateY(-14px); will-change: transform, opacity; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease); }
   :global(.s2) .drop.at-2, :global(.s3) .drop.at-3 { opacity: 1; transform: none; }
   /* With real buttons, the card can't be reached by keyboard until it has dropped in. */
-  .has-controls { visibility: hidden; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--spring), visibility 0s linear var(--t-open); }
+  .has-controls { visibility: hidden; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease), visibility 0s linear var(--t-open); }
   :global(.s2) .has-controls.at-2, :global(.s3) .has-controls.at-3 { visibility: visible; transition-delay: 0s; }
   /* Two rows on every screen: the title, then each detail as a pill with its own symbol. */
   /* bleib's own notifications are always bleib yellow with black ink, in light and dark mode alike. */
