@@ -97,7 +97,8 @@ async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<
 function watchedStart(view: OwnerView, primary: HTMLButtonElement, output: HTMLElement) {
   const t = translate(view);
   let latest = 0;
-  return async (chosen: readonly Site[], begin: (attempt: Attempt) => Promise<void>, label: string) => {
+  // `missing`: the AIs the browser is asked to allow; `first`: the AI the run opens first.
+  return async (missing: readonly Site[], first: Site, begin: (attempt: Attempt) => Promise<void>, label: string) => {
     const mine = ++latest;
     const attempt: Attempt = { current: () => mine === latest, stage: 'access' };
     output.replaceChildren();
@@ -107,8 +108,8 @@ function watchedStart(view: OwnerView, primary: HTMLButtonElement, output: HTMLE
       if (attempt.current()) primary.textContent = label;
       return;
     }
-    const names = new Intl.ListFormat(view.language).format(chosen.map(site => providers[site].name));
-    const name = providers[chosen[0] ?? 'chatgpt'].name;
+    const names = new Intl.ListFormat(view.language).format(missing.map(site => providers[site].name));
+    const name = providers[first].name;
     setLines(output, attempt.stage === 'access'
       ? t(`Your browser hasn’t allowed bleib in ${names} yet.`, `Dein Browser hat bleib in ${names} noch nicht erlaubt.`)
       : t(`${name} didn’t open.`, `${name} hat sich nicht geöffnet.`));
@@ -172,7 +173,7 @@ function choiceSheet(view: OwnerView, close: () => void, mount?: HTMLElement, sk
   const primary = button(t('Continue', 'Weiter'), async () => {
     const checklist = startChecklist(sites.filter(site => selection.get(site)?.checked && signedIn[site] !== false));
     const granted = askAccess(checklist.selected, allowed);
-    await start(checklist.selected.filter(site => !allowed.has(site)), attempt =>
+    await start(checklist.selected.filter(site => !allowed.has(site)), pendingSite(checklist) ?? checklist.selected[0] ?? 'chatgpt', attempt =>
       startRun(view, checklist, granted, close, consent, output, mount ? skip : undefined, attempt), t('Continue', 'Weiter'));
   }, true);
   const start = watchedStart(view, primary, output);
@@ -259,7 +260,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     if (pendingSite(checklist) && !running(run, now)) {
       const site = pendingSite(checklist)!;
       const granted = askAccess([site], allowed);
-      await start([site], attempt => startRun(view, checklist, granted, close, () => void tourMessage('sign-in', { site }), output, undefined, attempt),
+      await start([site], site, attempt => startRun(view, checklist, granted, close, () => void tourMessage('sign-in', { site }), output, undefined, attempt),
         t('Continue', 'Weiter'));
       return;
     }
