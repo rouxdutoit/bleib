@@ -68,6 +68,35 @@ export const memorySwitchLabels = {
   gemini: ['Enables or disables the use of personal Gemini context', 'Enables or disables the saved info feature'],
 };
 
+// Claude asks before its memory goes off (real-site run, 30 Nov 2026, finding 20): "Turn off memory" with Pause memory
+// and Reset memory, and Reset permanently deletes. Switching off "Generate memory from chats" opens that question; the
+// switch only moves once a choice is pressed. ?claudeAsk=changed offers no Pause, for bleib's fallback to the guide. A
+// switch marked data-fixture-stuck stays on whatever is chosen. Every choice is logged in window.events.
+const claudeMemoryQuestion = `
+document.addEventListener('click', event => {
+  const control = event.target.closest('[role="switch"]');
+  if (!control || control.getAttribute('aria-checked') !== 'true' || !/^Generate memory from chats$/u.test(control.getAttribute('aria-label') ?? '')) return;
+  event.stopImmediatePropagation();
+  event.preventDefault();
+  const ask = document.createElement('div');
+  ask.setAttribute('role', 'dialog');
+  ask.setAttribute('aria-modal', 'true');
+  ask.setAttribute('aria-labelledby', 'claude-ask-title');
+  ask.className = 'claude-ask';
+  const changed = new URLSearchParams(location.search).has('claudeAsk');
+  ask.innerHTML = '<h2 id="claude-ask-title">Turn off memory</h2><p>Claude will stop remembering new things from your chats.</p>' +
+    '<button type="button" data-choice="cancel">Cancel</button><button type="button" data-choice="reset">Reset memory</button>' +
+    (changed ? '<button type="button" data-choice="keep">Keep memory on</button>' : '<button type="button" data-choice="pause">Pause memory</button>');
+  ask.addEventListener('click', choice => {
+    const pick = choice.target.closest('[data-choice]')?.dataset.choice;
+    if (!pick) return;
+    window.events.push({ type: 'claude-memory-' + pick });
+    if ((pick === 'pause' || pick === 'reset') && !control.hasAttribute('data-fixture-stuck')) control.setAttribute('aria-checked', 'false');
+    ask.remove();
+  });
+  document.body.append(ask);
+}, true);`;
+
 export function fixture(url) {
   const site = url.pathname.split('/')[1];
   let content = chat[site] ?? '';
@@ -78,8 +107,9 @@ export function fixture(url) {
   // Each AI's sign-in page, where bleib's Log In leads (loginUrl): a form and no message box.
   if (/^\/[a-z]+\/(?:login|auth\/login)\/?$/u.test(url.pathname)) content = signIn(site);
   if (url.searchParams.has('memorySwitch')) {
-    const label = memorySwitchLabels[site]?.[0];
-    const control = `<button type="button" role="switch" aria-label="${label}" aria-checked="${url.searchParams.get('memorySwitch') === 'on'}">${label}</button>`;
+    // Every switch the AI shows today (Claude's two, Gemini's two), or the labels the check names in ?switchLabels.
+    const labels = url.searchParams.get('switchLabels')?.split('|') ?? memorySwitchLabels[site] ?? [];
+    const control = labels.map(label => `<button type="button" role="switch" data-fixture-switch aria-label="${label}" aria-checked="${url.searchParams.get('memorySwitch') === 'on'}">${label}</button>`).join('');
     content = site === 'chatgpt' ? content.replace('</dialog>', `${control}</dialog>`) : content + control;
   }
   const isChat = content !== memories[site] && !/settings|saved-info|login/.test(url.pathname) && !url.searchParams.has('memory');
@@ -128,6 +158,12 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
   ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header><section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section><div class="composer-dock">${content}</div>` : content}
 <script>
 window.events = [];
+${site === 'claude' ? claudeMemoryQuestion : ''}
+// The fixture's own memory switches move when clicked, as the AI's do.
+document.addEventListener('click', event => {
+  const control = event.target.closest('[role="switch"][data-fixture-switch]:not([data-fixture-stuck])');
+  if (control) control.setAttribute('aria-checked', String(control.getAttribute('aria-checked') !== 'true'));
+});
 const historyPanel = document.querySelector('.history');
 if (historyPanel) historyPanel.scrollTop = historyPanel.scrollHeight;
 document.addEventListener('click', event => {

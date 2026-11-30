@@ -224,6 +224,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
 | `--chat-tell-inset` | `var(--space-3)` |
+| `--tour-card-inset` | `4.5rem` |
 | `--window-tell-inset` | `var(--space-3)` |
 | `--window-tell-narrow-inset` | `var(--space-2)` |
 | `--tell-fill` | `var(--bleib)` |

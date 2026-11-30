@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
-import { fixture, fixturePaths } from './fixtures.mjs';
+import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
@@ -292,7 +292,8 @@ const labels = {
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
-    guide: name => `Switch off ${name}’s memory?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => state === 'on' ? `${name}’s own memory is still on.` : `${name}’s memory is off.`, checkMemory: name => `Check in ${name}`,
+    guide: name => `Switch off ${name}’s memory?`, switchOff: name => `Switch Off ${name}’s Memory`, done: 'Done',
+    pauseAdvice: 'Choose Pause memory. Reset deletes what Claude remembers.', imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => state === 'on' ? `${name}’s own memory is still on.` : `${name}’s memory is off.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always add is on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
@@ -310,7 +311,8 @@ const labels = {
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
-    guide: name => `Gedächtnis von ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => state === 'on' ? `Das eigene Gedächtnis von ${name} ist noch an.` : `Das Gedächtnis von ${name} ist aus.`, checkMemory: name => `In ${name} prüfen`,
+    guide: name => `Gedächtnis von ${name} ausschalten?`, switchOff: name => `Gedächtnis von ${name} ausschalten`, done: 'Fertig',
+    pauseAdvice: 'Wähle „Pausieren“. „Zurücksetzen“ löscht, was Claude sich gemerkt hat.', imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => state === 'on' ? `Das eigene Gedächtnis von ${name} ist noch an.` : `Das Gedächtnis von ${name} ist aus.`, checkMemory: name => `In ${name} prüfen`,
     share: 'Zu deiner Nachricht hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
@@ -833,22 +835,58 @@ const providerNames = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }
 // Each AI's memory settings as bleib opens them today (spike, 29 Nov 2026), on the fixture origin.
 const settingsPaths = Object.fromEntries(Object.entries(fixturePaths).map(([site, paths]) => [site, paths.memory]));
 
+// The guide on the AI's own memory settings (finding 21): never "Check in" the page the person is on. On, it offers one
+// Switch Off, which bleib does itself and confirms; off, it is one line with a tick and Done.
 async function memoryGuideFlow(t, site, width, color, locale) {
   const address = new URL(settingsPaths[site], origin);
   address.searchParams.set('memorySwitch', 'on');
   const page = await pageAt(address.href);
-  await page.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
+  await sized(page, width, color);
   const name = providerNames[site];
-  await page.getByRole('link', { name: t.checkMemory(name), exact: true }).waitFor();
-  await page.getByText(t.memoryStatus(name, 'on'), { exact: true }).waitFor();
-  const toggle = page.getByRole('switch');
-  assert.equal(await toggle.getAttribute('aria-checked'), 'true');
-  await toggle.evaluate(node => node.setAttribute('aria-checked', 'false'));
-  await page.getByText(t.memoryStatus(name, 'off'), { exact: true }).waitFor();
-  await axe(page, 'read-only Memory guide', width, color, 'aside');
+  const guide = page.locator('aside > .chat-card');
+  await page.getByRole('heading', { name: t.guide(name) }).waitFor();
+  assert.equal(await page.getByRole('link', { name: t.checkMemory(name), exact: true }).count(), 0, 'the guide never sends you to the page you are on');
+  assert.equal(await guide.locator('ol').count(), 0, 'with the switch in view, the guide is one Switch Off, not steps');
+  const switchOff = guide.getByRole('button', { name: t.switchOff(name), exact: true });
+  assert.deepEqual(await guide.locator('button.primary').allTextContents(), [t.switchOff(name)]);
+  await axe(page, 'Memory guide with Switch Off', width, color, 'aside');
   if (locale) await screenshot(page, locale, color, 'memory-guide');
+  await switchOff.click();
+  const off = guide.locator('.setup-success').filter({ hasText: t.memoryStatus(name, 'off') });
+  await off.waitFor();
+  assert.equal(await off.locator('.tick').count(), 1);
+  assert.deepEqual(await page.getByRole('switch').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))),
+    memorySwitchLabels[site].map(() => 'false'), `bleib switched off every ${name} memory switch`);
+  if (site === 'claude') {
+    // Claude asked "Turn off memory": bleib chose Pause memory, never Reset memory, which deletes (finding 20).
+    assert.deepEqual(await page.evaluate(() => window.events.filter(event => event.type.startsWith('claude-memory-')).map(event => event.type)), ['claude-memory-pause']);
+  }
+  await axe(page, 'Memory guide when memory is off', width, color, 'aside');
+  if (locale) await screenshot(page, locale, color, 'memory-guide-off');
+  await guide.getByRole('button', { name: t.done, exact: true }).click();
+  await guide.waitFor({ state: 'detached' });
   await page.close();
   if (locale) flows++;
+}
+
+// Claude's question changed and offers no Pause memory: bleib presses nothing in it, leaves the switch on and says which
+// choice is safe. ChatGPT's newer "Reference record history" switch is read as a memory switch (finding 12).
+async function memoryGuideEdges(t) {
+  const claude = new URL(settingsPaths.claude, origin);
+  claude.searchParams.set('memorySwitch', 'on');
+  claude.searchParams.set('claudeAsk', 'changed');
+  const page = await pageAt(claude.href);
+  await page.locator('aside > .chat-card').getByRole('button', { name: t.switchOff('Claude'), exact: true }).click();
+  await page.locator('.chat-title-text').filter({ hasText: t.pauseAdvice }).waitFor({ timeout: 10_000 });
+  assert.equal(await page.getByRole('switch', { name: 'Generate memory from chats' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await page.evaluate(() => window.events.some(event => /claude-memory-(?:reset|keep)/u.test(event.type))), false, 'bleib pressed a choice that isn’t Pause memory');
+  await page.close();
+  const chatgpt = new URL(settingsPaths.chatgpt, origin);
+  chatgpt.searchParams.set('memorySwitch', 'off');
+  chatgpt.searchParams.set('switchLabels', 'Reference saved memories|Reference record history');
+  const settings = await pageAt(chatgpt.href);
+  await settings.locator('aside > .chat-card .setup-success').filter({ hasText: t.memoryStatus('ChatGPT', 'off') }).waitFor();
+  await settings.close();
 }
 
 async function checkQuietPaused(t, [fillChat, saveChat]) {
@@ -1744,7 +1782,8 @@ try {
       const link = new URL(await guide.getByRole('link').getAttribute('href'));
       const expected = new URL(settingsPaths[site], origin);
       assert.equal(link.origin + link.pathname + link.hash, expected.origin + expected.pathname + expected.hash);
-      assert.equal(await guide.getByRole('listitem').count(), site === 'gemini' ? 3 : 2);
+      // Claude's guide names the safe choice in its "Turn off memory" question (finding 20).
+      assert.equal(await guide.getByRole('listitem').count(), site === 'chatgpt' ? 2 : 3);
     }
     assert.match(await options.locator('main').innerText(), /90 (?:days|Tagen)/u);
     for (const site of Object.keys(fixturePaths)) await importExport(t, locale, site, 360, 'light', site === 'chatgpt' ? options : undefined);
@@ -1754,6 +1793,7 @@ try {
       await saveCards(t, locale, color);
       await shareOffer(t, locale, color);
       await memoryGuideFlow(t, 'chatgpt', 360, color, locale);
+      await memoryGuideFlow(t, 'claude', 1280, color);
       await sized(popup, 360, color);
       assert.ok(await popup.locator('body').evaluate(node => {
         const reference = document.createElement('span');
@@ -1766,6 +1806,7 @@ try {
       await screenshot(popup, locale, color, 'popup', 'body');
       await screenshot(options, locale, color, 'options', 'body');
     }
+    await memoryGuideEdges(t);
     await providerDesignMatrix(t, locale);
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);
     await automaticAndShortcut(t, locale);

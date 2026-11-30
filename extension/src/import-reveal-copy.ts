@@ -29,11 +29,11 @@ export const alreadyPill = (language: Language) => words(language, 'Already in y
 // The quiet pill on a row the AI kept that the person left unticked in the review.
 export const leftPill = (language: Language) => words(language, 'Not kept', 'Nicht behalten');
 
-// The founder's line when everything the AI kept is now in bleib; when a line went unread or a row was left out, it says
-// only what is true: you own what you kept (promise audit 3 N21).
-export const revealLine = (language: Language, name: string, complete = true) => complete
-  ? words(language, `Now you see what ${name} owns of yours. Now you own it all.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`)
-  : words(language, `Now you see what ${name} owns of yours. Now you own what you kept.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört dir, was du behalten hast.`);
+// The founder's line when everything the AI kept is now in bleib (0.10 spec: "Now they're yours."); when a line went
+// unread or a row was left out, it says only what is true: the ones you kept are yours (promise audit 3 N21).
+export const revealLine = (language: Language, complete = true) => complete
+  ? words(language, 'Now they’re yours.', 'Jetzt gehören sie dir.')
+  : words(language, 'Now the ones you kept are yours.', 'Jetzt gehören dir die, die du behalten hast.');
 
 // The quiet line under the founder's line when bleib itself left lines out for safety (loop 5 journey P2-1): the line
 // keeps "all", and this says what bleib held back, with Show beside it.
@@ -71,3 +71,10 @@ export function maskSecret(text: string) {
   return text.replace(/[^\s"“”'‘’,;:()]{6,}/gu, word => /\p{L}/u.test(word) && (/\d/u.test(word) || word.length >= 20)
     ? `${word.slice(0, Math.min(8, Math.floor(word.length / 2)))}••••${word.slice(-3)}` : word);
 }
+
+// Gemini answers with what its location setting tells it ("I am currently located in …"): that is where the person is,
+// not something Gemini remembered, so the reveal files it under Places and says where it came from (finding 25).
+const locationSetting = /^(?:I am|I'm|I’m) (?:currently )?located in\b|^(?:Ich bin|Ich befinde mich) (?:derzeit|gerade|aktuell) in\b|^Mein (?:aktueller )?Standort\b/iu;
+export const fromLocationSetting = (site: string, content: string) => site === 'gemini' && locationSetting.test(content.trim());
+export const locationSettingNote = (language: Language, name: string) =>
+  words(language, `From ${possessive(name)} location setting`, `Aus der Standorteinstellung von ${name}`);

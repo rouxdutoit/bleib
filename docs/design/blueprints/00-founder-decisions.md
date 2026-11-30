@@ -7,7 +7,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 3. **Delete: fewer controls.** Delete appears at the bottom of the edit form as a destructive button (as in Passwords edit), in the context menu, and with the Delete key on a selected row. All go through the delete alert. Don't add a "More" button to the detail header.
 4. **Success moments use the founder's human voice,** never flat status text. These are the approved starting points (EN; write the DE natively, never translate):
    - **Setup:** "That's it. Your bleib is yours, and only yours."
-   - **Import:** replaced on 28 Nov by the reveal, the import sheet's own last step: "This is what {AI} kept about you." with the count, the list, "Now you see what {AI} owns of yours. Now you own it all." and Switch Off {AI}'s Memory ([blueprint 08](08-first-run-import.md)).
+   - **Import:** replaced on 28 Nov by the reveal, the import sheet's own last step: "This is what {AI} kept about you." with the count, the list, "Now they’re yours." (0.10 spec, LOOPFIX 6) and Switch Off {AI}'s Memory ([blueprint 08](08-first-run-import.md)).
    - **Provider Memory off:** "{AI} won't keep new memories." with "Your bleib keeps your memories, and so do you." (loop 5 copy rule: every label says whose thing it is) (loop 5: the headline now says only what switching Memory off does, so the line names what bleib keeps; was "Your bleib does, so do you.")
    - **First Added:** "{AI} knows just enough. Nothing more."
    - **Backup:** "Backed up. Lose the laptop, keep the memories."

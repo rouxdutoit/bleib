@@ -55,7 +55,7 @@ const server = createServer((request, response) => {
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   const site = url.pathname.split('/')[1];
   if (!places.includes(site)) return response.end('Not found');
-  const label = memorySwitchLabels[site][0];
+  const labels = memorySwitchLabels[site];
   const mode = mockModes.get(site);
   if (mode && url.pathname === fixturePaths[site].chat) mockModes.delete(site);
   const signedOut = url.pathname.endsWith('/login');
@@ -68,12 +68,22 @@ const server = createServer((request, response) => {
   if (signedOut) view = normal.replace(/<main[^>]*>[\s\S]*?<\/main>/u,
     `<main><h1>Sign in</h1><a href="${fixturePaths[site].chat}">Sign in</a></main>`);
   if (mode === 'occupied') view = normal.replace('<p><br></p>', '<p>My unrelated draft</p>');
+  // The chat went somewhere bleib isn't (mode stall), for the 10 s message in the bleib window.
+  if (mode === 'stall' && url.pathname === fixturePaths[site].chat) {
+    response.writeHead(302, { Location: '/elsewhere' }).end();
+    return;
+  }
+  // ChatGPT's temporary chat, marked as its page marks it today (mode temporary).
+  if (mode === 'temporary') {
+    mockModes.set(site, mode);
+    view = normal.replace('</header>', '<button type="button" aria-label="Temporary chat" data-state="on">Temporary</button></header>');
+  }
   if (mode === 'slow') view = normal.replace(/(<main[^>]*><h1>[^<]*<\/h1>)([\s\S]*?)(<script>)/u,
     '$1<template id="late-draft">$2</template><script>setTimeout(() => { const t = document.querySelector("#late-draft"); t.replaceWith(t.content); }, 350);</script>$3');
   const body = view.replace('</main>', `<script>
   const refresh = () => {
     document.getElementById('ap-settings')?.remove();
-    if (!/settings|personalization-settings/i.test(location.href)) return;
+    if (!/settings|personalization-settings|saved-info/i.test(location.href)) return;
     const dialog = document.createElement(location.hash ? 'dialog' : 'section');
     dialog.id = 'ap-settings';
     dialog.setAttribute('aria-label', 'AI settings');
@@ -83,15 +93,19 @@ const server = createServer((request, response) => {
     if (exportPage) {
       control.textContent = 'Export data';
       control.addEventListener('click', () => window.events.push({type:'export-click'}));
-    } else {
+    } else for (const label of ${JSON.stringify(labels)}) {
+      // Every memory switch the AI shows today (Claude's two, Gemini's two), each moving when clicked.
+      const control = document.createElement('button');
       control.role = 'switch';
       control.setAttribute('aria-checked', 'true');
-      control.textContent = ${JSON.stringify(label)};
-      control.setAttribute('aria-label', control.textContent);
+      control.textContent = label;
+      control.setAttribute('aria-label', label);
       // A switch the page won't let go of, for bleib's honest fallback (mode stuck-switch).
-      if (${JSON.stringify(mode)} !== 'stuck-switch') control.addEventListener('click', () => control.setAttribute('aria-checked', 'false'));
+      if (${JSON.stringify(mode)} === 'stuck-switch') control.setAttribute('data-fixture-stuck', '');
+      else control.addEventListener('click', () => control.setAttribute('aria-checked', 'false'));
+      dialog.append(control);
     }
-    dialog.append(control);
+    if (exportPage) dialog.append(control);
     document.querySelector('main').append(dialog);
   };
   refresh();
@@ -155,11 +169,12 @@ const revealExpected = {
     preferences: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I have asthma.', 'Ich habe Asthma.')],
   } }),
-  gemini: t => ({ count: t('1 memory, 3 preferences · 2 already in your bleib', '1 Erinnerung, 3 Vorlieben · 2 schon in deinem bleib'), figure: '4', already: 2,
+  // Gemini's location setting is a place among the memories, saying where it came from (LOOPFIX 6 finding 25).
+  gemini: t => ({ count: t('2 memories, 3 preferences · 2 already in your bleib', '2 Erinnerungen, 3 Vorlieben · 2 schon in deinem bleib'), figure: '5', already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.'), t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'),
       t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
-    memories: [t('I have asthma.', 'Ich habe Asthma.')],
+    memories: [t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.'), t('I have asthma.', 'Ich habe Asthma.')],
   } }),
 };
 async function openOwner(locale) {
@@ -242,7 +257,7 @@ async function firstAdd(owner, ai, locale) {
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
-  const continued = byName(ai, t('Continue Tour', 'Tour fortsetzen'));
+  const continued = byName(ai, t('Continue', 'Weiter'));
   await continued.focus();
   await capture(ai, locale, 'ap-first-added', '.chat-tells > .chat-card', 'providers');
   // The tour carries on by itself after the Added moment; Continue Tour only gets there first.
@@ -282,250 +297,288 @@ async function protectedConsent(owner, locale, site) {
   await ai.close();
 }
 
-// The tour tab of the AI being imported: the first AI opens it, the next AIs follow in it (journey loop 4 P1-1).
-let tourTab;
-
 // What the AI answers to bleib's prompt, as the page shows it: a new reply turn whose code block streams in, then stops.
 async function answerInPage(ai, text) {
   await ai.evaluate(value => window.fixtureReply(value), text);
 }
 
-async function provider(page, locale, site, first) {
-  const de = locale === 'de-DE';
+const answerFor = (site, de, first) => {
   const t = (en, german) => de ? german : en;
-  const provider = brands[places.indexOf(site)];
-  const start = byName(page, t('Continue', 'Weiter'));
-  const started = performance.now();
-  if (first) {
-    // Every AI starts chosen; Start asks for all their site access at once and opens the first AI.
-    const selected = primary ? [provider] : brands;
-    for (const name of brands) {
-      const box = page.getByRole('checkbox', { name, exact: true });
-      assert.equal(await box.isChecked(), true);
-      await box.setChecked(selected.includes(name));
-    }
-    assert.equal(await start.isDisabled(), false);
-    await capture(page, locale, 'ap-chat-access');
-    const opened = context.waitForEvent('page');
-    await start.click();
-    tourTab = await opened;
-  }
-  // The next AI chosen at Start opens in the same tab by itself, with no checklist stop between AIs.
-  const ai = tourTab;
-  await ai.waitForURL(origin + fixturePaths[site].chat, { timeout: 15_000 });
-  const composer = ai.getByRole('textbox', { name: 'Message' });
-  const coach = ai.getByText(t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'), { exact: true });
-  await coach.waitFor();
-  const total = primary ? 1 : places.length;
-  if (total > 1) await ai.getByText(t(`${places.indexOf(site) + 1} of ${total} · ${provider}`, `${places.indexOf(site) + 1} von ${total} · ${provider}`), { exact: true }).waitFor();
-  const readyMs = Math.round(performance.now() - started);
-  const caret = await composer.evaluate(editor => {
-    const selection = getSelection();
-    if (!selection?.isCollapsed || !editor.contains(selection.anchorNode)) return false;
-    const trailing = document.createRange();
-    trailing.setStart(selection.anchorNode, selection.anchorOffset);
-    trailing.setEndAfter(editor.lastChild);
-    return document.activeElement === editor && trailing.toString() === '';
-  });
-  assert.equal(caret, true, site + ' focuses the editor with the caret at the end');
-  if (first) {
-    const worker = context.serviceWorkers()[0];
-    const tabPosition = await worker.evaluate(async ({ ownerUrl, aiUrl }) => {
-      const tabs = await chrome.tabs.query({});
-      const owner = tabs.find(tab => tab.url === ownerUrl);
-      const next = tabs.find(tab => tab.url === aiUrl);
-      return Boolean(owner && next && next.active && owner.windowId === next.windowId && next.index === owner.index + 1) ||
-        JSON.stringify(tabs.map(({ url, index, active, windowId }) => ({ url, index, active, windowId })));
-    }, { ownerUrl: page.url(), aiUrl: ai.url() });
-    assert.equal(tabPosition, true, site + ' opens in an adjacent front tab: ' + page.url());
-  }
-  timings.push({ locale, site, readyMs, actionsBeforeSend: first ? 2 : 0 });
-  assert.match(await composer.textContent(), /bleib-import/u);
-  assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
-  const reviewAnswer = byName(ai, t('Review the Answer', 'Antwort prüfen'));
-  assert.equal(await reviewAnswer.isEnabled(), false);
-  assert.equal(await ai.locator('aside > .chat-card button.primary').count(), 1);
-  assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
-  await capture(ai, locale, 'ap-prompt-' + site, 'aside > .chat-card', 'providers');
-  await byName(ai, t('Skip Tour', 'Tour überspringen')).waitFor();
-  await ai.locator('#provider-send').click();
-  // After Send the card says bleib reads the answer itself (journey loop 4 P1-1).
-  await ai.getByText(t(`bleib reads ${provider}’s answer when it’s ready.`, `bleib liest die Antwort von ${provider}, sobald sie fertig ist.`), { exact: true }).waitFor();
-  const answer = {
+  return {
     format: 'bleib-import', version: 1, source: site, language: de ? 'de' : 'en',
     about: [], preferences: [
       t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'),
       ...(site === 'gemini' ? [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.')] : []),
     ],
     memories: first ? [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')] :
-      site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.')] :
+      site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.'),
+        t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.')] :
       [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I have asthma.', 'Ich habe Asthma.')],
   };
-  // The first AI's answer carries a line bleib can't keep, which the person fixes and adds (loop 2 P0-1).
+};
+
+// The import card on the AI's page (findings 4, 5, 24): one line of what is happening, at most one button, and clear of
+// the AI's top bar (the fixture's heading strip), its greeting and its composer.
+async function checkTourCard(ai, site) {
+  const card = ai.locator('aside > .tour-card');
+  const shape = await card.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const overlaps = other => other && box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
+    const top = document.querySelector('.conversation > h1')?.getBoundingClientRect();
+    const composer = document.querySelector('.composer-dock')?.getBoundingClientRect();
+    return { lines: node.querySelectorAll('p, ol, .status').length, buttons: [...node.querySelectorAll('button')].filter(button => !button.closest('h2')).length,
+      title: node.querySelector('.chat-title-text')?.textContent ?? '', top: overlaps(top), composer: overlaps(composer) };
+  });
+  assert.equal(shape.lines, 0, `${site}: the import card says more than one line: ${shape.title}`);
+  assert.ok(shape.buttons <= 1, `${site}: the import card has ${shape.buttons} buttons`);
+  assert.equal(shape.top, false, `${site}: the import card covers the AI’s top bar`);
+  assert.equal(shape.composer, false, `${site}: the import card covers the composer`);
+}
+
+const scriptSends = ai => ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length);
+
+// The run (LOOPFIX 6, findings 1–6, 9–11, 24): Continue asks every AI, bleib sends each prompt itself and reads each
+// answer, and only then the reveals follow in the bleib window, each Switch Off confirmed there, then the summary that
+// waits, then practice in the last AI. The person's own Claude tab is used and given back; no second tab is left.
+async function importRun(page, locale) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const run = primary ? [primary] : places;
+  const names = run.map(site => brands[places.indexOf(site)]);
+  const ownClaude = origin + '/claude/chat/own-conversation';
+  const own = { claude: run.includes('claude') ? await context.newPage() : undefined };
+  if (own.claude) await own.claude.goto(ownClaude);
+  await page.bringToFront();
+  // Finding 1: before Continue each tile shows its account line and nothing says it is reading.
+  const setup = page.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen') });
+  await setup.locator('.import-account').first().waitFor();
+  assert.equal(await setup.getByText(/Reading|Wird gelesen|Waiting|Wartet/u).count(), 0, 'Bring your memories shows progress before Continue');
+  for (const name of brands) {
+    const box = page.getByRole('checkbox', { name, exact: true });
+    assert.equal(await box.isChecked(), true);
+    await box.setChecked(names.includes(name));
+  }
+  await capture(page, locale, 'ap-chat-access');
+  const clicks = { bringIn: 0 };
+  const started = performance.now();
+  const tabs = {};
+  const firstTab = run[0] === 'claude' && own.claude ? undefined : context.waitForEvent('page');
+  await byName(page, t('Continue', 'Weiter')).click();
+  clicks.bringIn++;
+  tabs[run[0]] = firstTab ? await firstTab : own.claude;
+  // Finding 6: while bleib asks, the bleib tab shows the run's progress, not the empty library.
+  const progress = page.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
+  await progress.waitFor({ timeout: 15_000 });
+  const row = (sheet, name) => sheet.locator('.import-checklist-row').filter({ hasText: name });
+  if (names.length > 1) await row(progress, names.at(-1)).getByText(t('Waiting', 'Wartet'), { exact: true }).waitFor();
+  for (const [index, site] of run.entries()) {
+    const provider = names[index];
+    const ai = tabs[site];
+    await ai.waitForURL(origin + fixturePaths[site].chat, { timeout: 15_000 });
+    if (index === 0) {
+      const adjacent = await context.serviceWorkers()[0].evaluate(async ({ ownerUrl, aiUrl }) => {
+        const all = await chrome.tabs.query({});
+        const owner = all.find(tab => tab.url?.startsWith(ownerUrl));
+        const next = all.find(tab => tab.url === aiUrl);
+        return Boolean(owner && next && next.active && owner.windowId === next.windowId && next.index === owner.index + 1);
+      }, { ownerUrl: base + '/owner.html', aiUrl: ai.url() });
+      assert.equal(adjacent, true, site + ' opens in an adjacent front tab');
+    }
+    // Finding 3: bleib sends its question itself, once, at a person's pace, and the person never presses Send.
+    const card = ai.locator('aside > .tour-card');
+    await card.getByText(t(`Asking ${provider} what it remembers…`, `bleib fragt ${provider}, was es sich gemerkt hat …`), { exact: true })
+      .or(card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true })).waitFor({ timeout: 15_000 });
+    await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send the prompt in ${site}`, 10_000);
+    const sent = await ai.evaluate(() => window.events.filter(event => event.type === 'input' && event.value).at(-1)?.value ?? '');
+    assert.match(sent, /bleib-import/u, `${site}: bleib sent something other than its prompt`);
+    assert.equal(await ai.evaluate(() => window.events.some(event => event.type === 'user-send')), false);
+    await card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true }).waitFor();
+    await checkTourCard(ai, site);
+    timings.push({ locale, site, readyMs: Math.round(performance.now() - started), sendsByPerson: 0 });
+    await capture(ai, locale, 'ap-prompt-' + site, 'aside > .chat-card', 'providers');
+    // The next AI opens in its own tab: the person's open one, or a new one bleib gives back at the end.
+    const following = run[index + 1];
+    const nextTab = following && !(following === 'claude' && own.claude) ? context.waitForEvent('page') : undefined;
+    const before = performance.now();
+    if (index === 0 && !primary) {
+      // The first AI answers in prose: bleib can't read it, says so in one line, and goes on; the bleib window asks for
+      // it to be pasted when its reveal comes (the paste step stays the way in).
+      await answerInPage(ai, t('Here is what I remember: you like short answers.', 'Das weiß ich: Du magst kurze Antworten.'));
+      await card.getByText(t(`bleib couldn’t read ${provider}’s answer. You can paste it in bleib.`, `bleib konnte die Antwort von ${provider} nicht lesen. Du kannst sie in bleib einfügen.`), { exact: true }).waitFor({ timeout: 10_000 });
+    } else {
+      await answerInPage(ai, JSON.stringify(answerFor(site, de, index === 0)));
+      // Finding 24: the card flips to where the answer went, never "Reading…" while the run is elsewhere.
+      await card.getByText(t(`${provider}’s answer is in bleib.`, `Die Antwort von ${provider} ist in bleib.`), { exact: true }).waitFor({ timeout: 10_000 });
+      moments.push({ locale, site, moment: 'answer read from the page', ms: Math.round(performance.now() - before) });
+    }
+    if (following) tabs[following] = nextTab ? await nextTab : own.claude;
+    if (index === 0 && names.length > 1) {
+      // The run lives in storage, not the tab: a second bleib window shows the same progress.
+      const fresh = await context.newPage();
+      await fresh.goto(base + '/owner.html#import-run');
+      const sheet = fresh.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
+      await row(sheet, names[0]).getByText(primary ? t('1 found', '1 gefunden') : t('Paste the answer in bleib', 'Antwort in bleib einfügen'), { exact: true }).waitFor();
+      await row(sheet, names.at(-1)).getByText(t('Waiting', 'Wartet'), { exact: true }).waitFor();
+      assert.equal(await sheet.getByText(t('Reading…', 'Wird gelesen …'), { exact: true }).count() + await sheet.getByText(t('Opening…', 'Wird geöffnet …'), { exact: true }).count(), 1,
+        'only the AI bleib is asking says so');
+      await capture(fresh, locale, 'ap-run-progress');
+      await fresh.close();
+    }
+  }
+  // Finding 24: the person's own Claude tab was used, and no second Claude tab was opened.
+  if (own.claude) assert.equal(context.pages().filter(item => item.url().startsWith(origin + '/claude/')).length, 1, 'the run left a second Claude tab');
+  for (const [index, site] of run.entries()) await revealStep(page, locale, site, names[index], index === 0, tabs[site], clicks);
+  await importSummary(page, locale, run, names, tabs, own, ownClaude, clicks);
+}
+
+// One reveal of the run, in the bleib window, in the order the AIs were asked.
+async function revealStep(page, locale, site, provider, first, ai, clicks) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const answer = answerFor(site, de, first);
   const unreadable = t('I read https://news.example.com every morning.', 'Ich lese jeden Morgen https://zeitung.example.');
   const fixedLine = t('I read the news every morning.', 'Ich lese jeden Morgen Zeitung.');
-  const text = JSON.stringify(first ? { ...answer, memories: [...answer.memories, unreadable] } : answer);
-  if (first) {
-    // The paste step stays the way in for an answer bleib can't see on the page (a prose answer): Review the Answer.
+  const words = revealWords(locale, provider);
+  if (first && !primary) {
+    // The answer bleib couldn't read: the paste step, with every shape it reads (loop 2 P0-1, P1-1).
     const auto = stable && !nativeClipboard;
     await context.grantPermissions(auto ? ['clipboard-read', 'clipboard-write'] : ['clipboard-write']);
-    await reviewAnswer.click();
     await page.bringToFront();
     await checkPasteStep(page, { locale, provider, capture: (...args) => capture(...args), site });
     await checkReturnFocus(page, ai, { locale, provider });
     await checkAnswerShapes(page, { locale, provider, capture: (...args) => capture(...args), site, auto });
-    await pasteAnswer(page, { locale, provider }, text, auto);
-  } else {
-    // bleib reads its own answer block from the AI's page and opens the reveal by itself: no Copy, no Review the Answer.
-    const before = performance.now();
-    await answerInPage(ai, text);
-    await page.getByRole('dialog', { name: revealWords(locale, provider).title, exact: true }).waitFor({ timeout: 10_000 });
-    moments.push({ locale, site, moment: 'answer read from the page', ms: Math.round(performance.now() - before) });
-    await page.bringToFront();
+    await pasteAnswer(page, { locale, provider }, JSON.stringify({ ...answer, memories: [...answer.memories, unreadable] }), auto);
   }
-  const brand = provider;
-  const words = revealWords(locale, brand);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
-  await sheet.waitFor();
-  assert.equal(await sheet.getByRole('button', { name: t('Skip Tour', 'Tour überspringen'), exact: true }).count(), 0);
+  await sheet.waitFor({ timeout: 15_000 });
   assert.equal(await sheet.getByRole('button', { name: t('Close', 'Schließen'), exact: true }).count(), 0);
-  // The reveal is the review: every row comes ticked, the health detail kept Private (journey A P0-3).
   if (first) {
     const vegetarian = sheet.locator('.import-reveal-row').filter({ hasText: t('I am vegetarian.', 'Ich esse vegetarisch.') });
     assert.equal(await vegetarian.locator('.pill').first().innerText(), t('Food', 'Essen'));
-    const asthma = sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.'), exact: true });
-    assert.equal(await asthma.isChecked(), true);
-    assert.match(await sheet.locator('.import-reveal-row').filter({ hasText: t('I have asthma.', 'Ich habe Asthma.') }).innerText(), de ? /Privat/u : /Private/u);
+    assert.equal(await sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.'), exact: true }).isChecked(), true);
     assert.equal(await sheet.getByRole('checkbox', { name: answer.preferences[0], exact: true }).isChecked(), true);
-    // The line bleib couldn't read waits behind Show Unread Line; fixing it in place adds it, and the line says all is in.
-    assert.equal(await sheet.locator('.sheet-note').textContent(), words.line.replace(t('Now you own it all.', 'Jetzt gehört alles dir.'),
-      t('Now you own what you kept.', 'Jetzt gehört dir, was du behalten hast.')));
-    await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
-    await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
-    assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
-    await byName(sheet, t('Hide Unread Line', 'Ungelesene Zeile ausblenden')).click();
-    // The reveal opened with its primary focused; the fix moved focus, so the check below starts from there again.
-    await byName(sheet, words.primary).focus();
+    if (!primary) {
+      // The line bleib couldn't read waits behind Show Unread Line; fixing it in place adds it, and the line says all is in.
+      assert.equal(await sheet.locator('.sheet-note').textContent(), words.partLine);
+      await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
+      await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
+      assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
+      await byName(sheet, t('Hide Unread Line', 'Ungelesene Zeile ausblenden')).click();
+      await byName(sheet, words.primary).focus();
+    }
   } else {
     assert.equal(await sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.'), exact: true }).count(), 0, 'what bleib has is not ticked again');
-    // A conflict with what bleib has is a choice that keeps bleib's own by default (journey loop 4 P2-4).
     if (site === 'claude') {
       const conflict = sheet.getByRole('combobox', { name: t(`Choose for “${answer.memories[0]}”`, `Auswahl für „${answer.memories[0]}“`), exact: true });
       assert.equal(await conflict.inputValue(), 'keep');
     }
   }
   const expected = revealExpected[site](t);
-  await checkReveal(page, ai, { locale, provider: brand, ...expected });
+  await checkReveal(page, ai, { locale, provider, ...expected });
+  if (site === 'gemini') {
+    const place = sheet.locator('.import-reveal-row').filter({ hasText: expected.groups.memories[0] }).locator('..');
+    assert.equal((await place.locator('.pill').first().innerText()).trim(), t('Places', 'Orte'), 'the location setting’s chip is not Places');
+    await place.getByText(t('From Gemini’s location setting', 'Aus der Standorteinstellung von Gemini'), { exact: true }).waitFor();
+  }
   await capture(page, locale, 'ap-reveal-' + site);
-  // Opening the reveal saved nothing: the person's choice does (loop 5 security P1-1).
   const titles = async () => (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
   const waiting = await titles();
   for (const items of Object.values(expected.groups)) for (const item of items) {
     if (!(expected.known ?? []).includes(item)) assert.ok(!waiting.includes(item), `the reveal saved "${item}" before the person chose`);
   }
-  if (first) assert.ok(!waiting.includes(fixedLine), 'the fixed line waits for the person’s choice');
-  // Not Now carries on for one AI per language (Gemini in English, Claude in German); every AI's primary is pressed in one.
+  // Not Now carries on for one AI per language (Gemini in English, Claude in German, by Escape); the rest switch off.
   const later = !primary && (de ? site === 'claude' : site === 'gemini');
+  clicks.bringIn++;
   if (later) {
-    // In German, Escape answers the reveal as Not Now does. Not Now saves and carries on; it never ends the import (P1-2).
     if (de) await page.keyboard.press('Escape');
     else await byName(sheet, words.notNow).click();
     await sheet.waitFor({ state: 'detached' });
     assert.equal((await memoryChoices(page))[site], 'later', 'Not Now leaves that AI’s Memory as it was');
-    // Loop 5 journey P2-2: while the import goes on in the AI's tab, the library behind never uses up the Protect offer.
-    if (de) {
-      await page.waitForTimeout(800);
-      assert.equal((await page.evaluate(() => window.bleibFixtureOwner({ action: 'needs-protection' }))).state, 'tip',
-        'the Protect offer was used up in the bleib tab mid-import');
-    }
-    assert.doesNotMatch(ai.url(), /settings|personalization/iu, 'Not Now never opens the AI’s settings');
-    // Claude's "long answers" differs from what bleib has, and bleib's own stays by default (P2-4).
+    assert.doesNotMatch(ai.url(), /settings|personalization|saved-info/iu, 'Not Now never opens the AI’s settings');
     const kept = await titles();
     for (const items of Object.values(expected.groups)) for (const item of items) {
       assert.equal(kept.includes(item), item !== (site === 'claude' ? answer.memories[0] : undefined), `Not Now saved what was ticked: "${item}"`);
     }
-    await capture(page, locale, 'ap-next-' + site);
     flows++;
     return;
   }
-  // The one primary saves what is ticked, and bleib switches that AI's memory off itself in its settings and confirms it
-  // (founder, loop 5). In German, Claude's switch won't move: bleib says so and the guide points at it instead.
-  const stuck = de && site === 'claude';
+  // In German, ChatGPT's switch won't move: bleib says so in the sheet, and the guide in ChatGPT points at it instead.
+  const stuck = !primary && de && site === 'chatgpt';
   if (stuck) mockModes.set(site, 'stuck-switch');
   await byName(sheet, words.primary).click();
-  await sheet.waitFor({ state: 'detached' });
-  if (first) assert.ok((await titles()).includes(fixedLine), 'the primary saved the fixed line with the answer');
-  const memory = ai.getByRole('switch').last();
-  await memory.waitFor();
-  assert.match(ai.url(), /settings|personalization|saved-info/iu, 'the primary opens the AI’s Memory settings');
-  const guide = ai.locator('aside > .chat-card');
+  if (first) await waitFor(async () => (await titles()).includes(fixedLine) || primary, 'the primary saved the fixed line with the answer');
+  // Findings 10, 24: bleib switches the memory off in that AI's tab, out of sight, and the sheet says so as it happens.
+  await sheet.getByText(t(`Switching off ${provider}’s memory…`, `bleib schaltet das Gedächtnis von ${provider} aus …`), { exact: true })
+    .or(sheet.locator('.setup-success')).first().waitFor();
   if (stuck) {
-    // Never a claimed success: the switch is still on, bleib says it couldn't, and the outlined switch is the person's.
-    await guide.getByText('bleib konnte das Gedächtnis von Claude hier nicht ausschalten. Schalte den markierten Schalter aus.', { exact: true }).waitFor({ timeout: 10_000 });
-    assert.equal(await memory.getAttribute('aria-checked'), 'true');
-    await ai.locator('.guide-outline:visible').waitFor();
+    await sheet.getByText(t(`bleib couldn’t switch off ${provider}’s memory. Finish it in ${provider}.`, `bleib konnte das Gedächtnis von ${provider} nicht ausschalten. Mach es in ${provider} fertig.`), { exact: true }).waitFor({ timeout: 15_000 });
+    const guide = ai.locator('aside > .chat-card');
+    await guide.getByText(t(`bleib couldn’t switch off ${provider}’s memory here. Switch off the outlined switch.`,
+      `bleib konnte das Gedächtnis von ${provider} hier nicht ausschalten. Schalte den markierten Schalter aus.`), { exact: true }).waitFor({ timeout: 10_000 });
     assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
     assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 1);
     await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
     mockModes.delete(site);
-    await memory.evaluate(node => node.setAttribute('aria-checked', 'false'));
-  } else await waitFor(async () => await memory.getAttribute('aria-checked') === 'false', `bleib did not switch ${site}’s memory off`, 10_000);
-  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib keeps your memories, and so do you.', 'Dein bleib behält deine Erinnerungen – und du auch.') }).waitFor();
-  await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
-  // bleib carries on by itself two seconds after Memory goes off; Continue only gets there first.
-  await byName(ai, t('Continue', 'Weiter')).click({ timeout: 1500 }).catch(() => {});
-  if (first) {
-    // The example draft shows bleib's ask at once instead of the coach line and its button.
-    await byName(ai, t('Add', 'Hinzufügen')).waitFor();
-    assert.match(await composer.textContent(), /What should I cook tonight|Was soll ich heute Abend kochen/u);
-    await capture(ai, locale, 'ap-try-' + site, 'aside > .chat-card', 'providers');
-    await firstAdd(page, ai, locale);
-    if (!primary) {
-      // The checklist is kept in storage, not the tab: a new tab reopens it from Review → Import with the same progress.
-      const fresh = await context.newPage();
-      await fresh.goto(base + '/owner.html#review');
-      await fresh.getByRole('button', { name: 'Import', exact: true }).click();
-      await fresh.getByRole('menuitem', { name: t('Bring from an AI…', 'Von einer KI mitnehmen …') }).click();
-      await importChecklist(fresh.getByRole('dialog'), locale, provider);
-      await fresh.close();
-    }
+    // The person switches it off themselves; bleib sees it and carries the run on.
+    await ai.getByRole('switch').evaluateAll(nodes => nodes.forEach(node => node.setAttribute('aria-checked', 'false')));
+    flows++;
+    return;
   }
+  const off = sheet.locator('.setup-success').filter({ hasText: t(`${provider}’s memory is off.`, `Das Gedächtnis von ${provider} ist aus.`) });
+  await off.waitFor({ timeout: 15_000 });
+  // Read at once: the run moves on 1.2 s after saying so, and practice then takes the last AI's tab back to a chat.
+  assert.deepEqual(await ai.getByRole('switch').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))),
+    memorySwitchLabels[site].map(() => 'false'), `bleib switched off every ${provider} memory switch`);
+  assert.equal(await off.locator('.tick').count(), 1);
+  await capture(page, locale, 'ap-off-' + site);
+  if (site === 'claude') {
+    // Finding 20: Claude asked "Turn off memory"; bleib chose Pause memory, never Reset memory.
+    assert.deepEqual(await ai.evaluate(() => window.events.filter(event => event.type.startsWith('claude-memory-')).map(event => event.type)), ['claude-memory-pause']);
+  }
+  assert.equal((await memoryChoices(page))[site], 'off');
   flows++;
 }
 
-// After the last AI the bleib window says the import is done, with nothing on top, and the tour tab is back on a fresh chat.
-async function importFinished(page, locale, last) {
-  const t = (en, de) => locale === 'de-DE' ? de : en;
-  await page.locator('.status-banner .chat-title-text', { hasText: t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.') }).waitFor({ timeout: 15_000 });
-  assert.equal(await page.locator('dialog[open]').count(), 0, 'no sheet opens on top of the finished import (P2-9)');
-  await tourTab.waitForURL(origin + fixturePaths[last].chat);
-  assert.equal(context.pages().filter(item => item.url().startsWith(origin)).length, 1, 'the import leaves one AI tab open (P2-8)');
-  await tourTab.close();
-  tourTab = undefined;
-}
-
-// After an import its row shows the drawn tick and the count. Where Memory was switched off in the tour that AI offers
-// nothing more; after Not Now it still offers switching Memory off, in its row or, once every AI is in, as the primary.
-// Every AI not yet brought in is offered the same way, one tap each.
-async function importChecklist(sheet, locale, provider, memoryOff = true) {
-  const t = (en, de) => locale === 'de-DE' ? de : en;
-  const row = sheet.locator('.import-checklist-row').filter({ hasText: provider });
-  await row.locator('.tick').waitFor();
-  assert.match(await row.textContent(), t(/\d+ in your bleib/u, /\d+ in deinem bleib/u));
-  await sheet.page().waitForTimeout(300);
-  const switchOff = revealWords(locale, provider).primary;
-  if (memoryOff) assert.equal(await row.getByRole('button', { name: switchOff, exact: true }).count(), 0, 'Memory is already off there');
-  else {
-    const offer = row.getByRole('button', { name: switchOff, exact: true })
-      .or(sheet.locator('.sheet-actions').getByRole('button', { name: switchOff, exact: true }));
-    await offer.waitFor();
-    assert.equal(await offer.count(), 1, 'after Not Now the checklist still offers switching that AI’s Memory off');
+// The summary waits (finding 24); practice follows in the last AI (finding 9), with a task from the person's own
+// memories that bleib can add to (finding 11); then the person's tabs are as they were.
+async function importSummary(page, locale, run, names, tabs, own, ownClaude, clicks) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const summary = page.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
+  await summary.getByText(t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.'), { exact: true }).waitFor({ timeout: 15_000 });
+  const row = name => summary.locator('.import-checklist-row').filter({ hasText: name });
+  for (const [index, site] of run.entries()) {
+    const switched = primary || !(de ? site === 'claude' : site === 'gemini');
+    if (switched) await row(names[index]).getByText(new RegExp(t(`(?:found|Nothing new) · ${names[index]}’s memory is off$`, `(?:gefunden|Nichts Neues) · Das Gedächtnis von ${names[index]} ist aus$`), 'u')).waitFor();
+    else await row(names[index]).getByRole('button', { name: revealWords(locale, names[index]).primary, exact: true }).waitFor();
   }
-  for (const name of brands) {
-    const item = sheet.locator('.import-checklist-row').filter({ hasText: name });
-    if (await item.locator('.tick').count()) continue;
-    assert.equal(await byName(item, t(`Import from ${name}`, `Aus ${name} importieren`)).count(), 1);
+  await capture(page, locale, 'ap-summary');
+  await delay(3500);
+  assert.equal(await summary.isVisible(), true, 'the summary is a sheet that waits');
+  const last = run.at(-1);
+  const tryIt = byName(summary, t(`Try It in ${names.at(-1)}`, `In ${names.at(-1)} ausprobieren`));
+  await tryIt.click();
+  const ai = tabs[last];
+  await ai.bringToFront();
+  const composer = ai.getByRole('textbox', { name: 'Message' });
+  await byName(ai, t('Add', 'Hinzufügen')).waitFor({ timeout: 15_000 });
+  // The practice task comes from what the person kept: they are vegetarian, so bleib has something to add for dinner.
+  assert.match(await composer.textContent(), /What should I cook tonight|Was soll ich heute Abend kochen/u);
+  await capture(ai, locale, 'ap-try-' + last, 'aside > .chat-card', 'providers');
+  await firstAdd(page, ai, locale);
+  // Practice is done: the tabs bleib opened are closed, and the person's own Claude tab is back where it was.
+  await waitFor(() => ai.isClosed() || !ai.url().startsWith(origin + fixturePaths[last].chat), 'the practice tab was not given back', 15_000);
+  for (const site of run) if (tabs[site] !== own.claude) await waitFor(() => tabs[site].isClosed(), `bleib left its ${site} tab open`, 10_000);
+  if (own.claude) {
+    await own.claude.waitForURL(ownClaude, { timeout: 10_000 });
+    assert.equal(context.pages().filter(item => item.url().startsWith(origin)).length, 1, 'the run left AI tabs behind');
+    await own.claude.close();
   }
+  await page.bringToFront();
+  await byName(summary, t('Done', 'Fertig')).click();
+  clicks.bringIn++;
+  await summary.waitFor({ state: 'detached' });
+  timings.push({ locale, clicksToBringIn: clicks.bringIn, ais: run.length });
 }
 
 async function dropFile(page, input, file, contents) {
@@ -681,7 +734,8 @@ async function questions(page, locale) {
 async function firefoxStatus(match) {
   for (let attempt = 0; attempt < 100; attempt++) {
     for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
-      await driver.call('WebDriver:SwitchToWindow', { handle });
+      // A tab the run closes (bleib gives its tabs back at the end) can vanish between the list and the switch.
+      if (!await driver.call('WebDriver:SwitchToWindow', { handle }).then(() => true, () => false)) continue;
       const { value: href } = await driver.call('WebDriver:GetCurrentURL');
       const url = new URL(href);
       const text = url.protocol !== 'moz-extension:' ? null : url.hash.startsWith('#ap-fixture=')
@@ -712,43 +766,47 @@ async function firefoxTour() {
   driver = loaded.driver;
   context.setDefaultTimeout(10_000);
   await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  for (const [index, site] of places.entries()) {
-    await firefoxStatus(result => result.provider === site);
-    let ai = context.pages().find(page => page.url() === origin + fixturePaths[site].chat);
-    for (let attempt = 0; !ai && attempt < 40; attempt++) {
+  await firefoxStatus(result => result.provider === 'run');
+  const find = async site => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const ai = context.pages().find(page => page.url() === origin + fixturePaths[site].chat);
+      if (ai) return ai;
       await delay(100);
-      ai = context.pages().find(page => page.url() === origin + fixturePaths[site].chat);
     }
-    assert.ok(ai, 'Opened a normal ' + site + ' chat. Visible URLs: ' + context.pages().map(page => page.url()).filter(url => !url.startsWith('moz-extension:')).join(', '));
+    throw new Error('Opened no normal ' + site + ' chat. Visible URLs: ' + context.pages().map(page => page.url()).filter(url => !url.startsWith('moz-extension:')).join(', '));
+  };
+  const tabs = {};
+  // Marionette drops a connection that stays quiet for 8 s, so the driver is touched between the page steps.
+  const touch = () => driver.call('WebDriver:GetWindowHandles');
+  for (const site of places) {
+    const ai = tabs[site] = await find(site);
+    await touch();
     await ai.bringToFront();
-    const composer = ai.getByRole('textbox', { name: 'Message' });
-    const review = byName(ai, 'Review the Answer');
-    await review.waitFor();
-    assert.match(await composer.textContent(), /bleib-import/u);
-    assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
-    const audit = async () => {
-      const report = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-      assert.deepEqual(report.violations.map(item => item.id), []);
-      scans++;
-    };
-    await audit();
-    await ai.locator('#provider-send').click();
-    await review.click();
-    // bleib switches the memory off itself and confirms it (founder, loop 5).
-    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib keeps your memories, and so do you.' }).waitFor({ timeout: 15_000 });
-    assert.equal(await ai.getByRole('switch').last().getAttribute('aria-checked'), 'false');
-    await audit();
-    await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
-    if (index === 0) {
-      await byName(ai, 'Add').click();
-      await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-      assert.match(await composer.textContent(), /^About me:/u);
-      await byName(ai, 'Continue Tour').click();
-    }
-    await firefoxStatus(result => (result.completed ?? 0) >= index + 1);
-    await ai.close();
+    // bleib sends its prompt itself, once (finding 3), and reads the answer from the page.
+    await waitFor(async () => await scriptSends(ai) === 1, 'bleib did not send its prompt in Firefox ' + site, 6000);
+    await ai.locator('aside > .tour-card').getByText(`Reading ${brands[places.indexOf(site)]}’s answer…`, { exact: true }).waitFor();
+    await touch();
+    const report = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    assert.deepEqual(report.violations.map(item => item.id), []);
+    scans++;
+    await touch();
+    await answerInPage(ai, JSON.stringify(answerFor(site, false, site === 'chatgpt')));
+    await ai.locator('aside > .tour-card').getByText(`${brands[places.indexOf(site)]}’s answer is in bleib.`, { exact: true }).waitFor({ timeout: 10_000 });
     flows++;
   }
+  // Each reveal's Switch Off runs in its AI's tab, out of sight (the fixture waits for each verified off); the tabs bleib
+  // opened close once the run is over, all but the last AI's, where practice waits.
+  await firefoxStatus(result => (result.completed ?? 0) >= 3);
+  for (const site of ['chatgpt', 'claude']) await waitFor(() => tabs[site].isClosed(), 'bleib left its Firefox ' + site + ' tab open', 6000);
+  // Practice in the last AI, with the task the bleib window chose.
+  await firefoxStatus(result => result.practice === true);
+  const ai = tabs.gemini;
+  await ai.bringToFront();
+  await byName(ai, 'Add').click({ timeout: 6000 });
+  await touch();
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /^About me:.*\n?What should I cook tonight\?/su);
+  await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
   await firefoxStatus(result => result.tourComplete === true);
 }
 
@@ -764,8 +822,10 @@ async function compactSharing(owner, locale) {
   await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).click();
   // Edit is a sheet over the window (macOS 27), opened from the read view's Edit.
   const editor = owner.getByRole('dialog', { name: de ? 'Erinnerung bearbeiten' : 'Edit memory', exact: true });
+  // The AI bleib has added to so far: practice ran in the last AI of the run.
+  const practised = brands[places.indexOf(primary ?? places.at(-1))];
   const chooser = editor.getByRole('button', {
-    name: de ? 'ChatGPT, Vorschlagen' : 'ChatGPT, Suggest', exact: true,
+    name: de ? `${practised}, Vorschlagen` : `${practised}, Suggest`, exact: true,
   });
   await owner.bringToFront();
   let metrics;
@@ -1425,7 +1485,7 @@ async function dialogFixture(page, locale) {
 }
 
 async function importEdges(owner) {
-  for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
+  for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out'], ['chatgpt', 'stall'], ['chatgpt', 'temporary']]) {
     await owner.evaluate(() => localStorage.removeItem('bleib-import-checklist-v2'));
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
@@ -1442,18 +1502,35 @@ async function importEdges(owner) {
     } else if (mode === 'signed-out') {
       await first.getByText('Sign in, and bleib will pick up from here.', { exact: true }).waitFor();
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
+    } else if (mode === 'stall') {
+      // Finding 2: the AI's page never answered (here it went elsewhere): after 10 s the bleib window says so, with
+      // Try Again, which opens the chat again.
+      const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+      await sheet.getByText('ChatGPT didn’t open.', { exact: true }).waitFor({ timeout: 15_000 });
+      await sheet.locator('.import-checklist-row').filter({ hasText: 'ChatGPT' }).getByText('Didn’t start', { exact: true }).waitFor();
+      await capture(owner, 'en-US', 'ap-run-stalled');
+      await byName(sheet, 'Try Again').click();
+    } else if (mode === 'temporary') {
+      // Finding 3: bleib never asks in a temporary chat (ChatGPT's button lost its data-testid, finding 30).
+      await first.getByText('The import continues in a regular new chat.', { exact: true }).waitFor({ timeout: 15_000 });
+      await delay(2500);
+      assert.equal(await scriptSends(first), 0, 'bleib sent its prompt in a temporary chat');
+      assert.doesNotMatch(await first.getByRole('textbox', { name: 'Message' }).innerText(), /bleib-import/u, 'bleib wrote into a temporary chat');
+      await first.getByRole('button', { name: 'Skip This AI', exact: true }).click();
+      await waitFor(() => first.isClosed(), 'bleib left its tab open after Skip (temporary)');
+      mockModes.delete(site);
+      flows++;
+      continue;
     }
-    const editor = ai.getByRole('textbox', { name: 'Message' });
-    await ai.getByText(/bleib wrote this for you/u).waitFor();
-    assert.match(await editor.innerText(), /bleib-import/u);
-    assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
+    // bleib sends its prompt itself, once, in the regular chat it waited for, never in the person's own draft.
+    await ai.getByText(`Reading ${brands[places.indexOf(site)]}’s answer…`, { exact: true }).waitFor({ timeout: 15_000 });
+    await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send its prompt (${mode})`);
+    if (ai !== first) assert.equal(await scriptSends(first), 0, 'bleib sent the person’s own draft');
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
-    const skip = byName(ai, 'Skip Tour');
-    await skip.click();
-    await skip.waitFor({ state: 'hidden' });
+    // The card's × leaves this AI out; with nothing else to ask, the run ends and bleib closes the tabs it opened.
+    await ai.getByRole('button', { name: 'Skip This AI', exact: true }).click();
+    await waitFor(() => ai.isClosed() && first.isClosed(), `bleib left its tabs open after Skip (${mode})`);
     await owner.getByRole('navigation').waitFor();
-    await ai.close();
-    if (ai !== first) await first.close();
     flows++;
   }
 }
@@ -1501,8 +1578,7 @@ try {
     }
     await capture(page, locale, 'ap-provider-picker');
     const run = primary ? [primary] : places;
-    for (const [index, site] of run.entries()) await provider(page, locale, site, index === 0);
-    await importFinished(page, locale, run.at(-1));
+    await importRun(page, locale);
     const result = await command(page, { action: 'memory-index' });
     assert.equal(result.state, 'owner_ok');
     assert.ok(result.value.items.length > 0);

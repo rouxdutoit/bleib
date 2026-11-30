@@ -29,7 +29,7 @@ import { actions, button, element, setLines } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
-import { isMemorySettings, memoryGuide, memoryState, settledMemoryState, switchMemoryOff } from './memory-guide';
+import { isMemorySettings, memoryState, pauseAdvice, settingsGuide, settledMemoryState, switchMemoryOff } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, sites, surface, type Site } from './providers';
@@ -539,9 +539,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // During an import the tour paints its own card here and carries on once Memory is off; the plain guide would
       // cover that card and stop the tour (seen with the AI tab in view).
       if (tour.blocking()) return;
-      // Once bleib has switched it off here itself, the confirmation says it all: no guide asking to switch it off.
-      if (switchedOffHere && observedMemory === 'off') { controls.replaceChildren(); return; }
-      controls.replaceChildren(memoryGuide(route.site, observedMemory));
+      // Once the person said Done to the line that says the memory is off, nothing more needs saying here.
+      if (guideDone && observedMemory === 'off') { controls.replaceChildren(); return; }
+      const site = route.site;
+      controls.replaceChildren(settingsGuide(site, observedMemory ?? 'unknown', language, () => switchOffHere(site),
+        () => { guideDone = true; controls.replaceChildren(); }));
       // The import checklist stops offering "Switch Off Memory" once the person has switched it off here.
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
     } else if (page.state === 'chat') {
@@ -560,16 +562,21 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Switch It Off from bleib opened this page: bleib switches the memory off here and confirms it, or says it couldn't
   // and leaves the outlined switch to the person (founder, loop 5).
   let autoOffAsked = false;
-  let switchedOffHere = false;
+  let guideDone = false;
   async function autoSwitchOff(site: Site) {
     if ((await request('memory-auto-off')).state !== 'ready') return;
     await settledMemoryState(site);
-    const off = await switchMemoryOff(site);
-    switchedOffHere = off;
+    await switchOffHere(site);
+  }
+  // The same switch-off the import uses, from the guide's Switch Off or from Switch It Off in bleib: bleib flips the
+  // switches itself and answers Claude's question with Pause memory. The guide then says the AI's memory is off, with Done, or
+  // a tell says why bleib couldn't.
+  async function switchOffHere(site: Site) {
+    const outcome = await switchMemoryOff(site);
     observedMemory = memoryState(site);
     resting();
-    if (off) void send({ action: 'tour-memory-off' });
-    tells.show(notification(off ? copy.memoryOff(providers[site].name) : copy.memoryNotOff(providers[site].name)));
+    if (outcome === 'off') { void send({ action: 'tour-memory-off' }); return; }
+    tells.show(notification(outcome === 'unsafe' && site === 'claude' ? pauseAdvice[language] : copy.memoryNotOff(providers[site].name)));
   }
 
   async function manualFill() {

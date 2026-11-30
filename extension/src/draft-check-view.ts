@@ -22,7 +22,7 @@ const words: Record<SecretKind, [string, string, string, string]> = {
   insurance: ['Possible social insurance number', 'Mögliche Sozialversicherungsnummer', 'Social insurance number', 'Sozialversicherungsnummer'],
 };
 
-const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
+export const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
 export const isSendControl = (target: EventTarget | null) => target instanceof HTMLElement && Boolean(target.closest(sendSelector));
 
 function draftSelection(editor: HTMLElement): Span | undefined {

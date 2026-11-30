@@ -261,6 +261,9 @@
   --chat-ask-gap: var(--space-1);
   --chat-anchor-gap: var(--space-2);
   --chat-tell-inset: var(--space-3);
+  /* The import card sits below the AI's own top bar (ChatGPT 52 px, Claude 48 px, Gemini 64 px) and above its greeting
+     and composer, so it never covers them (real-site run, findings 4, 22, 24). */
+  --tour-card-inset: 4.5rem;
   /* A window tell sits in the trailing corner under the toolbar band (macOS banners, apple-reference §17); in a narrow
      window it runs the width less 8 px a side. */
   --window-tell-inset: var(--space-3);
@@ -721,6 +724,10 @@ html:has(> body.popup) { overflow: hidden; }
   margin-inline: auto;
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
   max-block-size: calc(100dvh - 2 * var(--chat-tell-inset));
+}
+.surface:has(> .tour-card) {
+  inset-block-start: max(var(--tour-card-inset), env(safe-area-inset-top));
+  max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
 /* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
@@ -1696,7 +1703,9 @@ dialog > .card > .sheet-actions { flex: none; }
 /* Bring your memories, as Internet Accounts lists accounts: a row unticked is not used and dims; its account state
    trails ("Signed In" or a small Sign In… button). The privacy line sits above the buttons, as Setup Assistant's. */
 .import-checklist-row.unchosen > :not(.checkbox), .import-checklist-row.unchosen > .checkbox > :not(input) { opacity: var(--dimmed-opacity); }
-.import-checklist-row > .import-account { flex: none; }
+.import-checklist-row > :is(.import-account, .import-checklist-trailing) { flex: none; }
+.import-checklist-trailing { display: flex; align-items: center; gap: var(--action-gap); }
+.import-checklist-trailing:empty { display: none; }
 .import-account > button { min-block-size: var(--chat-ask-button-height); padding-inline: var(--control-inline-inset); }
 .owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block: var(--import-privacy-before) var(--import-privacy-after); }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
@@ -2071,7 +2080,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .owner dialog.import-reveal .sheet-description-row > p { flex: 0 1 auto; }
 .owner dialog.import-reveal .sheet-header > .sheet-note-row { justify-content: center; row-gap: var(--space-1); margin-block-start: var(--reveal-statement-gap); }
 /* The quiet line under the statement when bleib left lines out for safety: secondary text with Show, as a footnote. */
-.owner .sheet-note-row :is(.reveal-held-back, .reveal-note-accessories) { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--action-gap); }
+.owner .sheet-note-row :is(.reveal-held-back, .reveal-note-accessories) { display: inline-flex; flex: none; max-inline-size: 100%; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--action-gap); }
 .owner .reveal-held-back[hidden] { display: none; }
 /* In a short window the moment tightens (a smaller figure, closer steps), so the list still shows a run of rows. */
 @media (max-height: 40rem) {

@@ -1,8 +1,13 @@
 import { german } from './copy';
-import { possessive } from './import-reveal-copy';
+import { possessive, switchOffMemory } from './import-reveal-copy';
 import { chatPanel as card } from './ui/layout';
-import { button, element, link } from './ui/elements';
+import { actions, button, element, link } from './ui/elements';
+import { drawTick } from './ui/icons';
 import { destination, providers, visible, type Site } from './providers';
+
+// What to choose when Claude asks before switching memory off; bleib itself only ever presses Pause memory.
+export const pauseAdvice = { en: 'Choose Pause memory. Reset deletes what Claude remembers.',
+  de: 'Wähle „Pausieren“. „Zurücksetzen“ löscht, was Claude sich gemerkt hat.' } as const;
 
 const settings = {
   // ChatGPT's Personalization is a full page today (spike, 29 Nov 2026): /settings/personalization with the switch
@@ -14,10 +19,13 @@ const settings = {
   ] },
   // Claude's Personalization is a settings sheet over a chat today: /new#settings/personalization, with "Search and
   // reference chats" and "Generate memory from chats"; the memory itself is at #settings/memory.
+  // Switching memory off now asks "Turn off memory" with Pause memory or Reset memory, and Reset permanently deletes
+  // what Claude remembers (real-site run, 30 Nov 2026): the guide names the safe choice.
   claude: { path: '/new#settings/personalization', steps: [
     ['Open Personalization in Settings.', 'Öffne in den Einstellungen „Personalisierung“.'],
     ['Switch off Generate memory from chats, and Search and reference chats. Your bleib already has what you brought over.',
       'Schalte „Erinnerungen aus Chats erstellen“ und „Chats durchsuchen und darauf verweisen“ aus. Was du mitgenommen hast, ist schon in deinem bleib.'],
+    [pauseAdvice.en, pauseAdvice.de],
   ] },
   // Gemini's memory settings are at /saved-info today (/personalization-settings redirects there): the switches for
   // personal Gemini context and Saved info. Gemini Apps Activity lives on myactivity.google.com, where bleib has no
@@ -32,7 +40,7 @@ const settings = {
 
 type MemoryState = 'on' | 'off' | 'unknown';
 const labels: Record<Site, RegExp> = {
-  chatgpt: /^(?:memory|enable (?:chatgpt )?memory|reference saved memories|reference chat history|erinnerungen|(?:chatgpt-)?(?:memory|gedächtnis) aktivieren|gespeicherte erinnerungen (?:berücksichtigen|verwenden)|chatverlauf (?:berücksichtigen|verwenden))$/iu,
+  chatgpt: /^(?:memory|enable (?:chatgpt )?memory|reference saved memories|reference (?:chat|record) history|erinnerungen|(?:chatgpt-)?(?:memory|gedächtnis) aktivieren|gespeicherte erinnerungen (?:berücksichtigen|verwenden)|chatverlauf (?:berücksichtigen|verwenden))$/iu,
   claude: /^(?:memory from chats|generate memory from (?:chat history|chats)|search and reference chats|erinnerungen aus (?:chats|dem chatverlauf)(?: erstellen)?|chats durchsuchen und (?:darauf )?verweisen)$/iu,
   gemini: /^(?:memory|past gemini chats|frühere gemini-chats|enables or disables the use of personal gemini context|enables or disables the saved info feature|aktiviert oder deaktiviert die (?:nutzung|verwendung) des persönlichen gemini-kontexts|aktiviert oder deaktiviert die funktion „?gespeicherte infos“?)$/iu,
 };
@@ -69,26 +77,61 @@ export function memoryState(site: Site, root: Document = document): MemoryState 
   if (states.includes('true')) return 'on';
   if (site === 'chatgpt' && names.every(name => /^(?:reference |gespeicherte erinnerungen |chatverlauf )/iu.test(name))) {
     const saved = names.some(name => /^(?:reference saved|gespeicherte)/iu.test(name));
-    const history = names.some(name => /^(?:reference chat|chatverlauf)/iu.test(name));
+    const history = names.some(name => /^(?:reference (?:chat|record)|chatverlauf)/iu.test(name));
     if (!saved || !history) return 'unknown';
   }
   return 'off';
 }
 
-// Switch Off, after the person's one tap in bleib (founder, loop 5: the least work for them): bleib flips each memory
-// switch that is on, waits for the page to settle and reads them again. Only a page that then reads off counts as off;
-// anything else returns false and the guide takes over, saying so.
-export async function switchMemoryOff(site: Site, root: Document = document, settle = 3000) {
-  const on = memorySwitches(site, root).filter(control =>
-    control instanceof HTMLInputElement ? control.checked : control.getAttribute('aria-checked') === 'true');
-  if (!on.length) return memoryState(site, root) === 'off';
-  for (const control of on) control.click();
-  const until = performance.now() + settle;
+const switchedOn = (control: HTMLElement) => control instanceof HTMLInputElement ? control.checked : control.getAttribute('aria-checked') === 'true';
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// The one choice bleib may press when an AI asks before its memory goes off: Claude's Pause memory, which keeps what it
+// remembers. Reset memory deletes it for good, so bleib never presses anything but this (finding 20).
+const safeChoice = /^(?:pause memory|pause|gedächtnis pausieren|erinnerungen pausieren|pausieren)$/iu;
+const askSelector = '[role="alertdialog"], [role="dialog"], dialog[open]';
+const controlText = (node: HTMLElement) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim();
+
+// A question the page asked after bleib's click: a dialog that wasn't there before and holds no memory switch itself
+// (Claude's settings are a dialog too). Its safe choice, or 'unsafe' when it offers none bleib recognises.
+function pageQuestion(site: Site, root: Document, before: Set<Element>): HTMLElement | 'unsafe' | undefined {
+  const asked = [...root.querySelectorAll<HTMLElement>(askSelector)]
+    .filter(node => !before.has(node) && visible(node) && !memorySwitches(site, root).some(control => node.contains(control)));
+  if (!asked.length) return undefined;
+  return asked.flatMap(node => [...node.querySelectorAll<HTMLElement>('button, [role="button"]')])
+    .find(node => visible(node) && safeChoice.test(controlText(node))) ?? 'unsafe';
+}
+
+// One switch, by its label, so a switch the page draws again after the click is still the same one.
+async function flip(site: Site, name: string, root: Document, until: number) {
+  const find = () => memorySwitches(site, root).find(node => label(node, root) === name);
+  const before = new Set(root.querySelectorAll(askSelector));
+  find()?.click();
+  let question: ReturnType<typeof pageQuestion>;
   while (performance.now() < until) {
-    await new Promise(resolve => setTimeout(resolve, 150));
-    if (memoryState(site, root) === 'off') return true;
+    await pause(150);
+    const control = find();
+    if (control && !switchedOn(control)) return 'off';
+    question = pageQuestion(site, root, before);
+    if (question instanceof HTMLElement) question.click();
   }
-  return false;
+  return question === 'unsafe' ? 'unsafe' : 'stuck';
+}
+
+// Switch Off, after the person's one tap in bleib (founder, loop 5: the least work for them): bleib flips each memory
+// switch that is on, one at a time, answers the page's own question with its safe choice, and reads them all again.
+// Only a page that then reads off counts as 'off'; 'unsafe' means the page asked something bleib won't answer (the
+// guide names the safe choice), and 'stuck' that the switch didn't move. Either way the guide takes over, saying so.
+export type SwitchOutcome = 'off' | 'stuck' | 'unsafe';
+export async function switchMemoryOff(site: Site, root: Document = document, settle = 3000): Promise<SwitchOutcome> {
+  const names = memorySwitches(site, root).filter(switchedOn).map(control => label(control, root));
+  if (!names.length) return memoryState(site, root) === 'off' ? 'off' : 'stuck';
+  for (const name of names) {
+    const outcome = await flip(site, name, root, performance.now() + settle);
+    if (outcome !== 'off') return outcome;
+  }
+  // Every switch, read together once the page has settled: both of Claude's, both of Gemini's.
+  for (const until = performance.now() + 1000; memoryState(site, root) !== 'off'; await pause(150)) if (performance.now() >= until) return 'stuck';
+  return 'off';
 }
 
 // Reads the memory switch once the settings page has drawn it: on, off, or unknown after a while.
@@ -137,4 +180,31 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   return card(title, ...(afterImport ? [intro] : []), steps, status,
     ...(inSettings ? [] : [openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true)]), ...activity,
     ...(extra ? [extra] : []));
+}
+
+// "ChatGPT's memory is off" with a drawn tick, the one line that says bleib saw the switch off (findings 10, 21, 24).
+export function memoryOffLine(site: Site, language: 'en' | 'de') {
+  const name = providers[site].name;
+  const line = element('p', '', 'setup-success done');
+  line.setAttribute('role', 'status');
+  line.append(drawTick(), element('span', language === 'de' ? `Das Gedächtnis von ${name} ist aus.` : `${possessive(name)} memory is off.`));
+  return line;
+}
+
+// The guide on the AI's own memory settings (finding 21): the person is already there, so it never sends them there
+// again. Off is one line and Done; on is one Switch Off, which bleib does itself with the same switchMemoryOff the import
+// uses; where bleib can't read the switch, only the steps left to do on this page.
+export function settingsGuide(site: Site, state: MemoryState, language: 'en' | 'de', switchOff: () => Promise<void>, done: () => void) {
+  const de = language === 'de';
+  const name = providers[site].name;
+  // As a notification names its app, the card names the AI and the line says the rest, once.
+  if (state === 'off') return card(name, memoryOffLine(site, language),
+    actions(button(de ? 'Fertig' : 'Done', done, true)));
+  const title = de ? `Gedächtnis von ${name} ausschalten?` : `Switch off ${possessive(name)} memory?`;
+  if (state === 'on') return card(title, actions(button(switchOffMemory(language, name), switchOff, true)));
+  const steps = element('ol', '', 'memory-steps');
+  steps.append(...memorySteps(site, language).slice(1).map(step => element('li', step)));
+  const status = element('p', de ? `Prüfe, ob das eigene Gedächtnis von ${name} an ist.` : `Check whether ${possessive(name)} own memory is on.`, 'secondary');
+  status.setAttribute('role', 'status');
+  return card(title, steps, status);
 }

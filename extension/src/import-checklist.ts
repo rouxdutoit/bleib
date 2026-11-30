@@ -8,6 +8,8 @@ export type MemoryChoices = Partial<Record<Site, string>>;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const checklistKey = 'bleib-import-checklist-v2';
+// The live run the background keeps in session storage (import-tour-state.ts), read by the bleib window for its progress.
+export const tourKey = 'importTourV1';
 // What bleib found for each AI that answered with nothing: its memory switch on, off, or unknown (storage.local).
 export const emptyMemoryKey = 'importEmptyMemoryV1';
 const known = (sites: readonly Site[], value: unknown): value is Site => sites.includes(value as Site);
@@ -58,6 +60,16 @@ export function returned(checklist: Checklist): Checklist {
 // The AI answered with nothing: done, with nothing to switch off or bring in.
 export function rememberedNothing(checklist: Checklist, site: Site): Checklist {
   return { ...imported(checklist, site, 0), empty: [...new Set([...checklist.empty ?? [], site])] };
+}
+
+// What the run found that the checklist keeps for the summary: an AI that answered with nothing, or one left out.
+export function absorbRun(checklist: Checklist, steps: readonly { site: Site; empty?: boolean; skipped?: boolean }[] = []) {
+  let next = checklist;
+  for (const step of steps) {
+    if (step.empty && !next.empty?.includes(step.site)) next = rememberedNothing(next, step.site);
+    else if (step.skipped && next.done[step.site] === undefined && !next.skipped.includes(step.site)) next = { ...next, skipped: [...next.skipped, step.site] };
+  }
+  return next;
 }
 
 // Every AI that was asked answered with nothing.

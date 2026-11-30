@@ -63,7 +63,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const title = revealTitle(view.language, reveal.name);
   const count = countText();
   const unread = reveal.unread ?? [];
-  const line = revealLine(view.language, reveal.name, complete());
+  const line = revealLine(view.language, complete());
   const output = alert();
   const spoken = announcer();
   // Escape answers the sheet as Not Now does (HIG: Escape is the dismissal), so it never strands the person mid-tour.
@@ -129,7 +129,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
     const description = shell.querySelector('.sheet-description-row > p');
     if (description) description.textContent = countText();
     const note = shell.querySelector('.sheet-note');
-    note?.replaceChildren(...revealSentences(revealLine(view.language, reveal.name, complete()))
+    note?.replaceChildren(...revealSentences(revealLine(view.language, complete()))
       .flatMap((sentence, index) => [...(index ? [' '] : []), element('span', sentence, 'sheet-note-line')]));
   } });
   // Where the footer's actions report a problem while the reveal shows.

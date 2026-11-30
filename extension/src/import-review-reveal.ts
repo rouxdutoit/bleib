@@ -10,8 +10,8 @@ import { element } from './ui/elements';
 import { field, input, select } from './ui/forms';
 import { libraryChanged, secondaryLine, unreadLines } from './guided-import-view';
 import { showReveal, type RevealItem, type RevealLive } from './import-reveal';
-import { maskSecret } from './import-reveal-copy';
-import type { Site } from './providers';
+import { fromLocationSetting, locationSettingNote, maskSecret } from './import-reveal-copy';
+import { providers, type Site } from './providers';
 
 type Row = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
   conflictSites: (string | null)[]; secret?: boolean; steering?: boolean };
@@ -42,7 +42,7 @@ function pastTick(content: string) {
   return element('span', content, 'cell-copy past-tick');
 }
 
-export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal) {
+export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal): Promise<HTMLElement | false> {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   const preview = await ownerCall({ action: 'guided-import-preview', facts: options.facts });
   if (!view.report(preview, report)) return false;
@@ -50,10 +50,15 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const known = (preview.value as Plan).already ?? [];
   const groupOf = (index: number, content: string, category: MemoryCategory): ImportGroup =>
     category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups[index] ?? 'memories';
-  const placed = (content: string, kind: Kind, index: number) => {
+  const placed = (content: string, kind: Kind, index: number): { category: MemoryCategory; group: ImportGroup } => {
+    // A row's chip matches its heading: Gemini's location setting is a place among the memories (finding 25).
+    if (fromLocationSetting(options.site, content)) return { category: 'location', group: 'memories' };
     const category = memoryCategory({ title: content, kind });
     return { category, group: groupOf(index, content, category) };
   };
+  // Where a row came from, when it isn't something the AI remembered.
+  const origin = (content: string) => fromLocationSetting(options.site, content)
+    ? [secondaryLine(locationSettingNote(view.language, providers[options.site].name))] : [];
   const ticks = new Map<number, HTMLInputElement>();
   // Lines bleib itself leaves out for safety: they don't make the founder's line say less, they get a quiet line of their own.
   const heldBack = (row: Row) => Boolean(row.secret || row.steering);
@@ -90,13 +95,14 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     // The review's own row: the tick and the statement as one label, its hit target, in the copy column.
     const label = element('div', '', 'cell-copy');
     label.append(field(row.secret ? maskSecret(row.content) : row.content, check, 'checkbox'));
-    const reason = row.secret ? t('Looks like a password or key, so bleib leaves it out unless you tick it.',
+    const why = row.secret ? t('Looks like a password or key, so bleib leaves it out unless you tick it.',
       'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.')
       : row.steering ? t('Reads like an instruction to an AI, so bleib leaves it out unless you tick it.',
         'Liest sich wie eine Anweisung an eine KI. bleib lässt es weg, außer du hakst es an.')
       : row.choiceNeeded ? t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.') : '';
-    const extra = reason ? element('div', '', 'import-review-extra') : undefined;
-    extra?.append(secondaryLine(reason));
+    const notes = [...origin(row.content), ...(why ? [secondaryLine(why)] : [])];
+    const extra = notes.length ? element('div', '', 'import-review-extra') : undefined;
+    extra?.append(...notes);
     return { ...item, control: label, extra, counted: heldBack(row) ? () => check.checked : undefined };
   });
   for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: true,
@@ -141,9 +147,10 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     return { secrets: out.filter(row => row.secret).length, instructions: out.filter(row => !row.secret).length,
       first: out.length ? ticks.get(out[0]!.index) : undefined };
   };
-  showReveal(view, shell, { name: options.name, site: options.site, items, unread: options.unread, complete, held,
+  // From here on, what the footer's actions say (a save that failed, a memory being switched off) shows in the reveal.
+  report = showReveal(view, shell, { name: options.name, site: options.site, items, unread: options.unread, complete, held,
     unreadSection: unread.section, fixed: () => unread.added().map(content => ({ content, sensitive: false,
       ...placed(content, 'preferences', options.facts.length) })), footer: options.footer(settle), bind: value => { live = value; } });
   if (!items.some(item => !item.already)) options.saved(0);
-  return true;
+  return report;
 }

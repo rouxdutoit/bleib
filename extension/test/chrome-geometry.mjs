@@ -159,7 +159,7 @@ async function importConflict(page, color) {
   // A row left unticked and a line bleib couldn't read: the closing line never says "all", and Show Unread Line lists
   // the line under the list (promise audit 3 N21).
   const note = await reveal.locator('.sheet-note').textContent();
-  if (note !== 'Now you see what ChatGPT owns of yours. Now you own what you kept.') issues.push('the closing line reads ' + JSON.stringify(note));
+  if (note !== 'Now the ones you kept are yours.') issues.push('the closing line reads ' + JSON.stringify(note));
   const show = reveal.getByRole('button', { name: 'Show Unread Line', exact: true });
   if (!await show.count()) issues.push('the reveal has no Show Unread Line');
   else {

@@ -2155,28 +2155,26 @@ test('the import reveal counts what came in and names the AI in English and Germ
   assert.equal(revealCount('en', 0, 0), '');
   assert.equal(revealTitle('en', 'ChatGPT'), 'This is what ChatGPT kept about you.');
   assert.equal(revealTitle('de', 'Gemini'), 'Das hat Gemini über dich gespeichert.');
-  assert.equal(revealLine('en', 'Claude'), 'Now you see what Claude owns of yours. Now you own it all.');
-  assert.equal(revealLine('de', 'ChatGPT'), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört alles dir.');
+  // LOOPFIX 6 P1-10: the reveal line of the 0.10 spec.
+  assert.equal(revealLine('en'), 'Now they’re yours.');
+  assert.equal(revealLine('de'), 'Jetzt gehören sie dir.');
   assert.deepEqual(['ChatGPT', 'Claude', 'Gemini'].map(name => switchOffMemory('en', name)),
     ['Switch Off ChatGPT’s Memory', 'Switch Off Claude’s Memory', 'Switch Off Gemini’s Memory']);
   assert.equal(switchOffMemory('de', 'Claude'), 'Gedächtnis von Claude ausschalten');
   assert.equal(possessive('Copilot Labs'), 'Copilot Labs’');
-  for (const text of [revealTitle('en', 'ChatGPT'), revealLine('de', 'Claude'), switchOffMemory('en', 'Gemini')]) assert.doesNotMatch(text, /!/u);
+  for (const text of [revealTitle('en', 'ChatGPT'), revealLine('de'), switchOffMemory('en', 'Gemini')]) assert.doesNotMatch(text, /!/u);
   // Loop 3 P1-2: the count describes everything the AI kept, saying what bleib already had.
   assert.equal(revealCount('en', 3, 0, 2), '3 memories · 2 already in your bleib');
   assert.equal(revealCount('en', 1, 2, 1), '1 memory, 2 preferences · 1 already in your bleib');
   assert.equal(revealCount('de', 2, 1, 2), '2 Erinnerungen, 1 Vorliebe · 2 schon in deinem bleib');
   // Promise audit 3 N21: when anything was left out, the line never says "all".
-  assert.equal(revealLine('en', 'ChatGPT', false), 'Now you see what ChatGPT owns of yours. Now you own what you kept.');
-  assert.equal(revealLine('de', 'ChatGPT', false), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört dir, was du behalten hast.');
-  for (const language of ['en', 'de']) assert.doesNotMatch(revealLine(language, 'Gemini', false), /\ball\b|alles/u);
-  // Reveal polish: the founder's line is set one sentence per line, with its words unchanged.
-  for (const language of ['en', 'de']) for (const complete of [true, false]) for (const name of ['ChatGPT', 'Claude', 'Gemini']) {
-    const sentences = revealSentences(revealLine(language, name, complete));
-    assert.equal(sentences.length, 2);
-    assert.equal(sentences.join(' '), revealLine(language, name, complete));
+  assert.equal(revealLine('en', false), 'Now the ones you kept are yours.');
+  assert.equal(revealLine('de', false), 'Jetzt gehören dir die, die du behalten hast.');
+  for (const language of ['en', 'de']) assert.notEqual(revealLine(language, false), revealLine(language));
+  // The founder's line is one sentence, set on its own line, with its words unchanged.
+  for (const language of ['en', 'de']) for (const complete of [true, false]) {
+    assert.deepEqual(revealSentences(revealLine(language, complete)), [revealLine(language, complete)]);
   }
-  assert.deepEqual(revealSentences(revealLine('de', 'ChatGPT')), ['Jetzt siehst du, was ChatGPT von dir hat.', 'Jetzt gehört alles dir.']);
 });
 
 test('a training goal and whom you cook for read as short pills, beside "Vegetarian" (loop 5 journey P2-14)', async () => {
@@ -2347,4 +2345,66 @@ test('an everyday memory reads Suggest under Sharing, and only a Private one Ask
   assert.equal(sharingLabel('de', 'ask', true), 'Jedes Mal fragen');
   assert.equal(sharingLabel('en', 'always'), 'Always Add');
   assert.equal(sharingLabel('de', 'always', false), 'Immer hinzufügen');
+});
+
+test('Bring your memories says "Reading…" only while bleib reads, and a step that never started says so (LOOPFIX 6 findings 1, 2, 6)', async () => {
+  const { rowState, stalled, running } = await bundle('import-progress', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const { startChecklist, begin, absorbRun } = await ts('import-checklist');
+  const now = 1_000_000;
+  // A checklist left over from a run that never started: no progress, only each AI's account line (finding 1).
+  const stale = begin(startChecklist(['chatgpt', 'claude', 'gemini']), 'chatgpt');
+  for (const site of ['chatgpt', 'claude', 'gemini']) assert.deepEqual(rowState('en', site, stale, undefined, now), { account: true });
+  // While bleib asks: only the AI it is on says what it is doing; the rest wait; nothing reads before the prompt is sent.
+  const steps = [{ site: 'chatgpt' }, { site: 'claude' }, { site: 'gemini' }];
+  const opening = { site: 'chatgpt', stage: 'draft', steps, since: now - 2000, heard: true };
+  assert.equal(rowState('en', 'chatgpt', stale, opening, now).text, 'Opening…');
+  assert.equal(rowState('en', 'claude', stale, opening, now).text, 'Waiting');
+  const reading = { ...opening, stage: 'sent' };
+  assert.equal(rowState('en', 'chatgpt', stale, reading, now).text, 'Reading…');
+  assert.equal(rowState('de', 'chatgpt', stale, reading, now).text, 'Wird gelesen …');
+  // An answer read counts, an unreadable one asks to be pasted, and the next AI is the one reading.
+  const later = { site: 'gemini', stage: 'sent', steps: [{ site: 'chatgpt', count: 214 }, { site: 'claude', unread: true }, { site: 'gemini' }] };
+  assert.deepEqual(rowState('en', 'chatgpt', stale, later, now), { done: true, text: '214 found' });
+  assert.equal(rowState('en', 'claude', stale, later, now).text, 'Paste the answer in bleib');
+  assert.equal(rowState('en', 'gemini', stale, later, now).text, 'Reading…');
+  // Finding 2: a step whose page never answered within 10 s has stalled; one that answered has not.
+  const silent = { site: 'chatgpt', stage: 'draft', steps, since: now - 10_000 };
+  assert.equal(stalled(silent, now), true);
+  assert.equal(stalled({ ...silent, heard: true }, now), false);
+  assert.equal(stalled({ ...silent, since: now - 9000 }, now), false);
+  assert.deepEqual(rowState('en', 'chatgpt', stale, silent, now), { text: 'Didn’t start', stalled: true });
+  // Once the run is over its findings stay for the summary: an empty answer and an AI left out.
+  const done = { site: 'gemini', stage: 'done', steps: [{ site: 'chatgpt', count: 4 }, { site: 'claude', empty: true }, { site: 'gemini', skipped: true }] };
+  assert.equal(running(done, now), false);
+  const kept = absorbRun(stale, done.steps);
+  assert.deepEqual(kept.empty, ['claude']);
+  assert.deepEqual(kept.skipped, ['gemini']);
+  assert.equal(rowState('en', 'claude', kept, done, now, {}, { claude: 'off' }).text, 'Claude remembers nothing about you, and its own memory is off.');
+  assert.equal(rowState('en', 'gemini', kept, done, now).text, 'Not used');
+  // The summary says whose memory is off, after what came in (findings 10, 24).
+  const saved = { ...kept, done: { ...kept.done, chatgpt: 4 } };
+  assert.equal(rowState('en', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 found · ChatGPT’s memory is off');
+  assert.equal(rowState('de', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 gefunden · Das Gedächtnis von ChatGPT ist aus');
+});
+
+test('practice starts from what the person brought in, then every other everyday task (LOOPFIX 6 finding 11)', async () => {
+  const { practiceCandidates } = await bundle('practice-task', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const seat = practiceCandidates(['I prefer aisle seats.'], 'en');
+  assert.equal(seat[0].text, 'Plan a flight.');
+  assert.equal(practiceCandidates(['I am vegetarian.'], 'en')[0].text, 'What should I cook tonight?');
+  assert.equal(practiceCandidates(['Ich esse vegetarisch.'], 'de')[0].text, 'Was soll ich heute Abend kochen?');
+  assert.equal(new Set(seat.map(task => task.text)).size, seat.length, 'a task is offered twice');
+  assert.ok(seat.length <= 12 && seat.every(task => task.language === 'en' && task.text.length <= 120 && !/\n/u.test(task.text)));
+  assert.ok(!seat.some(task => /Lisbon|Lissabon/u.test(task.text)), 'the built-in fallback is not a candidate');
+});
+
+test('Gemini’s location setting is a place it read, not a memory, in English and German (LOOPFIX 6 finding 25)', async () => {
+  const { fromLocationSetting, locationSettingNote } = await ts('import-reveal-copy');
+  assert.equal(fromLocationSetting('gemini', 'I am currently located in Freiburg, Germany.'), true);
+  assert.equal(fromLocationSetting('gemini', 'Ich befinde mich derzeit in Freiburg.'), true);
+  // Only Gemini answers from a location setting; a place the person told an AI stays what it is.
+  assert.equal(fromLocationSetting('chatgpt', 'I am currently located in Freiburg, Germany.'), false);
+  assert.equal(fromLocationSetting('gemini', 'I live in Berlin.'), false);
+  assert.equal(locationSettingNote('en', 'Gemini'), 'From Gemini’s location setting');
+  assert.equal(locationSettingNote('de', 'Gemini'), 'Aus der Standorteinstellung von Gemini');
 });
