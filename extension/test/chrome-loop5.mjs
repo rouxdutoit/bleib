@@ -327,6 +327,21 @@ export async function checkSuggestedPassphrase(build, locale = 'en-US') {
       secret: [...form.querySelectorAll('input[type="password"][autocomplete="new-password"]')].map(field => ({ value: field.value, tab: field.tabIndex })),
       submits: Boolean(form.querySelector('button[type="submit"]')) }));
     assert.deepEqual(saveable, { account: 'bleib', secret: [{ value: suggestion, tab: -1 }], submits: true }, 'the suggestion is not a form a password manager can save');
+    // Re-test of 0.9.11, N1: Choose My Own sits right under the field, its words on the field's leading edge, as Apple's
+    // Passwords places the choice under a suggested password.
+    const placed = await owner.getByRole('button', { name: t('Choose My Own', 'Eigene wählen'), exact: true }).evaluate(control => {
+      const field = document.querySelector('textarea.suggested-passphrase').getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(control);
+      const words = range.getBoundingClientRect();
+      const box = control.getBoundingClientRect();
+      const between = [...document.querySelectorAll('.setup-body *')].filter(node => node.checkVisibility() && node.childElementCount === 0 && node !== control
+        && !control.contains(node) && node.getBoundingClientRect().top >= field.bottom && node.getBoundingClientRect().bottom <= box.top && node.getBoundingClientRect().height > 0);
+      return { edge: Math.abs(words.left - field.left), gap: box.top - field.bottom, between: between.map(node => node.textContent.trim()).filter(Boolean) };
+    });
+    assert.ok(placed.edge <= 1, `Choose My Own sits ${placed.edge} px off the field's leading edge`);
+    assert.ok(placed.gap >= 0 && placed.gap <= 12, `Choose My Own sits ${placed.gap} px under the field`);
+    assert.deepEqual(placed.between, [], 'something sits between the field and Choose My Own');
     // Choose My Own: two empty fields, each with an eye that shows and hides what is typed.
     await owner.getByRole('button', { name: t('Choose My Own', 'Eigene wählen'), exact: true }).click();
     const own = owner.getByLabel('Passphrase', { exact: true }).first();

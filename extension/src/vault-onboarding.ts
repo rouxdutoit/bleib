@@ -1,5 +1,5 @@
 import { sentenceCase } from './copy-case';
-import { button, element, submitButton, setLines } from './ui/elements';
+import { button, element, quietButton, submitButton, setLines } from './ui/elements';
 import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
@@ -127,8 +127,11 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     copyButton.classList.add('small');
     const row = element('div', '', 'suggested-passphrase-row');
     row.append(field(copy.suggestedPhrase, shown), copyButton);
-    const own = button(copy.chooseOwn, () => ownPhrase());
-    own.classList.add('plain', 'choose-own');
+    // Right under the field, its words on the field's leading edge, as Apple's Passwords offers its own choice under a
+    // suggested password (re-test of 0.9.11, N1).
+    const own = quietButton(copy.chooseOwn, () => ownPhrase());
+    const suggested = element('div', '', 'suggested-passphrase-group');
+    suggested.append(row, own);
     const form = element('form', '', 'setup-form');
     const submit = submitButton(copy.useSuggested);
     form.addEventListener('submit', async event => {
@@ -146,7 +149,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     const saved = element('div', '', 'visually-hidden');
     saved.setAttribute('aria-hidden', 'true');
     for (const hidden of [account, secret]) { hidden.tabIndex = -1; hidden.readOnly = true; saved.append(hidden); }
-    setupStep(panel, copy.proofTitle, [output, row, element('p', copy.saveInManager, 'secondary'), copied, own, saved],
+    setupStep(panel, copy.proofTitle, [output, suggested, element('p', copy.saveInManager, 'secondary'), copied, saved],
       setupActions(submit, leading()), form);
     if (chosen || failed) submit.focus();
   }

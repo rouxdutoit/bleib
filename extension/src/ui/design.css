@@ -1105,7 +1105,10 @@ textarea.suggested-passphrase {
   display: block; field-sizing: content; font-variant-ligatures: none;
   padding-block: var(--text-view-block-inset);
 }
-.choose-own { align-self: flex-start; }
+/* Choose My Own sits right under the field, its words on the field's leading edge, as Passwords offers its own choice
+   under a suggested password (re-test of 0.9.11, N1). */
+.suggested-passphrase-group { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.suggested-passphrase-group > .suggested-passphrase-row { align-self: stretch; }
 /* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip (loop 5 journey P2-13). */
 textarea { resize: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
