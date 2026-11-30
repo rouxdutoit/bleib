@@ -457,6 +457,11 @@ export async function checkUnlockFailStates(build, locale = 'en-US') {
     // 0.9.11 P2: with one other way in (no passkey), it is a plain button that names it, never a menu of one.
     assert.equal(await card.locator('.menu-trigger').count(), 0, 'Other Ways to Unlock is a menu with one item');
     assert.equal(await card.locator('.lock-alternative').innerText(), t('Open with Recovery Kit', 'Mit Wiederherstellungspaket öffnen'));
+    await card.locator('.lock-alternative').click();
+    await card.locator('.lock-recovery').waitFor();
+    await s.owner.keyboard.press('Escape');
+    await waitFor(() => s.owner.evaluate(() => document.activeElement?.matches('.lock-card button.lock-alternative')),
+      'back from the recovery kit, focus is not on Open with Recovery Kit');
     await field.press('Enter');
     assert.equal(await field.evaluate(node => node.validationMessage), '', 'the browser has a validation message ready');
     // 0.9.11 P2: Caps Lock shows its symbol in the field, as the macOS login window does, and only while it is on.

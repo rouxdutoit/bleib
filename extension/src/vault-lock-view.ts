@@ -215,7 +215,8 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
   }
   function back() {
     render();
-    panel.querySelector<HTMLElement>('.lock-alternative, .lock-alternative .menu-trigger')?.focus({ preventScroll: true });
+    (panel.querySelector<HTMLElement>('.lock-alternative .menu-trigger') ?? panel.querySelector<HTMLElement>('button.lock-alternative'))
+      ?.focus({ preventScroll: true });
   }
   render();
   if (atOnce && method === 'key') void start?.();
