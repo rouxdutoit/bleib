@@ -17,6 +17,7 @@ const en = {
   receipts: 'Receipts', bring: 'Bring Your Memories',
   firstAdded: (name: string) => `${name} knows just enough. Nothing more.`,
   undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft.',
+  notRemoved: 'Couldn’t take it out. Delete it in the box.', nothingFits: 'Nothing in your bleib fits this yet.',
 
   review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
   privatePick: (category: string) => `${category} · Private`,
@@ -85,6 +86,7 @@ const de: typeof en = {
   receipts: 'Belege', bring: 'Erinnerungen mitnehmen',
   firstAdded: (name: string) => `${name} weiß genau so viel wie nötig. Mehr nicht.`,
   undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt.',
+  notRemoved: 'Ließ sich nicht herausnehmen. Lösch es im Feld.', nothingFits: 'Noch passt nichts in deinem bleib dazu.',
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
   privatePick: (category: string) => `${category} · Privat`,

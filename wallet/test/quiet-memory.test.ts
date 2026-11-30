@@ -138,6 +138,27 @@ it('keeps sensitive captures private and limits review reminders to once a week'
   expect((await daemon.wallet.memoryChanges())[0]!.action).toBe('superseded');
 });
 
+// Real-site finding 32: one rule for everyday likes said in a chat. bleib asks once (an everyday Save to bleib?, no lock)
+// and saves the like as everyday; after that it keeps the next like by itself, with Undo. Private things still ask.
+it('asks once about an everyday like, saves it as everyday, then keeps the next one quietly', async () => {
+  const offer = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' });
+  const aisle = 'I prefer aisle seats on trains.';
+  const asked = await offer(aisle);
+  expect(asked).toMatchObject({ state: 'confirm_save', kind: 'preferences', everyday: true });
+  expect(await daemon.wallet.entries()).toHaveLength(0);
+  const saved = await ipc({ action: 'propose', credential, site: 'chatgpt', note: aisle, capture: 'offer', ticket: asked.ticket });
+  expect(saved).toMatchObject({ state: 'saved', kind: 'preferences' });
+  expect(saved).not.toHaveProperty('private');
+  expect((await daemon.wallet.entries())[0]).toMatchObject({ kind: 'preferences', automaticCapture: true });
+  expect((await daemon.wallet.entries())[0]!.sensitive).toBeFalsy();
+  const window = await offer('I prefer a table by the window in restaurants.');
+  expect(window).toMatchObject({ state: 'saved', kind: 'preferences' });
+  expect(await ipc({ action: 'undo-save', credential, site: 'chatgpt', id: window.id })).toEqual({ state: 'undone' });
+  const health = await offer('I have asthma.');
+  expect(health.state).toBe('confirm_save');
+  expect(health).not.toHaveProperty('everyday');
+});
+
 it('only undoes an explicit private capture with its live bound ticket', async () => {
   const note = 'I have asthma.';
   const request = { action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' };

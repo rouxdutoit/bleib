@@ -106,9 +106,9 @@ async function localWallet(locale, target) {
   }
 }
 
-async function launch(locale) {
+async function launch(locale, name = locale) {
   const unpacked = resolve(dir, `dist/${suite}-chrome`);
-  const profile = join(temp, locale);
+  const profile = join(temp, name);
   context = await chromium.launchPersistentContext(profile, {
     headless: true, channel: 'chromium', locale, reducedMotion: 'reduce',
     ...(process.env.BLEIB_CHROMIUM && { executablePath: process.env.BLEIB_CHROMIUM }),
@@ -303,6 +303,8 @@ const labels = {
     preview: 'Preview', check: 'Check Again', approval: 'Review in Your bleib', insert: 'Add',
     import: 'Import into bleib', paused: /bleib paused here/,
     changed: /Clear your message, then open bleib again/, status: /Added to your review queue/,
+    notRemoved: 'Couldn’t take it out. Delete it in the box.', nothingFits: 'Nothing in your bleib fits this yet.',
+    showWhatFits: 'Show What bleib Can Add', receipt: 'View Receipt',
   },
   'de-DE': { autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Nicht jetzt',
     add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Immer hinzufügen',
@@ -322,6 +324,8 @@ const labels = {
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'In deinem bleib prüfen',
     insert: 'Hinzufügen', import: 'In bleib importieren',
     paused: /bleib pausiert hier/, changed: /Leere dein Nachrichtenfeld/, status: /wartet jetzt auf deine Prüfung/,
+    notRemoved: 'Ließ sich nicht herausnehmen. Lösch es im Feld.', nothingFits: 'Noch passt nichts in deinem bleib dazu.',
+    showWhatFits: 'Zeig, was bleib hinzufügen kann', receipt: 'Beleg ansehen',
   },
 };
 
@@ -521,8 +525,9 @@ async function saveCards(t, locale, color) {
   await sized(page, 360, color);
   await bleibReady(page);
   const editor = page.getByRole('textbox', { name: 'Message' });
-  const note = locale === 'en-US' ? (color === 'light' ? 'I have asthma' : 'I prefer an unknown blend')
-    : (color === 'light' ? 'Ich habe Asthma' : 'Ich mag unbekannte Sorten');
+  // Private things ask first and save with the lock; an everyday like is kept as everyday instead (real-site finding 32).
+  const note = locale === 'en-US' ? (color === 'light' ? 'I have asthma' : 'My partner is called Sam')
+    : (color === 'light' ? 'Ich habe Asthma' : 'Mein Partner heißt Sam');
   const before = (await daemon.wallet.entries()).length;
   const queued = (await daemon.wallet.proposals()).length;
   await editor.pressSequentially(note);
@@ -531,7 +536,7 @@ async function saveCards(t, locale, color) {
   await sendDraft(page);
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   // A private save names what it saves, with the lock (review P2-4).
-  const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Unknown blend' : 'Unbekannte Sorten';
+  const detail = color === 'light' ? 'Asthma' : 'Sam · Partner';
   await expectPills(page, [detail], ['lock']);
   const material = await page.locator('aside .save-offer').evaluate(card => {
     const style = getComputedStyle(card);
@@ -558,7 +563,7 @@ async function saveCards(t, locale, color) {
   // Private and offered asking first, never kept from the AIs altogether (promise audit 2 N03).
   assert.ok(stored?.sensitive && !stored.ownerOnly);
   // It stays Private by its flag and gets a real category, never Private as a category (review P1-2).
-  assert.equal(stored.kind, color === 'light' ? 'health' : 'preferences');
+  assert.equal(stored.kind, color === 'light' ? 'health' : 'relationships');
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit saved card', 360, color, 'aside');
   await screenshot(page, locale, color, 'saved');
@@ -625,6 +630,146 @@ async function shareOffer(t, locale, color) {
   assert.equal(await editor.innerText(), task + ' please');
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.close();
+  flows++;
+}
+
+// LOOPFIX 6, the in-page ask on real-site shapes (findings 11, 17–19, 28, 29, 32), EN and DE.
+async function inPageAsk(t, locale) {
+  const de = locale === 'de-DE';
+  const say = (en, german) => de ? german : en;
+  const task = say('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon');
+  const field = page => page.getByRole('textbox', { name: 'Message' });
+  const clearBox = async page => { await field(page).press('ControlOrMeta+a'); await field(page).press('Backspace'); await setTimeout(300); };
+  const ask = page => page.locator('aside > .chat-add');
+
+  // Finding 11: with nothing in bleib that fits, Show What bleib Can Add says so instead of doing nothing.
+  {
+    const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
+    const href = chat.url();
+    const tab = await worker.evaluate(async href => (await chrome.tabs.query({})).find(item => item.url === href)?.id, href);
+    await worker.evaluate(({ tab, language }) => chrome.storage.session.set({ importTourV1: { site: 'chatgpt', stage: 'practice', tab, owner: tab,
+      language, expires: Date.now() + 600_000 } }), { tab, language: de ? 'de' : 'en' });
+    await chat.reload();
+    await bleibReady(chat);
+    const show = chat.getByRole('button', { name: t.showWhatFits, exact: true });
+    await show.waitFor();
+    await field(chat).pressSequentially(task);
+    await setTimeout(600);
+    await show.click();
+    await chat.locator('.chat-tells').getByText(t.nothingFits, { exact: true }).waitFor();
+    await mkdir(artifacts, { recursive: true });
+    await chat.screenshot({ path: join(artifacts, `${locale}-nothing-fits.png`), animations: 'disabled' });
+    await worker.evaluate(() => chrome.storage.session.remove('importTourV1'));
+    await chat.close();
+  }
+
+  const aisle = await capture(t, say('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), say('Aisle seat', 'Gangplatz'));
+  await aisle.close();
+  const food = await capture(t, say('I am vegetarian', 'Ich esse vegan'), say('Vegetarian', 'Vegan'));
+  await food.close();
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
+  await bleibReady(chat);
+  const editor = field(chat);
+  const pillRemove = label => chat.locator('.chat-tells').getByRole('button', { name: `${t.undo}: ${label}`, exact: true });
+
+  // Finding 17: ChatGPT's composer is pre-wrap, so bleib's line and the task share one paragraph with a literal "\n";
+  // Undo takes a detail out of it, and then the rest.
+  await editor.pressSequentially(task);
+  await ask(chat).waitFor();
+  await expectPills(chat, de ? ['Gangplatz', 'Vegan'] : ['Aisle seat', 'Vegetarian'], ['airline_seat', 'eco']);
+  await addAction(chat, t).click();
+  await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
+  assert.deepEqual(await editor.evaluate(node => ({ paragraphs: node.querySelectorAll('p').length, breaks: node.querySelectorAll('br').length,
+    literal: node.textContent.includes('\n') })), { paragraphs: 1, breaks: 0, literal: true }, 'the fixture has ChatGPT’s real composer shape');
+  const line = (await editor.innerText()).split('\n')[0];
+  await pillRemove(say('Aisle seat', 'Gangplatz')).click();
+  const kept = await editor.innerText();
+  assert.match(kept, new RegExp(`^${say('About me', 'Über mich')}: [^\n]+\n${task}$`, 'u'));
+  assert.notEqual(kept.split('\n')[0], line);
+  assert.doesNotMatch(kept, /aisle|Gang/iu);
+  // Finding 18: the receipt before Send shows what the draft still holds.
+  await chat.locator('.chat-tells').getByRole('button', { name: t.receipt, exact: true }).click();
+  const receipt = chat.locator('.chat-receipt-tell');
+  await receipt.locator('.save-exact').waitFor();
+  // On an AI's page a pill's label is generated content, kept as its data-label (loop 4 security P2-2).
+  assert.deepEqual(await receipt.locator('.pill .page-label').evaluateAll(nodes => nodes.map(node => node.dataset.label)), [say('Vegetarian', 'Vegan')]);
+  assert.equal(await receipt.locator('.save-exact').innerText(), kept.split('\n')[0]);
+  await chat.keyboard.press('Escape');
+  await pillRemove(say('Vegetarian', 'Vegan')).click();
+  assert.equal(await editor.innerText(), task);
+
+  // Finding 28: the same task typed again after clearing the box gets its ask, and so does a new one after an Add.
+  await clearBox(chat);
+  await editor.pressSequentially(task);
+  await ask(chat).waitFor();
+  await addAction(chat, t).click();
+  await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
+  // Finding 17: a removal that can't be made says so. Here the person changed bleib's line first.
+  await editor.press('ControlOrMeta+Home');
+  await editor.pressSequentially('X');
+  await pillRemove(say('Aisle seat', 'Gangplatz')).click();
+  await chat.locator('.chat-tells').getByText(t.notRemoved, { exact: true }).waitFor();
+  await chat.screenshot({ path: join(artifacts, `${locale}-undo-failed.png`), animations: 'disabled' });
+  assert.match(await editor.innerText(), new RegExp(`^X${say('About me', 'Über mich')}`, 'u'));
+  await clearBox(chat);
+  await editor.pressSequentially(say('Book a flight to Rome', 'Buche einen Flug nach Rom'));
+  await ask(chat).waitFor();
+  await editor.press('Escape');
+  await chat.close();
+
+  // Finding 19: a fact told with a task, either order, across ";" and a dash, is offered once sent; a Private one with the lock.
+  for (const [message, fact] of de ? [
+    ['Buch mir einen Tisch für zwei am Freitag; ich bin allergisch gegen Erdnüsse.', 'ich bin allergisch gegen Erdnüsse.'],
+    ['Ich bin allergisch gegen Schalentiere. Buch mir einen Tisch für zwei am Freitag.', 'Ich bin allergisch gegen Schalentiere.'],
+  ] : [
+    ['Book me a table for two on Friday; I am allergic to peanuts.', 'I am allergic to peanuts.'],
+    ['I am allergic to shellfish. Book me a table for two on Friday.', 'I am allergic to shellfish.'],
+  ]) {
+    const page = await pageAt(url(fixturePaths.claude.chat + '?memoryOff=1'));
+    await bleibReady(page);
+    await field(page).pressSequentially(message);
+    await setTimeout(400);
+    await sendDraft(page);
+    const offer = page.locator('aside > .save-offer');
+    await offer.waitFor();
+    assert.equal(await offer.locator('.pill svg[data-symbol="lock"]').count(), 1, 'a Private fact is offered with the lock');
+    await offer.getByRole('button', { name: t.save, exact: true }).click();
+    await page.getByText(t.savedTo, { exact: true }).waitFor();
+    const entry = (await daemon.wallet.entries()).find(item => item.title === fact);
+    assert.ok(entry?.sensitive, `${fact} is saved Private`);
+    await page.close();
+  }
+
+  // Finding 32: an everyday like in either German word order or in English is kept as everyday, never Private.
+  for (const like of de ? ['Ich sitze im Restaurant gern am Fenster.', 'Im Zug sitze ich gern am Gang.'] : ['I prefer a table by the window in restaurants.']) {
+    const page = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+    await bleibReady(page);
+    await field(page).pressSequentially(like);
+    await setTimeout(400);
+    await sendDraft(page);
+    await page.getByText(t.savedTo, { exact: true }).waitFor();
+    const entry = (await daemon.wallet.entries()).find(item => item.title === like);
+    assert.ok(entry && !entry.sensitive && entry.kind === 'preferences', `${like} is kept as everyday: ${JSON.stringify(entry)}`);
+    await page.close();
+  }
+
+  // Finding 29: ChatGPT's temporary chat moving to its own address never flashes "bleib paused here".
+  {
+    const page = await pageAt(url(fixturePaths.chatgpt.chat + '?temporary-chat=true'));
+    await bleibReady(page);
+    await page.evaluate(() => {
+      const dock = document.querySelector('.composer-dock');
+      const holder = dock.parentElement;
+      dock.remove();
+      history.pushState(null, '', location.pathname + 'c/temporary-1?temporary-chat=true');
+      setTimeout(() => holder.append(dock), 1200);
+    });
+    for (let waited = 0; waited < 3000; waited += 100) {
+      assert.equal(await page.getByText(t.paused).count(), 0, 'the temporary chat flashed the paused card');
+      await setTimeout(100);
+    }
+    await page.close();
+  }
   flows++;
 }
 
@@ -708,7 +853,10 @@ async function automaticAndShortcut(t, locale) {
     await done.waitFor();
     if (attempt === 2) {
       await first.getByText(t.alwaysOn, { exact: true }).waitFor();
-      assert.ok((await first.locator('.chat-tells > .chat-card').boundingBox()).y < 20);
+      // The tell takes the ask's place, 8 px above the composer (real-site finding 23).
+      const tell = await first.locator('.chat-tells > .chat-card').boundingBox();
+      const frame = await first.locator('rich-textarea').boundingBox();
+      assert.ok(Math.abs(frame.y - tell.y - tell.height - 8) < 0.5, JSON.stringify({ tell, frame }));
       await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
       assert.ok(await first.locator('.chat-tells .pill-remove:visible').count());
       for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
@@ -1752,7 +1900,7 @@ async function firefoxFixtures() {
 try {
   await start();
   if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
-    if (selected && !['owner', 'automatic', locale].includes(selected)) continue;
+    if (selected && !['owner', 'automatic', 'composer', locale].includes(selected)) continue;
     await launch(locale);
     await providerConsent(t);
     flows++;
@@ -1765,6 +1913,12 @@ try {
       await automaticAndShortcut(t, locale);
       await unlockInChat(t);
       await fill(t, 'gemini', 360, 'dark');
+      await context.close();
+      context = undefined;
+      continue;
+    }
+    if (selected === 'composer') {
+      await inPageAsk(t, locale);
       await context.close();
       context = undefined;
       continue;
@@ -1836,6 +1990,14 @@ try {
     await securityFixtures(t, locale);
     if (locale === 'en-US') await failedReceipt(t);
     await ownerScreens(t, locale, options);
+    await context.close();
+    context = undefined;
+    // The in-page ask starts from an empty bleib of its own, so nothing fits until it saves something.
+    console.log(`Chromium ${locale} in-page ask`);
+    await launch(locale, locale + '-ask');
+    await providerConsent(t);
+    await readyOptions(t);
+    await inPageAsk(t, locale);
     await context.close();
     context = undefined;
   }

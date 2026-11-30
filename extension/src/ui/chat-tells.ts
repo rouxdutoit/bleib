@@ -15,7 +15,12 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
   // A tip about the tell holds it until the tip goes (TipKit tips stay until answered).
   let held = 0;
   let generation = 0;
-  let pending: { card: HTMLElement; merge?: string } | undefined;
+  let pending: { card: HTMLElement; merge?: string; keep?: boolean } | undefined;
+  // A tell that keeps until it stops applying: the Added and Saved tells stay until Send or the next edit, and always
+  // their Undo's full time first (real-site findings 17 and 23). `due` is that time spent; `edited`, an edit since.
+  let keep = false;
+  let due = false;
+  let edited = false;
   const pause = () => {
     if (timer === undefined) return;
     clearTimeout(timer);
@@ -25,7 +30,7 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
   const clear = () => {
     pause();
     region.replaceChildren();
-    hovered = focused = false;
+    hovered = focused = keep = due = edited = false;
     held = 0;
     generation++;
     pending = undefined;
@@ -33,7 +38,13 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
   const resume = () => {
     if (hovered || focused || held || timer !== undefined || !region.firstChild) return;
     started = performance.now();
-    timer = setTimeout(clear, remaining);
+    timer = setTimeout(expire, remaining);
+  };
+  const expire = () => {
+    timer = undefined;
+    remaining = 0;
+    if (keep && !edited) due = true;
+    else clear();
   };
   region.addEventListener('pointerenter', () => { hovered = true; pause(); }, { signal });
   region.addEventListener('pointerleave', () => { hovered = false; resume(); }, { signal });
@@ -44,22 +55,24 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
     if (!pending) { resume(); return; }
     const next = pending;
     pending = undefined;
-    show(next.card, next.merge);
+    show(next.card, next.merge, next.keep);
   }, { signal });
   signal.addEventListener('abort', clear, { once: true });
 
-  function show(card: HTMLElement, merge?: string) {
+  function show(card: HTMLElement, merge?: string, keepUntilEdit = false) {
     const previous = region.firstElementChild as HTMLElement | null;
     const list = merge === previous?.dataset.merge ? previous?.querySelector('.bleib-card-pills') : undefined;
     const incoming = card.querySelector('.bleib-card-pills');
-    if (focused && !list) { pending = { card, merge }; return; }
+    if (focused && !list) { pending = { card, merge, keep: keepUntilEdit }; return; }
     pause();
+    due = edited = false;
     if (list && incoming && merge) {
       list.append(...incoming.children);
     } else {
       if (merge) card.dataset.merge = merge;
       region.replaceChildren(card);
       focused = false;
+      keep = keepUntilEdit;
       // A tell carrying the next step of a guided flow (Continue Tour) stays until that step is chosen.
       held = card.querySelector('[data-next-step]') ? 1 : 0;
       generation++;
@@ -92,5 +105,12 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
     resume();
   }
 
-  return { region, show, clear, hold, lengthen };
+  // The person edited the draft: a kept tell no longer applies, and goes once its time is spent and nobody is on it.
+  function draftEdited() {
+    if (!keep) return;
+    edited = true;
+    if (due && !hovered && !focused && !held) clear();
+  }
+
+  return { region, show, clear, hold, lengthen, draftEdited };
 }

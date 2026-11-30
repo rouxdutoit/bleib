@@ -139,6 +139,17 @@ function schedule(callback: () => void, delay: number) {
   return timer;
 }
 
+// A like or habit with nothing sensitive in its words: Preferences by its words, in no kind the person keeps Private.
+function everydayLike(store: Store, note: string, assessment: ReturnType<typeof assessBrowserCapture>) {
+  const defaults = memoryDefaults(note);
+  return defaults.kind === 'preferences' && !defaults.sensitive && !store.privateKinds.has('preferences') &&
+    (assessment.kind === 'private' || !sensitiveKind(assessment.kind));
+}
+
+// Whether bleib already keeps an everyday memory it heard in a chat, so the person has seen it do so.
+const keptFromChat = (store: Store) => [...store.entries.values()].some(entry =>
+  entry.automaticCapture && entry.captureAgentId !== undefined && entry.captureAgentId !== 'owner' && !entry.supersededBy);
+
 export class WalletCore {
   #state?: Store;
   #references = new Map<string, Reference>();
@@ -1359,6 +1370,7 @@ export class WalletCore {
         // The person chose Update: the new home takes the old one's place and stays as everyday as it was.
         return this.saveCaptured(store, captureBy, homeStatement(note), { ...assessment, kind: 'location' }, false, previous);
       }
+      if (captureBy !== 'owner' && everydayLike(store, note, assessment)) return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
       return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }
     const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
@@ -1366,6 +1378,11 @@ export class WalletCore {
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
       return this.saveCaptured(store, captureBy, note, assessment);
     }
+    // One rule for everyday likes from a chat (real-site finding 32): bleib asks once, then keeps them as it keeps green
+    // tea, with Undo and never Private. A like it can't place by itself ("I prefer aisle seats on trains.") asks while
+    // bleib holds no everyday memory from a chat, and is saved as everyday when the person says Save.
+    const everyday = captureBy !== 'owner' && everydayLike(store, note, assessment);
+    if (everyday && keptFromChat(store)) return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
     // Telling bleib is saving: what the person tells bleib directly is saved at once, Private when its kind is, and
     // Tell bleib offers Undo instead of asking "Save to bleib?" a second time (journey loop 4 P1-6).
     if (captureBy === 'owner') return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
@@ -1376,7 +1393,8 @@ export class WalletCore {
     this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes,
       ...(home && { replaces: { id: home.entry.id, version: home.entry.version } }) });
     // Tell bleib names the real category the memory will have, so a hobby shows Activities, not a lock.
-    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind, ...(home && { replaces: home.text }) } as const;
+    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind, ...(home && { replaces: home.text }),
+      ...(everyday && { everyday: true as const }) } as const;
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {

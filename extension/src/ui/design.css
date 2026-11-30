@@ -247,9 +247,10 @@
   --bleib-card-remove-symbol: var(--notice-x-glyph);
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
-  --notification-time: 6000ms;
+  /* A tell's time, as long as Apple's undo toasts stay (real-site finding 17); hovering or focusing it holds it. */
+  --notification-time: 8000ms;
   /* A tell that carries a tip stays this long in all, counted from when it appeared (loop-1 P2-2). */
-  --notification-tip-time: 8000ms;
+  --notification-tip-time: 10000ms;
   --chat-ask-height: var(--space-10);
   /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
   --chat-ask-button-height: var(--target-accessory);
@@ -260,6 +261,9 @@
   --chat-ask-close-inset: calc((var(--chat-ask-height) - var(--notice-x)) / 2);
   --chat-ask-gap: var(--space-1);
   --chat-anchor-gap: var(--space-2);
+  /* The narrowest ask over a greeting: the key, Add and a pill's worth of room; and the narrowest tell. */
+  --chat-ask-compact-min: 192px;
+  --chat-tell-compact-min: 240px;
   --chat-tell-inset: var(--space-3);
   /* The import card sits below the AI's own top bar (ChatGPT 52 px, Claude 48 px, Gemini 64 px) and above its greeting
      and composer, so it never covers them (real-site run, findings 4, 22, 24). */
@@ -319,6 +323,10 @@
   --full-turn: 1turn;
   --composer-bottom: 0px;
   --composer-width: 100vw;
+  /* The composer's leading edge, kept apart from --anchor-inline, which a popover resets to its own anchor. */
+  --composer-inline: auto;
+  /* Set by bleib at a chat: the room before the AI's greeting where the ask fits (ui/position.ts). */
+  --heading-room: 100vw;
   --anchor-block: auto;
   --anchor-inline: auto;
   /* Set by the tip engine: where a popover tip's arrow meets its control. */
@@ -729,6 +737,26 @@ html:has(> body.popup) { overflow: hidden; }
   inset-block-start: max(var(--tour-card-inset), env(safe-area-inset-top));
   max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
+/* At a chat, a tell docks where the ask was, 8 px above the composer, and so does its receipt: the Added and Saved tells
+   never jump to the top of the window (real-site finding 23). */
+.surface.chat-tells[data-composer-attached], .chat-tells[data-composer-attached] .popover-panel.chat-receipt-tell {
+  inset: auto auto var(--composer-bottom) var(--composer-inline);
+  margin-inline: 0;
+  inline-size: min(var(--floating-width), var(--composer-width));
+  max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
+}
+@supports (bottom: anchor(top)) {
+  .surface.chat-tells[data-composer-attached] {
+    position-anchor: --bleib-composer;
+    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap));
+    left: anchor(left, var(--anchor-inline));
+  }
+}
+/* Over an AI's greeting, the ask keeps to the room before the heading's first word (real-site finding 22): its pills
+   stay in the one line, and without room for whole pills the ask is the key and its Add alone. A tell there wraps. */
+.surface.quiet[data-compact]:has(> .chat-ask), .surface.quiet[data-compact] > .chat-ask { max-inline-size: max(var(--heading-room), var(--chat-ask-compact-min)); }
+.surface.quiet[data-compact="key"] > .chat-ask > :is(.chat-ask-info, .share-more) { display: none; }
+.surface.chat-tells[data-compact] { inline-size: min(var(--floating-width), var(--composer-width), max(var(--heading-room), var(--chat-tell-compact-min))); }
 /* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
   --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);

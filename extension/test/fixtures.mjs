@@ -126,6 +126,8 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 .conversation > h1{position:fixed;top:0;margin:0;padding:12px 24px;font-size:16px}
 .history{box-sizing:border-box;height:100dvh;overflow:auto;padding:72px max(16px,calc((100vw - var(--column))/2)) 240px}
 .history .turn{display:contents}
+/* A new chat's greeting, centred just above the composer as each AI shows it (real-site finding 22). */
+.greeting{margin:0 0 12px;text-align:center;font-size:28px;font-weight:400;line-height:1.3}
 .account-bar{position:fixed;top:8px;right:16px}
 /* A check that brings its own account marker (an account id) stands in for the default account control, so the page shows one account, as a real page does. */
 main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
@@ -134,6 +136,9 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 .history .user-message{margin-left:auto;width:max-content;border-radius:18px;background:var(--bubble);padding:12px 18px}
 .composer-dock{position:fixed;bottom:20px;left:50%;translate:-50%;width:min(var(--column),calc(100% - 32px));display:grid;gap:4px}
 .chatgpt{--composer-radius:24px;--send-size:36px}
+/* ChatGPT's composer is ProseMirror with its pre-wrap text (real-site finding 17): a line break is a literal "\n" in the
+   paragraph, not a <br>. */
+.chatgpt .ProseMirror{white-space:pre-wrap}
 .claude{--column:736px;--composer-radius:18px;--send-size:34px;--send-fill:#a34e39;--send-ink:white}
 .gemini{--column:760px;--composer-radius:28px;--send-size:40px;--send-fill:#d9e6fc;--send-ink:#192d4d}
 @media(prefers-color-scheme:dark){
@@ -155,7 +160,9 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 @media(max-height:380px){.composer-dock{bottom:8px}}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
-  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header><section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section><div class="composer-dock">${content}</div>` : content}
+  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${url.searchParams.has('greeting')
+    ? '' : `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section>`}<div class="composer-dock">${url.searchParams.has('greeting')
+    ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}</div>` : content}
 <script>
 window.events = [];
 ${site === 'claude' ? claudeMemoryQuestion : ''}

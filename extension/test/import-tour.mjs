@@ -10,7 +10,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopCentre } from './ay-chat.mjs';
+import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectDockedTell } from './ay-chat.mjs';
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { checkAnswerShapes, checkPasteStep, checkReturnFocus, pasteAnswer, returnFrom } from './import-paste.mjs';
 import { checkReveal, revealWords } from './import-reveal.mjs';
@@ -1055,8 +1055,8 @@ async function dailyMoments(owner, locale) {
     if (width === 360) await ai.keyboard.press('Tab');
     else await add.click();
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
-    const tell = await ai.locator('.chat-tells > .chat-card').boundingBox();
-    assert.ok(tell.y < composition.y && Math.abs(width - (2 * tell.x + tell.width)) < 1, 'Confirmation appears at the top centre');
+    // The Added tell takes the ask's place above the composer (real-site finding 23).
+    await expectDockedTell(ai, '.chat-tells > .chat-card');
     await expectSeparateChatOverlays(ai);
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before + 1);
     const stat = await ai.evaluate(() => window.aq);
@@ -1076,7 +1076,7 @@ async function dailyMoments(owner, locale) {
       await view.press('Enter');
       const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
       await peek.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
-      await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
+      await expectDockedTell(ai, '.chat-receipt-tell:popover-open');
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
       // What was added shows inline, with no disclosure to open (loop 1 P1-5).

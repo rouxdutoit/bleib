@@ -2,7 +2,7 @@
 // the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
 // the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
 // Asks float 8 px above the composer on its leading edge, never wider, and never move the composer, the draft or Send;
-// tells sit top centre, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
+// tells take the ask's place there, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -69,10 +69,21 @@ function placement(root, state) {
   if (shown.filter(node => node.matches('.bleib-card')).length > 1) issues.push('more than one tell shows');
   const tell = root.querySelector('.chat-receipt-tell:popover-open') ?? (tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined);
   if (tell) {
+    // A tell takes the ask's place, 8 px above the composer on its leading edge, never the top of the window (real-site
+    // finding 23).
     const box = rect(tell);
-    if (Math.abs(box.top - 12) > 0.5) issues.push(`the tell's top is ${box.top}, not 12`);
-    if (Math.abs(box.left + box.width / 2 - innerWidth / 2) > 0.5) issues.push('the tell is not centred');
+    if (Math.abs(frame.top - box.bottom - 8) > 0.5) issues.push(`the tell sits ${frame.top - box.bottom} px above the composer, not 8`);
+    if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the tell starts ${box.left - frame.left} px from the composer's leading edge`);
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
+  }
+  // bleib never covers the AI's own top bar or, with an ask, its greeting (real-site findings 4 and 22).
+  const page = [...document.querySelectorAll('.conversation > h1, .account-bar, .greeting')].filter(node => node.checkVisibility());
+  const words = node => { const text = document.createRange(); text.selectNodeContents(node); return text.getBoundingClientRect(); };
+  for (const node of [ask, tell].filter(item => item?.checkVisibility())) {
+    for (const own of page) {
+      if (own.matches('.greeting') && node === tell) continue;
+      if (overlaps(rect(node), own.matches('.greeting') ? words(own) : rect(own))) issues.push(`bleib covers the page's ${own.className || own.tagName}`);
+    }
   }
   if (state === 'receipt') {
     const panel = root.querySelector('.chat-receipt-tell:popover-open');
@@ -145,7 +156,7 @@ function composerState() {
   const rect = node => { const box = node.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].join(','); };
   const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
   return [rect(editor.closest('form, fieldset, rich-textarea') ?? editor), rect(editor), rect(document.querySelector('#provider-send')),
-    document.querySelector('.history').scrollTop].join('|');
+    document.querySelector('.history')?.scrollTop].join('|');
 }
 
 export async function chatMoments({ color, locale, output, found }) {
@@ -163,7 +174,7 @@ export async function chatMoments({ color, locale, output, found }) {
       const url = new URL(route.request().url());
       const site = providerByHost[url.host];
       if (!site) return route.abort();
-      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths[site].chat, url.origin)).replace('</main>', markers[site] + '</main>') });
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths[site].chat + url.search, url.origin)).replace('</main>', markers[site] + '</main>') });
     });
     const id = await browser.install(path);
     let owner;
@@ -328,14 +339,20 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
           (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
-        // The Added card carries View Receipt and the pill's × itself, so no tip repeats it and it stays a tell's
-        // ordinary 6 s (design loop 4 P2-8). Its receipt is opened on the next add.
+        // The Added card carries View Receipt and the pill's × itself, so no tip repeats it (design loop 4 P2-8). It
+        // keeps its Undo until Send or the next edit, and always 8 s first (real-site findings 17 and 23): typing at once
+        // leaves it for those 8 s, and it goes then. Its receipt is opened on the next add.
         await delay(600);
         const tipOnAdded = await inShadow('function (root) { return root.querySelector(".chat-tells .guidance-tip")?.dataset.tip ?? null; }');
         if (tipOnAdded) (found[`${color} ${locale} ${site} added`] ??= []).push(`the Added tell carries the ${tipOnAdded} tip`);
+        await delay(8600 - (performance.now() - addedAt));
+        if (!await inShadow('function (root) { return root.querySelector(".chat-tells > .bleib-card") ? true : null; }'))
+          (found[`${color} ${locale} ${site} added`] ??= []).push('the Added tell left before Send or an edit');
+        const edited = performance.now();
+        await editor.press('End');
+        await editor.pressSequentially('!');
         await waitShadow('.chat-tells > .bleib-card', true);
-        const stayed = performance.now() - addedAt;
-        if (stayed < 5500 || stayed > 6800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 6 s`);
+        if (performance.now() - edited > 1500) (found[`${color} ${locale} ${site} added`] ??= []).push('the Added tell stayed after the next edit');
       } else await receipt();
 
       if (site === 'chatgpt') {
@@ -591,10 +608,10 @@ export async function chatMoments({ color, locale, output, found }) {
       await waitShadow('.chat-tells .draft-warning');
       await capture('warning-replaced');
       if (site === 'chatgpt') {
-        // A tell leaves on its own after about 6 s when nothing holds it.
-        await delay(6500);
+        // A tell leaves on its own after about 8 s, as Apple's undo toasts do, when nothing holds it.
+        await delay(8500);
         const left = await inShadow('function (root) { return root.querySelector(".chat-tells .draft-warning") ? "showing" : "gone"; }');
-        if (left !== 'gone') (found[`${color} ${locale} ${site} warning-replaced`] ??= []).push('the tell did not leave after 6 s');
+        if (left !== 'gone') (found[`${color} ${locale} ${site} warning-replaced`] ??= []).push('the tell did not leave after 8 s');
       }
 
       // The before-you-send check spots card numbers and AWS keys typed key by key and pasted, Replace leaves the
@@ -854,6 +871,23 @@ export async function chatMoments({ color, locale, output, found }) {
       const back = await owner.evaluate(async href => (await chrome.tabs.query({ active: true })).some(tab => tab.url?.startsWith(href)), new URL(sites[site]).origin);
       if (!back) problems.push('the chat is not brought back after unlocking');
       if (!problems.length) delete found[key];
+      // Real-site finding 22: a new chat's greeting sits just above the composer. The ask still docks 8 px above the
+      // composer, keeps to the room before the greeting's first word, and covers neither it nor the top bar.
+      await chat.goto(sites[site] + (sites[site].includes('?') ? '&' : '?') + 'greeting=1');
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
+      const compact = await inShadow('function (root) { return root.querySelector("aside.surface:not(.chat-tells)")?.dataset.compact ?? "none"; }');
+      await capture('ask-greeting', compact === 'none' ? [...greeted, 'the ask over the greeting kept its full width'] : greeted);
+      if (site === 'chatgpt') {
+        // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
+        await clickShadow('.chat-add .share-confirm');
+        await waitShadow('.chat-tells > .bleib-card');
+        await editor.press('ControlOrMeta+Home');
+        await editor.pressSequentially('X');
+        await clickShadow('.chat-tells .pill-remove');
+        await waitShadow('.chat-tells .removal-failed');
+        await capture('undo-failed');
+      }
       await owner.locator('.owner-nav').waitFor();
       await chat.close();
     }
