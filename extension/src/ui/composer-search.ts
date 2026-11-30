@@ -25,6 +25,8 @@ export function composerSearch(labels: SearchLabels, source: SearchSource) {
   panel.append(search.root, results, live.node);
   let anchor: HTMLElement | undefined;
   let revision = 0;
+  // The revision whose matches are on screen: Return never chooses a row left from what was typed before.
+  let shown = -1;
   let typing: ReturnType<typeof setTimeout> | undefined;
   let loading: ReturnType<typeof setTimeout> | undefined;
 
@@ -50,6 +52,7 @@ export function composerSearch(labels: SearchLabels, source: SearchSource) {
     if (!rows) { close(false); return; }
     const empty = query ? labels.none(query) : labels.nothing;
     results.replaceChildren(...rows.length ? rows.map(row) : [element('p', empty, 'composer-search-empty')]);
+    shown = version;
     live.say(rows.length ? labels.count(rows.length) : empty);
   }
 
@@ -85,7 +88,7 @@ export function composerSearch(labels: SearchLabels, source: SearchSource) {
     if (!first || !['ArrowDown', 'Enter'].includes(event.key)) return;
     event.preventDefault();
     // Return chooses the first match, as Return in Spotlight opens the top hit.
-    if (event.key === 'Enter') pressButton(first, event);
+    if (event.key === 'Enter') { if (shown === revision) pressButton(first, event); }
     else first.focus();
   });
   results.addEventListener('keydown', event => {
