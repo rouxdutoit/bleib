@@ -66,8 +66,11 @@ function attach(surface: HTMLElement, bounds: DOMRect | undefined, room: number 
     surface.style.removeProperty('--heading-room');
   } else {
     const narrowest = pixels(getComputedStyle(surface).getPropertyValue('--chat-ask-compact-min'));
-    surface.dataset.compact = room < narrowest ? 'key' : 'line';
+    surface.dataset.compact = 'line';
     surface.style.setProperty('--heading-room', room + 'px');
+    // A pill cut off at the edge is no suggestion: without room for whole pills the ask is the key and its Add.
+    const pills = surface.querySelector('.chat-ask-info');
+    if (room < narrowest || pills && pills.scrollWidth > pills.clientWidth + 1) surface.dataset.compact = 'key';
   }
   if (!bounds) {
     for (const property of ['--anchor-block', '--anchor-inline', '--composer-inline']) surface.style.removeProperty(property);
