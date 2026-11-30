@@ -177,6 +177,15 @@ async function unlockFromChat(target: Target) {
     await chrome.windows.update(existing.id, { focused: true });
     return reply('opened');
   }
+  // One bleib window, as with Passwords (0.9.11 P2): a bleib window already open shows its own lock screen, and bleib
+  // returns to the chat from there, leaving that window open.
+  const open = await ownerTab();
+  if (open) {
+    await chrome.tabs.update(open.tabId, { active: true });
+    await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab } satisfies UnlockReturn });
+    return reply('opened');
+  }
   const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#unlock/${target.site}`), type: 'popup',
     ...await centredOnChat(target.tab, unlockWindow) });
   await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, window: created?.id } satisfies UnlockReturn });
