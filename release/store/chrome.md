@@ -22,7 +22,7 @@ bleib works with ChatGPT, Claude and Gemini in Chrome. Install and open the free
 
 - Tell an AI an everyday preference, like “I prefer aisle seats.” bleib can save it as you type. Choose **Undo** to take back a save. Other things you tell an AI can wait in your review list.
 - Bring over visible memories from the three AI sites. Review what you want to keep.
-- Start typing in a new chat. bleib uses your draft to find what fits on this device and can add a short line about you. Nothing goes in until you tap Add, and that tap is the consent for an everyday detail. It asks every time, with your passkey or passphrase, for health, money, people, contact and ID details and anything you mark private; a place goes in only when you tap Add.
+- Start typing in a new chat. bleib uses your draft to find what fits on this device and can add a short line about you. Nothing goes in until you tap Add, and that tap is the consent for an everyday detail. It asks every time for health, money, people, contact and ID details and anything you mark private, in bleib's own black notice that the site can't read; one tap on Share is your yes, and a place goes in only when you tap Add.
 - Your memory is shared when added. The AI site can read the added text right away. You decide when to press Send. Undo can remove the automatic addition from an unchanged draft. The receipt stays.
 - If bleib can’t recognize the page, it pauses.
 

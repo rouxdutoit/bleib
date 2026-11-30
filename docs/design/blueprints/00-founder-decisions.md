@@ -22,7 +22,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
    - **Brand components from bleib.dev:** buttons, pills, the toggle, the composer and the window.
    - **Import:** bleib fills the prompt, the person presses Send and copies the answer, then "Paste answer". bleib never reads AI output by itself and never sends.
    - **Provider settings:** the person flips the provider's Memory switch themselves.
-   - **Consent:** in a chat the Add tap is the consent for an everyday detail, the first time too (LOOPFIX 6, finding 16); sensitive kinds always ask with the approval window.
+   - **Consent:** in a chat the Add tap is the consent for an everyday detail, the first time too (LOOPFIX 6, finding 16); sensitive kinds always ask: in a chat in the private ask, bleib's own black notice in its own frame, where one tap on Share is the consent (30 Nov 2026: no passkey); elsewhere with the approval window.
    - **Permissions:** each AI's site access is requested when it's needed.
    - **Firefox:** passphrase first.
 
