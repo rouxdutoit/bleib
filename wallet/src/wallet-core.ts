@@ -1,6 +1,7 @@
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
-import { parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
+import { parsePersonalRule, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
+import { ruleFlag } from './rule-flag.js';
 import { importRuleFile } from './skill-file.js';
 import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict, workingRulesFor } from './working-rule-store.js';
 import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';

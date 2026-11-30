@@ -2,7 +2,8 @@ import { randomUUID } from './primitives.js';
 import type { Entry, Preview } from './domain.js';
 import { activeMemory, formatMemory } from './memory.js';
 import type { JournalStore } from './journal.js';
-import { pickWorkingRules, ruleFlag, ruleScopeKey, ruleTopic, workingRulesKind, type RuleAudience, type RuleMeta } from './working-rules.js';
+import { pickWorkingRules, ruleScopeKey, ruleTopic, workingRulesKind, type RuleAudience, type RuleMeta } from './working-rules.js';
+import { ruleFlag } from './rule-flag.js';
 
 export async function putWorkingRule(store: JournalStore, text: string, meta: RuleMeta, now: number, old?: Entry) {
   const id = old?.id ?? randomUUID();

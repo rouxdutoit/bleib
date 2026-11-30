@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { inspectDraft } from './draft-secrets.js';
+import { projectCommand, ruleFlag } from './rule-flag.js';
 import { byteLength, sha256 } from './primitives.js';
 
 export const workingRulesKind = 'working-rules' as const;
@@ -27,10 +27,7 @@ export type RuleFields = z.infer<typeof ruleFields>;
 export type RuleRow = { text: string; meta: RuleMeta; flag?: 'secret' | 'reference' | 'project' };
 export type WorkingRule<T> = { text: string; meta: RuleMeta; item: T };
 const canonicalText = (text: string) => text.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ');
-const reference = /(?:https?:\/\/|ssh:\/\/|git@|\b(?:localhost|[\w-]{1,63}\.[a-z]{2,24}|(?:\d{1,3}\.){3}\d{1,3})\b|(?:^|[\s(\x60])(?:[A-Za-z]:[\\/]|[~.]?\/|[\w.-]+\/[\w.-]+))/iu;
-const command = /(?:^|[\s\x60])(?:npm|pnpm|yarn|bun|make|cargo|gradle|mvn|just|git|docker|pytest|uv|go|dotnet)\s+(?:--?\S+\s+)*(?:run|test|build|check|lint|typecheck|status|compose|verify|package|read-tree)\b|\b(?:pytest|cargo test|make test)\b/iu;
 const markers = /<!--\s*bleib:(?:start|end)\b/iu;
-const privateKeyHeader = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/iu;
 const secretBlock = /-----BEGIN ([A-Z ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:-----END \1-----|$)/giu;
 
 export function normalizeRuleScope(project: RuleScope): RuleScope {
@@ -63,14 +60,6 @@ export function ruleScopeKey(project: RuleScope) {
   return sha256(item.kind + '\0' + item.value);
 }
 
-export function ruleFlag(text: string, scoped: boolean): RuleRow['flag'] {
-  if (inspectDraft(text).some(item => ['token', 'password', 'key'].includes(item.kind)) ||
-      /\b(?:api[_ -]?key|access[_ -]?token|client[_ -]?secret|passphrase|password|passwort)\s*[:=]\s*\S+/iu.test(text) ||
-      privateKeyHeader.test(text)) return 'secret';
-  if (!scoped && command.test(text)) return 'project';
-  if (reference.test(text) || inspectDraft(text).length) return 'reference';
-}
-
 function cleanRule(text: string) {
   return bounded(500).parse(text.normalize('NFC').replace(/\s+/gu, ' '));
 }
@@ -96,7 +85,7 @@ function lineFacts(input: string) {
     const section = /^\s*#{1,6}\s+(.+)/u.exec(line);
     if (section && !fenced) { heading = section[1]!; continue; }
     const text = line.trim().replace(/^(?:[-*+] |\d+[.)] |> )/u, '');
-    if (!text || text.startsWith('|') || /^[-*_]{3,}$/u.test(text) || fenced && !command.test(text) && ruleFlag(text, false) !== 'secret') continue;
+    if (!text || text.startsWith('|') || /^[-*_]{3,}$/u.test(text) || fenced && !projectCommand.test(text) && ruleFlag(text, false) !== 'secret') continue;
     if (heading && /^(?:use|prefer|avoid|always|never|run|keep|write|do)\b/iu.test(text) && /^(?:design|copy|tone|testing|stil|sprache)$/iu.test(heading)) {
       lines.push(heading + ': ' + text);
     } else {

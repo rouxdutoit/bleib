@@ -1,7 +1,7 @@
 import { inspectDraft } from './draft-secrets.js';
 import { pickerAbstains } from './picker.js';
 import { pickerFeatures } from './picker-features.js';
-import { ruleFlag } from './working-rules.js';
+import { ruleFlag } from './rule-flag.js';
 
 export const learningDraftLimit = 1024;
 const maxRules = 256;
