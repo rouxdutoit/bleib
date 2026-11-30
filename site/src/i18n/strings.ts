@@ -140,7 +140,7 @@ const en = {
         { k: 'Activities', v: 'Sunday runs', icon: 'directions_run', from: 'Gemini' },
         { k: 'Learning', v: 'Learns German', icon: 'translate', from: 'Claude' },
         { k: 'Travel', v: 'Window seat', icon: 'train', from: 'ChatGPT' },
-        { k: 'Private', v: 'A health detail', icon: 'lock', locked: true, from: 'ChatGPT' },
+        { k: 'Private', v: 'A health detail', icon: 'lock', from: 'ChatGPT' },
       ],
       fromLabel: 'From',
       footer: 'Encrypted on this device.',
@@ -179,7 +179,6 @@ const en = {
       caption: 'Different AI. Same memory.',
       added: 'Added from your bleib',
       /** One request per AI, in the providers' order (Claude, Gemini, ChatGPT); each gets the same bleib chip. */
-      drafts: ['Find a dinner spot in Lisbon.', 'Plan a weekend in Lisbon for me.', 'What should I cook tonight?'],
     },
     off: { yours: 'Your bleib', import: 'Import from 3 AIs', importing: 'Importing…', imported: 'Imported from 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
     propose: {
@@ -219,7 +218,7 @@ const en = {
   },
 };
 
-export type Strings = typeof en;
+type Strings = typeof en;
 
 const de: Strings = {
   meta: {
@@ -334,7 +333,7 @@ const de: Strings = {
         { k: 'Aktivitäten', v: 'Läuft sonntags', icon: 'directions_run', from: 'Gemini' },
         { k: 'Lernen', v: 'Lernt Englisch', icon: 'translate', from: 'Claude' },
         { k: 'Reisen', v: 'Fensterplatz', icon: 'train', from: 'ChatGPT' },
-        { k: 'Privat', v: 'Ein Arzttermin', icon: 'lock', locked: true, from: 'ChatGPT' },
+        { k: 'Privat', v: 'Ein Arzttermin', icon: 'lock', from: 'ChatGPT' },
       ],
       fromLabel: 'Von',
       footer: 'Verschlüsselt auf diesem Gerät.',
@@ -370,7 +369,6 @@ const de: Strings = {
       ],
       caption: 'Andere KI. Dasselbe Gedächtnis.',
       added: 'Aus deinem bleib hinzugefügt',
-      drafts: ['Such mir ein Restaurant in Lissabon.', 'Plane ein Wochenende in Lissabon für mich.', 'Was soll ich heute Abend kochen?'],
     },
     off: { yours: 'Dein bleib', import: 'Import aus 3 KIs', importing: 'Wird importiert …', imported: 'Aus 3 KIs geholt', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
     propose: {

@@ -5,9 +5,8 @@
  * the tabs are buttons that switch panels (Hero.astro does the switching); otherwise it's one open tab.
  * The window's contents go in the slot.
  */
-/** `cycle`: a picture whose open tab follows the story's steps: tab 1 at steps 0–2, tab 2 at step 3, tab 3 at step 4. */
-interface Props { tabs: { ai: string; icon: string }[]; tablist?: string; id?: string; cycle?: boolean }
-const { tabs, tablist, id = 'tab', cycle = false } = Astro.props;
+interface Props { tabs: { ai: string; icon: string }[]; tablist?: string; id?: string }
+const { tabs, tablist, id = 'tab' } = Astro.props;
 ---
 <div class="window">
   <div class="bar" aria-hidden={tablist ? undefined : 'true'}>
@@ -22,7 +21,7 @@ const { tabs, tablist, id = 'tab', cycle = false } = Astro.props;
             {fav}<span class="tab-t">{x.ai}</span>
           </button>
         ) : (
-          <span class:list={['tab t-foot', cycle ? `cyc cyc-${i}` : 'on']}>{fav}<span class="tab-t">{x.ai}</span></span>
+          <span class="tab t-foot on">{fav}<span class="tab-t">{x.ai}</span></span>
         );
       })}
     </div>
@@ -45,8 +44,6 @@ const { tabs, tablist, id = 'tab', cycle = false } = Astro.props;
   /* A window with one open tab sizes it to its name, so it never cuts "Claude" short on a narrow phone. */
   .tab.on:only-child { flex: 0 0 auto; padding: 0 12px; }
   .tab.on { background: var(--cell); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.08); }
-  .tab.cyc { transition: background-color 0.6s var(--ease), box-shadow 0.6s var(--ease), color 0.6s var(--ease); }
-  :global([data-step='0']) .cyc-0, :global([data-step='1']) .cyc-0, :global([data-step='2']) .cyc-0, :global([data-step='3']) .cyc-1, :global([data-step='4']) .cyc-2 { background: var(--cell); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.08); color: var(--label); }
   .tab.on, .tab[aria-selected='true'] { color: var(--label); cursor: default; }
   .tab[aria-selected='true']::before, .tab[aria-selected='true'] + .tab::before { opacity: 0; }
   @media (hover: hover) {
@@ -71,16 +68,6 @@ const { tabs, tablist, id = 'tab', cycle = false } = Astro.props;
     .bar:has([role='tablist']) .lights i { width: 8px; height: 8px; }
     .tabs[role='tablist'] .tab { gap: 4px; padding: 0 3px; }
   }
-  /* The story's three-tab window gets the same room-making on phones; only its open tab keeps an icon. */
-  @media (max-width: 480px) {
-    .bar:has(.cyc) { padding: 0 7px 0 10px; gap: 8px; }
-    .bar:has(.cyc) .lights { gap: 5px; }
-    .bar:has(.cyc) .lights i { width: 8px; height: 8px; }
-    .tab.cyc { gap: 4px; padding: 0 3px; }
-    .tab.cyc .fav { display: none; }
-    :global([data-step='0']) .cyc-0 .fav, :global([data-step='1']) .cyc-0 .fav, :global([data-step='2']) .cyc-0 .fav, :global([data-step='3']) .cyc-1 .fav, :global([data-step='4']) .cyc-2 .fav { display: block; }
-  }
-  @media (max-width: 400px) { :global([data-step]) .tab.cyc .fav { display: none; } }
   /* The narrowest phones: the tabs drop their icons, so every name fits in full, ChatGPT's too. */
   @media (max-width: 360px) {
     .tabs[role='tablist'] .tab .fav { display: none; }

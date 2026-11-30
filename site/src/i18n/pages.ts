@@ -55,7 +55,7 @@ export interface Section {
   blocks: Block[];
 }
 
-export interface DocPage {
+interface DocPage {
   title: string;
   description: string;
   intro: string[];

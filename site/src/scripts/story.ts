@@ -1,8 +1,7 @@
 /**
  * Plays each scene's card morph once, when the scene comes into view: data-step="n" plus
  * cumulative classes s1..sn (see StoryVisual.astro, Hero.astro and Finale.astro).
- * A [data-type] element is typed out at step 1 (or at step n with data-type-at="n"), and that step's gap starts
- * once typing ends.
+ * A [data-type] element is typed out at step 1, and that step's gap starts once typing ends.
  * data-start sets the pause before step 1 and data-gaps="a,b,…" the pause after each step (ms): long enough
  * to read what is on screen (about 0.25 s a word), while each transition itself stays quick.
  * data-sv="hero" waits for the visitor's first scroll (the hero is usually in view on arrival), then plays once a
@@ -79,7 +78,7 @@ const scramble = (el: HTMLElement) => {
 
 const setStep = (sv: HTMLElement, n: number) => {
   sv.dataset.step = String(n);
-  for (let k = 1; k <= 6; k++) sv.classList.toggle(`s${k}`, k <= n);
+  for (let k = 1; k <= 3; k++) sv.classList.toggle(`s${k}`, k <= n);
   sv.querySelectorAll<HTMLElement>('[data-scramble-at]').forEach((el) => {
     if (Number(el.dataset.scrambleAt) <= n) {
       if (el.dataset.sealed !== 'true') { el.dataset.sealed = 'true'; scramble(el); }
@@ -115,7 +114,7 @@ export function reset(sv: HTMLElement): void {
 }
 
 /** Shows a scene in its final state at once and cancels anything still scheduled. */
-export function finish(sv: HTMLElement): void {
+function finish(sv: HTMLElement): void {
   reset(sv);
   sv.querySelectorAll<HTMLElement>('[data-type]').forEach((el) => (el.textContent = el.dataset.type ?? ''));
   setStep(sv, Number(sv.dataset.steps ?? '0'));
@@ -132,13 +131,11 @@ export function play(sv: HTMLElement): void {
   const steps = Number(sv.dataset.steps ?? '0');
   const interval = Number(sv.dataset.interval ?? STEP);
   const gaps = (sv.dataset.gaps ?? '').split(',').map(Number);
-  const typer = sv.querySelector<HTMLElement>('[data-type]:not([data-type-at])');
+  const typer = sv.querySelector<HTMLElement>('[data-type]');
   let at = Number(sv.dataset.start ?? START);
   for (let k = 1; k <= steps; k++) {
     later(sv, () => setStep(sv, k), at);
-    const atStep = [...sv.querySelectorAll<HTMLElement>(`[data-type-at="${k}"]`)];
     if (k === 1 && typer) at = type(sv, typer, at) + (gaps[0] || 300);
-    else if (atStep.length) at = Math.max(...atStep.map((el) => type(sv, el, at))) + (gaps[k - 1] || 600);
     else at += gaps[k - 1] || interval;
   }
 }
