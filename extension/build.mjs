@@ -14,6 +14,9 @@ const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]))
 const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
+// The private ask is bleib's own page in a frame on the AIs' pages; it is the only page they may load (it alone is
+// web-accessible), so only the AIs' origins may be its ancestors. Every other page still can't be framed at all.
+const framedBy = origins => policy.replace("frame-ancestors 'none'", `frame-ancestors ${origins.join(' ')}`);
 // Extension pages take their policy from the manifest; only the desktop owner, which has no manifest, carries a meta policy.
 const metaPolicy = policy.replace("; frame-ancestors 'none'", "");
 const ownerPage = meta => `<!doctype html><html lang="en"><head><meta charset="utf-8">${meta ? `<meta http-equiv="Content-Security-Policy" content="${metaPolicy}">` : ''}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`;
@@ -54,7 +57,11 @@ async function browser(target, folder, fixtureOrigin = '') {
     // No clipboard permission: the import's paste box takes ⌘V or Ctrl+V by itself (re-test of 0.9.11, N20).
     optional_permissions: ['nativeMessaging'],
     incognito: 'not_allowed',
-    content_security_policy: { extension_pages: policy },
+    content_security_policy: { extension_pages: framedBy(fixtureOrigin ? [fixtureOrigin, ...sites.map(site => site.slice(0, -2))] : sites.map(site => site.slice(0, -2))) },
+    // The private ask's frame (private-ask-view.ts): only the AIs' pages may load it, and in Chrome only at an address
+    // that changes every session, so a page can't load it by itself.
+    web_accessible_resources: [{ resources: ['private-ask.html'], matches,
+      ...(target === 'chrome' ? { use_dynamic_url: true } : {}) }],
     // Lock bleib works from any tab, as a Mac app's menu key equivalent does. Chrome allows four suggested keys; bleib uses two.
     commands: {
       'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' },
@@ -75,7 +82,7 @@ async function browser(target, folder, fixtureOrigin = '') {
       ...(!fixtureOrigin ? { externally_connectable: { matches: [installationSite] } } : {}), ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
   };
   const { metafile } = await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts',
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', 'src/private-ask.ts',
       ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
     // The Material Symbols licence ships once, in THIRD-PARTY-NOTICES.txt, not again at the end of every bundle.
     bundle: true, minify: true, legalComments: 'none', format: 'iife', target: ['chrome116', 'firefox140'], outdir,
@@ -103,6 +110,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
     writeFile(`${outdir}/owner.html`, ownerPage(false)),
+    writeFile(`${outdir}/private-ask.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="private-ask.js"></script></head><body class="private-ask-page"></body></html>\n`),
     ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
     ...sizes.map(size => cp(`assets/${size}.png`, `${outdir}/icons/${size}.png`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,

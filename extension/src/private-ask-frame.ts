@@ -1,0 +1,114 @@
+import type { SuggestedPill } from './messages';
+import { privateAskPage, privateNotice, privateSettle, type ButtonBox, type FrameView } from './private-ask-view';
+import { clearOfPageLayers } from './ui/click-guard';
+
+// The content script's part of the private ask: bleib's frame, docked at the composer like every ask, over an unseen
+// stand-in of the notice that gives it its height (the Private words are not in it, and a Private pill always takes one
+// row, so the frame's size never tells the page the words). The page never gets the words: they reach the frame from
+// the worker. This side only watches where the frame sits, and answers the worker's one question before a share: has the
+// frame sat still, and is it drawn as bleib drew it, with nothing over Share?
+
+export type FrameCheck = { steady: boolean; clear: boolean; drawn: boolean };
+
+// A frame that the page has made see-through, filtered, clipped, masked, blended or transformed (other than moved) on
+// its way to the screen. Chrome also reports this from inside the frame (IntersectionObserver v2); Firefox can't.
+function tampered(node: Element) {
+  const look = getComputedStyle(node);
+  const transform = look.transform;
+  const moved = transform === 'none' || /^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u.test(transform);
+  return look.opacity !== '1' || look.filter !== 'none' || look.visibility !== 'visible' || !moved ||
+    look.clipPath !== 'none' || look.mixBlendMode !== 'normal' || (look.maskImage || 'none') !== 'none' ||
+    look.translate !== 'none' && look.translate !== '0px' || look.scale !== 'none' || look.rotate !== 'none' ||
+    look.contentVisibility === 'hidden';
+}
+
+// Every box between the frame and the page's root, across bleib's closed shadow root to its popover host.
+function lineage(frame: HTMLElement) {
+  const nodes: Element[] = [];
+  for (let node: Node | null = frame; node; ) {
+    if (node instanceof Element) nodes.push(node);
+    node = node instanceof ShadowRoot ? node.host : node.parentNode;
+  }
+  return nodes;
+}
+
+export function privateAskFrame(pills: SuggestedPill[], provider: string, address: unknown, labels: (item: SuggestedPill) => { kind: string; text: string },
+  gone: () => void) {
+  const card = document.createElement('div');
+  // An ask at the composer like any other (positioning, Tab, Escape), drawn by bleib's frame.
+  card.className = 'private-ask chat-card chat-add';
+  card.dataset.ui = 'private-ask';
+  let shown = pills;
+  let state: FrameView['state'] = 'ask';
+  const replica = () => privateNotice({ state, provider, pills: shown.map(item => item.privateDetail
+    ? { index: item.index, kind: 'private', text: '', private: true } : { index: item.index, ...labels(item) }) }, true).root;
+  let stand = replica();
+  // The stand-in follows the frame: the done words, a pill taken out.
+  const redraw = () => {
+    const next = replica();
+    stand.replaceWith(next);
+    stand = next;
+  };
+  const frame = document.createElement('iframe');
+  frame.className = 'private-ask-frame';
+  frame.title = 'bleib';
+  const own = chrome.runtime.getURL(privateAskPage);
+  const url = typeof address === 'string' ? new URL(address) : undefined;
+  frame.src = url && url.protocol === new URL(own).protocol && url.pathname === '/' + privateAskPage && !url.search && !url.hash ? url.href : own;
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.setAttribute('allowtransparency', 'true');
+  card.append(stand, frame);
+
+  // Where the frame sits, once a frame, and since when.
+  let place = '';
+  let since = Infinity;
+  let watching = true;
+  let away = 0;
+  const box = () => { const rect = frame.getBoundingClientRect(); return [rect.left, rect.top, rect.width, rect.height].join(); };
+  function watch() {
+    if (!watching) return;
+    if (!card.isConnected) {
+      // Moving to the tells keeps it on the page; gone for a few frames, it was taken away.
+      if (++away > 3) { watching = false; gone(); return; }
+    } else {
+      away = 0;
+      const next = box();
+      if (next !== place) { place = next; since = performance.now(); }
+    }
+    requestAnimationFrame(watch);
+  }
+  requestAnimationFrame(watch);
+
+  function check(button: ButtonBox | undefined): FrameCheck {
+    const now = box();
+    if (now !== place) { place = now; since = performance.now(); }
+    const steady = card.isConnected && performance.now() - since >= privateSettle;
+    const rect = frame.getBoundingClientRect();
+    const host = (frame.getRootNode() as ShadowRoot).host;
+    // Share's centre, on the page: the topmost thing there must be bleib's layer, and inside it this frame.
+    const point = button && { x: rect.left + button.x + button.width / 2, y: rect.top + button.y + button.height / 2 };
+    const topmost = Boolean(point && host && document.elementsFromPoint(point.x, point.y)[0] === host &&
+      (frame.getRootNode() as ShadowRoot).elementsFromPoint(point.x, point.y)[0] === frame);
+    const clear = topmost && host instanceof HTMLElement && clearOfPageLayers(frame, host);
+    const drawn = !lineage(frame).some(tampered);
+    return { steady, clear, drawn };
+  }
+
+  return {
+    card,
+    frame,
+    check,
+    done() { state = 'done'; redraw(); },
+    removed(index: number) { shown = shown.filter(item => item.index !== index); redraw(); },
+    // Moving bleib's frame keeps it loaded where the browser can move a node in place (moveBefore); elsewhere it loads
+    // again and the worker gives the new frame the same ask.
+    moveTo(parent: HTMLElement, reload: () => void) {
+      const move = (parent as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore;
+      if (move) { try { move.call(parent, card, null); return; } catch { /* moved the plain way below */ } }
+      reload();
+      parent.append(card);
+    },
+    focus() { frame.focus(); },
+    stop() { watching = false; },
+  };
+}

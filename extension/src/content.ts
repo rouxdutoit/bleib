@@ -13,6 +13,8 @@ import { receiptPopover } from './ui/receipt-popover';
 import { guardHost } from './ui/click-guard';
 import { shortLabel } from './short-label';
 import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
+import { privateAskFrame } from './private-ask-frame';
+import type { ButtonBox } from './private-ask-view';
 import { announcer, cardSentence } from './ui/announcer';
 import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar } from './ask-toolbar';
 import { menuButton, type MenuEntry } from './ui/menu';
@@ -140,6 +142,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let adding: { editor: HTMLElement; base: string } | undefined;
   const typedOn = (editor: HTMLElement, base: string) => adding?.editor === editor && adding.base === base && draft(editor).startsWith(base);
   let dismissOffer: (() => Promise<void>) | undefined;
+  // The private ask showing on this page (bleib's own frame), answering the worker's questions about it.
+  type PrivateSession = {
+    check: (button: ButtonBox | undefined, windowed: boolean) => Record<string, unknown>;
+    released: (outcome: Reply, include: number[]) => Promise<boolean>;
+    remove: (index: number, done: boolean) => boolean;
+    dismiss: () => void;
+    leave: (back: boolean) => void;
+  };
+  let privateSession: PrivateSession | undefined;
   // The private share waiting on an approval in the bleib window, if any.
   let approvalWait: { id: string; run: () => Promise<void>; dismiss: () => Promise<void> } | undefined;
   let resumeAfterUnlock: (() => Promise<void>) | undefined;
@@ -924,6 +935,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (filled) controls.replaceChildren();
       return;
     }
+    if (pills.some(item => item.privateDetail)) {
+      await offerPrivate();
+      return;
+    }
     const firstMessage = result.first ? copy.firstAdded(providers[site].name) : undefined;
     const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient) && !filled,
       async (include, mode) => {
@@ -1010,6 +1025,96 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;
       await addByKey();
+    }
+
+    // An ask holding a Private detail is bleib's own frame (founder, 30 Nov; private-ask-view.ts): the words reach it from
+    // the worker, never this page, and one tap on its Share, judged there and checked here, is the consent.
+    async function offerPrivate() {
+      const opened = await request('private-ask-open', { ticket, draft: expected });
+      await pauses.settled();
+      if (opened.state !== 'ready' || activeOffer?.ticket !== ticket || !matches()) {
+        if (activeOffer?.ticket === ticket) { activeOffer = undefined; void request('quiet-choice', { ticket, mode: 'cancel', include: [] }); }
+        void request('private-ask-close', { id: (opened.value as { id?: unknown } | undefined)?.id });
+        if (opened.state !== 'ready' && !signal.aborted) resting();
+        return;
+      }
+      const { url, id } = (opened.value ?? {}) as { url?: unknown; id?: unknown };
+      const close = () => request('private-ask-close', { id });
+      let undo: ((index: number) => boolean) | undefined;
+      let left = pills.length;
+      const ask = privateAskFrame(pills, providers[site].name, url, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '' }), () => {
+        if (privateSession === session) privateSession = undefined;
+        void close();
+      });
+      const session: PrivateSession = {
+        check(button, windowed) {
+          if (!matches() || activeOffer?.ticket !== ticket || !ask.card.isConnected) return { ok: false };
+          return { ok: true, draft: expected, ...(windowed ? { steady: true, clear: true, drawn: true } : ask.check(button)) };
+        },
+        async released(outcome, include) {
+          if (!matches() || activeOffer?.ticket !== ticket) return false;
+          afterInput.settle();
+          adding = { editor, base: expected };
+          let write: Reply | undefined;
+          try {
+            if (outcome.state === 'released') write = await request('claim-composer-release', { writeTicket: outcome.writeTicket, stableAccount: false });
+            if (!matches()) return false;
+            afterInput.settle();
+            expected = draft(editor);
+          } finally { adding = undefined; }
+          undo = insertChoice(editor, expected, { ...outcome, ...write }, include, recipient);
+          if (!undo) return false;
+          left = include.length;
+          awaitingDraft = false;
+          shortcutAdd = undefined;
+          dismissOffer = undefined;
+          activeOffer = undefined;
+          // The same notice says it's done and stays, as the Added tell does, until Send or the next edit.
+          ask.done();
+          tells.clear();
+          ask.moveTo(tells.region, () => { void request('private-ask-frame'); });
+          controls.replaceChildren();
+          tells.show(ask.card, undefined, true);
+          positionControls();
+          void tipActionPerformed('chat-added');
+          return true;
+        },
+        remove(index, done) {
+          if (done) {
+            if (!undo?.(index)) return false;
+            ask.removed(index);
+            if (--left <= 0) tells.clear();
+            return true;
+          }
+          const removed = pills.find(item => item.index === index);
+          if (!removed || activeOffer?.ticket !== ticket) return false;
+          // Leaving out the last detail is Not Now; leaving out the last Private one leaves an everyday ask.
+          if (pills.length === 1) { void dismiss(); return true; }
+          rememberDismissal([keyOf(removed)]);
+          pills = pills.filter(item => item.index !== index);
+          ask.removed(index);
+          void choose('remove', [index]);
+          if (!pills.some(item => item.privateDetail)) {
+            ask.stop();
+            privateSession = undefined;
+            void close();
+            void offerChoice(site, editor, expected, at, recipient, { ...result, pills, automaticIndices: [] });
+          }
+          return true;
+        },
+        dismiss() { void dismiss(); },
+        leave() { if (sameEditor(editor, at)) editor.focus({ preventScroll: true }); },
+      };
+      privateSession = session;
+      awaitingDraft = true;
+      dismissOffer = dismiss;
+      // Tab or the add shortcut at the message only brings the keyboard to Share; Return there is the person's own press.
+      shortcutAdd = async () => {
+        ask.focus();
+        await request('private-ask-key');
+      };
+      controls.replaceChildren(ask.card);
+      positionBanner();
     }
   }
 
@@ -1448,6 +1553,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const rule = retryRule;
         retryRule = undefined;
         return void (rule ? rule() : resumeNow());
+      }
+      if (typeof message?.action === 'string' && message.action.startsWith('private-ask-')) {
+        const session = privateSession;
+        if (!session || !matchesChat(message, documentKey)) return respond({ ok: false });
+        if (message.action === 'private-ask-check') return respond(session.check(message.button, message.window === true));
+        if (message.action === 'private-ask-released') return respond({ ok: await session.released(message.outcome, message.include) });
+        if (message.action === 'private-ask-remove') return respond({ ok: session.remove(message.index, message.done === true) });
+        respond({ ok: true });
+        if (message.action === 'private-ask-dismiss') session.dismiss();
+        else if (message.action === 'private-ask-leave') session.leave(message.back === true);
+        return;
       }
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));

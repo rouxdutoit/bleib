@@ -255,6 +255,27 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tip-glyph` | `var(--space-4)` |
 | `--tip-title-line` | `var(--space-4)` |
 | `--notice-edit-max` | `20rem` |
+| `--private-fill` | `#0a0a0a` |
+| `--private-ink` | `#f6e79a` |
+| `--private-secondary` | `rgb(246 231 154 / .72)` |
+| `--private-words` | `rgb(246 231 154 / .82)` |
+| `--private-pill` | `#2c2c2e` |
+| `--private-x-fill` | `rgb(255 255 255 / .14)` |
+| `--private-x-hover` | `rgb(255 255 255 / .20)` |
+| `--private-x-active` | `rgb(255 255 255 / .26)` |
+| `--private-button` | `#ffffff` |
+| `--private-button-ink` | `#0a0a0a` |
+| `--private-button-hover` | `#ebebeb` |
+| `--private-tile` | `36px` |
+| `--private-tile-radius` | `9px` |
+| `--private-mark` | `18px` |
+| `--private-inset` | `10px` |
+| `--private-leading` | `12px` |
+| `--private-gap` | `8px` |
+| `--private-pill-gap` | `5px` |
+| `--private-arrive` | `translateY(-14px)` |
+| `--private-ease` | `cubic-bezier(0.45, 0, 0.25, 1)` |
+| `--private-motion` | `360ms` |
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
 | `--progress-period` | `800ms` |

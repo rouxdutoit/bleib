@@ -556,7 +556,8 @@ test('production manifests require the passkey host and keep AI sites optional',
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');
     assert.deepEqual(manifest.externally_connectable, browser === 'chrome' ? { matches: ['https://bleib.dev/*'] } : undefined);
-    assert.equal(manifest.web_accessible_resources, undefined);
+    // Only bleib's private ask is web-accessible, and only to the AIs' pages (the private-ask test below).
+    assert.deepEqual(manifest.web_accessible_resources.flatMap(item => item.resources), ['private-ask.html']);
     assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
     assert.match(manifest.content_security_policy.extension_pages, /script-src 'self' 'wasm-unsafe-eval'/);
     assert.match(manifest.content_security_policy.extension_pages, /worker-src 'self'/);
@@ -769,9 +770,11 @@ test('packages a dedicated owner document with only local assets for both browse
     assert.match(page, /href="design\.css"/);
     assert.doesNotMatch(page, /(?:src|href)="https?:/);
     const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
-    assert.match(manifest.content_security_policy.extension_pages, /frame-ancestors 'none'/);
+    // Chrome enforces the manifest's frame-ancestors on every extension page, so it names the AIs, for the private ask's
+    // frame; no other page is web-accessible, so no page can frame the owner document.
+    assert.match(manifest.content_security_policy.extension_pages, /frame-ancestors https:\/\/chatgpt\.com https:\/\/claude\.ai https:\/\/gemini\.google\.com$/u);
     assert.notEqual(manifest.action.default_popup, 'owner.html');
-    assert.equal(manifest.web_accessible_resources, undefined);
+    assert.deepEqual(manifest.web_accessible_resources.flatMap(item => item.resources), ['private-ask.html']);
   }
 });
 
@@ -2250,6 +2253,20 @@ test('store listings never claim a Firefox version that is not out yet', async (
   }
   assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /A Firefox version is coming\./u);
   assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Eine Version für Firefox kommt\./u);
+});
+
+// The private ask (founder, 30 Nov) is bleib's own page in a frame on the AIs' pages: it alone is web-accessible, only
+// to the AIs' pages, at a per-session address in Chrome, and only they may frame it; every other bleib page stays
+// unframeable and unreachable from a page.
+test('only the private ask is web-accessible, to the AIs alone, and only they may frame it', async () => {
+  const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
+  for (const browser of ['chrome', 'firefox']) {
+    const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url), 'utf8'));
+    assert.deepEqual(manifest.web_accessible_resources, [{ resources: ['private-ask.html'], matches: sites,
+      ...(browser === 'chrome' ? { use_dynamic_url: true } : {}) }], browser);
+    const ancestors = /frame-ancestors ([^;]+)/u.exec(manifest.content_security_policy.extension_pages)?.[1];
+    assert.equal(ancestors, 'https://chatgpt.com https://claude.ai https://gemini.google.com', browser);
+  }
 });
 
 // Promise audit P49: there is no desktop app and no Touch ID unlock, so no browser build names them (EN or DE).

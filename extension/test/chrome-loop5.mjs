@@ -28,6 +28,7 @@ import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
 
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const phrase = 'loop five offline regression passphrase';
@@ -221,55 +222,49 @@ export async function checkPopupTell(build) {
   } finally { await s.close(); }
 }
 
-// Founder, 30 Nov: a Private detail goes in on the person's own tap on Add, with no passkey, passphrase or window. The
-// press counts only as the browser's trusted click (or Return on a focused Add) on bleib's own control, once Add has
-// sat still for a moment: a script's click, a key sent to the composer and a press the moment the ask appears do nothing.
+// Founder, 30 Nov: a Private detail goes in on the person's own tap on Share in bleib's frame, with no passkey,
+// passphrase or window, and the receipt records the tap. The content script's own world, as a compromised page renderer
+// could run it, can't share it, nor read its words: only bleib's frame gets those, and only it can share.
 const receiptsOf = async s => (await s.call({ action: 'receipts', offset: 0 })).value.items;
-const approvalWindows = s => s.context.pages().filter(page => page.url().includes('#approve/'));
+const approvalWindows = s => s.context.pages().filter(page => /#approve\/|private-ask\.html\?window/u.test(page.url()));
 const holds = (chat, pattern) => async () => pattern.test(await chat.editor.innerText());
 export async function checkPrivateTap(build) {
   const s = await session(build);
   try {
     assert.equal((await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
-    assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
     await giveChatAccess(s.owner);
     const a = await chatPage(s.context, 'https://chatgpt.com/?tap-a');
+    const contexts = new Map();
+    a.cdp.on('Runtime.executionContextCreated', ({ context }) => contexts.set(context.id, context));
+    await a.cdp.send('Runtime.enable');
     await a.editor.pressSequentially('What should I cook tonight?');
-    // A press the moment the ask appears is not the person's: nothing goes in.
-    const add = await waitFor(() => a.find('button', 'Add'), 'no ask for the Private detail', 15_000);
-    await a.clickNode(add);
-    await delay(1200);
-    assert.equal(await holds(a, /vegetarian/u)(), false, 'a press as the ask appeared shared the Private detail');
-    // A script's click on bleib's own Add, even holding the element, is not the person's either.
-    await a.scriptClick('button', 'Add');
-    await a.page.evaluate(() => {
-      const editor = document.querySelector('[role="textbox"]');
-      for (const key of ['Tab', 'Enter']) editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    });
-    await delay(1200);
-    assert.equal(await holds(a, /vegetarian/u)(), false, 'a synthetic click or key shared the Private detail');
+    await askFrame(a.page);
+    const isolated = [...contexts.values()].reverse().find(item => item.auxData?.type === 'isolated' && item.origin === `chrome-extension://${s.id}`);
+    assert.ok(isolated, 'no bleib content-script world on the page');
+    const run = async expression => (await a.cdp.send('Runtime.evaluate', { contextId: isolated.id, awaitPromise: true, returnByValue: true, expression })).result.value;
+    const forged = await run(`(async () => {
+      const base = { href: location.href, document: crypto.randomUUID() };
+      const replies = [];
+      for (const message of [{ action: 'quiet-choice', mode: 'private', include: [0], ticket: 'x'.repeat(43), draft: 'What should I cook tonight?' },
+        { action: 'private-ask-open', ticket: 'x'.repeat(43), draft: 'What should I cook tonight?' }]) replies.push(await chrome.runtime.sendMessage({ ...base, ...message }));
+      return JSON.stringify(replies);
+    })()`);
+    assert.doesNotMatch(forged, /vegetarian|released/iu, `the content-script world shared or read the Private detail: ${forged}`);
+    assert.match(forged, /"state":"denied"/u, `the worker took a 'private' choice from the content script: ${forged}`);
+    await delay(800);
+    assert.equal(await holds(a, /vegetarian/u)(), false, 'the content-script world shared the Private detail');
     // The person's own tap: the detail goes in, with no window and no prompt, and the receipt records the tap.
-    await a.click('button', 'Add');
+    await pressShare(a.page);
     await waitFor(holds(a, /vegetarian/u), 'the person’s tap did not share the Private detail');
-    assert.equal(approvalWindows(s).length, 0, 'a Private detail still opened the approval window');
+    assert.equal(approvalWindows(s).length, 0, 'a Private detail opened a window');
     const [receipt] = await receiptsOf(s);
     assert.equal(receipt.browser_share_mode, 'tap', 'the receipt does not record the tap');
-    // Tab from the composer only moves focus to Add; Return on the focused Add is the person's own press.
-    const b = await chatPage(s.context, 'https://chatgpt.com/?tap-b');
-    await b.editor.pressSequentially('Plan a hike for this weekend.');
-    const addB = await waitFor(() => b.find('button', 'Add'), 'no ask for the Private detail', 15_000);
-    await delay(700);
-    await b.editor.press('Tab');
-    await delay(800);
-    assert.equal(await holds(b, /asthma/u)(), false, 'Tab from the composer shared the Private detail');
-    await b.focusNode(addB);
-    await b.page.keyboard.press('Enter');
-    await waitFor(holds(b, /asthma/u), 'Return on the focused Add did not share the Private detail');
-    assert.equal(approvalWindows(s).length, 0, 'a Private detail still opened the approval window');
+    assert.match(receipt.content, /vegetarian/u, 'the receipt does not hold the words shared');
   } finally { await s.close(); }
 }
 
-// Leaving the Private detail out of a mixed ask keeps the everyday one: Add adds it alone.
+// Leaving the Private detail out of a mixed ask keeps the everyday one: its × in bleib's frame leaves an everyday ask,
+// and Add adds the everyday detail alone.
 export async function checkDeclinePrivate(build) {
   const s = await session(build);
   try {
@@ -278,11 +273,7 @@ export async function checkDeclinePrivate(build) {
     await giveChatAccess(s.owner);
     const chat = await chatPage(s.context, 'https://chatgpt.com/?decline');
     await chat.editor.pressSequentially('Plan a hike for this weekend.');
-    const leave = await waitFor(async () => (await chat.nodes()).find(node => node.role?.value === 'button' && /^Leave out Private/u.test(node.name?.value ?? '')),
-      'the ask has no way to leave the Private detail out');
-    await delay(700);
-    await chat.clickNode(leave);
-    await delay(700);
+    await pressFrameButton(chat.page, /^Leave out Health/u);
     await chat.click('button', 'Add');
     await waitFor(holds(chat, /10k/u), 'journey P2-5: leaving out the Private detail dropped the everyday one too');
     assert.doesNotMatch(await chat.editor.innerText(), /asthma/iu, 'the Private detail left out went in');
@@ -970,21 +961,9 @@ export async function chatPage(context, url = 'https://chatgpt.com/') {
     const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendDOMNodeId });
     await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
   };
-  // A Private detail's Add counts only once it has sat still for a moment, as a person's press does.
-  const click = async (role, name) => {
-    const node = await waitFor(() => control(role, name), `no ${role} "${name}"`);
-    if (role === 'button' && name === 'Add') await delay(700);
-    await clickNode(node);
-  };
-  // A page script that somehow holds bleib's control: its click is the page's, not the person's.
-  const scriptClick = async (role, name) => {
-    const node = await waitFor(() => control(role, name), `no ${role} "${name}"`);
-    const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId });
-    await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { this.click(); }' });
-  };
+  const click = async (role, name) => clickNode(await waitFor(() => control(role, name), `no ${role} "${name}"`));
   const nodes = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored);
-  const focusNode = node => cdp.send('DOM.focus', { backendNodeId: node.backendDOMNodeId });
-  return { page, click, clickNode, scriptClick, nodes, focusNode, find: (role, name) => control(role, name), editor: page.getByRole('textbox', { name: 'Message' }) };
+  return { page, cdp, click, clickNode, nodes, find: (role, name) => control(role, name), editor: page.getByRole('textbox', { name: 'Message' }) };
 }
 
 export async function checkPasskeyVaultTap(build) {
@@ -1009,7 +988,7 @@ export async function checkPasskeyVaultTap(build) {
     const before = await signed();
     const chat = await chatPage(s.context, 'https://chatgpt.com/?dual-tap');
     await chat.editor.pressSequentially('What should I cook tonight?');
-    await chat.click('button', 'Add');
+    await pressShare(chat.page);
     await waitFor(holds(chat, /vegetarian/u), 'a passkey vault’s Private detail did not go in on the tap');
     assert.equal(approvalWindows(s).length, 0, 'a Private detail opened the approval window');
     assert.equal(await signed(), before, 'the passkey was asked for a Private detail');
@@ -1036,7 +1015,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = process.argv[3];
   if (!only || only === 'import') console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', await checkImportRead(build));
   if (!only || only === 'tell') { await checkPopupTell(build); console.log('loop 5 P2-3: Tell bleib in the popup holds a likely secret for Save Anyway'); }
-  if (!only || only === 'tap') { await checkPrivateTap(build); console.log('founder 30 Nov: a Private detail goes in on the person’s own tap, never a script’s'); }
+  if (!only || only === 'tap') { await checkPrivateTap(build); console.log('founder 30 Nov: a Private detail goes in on the person’s own tap, never the content script’s'); }
   if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: leaving out the Private detail keeps the everyday one'); }
   if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
   if (!only || only === 'suggest') { await checkSuggestedPassphrase(build); await checkSuggestedPassphrase(build, 'de-DE'); console.log('loop 5 founder: bleib suggests the passphrase'); }

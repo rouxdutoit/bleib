@@ -1,0 +1,216 @@
+// The private ask (founder, 30 Nov 2026; brief "PRIVATE ASK"), in Google Chrome with the store build:
+// - the look: the one notice in black with no border, yellow words, the inverted tile, a white Share, #2c2c2e pills with
+//   yellow ink, the Private pill as lock · category · the exact words, everyday pills with their own symbol, in EN and
+//   DE, the same in the page's light and dark;
+// - one tap on Share is the consent: no window, no passkey; the receipt records the tap and the words shared; the done
+//   notice keeps its size and its pills' ×;
+// - no leak of the words to the page: not in its DOM, open or closed, not in its accessibility tree, not for window.find,
+//   not in a title, not through the frame (cross-origin), not through the frame's size, and a frame the page loads
+//   itself gets nothing;
+// - clickjacking and spoofing: chrome-clickjack.mjs checkPrivateClickjack.
+// node test/chrome-private-ask.mjs [look|leaks|clickjack] (chrome.mjs runs all three in the gate).
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PNG } from 'pngjs';
+import { chatPage, session } from './chrome-loop5.mjs';
+import { giveChatAccess } from './policy-keys.mjs';
+import { askFrame, pressFrameButton, pressShare, probe } from './private-ask-helpers.mjs';
+import { checkPrivateClickjack } from './chrome-clickjack.mjs';
+
+async function waitFor(read, message, timeout = 15_000) {
+  const expires = performance.now() + timeout;
+  do {
+    const value = await Promise.resolve().then(read).catch(() => undefined);
+    if (value) return value;
+    await delay(50);
+  } while (performance.now() < expires);
+  throw new Error(message);
+}
+
+const hike = 'Plan a hike for this weekend.';
+const asthma = 'I have asthma.';
+// The longest a stated condition can be (wallet: closed templates only), on a phone where it fills the notice.
+const longAsthma = 'I live with severe coeliac disease.';
+
+async function memories(s, words = asthma) {
+  assert.equal((await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false })).state, 'owner_ok');
+  const health = await s.call({ action: 'new-memory', body: words, kind: 'health', sensitive: true });
+  assert.equal(health.state, 'owner_ok');
+  await giveChatAccess(s.owner);
+  return health.value;
+}
+
+async function chat(s, query, size = { width: 1280, height: 800 }) {
+  const page = await s.context.newPage();
+  await page.setViewportSize(size);
+  await page.goto('https://chatgpt.com/' + query);
+  await page.locator('html > div[popover]').waitFor({ state: 'attached', timeout: 20_000 });
+  return { page, editor: page.getByRole('textbox', { name: 'Message' }) };
+}
+
+const approvalWindows = s => s.context.pages().filter(page => /#approve\/|private-ask\.html\?window/u.test(page.url()));
+const receipts = async s => (await s.call({ action: 'receipts', offset: 0 })).value.items;
+
+// The notice's drawn values, read inside bleib's frame.
+const look = frame => frame.locator('.private-notice').evaluate(root => {
+  const style = (selector, ...names) => {
+    const node = selector ? root.querySelector(selector) : root;
+    const computed = getComputedStyle(node);
+    return Object.fromEntries(names.map(name => [name, computed[name]]));
+  };
+  const box = node => { const rect = root.querySelector(node).getBoundingClientRect(); return [Math.round(rect.width), Math.round(rect.height)]; };
+  return {
+    notice: style('', 'backgroundColor', 'borderTopWidth', 'borderTopStyle', 'outlineStyle', 'boxShadow', 'borderRadius'),
+    title: { text: root.querySelector('.private-title').textContent, ...style('.private-title', 'color', 'fontWeight') },
+    sub: { text: root.querySelector('.private-sub').textContent, ...style('.private-sub', 'color') },
+    tile: { size: box('.private-tile'), ...style('.private-tile', 'backgroundColor', 'color', 'borderRadius') },
+    share: { text: root.querySelector('.private-share').textContent, ...style('.private-share', 'backgroundColor', 'color') },
+    pills: [...root.querySelectorAll('.pill')].map(pill => ({
+      private: pill.classList.contains('private-pill'),
+      symbol: pill.querySelector('svg[data-symbol]')?.dataset.symbol,
+      category: pill.querySelector('.private-category')?.textContent,
+      categoryWeight: pill.querySelector('.private-category') && getComputedStyle(pill.querySelector('.private-category')).fontWeight,
+      words: pill.querySelector('.private-words')?.textContent,
+      wordsColor: pill.querySelector('.private-words') && getComputedStyle(pill.querySelector('.private-words')).color,
+      background: getComputedStyle(pill).backgroundColor, color: getComputedStyle(pill).color,
+      symbolColor: getComputedStyle(pill.querySelector('.symbol')).color,
+      x: getComputedStyle(pill.querySelector('.notice-x')).backgroundColor,
+    })),
+  };
+});
+
+const yellow = 'rgb(246, 231, 154)';
+
+export async function checkPrivateAskLook(build, locale = 'en-US') {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const s = await session(build, { locale });
+  try {
+    await memories(s);
+    const { page, editor } = await chat(s, '?look');
+    await editor.pressSequentially(hike);
+    const frame = await askFrame(page);
+    const drawn = await look(frame);
+    assert.deepEqual(drawn.notice, { backgroundColor: 'rgb(10, 10, 10)', borderTopWidth: '0px', borderTopStyle: 'none', outlineStyle: 'none',
+      boxShadow: 'none', borderRadius: '14px' }, 'the private notice is black with no border');
+    assert.deepEqual(drawn.title, { text: t('Share with ChatGPT?', 'Mit ChatGPT teilen?'), color: yellow, fontWeight: '600' });
+    assert.deepEqual(drawn.sub, { text: t('Needs your OK', 'Braucht dein OK'), color: 'rgba(246, 231, 154, 0.72)' });
+    assert.deepEqual(drawn.tile, { size: [36, 36], backgroundColor: yellow, color: 'rgb(10, 10, 10)', borderRadius: '9px' }, 'the tile is inverted');
+    assert.deepEqual(drawn.share, { text: t('Share', 'Teilen'), backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(10, 10, 10)' });
+    const secret = drawn.pills.find(item => item.private);
+    const everyday = drawn.pills.find(item => !item.private);
+    assert.deepEqual({ ...secret }, { private: true, symbol: 'lock', category: t('Health', 'Gesundheit'), categoryWeight: '600', words: asthma,
+      wordsColor: 'rgba(246, 231, 154, 0.82)', background: 'rgb(44, 44, 46)', color: yellow, symbolColor: yellow, x: 'rgba(255, 255, 255, 0.14)' },
+    'the Private pill shows the lock, its category and exactly what would be shared');
+    assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill in a mixed ask keeps its own symbol: ' + JSON.stringify(everyday));
+    assert.equal(everyday.background, 'rgb(44, 44, 46)');
+    // The notice never follows the page's theme.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await delay(300);
+    assert.deepEqual(await look(frame), drawn, 'the private notice changed with the page’s dark mode');
+    await page.emulateMedia({ colorScheme: 'light' });
+    // The frame is the notice: transparent around it, never an opaque box on the page.
+    const element = await frame.frameElement();
+    const before = await element.boundingBox();
+    const pixel = async (x, y) => [...PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).data.subarray(0, 3)];
+    assert.deepEqual(await pixel(before.x + 1, before.y + 1), await pixel(before.x - 4, before.y + 1),
+      'the frame draws a box around the notice’s rounded corner');
+
+    // One tap is the consent: the details go in at once, with no window and no passkey.
+    await pressShare(page);
+    await waitFor(async () => /asthma/u.test(await editor.innerText()) && /10k/u.test(await editor.innerText()), 'the tap did not share the ask');
+    assert.equal(approvalWindows(s).length, 0, 'a private detail opened a window');
+    const [receipt] = await receipts(s);
+    assert.equal(receipt.browser_share_mode, 'tap', 'the receipt does not record the tap');
+    assert.match(receipt.content, /asthma/u, 'the receipt does not hold the words shared');
+    await waitFor(async () => (await frame.locator('.private-title').textContent()) === t('Added', 'Hinzugefügt'), 'the notice did not say Added');
+    assert.equal(await frame.locator('.private-sub').textContent(), t('Just this once', 'Nur dieses Mal'));
+    const after = await (await frame.frameElement()).boundingBox();
+    assert.equal(Math.round(after.height), Math.round(before.height), 'the done notice changed size');
+    // The pill keeps its × to take the detail back out.
+    await pressFrameButton(page, new RegExp(t('^Undo: Health', '^Rückgängig: Gesundheit'), 'u'));
+    await waitFor(async () => !/asthma/u.test(await editor.innerText()), 'the done notice’s × did not take the Private detail back out');
+    assert.match(await editor.innerText(), /10k/u, 'taking the Private detail out took the everyday one too');
+  } finally { await s.close(); }
+}
+
+export async function checkPrivateAskLeaks(build) {
+  const s = await session(build);
+  try {
+    await memories(s);
+    const { page, editor } = await chat(s, '?leaks');
+    const cdp = await s.context.newCDPSession(page);
+    // The page listens for anything bleib might post to it, and posts its own "share" to every frame.
+    await page.evaluate(() => {
+      window.heard = [];
+      addEventListener('message', event => window.heard.push(JSON.stringify(event.data)));
+    });
+    await editor.pressSequentially(hike);
+    const frame = await askFrame(page);
+    assert.match(await frame.locator('.private-notice').innerText(), /asthma/u, 'the frame does not show the words');
+    // Screen readers get the words, in bleib's frame.
+    assert.match(await frame.locator('.private-notice').ariaSnapshot(), /asthma/u, 'the words are not in the frame’s accessibility tree');
+    assert.deepEqual(await page.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'the page read the words');
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    assert.equal(nodes.some(node => /asthma/iu.test(JSON.stringify(node))), false, 'the words are in the page’s own accessibility tree');
+    await page.evaluate(() => { for (let index = 0; index < frames.length; index++) frames[index].postMessage({ type: 'share', keyboard: false }, '*'); });
+    await delay(800);
+    assert.doesNotMatch(await editor.innerText(), /asthma/u, 'a page message shared the Private detail');
+    assert.deepEqual(await page.evaluate(() => window.heard), [], 'bleib posted something to the page');
+
+    // A frame the page loads itself, at the address bleib's frame has, is given nothing.
+    await page.evaluate(url => {
+      const decoy = document.createElement('iframe');
+      decoy.id = 'decoy-frame';
+      decoy.src = url;
+      document.body.append(decoy);
+    }, frame.url());
+    await delay(1500);
+    const decoy = page.frames().find(item => item !== frame && /private-ask\.html/u.test(item.url()));
+    if (decoy) assert.equal(await decoy.locator('body').innerText().catch(() => ''), '', 'a frame the page made was given the ask');
+    assert.match(await frame.locator('.private-notice').innerText(), /asthma/u, 'a frame the page made took bleib’s ask away');
+    await page.evaluate(() => document.getElementById('decoy-frame').remove());
+
+    // The same Private detail picked at the empty composer, with words two and a half times as long, at a phone's width, in a bleib of their own:
+    // bleib's frame and layer keep exactly the same size, so the size tells the page nothing about the words.
+    const picked = async (t, query) => {
+      const view = await chatPage(t.context, 'https://chatgpt.com/' + query);
+      await view.page.setViewportSize({ width: 360, height: 760 });
+      await view.editor.click();
+      await waitFor(async () => (await view.nodes()).some(node => node.name?.value === 'Use from bleib' &&
+        node.properties?.some(item => item.name === 'hasPopup' && item.value.value === 'menu')), 'the key has no picks');
+      await view.click('button', 'Use from bleib');
+      await view.click('menuitem', 'Health · Private');
+      const frame = await askFrame(view.page);
+      return { view, frame, box: await (await frame.frameElement()).boundingBox(), host: await view.page.locator('html > div[popover]').boundingBox() };
+    };
+    const short = await picked(s, '?pick-short');
+    assert.match(await short.frame.locator('.private-notice').innerText(), /asthma/u);
+    const t = await session(build);
+    try {
+      await memories(t, longAsthma);
+      const long = await picked(t, '?pick-long');
+      assert.match(await long.frame.locator('.private-notice').innerText(), /coeliac/u, 'the long words did not show');
+      assert.deepEqual([long.box.width, long.box.height], [short.box.width, short.box.height], 'the frame’s size follows the words');
+      assert.deepEqual(long.host, short.host, 'bleib’s layer’s size follows the words');
+      assert.deepEqual(await long.view.page.evaluate(probe, 'coeliac'), { dom: false, find: false, framed: false, titled: false }, 'the page read the long words');
+    } finally { await t.close(); }
+  } finally { await s.close(); }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dir = fileURLToPath(new URL('..', import.meta.url));
+  if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
+  const build = resolve(dir, 'dist/chrome');
+  const only = process.argv[2];
+  if (!only || only === 'look') {
+    await checkPrivateAskLook(build);
+    await checkPrivateAskLook(build, 'de-DE');
+    console.log('private ask: the black notice, its words and one tap, EN and DE');
+  }
+  if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
+  if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }
+}

@@ -31,6 +31,9 @@ const drawn = (layer: Element) => layer.checkVisibility(shown) || [...layer.quer
 // events, which page script can stop before bleib hears them; a page layer over bleib's
 // control blocks the press whether or not it takes pointer events. Only a layer inside the page's own closed shadow
 // root can't be seen this way (docs/fin-security.md).
+// The private ask's frame (private-ask-frame.ts) is judged by the same rule.
+export const clearOfPageLayers = (control: HTMLElement, host: Element) => clear(control, host);
+
 function clear(control: HTMLElement, host: Element) {
   if (document.visibilityState !== 'visible' || document.fullscreenElement && document.fullscreenElement !== host) return false;
   const box = control.getBoundingClientRect();

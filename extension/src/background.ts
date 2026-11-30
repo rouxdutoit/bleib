@@ -37,6 +37,7 @@ import { lockAlarm, scheduleLock } from './lock-alarm';
 import { placeRoute } from './bleib-places';
 import { sentFact } from './detect';
 import { adoptMirrored, policyArea, restoreMirror } from './policy-mirror';
+import { privateAsks, type AskWords } from './private-ask-service';
 
 const life = 10 * 60_000;
 const receiptLife = 3 * 60 * 60_000;
@@ -434,6 +435,21 @@ function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageS
     documentId: sender.documentId, container: cookieStoreId };
 }
 
+const privateAsk = privateAsks({
+  async words(target, ticket) {
+    const result = await walletRequest({ action: 'ask-words', ticket }, target as Target) as Reply & { words?: AskWords };
+    return result.state === 'words' ? result.words : undefined;
+  },
+  release: (target, ticket, include, draft) => serialize(() => choice({ ticket, include, mode: 'private', draft }, target as Target)),
+  async tell(target, action, fields = {}) {
+    const { href, document, recipient, documentId } = target;
+    try {
+      return await chrome.tabs.sendMessage(target.tab, { action, href, document, recipient, ...fields }, { frameId: 0, ...(documentId ? { documentId } : {}) });
+    } catch { return undefined; }
+  },
+  firefox: FIREFOX,
+});
+
 async function choice(message: Record<string, unknown>, target: Target) {
   const item = scopedTicket(message.ticket, target);
   if (!item) return reply('stale');
@@ -592,7 +608,16 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     }
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
-    case 'quiet-choice': return choice(message, target);
+    // A Private detail is shared only from bleib's own frame (private-ask-service.ts), never by the content script.
+    case 'quiet-choice': return message.mode === 'private' ? reply('denied') : choice(message, target);
+    case 'private-ask-open': {
+      const item = scopedTicket(message.ticket, target);
+      if (!item || typeof message.draft !== 'string' || item.draft !== sha256(message.draft)) return reply('stale');
+      return privateAsk.open(target, message, providers[site].name);
+    }
+    case 'private-ask-frame': privateAsk.expectFrame(target); return reply('ready');
+    case 'private-ask-key': privateAsk.armed(target); return reply('ready');
+    case 'private-ask-close': privateAsk.close(target.tab, typeof message.id === 'string' ? message.id : null); return reply('ready');
     // Yes to "Add {category} details in {AI} by yourself from now on?" only while bleib still knows the account.
     case 'always-offer': {
       if (!scopedTicket(message.ticket, target) || typeof message.accept !== 'boolean') return reply('stale');
@@ -1090,6 +1115,8 @@ if (!FIREFOX && !FIXTURE_ORIGIN) chrome.runtime.onMessageExternal.addListener((m
   if (installed) respond(installed);
 });
 
+chrome.runtime.onConnect.addListener(port => { privateAsk.connect(port); });
+
 if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
   if (port.name !== proofChannel) return;
   const sender = port.sender;
@@ -1242,6 +1269,7 @@ chrome.windows.onRemoved.addListener(id => {
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
+  privateAsk.close(tab);
   void memoryStorage.remove(sites.map(site => tabAccountKey(tab, site))).catch(() => {});
   void forgetTab(tab).catch(() => {});
   void tourTabClosed(tab).catch(() => {});

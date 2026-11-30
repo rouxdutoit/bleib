@@ -18,6 +18,7 @@ import { titleCaseIssues } from './title-case.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askFrame, pressShare } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
@@ -598,19 +599,20 @@ export async function chatMoments({ color, locale, output, found }) {
         const drafts = locale === 'de-DE'
           ? ['Erstelle mir einen Laufplan für nächsten Monat', 'Hilf mir, mein Training für diese Woche zu planen', 'Was soll ich für eine Wanderung in den Alpen einpacken?']
           : ['Make me a running plan for next month', 'Help me plan workouts for this week', 'Plan a 5k training schedule for me', 'What should I pack for a hike in the Alps?'];
-        const privatePill = locale === 'de-DE' ? 'Private Angabe · Jedes Mal fragen' : 'Private detail · Ask each time';
+        const category = locale === 'de-DE' ? 'Gesundheit' : 'Health';
         for (const text of drafts) {
           const problems = found[`${color} ${locale} ${site} health-offer`] ??= [];
           await chat.goto(sites[site]);
           await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
           await editor.focus();
           await typeKeys(text);
-          try { await waitShadow('.chat-ask.chat-add'); } catch { problems.push(`${text} offered nothing`); continue; }
-          const ask = await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add")?.textContent ?? ""; }');
-          if (!ask.includes(privatePill)) problems.push(`${text} did not offer the private health note: ${ask}`);
+          // The private ask is bleib's own frame: its words are there, never on the AI's page.
+          const frame = await askFrame(chat).catch(() => undefined);
+          if (!frame) { problems.push(`${text} offered nothing`); continue; }
+          const ask = await frame.locator('.private-notice').innerText();
+          if (!ask.includes(category) || !/asthma/iu.test(ask)) problems.push(`${text} did not offer the private health note: ${ask}`);
           else if (text === drafts[0]) {
-            await delay(700);
-            await clickShadow('.chat-add .share-confirm');
+            await pressShare(chat);
             await delay(1200);
             if (!/asthma/iu.test(await editor.innerText())) problems.push('the tap on Add did not put the private health note in the draft');
             // The receipt records the tap and names the task, as the site's demo does: "For your running plan".
@@ -1013,8 +1015,6 @@ export async function siteDemo({ locale, found }) {
       return offered();
     };
     const add = async () => {
-      // A Private detail's Add counts once it has sat still for a moment, as a person's press does.
-      await delay(700);
       const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
       await chat.mouse.click(box[0], box[1]);
       await delay(1200);
@@ -1028,12 +1028,18 @@ export async function siteDemo({ locale, found }) {
       const about = de ? 'Über mich: Ich bevorzuge einen Gangplatz. Nur Handgepäck.' : 'About me: I prefer aisle seats. Carry-on only.';
       if (line !== about) problems.push(`the weekend added ${JSON.stringify(line)}`);
     }
-    const privatePill = de ? 'Private Angabe · Jedes Mal fragen' : 'Private detail · Ask each time';
     for (const text of de ? ['Hilf mir, eine Wanderung in den Alpen zu planen', 'Erstelle mir einen Laufplan für nächsten Monat']
       : ['Help me plan a hike in the Alps', 'Make me a running plan for next month']) {
-      const pills = await ask(text);
-      if (!pills?.includes(privatePill)) { problems.push(`${text} does not offer the health note asking first: ${JSON.stringify(pills)}`); continue; }
-      await add();
+      await chat.goto(sites.chatgpt);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.focus();
+      await editor.pressSequentially(text);
+      // The health note asks first, in bleib's own black notice.
+      const frame = await askFrame(chat).catch(() => undefined);
+      const words = frame ? await frame.locator('.private-notice').innerText() : '';
+      if (!/asthma/iu.test(words)) { problems.push(`${text} does not offer the health note asking first: ${JSON.stringify(words)}`); continue; }
+      await pressShare(chat);
+      await delay(1200);
       if (!/asthma/iu.test(await editor.innerText())) problems.push(`${text}: the tap on Add did not put the health note in the draft`);
       const [receipt] = (await command({ action: 'receipts', offset: 0 })).value?.items ?? [];
       if (receipt?.browser_share_mode !== 'tap') problems.push(`${text}: the receipt does not record the tap`);

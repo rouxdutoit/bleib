@@ -70,7 +70,8 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
       list.append(...incoming.children);
     } else {
       if (merge) card.dataset.merge = merge;
-      region.replaceChildren(card);
+      // bleib's private frame is moved in before it shows here (private-ask-frame.ts); putting it in again would reload it.
+      if (card.parentElement !== region || region.childElementCount !== 1) region.replaceChildren(card);
       focused = false;
       keep = keepUntilEdit;
       // A tell carrying the next step of a guided flow (Continue Tour) stays until that step is chosen.

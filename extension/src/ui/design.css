@@ -310,6 +310,31 @@
   --tip-title-line: var(--space-4);
   /* The editable rule pill grows with its text up to this width. */
   --notice-edit-max: 20rem;
+  /* The private ask (founder, 30 Nov; BleibCard.astro `private`): the one notice in black, with no border, in light and
+     dark alike. Yellow words (line two at .72, the shared words at .82), bleib's tile inverted, a white Share, and pills
+     in Apple's dark grey fill with yellow ink. Never red or orange. */
+  --private-fill: #0a0a0a;
+  --private-ink: #f6e79a;
+  --private-secondary: rgb(246 231 154 / .72);
+  --private-words: rgb(246 231 154 / .82);
+  --private-pill: #2c2c2e;
+  --private-x-fill: rgb(255 255 255 / .14);
+  --private-x-hover: rgb(255 255 255 / .20);
+  --private-x-active: rgb(255 255 255 / .26);
+  --private-button: #ffffff;
+  --private-button-ink: #0a0a0a;
+  --private-button-hover: #ebebeb;
+  --private-tile: 36px;
+  --private-tile-radius: 9px;
+  --private-mark: 18px;
+  --private-inset: 10px;
+  --private-leading: 12px;
+  --private-gap: 8px;
+  --private-pill-gap: 5px;
+  --private-arrive: translateY(-14px);
+  /* The notice's glide: no overshoot and no settle. */
+  --private-ease: cubic-bezier(0.45, 0, 0.25, 1);
+  --private-motion: 360ms;
   --typeahead-time: 500ms;
   --progress-diameter: var(--space-4);
   --progress-period: 800ms;
@@ -1182,6 +1207,67 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The private ask: bleib's own frame at the composer, over an unseen stand-in that gives it its height. */
+.surface.quiet:has(> .private-ask) { inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3))); }
+.private-ask { position: relative; display: block; inline-size: 100%; background: none; box-shadow: none; padding: 0; }
+.private-ask > .private-notice[aria-hidden="true"] { visibility: hidden; }
+.private-ask-frame {
+  position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; margin: 0; padding: 0;
+  background: transparent; color-scheme: light;
+}
+html:has(> body.private-ask-page) { color-scheme: light; background: transparent; }
+body.private-ask-page { background: transparent; overflow: hidden; }
+body.private-ask-page.private-window { display: grid; place-items: center; min-block-size: 100dvh; padding: var(--space-3); box-sizing: border-box; background: var(--cell); }
+body.private-window .private-notice { inline-size: min(100%, var(--floating-width)); }
+.private-notice {
+  box-sizing: border-box; display: grid; gap: var(--private-gap); min-inline-size: 0; margin: 0;
+  padding: var(--private-inset) var(--private-inset) var(--private-inset) var(--private-leading);
+  border: 0; border-radius: var(--radius-chat-card); background: var(--private-fill); color: var(--private-ink);
+  font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
+}
+.private-notice.arrive { animation: private-arrive var(--private-motion) var(--private-ease); }
+@keyframes private-arrive { from { opacity: 0; transform: var(--private-arrive); } }
+/* Tile on the left, as tall as both lines; line one and Share on top, line two below across the full width. */
+.private-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--private-gap); margin: 0; min-inline-size: 0; }
+.private-tile {
+  grid-row: 1 / 3; display: grid; place-items: center; inline-size: var(--private-tile); block-size: var(--private-tile);
+  border-radius: var(--private-tile-radius); background: var(--private-ink); color: var(--private-fill);
+}
+.private-tile .brand-mark { --symbol-size: var(--private-mark); color: inherit; }
+.private-title, .private-sub { min-inline-size: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit; }
+.private-title { grid-column: 2; grid-row: 1; color: var(--private-ink); font-weight: var(--weight-semibold); }
+.private-sub { grid-column: 2 / 4; grid-row: 2; color: var(--private-secondary); }
+.private-share {
+  position: relative; grid-column: 3; grid-row: 1; justify-self: end; display: grid; place-items: center;
+  min-block-size: 0; padding: var(--notice-primary-block) var(--notice-primary-inline); border: 0; border-radius: var(--capsule);
+  background: var(--private-button); color: var(--private-button-ink); font: inherit; font-weight: var(--weight-semibold);
+  white-space: nowrap; cursor: pointer; backdrop-filter: none;
+}
+.private-notice .private-share:not(:disabled):is(:hover, [data-state=hover]) { background: var(--private-button-hover); }
+.private-share:focus-visible { outline: var(--focus-ring-width) solid var(--private-ink); outline-offset: var(--focus-ring-offset); }
+.private-share.done, .private-share.done:disabled { cursor: default; opacity: 1; background: var(--private-button); color: var(--private-button-ink); }
+.private-share.done > .private-share-label { visibility: hidden; }
+.private-share.done > .tick { position: absolute; inline-size: var(--notice-x); block-size: var(--notice-x); }
+.private-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+/* A Private pill takes a row of its own and never wraps, so the notice's height never depends on its words. */
+.private-pills.private-rows { flex-direction: column; align-items: start; }
+.private-pills > li { min-inline-size: 0; max-inline-size: 100%; }
+.private-notice .pill {
+  display: inline-flex; align-items: center; gap: var(--private-pill-gap); max-inline-size: 100%; min-inline-size: 0; box-sizing: border-box;
+  padding: var(--notice-pill-block) var(--notice-pill-end) var(--notice-pill-block) var(--notice-pill-start);
+  border: 0; border-radius: var(--capsule); background: var(--private-pill); color: var(--private-ink);
+  font: inherit; font-weight: var(--weight-medium); white-space: nowrap;
+}
+.private-notice .pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
+.private-notice .pill .symbol { flex: none; inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--private-ink); }
+.private-category { flex: none; font-weight: var(--weight-semibold); }
+.private-words, .private-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--private-words); }
+.private-label { color: var(--private-ink); }
+.private-notice .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; background: var(--private-x-fill); color: var(--private-ink); border: 0; cursor: pointer; }
+@media (hover: hover) { .private-notice .notice-x:not(:disabled):hover { background: var(--private-x-hover); } }
+.private-notice .notice-x:active:not(:disabled) { background: var(--private-x-active); }
+.private-notice .notice-x:focus-visible { outline: var(--focus-ring-width) solid var(--private-ink); outline-offset: var(--focus-ring-offset); }
 
 /* Window, grouped forms and panels */
 .owner { min-block-size: 100dvh; }

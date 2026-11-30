@@ -13,6 +13,7 @@ import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -251,27 +252,24 @@ async function b3({ context }) {
   const ai = await chat(context, 'chatgpt');
   await ai.getByRole('textbox', { name: 'Message' }).click();
   await ai.keyboard.type('Plan a weekend in Lisbon', { delay: 15 });
-  const row = ai.locator('aside .chat-ask.chat-add');
-  await row.waitFor();
-  assert.equal(await row.locator('.pill').count(), 2, 'two details are offered');
-  // Leave out the everyday detail, so Add reaches the private one's approval.
-  const privateDetail = row.locator('.pill').filter({ hasText: /ask/iu });
-  assert.equal(await privateDetail.count(), 1, 'the private detail asks first');
-  await row.locator('.pill').filter({ hasNotText: /ask/iu }).locator('.pill-remove').click();
-  assert.equal(await focusedDraft(ai), true, 'B P0-3: a click on a pill’s × moved the keyboard out of the composer');
+  // The ask holds the private detail, so it is bleib's own frame.
+  const frame = await askFrame(ai);
+  const pills = frame.locator('.pill');
+  assert.equal(await pills.count(), 2, 'two details are offered');
+  assert.equal(await frame.locator('.private-pill').count(), 1, 'the private detail asks first');
+  await pressFrameButton(ai, /^Leave out [^:]+$/u);
+  await waitFor(async () => await pills.count() === 1, 'the × did not leave the everyday detail out');
+  assert.equal(await focusedDraft(ai), true, 'B P0-3: a click on a pill’s × in bleib’s frame moved the keyboard out of the composer');
   await ai.keyboard.type(' soon', { delay: 15 });
   assert.match(await draftText(ai), /Lisbon soon/u, 'B P0-3: typing after a click on × reaches the draft');
-  // Add opens the small approval window (journey loop 4 P1-4); the chat keeps its caret in the draft behind it.
-  const approval = context.waitForEvent('page');
-  await byName(ai, 'Add').click();
-  await ai.locator('aside .chat-ask').filter({ hasText: /confirm in the bleib window/iu }).first().waitFor();
-  const window = await approval;
-  assert.equal(await focusedDraft(ai), true, 'B P0-3: Add moved the keyboard out of the composer');
-  await window.close();
+  // One tap on Share puts the private detail in; the caret stays in the draft.
+  await pressShare(ai);
+  await waitFor(async () => /aisle/iu.test(await draftText(ai)), 'the tap did not add the private detail');
+  assert.equal(await focusedDraft(ai), true, 'B P0-3: Share moved the keyboard out of the composer');
   await ai.keyboard.type(' with friends', { delay: 15 });
-  assert.match(await draftText(ai), /with friends/u, 'B P0-3: typing after Add reaches the draft');
+  assert.match(await draftText(ai), /with friends/u, 'B P0-3: typing after Share reaches the draft');
   await ai.close();
-  results.push('B P0-3 a click on × or Add, and a private detail’s approval, leave the caret in the draft');
+  results.push('B P0-3 a click on × or Add, and on a private ask’s × or Share, leave the caret in the draft');
 }
 
 // B P0-4: everyday memories typed into bleib are not Private, so a cover letter gets them in one tap.
@@ -520,18 +518,16 @@ async function c14({ owner, context }) {
   let windows = 0;
   const opened = () => { windows++; };
   context.on('page', opened);
-  await byName(ai, 'Add').waitFor();
-  // Add counts once it has sat still for a moment, as a person's press does.
-  await delay(700);
-  await byName(ai, 'Add').click();
+  // The private ask is bleib's own frame; one tap on its Share is the consent.
+  const frame = await pressShare(ai);
   await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: the tap did not add the Private detail');
-  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await frame.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   context.off('page', opened);
   assert.equal(windows, 0, 'P1-4: a Private detail still opened a bleib window');
   assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
   assert.equal(owner.url(), ownerUrl, 'P1-4: the bleib tab was brought forward for a Private detail');
   await ai.close();
-  results.push('P1-4 a Private detail goes in on the person’s own tap on Add, with no window');
+  results.push('P1-4 a Private detail goes in on the person’s own tap on Share, with no window');
 }
 
 // C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules
@@ -831,8 +827,6 @@ async function f16({ context }) {
     await ai.keyboard.type(question, { delay: 15 });
     clicks++;
     const approval = context.waitForEvent('page', { timeout: 2500 }).catch(() => undefined);
-    await byName(ai, 'Add').waitFor();
-    await delay(700);
     await byName(ai, 'Add').click();
     const window = await approval;
     if (window) {
@@ -855,18 +849,19 @@ async function f16({ context }) {
   console.log('Click budget (typing → Add → Send): ' + budget.join('; '));
   assert.deepEqual(budget, ['first Add: 2 clicks, 0 bleib windows', 'next chat: 2 clicks, 0 bleib windows'],
     'P1-3: an everyday Add needs a separate bleib window');
-  // A Private detail keeps its approval window.
+  // A Private detail is bleib's own frame on the page (founder, 30 Nov): one tap on Share, and no window.
   const trip = await unknownChat();
   await trip.getByRole('textbox', { name: 'Message' }).click();
   await trip.keyboard.type('Plan a weekend in Lisbon', { delay: 15 });
-  await trip.locator('aside .chat-ask.chat-add .pill').filter({ hasText: /ask/iu }).waitFor();
-  const privateWindow = context.waitForEvent('page', { timeout: 5000 }).catch(() => undefined);
-  await byName(trip, 'Add').click();
-  const window = await privateWindow;
-  assert.ok(window, 'P1-3: a Private detail went in without the approval window');
-  await window.close();
+  let tripWindows = 0;
+  const counted = () => { tripWindows++; };
+  context.on('page', counted);
+  await pressShare(trip);
+  await waitFor(async () => /aisle/iu.test(await trip.getByRole('textbox', { name: 'Message' }).innerText()), 'P1-3: one tap did not add the Private detail');
+  context.off('page', counted);
+  assert.equal(tripWindows, 0, 'P1-3: a Private detail opened a bleib window');
   await trip.close();
-  results.push('LOOPFIX 6 P1-3 everyday Add is the consent: ' + budget.join('; ') + '; a Private detail still opens the approval window');
+  results.push('LOOPFIX 6 P1-3 everyday Add is the consent: ' + budget.join('; ') + '; a Private detail goes in on one tap, with no window');
 }
 
 const checks = {

@@ -25,12 +25,8 @@ export function savedCard(text: string, kind: string | undefined,
   return shell;
 }
 
-type Choice = 'once' | 'private' | 'introduce';
-// A Private detail goes in on the person's own press on Add (founder, 30 Nov: no passkey each time). The press must be
-// the browser's trusted click on bleib's own unobscured control (button() and the click guard), and Add must have sat
-// still on screen this long, so a page can't slide the ask under a click aimed at something else or flash it up just
-// before one. A key sent to the composer (Tab, the add shortcut) only moves focus to Add.
-export const privatePressDelay = 500;
+// An ask holding a Private detail is bleib's own frame (private-ask-view.ts), never this card.
+type Choice = 'once' | 'introduce';
 type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string; continued?: HTMLElement; extra?: HTMLElement };
 type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
 export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
@@ -63,8 +59,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   const describe = () => row.setAttribute('aria-description', [copy.exactFor(provider), privacyNote,
     selected.size === 1 ? copy.removeToDismiss : ''].filter(Boolean).join(' '));
   const pills = cardPills();
-  const holdsPrivate = () => [...selected.values()].some(item => item.privateDetail);
-  const addOnce = askButton(copy.add, () => holdsPrivate() ? sharePrivate() : activate('once', addOnce), true);
+  const addOnce = askButton(copy.add, () => activate('once', addOnce), true);
   const always = askButton(copy.alwaysAdd, () => activate('introduce', always));
   always.title = copy.ordinaryScope(provider);
   always.setAttribute('aria-description', always.title);
@@ -124,27 +119,6 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     }
   }
 
-  // Where Add sits and since when, watched once a frame while the ask holds a Private detail.
-  let steadySince = Infinity;
-  let place = '';
-  let waited = 0;
-  function watchPlace() {
-    // It stops once the ask is answered or gone, or if it never reached the page.
-    if (completion || !holdsPrivate() || !row.isConnected && (place || ++waited > 600)) return;
-    if (row.isConnected) {
-      const box = addOnce.getBoundingClientRect();
-      const next = [box.left, box.top, box.width, box.height].join();
-      if (next !== place) { place = next; steadySince = performance.now(); }
-    }
-    requestAnimationFrame(watchPlace);
-  }
-  requestAnimationFrame(watchPlace);
-
-  function sharePrivate() {
-    if (performance.now() - steadySince < privatePressDelay) return;
-    return activate('private', addOnce);
-  }
-
   function refresh() {
     const items = [...selected.values()];
     always.hidden = !canIntroduce || first || !items.length || !items.every(item => item.canAlwaysAdd);
@@ -154,7 +128,6 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
 
   for (const item of suggestions) {
     const detail = shortLabel(item.detail ?? '', item.kind, language);
-    if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
     const node = pill('', item.kind, detail);
     const exact = item.detail ?? (item.slot && isSlot(item.slot) ? slotLabels[item.slot][language] : '');
     if (exact) node.title = exact;
@@ -178,7 +151,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     card: row,
     focusResult,
     done: (result: AddedDetail) => done(result, addOnce),
-    shortcut: async () => { if (holdsPrivate()) addOnce.focus(); else await activate('once', addOnce); },
+    shortcut: () => activate('once', addOnce),
     hint({ shortcut, privacy, tab }: ShareHint) {
       if (privacy && !completion) { privacyNote = copy.privateInBleib; describe(); }
       const keys = [...(tab ? ['Tab'] : []), ...(shortcut ? [shortcutKeys(shortcut)] : [])];

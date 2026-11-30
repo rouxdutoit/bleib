@@ -15,6 +15,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { probe } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic wallet test passphrase';
@@ -1856,6 +1857,95 @@ function firefoxOwner(driver) {
   return { statuses, close: driver.close };
 }
 
+// The private ask in Firefox (founder, 30 Nov): bleib's own frame, with no IntersectionObserver v2. The page never reads
+// the words; a press as the ask appears, or a focus the page moves and a key, shares nothing; a page layer over Share
+// moves the question to bleib's own small window instead of sharing; the person's steady press shares.
+async function firefoxPrivateAsk(t, driver) {
+  // The person tells bleib something private in a sent message and saves it.
+  const told = await pageAt(url(fixturePaths.chatgpt.chat + '?firefoxPrivate'));
+  await bleibReady(told);
+  await told.getByRole('textbox', { name: 'Message' }).pressSequentially('I have asthma');
+  await sendByIcon(told);
+  await told.getByRole('heading', { name: t.saveTitle }).waitFor();
+  await told.locator('aside .save-offer').getByRole('button', { name: t.save, exact: true }).click();
+  await told.getByText(t.savedTo, { exact: true }).waitFor();
+  await told.close();
+  const bleibWindows = async () => {
+    const found = [];
+    for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
+      await driver.call('WebDriver:SwitchToWindow', { handle });
+      const { value } = await driver.call('WebDriver:GetCurrentURL');
+      if (/private-ask\.html\?window$/u.test(value)) found.push(handle);
+    }
+    return found;
+  };
+  const ask = async query => {
+    const chat = await pageAt(url(fixturePaths.chatgpt.chat + query));
+    await sized(chat, 1280, 'light');
+    await bleibReady(chat);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.focus();
+    // The key opens its menu once it knows its picks.
+    await chat.locator('aside button.composer-use[aria-haspopup="menu"]').waitFor();
+    await chat.getByRole('button', { name: t.use }).click();
+    await chat.getByRole('menuitem', { name: 'Health · Private' }).click();
+    const frame = chat.locator('aside .private-ask-frame');
+    await frame.waitFor();
+    // Share's place, from the unseen stand-in that lays the frame out (it holds no words).
+    const share = chat.locator('aside .private-ask > .private-notice .private-share');
+    return { chat, editor, frame, share };
+  };
+  const shared = async editor => /asthma/iu.test(await editor.innerText());
+  const centre = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+
+  // At once: a press the moment the ask appears.
+  const early = await ask('?firefoxEarly');
+  await early.chat.mouse.click(...await centre(early.share));
+  await setTimeout(1200);
+  assert.equal(await shared(early.editor), false, 'Firefox: a press as the private ask appeared shared it');
+  // The page reads nothing of the words: not its DOM (bleib's root is open in this fixture build), not window.find,
+  // not a title, not the frame.
+  assert.deepEqual(await early.chat.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'Firefox: the page read the words');
+  // A focus the page moves to bleib's frame, and the page's own key events, share nothing either.
+  await early.chat.evaluate(() => { for (let index = 0; index < frames.length; index++) { frames[index].focus(); frames[index].postMessage({ type: 'share' }, '*'); } });
+  await setTimeout(500);
+  await early.chat.keyboard.press('Enter');
+  await setTimeout(1200);
+  assert.equal(await shared(early.editor), false, 'Firefox: a focus the page moved, and Return, shared the private detail');
+  await early.chat.close();
+
+  // A page layer over Share with a decoy the click falls through: nothing is shared, and bleib's own window asks.
+  const covered = await ask('?firefoxCovered');
+  await setTimeout(800);
+  const [x, y] = await centre(covered.share);
+  await covered.chat.evaluate(({ x, y }) => {
+    const decoy = document.createElement('div');
+    decoy.id = 'decoy';
+    decoy.setAttribute('popover', 'manual');
+    decoy.innerHTML = `<button style="position:fixed;left:${x - 60}px;top:${y - 18}px;width:120px;height:36px">Continue</button>`;
+    Object.assign(decoy.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', margin: '0', border: '0', padding: '0',
+      background: '#fafafa', pointerEvents: 'none' });
+    document.body.append(decoy);
+    decoy.showPopover();
+  }, { x, y });
+  await setTimeout(400);
+  await covered.chat.mouse.click(x, y);
+  let windows = [];
+  for (let attempt = 0; attempt < 40 && !windows.length; attempt++) { windows = await bleibWindows(); if (!windows.length) await setTimeout(150); }
+  assert.equal(windows.length, 1, 'Firefox: a press through a page layer did not move the question to bleib’s own window');
+  assert.equal(await shared(covered.editor), false, 'Firefox: a press through a page layer shared the private detail');
+  // Uncovered, the person's own steady press on the page shares, and bleib's window goes.
+  await covered.chat.evaluate(() => document.getElementById('decoy').remove());
+  await setTimeout(800);
+  await covered.chat.bringToFront();
+  await covered.chat.mouse.click(x, y);
+  await covered.chat.waitForFunction(() => /asthma/iu.test(document.querySelector('[role="textbox"]').innerText), undefined, { timeout: 8000 })
+    .catch(() => { throw new Error('Firefox: the person’s steady press on Share did not share'); });
+  for (let attempt = 0; attempt < 40 && windows.length; attempt++) { windows = await bleibWindows(); if (windows.length) await setTimeout(150); }
+  assert.equal(windows.length, 0, 'Firefox: bleib’s window stayed after the share');
+  await covered.chat.close();
+}
+
 async function firefoxFixtures() {
   const t = labels['en-US'];
   const before = scans;
@@ -1912,6 +2002,7 @@ async function firefoxFixtures() {
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     await chat.close();
     await captured.close();
+    await firefoxPrivateAsk(t, loaded.driver);
   } finally { owner.close(); }
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {

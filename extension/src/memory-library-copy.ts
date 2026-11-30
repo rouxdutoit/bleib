@@ -5,7 +5,7 @@ export const words = (language: 'en' | 'de', en: string, de: string) => language
 export type MemoryIndex = Entry & { privateEntry: boolean; lastUsed?: string; automaticFor?: string[] };
 // A sharing choice as its pop-up button says it (macOS title case), on the memory and in Sharing Defaults. An
 // everyday detail that isn't always added is suggested and goes in on the person's Add tap; only a Private one asks
-// each time, in the approval window.
+// each time, in a chat in the private ask (one tap on Share), elsewhere in the approval window.
 export const sharingLabel = (language: 'en' | 'de', choice: SharingChoice, privateEntry = false) =>
   choice === 'always' ? words(language, 'Always Add', 'Immer hinzufügen')
     : privateEntry ? words(language, 'Ask Each Time', 'Jedes Mal fragen') : words(language, 'Suggest', 'Vorschlagen');

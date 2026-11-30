@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { askFrame } from './private-ask-helpers.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
@@ -226,7 +227,10 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await command({ action: 'always-add', id: otherKind, enabled: false, version: 1 });
     const privateDraft = 'Plan a run for my asthma';
     await type(privateDraft);
-    await expectAsk(privateDraft);
+    // A Private detail asks in bleib's own frame, which never offers Always Add.
+    const frame = await askFrame(chat);
+    assert.equal(await editor.innerText(), privateDraft);
+    assert.equal(await frame.getByRole('button', { name: 'Always Add' }).count(), 0);
     assert.equal(await control('button', 'Always Add'), undefined);
     assert.equal((await command({ action: 'memory-detail', id: health })).privateEntry, true);
     cases++;

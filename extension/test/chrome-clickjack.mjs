@@ -11,6 +11,8 @@
 // - the same guard covers what a press starts beyond the draft: Add on a Private detail, which shares it on that press
 //   alone (founder, 30 Nov), and so also refuses a press made as the ask appears or just after the page moved it, and
 //   Turn On in the composer mark's menu of a disconnected AI.
+// - the private ask's Share (checkPrivateClickjack): a fast click, an occluding overlay, opacity 0, a filter and a CSS
+//   transform, a slide under the pointer, a focus the page moved and synthetic events share nothing.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -24,6 +26,8 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { session } from './chrome-loop5.mjs';
+import { askFrame, centreOf, shareName } from './private-ask-helpers.mjs';
 
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const phrase = 'offline clickjack fixture passphrase';
@@ -36,6 +40,23 @@ async function waitFor(read, message, timeout = 15_000) {
     await delay(50);
   } while (performance.now() < expires);
   throw new Error(message);
+}
+
+const hike = 'Plan a hike for this weekend.';
+const approvalWindows = s => s.context.pages().filter(page => /#approve\/|private-ask\.html\?window/u.test(page.url()));
+async function privateSession(build) {
+  const s = await session(build);
+  assert.equal((await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false })).state, 'owner_ok');
+  assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
+  await giveChatAccess(s.owner);
+  return s;
+}
+async function chat(s, query) {
+  const page = await s.context.newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('https://chatgpt.com/' + query);
+  await page.locator('html > div[popover]').waitFor({ state: 'attached', timeout: 20_000 });
+  return { page, editor: page.getByRole('textbox', { name: 'Message' }) };
 }
 
 export async function checkClickjacking(dist) {
@@ -164,51 +185,7 @@ export async function checkClickjacking(dist) {
     await editor.pressSequentially('Plan a weekend trip to Madrid');
     await waitFor(() => control('button', 'Add'), 'a rewritten consent, pause or exclusion silenced the next ask');
 
-    // A Private detail goes in on the person's own tap with no further check (founder, 30 Nov), so its Add is guarded
-    // hardest: a covered Add shares nothing, nor does a press the moment the ask appears or just after the page slid
-    // the ask under the pointer; the visible, steady Add shares it, with no window.
-    const vegetarian = saved.food;
-    assert.equal((await call({ action: 'edit', id: vegetarian.id, version: vegetarian.version ?? 1, title: 'I am vegetarian.',
-      body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
-    const privateTask = 'What should I cook tonight?';
-    const approvals = () => browser.context.pages().filter(page => page.url().includes('#approve/')).length;
     const reconnectWindows = () => browser.context.pages().filter(page => page.url().includes('#reconnect/'));
-    const privateAsk = async query => {
-      await chat.goto('https://chatgpt.com/' + query);
-      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-      await editor.pressSequentially(privateTask);
-      return centre(await waitFor(() => control('button', 'Add'), 'no ask for the Private detail'));
-    };
-    const shared = async () => /vegetarian/u.test(await editor.innerText());
-    // At once: the ask has only just appeared.
-    const early = await privateAsk('?private-early');
-    await chat.mouse.click(early.x, early.y);
-    await delay(1200);
-    assert.equal(await shared(), false, 'a press as the ask appeared shared the Private detail');
-    // Covered by a page layer.
-    const privateAdd = await privateAsk('?private');
-    await delay(700);
-    await cover(privateAdd);
-    await delay(400);
-    await chat.mouse.click(privateAdd.x, privateAdd.y);
-    await delay(1500);
-    assert.equal(await shared(), false, 'a click on the decoy shared the Private detail through the covered ask');
-    assert.equal(approvals(), 0, 'a click on the decoy opened a window through the covered ask');
-    await uncover();
-    // Slid under the pointer: the page moves its composer, and bleib's ask with it, just before the press.
-    await delay(700);
-    await chat.evaluate(() => { document.querySelector('form').style.marginBlockEnd = '48px'; });
-    await delay(120);
-    const moved = await centre(await control('button', 'Add'));
-    await chat.mouse.click(moved.x, moved.y);
-    await delay(1200);
-    assert.equal(await shared(), false, 'a press on an ask the page had just moved shared the Private detail');
-    // The person's own press on the visible, steady Add shares it, with no window.
-    await delay(700);
-    const steady = await centre(await control('button', 'Add'));
-    await chat.mouse.click(steady.x, steady.y);
-    await waitFor(shared, 'the person’s tap on the visible Add did not share the Private detail');
-    assert.equal(approvals(), 0, 'a Private detail still opened the approval window');
 
     // Turn On in the composer mark's menu of a disconnected ChatGPT acts only while nothing covers it, and only asks:
     // bleib's own window reconnects (loop 5 security P2-2).
@@ -264,9 +241,134 @@ export async function checkClickjacking(dist) {
   }
 }
 
+// The private ask (founder, 30 Nov) is shared by one tap, so its Share is guarded hardest: a press as the ask appears,
+// through a page layer over it, on a frame drawn see-through, filtered or transformed, just after the page moved it,
+// from a page that focused bleib's frame, or as synthetic events and messages does nothing; the person's own Tab then
+// Return, and their steady press, share. The page's own styles can't restyle bleib's layer at all.
+export async function checkPrivateClickjack(build) {
+  const s = await privateSession(build);
+  try {
+    const fresh = async query => {
+      const view = await chat(s, query);
+      await view.editor.pressSequentially(hike);
+      const frame = await askFrame(view.page);
+      return { ...view, frame, share: frame.getByRole('button', { name: shareName }) };
+    };
+    const shared = editor => async () => /asthma/u.test(await editor.innerText());
+    const nothing = async (editor, message) => {
+      await delay(1200);
+      assert.equal(await shared(editor)(), false, message);
+      assert.equal(approvalWindows(s).length, 0, message + ' (a window opened)');
+    };
+
+    // At once: a press the moment the ask appears.
+    const early = await fresh('?early');
+    await early.page.mouse.click(...Object.values(await centreOf(early.share)));
+    await nothing(early.editor, 'a press as the ask appeared shared the Private detail');
+    // The same ask, once it has sat still, takes the person's press.
+    await delay(500);
+    await early.page.mouse.click(...Object.values(await centreOf(early.share)));
+    await waitFor(shared(early.editor), 'the steady press after a refused one did not share');
+    await early.page.close();
+
+    // A page layer over the ask, with a decoy that lets the click fall through.
+    const covered = await fresh('?covered');
+    await delay(700);
+    const at = await centreOf(covered.share);
+    await covered.page.evaluate(({ x, y }) => {
+      const decoy = document.createElement('div');
+      decoy.id = 'decoy';
+      decoy.setAttribute('popover', 'manual');
+      decoy.innerHTML = `<button style="position:fixed;left:${x - 60}px;top:${y - 18}px;width:120px;height:36px">Continue</button>`;
+      Object.assign(decoy.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', margin: '0', border: '0', padding: '0',
+        background: '#fafafa', pointerEvents: 'none' });
+      document.body.append(decoy);
+      decoy.showPopover();
+    }, at);
+    await delay(400);
+    await covered.page.mouse.click(at.x, at.y);
+    await nothing(covered.editor, 'a click on the decoy shared the Private detail through the covered ask');
+    await covered.page.evaluate(() => document.getElementById('decoy').remove());
+    await delay(700);
+    await covered.page.mouse.click(at.x, at.y);
+    await waitFor(shared(covered.editor), 'once uncovered, the person’s press did not share');
+    await covered.page.close();
+
+    // The page's own styles can't make bleib's layer transparent, filtered or transformed: its popover host pins them
+    // (all: initial !important from inside its shadow root) and sits in the top layer, out of reach of the page's root.
+    const styled = await fresh('?styled');
+    await styled.page.addStyleTag({ content: 'html > div[popover] { opacity: 0 !important; filter: opacity(0) !important; transform: scale(1.02) rotate(1deg) !important; } ' +
+      'html { opacity: 0.02 !important; filter: blur(4px) !important; transform: rotate(1deg) !important; }' });
+    assert.deepEqual(await styled.page.locator('html > div[popover]').evaluate(host => {
+      const style = getComputedStyle(host);
+      return [style.opacity, style.filter, style.transform];
+    }), ['1', 'none', 'none'], 'the page restyled bleib’s layer');
+    await styled.page.close();
+
+    // Were a page ever to get past that, a frame drawn see-through, filtered or transformed takes no press. (DevTools
+    // reaches into bleib's closed shadow root here, as no page can.)
+    for (const [name, style] of [['transparent', 'opacity: 0.02'], ['filtered', 'filter: opacity(0.05)'], ['transformed', 'transform: rotate(2deg) scale(1.05)']]) {
+      const view = await fresh('?drawn-' + name);
+      await delay(700);
+      const at = await centreOf(view.share);
+      const cdp = await s.context.newCDPSession(view.page);
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      const find = node => node.nodeName === 'IFRAME' && node.attributes?.includes('private-ask-frame') ? node
+        : [...(node.children ?? []), ...(node.shadowRoots ?? [])].map(find).find(Boolean);
+      const frameNode = find(root);
+      const current = frameNode.attributes[frameNode.attributes.indexOf('style') + 1] ?? '';
+      await cdp.send('DOM.setAttributeValue', { nodeId: frameNode.nodeId, name: 'style', value: `${current};${style}` });
+      await delay(700);
+      await view.page.mouse.click(at.x, at.y);
+      await nothing(view.editor, `a press on a ${name} frame shared the Private detail`);
+      await view.page.close();
+    }
+
+    // Slid under the pointer: the page moves its composer, bleib's ask with it, just before the press.
+    const moved = await fresh('?moved');
+    await delay(700);
+    const resting = await centreOf(moved.share);
+    await moved.page.evaluate(() => { document.querySelector('form').style.marginBlockEnd = '64px'; window.dispatchEvent(new Event('resize')); });
+    const slid = await waitFor(async () => { const point = await centreOf(moved.share); return point.y !== resting.y && point; }, 'the page did not move the ask');
+    await delay(100);
+    await moved.page.mouse.click(slid.x, slid.y);
+    await nothing(moved.editor, 'a press on an ask the page had just moved shared the Private detail');
+    await moved.page.close();
+
+    // The page focuses bleib's frame and sends its own events; the person, typing, presses Return: nothing is shared.
+    const focused = await fresh('?focus');
+    await delay(700);
+    await focused.page.evaluate(() => {
+      const host = document.querySelector('html > div[popover]');
+      host.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 10, clientY: 10 }));
+      for (let index = 0; index < frames.length; index++) frames[index].focus();
+      const editor = document.querySelector('[role="textbox"]');
+      for (const key of ['Tab', 'Enter']) editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+    await delay(600);
+    await focused.page.keyboard.press('Enter');
+    await focused.page.keyboard.type('x');
+    await focused.page.keyboard.press('Enter');
+    await nothing(focused.editor, 'a focus the page moved to bleib’s frame let a key share the Private detail');
+    await focused.page.close();
+
+    // The person's own Tab at their message brings the keyboard to Share; Return there shares.
+    const keyed = await fresh('?keyboard');
+    await delay(700);
+    await keyed.editor.press('Tab');
+    await waitFor(() => keyed.share.evaluate(node => document.activeElement === node && document.hasFocus()), 'Tab did not bring the keyboard to Share');
+    await delay(500);
+    await keyed.page.keyboard.press('Enter');
+    await waitFor(shared(keyed.editor), 'Return on Share after the person’s Tab did not share');
+    assert.equal(approvalWindows(s).length, 0);
+    await keyed.page.close();
+  } finally { await s.close(); }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
   await checkClickjacking(resolve(dir, 'dist/chrome'));
+  await checkPrivateClickjack(resolve(dir, 'dist/chrome'));
   console.log(JSON.stringify({ clickjacking: 'green' }));
 }
