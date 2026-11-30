@@ -134,6 +134,26 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: The toolbar popup doesn’t save what looks like a password or key unless you choose Save Anyway.',
     de: 'Geändert: Das Popup in der Symbolleiste speichert nichts, was wie ein Passwort oder Schlüssel aussieht, außer du wählst „Trotzdem speichern“.',
   } },
+  { id: 'any-memory-offered', version: '0.9.11', kind: 'default-changed', text: {
+    en: 'Changed: Any memory whose words fit what you type can be offered, not only a few kinds, and the ask shows at most three.',
+    de: 'Geändert: Jede Erinnerung, deren Worte zu deiner Eingabe passen, kann angeboten werden, nicht nur einige Arten, und die Frage zeigt höchstens drei.',
+  } },
+  { id: 'add-is-consent', version: '0.9.11', kind: 'default-changed', text: {
+    en: 'Changed: Add puts an everyday detail in your message at once, with no extra window. Private details still ask with your passkey or passphrase.',
+    de: 'Geändert: „Hinzufügen“ setzt ein alltägliches Detail sofort in deine Nachricht, ohne weiteres Fenster. Private Details fragen weiter mit Passkey oder Passphrase.',
+  } },
+  { id: 'asked-group', version: '0.9.11', kind: 'default-changed', text: {
+    en: 'Changed: An import lists what you once asked an AI in its own group, unticked, and keeps only private details Private.',
+    de: 'Geändert: Ein Import zeigt, was du eine KI einmal gefragt hast, in einer eigenen Gruppe ohne Haken und hält nur private Details privat.',
+  } },
+  { id: 'import-run', version: '0.9.11', kind: 'default-changed', text: {
+    en: 'Changed: Bring your memories sends bleib’s question to each AI for you and asks them all before the first reveal.',
+    de: 'Geändert: „Erinnerungen mitnehmen“ schickt bleibs Frage selbst an jede KI und fragt alle, bevor die erste Übersicht kommt.',
+  } },
+  { id: 'select-delete', version: '0.9.11', kind: 'new', text: {
+    en: 'New: Select several memories in Your bleib and delete them in one step, with one Undo. Search Your bleib searches in place at the chat.',
+    de: 'Neu: Wähle in deinem bleib mehrere Erinnerungen aus und lösche sie in einem Schritt, mit einem Rückgängig. „In deinem bleib suchen“ sucht direkt im Chat.',
+  } },
 ];
 
 export const whatsNewKey = 'whatsNewV1';
