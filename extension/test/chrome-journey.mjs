@@ -589,6 +589,17 @@ async function p19({ owner, context, base }) {
   // Loop 1 P1-13: the segments and the pop-ups beside them share one style, title case ("By AI | By Memory", "All Categories").
   assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: Activity mixes title and sentence case');
   assert.deepEqual(await owner.locator('.receipt-filters .segmented .filter-pill > span').allInnerTexts(), ['By AI', 'By Memory']);
+  // 0.9.11 P2: a draft never sent folds into one Not Sent group (its rows don't repeat it), and a filter with nothing
+  // in it names the filter.
+  const groups = await owner.locator('.activity-inspector .split-list .grouped-list').evaluateAll(nodes => nodes.map(node =>
+    [node.querySelector('.group-heading')?.textContent, [...node.querySelectorAll('.memory-choice .secondary')].map(line => line.textContent)]));
+  assert.deepEqual(groups.map(([heading]) => heading), ['Not Sent'], 'an unsent draft is not folded under Not Sent: ' + JSON.stringify(groups));
+  assert.ok(groups[0][1].every(line => !/Not sent/u.test(line)), 'a Not Sent row repeats it: ' + groups[0][1].join(' | '));
+  await owner.locator('.receipt-filters .menu-trigger').nth(1).click();
+  await owner.getByRole('menuitemradio', { name: 'Money', exact: true }).click();
+  await owner.locator('.activity-inspector .empty-state').getByText('No receipts for Money.', { exact: true }).waitFor();
+  await owner.locator('.activity-inspector .empty-state').getByRole('button', { name: 'Clear Filters', exact: true }).click();
+  await owner.locator('.activity-inspector .memory-choice').first().waitFor();
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 

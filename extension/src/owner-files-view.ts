@@ -212,17 +212,29 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     const page = result.value as Page<ActivityReceipt>;
     receipts = continuation ? [...receipts, ...page.items] : page.items;
     next = page.next;
-    queue.update(receipts.map(receipt => ({
-      group: formatDate(receipt.time, language),
+    // Drafts never sent fold into one Not Sent group under the receipts that reached an AI, so the list leads with what
+    // was shared.
+    const shown = [...receipts.filter(receipt => !unsent(receipt)), ...receipts.filter(unsent)];
+    queue.update(shown.map(receipt => ({
+      group: unsent(receipt) ? t('Not Sent', 'Nicht gesendet') : formatDate(receipt.time, language),
       title: receipt.agent, detail: receiptSubtitle(view, receipt),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
-    })), { header: summary, footer: next === null ? undefined : actions(more) });
+    })), { header: summary, footer: next === null ? undefined : actions(more), empty: filteredEmpty() });
     if (!receipts.length && (agent || kind || memory)) {
       queue.root.querySelector('.split-list .empty-state')?.append(button(t('Clear Filters', 'Filter zurücksetzen'), async () => {
         agent = kind = memory = undefined;
         await refresh();
       }));
     }
+  }
+  // A filtered list with nothing in it names its filter ("No receipts for Money."), never the first-run line.
+  function filteredEmpty() {
+    if (onMemory() && memory) return t('No receipts for this memory.', 'Keine Belege für diese Erinnerung.');
+    const ai = agent ? (sources.value as [string, string][]).find(([id]) => id === agent)?.[1] : undefined;
+    const category = kind ? kindLabel(view, kind) : undefined;
+    if (ai && category) return t(`No receipts for ${category} in ${ai}.`, `Keine Belege für ${category} in ${ai}.`);
+    const named = category ?? ai;
+    return named ? t(`No receipts for ${named}.`, `Keine Belege für ${named}.`) : undefined;
   }
   scope.addEventListener('change', () => { void refresh(); });
   search.control.addEventListener('input', () => { memory = undefined; void refresh(); });
@@ -248,10 +260,12 @@ function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
 function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   // A receipt where nothing went says so, so it never reads like a share.
+  // A draft never sent sits under its Not Sent heading, which says so once.
   const shared = entry.content ? sharedLabels(view.language, entry).map(label => label.text).join(', ') : t('Nothing shared', 'Nichts geteilt');
-  const unsent = entry.content && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed') ? t('Not sent', 'Nicht gesendet') : '';
-  return [purposeTasks(entry.purpose).join(', '), shared, unsent].filter(Boolean).join(' · ');
+  return [purposeTasks(entry.purpose).join(', '), shared].filter(Boolean).join(' · ');
 }
+
+const unsent = (entry: ActivityReceipt) => Boolean(entry.content) && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed');
 
 function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];

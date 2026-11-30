@@ -35,13 +35,14 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
   // One inline tip band leads the list column and survives every update (TipKit's inline TipView).
   const tip = element('div', '', 'library-tip queue-tip');
   // A header (a summary) and a footer (Load more) travel with the rows and never sit beside an empty state.
-  return { root: split.root, tip, update(items: QueueItem[], extras: { header?: HTMLElement; footer?: HTMLElement } = {}) {
+  // `empty` overrides the empty state's line, as a filtered list says what it was filtered by.
+  return { root: split.root, tip, update(items: QueueItem[], extras: { header?: HTMLElement; footer?: HTMLElement; empty?: string } = {}) {
     rows = [];
     list.replaceChildren(tip);
     detail.replaceChildren();
     split.root.toggleAttribute('data-empty', !items.length);
     split.showDetail(false);
-    if (!items.length) { list.append(emptyState(empty)); selected = undefined; return; }
+    if (!items.length) { list.append(emptyState(extras.empty ?? empty)); selected = undefined; return; }
     if (extras.header) list.append(extras.header);
     open = (index: number) => {
       const item = items[index];
