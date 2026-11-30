@@ -3,8 +3,7 @@ import { revealWords } from './import-reveal.mjs';
 
 // The import tour's paste step and review, driven with the answer shapes the round-2 review found dropped or refused
 // (loop 2 P0-1, P1-1): the 5-line mixed answer, a JSON array, a Markdown table, a partly readable answer and an
-// unreadable one. `auto` is true where bleib may read the clipboard (real Chrome grants it), so the answer is read for
-// the person; elsewhere a plain Ctrl+V into the waiting box reviews it.
+// unreadable one. A plain Ctrl+V into the waiting box reviews it; bleib never reads the clipboard itself.
 const shapes = {
   en: {
     mixed: ['- I prefer aisle seats.\n- I eat no meat, I’m vegetarian.\n- You live in Berlin.\n- Works as a product designer.\n- I am allergic to peanuts.',
@@ -50,6 +49,7 @@ export async function checkPasteStep(page, { locale, provider, capture, site }) 
       described: (field.getAttribute('aria-describedby') ?? '').split(' ').includes(keys.id), border: style.borderTopWidth,
       endInset: area.right - hint.right, bottomInset: area.bottom - hint.bottom, width: area.width, bodyWidth: body.width,
       primaries: field.closest('dialog').querySelectorAll('.sheet-actions button.primary').length,
+      dimmed: field.closest('dialog').querySelector('.sheet-actions button.primary').disabled,
       buttons: [...field.closest('dialog').querySelectorAll('.sheet-actions button')].map(node => node.textContent.trim()) };
   });
   assert.equal(step.focused, true, 'focus waits in the paste box');
@@ -59,7 +59,10 @@ export async function checkPasteStep(page, { locale, provider, capture, site }) 
   assert.equal(step.border, '0px', 'the paste box is borderless');
   assert.ok(near(step.endInset, 8) && near(step.bottomInset, 8), `the paste keys sit 8 px in from the corner: ${step.endInset}, ${step.bottomInset}`);
   assert.equal(step.primaries, 1, 'one primary button');
-  assert.deepEqual(step.buttons, [t('Cancel', 'Abbrechen'), t('Paste Answer', 'Antwort einfügen')]);
+  // No Paste Answer and no clipboard permission: the box takes the paste keys, and the one primary waits dimmed for an
+  // answer (re-test of 0.9.11, N20).
+  assert.deepEqual(step.buttons, [t('Cancel', 'Abbrechen'), t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')]);
+  assert.equal(step.dimmed, true, 'the primary is not dimmed while the box is empty');
   assert.equal(await sheet.getByRole('button', { name: t('Paste Manually', 'Manuell einfügen') }).count(), 0);
   await capture(page, locale, 'ap-paste-' + site);
 }
@@ -83,26 +86,16 @@ export async function checkReturnFocus(page, ai, { locale, provider }) {
   await page.waitForFunction(() => document.activeElement?.classList.contains('paste-field'));
 }
 
-// The answer is copied before the sheet opens, as the person copies it in the AI; where bleib may read the clipboard
-// it reads it on its own, elsewhere the person presses the paste keys in the waiting box.
-export async function pasteAnswer(page, { locale, provider }, text, auto) {
+// The answer is copied before the sheet opens, as the person copies it in the AI, and the person presses the paste keys
+// in the waiting box: bleib never reads the clipboard itself (re-test of 0.9.11, N20).
+export async function pasteAnswer(page, { locale, provider }, text) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
   await page.evaluate(value => navigator.clipboard.writeText(value), text);
   await page.evaluate(() => { location.hash = 'import-reply'; location.reload(); });
   const box = page.getByRole('textbox', { name: t(`${provider}’s answer`, `Antwort von ${provider}`), exact: true });
-  // Only the answer the prompt asks for (its bleib-import block) is read from the clipboard by itself (promise audit 3 N24).
-  if (auto && /"format"\s*:\s*"bleib-import"/u.test(text)) {
-    // Read for the person: the review (or, for an answer with nothing to keep, the waiting box) is all they see.
-    await page.locator('.import-reveal-row').first().or(box).first().waitFor();
-    return box;
-  }
   await box.waitFor();
-  if (auto) {
-    // Anything else in the clipboard is left alone until the person pastes it.
-    await page.waitForTimeout(800);
-    assert.equal(await box.inputValue(), '', 'bleib never reads a clipboard that holds no bleib answer');
-    assert.equal(await page.locator('.import-reveal-row').count(), 0, 'nothing is reviewed before the person pastes');
-  }
+  await page.waitForTimeout(400);
+  assert.equal(await box.inputValue(), '', 'bleib read the clipboard before the person pasted');
   await page.keyboard.press('ControlOrMeta+V');
   return box;
 }
@@ -123,7 +116,7 @@ async function nothingSaved(page, sheet) {
 
 // Every shape is driven through the real sheet. Reloading the owner page keeps the tour at its review step, so each
 // shape gets a fresh sheet; the caller saves its own answer afterwards.
-export async function checkAnswerShapes(page, { locale, provider, capture, site, auto }) {
+export async function checkAnswerShapes(page, { locale, provider, capture, site }) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   const set = shapes[de ? 'de' : 'en'];
@@ -132,7 +125,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   const figure = sheet.locator('.sheet-header > .reveal-figure');
   for (const name of ['mixed', 'json', 'table']) {
     const [text, facts] = set[name];
-    await pasteAnswer(page, { locale, provider }, text, auto);
+    await pasteAnswer(page, { locale, provider }, text);
     assert.deepEqual(await rows(sheet), facts, `${locale} ${name}: every fact is a ticked row`);
     assert.equal(await sheet.getByRole('button', { name: t('Show Unread Line', 'Ungelesene Zeile anzeigen') }).count(), 0, `${locale} ${name}: nothing left unread`);
     assert.equal(await figure.textContent(), String(facts.length));
@@ -140,12 +133,11 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
     await nothingSaved(page, sheet);
   }
 
-  // A copied password or key is never read by itself and never ticked: the row waits, saying why (promise audit 3 N24),
+  // A pasted password or key is never ticked: the row waits, saying why (promise audit 3 N24),
   // with the secret's middle hidden and left out of the count (journey loop 4 P2-5, P2-6).
   const secret = t('Password: 5b-X9r_N!qke', 'Passwort: 5b-X9r_N!qke');
   const masked = t('Password: 5b-X9r••••qke', 'Passwort: 5b-X9r••••qke');
-  if (auto) await pasteAnswer(page, { locale, provider }, secret, auto);
-  await pasteAnswer(page, { locale, provider }, `- ${t('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.')}\n- ${secret}`, auto);
+  await pasteAnswer(page, { locale, provider }, `- ${t('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.')}\n- ${secret}`);
   await sheet.locator('.import-reveal-row').first().waitFor();
   const secretRow = sheet.getByRole('checkbox', { name: masked, exact: true });
   assert.equal(await secretRow.isChecked(), false, 'a line that looks like a password is not ticked');
@@ -157,7 +149,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
 
   // 2 of 5: Show Unread Lines lists the three unticked, and a fixed line ticks itself and counts.
   const [text, facts, unread] = set.partly;
-  await pasteAnswer(page, { locale, provider }, text, auto);
+  await pasteAnswer(page, { locale, provider }, text);
   assert.deepEqual(await rows(sheet), facts);
   assert.equal(await figure.textContent(), '2');
   const show = sheet.getByRole('button', { name: t('Show Unread Lines', 'Ungelesene Zeilen anzeigen'), exact: true });

@@ -112,7 +112,7 @@ try {
   await first.waitFor({ timeout: 15_000 }).catch(async () => {
     throw new Error(`no reveal after a reload: ${(await owner.locator('dialog[open]').allInnerTexts()).join(' | ').slice(0, 200)}`);
   });
-  assert.equal(await owner.getByRole('button', { name: 'Paste Answer', exact: true }).count(), 0, 'a reload fell back to the paste step');
+  assert.equal(await owner.locator('textarea.paste-field:visible').count(), 0, 'a reload fell back to the paste step');
   // Deciding there moves the run on, and the answer is gone from the run.
   await first.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
   await revealOf(owner, 'gemini').waitFor();

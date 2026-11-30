@@ -51,7 +51,8 @@ async function browser(target, folder, fixtureOrigin = '') {
     // Passkeys use bleib.dev as their relying party, so its access is granted at install and never prompts mid-ceremony.
     host_permissions: fixtureOrigin ? [...matches, installationSite] : [installationSite],
     ...(!fixtureOrigin ? { optional_host_permissions: matches } : {}),
-    optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
+    // No clipboard permission: the import's paste box takes ⌘V or Ctrl+V by itself (re-test of 0.9.11, N20).
+    optional_permissions: ['nativeMessaging'],
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     // Lock bleib works from any tab, as a Mac app's menu key equivalent does. Chrome allows four suggested keys; bleib uses two.

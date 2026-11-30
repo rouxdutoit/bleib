@@ -537,7 +537,8 @@ test('production manifests require the passkey host and keep AI sites optional',
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
-    assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
+    // Re-test of 0.9.11, N20: no clipboard permission; the paste box takes ⌘V or Ctrl+V by itself.
+    assert.deepEqual(manifest.optional_permissions, ['nativeMessaging']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
@@ -2089,24 +2090,25 @@ test('a page that writes storage.local cannot switch the app connection on (loop
   assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
 });
 
-test('paste access goes back when the last bleib window closes mid-checklist (loop 4 security P2-5)', async t => {
+test('Continue asks only for the AIs not yet allowed, never for the clipboard (re-test of 0.9.11, N20)', async t => {
   const previousChrome = globalThis.chrome;
   t.after(() => { globalThis.chrome = previousChrome; });
-  let granted = true;
-  let contexts = [];
-  globalThis.chrome = {
-    permissions: { contains: async () => granted, remove: async () => { granted = false; return true; } },
-    runtime: { getURL: path => 'chrome-extension://id/' + path, ContextType: { TAB: 'TAB' }, getContexts: async () => contexts },
-  };
-  const { releaseClipboardWithoutWindow } = await bundle('clipboard-grant', { FIREFOX: 'false' });
-  contexts = [{ tabId: 4, documentUrl: 'chrome-extension://id/owner.html#settings' }, { tabId: 7, documentUrl: 'chrome-extension://id/popup.html' }];
-  await releaseClipboardWithoutWindow(9);
-  assert.equal(granted, true, 'another bleib window still runs the checklist');
-  await releaseClipboardWithoutWindow(4);
-  assert.equal(granted, false, 'the last bleib window closed and paste access stayed');
-  const background = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
-  assert.match(background, /tabs\.onRemoved\.addListener\(tab => \{\n  void releaseClipboardWithoutWindow\(tab\)/u);
-  assert.match(background, /onStartup\.addListener\(\(\) => \{\n  showLockMenu\(\);\n  void releaseClipboardWithoutWindow\(\)/u);
+  const requests = [];
+  const granted = new Set(['https://chatgpt.com/*', 'https://claude.ai/*']);
+  globalThis.chrome = { permissions: {
+    request: async permissions => { requests.push(permissions); return true; },
+    contains: async ({ origins }) => origins.every(origin => granted.has(origin)),
+  } };
+  const { allowedSites, askAccess } = await bundle('import-access', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  const allowed = new Set();
+  await allowedSites(allowed);
+  assert.deepEqual([...allowed], ['chatgpt', 'claude']);
+  assert.equal(await askAccess(['chatgpt', 'claude'], allowed), true);
+  assert.deepEqual(requests, [], 'Continue asked the browser although every chosen AI was already allowed');
+  await askAccess(['chatgpt', 'claude', 'gemini'], allowed);
+  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'] }], 'Continue asked for more than the AI still missing');
+  const source = await readFile(new URL('../src/owner-import-tour.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /clipboardRead|clipboard\.readText|Paste Answer/u, 'the import still reads the clipboard itself');
 });
 
 test('every pop-up draws the same chevron.up.chevron.down', async () => {

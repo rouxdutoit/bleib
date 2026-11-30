@@ -34,7 +34,6 @@ import { runSetupFix } from './setup-check';
 import { recordInstall, whatsNewReply } from './whats-new';
 import { BrowserVault, memoryStorage, renewProviderScope } from './vault-session';
 import { lockAlarm, scheduleLock } from './lock-alarm';
-import { releaseClipboardWithoutWindow } from './clipboard-grant';
 import { placeRoute } from './bleib-places';
 import { sentFact } from './detect';
 import { adoptMirrored, policyArea, restoreMirror } from './policy-mirror';
@@ -1095,7 +1094,6 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
 });
 chrome.runtime.onStartup.addListener(() => {
   showLockMenu();
-  void releaseClipboardWithoutWindow().catch(() => {});
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
@@ -1205,7 +1203,6 @@ chrome.windows.onRemoved.addListener(id => {
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
-  void releaseClipboardWithoutWindow(tab).catch(() => {});
   void memoryStorage.remove(sites.map(site => tabAccountKey(tab, site))).catch(() => {});
   void forgetTab(tab).catch(() => {});
   void tourTabClosed(tab).catch(() => {});

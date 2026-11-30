@@ -447,13 +447,12 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
   const words = revealWords(locale, provider);
   if (first && !primary) {
     // The answer bleib couldn't read: the paste step, with every shape it reads (loop 2 P0-1, P1-1).
-    const auto = stable && !nativeClipboard;
-    await context.grantPermissions(auto ? ['clipboard-read', 'clipboard-write'] : ['clipboard-write']);
+    await context.grantPermissions(['clipboard-write']);
     await page.bringToFront();
     await checkPasteStep(page, { locale, provider, capture: (...args) => capture(...args), site });
     await checkReturnFocus(page, ai, { locale, provider });
-    await checkAnswerShapes(page, { locale, provider, capture: (...args) => capture(...args), site, auto });
-    await pasteAnswer(page, { locale, provider }, JSON.stringify({ ...answer, memories: [...answer.memories, unreadable] }), auto);
+    await checkAnswerShapes(page, { locale, provider, capture: (...args) => capture(...args), site });
+    await pasteAnswer(page, { locale, provider }, JSON.stringify({ ...answer, memories: [...answer.memories, unreadable] }));
   }
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor({ timeout: 15_000 });
@@ -717,7 +716,6 @@ async function skipImportedQuestions(page, locale) {
     await byName(pin, t('Not Now', 'Nicht jetzt')).click();
   }
   assert.equal(await page.getByRole('heading', { name: t('Food', 'Essen'), exact: true }).count(), 0);
-  await page.waitForFunction(async () => !await chrome.permissions.contains({ permissions: ['clipboardRead'] }));
   flows++;
 }
 

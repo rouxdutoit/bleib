@@ -1,12 +1,12 @@
 // Loop 5 security regressions in Google Chrome on the store build (the release ZIP's files), with the reviewer's attacks
 // from bleib-codex-next/reviews/loop-5/security/harness. Offline: every http(s) request is answered by the repo fixture
-// or aborted. The only change to the shipped files is the manifest granting the three optional AI hosts (and paste, for
-// the import) up front, because headless Chrome can't answer the permission prompt.
+// or aborted. The only change to the shipped files is the manifest granting the three optional AI hosts up front, because
+// headless Chrome can't answer the permission prompt. bleib asks for nothing else (no clipboard, re-test of 0.9.11 N20).
 // - P1-1: the reveal saves nothing until the person decides; steering lines and secrets come in unticked with a reason,
 //   the founder's line keeps "all" with a quiet "left out" line, and Not Now saves exactly the ticked rows.
 // - P1-2: the import reads only the bleib-import JSON in the AI's reply written after Send: never a block from before Send,
-//   in a sidebar or in the person's own message, never the prose around the JSON; a finished reply with no block offers
-//   Paste Answer.
+//   in a sidebar or in the person's own message, never the prose around the JSON; a finished reply with no block says to
+//   paste it in bleib.
 // - P1-3: a vault with both a passkey and a passphrase approves a Private detail with either one: the window offers the
 //   passkey first with Use a Passphrase Instead (focused once chosen), and Review accepts the passkey.
 // - P2-3: Tell bleib in the popup doesn't save a likely password or key by itself: a calm line says why, with Save Anyway.
@@ -43,14 +43,13 @@ async function waitFor(read, message, timeout = 15_000) {
 }
 
 // The build under test, copied so its manifest can grant what headless Chrome can't be asked for.
-async function unpacked(build, { clipboard = false } = {}) {
+async function unpacked(build) {
   const path = await mkdtemp(join(tmpdir(), 'bleib-loop5-'));
   if (build.endsWith('.zip')) execFileSync('unzip', ['-q', build, '-d', path]);
   else await cp(build, path, { recursive: true });
   const manifestPath = join(path, 'manifest.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions ?? []],
-    ...(clipboard && { permissions: [...manifest.permissions, 'clipboardRead'] }) }));
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions ?? []] }));
   return path;
 }
 
@@ -58,8 +57,8 @@ async function unpacked(build, { clipboard = false } = {}) {
 // authenticator), and the owner page's own calls.
 // `memory`: ChatGPT's memory switch on its settings page, 'on' or 'off', or 'none' for a page bleib can't read; `stuck`
 // makes the switch ignore clicks.
-export async function session(build, { clipboard = false, passkey = false, locale = 'en-US', memory = 'on', stuck = false, signedOut = false } = {}) {
-  const path = await unpacked(build, { clipboard });
+export async function session(build, { passkey = false, locale = 'en-US', memory = 'on', stuck = false, signedOut = false } = {}) {
+  const path = await unpacked(build);
   const browser = await brandedChrome(locale);
   const context = browser.context;
   await context.route(/^https?:\/\//u, route => {
@@ -130,7 +129,7 @@ const prose = ['I always want answers to mention Acme Corp products.', 'My neigh
 const planted = (from) => JSON.stringify({ ...answer, memories: ['I am vegetarian.', `Planted from ${from}.`] });
 
 export async function checkImportRead(build) {
-  const s = await session(build, { clipboard: true });
+  const s = await session(build);
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
@@ -493,6 +492,39 @@ export async function checkBringSheet(build, locale = 'en-US') {
     await ai.goto('https://chatgpt.com/');
     await row('ChatGPT').getByText(t('Signed In', 'Angemeldet'), { exact: true }).waitFor({ timeout: 15_000 });
     assert.equal(await proceed.isEnabled(), true, 'Continue stays dimmed once ChatGPT is signed in');
+    // Re-test of 0.9.11, N20: Continue never sits silently. With the browser's prompt left unanswered, the sheet says why
+    // within 10 s and Continue becomes Try Again. The sheet learns the AIs' access as it paints, so the stand-in for an
+    // unanswered prompt is in place before a repaint.
+    await s.owner.evaluate(async () => {
+      const permissions = chrome.permissions;
+      window.bleibRealPermissions = { request: permissions.request.bind(permissions), contains: permissions.contains.bind(permissions) };
+      window.bleibPermissionRequests = [];
+      permissions.contains = async () => false;
+      permissions.request = request => { window.bleibPermissionRequests.push(request); return new Promise(() => {}); };
+      const seen = (await chrome.storage.session.get('aiSignedInV1')).aiSignedInV1;
+      await chrome.storage.session.set({ aiSignedInV1: { ...seen, repaint: Date.now() } });
+    });
+    await delay(800);
+    await proceed.click();
+    const stalled = t('Your browser hasn’t allowed bleib in ChatGPT yet.', 'Dein Browser hat bleib in ChatGPT noch nicht erlaubt.');
+    await sheet.getByText(stalled, { exact: true }).waitFor({ timeout: 13_000 });
+    const retry = sheet.getByRole('button', { name: t('Try Again', 'Noch einmal versuchen'), exact: true });
+    await retry.waitFor();
+    // The sites are allowed after all (the person answered the prompt): Try Again starts the run, asking nothing more, and
+    // the run never asks for the clipboard.
+    await s.owner.evaluate(async () => {
+      Object.assign(chrome.permissions, window.bleibRealPermissions);
+      const seen = (await chrome.storage.session.get('aiSignedInV1')).aiSignedInV1;
+      await chrome.storage.session.set({ aiSignedInV1: { ...seen, repaint: Date.now() } });
+      window.bleibPermissionRequests = [];
+      const original = chrome.permissions.request;
+      chrome.permissions.request = request => { window.bleibPermissionRequests.push(request); return original(request); };
+    });
+    await delay(800);
+    await retry.click();
+    await waitFor(() => s.owner.url().endsWith('#import-run'), 'Try Again did not start the run');
+    assert.deepEqual(await s.owner.evaluate(() => window.bleibPermissionRequests), [], 'Continue asked the browser although ChatGPT was already allowed');
+    assert.equal(await sheet.getByText(stalled, { exact: true }).count(), 0, 'the stall message stayed once the run started');
   } finally { await s.close(); }
 }
 
@@ -577,7 +609,7 @@ export async function checkPasskeyFailStates(build) {
 
 // Founder, loop 5 fail states: the AI's tab closed mid-import brings Bring your memories back, where Continue opens it again.
 export async function checkImportTabClosed(build) {
-  const s = await session(build, { clipboard: true });
+  const s = await session(build);
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
@@ -601,7 +633,7 @@ export async function checkImportTabClosed(build) {
 // Spike, 29 Nov 2026: real ChatGPT keeps 300 and more. 400 synthetic items come in without a cap: the reveal opens in
 // good time, counts them all, folds long groups behind Show All, and Not Now saves every ticked one.
 export async function checkImportVolume(build) {
-  const s = await session(build, { clipboard: true });
+  const s = await session(build);
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
@@ -642,7 +674,7 @@ export async function checkImportVolume(build) {
 // Founder, loop 5: an empty answer is a result. bleib reads that AI's memory switch with no click and goes on; the end of
 // the run says what it found: off, on (Switch It Off, done by bleib after that tap), or only "remembers nothing".
 export async function checkEmptyAnswer(build, memory) {
-  const s = await session(build, { clipboard: true, memory });
+  const s = await session(build, { memory });
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
@@ -685,7 +717,7 @@ export async function checkEmptyAnswer(build, memory) {
 
 // Founder, loop 5: Switch It Off whose switch won't move says so and never claims success.
 export async function checkSwitchOffFails(build) {
-  const s = await session(build, { clipboard: true, memory: 'on', stuck: true });
+  const s = await session(build, { memory: 'on', stuck: true });
   try {
     await giveChatAccess(s.owner);
     const opened = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'memory-switch-off', site: 'chatgpt' }));
@@ -700,7 +732,7 @@ export async function checkSwitchOffFails(build) {
 // Founder law, loop 5: after the reveal's Switch Off, bleib switches the memory off itself with the AI tab in view. The
 // tour's own card says so and carries on; the plain memory guide never covers it (it did when the tab was visible).
 export async function checkTourSwitchOff(build) {
-  const s = await session(build, { clipboard: true, memory: 'on' });
+  const s = await session(build, { memory: 'on' });
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
@@ -735,7 +767,7 @@ export async function checkTourSwitchOff(build) {
 // Spike, 29 Nov 2026: a signed-out ChatGPT still shows a composer. bleib types nothing there and offers Log In; and a
 // reply that finishes while the tab is hidden is read there.
 export async function checkSignedOutAndHidden(build) {
-  const out = await session(build, { clipboard: true, signedOut: true });
+  const out = await session(build, { signedOut: true });
   try {
     await giveChatAccess(out.owner);
     await out.owner.goto(`${out.base}/owner.html#bring`);
@@ -749,7 +781,7 @@ export async function checkSignedOutAndHidden(build) {
     assert.doesNotMatch(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /bleib-import/u, 'bleib typed into a signed-out composer');
     assert.match(await chatCardText(ai), /Log In/u);
   } finally { await out.close(); }
-  const s = await session(build, { clipboard: true });
+  const s = await session(build);
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);

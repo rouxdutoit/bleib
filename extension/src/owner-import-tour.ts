@@ -1,6 +1,6 @@
-import { permissionExplanation, requestSite, sitePattern } from './provider-consent';
+import { permissionExplanation, requestSite } from './provider-consent';
 import { providerCopy } from './copy';
-import { bleibImportBlock, importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
+import { importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { revealImport } from './import-review-reveal';
 import { keepMemoryOn, possessive, switchOffMemory } from './import-reveal-copy';
 import { importDialog } from './owner-import';
@@ -20,23 +20,12 @@ import { confirmDiscard, requestDialogClose } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { complete, completeButton } from './ui/button-state';
-import { clipboard, releaseClipboard } from './clipboard-grant';
+import { allowedSites, askAccess } from './import-access';
 
 
 const translate = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
 // The paste keys as this keyboard labels them: ⌘V on a Mac, Ctrl+V elsewhere (Strg+V in German).
 const pasteKeys = (language: 'en' | 'de') => /Mac|iPhone|iPad/u.test(navigator.platform) ? '⌘V' : language === 'de' ? 'Strg+V' : 'Ctrl+V';
-// Answers already reviewed in this browser session, as digests, so coming back to a later AI never re-reads the last one.
-const reviewedKey = 'importReviewedV1';
-async function answerDigest(text: string) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text.trim())));
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-const reviewedDigests = () => { try { return JSON.parse(sessionStorage.getItem(reviewedKey) ?? '[]') as string[]; } catch { return []; } };
-async function reviewedBefore(text: string) { return reviewedDigests().includes(await answerDigest(text)); }
-async function rememberReviewed(text: string) {
-  sessionStorage.setItem(reviewedKey, JSON.stringify([...reviewedDigests(), await answerDigest(text)].slice(-12)));
-}
 export const tourMessage = (action: string, values: Record<string, unknown> = {}) => ownerMessage({ action: 'tour-' + action, ...values });
 const importedKey = 'importedProvidersV1';
 const pinnedKey = 'pinCoachSeenV1';
@@ -74,22 +63,25 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
 
 type Sheet = { body: HTMLElement[]; primary: HTMLButtonElement; after: HTMLButtonElement; notice?: HTMLElement };
 
-// One browser prompt covers the AIs being brought in. It must start before any other await in the click. Chrome asks
-// for paste access in the same prompt, so Paste Answer later opens no second one (journey A target). The offline
-// fixtures already hold their site access and can't answer a browser prompt, so they ask for sites only.
-const askAccess = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))],
-  ...(!FIREFOX && !FIXTURE_ORIGIN && { permissions: clipboard.permissions }) }).catch(() => false);
+// How long Continue may wait for the run to start before it says why (a browser prompt left unanswered, or an AI that
+// didn't open), with Try Again in its place (N20). Never a silent wait.
+const startPatience = 10_000;
+type Attempt = { current(): boolean; stage: 'access' | 'start' };
 
 // Continue: the tap is the consent for every AI chosen (the sheet says bleib sends one question to each), so the
 // background turns Chat Access on for each and asks the first one; the sheet becomes the run's progress (finding 6).
+// A newer tap (Try Again) replaces this one: once it isn't `current`, it starts nothing.
 async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<boolean>, close: () => void,
-  consent: (site: Site) => void, output: HTMLElement, skip?: (opened: boolean) => void | Promise<void>) {
+  consent: (site: Site) => void, output: HTMLElement, skip?: (opened: boolean) => void | Promise<void>, attempt?: Attempt) {
   const site = pendingSite(checklist);
   if (!site) return;
   await granted;
+  if (attempt && !attempt.current()) return;
+  if (attempt) attempt.stage = 'start';
   // The AIs still to come after this one, in the order chosen, so the run goes straight on to each (journey loop 4 P1-1).
   const queue = checklist.selected.filter(item => item !== site && checklist.done[item] === undefined && !checklist.skipped.includes(item));
   const result = await tourMessage('start', { site, language: view.language, checklist: true, queue });
+  if (attempt && !attempt.current()) return;
   if (result.state === 'consent_required') { consent(site); return; }
   if (result.state !== 'opened') { view.report(result, output); return; }
   // "Reading…" is stored only once bleib really asks (finding 1).
@@ -98,6 +90,30 @@ async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<
   close();
   if (skip) await skip(true);
   else importPicker(view);
+}
+
+// Runs one Continue and, when the run hasn't started after `startPatience`, says why on the sheet and turns the primary
+// into Try Again, which starts a fresh attempt (and a fresh browser prompt where one is needed).
+function watchedStart(view: OwnerView, primary: HTMLButtonElement, output: HTMLElement) {
+  const t = translate(view);
+  let latest = 0;
+  return async (chosen: readonly Site[], begin: (attempt: Attempt) => Promise<void>, label: string) => {
+    const mine = ++latest;
+    const attempt: Attempt = { current: () => mine === latest, stage: 'access' };
+    output.replaceChildren();
+    const started = begin(attempt).then(() => true);
+    const waited = new Promise<false>(resolve => setTimeout(() => resolve(false), startPatience));
+    if (await Promise.race([started, waited]) || !attempt.current() || !primary.isConnected) {
+      if (attempt.current()) primary.textContent = label;
+      return;
+    }
+    const names = new Intl.ListFormat(view.language).format(chosen.map(site => providers[site].name));
+    const name = providers[chosen[0] ?? 'chatgpt'].name;
+    setLines(output, attempt.stage === 'access'
+      ? t(`Your browser hasn’t allowed bleib in ${names} yet.`, `Dein Browser hat bleib in ${names} noch nicht erlaubt.`)
+      : t(`${name} didn’t open.`, `${name} hat sich nicht geöffnet.`));
+    primary.textContent = t('Try Again', 'Noch einmal versuchen');
+  };
 }
 
 // Screen 1: a selectable tile per AI, as Setup Assistant offers its choices side by side: the AI's mark, its name and its
@@ -114,7 +130,6 @@ function choiceSheet(view: OwnerView, close: () => void, mount?: HTMLElement, sk
   const statuses = new Map<Site, HTMLElement>();
   const after = button(t('Not Now', 'Nicht jetzt'), async () => {
     clearChecklist(localStorage);
-    releaseClipboard();
     close();
     if (mount) await skip?.(false);
   });
@@ -153,12 +168,16 @@ function choiceSheet(view: OwnerView, close: () => void, mount?: HTMLElement, sk
     }, true);
     primary.replaceWith(allowAccess);
   };
+  const allowed = new Set<Site>();
   const primary = button(t('Continue', 'Weiter'), async () => {
     const checklist = startChecklist(sites.filter(site => selection.get(site)?.checked && signedIn[site] !== false));
-    await startRun(view, checklist, askAccess(checklist.selected), close, consent, output, mount ? skip : undefined);
+    const granted = askAccess(checklist.selected, allowed);
+    await start(checklist.selected.filter(site => !allowed.has(site)), attempt =>
+      startRun(view, checklist, granted, close, consent, output, mount ? skip : undefined, attempt), t('Continue', 'Weiter'));
   }, true);
+  const start = watchedStart(view, primary, output);
   const paint = () => {
-    void paintAccounts(view, statuses, signedIn).then(() => { primary.disabled = !ready(); });
+    void Promise.all([paintAccounts(view, statuses, signedIn), allowedSites(allowed)]).then(() => { primary.disabled = !ready(); });
   };
   watchAccounts(rows, paint);
   paint();
@@ -226,7 +245,6 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   const practice = () => Boolean(run && ['example', 'practice'].includes(run.stage) && (run.expires ?? Infinity) > Date.now());
   const finish = async () => {
     clearChecklist(localStorage);
-    releaseClipboard();
     await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
     if (run && ['example', 'practice', 'done'].includes(run.stage)) await tourMessage('finish');
     close();
@@ -239,7 +257,10 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     const now = Date.now();
     if (stalled(run, now)) { view.report(await tourMessage('retry'), output); return; }
     if (pendingSite(checklist) && !running(run, now)) {
-      await startRun(view, checklist, askAccess([pendingSite(checklist)!]), close, () => void tourMessage('sign-in', { site: pendingSite(checklist)! }), output);
+      const site = pendingSite(checklist)!;
+      const granted = askAccess([site], allowed);
+      await start([site], attempt => startRun(view, checklist, granted, close, () => void tourMessage('sign-in', { site }), output, undefined, attempt),
+        t('Continue', 'Weiter'));
       return;
     }
     // Try It brings the practice forward; after it the same button is Done and ends the run (0.9.11 click budget: Done
@@ -251,6 +272,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     if (running(run, Date.now())) { close(); return; }
     await finish();
   });
+  const allowed = new Set<Site>();
+  const start = watchedStart(view, primary, output);
   after.classList.add('plain');
   const switchOff = (site: Site) => {
     const report = alert();
@@ -297,6 +320,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
       }
     }
     if (statuses.size) void paintAccounts(view, statuses, signedIn);
+    void allowedSites(allowed);
     paintFooter();
   };
   const refresh = async () => {
@@ -360,8 +384,8 @@ function dataSheet(view: OwnerView) {
         'Nur die Liste in der Antwort der KI auf diese Frage, nie andere Antworten oder deine eigenen Nachrichten.')],
       [t('What is kept, and where', 'Was gespeichert wird und wo'), t(`Only the lines you keep in the review, encrypted in this browser on ${place}.`,
         `Nur die Zeilen, die du in der Übersicht behältst, verschlüsselt in diesem Browser auf ${place}.`)],
-      [t('If bleib can’t read the answer', 'Wenn bleib die Antwort nicht lesen kann'), t('You copy the answer and choose Paste Answer; the same review follows.',
-        'Du kopierst die Antwort und wählst „Antwort einfügen“; danach folgt dieselbe Übersicht.')],
+      [t('If bleib can’t read the answer', 'Wenn bleib die Antwort nicht lesen kann'), t('You copy the answer and paste it into bleib; the same review follows.',
+        'Du kopierst die Antwort und fügst sie in bleib ein; danach folgt dieselbe Übersicht.')],
     ];
     const list = element('dl', '', 'data-plain');
     for (const [term, detail] of items) list.append(element('dt', term), element('dd', detail));
@@ -456,43 +480,18 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       if (!event.isTrusted || revealing || !text?.trim()) return;
       event.preventDefault();
       reply.value = text;
+      check.disabled = false;
       void checkAnswer();
     });
-    let pasteAllowed = FIREFOX;
-    // Do it for the person: where bleib may read the clipboard, the answer they copied is read when they come back from
-    // the AI. Only the answer the prompt asks for (its bleib-import JSON block), new and with something to keep, is taken;
-    // anything else in the clipboard, a copied password included, is left alone and waits for Paste Answer (promise
-    // audit 3 N24). Firefox asks for every read, so there the box and Paste Answer wait for the person.
-    const readCopied = async () => {
-      if (FIREFOX || !pasteAllowed || !shell.open || !document.hasFocus() || reply.value.trim() || revealing) return;
-      const text = await navigator.clipboard.readText().catch(() => '');
-      if (!bleibImportBlock(text) || !shell.open || reply.value.trim() || revealing || await reviewedBefore(text)) return;
-      try { if (!parseProviderReply(text, view.language).facts.length) return; } catch { return; }
-      reply.value = text;
-      await checkAnswer();
-    };
-    const returned = () => {
-      if (!shell.open || revealing) return;
-      reply.focus();
-      void readCopied();
-    };
+    // Coming back from the AI puts the cursor in the box, ready for ⌘V or Ctrl+V: bleib never reads the clipboard itself, so
+    // there is no permission to ask for (re-test of 0.9.11, N20).
+    const returned = () => { if (shell.open && !revealing) reply.focus(); };
     addEventListener('focus', returned);
     document.addEventListener('visibilitychange', returned);
     shell.addEventListener('close', () => {
       removeEventListener('focus', returned);
       document.removeEventListener('visibilitychange', returned);
     }, { once: true });
-    if (!FIREFOX) void (async () => {
-      try {
-        pasteAllowed = (await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })).state === 'granted';
-      } catch { /* Chrome can request temporary permission from the Paste action. */ }
-      await readCopied();
-    })();
-    let primary: HTMLButtonElement;
-    function changePrimary(control: HTMLButtonElement) {
-      primary.replaceWith(control);
-      primary = control;
-    }
     // The next step is switching off this AI's memory: one tap saves what is ticked, and bleib switches it off in that AI's
     // tab while this sheet says what happened (findings 10, 24). Not Now saves too and carries the run on to the next
     // reveal; it never ends it (P1-2).
@@ -544,7 +543,6 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full (loop 5 security P1-2).
       const { facts, unread } = parseProviderReply(text, view.language, { jsonOnly: text === answer });
       if (!facts.length) throw new Error('Empty reply');
-      await rememberReviewed(text);
       reply.value = '';
       problem.clear();
       step.hidden = true;
@@ -572,7 +570,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       copyPrompt.textContent = t('Copied', 'Kopiert');
       setTimeout(() => { copyPrompt.textContent = t('Copy Prompt', 'Prompt kopieren'); }, 1500);
     });
-    // One review at a time: a paste and bleib's own read of the clipboard can land together.
+    // One review at a time: a paste and Return can land together.
     let checking: Promise<void> | undefined;
     function checkAnswer() {
       checking ??= reviewAnswer().finally(() => { checking = undefined; });
@@ -595,33 +593,12 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
         void checkAnswer();
       }
     });
+    // The primary stays dimmed until there is an answer to review, as macOS does.
+    check.disabled = true;
     reply.addEventListener('input', () => {
       problem.clear();
-      if (reply.value.trim() && primary !== check) changePrimary(check);
-      else if (!reply.value.trim() && primary === check) changePrimary(paste);
+      check.disabled = !reply.value.trim();
     });
-    const paste = button(t('Paste Answer', 'Antwort einfügen'), async () => {
-      const request = !pasteAllowed;
-      try {
-        if (request && !await chrome.permissions.request(clipboard)) throw new Error('Clipboard access declined');
-        pasteAllowed = true;
-        let text: string;
-        try {
-          if (!shell.open || !document.hasFocus()) return;
-          text = await navigator.clipboard.readText();
-        }
-        finally { if (!readChecklist()) releaseClipboard(); }
-        if (!shell.open || !document.hasFocus()) return;
-        reply.value = text;
-        await checkAnswer();
-      } catch {
-        if (!shell.open) return;
-        setLines(output, t(`Press ${pasteKeys(view.language)} to paste ${name}’s answer.`, `Drück ${pasteKeys(view.language)}, um die Antwort von ${name} einzufügen.`));
-        output.setAttribute('role', 'status');
-        reply.focus();
-      }
-    }, true);
-    primary = paste;
     const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
     cancel.classList.add('plain');
     shell.addEventListener('close', () => {
@@ -637,7 +614,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       step.hidden = true;
       takeAnswer = () => { reply.value = answer; void checkAnswer(); };
     }
-    return { body: [output, step], primary, cancel,
+    return { body: [output, step], primary: check, cancel,
       subtitle: t('Keep what’s right.', 'Behalte, was stimmt.') };
   });
   sheet.classList.add('import-review-sheet');
