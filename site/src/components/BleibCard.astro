@@ -17,18 +17,23 @@
 import Mark from './Mark.astro';
 import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
-/** A private ask (health, money, IDs, an address, contacts, sign-in) is the one notice in black with bleib yellow words, its button
- *  white with a fingerprint (`ask.secure`): private details ask for your passkey or passphrase every time. */
-interface Props { title: string; sub: string; facts: { t: string; icon: string }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; secure?: boolean } }
+/** A private detail (health, money, IDs, an address, contacts, sign-in) is a fact with a `secret`: it sits in a black band
+ *  along the bottom of the yellow notice, its category readable and its words sealed as dots, which unscramble into the
+ *  words when you tap the ask's button (scripts/story.ts). Everyday details in the same ask stay in the yellow above.
+ *  `ask.done` replaces line two once answered ("Only for this message"). */
+type Fact = { t: string; icon: string; secret?: string };
+interface Props { title: string; sub: string; facts: Fact[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; done?: string } }
 const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
+const everyday = facts.filter((f) => !f.secret);
+const sealed = facts.filter((f) => f.secret);
 const x = removable || Boolean(controls);
 /* A geometric ×: two strokes crossing at the exact centre of a 12px box, so it sits dead centre in its 18px circle. */
 const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 ---
-<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask, private: ask?.secure }]}>
+<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask, 'has-band': sealed.length }]}>
   <div class="fill">
-    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span class="verb">{ask.secure && <span class="key" set:html={icon('fingerprint')} />}{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{sub}</span></p>
-    <ul class="facts">{facts.map((f) => (
+    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span>{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{ask?.done ? <span class="swap"><span class="q">{sub}</span><span class="a">{ask.done}</span></span> : sub}</span></p>
+    {everyday.length > 0 && <ul class="facts">{everyday.map((f) => (
       <li class="t-foot" data-detail={f.t}>
         <span class="sym" set:html={icon(f.icon as IconName)} />
         {controls ? <span aria-hidden="true">{f.t}</span> : f.t}
@@ -36,7 +41,17 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
           ? <button type="button" class="x" aria-label={controls.replace('{detail}', f.t)} set:html={cross} />
           : x && <span class="x" aria-hidden="true" set:html={cross} />}
       </li>
-    ))}</ul>
+    ))}</ul>}
+    {sealed.length > 0 && (
+      <ul class="facts band">{sealed.map((f) => (
+        <li class="t-foot" data-detail={f.t}>
+          <span class="sym" set:html={icon('lock')} />
+          <span class="cat">{f.t}</span>
+          <span class="sealed"><span class="w">{f.secret}</span><span class="d" data-unscramble-at="3" data-text={f.secret}>••••••</span></span>
+          {x && <span class="x" aria-hidden="true" set:html={cross} />}
+        </li>
+      ))}</ul>
+    )}
   </div>
 </div>
 
@@ -62,7 +77,7 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .tile :global(svg) { width: 18px; height: auto; }
   .fill-title { grid-column: 2; grid-row: 1; min-width: 0; color: #0a0a0a; font-weight: 600; }
   .sub { grid-column: 2 / 4; grid-row: 2; min-width: 0; color: rgba(10, 10, 10, .72); }
-  .fill-title, .fill-title span, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fill-title, .fill-title span, .sub, .sub span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The ask: question first, then what bleib did, in the same place; the Add button keeps its space so nothing moves. */
   .swap { display: grid; }
   .swap > span { grid-area: 1 / 1; align-self: center; transition: opacity var(--t-fade) var(--ease); }
@@ -78,13 +93,6 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .facts li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .85); color: #0a0a0a; font-weight: 500; white-space: nowrap; }
   .sym { display: grid; color: rgba(10, 10, 10, .62); }
   .sym :global(svg) { width: 14px; height: 14px; display: block; }
-  /* The fingerprint before the verb: this answer needs your passkey or passphrase, like a Face ID button. */
-  .verb { display: inline-flex; align-items: center; gap: 4px; }
-  .key { display: grid; }
-  .key :global(svg) { width: 14px; height: 14px; display: block; }
-  /* On the narrowest phones (320px) the fingerprint gives way, so the German question still fits on one line; the black
-     pill and "Private · asks every time" still say it. */
-  @media (max-width: 339px) { .key { display: none; } }
   /* A removable pill ends in a small ×, like a token in Mail's To field: tap it to leave that detail out. */
   /* 4px on the right, as above and below, so the circle sits centred in the pill's rounded end. */
   .facts li:has(.x) { padding-right: 4px; }
@@ -104,14 +112,16 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   @media (hover: hover) { button.x:hover { background: rgba(10, 10, 10, .20); } }
   /* The card is yellow in both themes, so its focus ring is always black. */
   button.x:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; border-radius: 50%; }
-  /* The private ask: the notice turns black with bleib yellow words, its tile turns yellow with a black mark, and its
-     button turns white, so a private detail never looks like an everyday one. Pills take yellow on a faint yellow wash. */
-  .private .fill { background: #0a0a0a; color: #f6e79a; box-shadow: inset 0 0 0 1px rgba(246, 231, 154, .18); }
-  .private .tile { background: #f6e79a; color: #0a0a0a; }
-  .private .fill-title { color: #f6e79a; }
-  .private .sub { color: rgba(246, 231, 154, .72); }
-  .private .add, :global(.s3) .private .add { background: #fff; color: #0a0a0a; }
-  .private .facts li { background: rgba(246, 231, 154, .16); color: #f6e79a; }
-  .private .sym { color: #f6e79a; }
-  .private .x { background: rgba(246, 231, 154, .22); color: #f6e79a; }
+  /* The private band: black across the bottom of the yellow notice, so a private ask is two-tone at a glance and still
+     plainly bleib's. Each private detail shows its category in yellow and its words sealed as dots until you answer. */
+  .band { margin: 0 -10px -10px -12px; padding: 8px 10px 10px 12px; border-radius: 0 0 14px 14px; background: #0a0a0a; }
+  .band li { max-width: 100%; min-width: 0; background: rgba(246, 231, 154, .16); color: #f6e79a; }
+  .band .sym, .band .x, .cat { flex: none; }
+  .band .sym { color: #f6e79a; }
+  .band .x { background: rgba(246, 231, 154, .22); color: #f6e79a; }
+  .cat { font-weight: 600; }
+  /* The words hold their width from the start (hidden), and the dots sit over them, so unsealing never moves anything. */
+  .sealed { display: inline-grid; min-width: 0; overflow: hidden; color: rgba(246, 231, 154, .82); }
+  .sealed > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w { visibility: hidden; }
 </style>

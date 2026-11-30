@@ -41,7 +41,7 @@ const caption = [
   `${c.wallet.title}: ${c.wallet.rows.map((r) => `${r.k}, ${r.v}, ${c.wallet.fromLabel} ${r.from}`).join('; ')}. ${c.wallet.footer}`,
   `${c.propose.app}: “${c.propose.said}” ${c.propose.title}: ${c.propose.fact}.`,
   `${c.wallet.title}: ${c.any.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.any.usedBy} ${names}. ${c.any.caption}`,
-  `${c.ask.draft} ${c.ask.title} ${c.ask.sub}: ${c.ask.fact}. ${c.ask.action}: ${c.ask.done}, ${t(lang).preview.attachment}: ${c.ask.fact}.`,
+  `${c.ask.draft} ${c.ask.title} ${c.ask.sub}: ${c.ask.fact}. ${c.ask.action}: ${c.ask.done}, ${c.ask.once}. ${t(lang).preview.attachment}: ${c.ask.fact}, ${c.ask.secret}.`,
   `${c.wallet.title}, ${c.receipt.title}: ${c.receipt.rows.map((r) => `${r.ai}, ${r.shared}, ${r.time}`).join('; ')}. ${c.receipt.footer}`,
   `${c.off.yours}: ${c.off.imported}. ${c.off.theirs}: ${names}, off.`,
 ][scene];
@@ -118,7 +118,7 @@ const caption = [
            yellow notice drops in above the message box to ask, as all its notices do; Share is tapped and the notes
            land in the message as bleib's About me attachment, as in the hero. */
         <div class="card need-draft" {...play}>
-          <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'lock' }]} ask={{ q: c.ask.title, add: c.ask.action, secure: true }} removable />
+          <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'lock', secret: c.ask.secret }]} ask={{ q: c.ask.title, add: c.ask.action, done: c.ask.once }} removable />
           <Composer typed={c.ask.draft} filled><AttachChip title={t(lang).preview.attachment} facts={c.ask.fact} /></Composer>
         </div>
       )}
