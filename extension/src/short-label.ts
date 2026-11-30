@@ -39,6 +39,13 @@ const like = /^(?:i (?:really )?(?:like|love|enjoy|prefer)|ich (?:mag|liebe|esse
 // "I am training for a 10k run" is "10k run", "I cook for two most weeknights" is "Cooks for two", as "I cook for two." already reads.
 const training = /^(?:i(?: am|['’]m) (?:currently |now )?training for|ich trainiere (?:gerade |jetzt )?für) (?:a |an |the |my (?:first |next )?|einen |eine |den |meinen (?:ersten |nächsten )?)?(\p{L}?[\p{L}\p{N}-]+(?: (?:run|race))?)$/iu;
 const servings = /^(?:i (?:usually |mostly |often )?cook for|ich koche (?:meistens |oft |normalerweise )?für) (\p{L}+|\d+)(?: (?:people|personen|most (?:weeknights|days|evenings)|(?:at|on) weeknights|unter der woche|meistens))*$/iu;
+// A trip and how answers should read, which real imports state as whole sentences (0.9.11 real-site run): "I'm planning
+// a trip to Japan in October" is "Trip to Japan · October", "I prefer short answers with bullet points" is "Short
+// bulleted answers".
+const trip = /^(?:i(?: am|['’]m) (?:currently |now )?(?:planning|going on|taking|booking) (?:a |an |my )?(?:trip|holiday|vacation|journey) to|ich plane (?:eine |meine |einen )?(?:reise|urlaub|trip) nach) (\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*)?)(?: (?:in|im) (\p{L}+))?$/iu;
+const answers = /^(?:i (?:prefer|like|want)|ich (?:bevorzuge|mag|möchte)) (short|brief|concise|long|detailed|kurze|knappe|lange|ausführliche) (?:answers|replies|antworten)(?: (?:with|in) (?:bullet points|bullets|lists)| (?:mit|in) (?:stichpunkten|aufzählungen|listen))?$/iu;
+const answerLabels = { short: [['Short answers', 'Kurze Antworten'], ['Short bulleted answers', 'Kurze Stichpunkte']],
+  long: [['Long answers', 'Lange Antworten'], ['Long bulleted answers', 'Lange Stichpunkte']] } as const;
 const isKind = (kind: string | undefined): kind is Kind => (kinds as readonly string[]).includes(kind ?? '');
 // The same symbols the wallet's closed facts use: a cup for a drink, the Preferences slider for how answers read.
 const slotSymbols: Partial<Record<string, SymbolName>> = { 'food.drink': 'local_cafe', 'format.length': 'tune', 'format.language': 'tune' };
@@ -62,6 +69,18 @@ function sentenceLabel(statement: string, kind: string | undefined, language: La
   if (race) return { text: capitalized(race, language), symbol: 'directions_run' };
   const cooking = servings.exec(statement)?.[1];
   if (cooking) return { text: language === 'de' ? `Kocht für ${cooking}` : `Cooks for ${cooking}`, symbol: 'group' };
+  const [, goal, month] = trip.exec(statement) ?? [];
+  if (goal) {
+    const name = `${language === 'de' ? 'Reise nach' : 'Trip to'} ${capitalized(goal, language)}`;
+    const when = month && `${name} · ${capitalized(month, language)}`;
+    return { text: when && when.length <= 24 ? when : name, symbol: 'flight' };
+  }
+  const answer = answers.exec(statement);
+  if (answer) {
+    const length = /^(?:long|detailed|lange|ausführliche)$/iu.test(answer[1]!) ? 'long' : 'short';
+    const bulleted = /(?:bullet|list|stichpunkt|aufzählung|liste)/iu.test(statement);
+    return { text: answerLabels[length][bulleted ? 1 : 0][language === 'de' ? 1 : 0], symbol: 'tune' };
+  }
   const health = kind === 'health' && condition.exec(statement)?.[1];
   if (health) return { text: capitalized(health, language), symbol: 'favorite' };
   // An English article goes ("an unknown blend" reads "Unknown blend"); a German one stays, as its case marks the noun.

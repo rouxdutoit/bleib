@@ -13,6 +13,8 @@ export type MemoryCategory = Kind | 'food' | 'travel';
 export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'category'>): MemoryCategory {
   // Private is the flag, never a category: a memory saved before that rule shows its real category.
   if (entry.kind === 'private') return memoryCategory({ ...entry, kind: memoryKind(entry.title) });
+  // A trip someone plans or takes is Travel, not an activity or a plan (0.9.11 real-site run: the Japan trip).
+  if ((entry.kind === 'activities' || entry.kind === 'schedule') && trips.test(entry.title)) return 'travel';
   if (entry.kind !== 'preferences') return entry.kind;
   if (entry.category) return entry.category;
   const slot = entry.slot !== 'unclassified' && entry.slot || templateSlot(entry.title);
@@ -21,6 +23,7 @@ export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'c
   return entry.kind;
 }
 
+const trips = /\b(?:trip|travel\p{L}*|holiday|vacation|journey|flight to|fly(?:ing)? to|Reise\p{L}*|reisen|Urlaub|Flug nach|fliege nach)\b/iu;
 const workFacts = /\b(?:I work as|I am an? (?:\p{L}+ )?(?:designer|engineer|developer|editor|writer|nurse|teacher|lawyer|doctor)|ich arbeite als|years? (?:of experience|in|as)|designer|engineer|developer|programmer|manager|consultant|teacher|nurse|freelanc\p{L}*|ux|startup|Jahre (?:Erfahrung|als)|Entwickler\p{L}*|Designer\p{L}*|Ingenieur\p{L}*|Berater\p{L}*|Lehrer\p{L}*)\b/iu;
 const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
 

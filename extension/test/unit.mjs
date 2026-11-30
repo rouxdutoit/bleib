@@ -194,6 +194,11 @@ test('one short label per memory, in English and German', () => {
     ['My sister is called Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
     ['Meine Schwester heißt Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
     ['My mum is called Ana.', 'relationships', 'Ana · Mum', 'Ana · Mama', 'person'],
+    // LOOPFIX 8: the real-site run's whole-sentence pills.
+    ['I’m planning a trip to Japan in October', 'activities', 'Trip to Japan · October', 'Reise nach Japan', 'flight'],
+    ['Ich plane eine Reise nach Lissabon.', 'activities', 'Trip to Lissabon', 'Reise nach Lissabon', 'flight'],
+    ['I prefer short answers with bullet points', 'preferences', 'Short bulleted answers', 'Kurze Stichpunkte', 'tune'],
+    ['I prefer long answers with bullet points', 'preferences', 'Long bulleted answers', 'Lange Stichpunkte', 'tune'],
   ]) {
     assert.deepEqual(shortLabel(memory, kind, 'en'), { text: en, symbol }, memory);
     assert.deepEqual(shortLabel(memory, kind, 'de'), { text: de, symbol }, memory);

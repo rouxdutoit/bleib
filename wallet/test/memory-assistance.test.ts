@@ -11,6 +11,10 @@ it('prefills bilingual categories and protects sensitive or unknown details', ()
   expect(memoryDefaults('Ich bevorzuge einen Gangplatz')).toEqual({ kind: 'preferences', sensitive: false });
   expect(memoryCategory({ kind: 'preferences', title: 'Ich bevorzuge einen Gangplatz' })).toBe('travel');
   expect(memoryCategory({ kind: 'preferences', title: 'I am vegetarian' })).toBe('food');
+  // LOOPFIX 8: a planned trip files under Travel; reading stays an activity.
+  expect(memoryCategory({ kind: 'activities', title: 'I’m planning a trip to Japan in October' })).toBe('travel');
+  expect(memoryCategory({ kind: 'schedule', title: 'Ich plane eine Reise nach Lissabon im Mai.' })).toBe('travel');
+  expect(memoryCategory({ kind: 'activities', title: 'I enjoy reading science fiction.' })).toBe('activities');
   expect(memoryDefaults('I have asthma')).toEqual({ kind: 'health', sensitive: true });
   expect(memoryDefaults('Mein Gehalt steigt')).toEqual({ kind: 'finances', sensitive: true });
   // A detail bleib can't place is everyday, not Private (LOOPFIX 6 P0-2: real imports were 90% Private).
@@ -122,7 +126,8 @@ it('keeps the store answer lines everyday in English and German (classifier gaps
   for (const [note, kind, category] of [
     ['I drink oat flat whites.', 'preferences', 'food'], ['I cook for two most weeknights.', 'preferences', 'food'],
     ['Ich trinke Kaffee mit Hafermilch.', 'preferences', 'food'], ['Ich koche meistens für zwei.', 'preferences', 'food'],
-    ['I am planning a trip to Japan in April.', 'activities', 'activities'], ['Ich plane eine Reise nach Japan im April.', 'activities', 'activities'], ['Ich plane im April eine Reise nach Japan.', 'activities', 'activities'],
+    // A planned trip is filed under Travel (0.9.11 final clickthrough P2); its kind stays Activities.
+    ['I am planning a trip to Japan in April.', 'activities', 'travel'], ['Ich plane eine Reise nach Japan im April.', 'activities', 'travel'], ['Ich plane im April eine Reise nach Japan.', 'activities', 'travel'],
     ['I live with my partner in Lisbon.', 'location', 'location'], ['Ich wohne mit meinem Partner in Lissabon.', 'location', 'location'],
     ['Ich esse gern scharf.', 'preferences', 'food'], ['Ich mag es scharf.', 'preferences', 'food'],
   ] as const) {
