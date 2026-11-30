@@ -176,3 +176,8 @@ export function placeGuideOutline(outline: HTMLElement, target?: HTMLElement) {
   outline.style.setProperty('--guide-block', bounds.height + 'px');
   outline.style.setProperty('--guide-inline', bounds.width + 'px');
 }
+
+// A measured height a box must keep at least, such as the height bleib's private frame drew its notice at.
+export function holdHeight(node: HTMLElement, height: number) {
+  node.style.setProperty('--held-height', `${Math.min(Math.max(Math.ceil(height), 0), 800)}px`);
+}

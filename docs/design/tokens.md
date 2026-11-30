@@ -287,6 +287,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--composer-inline` | `auto` |
 | `--dock-top` | `0px` |
 | `--ask-height` | `0px` |
+| `--held-height` | `0px` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
 | `--tip-arrow` | `50%` |

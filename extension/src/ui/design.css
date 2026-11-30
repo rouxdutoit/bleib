@@ -349,6 +349,7 @@
      composer (--dock-top below it, --composer-bottom above the greeting), and the height of an ask a tell stacks by. */
   --dock-top: 0px;
   --ask-height: 0px;
+  --held-height: 0px; /* and the height bleib's private frame drew its notice at (ui/position.ts holdHeight) */
   --anchor-block: auto;
   --anchor-inline: auto;
   /* Set by the tip engine: where a popover tip's arrow meets its control. */
@@ -994,7 +995,7 @@ html:has(> body.popup) { overflow: hidden; }
 /* No scrollbar in a notice, ever (LOOPFIX 8): on a narrow window the pills wrap to another row, and a pill wider than the
    row ellipsizes its label and keeps its ×. */
 .chat-ask-info {
-  display: flex; align-items: center; flex: 0 1 auto; min-inline-size: 0; gap: var(--chat-ask-gap);
+  display: flex; flex-wrap: wrap; align-items: center; flex: 0 1 auto; min-inline-size: 0; gap: var(--chat-ask-gap);
   overflow: visible; padding: var(--space-1);
 }
 .chat-ask-info:empty, .chat-ask-short-label { display: none; }
@@ -1002,7 +1003,7 @@ html:has(> body.popup) { overflow: hidden; }
   .chat-ask-full-label { display: none; }
   .chat-ask-short-label { display: inline; }
 }
-.chat-ask-info .bleib-card-pills { flex: 0 1 auto; flex-wrap: wrap; min-inline-size: 0; }
+.chat-ask-info .bleib-card-pills { flex: 0 1 auto; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
 .chat-ask-info .bleib-card-pills > li { display: flex; min-inline-size: 0; }
 .chat-ask-info .pill { white-space: nowrap; min-inline-size: 0; }
 .chat-ask-info .pill > .page-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1229,7 +1230,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The private ask: bleib's own frame at the composer, over an unseen stand-in that gives it its height. */
 .surface.quiet:has(> .private-ask) { inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3))); }
-.private-ask { position: relative; display: block; inline-size: 100%; background: none; box-shadow: none; padding: 0; }
+.private-ask { position: relative; display: block; inline-size: 100%; min-block-size: var(--held-height); background: none; box-shadow: none; padding: 0; }
 .private-ask > .private-notice[aria-hidden="true"] { visibility: hidden; }
 .private-ask-frame {
   position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; margin: 0; padding: 0;
@@ -2849,7 +2850,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 
 /* LOOPFIX 8: the passphrase rule sits once, under the field it is about, with bleib's suggestion one tap away. */
 .passphrase-hint { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-2); }
-.passphrase-hint > .passphrase-rule { flex: 1 1 16em; margin: 0; }
+.passphrase-hint > .passphrase-rule { flex: 1 1 0; min-inline-size: 0; margin: 0; }
 .passphrase-hint > button { flex: none; }
 .automatic-setting { display: grid; gap: var(--space-1); }
 .automatic-footnote { margin: 0; }

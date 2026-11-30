@@ -1,6 +1,7 @@
 import type { SuggestedPill } from './messages';
 import { privateAskPage, privateNotice, privateSettle, type ButtonBox, type FrameView } from './private-ask-view';
 import { clearOfPageLayers } from './ui/click-guard';
+import { holdHeight } from './ui/position';
 
 // The content script's part of the private ask: bleib's frame, docked at the composer like every ask, over an unseen
 // stand-in of the notice that gives it its height (the Private words are not in it, and a Private pill always takes one
@@ -109,9 +110,7 @@ export function privateAskFrame(pills: SuggestedPill[], provider: string, addres
       parent.append(card);
     },
     // The height bleib's frame drew its notice at: the stand-in never leaves the frame shorter than that.
-    fit(height: number) {
-      card.style.minBlockSize = `${Math.min(Math.max(height, 0), 800)}px`;
-    },
+    fit(height: number) { holdHeight(card, height); },
     focus() { frame.focus(); },
     stop() { watching = false; },
     // A frame that never paired loads once more from the address this script knows, in case the worker's did not reach
