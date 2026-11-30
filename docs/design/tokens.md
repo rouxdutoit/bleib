@@ -270,6 +270,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--comparison-column` | `calc(var(--sheet-width) / 2)` |
 | `--full-turn` | `1turn` |
 | `--composer-bottom` | `0px` |
+| `--ask-height` | `0px` |
 | `--composer-width` | `100vw` |
 | `--composer-inline` | `auto` |
 | `--heading-room` | `100vw` |

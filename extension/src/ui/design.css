@@ -325,6 +325,8 @@
   --comparison-column: calc(var(--sheet-width) / 2);
   --full-turn: 1turn;
   --composer-bottom: 0px;
+  /* Set by bleib at a chat: the height of the card a tell stacks above (ui/position.ts). */
+  --ask-height: 0px;
   --composer-width: 100vw;
   /* The composer's leading edge, kept apart from --anchor-inline, which a popover resets to its own anchor. */
   --composer-inline: auto;
