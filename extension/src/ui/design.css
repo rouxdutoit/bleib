@@ -159,6 +159,9 @@
   --removable-inset: calc(var(--target-accessory) + var(--space-1));
   --field-inset: var(--space-3);
   --field-block-inset: var(--space-1);
+  /* A text view's block inset that centres one line in a field's height, as a one-line field draws it; lh resolves
+     where it is used (the suggested passphrase, LOOPFIX 6). */
+  --text-view-block-inset: calc((var(--target) - 1lh) / 2 - var(--rule));
   /* The import's paste box: six 20 px lines of --type-instructions and an 8 px inset per edge (blueprint 08). */
   --paste-field-line: 1.25rem;
   --paste-field-height: calc(6 * var(--paste-field-line) + 2 * var(--space-2));
@@ -1082,7 +1085,12 @@ input:not([type=checkbox], [type=radio]), textarea, pre {
 .suggested-passphrase-row { display: flex; align-items: flex-end; gap: var(--action-gap); }
 .suggested-passphrase-row > label { flex: 1; min-inline-size: 0; }
 .suggested-passphrase-row > button { flex: none; min-block-size: var(--target); }
-input.suggested-passphrase { font-variant-ligatures: none; }
+/* It grows to a second line rather than scrolling, so the whole suggestion stays readable at 360 px (LOOPFIX 6). One
+   line sits centred in the field's height, as the one-line field drew it. */
+textarea.suggested-passphrase {
+  display: block; field-sizing: content; font-variant-ligatures: none;
+  padding-block: var(--text-view-block-inset);
+}
 .choose-own { align-self: flex-start; }
 /* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip (loop 5 journey P2-13). */
 textarea { resize: none; }

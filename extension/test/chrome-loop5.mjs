@@ -306,7 +306,20 @@ export async function checkSuggestedPassphrase(build, locale = 'en-US') {
     const suggestion = await shown.inputValue();
     assert.match(suggestion, /^[a-z]+(?:-[a-z]+){5}$/u, 'the suggestion is six words with hyphens');
     assert.ok(suggestion.length >= 20, 'the suggestion is shorter than 20 characters');
-    assert.equal(await shown.getAttribute('type'), 'text', 'the suggestion is not shown in clear');
+    assert.notEqual(await shown.evaluate(node => node.type), 'password', 'the suggestion is not shown in clear');
+    // The whole suggestion stays readable, even the longest (six 8-letter words) at 360 px: it wraps between words
+    // instead of hiding its end (LOOPFIX 6).
+    const size = owner.viewportSize();
+    for (const [width, value] of [[size.width, suggestion], [360, suggestion], [360, Array(6).fill('abcdefgh').join('-')]]) {
+      await owner.setViewportSize({ width, height: size.height });
+      const hidden = await shown.evaluate((node, text) => {
+        node.value = text;
+        return node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight || document.documentElement.scrollWidth > innerWidth;
+      }, value);
+      assert.equal(hidden, false, `"${value}" does not fit at ${width} px`);
+    }
+    await shown.evaluate((node, text) => { node.value = text; }, suggestion);
+    await owner.setViewportSize(size);
     await owner.getByText(t('Save it in your password manager.', 'Speichere sie in deinem Passwort-Manager.'), { exact: true }).waitFor();
     // Choose My Own: two empty fields, each with an eye that shows and hides what is typed.
     await owner.getByRole('button', { name: t('Choose My Own', 'Eigene wählen'), exact: true }).click();

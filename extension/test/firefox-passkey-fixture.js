@@ -68,8 +68,8 @@
     // A created bleib ends on Bring Your Memories. Its Not Now needs a trusted click, so the runner presses it.
     const skip = () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Not Now');
     // The passphrase step now opens on bleib's suggested passphrase (founder, loop 5).
-    const result = await waitFor(() => document.querySelector('.setup-form input[type="password"], .setup-form input.suggested-passphrase') ?? skip());
-    if (result instanceof HTMLInputElement) {
+    const result = await waitFor(() => document.querySelector('.setup-form input[type="password"], .setup-form .suggested-passphrase') ?? skip());
+    if (result instanceof HTMLInputElement || result instanceof HTMLTextAreaElement) {
       await report('fallback');
       return;
     }
