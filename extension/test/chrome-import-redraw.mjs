@@ -113,6 +113,32 @@ try {
     throw new Error(`no reveal after a reload: ${(await owner.locator('dialog[open]').allInnerTexts()).join(' | ').slice(0, 200)}`);
   });
   assert.equal(await owner.locator('textarea.paste-field:visible').count(), 0, 'a reload fell back to the paste step');
+  // lf7 gate, failure B: a button always has a name. From here to the summary, every DOM change is looked at as it
+  // happens (a MutationObserver runs before the page's next task), so a sheet's primary that is nameless for one moment,
+  // as the summary's was while it read the run, is caught every time, not only when axe happens to scan then. Each
+  // name a sheet's primary shows is kept too, so the pending Switch Off is seen with its own.
+  await owner.evaluate(() => {
+    const nameOf = node => (node.getAttribute('aria-label') ?? '').trim()
+      || (node.getAttribute('aria-labelledby') ?? '').split(/\s+/u).map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()
+      || node.textContent.trim() || node.title.trim();
+    const shown = node => node.checkVisibility() && !node.closest('[aria-hidden="true"], [inert]');
+    window.namelessButtons = [];
+    window.primaryNames = [];
+    const look = () => {
+      for (const node of document.querySelectorAll('button.primary, dialog[open] button')) {
+        if (shown(node) && !nameOf(node)) {
+          window.namelessButtons.push({ className: node.className, sheet: node.closest('dialog')?.querySelector('h1, h2')?.textContent ?? null });
+        }
+      }
+      const primary = [...document.querySelectorAll('dialog[open] .sheet-actions button.primary')].find(shown);
+      const name = primary ? nameOf(primary) : undefined;
+      if (primary && window.primaryNames.at(-1)?.name !== name) {
+        window.primaryNames.push({ name, disabled: primary.disabled, busy: primary.getAttribute('aria-busy') === 'true' });
+      }
+    };
+    new MutationObserver(look).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    look();
+  });
   // Deciding there moves the run on, and the answer is gone from the run.
   await first.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
   await revealOf(owner, 'gemini').waitFor();
@@ -122,6 +148,17 @@ try {
   await revealOf(owner, 'gemini').getByRole('button', { name: 'Switch Off Gemini’s Memory', exact: true }).click();
   const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
   await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor();
+  await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).waitFor();
+  const { nameless, names: shownNames } = await owner.evaluate(() => ({ nameless: window.namelessButtons, names: window.primaryNames }));
+  assert.deepEqual(nameless, [], 'a button showed without a name between Switch Off and the summary');
+  // While Switch Off is pending, its button is dimmed and busy, and says what is happening.
+  for (const site of ['ChatGPT', 'Gemini']) {
+    const at = shownNames.findIndex(item => item.name === `Switch Off ${site}’s Memory`);
+    assert.ok(at >= 0, `the ${site} reveal's primary was never seen: ${JSON.stringify(shownNames)}`);
+    assert.deepEqual(shownNames[at + 1], { name: `Switching Off ${site}’s Memory…`, disabled: true, busy: true },
+      `${site}: the pending Switch Off has no name of its own: ${JSON.stringify(shownNames)}`);
+  }
+  assert.equal(shownNames.at(-1).name, 'Try It in Gemini', `the summary's primary: ${JSON.stringify(shownNames)}`);
   await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).click();
   await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).waitFor({ state: 'detached' });
   await owner.bringToFront();

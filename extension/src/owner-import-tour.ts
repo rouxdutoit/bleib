@@ -2,7 +2,7 @@ import { permissionExplanation, requestSite } from './provider-consent';
 import { providerCopy } from './copy';
 import { importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { revealImport } from './import-review-reveal';
-import { keepMemoryOn, possessive, switchOffMemory } from './import-reveal-copy';
+import { keepMemoryOn, possessive, switchingOffMemory, switchOffMemory } from './import-reveal-copy';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
@@ -269,6 +269,10 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     if (practice() && !after.hidden) { await tourMessage('practice'); after.hidden = true; paintFooter(); return; }
     await finish();
   }, true);
+  // Its words (Continue, Try It in …, Done) come from the run, which the sheet reads after it opens. Until then the
+  // button waits hidden, so the sheet never shows a default button without a name, or one Return could press before
+  // bleib knows what it does (lf7 gate: axe caught the summary's primary empty as the last reveal handed over).
+  primary.hidden = true;
   const after = button(t('Not Now', 'Nicht jetzt'), async () => {
     if (running(run, Date.now())) { close(); return; }
     await finish();
@@ -524,7 +528,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
     async function switching(notNow: HTMLButtonElement, primary: HTMLButtonElement) {
       notNow.disabled = true;
       primary.disabled = true;
-      primary.textContent = t('Switching Off…', 'Wird ausgeschaltet …');
+      primary.textContent = switchingOffMemory(view.language, name);
       setLines(report, t(`Switching off ${possessive(name)} memory…`, `bleib schaltet das Gedächtnis von ${name} aus …`));
       report.setAttribute('role', 'status');
       const outcome = await switchOutcome(site, shell);

@@ -65,6 +65,10 @@ export const unreadHeading = (language: Language) => words(language, 'Lines blei
 export const switchOffMemory = (language: Language, name: string) =>
   words(language, `Switch Off ${possessive(name)} Memory`, `Gedächtnis von ${name} ausschalten`);
 
+// The same button while bleib switches it off: dimmed and busy, it still names whose memory (lf7 gate).
+export const switchingOffMemory = (language: Language, name: string) =>
+  words(language, `Switching Off ${possessive(name)} Memory…`, `Gedächtnis von ${name} wird ausgeschaltet …`);
+
 // The review's groups, in its order; the reveal lists what was kept under the same headings.
 export const importGroupOrder: readonly Group[] = ['about', 'preferences', 'memories', 'asked'];
 export const importGroupLabel = (language: Language, group: Group, name = 'ChatGPT') => ({
