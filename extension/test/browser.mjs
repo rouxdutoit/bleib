@@ -728,7 +728,8 @@ async function inPageAsk(t, locale) {
     const page = await pageAt(url(fixturePaths.claude.chat + '?memoryOff=1'));
     await bleibReady(page);
     await field(page).pressSequentially(message);
-    await setTimeout(400);
+    // The person may pause before Send: the fact is read from the sent message, with no time window (lf5 Decide 4).
+    await setTimeout(2600);
     await sendDraft(page);
     const offer = page.locator('aside > .save-offer');
     await offer.waitFor();

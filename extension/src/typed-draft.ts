@@ -58,7 +58,9 @@ export class TypedDraft {
     return false;
   }
 
-  read(current: string, now: number) {
-    return this.valid && current.replaceAll('\u00a0', ' ') === this.value && now - this.keyAt <= 2000 ? current : undefined;
+  // The draft as the person's own edits left it, however long they paused before Send: only an edit that wasn't
+  // theirs (a page rewrite, a paste, a keyless insert) ends it, never the time (LOOPFIX 6, lf5 Decide 4).
+  read(current: string) {
+    return this.valid && current.replaceAll('\u00a0', ' ') === this.value ? current : undefined;
   }
 }
