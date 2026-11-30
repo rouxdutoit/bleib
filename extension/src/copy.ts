@@ -10,7 +10,7 @@ const en = {
   asksFirst: (label: string) => `${label} · Ask each time`,
   privateInBleib: 'Private details need your approval.',
   sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
-  reviewNeeded: 'Review sharing', approveWaiting: 'Confirm in the bleib window.', showWindow: 'Show Window',
+  approveWaiting: 'Confirm in the bleib window.', showWindow: 'Show Window',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Some of it was sensitive.'}`,
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,
@@ -79,7 +79,7 @@ const de: typeof en = {
   asksFirst: (label: string) => `${label} · Jedes Mal fragen`,
   privateInBleib: 'Bei privaten Angaben fragt bleib jedes Mal.',
   sharingRules: 'Bei Kontaktdaten, Angaben zu deiner Identität, Anmeldedaten und anderen sensiblen Angaben fragt bleib jedes Mal. „Immer hinzufügen“ schaltet sich nach 90 Tagen ohne Nutzung von selbst aus.',
-  reviewNeeded: 'Freigabe prüfen', approveWaiting: 'Bestätige im bleib-Fenster.', showWindow: 'Fenster zeigen',
+  approveWaiting: 'Bestätige im bleib-Fenster.', showWindow: 'Fenster zeigen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
     : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Darunter war Sensibles.'}`,
   weekly: (count: number) => count === 1 ? 'In deinem bleib wartet eine Erinnerung auf dich.' : `In deinem bleib warten ${count} Erinnerungen auf dich.`,
