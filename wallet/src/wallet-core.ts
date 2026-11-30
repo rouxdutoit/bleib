@@ -1316,13 +1316,16 @@ export class WalletCore {
 
   // A confirmed save ("Save to bleib?", or something told to bleib that it can't place) is Private: it is offered when
   // it helps and asks each time, never added by itself (promise audit 2 P61b, N02, N03).
+  private async holdsFact(store: Store, content: string) {
+    for (const entry of store.entries.values()) {
+      if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) return true;
+    }
+    return false;
+  }
+
   private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false, replace?: Entry) {
     const time = new Date(this.now()).toISOString();
-    for (const entry of store.entries.values()) {
-      if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
-        return { state: 'duplicate' as const, kind: assessment.kind };
-      }
-    }
+    if (await this.holdsFact(store, content)) return { state: 'duplicate' as const, kind: assessment.kind };
     const id = randomUUID();
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
@@ -1373,6 +1376,8 @@ export class WalletCore {
       if (captureBy !== 'owner' && everydayLike(store, note, assessment)) return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
       return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }
+    // A fact bleib already holds, told again in any chat, is never offered a second time (real-site run, 0.9.11).
+    if (await this.holdsFact(store, note)) return { state: 'duplicate', kind: assessment.kind } as const;
     const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
       !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
@@ -1474,7 +1479,9 @@ export class WalletCore {
       if (input.capture) return this.captureFact(store, agent.id, note, input.ticket);
       if (input.ticket) return { state: 'invalid' } as const;
       const assessment = assessFact(note);
-      const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
+      // A fact bleib already holds, told again in any chat, is never offered a second time (real-site run, 0.9.11).
+    if (await this.holdsFact(store, note)) return { state: 'duplicate', kind: assessment.kind } as const;
+    const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
         !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
       if (assessment.automatic && !store.privateKinds.has('preferences') && !protectedSlot) return this.saveCaptured(store, agent.id, note);
       const proposals = [...store.proposals.values()];

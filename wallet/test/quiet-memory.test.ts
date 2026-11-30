@@ -159,6 +159,18 @@ it('asks once about an everyday like, saves it as everyday, then keeps the next 
   expect(health).not.toHaveProperty('everyday');
 });
 
+it('never offers to save a fact the vault already holds, from another AI either (real-site run, 0.9.11)', async () => {
+  const note = 'I am allergic to peanuts.';
+  const fromClaude = { action: 'propose', credential, site: 'claude', note, capture: 'offer' };
+  const offer = await ipc(fromClaude);
+  expect(offer.state).toBe('confirm_save');
+  expect(await ipc({ ...fromClaude, ticket: offer.ticket })).toMatchObject({ state: 'saved' });
+  const again = await ipc({ action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' });
+  expect(again).toMatchObject({ state: 'duplicate', kind: 'health' });
+  expect(again).not.toHaveProperty('ticket');
+  expect(await daemon.wallet.entries()).toHaveLength(1);
+});
+
 it('only undoes an explicit private capture with its live bound ticket', async () => {
   const note = 'I have asthma.';
   const request = { action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' };
