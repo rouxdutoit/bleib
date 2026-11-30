@@ -28,9 +28,9 @@ const svg = (name: string, cls = 'g') => icon(name as IconName, cls);
 const cx = (n: number) => `reveal at-${n}`;
 /** What plays the steps (scripts/story.ts) and holds the finished height (scripts/reserve.js). Scene 2 is a chat window,
  *  so, as in the hero, the window's body plays and holds it, and the message box never moves. */
-/** Scenes 1 and 4 replay each time they come back into view, and still play with reduced motion, calmly, since their
- *  point is the change itself: the scramble, and the ask before the tap (scripts/story.ts). */
-const replay = scene === 0 || scene === 3 ? { 'data-replay': '' } : {};
+/** Scene 1 replays each time it comes back into view, and still plays with reduced motion, calmly, since its point is the
+ *  change itself: the scramble (scripts/story.ts). Every other scene plays once. */
+const replay = scene === 0 ? { 'data-replay': '' } : {};
 const play = { ...replay, 'data-sv': '', 'data-steps': STEPS[scene], 'data-interval': INTERVAL[scene], 'data-start': START[scene], 'data-gaps': GAPS[scene] || undefined, 'data-step': '0' };
 /** Scenes 2 and 4 hold their finished height inside the chat itself, so the message box stays at the bottom and only
  *  the space above it fills; the tray around them never grows. */
