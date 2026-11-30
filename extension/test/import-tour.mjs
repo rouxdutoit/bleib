@@ -175,6 +175,7 @@ const revealExpected = {
     preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.'), t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'),
       t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.'), t('I have asthma.', 'Ich habe Asthma.')],
+    asked: [t('I have asked about hiking routes in the Black Forest.', 'Ich habe nach Wanderwegen im Schwarzwald gefragt.')],
   } }),
 };
 async function openOwner(locale) {
@@ -312,7 +313,9 @@ const answerFor = (site, de, first) => {
     ],
     memories: first ? [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')] :
       site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.'),
-        t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.')] :
+        t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.'),
+        // A past question waits unticked in its own group (LOOPFIX 6 finding 8).
+        t('I have asked about hiking routes in the Black Forest.', 'Ich habe nach Wanderwegen im Schwarzwald gefragt.')] :
       [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I have asthma.', 'Ich habe Asthma.')],
   };
 };
@@ -471,6 +474,13 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     }
   } else {
     assert.equal(await sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.'), exact: true }).count(), 0, 'what bleib has is not ticked again');
+    if (site === 'gemini') {
+      // The past question is listed, unticked, under one line saying why, and isn't counted (finding 8).
+      const asked = t('I have asked about hiking routes in the Black Forest.', 'Ich habe nach Wanderwegen im Schwarzwald gefragt.');
+      assert.equal(await sheet.getByRole('checkbox', { name: asked, exact: true }).isChecked(), false, 'a past question came in ticked');
+      assert.match(await sheet.locator('.grouped-list:has(.group-footer)').last().locator('.group-footer').innerText(),
+        de ? /^Frühere Fragen, als Kontext selten nützlich\./u : /^Past questions, rarely useful as context\./u);
+    }
     if (site === 'claude') {
       const conflict = sheet.getByRole('combobox', { name: t(`Choose for “${answer.memories[0]}”`, `Auswahl für „${answer.memories[0]}“`), exact: true });
       assert.equal(await conflict.inputValue(), 'keep');

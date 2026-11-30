@@ -8,11 +8,11 @@ const possessive = name => /s$/iu.test(name) ? `${name}’` : `${name}’s`;
 export const revealWords = (locale, name) => locale === 'de-DE' ? {
   title: `Das hat ${name} über dich gespeichert.`, line: 'Jetzt gehören sie dir.', partLine: 'Jetzt gehören dir die, die du behalten hast.',
   primary: `Gedächtnis von ${name} ausschalten`, notNow: 'Nicht jetzt', undo: 'Import widerrufen', already: 'Schon in deinem bleib',
-  groups: { about: 'Über dich', preferences: 'Wie KIs antworten sollen', memories: 'Erinnerungen' },
+  groups: { about: 'Über dich', preferences: 'Wie KIs antworten sollen', memories: 'Erinnerungen', asked: `Was du ${name} gefragt hast` },
 } : {
   title: `This is what ${name} kept about you.`, line: 'Now they’re yours.', partLine: 'Now the ones you kept are yours.',
   primary: `Switch Off ${possessive(name)} Memory`, notNow: 'Not Now', undo: 'Undo Import', already: 'Already in your bleib',
-  groups: { about: 'About you', preferences: 'How AIs should answer', memories: 'Memories' },
+  groups: { about: 'About you', preferences: 'How AIs should answer', memories: 'Memories', asked: `Things you asked ${name} about` },
 };
 
 // Measured in the page (founder item 17): the sheet centred in the window, its padding symmetric, header, body and footer
