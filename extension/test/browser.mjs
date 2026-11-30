@@ -1716,6 +1716,16 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('language-menu-keyboard');
   await page.getByRole('menuitemradio', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
   await page.waitForFunction(language => document.documentElement.lang === language, alternate);
+  // 0.9.11 P2: the sidebar's categories follow the new language at once, never only after a reload.
+  const categoryLabels = page.locator('.owner-nav .nav-item[data-key] .nav-label');
+  await page.waitForFunction(all => document.querySelector('.owner-nav .nav-item[data-key=all] .nav-label')?.textContent === all,
+    alternate === 'de' ? 'Alle' : 'All', { timeout: 5000 }).catch(async () => {
+    throw new Error('the sidebar categories stayed in the old language: ' + (await categoryLabels.allInnerTexts()).join(', '));
+  });
+  const english = ['Activities', 'Food', 'Health', 'Identity', 'Learning', 'Money', 'People', 'Places', 'Plans', 'Preferences', 'Private', 'Travel', 'Work'];
+  const german = ['Aktivitäten', 'Essen', 'Gesundheit', 'Identität', 'Lernen', 'Geld', 'Personen', 'Orte', 'Termine', 'Vorlieben', 'Privat', 'Reisen', 'Arbeit'];
+  const stale = (await categoryLabels.allInnerTexts()).filter(label => (alternate === 'de' ? english : german).includes(label));
+  assert.deepEqual(stale, [], 'the sidebar categories stayed in the old language');
   await picker.press('Enter');
   await page.keyboard.press('Escape');
   assert.equal(await picker.getAttribute('aria-expanded'), 'false');

@@ -131,6 +131,8 @@ function localePicker(view: OwnerView) {
       } else if (next) localStorage.setItem(languageKey, next);
       else localStorage.removeItem(languageKey);
       locale = next;
+      // The sidebar's categories were labelled in the old language; they are drawn again in the new one.
+      categoryCache = undefined;
       await mirrorLanguage();
       await view.reload();
       app.querySelector<HTMLElement>('.language-menu .menu-trigger')?.focus();
