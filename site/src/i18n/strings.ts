@@ -151,7 +151,7 @@ const en = {
       done: 'Added',
       sub: 'Private · waits for your OK',
       once: 'Only for this message',
-      fact: 'Health notes',
+      fact: 'Health',
       secret: 'Mild asthma',
       draft: 'Plan my running week.',
     },
@@ -160,7 +160,7 @@ const en = {
       title: 'Recently shared',
       rows: [
         { ai: 'Gemini', shared: 'Window seat, Train', time: 'Just now' },
-        { ai: 'Claude', shared: 'Health notes, once', time: '20:15' },
+        { ai: 'Claude', shared: 'Health, once', time: '20:15' },
         { ai: 'ChatGPT', shared: 'Short answers', time: 'Yesterday' },
       ],
       footer: 'Kept on this device.',
