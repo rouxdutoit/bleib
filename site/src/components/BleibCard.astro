@@ -110,15 +110,16 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   /* The card is yellow in both themes, so its focus ring is always black. */
   button.x:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; border-radius: 50%; }
   /* The private ask: the one notice in black, with bleib yellow words, the tile inverted (yellow tile, black mark) and a
-     white button, so it can't be missed. Pills take yellow on a faint yellow wash. */
+     white button, so it can't be missed. Its pills mirror the white pills on yellow: a neutral dark grey step up from
+     the black (Apple's dark grey fill), with the notice's yellow ink. */
   .private .fill { background: #0a0a0a; color: #f6e79a; box-shadow: inset 0 0 0 1px rgba(246, 231, 154, .18); }
   .private .tile { background: #f6e79a; color: #0a0a0a; }
   .private .fill-title { color: #f6e79a; }
   .private .sub { color: rgba(246, 231, 154, .72); }
   .private .add, :global(.s3) .private .add { background: #fff; color: #0a0a0a; }
-  .private .facts li { background: rgba(246, 231, 154, .16); color: #f6e79a; }
+  .private .facts li { background: #2c2c2e; color: #f6e79a; }
   .private .sym { color: #f6e79a; }
-  .private .x { background: rgba(246, 231, 154, .22); color: #f6e79a; }
+  .private .x { background: rgba(255, 255, 255, .14); color: #f6e79a; }
   .priv { max-width: 100%; min-width: 0; }
   .priv .sym, .priv .x, .cat { flex: none; }
   .cat { font-weight: 600; }
