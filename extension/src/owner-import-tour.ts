@@ -497,8 +497,8 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       removeEventListener('focus', returned);
       document.removeEventListener('visibilitychange', returned);
     }, { once: true });
-    // The next step is switching off this AI's memory: one tap saves what is ticked, and bleib switches it off in that AI's
-    // tab while this sheet says what happened (findings 10, 24). Not Now saves too and carries the run on to the next
+    // The next step is switching off this AI's memory: one tap saves what is ticked, and bleib switches it off on that AI's
+    // own settings page, in front, then comes back here to say what happened (findings 10, 24). Not Now saves too and carries the run on to the next
     // reveal; it never ends it (P1-2).
     const footerFor = (contents: string[]) => (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
       const move = (later: boolean) => async () => {
@@ -522,9 +522,10 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       shell.addEventListener('close', () => carryOnTo(value), { once: true });
       shell.close();
     };
-    // bleib switches the memory off in that AI's tab, out of sight; the sheet says so as it happens: "Switching off
-    // ChatGPT's memory…", then "ChatGPT's memory is off" with a tick, then the next reveal. Where the page didn't let bleib,
-    // that tab comes forward with the guide, and this sheet says where to finish.
+    // bleib switches the memory off on that AI's settings page, brought to the front; meanwhile this sheet says "Switching
+    // off ChatGPT's memory…", and once the page has read it off and this window is back, "ChatGPT's memory is off" with a
+    // tick, then the next reveal. Where the page didn't let bleib, that page keeps the guide, and this sheet says where to
+    // finish.
     async function switching(notNow: HTMLButtonElement, primary: HTMLButtonElement) {
       notNow.disabled = true;
       primary.disabled = true;

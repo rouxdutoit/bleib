@@ -191,7 +191,7 @@ const en: Docs = {
         id: 'off',
         h: 'Switch their memory off',
         blocks: [
-          { p: 'Once your memories are in your bleib, you can switch off the memory in ChatGPT, Claude and Gemini. bleib opens that AI’s memory settings and shows you the switch. You switch it off yourself, and bleib checks that it’s really off.' },
+          { p: 'Once your memories are in your bleib, you can switch off the memory in ChatGPT, Claude and Gemini. After your one tap, bleib brings that AI’s memory settings to the front and switches it off there while you watch, then checks that it’s really off. If the page has changed, bleib points at the switch and you switch it off yourself.' },
           { p: 'Bring your memories in first, so nothing is lost. Switching off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.' },
         ],
       },
@@ -806,7 +806,7 @@ const de: Docs = {
         id: 'off',
         h: 'Schalte ihr Gedächtnis aus',
         blocks: [
-          { p: 'Sind deine Erinnerungen in deinem bleib, kannst du das Gedächtnis in ChatGPT, Claude und Gemini ausschalten. bleib öffnet die Gedächtnis-Einstellungen der KI und zeigt dir den Schalter. Du schaltest es selbst aus, und bleib prüft, ob es wirklich aus ist.' },
+          { p: 'Sind deine Erinnerungen in deinem bleib, kannst du das Gedächtnis in ChatGPT, Claude und Gemini ausschalten. Nach deinem einen Tipp holt bleib die Gedächtnis-Einstellungen der KI nach vorn und schaltet es dort vor deinen Augen aus, dann prüft bleib, ob es wirklich aus ist. Hat sich die Seite geändert, zeigt bleib dir den Schalter, und du schaltest es selbst aus.' },
           { p: 'Hol deine Erinnerungen zuerst in dein bleib, dann geht nichts verloren. Ausschalten ist nicht löschen: Was die KI schon gespeichert hat, bleibt dort in deinem Konto, bis du es in ihren Einstellungen löschst. bleib löscht nie etwas für dich.' },
         ],
       },

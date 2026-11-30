@@ -55,8 +55,8 @@ async function unpacked(build) {
 
 // A fresh bleib on the store build: Chrome, the routed AI pages, a vault (passphrase, or passkey on a virtual
 // authenticator), and the owner page's own calls.
-// `memory`: ChatGPT's memory switch on its settings page, 'on' or 'off', or 'none' for a page bleib can't read; `stuck`
-// makes the switch ignore clicks.
+// `memory`: ChatGPT's memory switch on its settings page, 'on' or 'off', 'none' for a page with no switch, or 'changed'
+// for a page whose switch bleib doesn't recognise; `stuck` makes the switch ignore clicks.
 export async function session(build, { passkey = false, locale = 'en-US', memory = 'on', stuck = false, signedOut = false } = {}) {
   const path = await unpacked(build);
   const browser = await brandedChrome(locale);
@@ -69,11 +69,16 @@ export async function session(build, { passkey = false, locale = 'en-US', memory
     if (url.searchParams.has('challenge')) return route.fulfill({ contentType: 'text/html',
       body: '<!doctype html><html lang="en"><head><title>Just a moment...</title></head><body><div id="challenge-stage"><h1>Verify you are human</h1></div></body></html>' });
     // ChatGPT's Personalization page with its memory switch (structure as of 29 Nov 2026).
+    // `changed` is a redesigned page whose switch bleib doesn't recognise. Every click on a switch is recorded with
+    // whether the page was in front, so a check can prove bleib never clicked out of sight, or never clicked at all.
     if (url.pathname.startsWith('/settings/personalization')) {
-      const control = memory === 'none' ? '' : `<button type="button" role="switch" aria-label="${memorySwitchLabels.chatgpt[0]}" aria-checked="${memory === 'on'}"
+      const name = memory === 'changed' ? 'Let ChatGPT remember things (new)' : memorySwitchLabels.chatgpt[0];
+      const control = memory === 'none' ? '' : `<button type="button" role="switch" aria-label="${name}" aria-checked="${memory !== 'off'}"
         ${stuck ? '' : 'onclick="this.setAttribute(\'aria-checked\', \'false\')"'}>Memory</button>`;
+      const recorder = '<script>window.switchClicks = []; document.addEventListener("click", event => { if (event.target.closest("[role=switch]")) ' +
+        'window.switchClicks.push({ visible: document.visibilityState, trusted: event.isTrusted }); }, true);</script>';
       return route.fulfill({ contentType: 'text/html', body: fixture(new URL('/chatgpt/settings/personalization', url.origin))
-        .replace('</main>', `<section aria-label="Personalization"><h2>Memory</h2>${control}</section>${marker}</main>`) });
+        .replace('</main>', `<section aria-label="Personalization"><h2>Memory</h2>${control}</section>${marker}</main>${recorder}`) });
     }
     const path = /^\/auth\/login/u.test(url.pathname) ? '/chatgpt/auth/login' : fixturePaths.chatgpt.chat;
     const out = signedOut || url.searchParams.has('signedOut');
@@ -786,45 +791,113 @@ export async function checkSwitchOffFails(build) {
     const opened = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'memory-switch-off', site: 'chatgpt' }));
     assert.equal(opened.state, 'opened');
     const ai = await waitFor(() => s.context.pages().find(page => page.url().includes('/settings/personalization')), 'no settings tab', 15_000);
-    await waitFor(async () => /bleib couldn’t switch off ChatGPT’s memory here\.[\s|]*Switch off the outlined switch\./u.test(await chatCardText(ai)), 'no honest fallback', 15_000);
+    await waitFor(async () => (await chatCardText(ai)).includes('Tap this switch to turn ChatGPT’s memory off.'), 'no honest fallback', 15_000);
     assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'true');
+    assert.ok(await outlineOver(ai, ai.getByRole('switch')), 'the fallback did not point at the switch');
     assert.doesNotMatch(await chatCardText(ai), /memory is off\./u, 'a stuck switch was reported off');
   } finally { await s.close(); }
 }
 
-// Founder law, loop 5: after the reveal's Switch Off, bleib switches the memory off itself with the AI tab in view. The
-// tour's own card says so and carries on; the plain memory guide never covers it (it did when the tab was visible).
-export async function checkTourSwitchOff(build) {
-  const s = await session(build, { memory: 'on' });
+// The tab in front of the focused window, as the person sees it.
+const frontTab = async s => (await s.owner.evaluate(() => chrome.tabs.query({ active: true, lastFocusedWindow: true })))[0]?.url ?? '';
+
+// bleib's guide outline (in its closed shadow root) is drawn over this control.
+async function outlineOver(page, control) {
+  const cdp = await page.context().newCDPSession(page);
   try {
-    await giveChatAccess(s.owner);
-    await s.owner.goto(`${s.base}/owner.html#bring`);
-    const start = s.owner.getByRole('button', { name: 'Continue', exact: true });
-    await start.waitFor({ timeout: 15_000 });
-    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
-    const opened = s.context.waitForEvent('page');
-    await start.click();
-    const ai = await opened;
-    const composer = ai.getByRole('textbox', { name: 'Message' });
-    await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
-    await ai.bringToFront();
-    await bleibSent(ai);
-    await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
-      about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.'] }));
-    const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
-    await reveal.waitFor({ timeout: 15_000 });
-    await reveal.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
-    // bleib switches it off in ChatGPT's tab, and the reveal says so (LOOPFIX 6 findings 10, 24); with the tab in view, its
-    // own card says so too, and the plain memory guide never covers it.
-    await ai.bringToFront();
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    const find = node => node.attributes?.some((value, index) => index % 2 === 1 && node.attributes[index - 1] === 'class' && value.split(' ').includes('guide-outline'))
+      ? node : [...node.children ?? [], ...node.shadowRoots ?? []].map(find).find(Boolean);
+    const outline = find(root);
+    if (!outline || outline.attributes.includes('hidden')) return false;
+    const { model } = await cdp.send('DOM.getBoxModel', { nodeId: outline.nodeId }).catch(() => ({}));
+    const box = await control.boundingBox();
+    if (!model || !box) return false;
+    const [left, top] = model.border;
+    return left <= box.x + 1 && top <= box.y + 1 && left + model.width >= box.x + box.width - 1 && top + model.height >= box.y + box.height - 1;
+  } finally { await cdp.detach(); }
+}
+
+// One ChatGPT run up to its reveal, in a session whose settings page is `memory` (and `stuck`).
+async function revealedRun(options) {
+  const s = await session(options.build, options);
+  await giveChatAccess(s.owner);
+  await s.owner.goto(`${s.base}/owner.html#bring`);
+  const start = s.owner.getByRole('button', { name: 'Continue', exact: true });
+  await start.waitFor({ timeout: 15_000 });
+  for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+  const opened = s.context.waitForEvent('page');
+  await start.click();
+  const ai = await opened;
+  const composer = ai.getByRole('textbox', { name: 'Message' });
+  await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
+  await ai.bringToFront();
+  await bleibSent(ai);
+  await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+    about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.'] }));
+  const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  await reveal.waitFor({ timeout: 15_000 });
+  await s.owner.bringToFront();
+  assert.match(await frontTab(s), /\/owner\.html/u, 'the reveal is not in front before Switch Off');
+  await reveal.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
+  return { s, ai, reveal };
+}
+
+// Founder, 30 Nov 2026 (visible, one tap; Chrome Web Store 2026 policy): the reveal's Switch Off brings ChatGPT's own
+// settings to the front, highlights its switch with "Switching off ChatGPT's memory…", flips it there in view, reads it
+// back and says so, then brings the bleib window back, where the reveal says it too. No test step brings a tab forward.
+export async function checkTourSwitchOff(build) {
+  const { s, ai, reveal } = await revealedRun({ build, memory: 'on' });
+  try {
     await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
-    await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'the tour card did not say the memory is off', 15_000);
+    const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
+    await waitFor(async () => (await chatCardText(ai)).includes('Switching off ChatGPT’s memory…'), 'no card while switching', 15_000);
+    assert.match(await frontTab(s), /\/settings\/personalization/u, 'ChatGPT’s settings are not the tab in front while bleib switches');
+    assert.equal(await ai.evaluate(() => document.visibilityState), 'visible');
+    await waitFor(() => outlineOver(ai, toggle), 'the switch was not highlighted before it flipped', 5000);
+    assert.equal(await toggle.getAttribute('aria-checked'), 'true', 'the switch flipped before the person could see it');
+    await waitFor(async () => await toggle.getAttribute('aria-checked') === 'false', 'bleib did not switch it off', 10_000);
+    assert.deepEqual(await ai.evaluate(() => window.switchClicks), [{ visible: 'visible', trusted: false }], 'one click, in view');
+    await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'the page did not say the memory is off', 10_000);
+    assert.match(await frontTab(s), /\/settings\/personalization/u, 'the bleib window came back before the page said it was off');
     assert.doesNotMatch(await chatCardText(ai), /Switch off ChatGPT’s memory\?/u, 'the plain memory guide covered the tour');
+    // Focus comes back to the bleib window, where the reveal says it too.
+    await waitFor(async () => /\/owner\.html/u.test(await frontTab(s)), 'focus did not return to bleib', 10_000);
     await reveal.locator('.setup-success').filter({ hasText: 'ChatGPT’s memory is off.' }).waitFor({ timeout: 15_000 });
     assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('importTourChoicesV1'))).importTourChoicesV1?.chatgpt, 'off', 'bleib did not switch the memory off');
     // The run carries on by itself: the summary, which waits, offers practice in ChatGPT.
     await s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true }).getByRole('button', { name: 'Try It in ChatGPT', exact: true }).waitFor({ timeout: 15_000 });
   } finally { await s.close(); }
+}
+
+// A changed page is never guessed at: with a switch bleib doesn't recognise, nothing is clicked; the page stays in front
+// with the guide, and the reveal says where to finish. A switch that won't move is pointed at for the person's own tap;
+// bleib sees it off and brings the bleib window back.
+export async function checkTourSwitchOffFallback(build) {
+  const changed = await revealedRun({ build, memory: 'changed' });
+  try {
+    const { s, ai, reveal } = changed;
+    await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
+    await waitFor(async () => (await chatCardText(ai)).includes('bleib couldn’t switch off ChatGPT’s memory here.'), 'a changed page got no guide', 20_000);
+    assert.match(await frontTab(s), /\/settings\/personalization/u, 'the guide is not in front');
+    assert.deepEqual(await ai.evaluate(() => window.switchClicks), [], 'bleib clicked on a page it didn’t recognise');
+    assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'true');
+    await reveal.getByText('bleib couldn’t switch off ChatGPT’s memory. Finish it in ChatGPT.', { exact: true }).waitFor({ timeout: 10_000 });
+  } finally { await changed.s.close(); }
+  const stuck = await revealedRun({ build, memory: 'on', stuck: true });
+  try {
+    const { s, ai } = stuck;
+    const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
+    await waitFor(async () => (await chatCardText(ai)).includes('Tap this switch to turn ChatGPT’s memory off.'), 'a stuck switch got no pointer', 20_000);
+    assert.ok(await outlineOver(ai, toggle), 'the guide did not point at the switch');
+    assert.match(await frontTab(s), /\/settings\/personalization/u, 'the guide is not in front');
+    assert.doesNotMatch(await chatCardText(ai), /memory is off\./u, 'a stuck switch was reported off');
+    // The person's own tap: bleib reads it off and carries the run on in the bleib window.
+    await toggle.evaluate(node => node.setAttribute('aria-checked', 'false'));
+    await waitFor(async () => /\/owner\.html/u.test(await frontTab(s)), 'focus did not return to bleib after the person’s tap', 15_000);
+    await s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true }).getByRole('button', { name: 'Try It in ChatGPT', exact: true }).waitFor({ timeout: 15_000 });
+    assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('importTourChoicesV1'))).importTourChoicesV1?.chatgpt, 'off');
+  } finally { await stuck.s.close(); }
 }
 
 // Spike, 29 Nov 2026: a signed-out ChatGPT still shows a composer. bleib types nothing there and offers Log In; and a
@@ -976,7 +1049,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'closed') { await checkImportTabClosed(build); console.log('loop 5 founder: AI tab closed mid-import'); }
   if (!only || only === 'volume') console.log('loop 5 spike: 400 items', await checkImportVolume(build));
   if (!only || only === 'empty') { for (const memory of ['off', 'on', 'none']) { await checkEmptyAnswer(build, memory); console.log('loop 5: empty answer, memory', memory); } }
-  if (!only || only === 'tourswitch') { await checkTourSwitchOff(build); console.log('loop 5: the tour switches memory off with the tab in view'); }
+  if (!only || only === 'tourswitch') { await checkTourSwitchOff(build); console.log('founder 30 Nov: Switch Off flips the AI’s switch in view, then bleib comes back'); }
+  if (!only || only === 'tourfallback') { await checkTourSwitchOffFallback(build); console.log('founder 30 Nov: a changed page is guided with no click'); }
   if (!only || only === 'switchfail') { await checkSwitchOffFails(build); console.log('loop 5: Switch It Off falls back honestly'); }
   if (!only || only === 'signedout') { await checkSignedOutAndHidden(build); console.log('loop 5 spike: signed out with a composer, hidden tab'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }

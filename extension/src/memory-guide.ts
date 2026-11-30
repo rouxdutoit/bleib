@@ -84,7 +84,14 @@ export function memoryState(site: Site, root: Document = document): MemoryState 
 }
 
 const switchedOn = (control: HTMLElement) => control instanceof HTMLInputElement ? control.checked : control.getAttribute('aria-checked') === 'true';
+// The one memory switch still on, for the guided fallback to point at; none when there are several or none.
+export function activeSwitch(site: Site, root: Document = document) {
+  const active = memorySwitches(site, root).filter(switchedOn);
+  return active.length === 1 ? active[0] : undefined;
+}
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// How long a switch shows highlighted before bleib flips it, so the person sees what changes.
+const switchPace = 700;
 // The one choice bleib may press when an AI asks before its memory goes off: Claude's Pause memory, which keeps what it
 // remembers. Reset memory deletes it for good, so bleib never presses anything but this (finding 20).
 const safeChoice = /^(?:pause memory|pause|gedächtnis pausieren|erinnerungen pausieren|pausieren)$/iu;
@@ -101,34 +108,44 @@ function pageQuestion(site: Site, root: Document, before: Set<Element>): HTMLEle
     .find(node => visible(node) && safeChoice.test(controlText(node))) ?? 'unsafe';
 }
 
-// One switch, by its label, so a switch the page draws again after the click is still the same one.
-async function flip(site: Site, name: string, root: Document, until: number) {
+// One switch, by its label, so a switch the page draws again after the click is still the same one. It is shown first,
+// at a person's pace, and clicked only while the page is in front: bleib never changes a setting out of sight.
+async function flip(site: Site, name: string, root: Document, settle: number, show: (control?: HTMLElement) => void) {
   const find = () => memorySwitches(site, root).find(node => label(node, root) === name);
+  show(find());
+  await pause(switchPace);
+  const control = find();
+  if (!control || root.visibilityState !== 'visible') return 'stuck';
   const before = new Set(root.querySelectorAll(askSelector));
-  find()?.click();
+  control.click();
   let question: ReturnType<typeof pageQuestion>;
-  while (performance.now() < until) {
+  for (const until = performance.now() + settle; performance.now() < until;) {
     await pause(150);
     const control = find();
     if (control && !switchedOn(control)) return 'off';
     question = pageQuestion(site, root, before);
-    if (question instanceof HTMLElement) question.click();
+    if (question instanceof HTMLElement && root.visibilityState === 'visible') question.click();
   }
   return question === 'unsafe' ? 'unsafe' : 'stuck';
 }
 
-// Switch Off, after the person's one tap in bleib (founder, loop 5: the least work for them): bleib flips each memory
-// switch that is on, one at a time, answers the page's own question with its safe choice, and reads them all again.
-// Only a page that then reads off counts as 'off'; 'unsafe' means the page asked something bleib won't answer (the
-// guide names the safe choice), and 'stuck' that the switch didn't move. Either way the guide takes over, saying so.
+// Switch Off, after the person's one tap in bleib (founder, 30 Nov: visible, one tap): on the AI's own settings page, in
+// front, bleib highlights each memory switch that is on and flips it at a person's pace, answers the page's own question
+// with its safe choice, and reads them all again. Only a page that then reads off counts as 'off'; 'unsafe' means the
+// page asked something bleib won't answer (the guide names the safe choice), and 'stuck' that the switch didn't move or
+// the page went out of view. Either way the guide takes over, pointing at the switch for the person's own tap.
 export type SwitchOutcome = 'off' | 'stuck' | 'unsafe';
-export async function switchMemoryOff(site: Site, root: Document = document, settle = 3000): Promise<SwitchOutcome> {
+export async function switchMemoryOff(site: Site, root: Document = document, show: (control?: HTMLElement) => void = () => {},
+  settle = 3000): Promise<SwitchOutcome> {
+  if (root.visibilityState !== 'visible') return 'stuck';
   const names = memorySwitches(site, root).filter(switchedOn).map(control => label(control, root));
   if (!names.length) return memoryState(site, root) === 'off' ? 'off' : 'stuck';
-  for (const name of names) {
-    const outcome = await flip(site, name, root, performance.now() + settle);
-    if (outcome !== 'off') return outcome;
-  }
+  try {
+    for (const name of names) {
+      const outcome = await flip(site, name, root, settle, show);
+      if (outcome !== 'off') return outcome;
+    }
+  } finally { show(); }
   // Every switch, read together once the page has settled: both of Claude's, both of Gemini's.
   for (const until = performance.now() + 1000; memoryState(site, root) !== 'off'; await pause(150)) if (performance.now() >= until) return 'stuck';
   return 'off';
@@ -165,7 +182,7 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
     : `Once you’ve kept the details you want, you can switch off ${possessive(name)} memory here.`);
   const steps = element('ol', '', 'memory-steps');
   steps.append(...memorySteps(site, language).slice(here ? 1 : 0).map(step => element('li', step)));
-  const outlined = element('p', de ? 'Schalte den markierten Schalter aus.' : 'Switch off the outlined switch.');
+  const outlined = element('p', tapSwitchLine(site, language));
   const status = element('p', state === 'unknown'
     ? (de ? `Prüfe, ob das eigene Gedächtnis von ${name} an ist.` : `Check whether ${possessive(name)} own memory is on.`)
     : (de ? (state === 'on' ? `Das eigene Gedächtnis von ${name} ist noch an.` : `Das Gedächtnis von ${name} ist aus.`)
@@ -181,6 +198,11 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
     ...(inSettings ? [] : [openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true)]), ...activity,
     ...(extra ? [extra] : []));
 }
+
+// The guided fallback's one line, beside the outlined switch: the person's own tap switches it off.
+export const tapSwitchLine = (site: Site, language: 'en' | 'de') => language === 'de'
+  ? `Tippe auf diesen Schalter, um das Gedächtnis von ${providers[site].name} auszuschalten.`
+  : `Tap this switch to turn ${possessive(providers[site].name)} memory off.`;
 
 // "ChatGPT's memory is off" with a drawn tick, the one line that says bleib saw the switch off (findings 10, 21, 24).
 export function memoryOffLine(site: Site, language: 'en' | 'de') {

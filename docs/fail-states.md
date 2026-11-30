@@ -55,9 +55,9 @@ Apple's pattern throughout: a dimmed primary until the step can go (never a brow
 
 | Fail | What bleib shows | Way forward | Test |
 | --- | --- | --- | --- |
-| Normal case | After the person's one tap, bleib opens the AI's memory settings, switches each memory switch off, reads them again and says "ChatGPT's memory is off ✓". Two switches (Claude, Gemini) are switched together. Nothing is ever deleted. | — | `import-tour.mjs` (on → off, verified) |
-| The switch doesn't turn off, or isn't found | "bleib couldn’t switch off ChatGPT’s memory here. Switch off the outlined switch." with the switch outlined (the old guide); bleib never says it's off unless it read it off. | Flip the outlined switch | `checkSwitchOffFails` (EN); `import-tour.mjs` (DE) |
-| Settings page signed out or changed | No switch is found, so bleib falls back the same way and never claims it's off. | The AI's own settings | `checkSwitchOffFails` (same path); Founder: `tools/live-canary.mjs` |
+| Normal case | After the person's one tap, bleib brings the AI's memory settings to the front (never a background tab), shows "Switching off ChatGPT's memory…", outlines each memory switch that is on and flips it at a person's pace, reads them again and says "ChatGPT's memory is off ✓" for about 2 s, then brings the bleib window back, which says it too. Two switches (Claude, Gemini) are switched together; Claude's question gets Pause memory. Nothing is ever deleted. | — | `checkTourSwitchOff`; `import-tour.mjs` (on → off, verified) |
+| The switch doesn't turn off | "Tap this switch to turn ChatGPT's memory off." with the switch outlined; bleib never says it's off unless it read it off, and carries on once the person's own tap shows it off. | Tap the outlined switch | `checkTourSwitchOffFallback`, `checkSwitchOffFails` (EN); `import-tour.mjs` (DE) |
+| Settings page signed out or changed | No switch bleib recognises, so it clicks nothing: "bleib couldn’t switch off ChatGPT’s memory here." with the steps left, and never claims it's off. | The AI's own settings | `checkTourSwitchOffFallback`; Founder: `tools/live-canary.mjs` |
 | Gemini Apps Activity | A guide only: bleib links to the activity page and says what to switch; it never clicks there. | The AI's own page | Founder (the activity link is real Google, not in fixtures); `browser.mjs` memory guide for Gemini |
 | Deleting what an AI remembers | bleib never deletes; the guide shows where to delete on the AI's own page. | The AI's own page | `browser.mjs` memory guide (no delete control is ever clicked) |
 

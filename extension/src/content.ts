@@ -29,7 +29,7 @@ import { actions, button, element, setLines } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
-import { isMemorySettings, memoryState, pauseAdvice, settingsGuide, settledMemoryState, switchMemoryOff } from './memory-guide';
+import { activeSwitch, isMemorySettings, memoryState, pauseAdvice, settingsGuide, settledMemoryState, switchMemoryOff, tapSwitchLine } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, sites, surface, type Site } from './providers';
@@ -548,6 +548,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // During an import the tour paints its own card here and carries on once Memory is off; the plain guide would
       // cover that card and stop the tour (seen with the AI tab in view).
       if (tour.blocking()) return;
+      if (observedMemory === 'off') tour.point();
       // Once the person said Done to the line that says the memory is off, nothing more needs saying here.
       if (guideDone && observedMemory === 'off') { controls.replaceChildren(); return; }
       const site = route.site;
@@ -577,8 +578,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     positionControls();
   }
 
-  // Switch It Off from bleib opened this page: bleib switches the memory off here and confirms it, or says it couldn't
-  // and leaves the outlined switch to the person (founder, loop 5).
+  // Switch It Off from bleib opened this page, in front: bleib switches the memory off here in view and confirms it, or
+  // outlines the switch for the person's own tap.
   let autoOffAsked = false;
   let guideDone = false;
   async function autoSwitchOff(site: Site) {
@@ -590,11 +591,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // switches itself and answers Claude's question with Pause memory. The guide then says the AI's memory is off, with Done, or
   // a tell says why bleib couldn't.
   async function switchOffHere(site: Site) {
-    const outcome = await switchMemoryOff(site);
+    const outcome = await switchMemoryOff(site, document, control => tour.point(control));
     observedMemory = memoryState(site);
     resting();
     if (outcome === 'off') { void send({ action: 'tour-memory-off' }); return; }
-    tells.show(notification(outcome === 'unsafe' && site === 'claude' ? pauseAdvice[language] : copy.memoryNotOff(providers[site].name)));
+    // Never a guess: the switch left on is outlined for the person's own tap, or the line says bleib couldn't.
+    const left = activeSwitch(site);
+    tour.point(left);
+    tells.show(notification(outcome === 'unsafe' && site === 'claude' ? pauseAdvice[language]
+      : left ? tapSwitchLine(site, language) : copy.memoryNotOff(providers[site].name)));
   }
 
   async function manualFill() {

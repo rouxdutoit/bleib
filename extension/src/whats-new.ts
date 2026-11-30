@@ -123,8 +123,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Geändert: Ein eingeschalteter Schalter ist grün, wie Apple ihn zeichnet.',
   } },
   { id: 'switch-off-for-you', version: '0.9.10', kind: 'default-changed', text: {
-    en: 'Changed: After your tap on Switch Off, bleib switches off the AI’s own memory in the AI’s settings and checks the switch. If bleib can’t, it shows you the AI’s switch.',
-    de: 'Geändert: Nach deinem Tipp auf „Ausschalten“ schaltet bleib das eigene Gedächtnis der KI auf deren Seite aus und prüft den Schalter. Klappt das nicht, zeigt bleib dir den Schalter der KI.',
+    en: 'Changed: After your tap on Switch Off, bleib brings the AI’s settings to the front, switches its memory off there while you watch and checks the switch. If bleib can’t, it points at the AI’s switch for you.',
+    de: 'Geändert: Nach deinem Tipp auf „Ausschalten“ holt bleib die Seite der KI mit ihrem Gedächtnis nach vorn, schaltet es dort vor deinen Augen aus und prüft den Schalter. Klappt das nicht, zeigt bleib dir den Schalter der KI.',
   } },
   { id: 'turn-on-window', version: '0.9.10', kind: 'default-changed', text: {
     en: 'Changed: Turn On in a chat asks in a small bleib window before an AI you disconnected gets your memories again.',

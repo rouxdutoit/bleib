@@ -2,7 +2,7 @@ import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
 import { answerBaseline, answerWatcher, extendBaseline, importAnswerText, newReply, stillWriting, type AnswerBaseline } from './import-answer';
 import { draft, emptyDraft, insertDraft } from './insert';
-import { memoryGuide, memoryOffLine, memoryState, memorySwitches, pauseAdvice, settledMemoryState, switchMemoryOff, type SwitchOutcome } from './memory-guide';
+import { activeSwitch, memoryGuide, memoryOffLine, memoryState, memorySwitches, pauseAdvice, settledMemoryState, switchMemoryOff, tapSwitchLine, type SwitchOutcome } from './memory-guide';
 import { send } from './messages';
 import { destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
 import { sendSelector } from './draft-check-view';
@@ -20,6 +20,8 @@ const temporaryChat = [
 const humanPause = 1200;
 // How long bleib looks for the AI's Send button before it asks the person to press it.
 const sendWait = 5000;
+// How long the AI's page says its memory is off, with the switch in view, before the bleib window comes back.
+const offShown = 2000;
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
@@ -191,19 +193,23 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (!signal.aborted) await sendTour('memory-checked', { state });
   }
 
-  // Switch Off was the person's tap in the reveal: bleib flips the switches here itself, in a tab that may be out of
-  // sight, answers Claude's question with Pause memory, and reports what the page then shows. The bleib window says
-  // that the memory is off; anything else brings this tab forward with the guide, which says why (findings 10, 20).
+  // Switch Off was the person's tap in the reveal (founder, 30 Nov: visible, one tap). The background brought this tab to
+  // the front; here bleib highlights the AI's own switch, flips it at a person's pace with a one-line card, answers
+  // Claude's question with Pause memory, and reads it back. Verified off, the card says so for a moment before the bleib
+  // window comes back. Anything else, a changed page or a switch that won't move, is never guessed at: the card points at
+  // the switch for the person's own tap, and bleib carries on once it reads off.
   let switchTried = false;
   let switchOutcome: SwitchOutcome | 'unknown' | undefined;
   function trySwitch(site: Site) {
     switchTried = true;
     card(t(`Switching off ${nameOf(site)}’s memory…`, `bleib schaltet das Gedächtnis von ${nameOf(site)} aus …`));
-    void switchMemoryOff(site).then(async outcome => {
+    void switchMemoryOff(site, document, control => mark(control)).then(async outcome => {
       switchOutcome = outcome;
       previousState = undefined;
+      if (signal.aborted) return;
+      renderSettings(site);
+      if (outcome === 'off') await new Promise(resolve => setTimeout(resolve, offShown));
       if (!signal.aborted) await sendTour('switched', { outcome });
-      if (!signal.aborted) renderSettings(site);
     });
   }
   function renderSettings(site: Site) {
@@ -218,9 +224,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       void sendTour('switched', { outcome: 'unknown' });
     }
     if (!switchOutcome) return;
-    const active = memorySwitches(site).filter(control =>
-      control instanceof HTMLInputElement ? control.checked : control.getAttribute('aria-checked') === 'true');
-    mark(switchOutcome === 'off' || active.length !== 1 ? undefined : active[0]);
+    mark(switchOutcome === 'off' ? undefined : activeSwitch(site));
     const shown = switchOutcome === 'off' ? 'off' : memoryState(site);
     if (previousState === shown) return;
     previousState = shown;
@@ -231,16 +235,19 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       return;
     }
     // One way out (Not Now, which carries the run on) and, where bleib can't see the switch to confirm it, a way forward
-    // once the person has switched it off themselves (loop 3 P2-5).
+    // once the person has switched it off themselves.
     const later = button(t('Not Now', 'Nicht jetzt'), async () => { await sendTour('continue', {}); });
     later.classList.add('plain');
     const forward = shown === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: memoryState(site) === 'off' }); }, true)] : [];
     const guide = memoryGuide(site, shown, true, current?.language, undefined, actions(later, ...forward), true, true);
-    // Said plainly: bleib tried and the page didn't confirm it, or Claude asked something bleib won't answer for you.
-    const why = switchOutcome === 'unsafe' && site === 'claude' ? pauseAdvice[current?.language ?? 'en']
-      : t(`bleib couldn’t switch off ${nameOf(site)}’s memory here. Switch off the outlined switch.`,
-        `bleib konnte das Gedächtnis von ${nameOf(site)} hier nicht ausschalten. Schalte den markierten Schalter aus.`);
-    guide.querySelector('h2')?.after(element('p', why, 'secondary'));
+    // Said plainly: Claude asked something bleib won't answer for you, the outlined switch is the person's to tap, or
+    // bleib couldn't find the switch on this page.
+    const language = current?.language ?? 'en';
+    const single = shown === 'on' && memorySwitches(site).length === 1;
+    const why = switchOutcome === 'unsafe' && site === 'claude' ? pauseAdvice[language]
+      : marked ? single ? undefined : tapSwitchLine(site, language)
+      : t(`bleib couldn’t switch off ${nameOf(site)}’s memory here.`, `bleib konnte das Gedächtnis von ${nameOf(site)} hier nicht ausschalten.`);
+    if (why) guide.querySelector('h2')?.after(element('p', why, 'secondary'));
     show(guide, null);
   }
 
@@ -301,9 +308,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   async function paintStage(site: Site) {
     const route = destination(location.href);
     if (!route || !current || signal.aborted) return;
-    // A reply finishes in a background tab too (spike, 29 Nov 2026), and Switch Off runs in a tab out of sight: bleib does
-    // both while the tab is hidden. Nothing else is drawn there.
-    if (document.hidden && current.stage !== 'settings') {
+    // A reply finishes in a background tab too (spike, 29 Nov 2026): bleib reads it while the tab is hidden. Nothing else
+    // happens there; Switch Off waits until its page is in front.
+    if (document.hidden) {
       if (current.stage === 'sent' && promptSent) void readAnswer(site);
       return;
     }
@@ -379,6 +386,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       if (auto) setTimeout(() => { if (next.isConnected && !signal.aborted && current) void skipStep(); }, 4000);
       return next;
     },
+    // The switch bleib is about to flip, or the one left for the person's own tap, outlined on the AI's settings page.
+    point: (node?: HTMLElement) => mark(node),
     position: () => {
       placeGuideOutline(outline, marked);
       if (marked && !outline.hidden) placePopover(controls, marked);

@@ -186,7 +186,7 @@ async function a2(session) {
   await next.click();
   await waitFor(() => ai.isClosed(), 'the practice tab was not given back', 10_000);
   await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor();
-  results.push('LOOPFIX 6 bleib sends its own prompt, reads the answer, switches memory off in the background, and gives the tab back');
+  results.push('LOOPFIX 6 bleib sends its own prompt, reads the answer, switches memory off in view on the AI’s settings page, and gives the tab back');
 }
 
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.

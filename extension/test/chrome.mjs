@@ -16,7 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
-import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkSuggestedPassphrase, checkTourSwitchOff, checkSignedOutAndHidden, checkPasteMemories } from './chrome-loop5.mjs';
+import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkSuggestedPassphrase, checkTourSwitchOff, checkTourSwitchOffFallback, checkSignedOutAndHidden, checkPasteMemories } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { checkComposerSearch, checkLibrarySelect } from './chrome-library-select.mjs';
 import { skipFirstImport } from './first-import.mjs';
@@ -384,6 +384,7 @@ for (const memory of ['off', 'on', 'none']) await checkEmptyAnswer(resolve(dir, 
 await checkSwitchOffFails(resolve(dir, 'dist/chrome'));
 for (const locale of ['en-US', 'de-DE']) await checkSuggestedPassphrase(resolve(dir, 'dist/chrome'), locale);
 await checkTourSwitchOff(resolve(dir, 'dist/chrome'));
+await checkTourSwitchOffFallback(resolve(dir, 'dist/chrome'));
 await checkSignedOutAndHidden(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
 // LOOPFIX 6 findings 27 and 31: Search Your bleib searches in place at the composer; Your bleib selects, deletes and

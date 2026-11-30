@@ -13,7 +13,7 @@ const choicesKey = 'importTourChoicesV1';
 const duration = 40 * 60_000;
 // The run (LOOPFIX 6, findings 1–6, 9–11, 24): bleib asks every AI chosen, one after the other ('draft', 'sent', and
 // 'checking' an empty answer's memory switch), then shows each reveal in the bleib window ('review', and 'settings' while
-// it switches that AI's memory off in its own tab), and only then offers practice in the last AI ('example', 'practice').
+// that AI's own settings page is in front and its memory goes off), and only then offers practice in the last AI.
 // 'done' keeps what the run found for the summary until the person says Done.
 type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'checking' | 'example' | 'practice' | 'export' | 'done';
 // One AI of the run: its tab, and what bleib read there: the answer (handed to the bleib window once), how many lines it
@@ -305,16 +305,15 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     await store.set({ [emptyMemoryKey]: { ...stored, [tour.site]: state } });
     return nextRead(tour);
   }
-  // Switch Off, as the AI's settings page did it: off goes back to the bleib window, which says so; anything else brings
-  // this tab forward, where the guide shows what is left to do.
+  // Switch Off, as the AI's settings page did it in view: off brings the bleib window back, which says so; anything else
+  // keeps this tab in front, where the guide points at the switch for the person's own tap.
   if (action === 'tour-switched' && tour.stage === 'settings' && isMemorySettings(at)) {
     const outcome = (['off', 'stuck', 'unsafe'] as const).find(item => item === message.outcome) ?? 'unknown';
     if (outcome === 'off') await recordMemoryChoice(tour.site, 'off');
     await session.set({ [tourKey]: { ...tour, switched: { site: tour.site, outcome } } });
-    if (outcome !== 'off') {
-      await chrome.tabs.update(tour.tab, { active: true }).catch(() => {});
-      await focusWindowOf(tour.tab);
-    }
+    const front = outcome === 'off' ? tour.owner : tour.tab;
+    await chrome.tabs.update(front, { active: true }).catch(() => {});
+    await focusWindowOf(front);
     return reply('owner_ok');
   }
   // The guide's Not Now or Done, where bleib couldn't switch it off itself: the next reveal, in the bleib window.
@@ -393,16 +392,18 @@ async function toOwner(tour: Tour, route: string, inOwner: boolean, value: strin
   return reply('opened');
 }
 
-// Switch Off in the reveal: bleib opens that AI's memory settings in its tab, out of sight, and switches it off there;
-// the bleib window stays in front and says what happened (0.10 spec: bleib switches each memory off itself and verifies it).
+// Switch Off in the reveal is the person's tap (founder, 30 Nov: visible, one tap). bleib brings that AI's own memory
+// settings to the front, in its tab and window, where the page flips the switch in plain view and says so; the bleib
+// window comes back once the page has read it off. Nothing about the AI's settings ever changes out of sight.
 async function switchOff(tour: Tour): Promise<Reply> {
   let next: Tour = { ...tour, switched: undefined };
   if (!await chrome.tabs.get(tour.tab).catch(() => undefined)) {
-    const tabs = await stepTab(tour, tour.site, await chrome.tabs.get(tour.owner).catch(() => undefined), false);
+    const tabs = await stepTab(tour, tour.site, await chrome.tabs.get(tour.owner).catch(() => undefined), true);
     if (tabs.tab === undefined) return reply('unavailable');
     next = { ...next, tab: tabs.tab, restore: tabs.restore, opened: tabs.opened };
   }
-  await tourMove(next, 'settings', memorySettingsUrl(tour.site), false);
+  await tourMove(next, 'settings', memorySettingsUrl(tour.site));
+  await focusWindowOf(next.tab);
   return { state: 'opened', value: 'switching' };
 }
 

@@ -522,14 +522,15 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
   if (stuck) mockModes.set(site, 'stuck-switch');
   await byName(sheet, words.primary).click();
   if (first) await waitFor(async () => (await titles()).includes(fixedLine) || primary, 'the primary saved the fixed line with the answer');
-  // Findings 10, 24: bleib switches the memory off in that AI's tab, out of sight, and the sheet says so as it happens.
+  // Findings 10, 24: bleib switches the memory off on that AI's settings page, brought to the front, and the sheet says so.
   await sheet.getByText(t(`Switching off ${provider}’s memory…`, `bleib schaltet das Gedächtnis von ${provider} aus …`), { exact: true })
     .or(sheet.locator('.setup-success')).first().waitFor();
   if (stuck) {
     await sheet.getByText(t(`bleib couldn’t switch off ${provider}’s memory. Finish it in ${provider}.`, `bleib konnte das Gedächtnis von ${provider} nicht ausschalten. Mach es in ${provider} fertig.`), { exact: true }).waitFor({ timeout: 15_000 });
     const guide = ai.locator('aside > .chat-card');
-    await guide.getByText(t(`bleib couldn’t switch off ${provider}’s memory here. Switch off the outlined switch.`,
-      `bleib konnte das Gedächtnis von ${provider} hier nicht ausschalten. Schalte den markierten Schalter aus.`), { exact: true }).waitFor({ timeout: 10_000 });
+    // Never a guess (founder, 30 Nov): the guide points at the switch for the person's own tap.
+    await guide.getByText(t(`Tap this switch to turn ${provider}’s memory off.`,
+      `Tippe auf diesen Schalter, um das Gedächtnis von ${provider} auszuschalten.`), { exact: true }).waitFor({ timeout: 10_000 });
     assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
     assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 1);
     await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
@@ -816,7 +817,7 @@ async function firefoxTour() {
     await ai.locator('aside > .tour-card').getByText(`${brands[places.indexOf(site)]}’s answer is in bleib.`, { exact: true }).waitFor({ timeout: 10_000 });
     flows++;
   }
-  // Each reveal's Switch Off runs in its AI's tab, out of sight (the fixture waits for each verified off); the tabs bleib
+  // Each reveal's Switch Off runs in its AI's tab, brought to the front (the fixture waits for each verified off); the tabs bleib
   // opened close once the run is over, all but the last AI's, where practice waits.
   await firefoxStatus(result => (result.completed ?? 0) >= 3);
   for (const site of ['chatgpt', 'claude']) await waitFor(() => tabs[site].isClosed(), 'bleib left its Firefox ' + site + ' tab open', 6000);
