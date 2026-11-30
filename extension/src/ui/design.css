@@ -1015,8 +1015,6 @@ html:has(> body.popup) { overflow: hidden; }
   border-radius: var(--bleib-card-tile-radius); background: var(--notice-ink); color: var(--tell-fill);
 }
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
-/* A deletion's tell: what went, as a pill, and Undo as a text button on the same line. */
-.tell-undo-row { display: flex; align-items: center; justify-content: space-between; gap: var(--bleib-card-gap); min-inline-size: 0; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 /* The editable rule pill is as wide as its words and grows as you type, up to its maximum. */

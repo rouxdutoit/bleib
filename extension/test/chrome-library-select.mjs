@@ -204,10 +204,6 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await waitFor(async () => await liveCount(s) === 0, 'finding 31: one Delete did not take out the selection');
     const banner = owner.locator('.status-banner');
     await banner.getByText(t(`${total} memories`, `${total} Erinnerungen`), { exact: true }).waitFor();
-    // 0.9.11 P2: Undo is a text button beside what went, never a × on the pill.
-    assert.equal(await banner.locator('.pill-remove, .notice-x').count(), 0, 'Undo is drawn as a × on the pill');
-    assert.equal(await banner.getByRole('button', { name: t(`Undo: ${total} memories`, `Rückgängig: ${total} Erinnerungen`), exact: true }).innerText(),
-      t('Undo', 'Rückgängig'));
     // The tell stays while the pointer rests on it, as a macOS banner does; a slow run would otherwise outlast it.
     await banner.hover();
     await picture(owner, `${locale}-library-deleted-undo`);

@@ -1,6 +1,6 @@
-import { button, element } from './ui/elements';
+import { button } from './ui/elements';
 import { alert, symbolPill } from './ui/forms';
-import { cardPills, tellUndo } from './ui/bleib-card';
+import { cardPills, pillRemove } from './ui/bleib-card';
 import { showAlert } from './ui/dialog';
 import type { OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
@@ -14,7 +14,7 @@ const memories = (language: 'en' | 'de', count: number) =>
   words(language, count === 1 ? '1 memory' : `${count} memories`, count === 1 ? '1 Erinnerung' : `${count} Erinnerungen`);
 
 // Delete for a selection, as Passwords deletes several: one alert names how many, one Delete takes them all
-// out, and the tell's Undo or ⌘Z brings back exactly those. `items` is read when Delete is pressed, so a memory edited
+// out, and the tell's × or ⌘Z brings back exactly those. `items` is read when Delete is pressed, so a memory edited
 // elsewhere meanwhile goes as it is now.
 export function removeMemories(view: OwnerView, count: number, items: () => Promise<Item[]>, update: Updated, wording?: Wording) {
   const { copy, language } = view;
@@ -33,14 +33,13 @@ export function removeMemories(view: OwnerView, count: number, items: () => Prom
       await update();
       if (!reply) return;
       const { token, count: removed } = reply.value as { token: string; count: number };
-      const undo = tellUndo(copy.undo, copy.undo + ': ' + memories(language, removed), async () => {
+      const summary = symbolPill(memories(language, removed));
+      pillRemove(summary, copy.undo + ': ' + memories(language, removed), async () => {
         if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
         await update(current[0]?.id);
         view.banner(copy.restored);
       });
-      const gone = element('div', '', 'tell-undo-row');
-      gone.append(cardPills(symbolPill(memories(language, removed))), undo);
-      view.banner(copy.gone, gone);
+      view.banner(copy.gone, cardPills(summary));
     });
     remove.classList.add('destructive');
     return { message: shown.message, body: [output], cancel: button(copy.cancel, () => dialog.close()), actions: [remove] };
