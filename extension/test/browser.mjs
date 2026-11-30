@@ -130,6 +130,9 @@ const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 
 async function sized(page, width, color) {
   await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
   await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
+  // A page measures the new size before its next paint: the ask follows the composer's width from a ResizeObserver, so
+  // a check reads the first frame a person would see, never the instant between (an ask that wraps at 360 px).
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 async function screenshot(page, locale, color, name, selector = 'aside > .chat-card', designScope = selector) {
@@ -597,7 +600,11 @@ async function shareOffer(t, locale, color) {
   assert.equal(await card.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
   assert.equal(await card.locator('.more-menu').count(), 1, 'the ask keeps its … menu (L4)');
   assert.ok(await card.locator('.pill[title]').count());
-  assert.ok((await card.boundingBox()).height <= 44);
+  // At 360 px two pills, … and Add can't share one 44 px row: the pills wrap to a second row and the ask grows, never
+  // scrolls (LOOPFIX 8 P1-5); at desktop widths the compact one-row ask is held by the design check.
+  const askHeight = (await card.boundingBox()).height;
+  const rows = await card.locator('.chat-ask-info .pill').evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().top))).size);
+  assert.ok(askHeight <= 44 || rows === 2 && askHeight <= 76, `the ask is ${askHeight} px tall with its pills on ${rows} rows`);
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
@@ -845,8 +852,9 @@ async function providerDesignMatrix(t, locale) {
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
   const pills = page.locator('aside .chat-ask-info .pill');
-  // One line, each label whole, and every visible part (symbol, label, the × circle) inside its pill. The ×'s 28 px hit
-  // area is invisible and may reach past the pill's end; the spoken exact sentence never adds width.
+  // Each label whole, and every visible part (symbol, label, the × circle) inside its pill. The ×'s 28 px hit area is
+  // invisible and may reach past the pill's end; the spoken exact sentence never adds width. On a narrow window the
+  // pills wrap to another row instead of scrolling (LOOPFIX 8 P1-5: no scrollbar in a notice, ever).
   assert.equal(await pills.evaluateAll(nodes => nodes.every(node => {
     const box = node.getBoundingClientRect();
     const label = node.querySelector(':scope > span:not(.chat-ask-label-hidden)');
@@ -859,8 +867,11 @@ async function expectPillsAfterRender(page, t, locale) {
     spoken?.remove();
     const silent = node.scrollWidth;
     if (spoken) node.append(spoken);
-    return node.offsetTop === nodes[0].offsetTop && label.scrollWidth <= label.clientWidth && inside && width === silent;
+    return label.scrollWidth <= label.clientWidth && inside && width === silent;
   })), true);
+  assert.deepEqual(await page.locator('aside .chat-ask').first().evaluate(ask => [ask, ...ask.querySelectorAll('*')]
+    .filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1)
+    .map(node => node.className)), [], 'part of the ask scrolls');
   await expectPills(page, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['airline_seat', 'eco']);
 }
 
@@ -1886,7 +1897,12 @@ async function firefoxPrivateAsk(t, driver) {
   const bleibWindows = async () => {
     const found = [];
     for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
-      await driver.call('WebDriver:SwitchToWindow', { handle });
+      // A window that closes between the list and the switch (bleib's own, once Share went through) is gone, not found.
+      const switched = await driver.call('WebDriver:SwitchToWindow', { handle }).then(() => true, error => {
+        if (/Unable to locate window/u.test(error.message)) return false;
+        throw error;
+      });
+      if (!switched) continue;
       const { value } = await driver.call('WebDriver:GetCurrentURL');
       if (/private-ask\.html\?window$/u.test(value)) found.push(handle);
     }
