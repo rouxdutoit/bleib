@@ -23,10 +23,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome } from './chrome-session.mjs';
+import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
-import { giveChatAccess } from './policy-keys.mjs';
+import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
 
@@ -196,11 +196,37 @@ export async function checkImportRead(build) {
 export async function checkPopupTell(build) {
   const s = await session(build);
   try {
+    await giveChatAccess(s.owner);
     const popup = await s.context.newPage();
     await popup.setViewportSize({ width: 380, height: 600 });
     await popup.goto(`${s.base}/popup.html`);
     await popup.locator('main#app > *').first().waitFor();
     const field = popup.getByRole('searchbox').first();
+    // 0.9.11 P2: with every AI allowed, no tip asks to choose the AIs, and each AI row carries a tick.
+    await popup.locator('.popup-status').filter({ hasText: /\S/u }).waitFor();
+    assert.equal(await popup.locator('[data-tip="popup-chat-access"]').count(), 0, 'the popup asks to choose AIs while all three are allowed');
+    await popup.getByRole('button', { name: 'Use bleib with an AI', exact: true }).click();
+    const aiRows = popup.locator('.popup-provider-rows > button');
+    await waitFor(async () => await popup.locator('.popup-provider-rows > button[data-allowed] .provider-allowed').count() === 3, 'an allowed AI row has no tick');
+    assert.equal(await aiRows.first().getAttribute('aria-description'), 'Access allowed');
+    await popup.keyboard.press('Escape');
+    // Paused in Chat Access, an AI isn't allowed: no tick, and with none allowed the tip comes back.
+    await setPolicyKeys(s.owner, { 'muted:chatgpt': true, 'muted:claude': true, 'muted:gemini': true });
+    await popup.reload();
+    await popup.locator('[data-tip="popup-chat-access"]').waitFor();
+    await popup.getByRole('button', { name: 'Use bleib with an AI', exact: true }).click();
+    await aiRows.first().waitFor();
+    await delay(500);
+    assert.equal(await popup.locator('.popup-provider-rows .provider-allowed').count(), 0, 'a paused AI row carries a tick');
+    await setPolicyKeys(s.owner, { 'muted:chatgpt': undefined, 'muted:claude': undefined, 'muted:gemini': undefined });
+    await popup.reload();
+    await field.waitFor();
+    // 0.9.11 P2: a search nothing matches says No Results, then offers to save the words.
+    await field.fill('zebra');
+    await popup.locator('.popup-tell').waitFor();
+    assert.deepEqual(await popup.locator('.popup-search-results > *').evaluateAll(nodes => nodes.map(node => node.textContent.trim())),
+      ['No Results', 'Save “zebra” to bleib'], 'a search with no results offers only to save it');
+    await field.fill('');
     const secrets = ['My GitHub token is ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8.',
       'AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSHEJW0S', 'My password is Hunter2Hunter2!'];
     for (const text of secrets) {
@@ -219,7 +245,30 @@ export async function checkPopupTell(build) {
     await popup.locator('.popup-tell').waitFor();
     await field.press('Enter');
     await waitFor(async () => (await s.titles()).includes('I live in Porto.'), 'an everyday sentence was not saved');
+    await popup.close();
+    await checkPopupResume(s);
   } finally { await s.close(); }
+}
+
+// 0.9.11 P2: Resume on "Paused on ChatGPT" in the toolbar popup resumes: ChatGPT paused from Chat Access (the browser
+// still allowing the site) is on again, the popup stays open and says Active, and the chat is active.
+async function checkPopupResume(s) {
+  const chat = await chatPage(s.context);
+  await setPolicyKeys(s.owner, { 'muted:chatgpt': true });
+  await chat.page.bringToFront();
+  const worker = s.context.serviceWorkers()[0] ?? await s.context.waitForEvent('serviceworker');
+  await worker.evaluate(() => chrome.action.openPopup());
+  const command = await waitFor(() => attachPopup(s.browser.protocol, `${s.base}/popup.html`).catch(() => undefined), 'no toolbar popup');
+  const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+  await waitFor(async () => await read(`document.querySelector('[data-tab-status]')?.dataset.tabStatus`) === 'paused-on-site', 'the popup does not say Paused');
+  // The person's own click: bleib's buttons ignore a script's.
+  const { x, y } = JSON.parse(await read(`(() => { const box = [...document.querySelectorAll('[data-tab-status] button')]
+    .find(node => node.textContent === 'Resume').getBoundingClientRect(); return JSON.stringify({ x: box.x + box.width / 2, y: box.y + box.height / 2 }); })()`));
+  for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  await waitFor(async () => await read(`document.querySelector('[data-tab-status]')?.textContent`) === 'Active on ChatGPT', 'Resume did not resume, or closed the popup');
+  assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('muted:chatgpt')))['muted:chatgpt'], undefined, 'muted:chatgpt stayed on');
+  await read('window.close()').catch(() => {});
+  await chat.page.close();
 }
 
 // Founder, 30 Nov: a Private detail goes in on the person's own tap on Share in bleib's frame, with no passkey,

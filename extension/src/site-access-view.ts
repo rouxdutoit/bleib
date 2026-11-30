@@ -4,6 +4,7 @@ import { providers, sites, type Site } from './providers';
 import { actions, button, element, quietButton, setLines } from './ui/elements';
 import { input, switchField } from './ui/forms';
 import { chevron, groupFooter, listRows, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
+import { drawTick } from './ui/icons';
 
 async function allow(site: Site) {
   if (!await requestSite(site)) return false;
@@ -30,6 +31,7 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     clear();
     subview.show(label, [rows, choose, result], leave);
     rows.querySelector('button')?.focus();
+    void markAllowed();
     const current = (await send({ action: 'popup-site' })).site;
     if (rows.isConnected && current) await select(current);
   }
@@ -71,6 +73,20 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     choice.dataset.site = site;
     choice.setAttribute('aria-pressed', 'false');
     rows.append(choice);
+  }
+  // An AI bleib may already use carries a trailing tick, as a menu marks what is on; read afresh each time it opens.
+  async function markAllowed() {
+    for (const choice of rows.querySelectorAll<HTMLButtonElement>('button[data-site]')) {
+      const allowed = await providerTextAccess(choice.dataset.site as Site) === 'allowed';
+      choice.querySelector('.provider-allowed')?.remove();
+      choice.toggleAttribute('data-allowed', allowed);
+      if (!allowed) { choice.removeAttribute('aria-description'); continue; }
+      const tick = drawTick();
+      tick.classList.add('provider-allowed');
+      tick.setAttribute('aria-hidden', 'true');
+      choice.append(tick);
+      choice.setAttribute('aria-description', t('Access allowed', 'Zugriff erlaubt'));
+    }
   }
   rows.addEventListener('keydown', event => {
     const choices = [...rows.querySelectorAll('button')];

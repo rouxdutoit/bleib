@@ -672,6 +672,8 @@ html:has(> body.popup) { overflow: hidden; }
 .popup .owner-cell strong { font: inherit; letter-spacing: inherit; }
 .popup .popup-provider-rows { display: grid; gap: var(--menu-inset); }
 .popup .popup-provider-rows button[aria-pressed=true] { background: var(--selection-fill); color: var(--selection-ink); }
+.popup .popup-provider-rows .provider-allowed { margin-inline-start: auto; }
+.popup .popup-provider-rows .provider-allowed path { stroke-dashoffset: 0; }
 .popup .popup-provider-options .actions { justify-content: end; }
 .popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
 .popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }

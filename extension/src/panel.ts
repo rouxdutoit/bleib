@@ -109,8 +109,9 @@ function memorySearch(output: HTMLElement) {
     matches = result.value as typeof matches;
     const count = matches.length;
     const offered = tellable(query, count);
-    live.say(offered && !count ? (de ? `„${query.trim()}“ in bleib speichern` : `Save “${query.trim()}” to bleib`)
-      : !count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
+    const none = de ? 'Keine Ergebnisse' : 'No Results';
+    live.say(offered && !count ? `${none}. ${de ? `„${query.trim()}“ in bleib speichern` : `Save “${query.trim()}” to bleib`}`
+      : !count ? none
       : de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`);
     results.replaceChildren(...matches.map(memory => {
       // A private memory shows its category; the first click reveals it, as the Passwords menu reveals a password.
@@ -133,9 +134,10 @@ function memorySearch(output: HTMLElement) {
       } else show(memory.title!);
       return control;
     }));
-    // A sentence, or text nothing matches, can be told to bleib right here: its row leads and Return saves it.
+    // A sentence, or text nothing matches, can be told to bleib right here: its row leads and Return saves it. When
+    // nothing matches, Spotlight's "No Results" says so first.
     if (offered) results.prepend(tellRow(query, offered));
-    else if (!count) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
+    if (!count) results.prepend(element('p', none, 'status'));
   }
   const tellRow = (query: string, notes: string[]) => {
     const text = query.trim();
@@ -389,11 +391,15 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
   const name = providers[site].name;
   const close = (result: { state: string }) => { if (result.state === 'opened') window.close(); else report(output, result.state); };
   const allow = button(de ? 'Erlauben …' : 'Allow…', async () => close(await send({ action: 'open-place', place: 'chatAccess' })));
-  // Resume first lifts "Not on This Site"; a pause set in Settings opens Settings, where it was set.
+  // Resume resumes: it lifts "Not on This Site", then turns this AI's chat access back on where the browser still
+  // allows the site (Chat Access switched off pauses it). Only when the browser's own permission is gone does it open
+  // Chat Access, where the browser can be asked.
   const resume = button(de ? 'Fortsetzen' : 'Resume', async () => {
     await send({ action: 'ask-preference-change', change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
-    const after = await send({ action: 'popup-tab-status' });
-    if (after.value === 'paused-on-site') close(await send({ action: 'open-place', place: 'chatAccess' }));
+    let after = await send({ action: 'popup-tab-status' });
+    if (after.value === 'paused-on-site' && (await send({ action: 'consent-accept', site })).state === 'consent_granted')
+      after = await send({ action: 'popup-tab-status' });
+    if (after.value === 'paused-on-site' || after.value === 'needs-access') close(await send({ action: 'open-place', place: 'chatAccess' }));
     else void tabStatusRow(main, output).then(() => row.remove());
   });
   // An AI disconnected in Settings turns back on here, for every account of that AI.
