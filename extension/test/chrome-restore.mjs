@@ -196,8 +196,14 @@ async function settingsBackup(owner) {
 async function confirmSheet(owner, method, primary) {
   const sheet = owner.locator('dialog[open]');
   await sheet.waitFor();
-  if (method === 'passphrase') await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
-  return { sheet, button: sheet.getByRole('button', { name: primary, exact: true }) };
+  const button = sheet.getByRole('button', { name: primary, exact: true });
+  // 0.9.11 P2: every confirm-it's-you sheet keeps its primary dimmed until the passphrase has text.
+  if (method === 'passphrase') {
+    await sheet.getByLabel('Passphrase', { exact: true }).waitFor();
+    assert.equal(await button.isDisabled(), true, `${primary} is not dimmed while the passphrase is empty`);
+    await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  }
+  return { sheet, button };
 }
 
 async function saveFiles(owner, method, folder) {
@@ -206,10 +212,10 @@ async function saveFiles(owner, method, folder) {
   await pane.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   let proof = await confirmSheet(owner, method, 'Save…');
   const [kit] = await Promise.all([owner.waitForEvent('download'), proof.button.click()]);
-  await proof.sheet.locator('.complete-action.done .done-label').filter({ hasText: 'Recovery kit saved' }).waitFor();
   await kit.saveAs(join(folder, 'kit.txt'));
-  await owner.keyboard.press('Escape');
-  await proof.sheet.waitFor({ state: 'detached' });
+  // 0.9.11 P2: saved, the sheet closes by itself and the row says so.
+  await proof.sheet.waitFor({ state: 'detached', timeout: 10_000 });
+  await pane.getByText('Recovery kit saved', { exact: true }).waitFor();
   // Back Up Now, with no folder chosen, saves the encrypted backup and says it is verified only once it restores. It is
   // one step (loop 5 journey P2-9): a passkey is asked at once, a passphrase in a sheet, and success closes everything.
   pane = await settingsBackup(owner);

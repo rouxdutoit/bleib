@@ -50,7 +50,10 @@ export class BrowserStore extends JournalStore {
     const root = await readRoot();
     if (!root) throw new UserError('storage_lost');
     if (!root.wrappers.passphrase) throw new UserError('proof_failed');
-    const identity = await unwrap(root.recipient, root.wrappers.passphrase, phraseBytes(passphrase));
+    // A passphrase too short or too long to be anyone's is simply not this bleib's: someone confirming it is told to
+    // check it, never the rules for choosing a new one.
+    const bytes = (() => { try { return phraseBytes(passphrase); } catch { throw new UserError('proof_failed'); } })();
+    const identity = await unwrap(root.recipient, root.wrappers.passphrase, bytes);
     if (upgrade && root.wrappers.passphrase.version === undefined) {
       const envelope = await wrap(identity, root.recipient, phraseBytes(passphrase));
       await upgradeEnvelope(root, envelope);

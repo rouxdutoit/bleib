@@ -54,7 +54,8 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
   const controls = [slot];
 
   function ready() {
-    return kit ? Boolean(kit.file) : passkey ? true : passphrase?.checkValidity() ?? false;
+    // An empty field is valid to the browser (nothing here is `required`), so emptiness is checked by itself.
+    return kit ? Boolean(kit.file) : passkey ? true : Boolean(passphrase?.value) && (passphrase?.checkValidity() ?? false);
   }
 
   function valid() {
@@ -70,7 +71,13 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
   }
 
   async function run(message: Record<string, unknown>) {
-    if (signal?.aborted || !valid()) return { state: 'cancelled' };
+    if (signal?.aborted) return { state: 'cancelled' };
+    // An empty passphrase is never sent and never silent: the field shakes and says to check it.
+    if (passphrase && !passkey && !kit && !passphrase.value && passphrase.isConnected) {
+      rejected(passphrase);
+      return { state: 'proof_failed' };
+    }
+    if (!valid()) return { state: 'cancelled' };
     if (kit) {
       const file = kit.file;
       kit.clear();

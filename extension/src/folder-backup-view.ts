@@ -89,6 +89,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
       const notice = alert();
       const primary = doneAction(view, title, t('Backed up', 'Gesichert'),
         () => proof.run({ action: 'vault-folder-configure', token }), notice, render);
+      proof.watch(primary);
       return { body: [...(name ? [element('p', name, 'secondary')] : []), element('p', keepCopies(view)), ...proof.controls, notice], primary };
     };
     dialog(view, title, confirm, view.copy.cancel);
@@ -128,11 +129,12 @@ export function protectFolderStep(view: OwnerView, vault: VaultStatus | undefine
   // The kit's proof returns a one-time ticket, so this step usually needs no second verification.
   let ticket = step.ticket();
   let proof: ReturnType<typeof ownerVerification> | undefined;
+  // The primary stays dimmed while the proof is empty, from the first paint and after an expired ticket.
   const askProof = () => {
     proof = ownerVerification(view, vault, vault?.viaRecovery ? 'recovery' : undefined, dialogSignal(step.sheet), output);
     proofArea.replaceChildren(...proof.controls);
+    proof.watch(primary);
   };
-  if (!ticket) askProof();
   let chosen: { token: string } | undefined;
 
   async function choose() {
@@ -166,6 +168,7 @@ export function protectFolderStep(view: OwnerView, vault: VaultStatus | undefine
     }
     return proof!.run({ action: 'vault-folder-configure', token });
   }, output, step.done);
+  if (!ticket) askProof();
   step.describe(t('bleib keeps five verified, encrypted copies of your memories in the folder you choose.',
     'bleib bewahrt fünf geprüfte, verschlüsselte Kopien deiner Erinnerungen in dem Ordner auf, den du wählst.'));
   step.primary(primary);

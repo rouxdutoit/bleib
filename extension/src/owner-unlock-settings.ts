@@ -61,7 +61,7 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
       steps.addEventListener('input', () => check());
       confirmation!.addEventListener('blur', () => check(true));
       check();
-    }
+    } else proof.watch(save);
     const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
     cancel.classList.add('plain');
     const footer = element('div');

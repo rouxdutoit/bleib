@@ -69,6 +69,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
         refresh();
         (steps.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? close).focus();
       });
+      if (!ticket) proof.watch(action);
       steps.append(...(ticket ? [] : proof.controls), output);
       actions(action);
     }

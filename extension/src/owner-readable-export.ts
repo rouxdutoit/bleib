@@ -32,6 +32,7 @@ function exportSheet(view: OwnerView, vault?: VaultStatus) {
       view.banner(...successTell(t('Exported. It’s readable, so keep it somewhere safe.',
         'Exportiert. Die Kopie ist lesbar, bewahre sie sicher auf.')));
     }, true);
+    proof.watch(save);
     const caution = element('p', readableExportNote[view.language], 'secondary');
     return { body: [caution, field(t('Format', 'Format'), format), ...proof.controls, output], primary: save };
   });

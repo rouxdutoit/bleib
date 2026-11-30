@@ -72,10 +72,15 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
     dialog(view, copy.kit, shell => {
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
+      // Saved, the sheet closes and the row says so, as Save panels end; nothing is left to cancel.
       const action = doneAction(view, t('Save…', 'Sichern …'), copy.kitSaved, async () => {
         const result = await proof.run({ action: 'vault-recovery-kit', language: view.language });
         return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
-      }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
+      }, output, () => {
+        shell.addEventListener('close', () => void view.reload(), { once: true });
+        shell.close();
+      });
+      proof.watch(action);
       return { body: [...proof.controls, output], primary: action, subtitle: t(
         'The kit opens your backup if you lose your passkey or passphrase. Confirm it’s you to save it.',
         'Das Paket öffnet deine Sicherung, falls du deinen Passkey oder deine Passphrase verlierst. Bestätige, dass du es bist, um es zu speichern.') };
@@ -170,7 +175,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     desktop ? [textPair(t('Readable copy', 'Lesbare Kopie'), copy.exportExplain), exportButton(view, 'export-all',
       { trigger: copy.exportAll, title: copy.exportAll, save: copy.exportAll, why: copy.exportExplain, done: copy.exported }, vault)] as const
       : readableExportRow(view, vault),
-    [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
+    [textPair(t('Recovery kit', 'Wiederherstellungspaket'), vault?.kitSaved ? vaultCopy(language).kitSaved : undefined), desktop
       ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
   ]);
