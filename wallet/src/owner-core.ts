@@ -70,6 +70,8 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('decide-proposal'), id, choice: z.enum(['save', 'dismiss']),
     share: z.boolean().optional(), edit: z.strictObject({ title, content: body, kind: kindSchema }).optional() }),
   z.strictObject({ action: z.literal('guided-import-preview'), facts: guidedFacts, private: privateFacts }),
+  z.strictObject({ action: z.literal('practice-task'), site: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
+    tasks: z.array(z.strictObject({ text: z.string().trim().min(3).max(120), language: z.enum(['en', 'de']) })).min(1).max(12) }),
   z.strictObject({ action: z.literal('guided-import-save'), facts: guidedFacts, private: privateFacts, revision: digest,
     provider: z.enum(['ChatGPT', 'Claude', 'Gemini', 'bleib']),
     selection: z.array(z.strictObject({ index: z.number().int().min(0).max(importItemsLimit - 1), replace: z.boolean().optional() })).max(importItemsLimit) }),
@@ -175,6 +177,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'keep-all': return wallet.keepAllProposals(allowed);
     case 'decide-proposal': return wallet.decideProposal(cmd.id, cmd.choice, cmd.edit, allowed, cmd.share);
     case 'guided-import-preview': return wallet.guidedImportPreview(cmd.facts, allowed, cmd.private);
+    case 'practice-task': return wallet.practiceTask(cmd.tasks, cmd.site, allowed);
     case 'guided-import-save': return wallet.saveGuidedImport(cmd.provider, cmd.facts, cmd.selection, cmd.revision, allowed, cmd.private);
     case 'import-provider-export': return wallet.importProviderExport(cmd.provider, cmd.entries, allowed);
     case 'pending-imports': return wallet.pendingImports(allowed);

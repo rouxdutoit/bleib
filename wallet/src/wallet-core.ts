@@ -1840,6 +1840,26 @@ export class WalletCore {
     }, authorize);
   }
 
+  // The import's practice task (LOOPFIX 6, finding 11): the first of these everyday tasks for which bleib's own quiet
+  // path, the one a chat's ask uses, would offer something that isn't Private, so the person's first try always adds
+  // something. Nothing is released or recorded; -1 when none of them would offer anything.
+  practiceTask(tasks: { text: string; language: 'en' | 'de' }[], site?: BrowserSite, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      for (const [index, task] of tasks.entries()) {
+        const ask = { purpose: browserPurpose, kinds: [...kinds], question: task.text, language: task.language };
+        let scores;
+        const picker = this.picker.ready();
+        if (picker && !pickerAbstains(task.text) && !taskAbstains(task.text)) {
+          try { scores = await picker.suggestions?.(task.text, task.language) ?? await picker.needs(task.text, task.language); }
+          catch { this.picker.failed(); }
+        }
+        const { projection, privateEntries } = await suggestBrowser(store, ask, now, scores, false, undefined, site);
+        if (projection.entries.some(ref => !privateEntries.has(ref.id))) return { index };
+      }
+      return { index: -1 };
+    }, authorize);
+  }
+
   saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard, kept: number[] = []) {
     return this.owner(async (store, now) => {
       const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content), kept);
