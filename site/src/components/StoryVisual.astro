@@ -6,7 +6,6 @@
  * Steps are driven by scripts/story.ts: it sets data-step="n" and cumulative classes s1..sn.
  * Moves come from the motion kit in global.css (Reveal, Crossfade, Settle via .at-N and .dim-N).
  */
-import DrawTick from './DrawTick.astro';
 import Window from './Window.astro';
 import BleibCard from './BleibCard.astro';
 import AttachChip from './AttachChip.astro';
@@ -44,7 +43,7 @@ const caption = [
   `${c.wallet.title}: ${c.any.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.any.usedBy} ${names}. ${c.any.caption}`,
   `${c.ask.draft} ${c.ask.title} ${c.ask.sub}: ${c.ask.fact}. ${c.ask.action}: ${c.ask.done}, ${t(lang).preview.attachment}: ${c.ask.fact}.`,
   `${c.wallet.title}, ${c.receipt.title}: ${c.receipt.rows.map((r) => `${r.ai}, ${r.shared}, ${r.time}`).join('; ')}. ${c.receipt.footer}`,
-  `${c.off.yours}: ${c.off.imported}, ${c.off.from}. ${c.off.theirs}: ${names}, off.`,
+  `${c.off.yours}: ${c.off.imported}. ${c.off.theirs}: ${names}, off.`,
 ][scene];
 ---
 <div class="sv" {...(chat ? {} : play)}>
@@ -148,24 +147,16 @@ const caption = [
       )}
 
       {scene === 5 && (
-        /* Two groups, as in Settings. Your bleib: one row whose capsule, the size of the switches below and like the App
-           Store's Get button, fills with a progress ring and ends on a tick in bleib yellow. Then, in each AI's settings,
-           its memory switch goes off, one after another. */
+        /* Two groups, as in Settings, every row the same memory switch. Your bleib's turns on, in bleib yellow, and pulls
+           in all three AIs' memories at once (its line says so); then, in each AI's settings, its switch goes off, one
+           after another. */
         <div class="card list-card switch-card">
           <p class="t-foot c-2 sec-h">{c.off.yours}</p>
           <ul class="group">
             <li class="cell imp">
               <span class="btile"><Mark size={20} /></span>
-              <span class="cell-k"><span class="t-body crossfade at-2 ttl"><span>{c.off.import}</span><span>{c.off.imported}</span></span><span class="t-sub c-2 blk">{c.off.from}</span></span>
-              <span class="get">
-                <span class="crossfade at-1">
-                  <span class="dl" set:html={svg('download')} />
-                  <span class="crossfade at-2">
-                    <svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="8.5" /><circle class="prog" cx="12" cy="12" r="8.5" pathLength="1" /></svg>
-                    <span class="tk"><DrawTick /></span>
-                  </span>
-                </span>
-              </span>
+              <span class="cell-k"><span class="t-body">bleib</span><span class="t-sub c-2 blk crossfade at-1 stt"><span>{c.off.import}</span><span class="crossfade at-2"><span>{c.off.importing}</span><span>{c.off.imported}</span></span></span></span>
+              <span class="toggle bt" />
             </li>
           </ul>
           <p class="t-foot c-2 sec-h sec-2">{c.off.theirs}</p>
@@ -219,22 +210,16 @@ const caption = [
   .rtime { flex: none; }
   /* Until the newest receipt arrives, the row below it is the first one and has no line above it. */
   [data-step='0'] .rcpt-card li.at-1 + li .cell::before { opacity: 0; }
-  /* The Get → progress → done capsule: exactly the switch's size, on the same centre line, its symbol centred. */
-  .ttl { display: inline-grid; }
-  .get { flex: none; margin-inline-start: auto; width: 51px; height: 31px; border-radius: 999px; background: var(--fill); color: var(--label); display: grid; place-items: center; transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
-  /* Done: the capsule turns bleib yellow as the tick draws, like every finished choice. */
-  :global(.s2) .get { background: #f6e79a; color: #0a0a0a; }
-  .get .crossfade { place-items: center; }
-  .dl, .tk { display: grid; }
-  .dl :global(svg), .ring, .tk :global(.draw-tick) { width: 18px; height: 18px; display: block; }
+  /* bleib's own switch starts off and turns on in bleib yellow at step 1; its line crossfades through the import. */
+  .blk.stt { display: grid; justify-items: start; }
+  .stt, .stt span { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stt > .crossfade { display: grid; justify-items: start; }
+  .toggle.bt { background: var(--fill); }
+  .toggle.bt::after { transform: none; }
+  :global(.s1) .toggle.bt { background: #f6e79a; }
+  :global(.s1) .toggle.bt::after { transform: translateX(20px); }
   .group > li.imp + li.cell::before { content: ''; position: absolute; top: 0; right: 0; left: 57px; border-top: 1px solid var(--hairline); }
   .btile { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
-  .ring { transform: rotate(-90deg); }
-  .ring circle { fill: none; stroke-width: 2.2; }
-  .ring .track { stroke: var(--hairline); }
-  .ring .prog { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.75s var(--ease) calc(var(--delay, 0s) + 0.1s); }
-  :global(.s1) .ring .prog { stroke-dashoffset: 0; }
-  .tk :global(path) { stroke-width: 3; }
   .sec-f { padding: 8px 16px 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
   .group { list-style: none; margin: 0; padding: 0; }
   /* A border, not a 1px box: phones always draw it, even on the slightly scaled-down cards. */
