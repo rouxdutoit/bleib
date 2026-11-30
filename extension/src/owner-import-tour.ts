@@ -175,7 +175,9 @@ async function paintAccounts(view: OwnerView, statuses: Map<Site, HTMLElement>, 
   for (const [site, status] of statuses) {
     signedIn[site] = seen?.[site];
     if (seen?.[site] === true) { status.replaceChildren(element('span', t('Signed In', 'Angemeldet'), 'secondary')); continue; }
-    // Signed out, or not seen in this browser yet: an AI that is already signed in sends you straight to its chat there.
+    // Not seen in this browser yet: no line, since bleib doesn't know (real-site run, 0.9.11: a fresh install showed
+    // Sign In… for AIs the person was signed in to). The run itself says so if that AI turns out signed out.
+    if (seen?.[site] !== false) { status.replaceChildren(); continue; }
     const signIn = button(t('Sign In…', 'Anmelden …'), async () => { await tourMessage('sign-in', { site }); });
     signIn.classList.add('small');
     signIn.setAttribute('aria-label', t(`Sign in to ${providers[site].name}`, `Bei ${providers[site].name} anmelden`));

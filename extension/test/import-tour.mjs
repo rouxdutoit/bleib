@@ -354,7 +354,7 @@ async function importRun(page, locale) {
   await page.bringToFront();
   // Finding 1: before Continue each tile shows its account line and nothing says it is reading.
   const setup = page.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen') });
-  await setup.locator('.import-account').first().waitFor();
+  await setup.locator('.import-account').first().waitFor({ state: 'attached' });
   assert.equal(await setup.getByText(/Reading|Wird gelesen|Waiting|Wartet/u).count(), 0, 'Bring your memories shows progress before Continue');
   for (const name of brands) {
     const box = page.getByRole('checkbox', { name, exact: true });

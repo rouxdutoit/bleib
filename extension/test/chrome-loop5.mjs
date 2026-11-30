@@ -430,8 +430,8 @@ export async function checkBringSheet(build, locale = 'en-US') {
     for (const tile of tiles) {
       assert.equal(tile.logo, 32, 'a tile’s mark is not 32 px');
       assert.equal(tile.badge, 'visible', 'a chosen tile has no check badge');
-      assert.match(tile.status, de ? /^(?:Angemeldet|Anmelden …)$/u : /^(?:Signed In|Sign In…)$/u, 'a tile has no account line');
     }
+    assert.deepEqual(tiles.map(tile => tile.status), [t('Sign In…', 'Anmelden …'), '', ''], 'an AI bleib hasn’t seen shows an account line');
     // Apple spaces the privacy note: 16 px or more above it, 20 px or more to the buttons, and no rule.
     const spacing = await sheet.evaluate(dialog => {
       const note = dialog.querySelector('.import-privacy').getBoundingClientRect();
