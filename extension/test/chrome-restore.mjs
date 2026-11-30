@@ -238,6 +238,9 @@ async function saveFiles(owner, method, folder) {
   await owner.locator('.status-banner').getByText('Backup verified', { exact: true }).waitFor({ timeout: 20_000 });
   if (backupSheet) await backupSheet.waitFor({ state: 'detached' });
   await pane.getByText(/^Last verified /u).waitFor();
+  // 0.9.11 P2: the automatic backups row agrees at once; it never says "No backup yet" beside "Last verified".
+  await pane.getByRole('status').filter({ hasText: /^Last backup today at /u }).waitFor({ timeout: 5000 });
+  assert.equal(await pane.getByText('No backup yet', { exact: true }).count(), 0, 'Backup and Recovery shows two dates that disagree');
   // The automatic folder backup writes its own verified copy.
   pane = await settingsBackup(owner);
   await pane.getByRole('button', { name: 'Choose…', exact: true }).click();

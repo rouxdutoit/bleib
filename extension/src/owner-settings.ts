@@ -1,5 +1,5 @@
 import { resetTips } from './ui/tips';
-import { automaticBackupControl } from './folder-backup-view';
+import { automaticBackupControl, backupSaved, onBackupSaved } from './folder-backup-view';
 import { protectWallet } from './owner-protection';
 import { protectionTitle } from './tip-catalog';
 import { sharingDefaults } from './memory-review';
@@ -94,13 +94,17 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const label = t('Back Up Now', 'Jetzt sichern');
+  let shown = vault?.backupAt ?? 0;
   const showLast = (last: number) => {
+    if (last < shown) return;
+    shown = last;
     const line = row.querySelector('.secondary') ?? row.appendChild(element('span', '', 'secondary'));
     line.textContent = t('Last verified ' + formatDateTime(last, language), 'Zuletzt geprüft ' + formatDateTime(last, language));
   };
+  onBackupSaved(row, showLast);
   const manual = desktop || !vault ? exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
     why: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') }, vault)
-    : backUpToFile(view, vault, label, showLast);
+    : backUpToFile(view, vault, label, backupSaved);
   if (desktop || !vault) return manual;
   void ownerMessage({ action: 'vault-folder-status' }).then(answer => {
     const folder = answer.state === 'owner_ok' ? answer.value as { active?: boolean; issue?: string } | undefined : undefined;
@@ -110,7 +114,7 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
       // A retry that worked clears the folder's issue, so the pane shows its state afresh.
       if (folder.issue) return view.reload();
       const last = (reply.value as { last?: number } | undefined)?.last;
-      if (last) showLast(last);
+      if (last) backupSaved(last);
     });
     // A row's command is a regular control; the window's one primary belongs to a footer.
     direct.classList.remove('primary');
