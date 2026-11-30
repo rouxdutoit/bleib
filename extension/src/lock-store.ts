@@ -1,27 +1,11 @@
+import { idbRecord } from './idb-record';
 import { lockSettings, type LockSettings } from './lock-settings';
 
 // The lock choice and the Never key live in the extension's own IndexedDB. Content scripts on an AI's page share
 // chrome.storage.local, but never this database, so no page can switch bleib to "Never".
 type Kept = { id: string; viaRecovery: boolean; key: CryptoKey; iv: Uint8Array<ArrayBuffer>; sealed: ArrayBuffer };
 
-async function record<T>(key: string, value?: T | null) {
-  const write = value !== undefined;
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('bleib-lock', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('lock');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const tx = db.transaction('lock', write ? 'readwrite' : 'readonly', { durability: 'strict' });
-      const store = tx.objectStore('lock');
-      const request = !write ? store.get(key) : value === null ? store.delete(key) : store.put(value, key);
-      tx.oncomplete = () => resolve(write ? undefined : request.result as T | undefined);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally { db.close(); }
-}
+const record = idbRecord('bleib-lock', 'lock');
 
 // Other settings that steer what bleib shares or how it judges its own storage live here too, for the same reason:
 // the per-AI credential scopes, the vault's own id, and whether the app connection may start.
