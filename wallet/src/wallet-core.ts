@@ -838,12 +838,14 @@ export class WalletCore {
       if (!agent || agent.revoked) throw new UserError('This AI is disconnected.');
       const scoped = agent.browserSite && this.options.kindScopedBrowserAutomatic;
       // Codes, so the bleib window can say why the switch stays off and what to do (LOOPFIX 8: never a silent snap back).
-      if (enabled && agent.browserRecipientUnknown) throw new UserError('automatic_account');
-      if (enabled && !this.hasReleasedTo(store, id, scoped)) throw new UserError('automatic_share');
+      // (The bleib window in the browser; the desktop window and MCP tools keep the sentences.)
+      const refuse = (code: string, sentence: string) => new UserError(agent.browserSite ? code : sentence);
+      if (enabled && agent.browserRecipientUnknown) throw refuse('automatic_account', 'Share something with this AI once before turning on automatic sharing.');
+      if (enabled && !this.hasReleasedTo(store, id, scoped)) throw refuse('automatic_share', 'Share something with this AI once before turning on automatic sharing.');
       const grants = [...store.grants.values()].filter(grant => grant.agentId === id &&
         (enabled ? grant.duration === 'automatic' && !grant.withdrawn && (!scoped || Boolean(grant.decidedAt)) : !grant.revoked &&
           (grant.duration === 'automatic' || grant.duration === 'always')));
-      if (scoped && enabled && !grants.length) throw new UserError('automatic_choose');
+      if (scoped && enabled && !grants.length) throw refuse('automatic_choose', 'Choose Always add for a detail in a chat first.');
       await store.commit({ agents: [{ ...agent, introduced: enabled
         ? { destination: agent.destination.value, time: new Date(now).toISOString() } : undefined }],
       grants: grants.map(grant => ({ ...grant, revoked: !enabled, lastUsed: enabled ? now : grant.lastUsed })) });
