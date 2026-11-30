@@ -17,7 +17,7 @@
 import Mark from './Mark.astro';
 import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
-/** A fact marked `private` (health, money, IDs, an address, contacts, sign-in) is a black pill with a lock, and an `ask` with
+/** A fact marked `private` (health, money, IDs, an address, contacts, sign-in) carries a lock on a black disc, and an `ask` with
  *  `secure` shows the fingerprint on its button: private details ask for your passkey or passphrase every time. */
 interface Props { title: string; sub: string; facts: { t: string; icon: string; private?: boolean }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; secure?: boolean } }
 const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
@@ -78,10 +78,11 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .facts li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .85); color: #0a0a0a; font-weight: 500; white-space: nowrap; }
   .sym { display: grid; color: rgba(10, 10, 10, .62); }
   .sym :global(svg) { width: 14px; height: 14px; display: block; }
-  /* A private detail is the one pill in black with bleib yellow ink, so it stands apart from everyday ones at a glance. */
-  .facts li.priv { background: #0a0a0a; color: #f6e79a; }
-  .priv .sym { color: #f6e79a; }
-  .priv .x { background: rgba(246, 231, 154, .22); color: #f6e79a; }
+  /* A private detail stays a white pill (only buttons are black), but its symbol is a lock on a small black disc with
+     bleib yellow, like bleib's own tile: protected by bleib, at a glance. */
+  .facts li.priv { padding-left: 4px; }
+  .priv .sym { width: 18px; height: 18px; place-items: center; border-radius: 50%; background: #0a0a0a; color: #f6e79a; }
+  .priv .sym :global(svg) { width: 11px; height: 11px; }
   /* The fingerprint before the verb: this answer needs your passkey or passphrase, like a Face ID button. */
   .verb { display: inline-flex; align-items: center; gap: 4px; }
   .key { display: grid; }
