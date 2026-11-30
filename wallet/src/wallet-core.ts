@@ -1070,6 +1070,22 @@ export class WalletCore {
     }, input.site);
   }
 
+  // What each detail in a live offer would share, for bleib's own private ask (founder, 30 Nov: the person must see what
+  // they agree to): a Private detail's exact sentence, an everyday one's short detail as its pill shows it. Only the
+  // extension's worker asks, and it hands them to bleib's own frame, never to the AI's page.
+  askWordsBrowser(input: Extract<BrowserCommand, { action: 'ask-words' }>) {
+    return this.withAgent(input.credential, async (store, agent) => {
+      const offer = this.#browserOffers.get(input.ticket);
+      if (!offer || offer.agentId !== agent.id || offer.expires <= this.now()) return { state: 'stale' } as const;
+      const facts = browserFacts(offer.projection);
+      const words = offer.projection.entries.flatMap((ref, index) => offer.removed.has(index) ? [] : [{
+        index, kind: offer.projection.releasedKinds[index]!, slot: store.entries.get(ref.id)?.slot,
+        ...offer.privateEntries.has(ref.id) ? { private: true as const, text: facts[index] ?? '' } : { text: facts[index] ? aboutDetail(facts[index]) : '' },
+      }]);
+      return { state: 'words', words } as const;
+    }, input.site);
+  }
+
   picksBrowser(input: Extract<BrowserCommand, { action: 'picks' }>) {
     return this.withAgent(input.credential, async (store, agent) =>
       ({ state: 'picks', picks: await browserPicks(store, this.now(), agent.id, entry => this.pinFor(entry, agent), input.site) }) as const, input.site);

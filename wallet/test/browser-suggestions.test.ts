@@ -216,6 +216,12 @@ it('shares a Private detail on the ask\'s own tap, once, and records the tap', a
   const shown = await offer('Plan a run for my asthma');
   if (shown.state !== 'suggested') throw new Error('Expected an ask-first pill.');
   expect(shown).toHaveProperty('pills', [{ index: 0, privateDetail: true }]);
+  // bleib's own frame shows the exact words (they never ride on the pill); a stale ticket or another AI gets none.
+  const words = (ticket: string) => wallet.askWordsBrowser({ action: 'ask-words', site: 'claude', credential: credential('claude'), ticket });
+  expect(await words(shown.ticket)).toEqual({ state: 'words', words: [{ index: 0, kind: 'health', slot: expect.anything(), private: true, text: expect.stringMatching(/asthma/u) }] });
+  expect(await words('x'.repeat(43))).toMatchObject({ state: 'stale' });
+  expect(await wallet.askWordsBrowser({ action: 'ask-words', site: 'chatgpt', credential: credential('chatgpt'), ticket: shown.ticket })).toMatchObject({ state: 'stale' });
+  expect(JSON.stringify(shown)).not.toMatch(/health|asthma/iu);
   await expect(pick(shown.ticket, [0], 'introduce')).resolves.toEqual({ state: 'stale' });
   expect(await pick(shown.ticket, [0], 'once')).toMatchObject({ state: 'approval_required' });
   const again = await offer('Plan a run for my asthma for this weekend');
