@@ -2833,6 +2833,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }
 /* Forgot Passphrase? sits centred under the unlock row as quiet text, as the macOS login offers its help. */
 .lock-card .unlock-methods > .lock-forgot { justify-self: center; }
-/* The error line keeps its room while empty, so a wrong passphrase never moves the card (the macOS login). */
-.lock-card .unlock-form > .notice { min-block-size: var(--one-line); }
-:is(.owner, .popup) .lock-card .unlock-form > .notice[role="alert"]:empty { display: block; }
+/* The error line keeps its room while empty, so a wrong passphrase never moves the card (the macOS login). The chat's
+   small unlock window has no room to hold an empty line, so there the line still comes and goes. */
+.lock-card:not(.unlock-window > *) .unlock-form > .notice { min-block-size: var(--one-line); }
+:is(.owner, .popup) .lock-card:not(.unlock-window > *) .unlock-form > .notice[role="alert"]:empty { display: block; }
