@@ -77,9 +77,9 @@ export function maskSecret(text: string) {
     ? `${word.slice(0, Math.min(8, Math.floor(word.length / 2)))}••••${word.slice(-3)}` : word);
 }
 
-// Gemini answers with what its location setting tells it ("I am currently located in …"): that is where the person is,
+// Gemini answers with what its location setting tells it ("I am currently (located) in …"): that is where the person is,
 // not something Gemini remembered, so the reveal files it under Places and says where it came from (finding 25).
-const locationSetting = /^(?:I am|I'm|I’m) (?:currently )?located in\b|^(?:Ich bin|Ich befinde mich) (?:derzeit|gerade|aktuell) in\b|^Mein (?:aktueller )?Standort\b/iu;
+const locationSetting = /^(?:I am|I'm|I’m) (?:currently (?:located )?in|located in)\b|^(?:Ich bin|Ich befinde mich) (?:derzeit|gerade|aktuell) in\b|^Mein (?:aktueller )?Standort\b/iu;
 export const fromLocationSetting = (site: string, content: string) => site === 'gemini' && locationSetting.test(content.trim());
 export const locationSettingNote = (language: Language, name: string) =>
   words(language, `From ${possessive(name)} location setting`, `Aus der Standorteinstellung von ${name}`);

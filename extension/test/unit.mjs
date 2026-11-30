@@ -2442,6 +2442,11 @@ test('Gemini’s location setting is a place it read, not a memory, in English a
   const { fromLocationSetting, locationSettingNote } = await ts('import-reveal-copy');
   assert.equal(fromLocationSetting('gemini', 'I am currently located in Freiburg, Germany.'), true);
   assert.equal(fromLocationSetting('gemini', 'Ich befinde mich derzeit in Freiburg.'), true);
+  // Gemini's real wording, 0.9.11 real-site run (N7).
+  assert.equal(fromLocationSetting('gemini', 'I am currently in Feldkirchen, Bavaria, Germany.'), true);
+  assert.equal(fromLocationSetting('gemini', 'I’m currently in Feldkirchen.'), true);
+  assert.equal(fromLocationSetting('gemini', 'Ich bin gerade in Feldkirchen, Bayern.'), true);
+  assert.equal(fromLocationSetting('gemini', 'I am in my thirties.'), false);
   // Only Gemini answers from a location setting; a place the person told an AI stays what it is.
   assert.equal(fromLocationSetting('chatgpt', 'I am currently located in Freiburg, Germany.'), false);
   assert.equal(fromLocationSetting('gemini', 'I live in Berlin.'), false);
