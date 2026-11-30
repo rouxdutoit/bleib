@@ -19,7 +19,7 @@ you your yours yourself also about any each few all both again further am let le
 help helps plan plans planning write writing draft suggest suggestion suggestions recommend recommendations recommendation
 find finding make making give tell show list ideas idea good best great nice new need needs want wants wanted like likes
 liked love prefer prefers preferred usually always often really something things thing way ways time times today tomorrow
-tonight next week year years day days quick simple short long some few lot lots kind sort around near me
+next week year years day days quick simple short long some few lot lots kind sort around near me
 ich du er sie es wir ihr mich mir dich dir uns euch mein meine meinen meinem meiner meines dein deine sein seine unser
 unsere der die das den dem des ein eine einen einem einer eines und oder aber auch noch nur schon sehr mit von zu zum
 zur bei für fur auf aus nach vor über uber unter im in an am ist sind war waren bin bist hat habe haben hast wird werden
@@ -45,7 +45,7 @@ const concepts: Record<string, string[]> = {
   make: ['manufactur', 'factory', 'fabrik', 'hersteller', 'herstell', 'producer', 'supplier', 'lieferant', 'zuliefer', 'production', 'produktion', 'fertig', 'fertigung'],
   batch: ['batch', 'run', 'kleinseri', 'seri', 'stückzahl', 'stuckzahl'],
   small: ['small', 'klein', 'kleinseri'],
-  food: ['dinner', 'meal', 'cook', 'cooking', 'recip', 'lunch', 'supper', 'abendess', 'mittagess', 'koch', 'rezept', 'ess', 'food', 'dish', 'gericht'],
+  food: ['dinner', 'meal', 'cook', 'cooking', 'recip', 'lunch', 'supper', 'abendess', 'mittagess', 'koch', 'rezept', 'ess', 'eat', 'food', 'dish', 'gericht', 'grocer', 'einkaufslist', 'wocheneinkauf', 'supermarket', 'supermarkt'],
   cafe: ['coffe', 'cafe', 'café', 'kaffe', 'espresso', 'latt', 'cappuccino', 'flat'],
   run: ['run', 'runn', 'jog', 'marathon', '10k', '5k', 'lauf', 'jogg', 'halbmarathon'],
   train: ['training', 'train', 'trainingsplan', 'workout', 'fitness', 'trainier'],
@@ -83,7 +83,13 @@ const concepts: Record<string, string[]> = {
   cat: ['cat', 'katz', 'kitten', 'dog', 'hund', 'pet', 'haustier'],
   code: ['typescript', 'react', 'frontend', 'backend', 'javascript'],
   japan: ['japan', 'tokyo', 'kyoto', 'osaka'],
+  // Booking a seat or a table is a reservation, never a book to read (re-test of 0.9.11, N13).
+  reserve: ['reserv', 'reservier'],
 };
+
+// A time of day is a theme, never a shared word on its own: "tonight" and "before bed" meet, but "heute Abend kochen"
+// doesn't meet "Ich lese abends gern Krimis" by the evening alone (N13).
+const themeOnly: Record<string, string> = { tonight: 'evening', evening: 'evening', evenings: 'evening', bed: 'evening', bedtime: 'evening', abend: 'evening', abends: 'evening' };
 
 // German umlauts and ß fold so "Gepäck" and "Gepack" meet; accents fold too.
 function fold(word: string) {
@@ -144,6 +150,8 @@ const nearHome = /\b(?:near (?:me|home|where i live)|close to (?:me|home)|in my 
 
 function addWord(out: string[], raw: string, translate = true) {
   const word = fold(raw.replace(/['’].*$/u, ''));
+  if (themeOnly[word]) { out.push('~' + themeOnly[word]); return; }
+  if (senseWords.has(word)) { out.push(word); if (word.startsWith('reserv')) out.push('~reserve'); return; }
   if (word.length < 2 || stopWords.has(raw) || stopWords.has(word) || /^\d+$/u.test(word) && word.length < 3) return;
   const root = stem(word);
   if (stopWords.has(root)) return;
@@ -175,14 +183,31 @@ for (const [german, english] of Object.entries(translations)) {
 // "Book a flight", "Buche mir …": the verb that starts a task is not its topic.
 const leadingVerb = /^(?:book|order|buche|bestelle?)\s+/iu;
 
+// Words whose sense their neighbours decide (re-test of 0.9.11, N13): "I always book a window seat" reserves, "a book for
+// tonight" is read; "keep the books" is bookkeeping; "partner shops" are a business's, not someone's partner; a repair
+// café is no café. Each phrase becomes one word before the words are counted.
+const senses: [RegExp, string][] = [
+  [/\b(?:keep|keeps|keeping|do|does|doing) the books\b/giu, 'bookkeeping'],
+  [/(?<!\b(?:a|an|the|this|that|my|your|his|her|our|their|one|good|new|next|favourite|favorite)\s)\bbook(?:s|ed)?(?=\s+(?:a|an|the|my|our|me|us|them|tickets?|flights?|seats?|tables?|rooms?|hotels?|trains?|cars?|appointments?|in|online|ahead|early|everything)\b)/giu, 'reserve'],
+  [/\bbook(?:ed|ings?)\b/giu, 'reserve'],
+  [/\b(?:buche|buchst|bucht|buchen|gebucht|buchung\p{L}*)\b/giu, 'reservieren'],
+  [/\bpartner(?:-|\s)(?:shops|stores|brands|companies|businesses|caf[eé]s|läden|geschäfte)(?![\p{L}])/giu, 'partnerbusiness'],
+  [/\brepair(?:-|\s)caf[eé]s?(?![\p{L}])/giu, 'repaircafe'],
+  [/\b(?:shopping|grocery) lists?\b|\bgroceries\b|\bweekly shop\b/giu, 'groceries'],
+];
+const senseOf = (text: string) => senses.reduce((out, [pattern, word]) => out.replace(pattern, word), text);
+// A word a sense became stands for itself, never for a theme it happens to start like ("bookkeeping" is no book).
+const senseWords = new Set(senses.map(([, word]) => word).filter(word => word !== 'groceries'));
+
 // Where someone lives joins a draft that asks about home, never because the draft names the same city ("Wie komme ich
 // von Berlin nach München?" already says where the trip starts).
 export const asksAboutHome = (draft: string) => { nearHome.lastIndex = 0; return nearHome.test(draft) || /\b(?:home|local|wohnort|zuhause|zu hause)\b/iu.test(draft); };
 
 export function terms(text: string, query = false): string[] {
   const out: string[] = [];
-  const plain = plainQuotes(text).toLowerCase().replace(nearHome, ' live ');
-  const words = (query ? plain.replace(leadingVerb, '') : plain).normalize('NFKC').match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? [];
+  const lower = plainQuotes(text).toLowerCase().replace(nearHome, ' live ');
+  const plain = senseOf(query ? lower.replace(leadingVerb, '') : lower);
+  const words = plain.normalize('NFKC').match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? [];
   for (const raw of words) addWord(out, raw);
   return out;
 }

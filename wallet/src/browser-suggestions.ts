@@ -122,8 +122,14 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const ordered = [...slotted, ...lexical.filter(({ entry }) => !ruled.has(entry.id))];
   // A health detail a task rule asked for (asthma for a hike, a knee for a training plan) is the one that matters most.
   const safety = (item: Candidate) => item.entry.slot?.startsWith('health.') ? 0.5 : 0;
-  const score = (item: Candidate) => (ruled.has(item.entry.id) ? lexicalFloor + safety(item) : 0) + (words.scores.get(item.entry.id) ?? 0);
-  const kept = new Set([...ordered].sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, askOfferLimit - pins.length)));
+  const fit = (item: Candidate) => words.scores.get(item.entry.id) ?? 0;
+  // The rule's own weight goes to the best memory of each slot it asked for; a second one in the same slot competes on
+  // its words, so two diet lines never crowd out the portions (re-test of 0.9.11, N14). Of equal fits, the fuller line
+  // says more ("I eat fish once a week, otherwise vegetarian." over "I am vegetarian.").
+  const fuller = (a: Candidate, b: Candidate) => fit(b) - fit(a) || b.body.length - a.body.length || a.entry.id.localeCompare(b.entry.id);
+  const leads = new Set([...picks].flatMap(slot => [...available.get(slot)!].sort(fuller).slice(0, 1).map(({ entry }) => entry.id)));
+  const score = (item: Candidate) => (leads.has(item.entry.id) ? lexicalFloor + safety(item) : 0) + fit(item);
+  const kept = new Set([...ordered].sort((a, b) => score(b) - score(a) || fuller(a, b)).slice(0, Math.max(0, askOfferLimit - pins.length)));
   const candidates = [...pins, ...ordered.filter(item => kept.has(item))].slice(0, Math.max(pins.length, askOfferLimit));
   const chosen = new Set(candidates.map(({ entry }) => entry.id));
   const tasks = new Map([...pinTasks, ...matchedRules.flatMap(rule => available.get(rule.slot)!

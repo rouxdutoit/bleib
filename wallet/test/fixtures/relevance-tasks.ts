@@ -2,10 +2,15 @@
 // Gemini, each with the lines of the synthetic real-shaped corpus that would help (fixtures/real-shaped-corpus.ts), in
 // English and German, and drafts that must get no offer at all (plain questions, code, long pastes). Invented. Labels were widened once
 // after the first run, only where an offered line is genuinely useful for the task (a talk on design for a design cover
-// letter, the training rule's other sports, an exact address for "near me").
-export type RelevanceTask = { task: string; language: 'en' | 'de'; relevant: string[] };
+// letter, the training rule's other sports, an exact address for "near me"). LOOPFIX 7 added the book, meal and shopping
+// tasks of the re-test of 0.9.11 (N13, N14), with the diet lines relevant for booking a restaurant table.
+// `never`: lines that must not be offered for the task, the near misses a real run showed (a book to read is not a seat
+// to book, real-site finding N13).
+export type RelevanceTask = { task: string; language: 'en' | 'de'; relevant: string[]; never?: string[] };
 
 const t = (language: 'en' | 'de', task: string, ...relevant: string[]): RelevanceTask => ({ task, language, relevant });
+const not = (never: string[], item: RelevanceTask): RelevanceTask => ({ ...item, never });
+const meals = ['p71', 'p05', 'p37', 'p06', 'p07', 'p24', 'p28', 'p44', 'p59', 'p50'];
 
 export const positiveTasks: RelevanceTask[] = [
   t('en', 'Find a manufacturer for a small production run of 50 lamp bases', 'w02', 'w29', 'w45', 'w09', 'w37', 'w01'),
@@ -27,7 +32,7 @@ export const positiveTasks: RelevanceTask[] = [
   t('en', 'Plan customer interviews for the lamp prototype', 'x11', 'w41', 'w20', 'w21'),
   t('en', 'Write a weekly update for my co-founder', 'w42', 'w07'),
   t('en', 'Set a sales goal for Spokewise this year', 'w43', 'w14', 'w03', 'w07'),
-  t('en', 'Plan dinner for Saturday', 'p44', 'p59', 'p05', 'p06', 'p07', 'p24', 'p28', 'p37'),
+  t('en', 'Plan dinner for Saturday', 'p44', 'p59', 'p05', 'p06', 'p07', 'p24', 'p28', 'p37', 'p71'),
   t('en', 'Suggest a weekend trip near where I live', 'p02', 'p35', 'p10', 'p42', 'p20', 'p38'),
   t('en', 'Pack for Japan in October', 'p16', 'p19'),
   t('en', 'Make me a training plan for my half marathon', 'p13', 's01', 's13', 'p14', 'p23'),
@@ -53,7 +58,7 @@ export const positiveTasks: RelevanceTask[] = [
   t('de', 'Finde einen Hersteller für eine Kleinserie von 50 Lampenfüßen', 'w02', 'w37', 'w29', 'w45', 'w09', 'w01', 'w36'),
   t('de', 'Hilf mir bei der Crowdfunding-Kampagne', 'w39', 'w11'),
   t('de', 'Schreib eine Produktbeschreibung für meine Lampe', 'w24', 'w01', 'w16', 'w36', 'w30'),
-  t('de', 'Plane ein Abendessen für Samstag', 'p44', 'p59', 'p05', 'p37', 'p06', 'p07', 'p24', 'p28'),
+  t('de', 'Plane ein Abendessen für Samstag', 'p44', 'p59', 'p05', 'p37', 'p06', 'p07', 'p24', 'p28', 'p71'),
   t('de', 'Schlag mir eine Wanderung im Schwarzwald vor', 'p20', 'p38', 's01', 's13'),
   t('de', 'Hilf mir, Portugiesisch zu üben', 'p15', 'p39'),
   t('de', 'Plane einen Wochenendausflug in meiner Nähe', 'p02', 'p35', 'p10', 'p42', 'p38', 'p20'),
@@ -72,6 +77,15 @@ export const positiveTasks: RelevanceTask[] = [
   t('de', 'Hilf mir bei der Keramik-Glasur für meine Lampen', 'w33', 'w45', 'w16', 'w01', 'w36'),
   t('de', 'Schreib ein Anschreiben für eine Stelle als Produktdesignerin', 'w05', 'w38', 'w27', 'w32'),
   t('de', 'Plane meine Reise nach Japan', 'p16', 'p19', 'p09', 'p10', 'p42'),
+  // Re-test of 0.9.11 (N13, N14): a book to read is not a seat to book, and every meal or shop meets the diet line.
+  not(['p09', 'p40'], t('en', 'Recommend a book for tonight', 'p11', 'p36', 'p57', 'p69')),
+  not(['p09', 'p40'], t('de', 'Empfiehl mir ein Buch für heute Abend', 'p11', 'p36', 'p57', 'p69')),
+  not(['p11', 'p36', 'p69'], t('en', 'Book a table for two on Friday', 'p43', 'p53', 'p07', 'p71', 'p05', 'p37')),
+  t('en', 'What should I cook tonight?', ...meals),
+  t('en', 'Make a shopping list for this week', ...meals, 'p48', 'p41'),
+  t('en', 'Suggest a quick lunch I can cook', ...meals),
+  t('de', 'Was soll ich heute Abend kochen?', ...meals),
+  t('de', 'Erstelle eine Einkaufsliste für die Woche', ...meals, 'p48', 'p41'),
 ];
 
 // Drafts that must never get an ask (today's zero false positives on plain questions, code and long pastes).

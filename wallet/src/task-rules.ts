@@ -49,9 +49,10 @@ const families = [
   }, {
     label: { en: 'Meal planning', de: 'Essensplanung' },
     intent: {
-      en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|breakfast|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
-      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empf(?:iehl|ehl)\p{L}*|mach\p{L}*|gib mir|schlag\p{L}*|vorschl\p{L}*)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann) ich (?:zum|als) (?:frühstück|abendessen|mittagessen)\b|\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü)\b.{0,40}\b(?:empfehlen|vorschlagen|planen|zusammenstellen)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
+      en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|breakfast|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b|\b(?:shopping|grocery) list\b|\bgroceries\b|\bweekly shop\b/u,
+      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empf(?:iehl|ehl)\p{L}*|mach\p{L}*|gib mir|schlag\p{L}*|vorschl\p{L}*)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann) ich (?:zum|als) (?:frühstück|abendessen|mittagessen)\b|\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü)\b.{0,40}\b(?:empfehlen|vorschlagen|planen|zusammenstellen)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b|\beinkaufsliste\p{L}*|\bwocheneinkauf\p{L}*/u,
     },
+    // A shopping list is meal planning too: the diet and the portions decide what goes on it (N14).
     slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
     when: [
       [{ en: /\b(?:cook|cooking|recipes?|bake|baking|make)\b/u, de: /\b(?:koch\p{L}*|rezept\p{L}*|back\p{L}*|zubereit\p{L}*|mach\p{L}*)\b/u }, 'food.equipment'],

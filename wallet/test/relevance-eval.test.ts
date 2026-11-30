@@ -55,9 +55,11 @@ async function offered({ task, language }: RelevanceTask) {
 export async function relevanceReport() {
   let shown = 0; let right = 0; let wanted = 0; let found = 0; let answered = 0;
   const misses: string[] = [];
+  const nearMisses: string[] = [];
   for (const item of positiveTasks) {
     const ids = await offered(item);
     const good = ids.filter(id => item.relevant.includes(id));
+    for (const id of ids.filter(id => item.never?.includes(id))) nearMisses.push(`${item.task} → ${id}`);
     shown += ids.length; right += good.length;
     wanted += Math.min(item.relevant.length, 3); found += good.length;
     if (ids.length) answered++;
@@ -69,18 +71,33 @@ export async function relevanceReport() {
     if (ids.length) falsePositives.push(`${item.task.slice(0, 60)} → [${ids.join(', ')}]`);
   }
   return { tasks: positiveTasks.length, negatives: negativeTasks.length, precision: right / (shown || 1), recall: found / wanted,
-    answered: answered / positiveTasks.length, falsePositives, misses };
+    answered: answered / positiveTasks.length, falsePositives, nearMisses, misses };
 }
 
-it('offers relevant memories, slot or not: ≥ 0.8 precision at three, no offer on questions, code or pastes (P0-1)', async () => {
+it('offers relevant memories, slot or not: ≥ 0.9 precision at three, no offer on questions, code or pastes (P0-1, LOOPFIX 7)', async () => {
   const report = await relevanceReport();
   process.stdout.write(`relevance ${JSON.stringify(report, null, 1)}\n`);
   expect(positiveTasks.length).toBeGreaterThanOrEqual(60);
-  expect(report.precision).toBeGreaterThanOrEqual(0.8);
+  expect(report.precision).toBeGreaterThanOrEqual(0.9);
+  expect(report.nearMisses).toEqual([]);
   expect(report.recall).toBeGreaterThanOrEqual(0.6);
   expect(report.answered).toBeGreaterThanOrEqual(0.9);
   expect(report.falsePositives).toEqual([]);
 }, 120_000);
+
+// Re-test of 0.9.11, N13 and N14: "book" the noun meets reading, not the seat someone books; any meal or shop meets the
+// diet line.
+it('offers the reading line for a book and the diet line for every meal and shop (N13, N14)', async () => {
+  const find = (task: string) => positiveTasks.find(item => item.task === task)!;
+  for (const task of ['Recommend a book for tonight', 'Empfiehl mir ein Buch für heute Abend']) {
+    const ids = await offered(find(task));
+    expect(ids, task).toContain('p11');
+    expect(ids, task).not.toContain('p09');
+  }
+  for (const task of ['Plan dinner for Saturday', 'Plane ein Abendessen für Samstag', 'What should I cook tonight?', 'Make a shopping list for this week',
+    'Was soll ich heute Abend kochen?', 'Erstelle eine Einkaufsliste für die Woche']) expect(await offered(find(task)), task).toContain('p71');
+  expect(await offered(find('Book a flight to Tokyo'))).toContain('p09');
+});
 
 it('offers at most three details', async () => {
   for (const item of positiveTasks) expect((await offered(item)).length, item.task).toBeLessThanOrEqual(3);
