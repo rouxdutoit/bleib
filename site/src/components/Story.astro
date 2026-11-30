@@ -18,6 +18,12 @@ const all = s.scenes.map((x, i) => ({ i, dark: 'dark' in x }));
 
 <style>
   .story { position: relative; padding: clamp(24px, 4vw, 64px) 0; }
+  /* On phones the black section's edge keeps the story's rhythm: the last card above it and the lock below it each sit
+     112px from it, as every card sits 112px above the next scene's symbol (StoryScene: 40px below, 72px above). */
+  @media (max-width: 767px) {
+    .story:has(+ .story-dark) { padding-bottom: 72px; }
+    .story-dark { padding-top: 40px; }
+  }
   /* The privacy scene has its own section: the whole box between the rails turns black with bleib yellow
      in both themes. Rails and joints on it turn yellow; the half of each joint outside stays. */
   .story-dark { --v-bg: #0a0a0a; --v-ink: #f6e79a; --v-muted: rgb(245 241 230 / 0.62); --focus: #f6e79a; --scene-ink: var(--v-ink); --scene-muted: var(--v-muted); }
