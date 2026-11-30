@@ -195,7 +195,9 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   const error = pasteSheet.locator('.field-error');
   const sentence = t(`This answer isn’t a list bleib can read. Ask ${provider} again with the bleib prompt.`,
     `Diese Antwort ist keine Liste, die bleib lesen kann. Frag ${provider} noch einmal mit dem bleib-Prompt.`);
-  await error.getByText(sentence, { exact: true }).waitFor();
+  await error.locator('p').waitFor();
+  assert.equal((await error.locator('p').innerText()).replace(/\s+/gu, ' '), sentence, 'the error says what to do');
+  assert.equal(await error.locator('p br').count(), 1, 'the error sets one sentence per line');
   assert.equal(await box.getAttribute('aria-invalid'), 'true');
   const describedBy = (await box.getAttribute('aria-describedby')).split(' ');
   assert.ok(describedBy.includes(await error.locator('p').getAttribute('id')), 'the error describes the paste box');

@@ -376,13 +376,16 @@ async function importRun(page, locale) {
     const ai = tabs[site];
     await ai.waitForURL(origin + fixturePaths[site].chat, { timeout: 15_000 });
     if (index === 0) {
-      const adjacent = await context.serviceWorkers()[0].evaluate(async ({ ownerUrl, aiUrl }) => {
+      // The bleib tab by its own id: Chromium hides extension tabs' addresses from tabs.query.
+      const ownerTab = await page.evaluate(async () => (await chrome.tabs.getCurrent()).id);
+      const adjacent = await context.serviceWorkers()[0].evaluate(async ({ ownerTab, aiUrl }) => {
         const all = await chrome.tabs.query({});
-        const owner = all.find(tab => tab.url?.startsWith(ownerUrl));
+        const owner = all.find(tab => tab.id === ownerTab);
         const next = all.find(tab => tab.url === aiUrl);
-        return Boolean(owner && next && next.active && owner.windowId === next.windowId && next.index === owner.index + 1);
-      }, { ownerUrl: base + '/owner.html', aiUrl: ai.url() });
-      assert.equal(adjacent, true, site + ' opens in an adjacent front tab');
+        return Boolean(owner && next && next.active && owner.windowId === next.windowId && next.index === owner.index + 1) ||
+          JSON.stringify(all.map(({ url, index, active, windowId }) => ({ url, index, active, windowId })));
+      }, { ownerTab, aiUrl: ai.url() });
+      assert.equal(adjacent, true, site + ' opens in an adjacent front tab: ' + adjacent);
     }
     // Finding 3: bleib sends its question itself, once, at a person's pace, and the person never presses Send.
     const card = ai.locator('aside > .tour-card');
@@ -605,9 +608,17 @@ async function exportsGuide(page, locale, site) {
   const open = byName(sheet, t('Open Export Settings', 'Export-Einstellungen öffnen'));
   await open.waitFor();
   await capture(page, locale, 'ap-export-steps-' + site);
-  const opened = context.waitForEvent('page');
+  // A redraw for a save made in another tab can land while the route opens this sheet and take it away again; the
+  // route opens it once more (seen once in a full two-locale run).
+  if (!await open.isVisible()) {
+    console.warn(`export sheet for ${site} was redrawn away; opening it again`);
+    await page.evaluate(site => { history.replaceState(null, '', 'owner.html'); location.hash = 'export-' + site; }, site);
+    await open.waitFor();
+  }
+  const opened = context.waitForEvent('page', { timeout: 15_000 }).then(page => page, error => error);
   await open.click();
-  const settings = await opened.catch(async error => { throw new Error('Open Export Settings opened no tab: ' + await sheet.innerText(), { cause: error }); });
+  const settings = await opened;
+  if (settings instanceof Error) throw new Error(`Open Export Settings opened no ${site} tab: ${await sheet.innerText().catch(() => '')} | ${context.pages().map(item => item.url()).join(', ')}`, { cause: settings });
   await settings.getByText(new RegExp(t('Waiting for your', 'Dein Export von'))).waitFor();
   await capture(settings, locale, 'ap-export-waiting-' + site, 'aside > .chat-card', 'providers');
   if (site !== 'gemini') {

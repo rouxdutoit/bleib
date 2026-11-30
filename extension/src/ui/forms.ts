@@ -1,6 +1,6 @@
 import { closeGlyph, materialSymbol, popUpChevrons, type SymbolName } from './icons';
 import { ownerIcon } from './layout';
-import { button, element, iconButton } from './elements';
+import { button, element, iconButton, setLines } from './elements';
 import { pageLabel } from './page-text';
 
 export function section(title: string, ...items: HTMLElement[]) {
@@ -31,7 +31,8 @@ export function fieldError(control: HTMLElement) {
   return {
     root,
     show(message: string, action?: HTMLElement) {
-      text.textContent = message;
+      // One sentence per line, as every short block (0.10 spec, rule 7).
+      setLines(text, message);
       root.replaceChildren(glyph, text, ...(action ? [action] : []));
       root.hidden = false;
       control.setAttribute('aria-invalid', 'true');

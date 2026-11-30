@@ -31,6 +31,9 @@ export function componentBounds(surface = document.body) {
       icon.matches('.file-selection .tick') ? '--target-accessory' :
       icon.matches('.success-moment > .tick') ? '--space-8' :
       icon.matches('.import-checklist-state > .tick') ? '--checkbox-glyph' :
+      // Bring your memories' tiles size their mark and check badge by their own tokens (design.css).
+      icon.matches('.import-tile-badge > .tick') ? '--import-tile-badge' :
+      icon.matches('.import-tile-logo') ? '--import-tile-logo' :
       icon.matches('.chat-add .chat-title .tick') ? '--owner-glyph' :
       icon.matches('.tick') ? '--button-icon-size' :
       icon.matches('.pill .symbol') ? '--memory-pill-icon' :
