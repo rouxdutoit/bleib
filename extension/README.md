@@ -69,7 +69,7 @@ git --git-dir="$cache/models.git" archive "$commit" "$bundle" | tar -x -C "$cach
 BLEIB_MODEL=granite npm run build
 ```
 
-The optional build verifies the pinned checksum manifest and all 19 bundle files before packaging. Set `BLEIB_GRANITE_DIR` to use another cache location. `BLEIB_MINILM=1` selects the same Granite build for one release. Run `npm run test:model` with Chrome Stable installed to check the packaged worker offline. With Playwright Chromium installed, run `BLEIB_MODEL=granite npm run test:owner -- --budget-only` for the low-end checks with the switch off.
+The optional build verifies the pinned checksum manifest and all 19 bundle files before packaging. Set `BLEIB_GRANITE_DIR` to use another cache location. Run `npm run test:model` with Chrome Stable installed to check the packaged worker offline. With Playwright Chromium installed, run `BLEIB_MODEL=granite npm run test:owner -- --budget-only` for the low-end checks with the switch off.
 
 The optional package includes IBM attribution and the Apache-2.0 licence in `picker/granite/THIRD-PARTY.md` and `picker/granite/UPSTREAM-LICENSE.txt`, alongside the ONNX Runtime and Hugging Face Tokenizers licences. The Granite scores use sealed floors of 0.82 and 0.94 after the wallet filters eligible memories. These scores qualify for reviewed suggestions. Existing sharing permissions and receipt handling apply to every share.
 

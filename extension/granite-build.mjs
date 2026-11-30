@@ -10,7 +10,7 @@ const manifestHash = '168a3d32dd22c05b5fb7c690338beb652d9607b60b974a477dc0adb8dd
 const runtimeFiles = ['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'];
 
 export async function graniteBundle() {
-  const selection = process.env.BLEIB_MODEL ?? (process.env.BLEIB_MINILM === '1' ? 'granite' : '');
+  const selection = process.env.BLEIB_MODEL ?? '';
   if (!selection) return;
   if (selection !== 'granite') throw new Error('BLEIB_MODEL must be granite or empty.');
   const source = resolve(process.env.BLEIB_GRANITE_DIR ??
