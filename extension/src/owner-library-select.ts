@@ -1,4 +1,5 @@
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, iconButton } from './ui/elements';
+import { materialSymbol } from './ui/icons';
 import { emptyState } from './ui/layout';
 import type { OwnerView } from './owner-controls';
 import { words } from './memory-library-copy';
@@ -25,8 +26,8 @@ export function memorySelection(view: OwnerView, host: SelectionHost) {
   const chosen = new Set<string>();
   let active = false;
   let anchor: string | undefined;
-  const start = button(t('Select', 'Auswählen'), () => enter([]));
-  // Toolbar items share the toolbar's capsule (macOS 27), as View and New beside them do.
+  // A toolbar symbol beside New, so the search field keeps its width in German too; its name says Select.
+  const start = iconButton(t('Select', 'Auswählen'), materialSymbol('check_circle'), () => enter([]));
   start.classList.add('memory-select');
   const all = button('', () => (everything() ? clear() : selectAll()));
   const count = element('span', '', 'memory-select-count');

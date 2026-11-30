@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chatPage, session } from './chrome-loop5.mjs';
+import { checkDesktopDesign } from './design-check.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 
 const shots = process.env.BLEIB_SBS_DIR;
@@ -154,6 +155,7 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     assert.equal(await owner.locator('.memory-choice[aria-checked=true]').count(), 4);
     assert.equal(await footer.locator('.memory-select-count').innerText(), t('4 selected', '4 ausgewählt'));
     await picture(owner, `${locale}-library-select`);
+    await checkDesktopDesign(owner, `${locale} library select`);
     // At 360 px the list alone fills the window and Select keeps its two bars.
     await owner.setViewportSize({ width: 360, height: 780 });
     assert.ok(await erase.isVisible() && await bar.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).isVisible());
@@ -175,6 +177,7 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     const alert = owner.getByRole('alertdialog');
     await alert.getByRole('heading', { name: t(`Delete ${total} memories?`, `${total} Erinnerungen löschen?`) }).waitFor();
     await picture(owner, `${locale}-library-delete-alert`);
+    await checkDesktopDesign(owner, `${locale} library delete alert`);
     await alert.getByRole('button', { name: t('Delete', 'Löschen'), exact: true }).click();
     await alert.getByRole('alert').filter({ hasText: /\S/u }).waitFor();
     await picture(owner, `${locale}-library-delete-error`);
@@ -203,8 +206,11 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await owner.locator('.split-detail .memory-detail-title').waitFor();
 
     // On the source: everything ChatGPT's import brought goes in one step, with one Undo.
+    // Delete's places (founder decision 3): the Edit sheet's foot and the context menu.
     await rows.filter({ hasText: 'I read before bed' }).click();
-    const removeAll = owner.locator('.split-detail').getByRole('button', { name: t('Remove everything from ChatGPT’s import', 'Alles aus dem Import von ChatGPT entfernen'), exact: true });
+    await owner.locator('.memory-detail-toolbar').getByRole('button', { name: t('Edit', 'Bearbeiten'), exact: true }).click();
+    const editSheet = owner.locator('dialog.memory-edit-sheet');
+    const removeAll = editSheet.getByRole('button', { name: t('Remove Everything from ChatGPT’s Import…', 'Alles aus dem Import von ChatGPT entfernen …'), exact: true });
     await removeAll.waitFor();
     await picture(owner, `${locale}-library-import-source`);
     await removeAll.click();
@@ -212,6 +218,7 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await picture(owner, `${locale}-library-import-alert`);
     await alert.getByRole('button', { name: t('Remove', 'Entfernen'), exact: true }).click();
     await waitFor(async () => await liveCount(s) === ownFacts.length, 'the source did not remove its whole import');
+    await editSheet.waitFor({ state: 'detached' });
     const undoImport = banner.getByRole('button', { name: t(`Undo: ${imported} memories`, `Rückgängig: ${imported} Erinnerungen`) });
     await undoImport.waitFor();
     await banner.hover();

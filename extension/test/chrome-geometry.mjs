@@ -65,7 +65,7 @@ async function measure(page, name, color) {
     });
     if (accents.length > 1) issues.push('two selections in bleib yellow: ' + accents.join(', '));
     // Every category glyph in a list takes the same ink; none is coloured on its own (P2-22).
-    const inks = await page.evaluate(() => [...new Set([...document.querySelectorAll('.workspace .memory-choice:not([aria-pressed="true"]) svg.row-symbol, ' +
+    const inks = await page.evaluate(() => [...new Set([...document.querySelectorAll('.workspace .memory-choice:not([aria-pressed="true"], [aria-checked="true"]) svg.row-symbol, ' +
       'dialog[open] .pill svg.symbol')].filter(node => node.checkVisibility() && !node.closest('.bleib-card')).map(node => node.closest('.pill')
       ? 'pill ' + getComputedStyle(node).color : 'row ' + getComputedStyle(node).color))]);
     if (inks.filter(ink => ink.startsWith('row')).length > 1 || inks.filter(ink => ink.startsWith('pill')).length > 1)
@@ -709,6 +709,14 @@ async function run(color) {
     await page.getByRole('menu', { name: 'Sort and view' }).waitFor();
     await measure(page, 'library-view-menu', color);
     await page.keyboard.press('Escape');
+    // Select (LOOPFIX 6 finding 31): Select All and Done in the toolbar band, the count and Delete in the bar under the list.
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.getByRole('checkbox').nth(0).click();
+    await page.getByRole('checkbox').nth(1).click({ modifiers: ['Shift'] });
+    await page.locator('.memory-select-footer').getByRole('button', { name: 'Delete', exact: true }).waitFor();
+    await measure(page, 'library-select', color);
+    await page.keyboard.press('Escape');
+    await page.locator('.memory-select-toolbar').waitFor({ state: 'hidden' });
     for (const [title, name] of [['I have asthma.', 'library-private'], ['Use British spelling.', 'library-rule']]) {
       await page.locator('.memory-choice').filter({ hasText: title }).click();
       await page.locator('.memory-detail-title').filter({ hasText: title }).waitFor();

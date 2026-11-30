@@ -2224,7 +2224,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: transparent;
   backdrop-filter: none;
 }
-.memory-add, .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
+.memory-add, .memory-select, .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
 /* Lock ends the window toolbar (Passwords, Safari): painted last at once, and moved last in the DOM once the pane is in. */
 .owner-toolbar > .toolbar-lock { order: 1; }
 .popup .popup-header > .toolbar-lock { margin-inline-start: auto; }

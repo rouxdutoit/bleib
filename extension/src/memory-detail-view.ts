@@ -129,7 +129,7 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   }), ...others]);
 }
 
-function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Promise<void>, removeImport?: (source: string) => Promise<void>) {
+function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Promise<void>) {
   const { language } = view;
   const labels: Record<string, string> = {
     user: words(language, 'Added by you', 'Von dir hinzugefügt'),
@@ -145,14 +145,6 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   const rows: [HTMLElement, HTMLElement][] = values.map(([label, value]) => [textPair(label), element('span', value, 'secondary')]);
   // Who saw it is in Shared with; History keeps the way to the receipts.
   if (entry.history.length) rows.push([textPair(view.copy.receipts), button(words(language, 'View', 'Ansehen'), receipts)]);
-  // On the source: the whole import it came from goes in one step, with one Undo.
-  const source = entry.origin === 'import' ? entry.source : undefined;
-  if (source && removeImport) {
-    const remove = button(words(language, 'Remove All…', 'Alle entfernen …'), () => removeImport(source));
-    remove.classList.add('destructive');
-    remove.setAttribute('aria-label', words(language, `Remove everything from ${source}’s import`, `Alles aus dem Import von ${source} entfernen`));
-    rows.push([textPair(words(language, `${source}’s import`, `Import von ${source}`)), remove]);
-  }
   if (!rows.length) return placeholderGroup(words(language, 'History', 'Verlauf'), words(language, 'No activity yet.', 'Noch keine Aktivität.'));
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
@@ -179,9 +171,9 @@ function detailPrivacy(view: OwnerView, entry: MemoryDetail, update: Updated, ou
   return switchField(view.copy.private, toggle, false);
 }
 
-// `removeImport` takes out everything the import this memory came from brought (finding 31).
+// `removeImport` takes out everything the import this memory came from brought (finding 31); `leaving` runs once it has.
 export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>,
-  removeImport?: (source: string) => Promise<void>) {
+  removeImport?: (source: string, leaving: () => void) => Promise<void>) {
   const { copy, language } = view;
   const root = element('div', '', 'memory-detail-content');
   const title = element('h2', entry.body.trim(), 'memory-detail-title');
@@ -209,10 +201,10 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     beforeLeave = undefined;
     tools.replaceChildren(backButton, ...(!entry.workingRule?.pack ? [editButton] : []));
     if (entry.workingRule) {
-      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts, removeImport));
+      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts));
       return;
     }
-    root.replaceChildren(titleRow, info, sharingPanel(view, entry), historyPanel(view, entry, receipts, removeImport), output);
+    root.replaceChildren(titleRow, info, sharingPanel(view, entry), historyPanel(view, entry, receipts), output);
   };
   // Edit is a sheet over the window (Passwords' Edit, macOS 27 sheets): the sentence, Details, who gets it and Delete at
   // the foot of the form; Cancel and Done trail the footer. Leaving a changed sheet asks first.
@@ -296,6 +288,14 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       return update(id);
     }));
     discard.classList.add('destructive');
+    // Delete's place (decision 3) also holds the whole import this memory came from, so one Delete takes it all.
+    const source = entry.origin === 'import' ? entry.source : undefined;
+    const discardImport = source && removeImport ? button(words(language, `Remove Everything from ${source}’s Import…`,
+      `Alles aus dem Import von ${source} entfernen …`), () => removeImport(source, () => {
+      beforeLeave = undefined;
+      if (sheet.open) sheet.close();
+    })) : undefined;
+    discardImport?.classList.add('destructive');
     const sheet = dialog(view, words(language, 'Edit Memory', 'Erinnerung bearbeiten'), shell => {
       const output = alert();
       const done = button(words(language, 'Done', 'Fertig'), async () => { if (await submit(output)) shell.close(); }, true);
@@ -305,7 +305,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       ]);
       details.querySelector('.group-rows')?.append(reason);
       renderPrivacy();
-      form.append(field(copy.entry, body), details, ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard));
+      form.append(field(copy.entry, body), details, ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard, ...(discardImport ? [discardImport] : [])));
       shell.addEventListener('cancel', event => {
         if (writing || changed()) event.preventDefault();
         if (!writing && changed()) void ask();

@@ -272,7 +272,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (!split.isCompact() || focusDetail) split.showDetail(true);
     const value = await readDetail(id);
     if (!value || version !== detailVersion) return;
-    detail = memoryDetailView(view, value, refresh, back, () => options.receipts(id), imported => removeImport(view, imported, afterSelection));
+    detail = memoryDetailView(view, value, refresh, back, () => options.receipts(id), (imported, leaving) => removeImport(view, imported, async restored => {
+      leaving();
+      await afterSelection(restored);
+    }));
     split.detail.replaceChildren(detail.tools, detail.root);
     if (focusDetail && split.isCompact()) detail.focus();
   }
