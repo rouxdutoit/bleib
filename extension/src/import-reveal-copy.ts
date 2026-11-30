@@ -31,9 +31,16 @@ export const leftPill = (language: Language) => words(language, 'Not kept', 'Nic
 
 // The founder's line when everything the AI kept is now in bleib (0.10 spec: "Now they're yours."); when a line went
 // unread or a row was left out, it says only what is true: the ones you kept are yours (promise audit 3 N21).
-export const revealLine = (language: Language, complete = true) => complete
-  ? words(language, 'Now they’re yours.', 'Jetzt gehören sie dir.')
-  : words(language, 'Now the ones you kept are yours.', 'Jetzt gehören dir die, die du behalten hast.');
+// With nothing ticked it says what to do instead of claiming anything is kept (real-site run N8).
+export const revealLine = (language: Language, complete = true, none = false) => none
+  ? words(language, 'Tick what you want to keep.', 'Hak an, was du behalten möchtest.')
+  : complete
+    ? words(language, 'Now they’re yours.', 'Jetzt gehören sie dir.')
+    : words(language, 'Now the ones you kept are yours.', 'Jetzt gehören dir die, die du behalten hast.');
+
+// The reveal's leading choice keeps that AI's memory as it is, and says whose it is (real-site run N10).
+export const keepMemoryOn = (language: Language, name: string) =>
+  words(language, `Leave ${possessive(name)} Memory On`, `Gedächtnis von ${name} anlassen`);
 
 // The quiet line under the founder's line when bleib itself left lines out for safety (loop 5 journey P2-1): the line
 // keeps "all", and this says what bleib held back, with Show beside it.

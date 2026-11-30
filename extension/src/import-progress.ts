@@ -30,7 +30,8 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
   const off = choices[site] === 'off' || choices[site] === 'done';
   const memory = off ? t(` · ${possessive(name)} memory is off`, ` · Das Gedächtnis von ${name} ist aus`) : '';
   if (checklist.empty?.includes(site) || step?.empty) return { done: true, text: emptyLine(language, [name], empty[site] ?? 'unknown') };
-  if (count !== undefined) return { done: true, text: (count === 0 ? t('Nothing new', 'Nichts Neues') : t(`${count} found`, `${count} gefunden`)) + memory };
+  // Once the reveal is answered the row says what the person kept, not what the AI held (real-site run N9).
+  if (count !== undefined) return { done: true, text: (count === 0 ? t('Nothing new', 'Nichts Neues') : t(`${count} kept`, `${count} behalten`)) + memory };
   if (step?.count !== undefined) return { done: true, text: t(`${step.count} found`, `${step.count} gefunden`) };
   if (step?.unread) return { text: live ? t('Paste the answer in bleib', 'Antwort in bleib einfügen') : t('Couldn’t read the answer', 'Antwort nicht lesbar') };
   if (step?.skipped || !checklist.selected.includes(site) || !live && checklist.skipped.includes(site)) return { text: t('Not used', 'Nicht genutzt') };

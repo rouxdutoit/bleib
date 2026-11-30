@@ -2,7 +2,7 @@ import { permissionExplanation, requestSite, sitePattern } from './provider-cons
 import { providerCopy } from './copy';
 import { bleibImportBlock, importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { revealImport } from './import-review-reveal';
-import { possessive, switchOffMemory } from './import-reveal-copy';
+import { keepMemoryOn, possessive, switchOffMemory } from './import-reveal-copy';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
@@ -504,7 +504,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
         if (result.value === 'switching') await switching(notNow, switchOff);
         else carryOn(result.value);
       };
-      const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
+      const notNow = button(keepMemoryOn(view.language, name), move(true));
       notNow.classList.add('plain');
       const switchOff = button(switchOffMemory(view.language, name), move(false), true);
       return [notNow, switchOff];

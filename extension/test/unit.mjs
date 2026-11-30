@@ -2423,8 +2423,8 @@ test('Bring your memories says "Reading…" only while bleib reads, and a step t
   assert.equal(rowState('en', 'gemini', kept, done, now).text, 'Not used');
   // The summary says whose memory is off, after what came in (findings 10, 24).
   const saved = { ...kept, done: { ...kept.done, chatgpt: 4 } };
-  assert.equal(rowState('en', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 found · ChatGPT’s memory is off');
-  assert.equal(rowState('de', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 gefunden · Das Gedächtnis von ChatGPT ist aus');
+  assert.equal(rowState('en', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 kept · ChatGPT’s memory is off');
+  assert.equal(rowState('de', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 behalten · Das Gedächtnis von ChatGPT ist aus');
 });
 
 test('practice starts from what the person brought in, then every other everyday task (LOOPFIX 6 finding 11)', async () => {
@@ -2458,6 +2458,13 @@ test('past questions are their own reveal group, named for the AI, with one line
   const { importGroupLabel, importGroupOrder, askedNote } = await ts('import-reveal-copy');
   assert.equal(importGroupOrder.at(-1), 'asked');
   assert.equal(importGroupLabel('en', 'asked', 'ChatGPT'), 'Things you asked ChatGPT about');
+  // Real-site run N8, N10: with nothing ticked the line says what to do; the leading choice says whose memory stays on.
+  const { revealLine, keepMemoryOn } = await ts('import-reveal-copy');
+  assert.equal(revealLine('en', true, true), 'Tick what you want to keep.');
+  assert.equal(revealLine('de', false, true), 'Hak an, was du behalten möchtest.');
+  assert.equal(revealLine('en', false), 'Now the ones you kept are yours.');
+  assert.equal(keepMemoryOn('en', 'ChatGPT'), 'Leave ChatGPT’s Memory On');
+  assert.equal(keepMemoryOn('de', 'Claude'), 'Gedächtnis von Claude anlassen');
   assert.equal(importGroupLabel('de', 'asked', 'Claude'), 'Was du Claude gefragt hast');
   assert.equal(askedNote('en'), 'Past questions, rarely useful as context. Tick any you want to keep.');
   assert.match(askedNote('de'), /^Frühere Fragen, als Kontext selten nützlich\./u);

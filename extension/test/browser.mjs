@@ -1222,7 +1222,7 @@ async function importExport(t, locale, site, width, color, opener) {
     assert.equal(await modal.locator('.sheet-description-row > p').textContent(), de ? '1 Erinnerung' : '1 memory');
     assert.deepEqual(await modal.locator('.import-reveal-row > .cell-copy').allTextContents(), ['I like tea.']);
     assert.deepEqual(await modal.locator('.sheet-actions > *').allTextContents(),
-      de ? ['Nicht jetzt', `Gedächtnis von ${name} ausschalten`] : ['Not Now', `Switch Off ${name}’s Memory`]);
+      de ? [`Gedächtnis von ${name} anlassen`, `Gedächtnis von ${name} ausschalten`] : [`Leave ${name}’s Memory On`, `Switch Off ${name}’s Memory`]);
     // One tap: bleib switches the memory off itself, so the primary is a button, not a link to the settings.
     assert.equal(await modal.locator('.sheet-actions > button.primary').count(), 1);
     assert.equal(await modal.locator('.import-summary').count(), 0);

@@ -16,7 +16,7 @@ import { providers, sites, type Site } from './providers';
 import { exportGuides } from './export-guide-data';
 import { libraryChanged, showGuidedReview } from './guided-import-view';
 import { showReveal } from './import-reveal';
-import { switchOffMemory } from './import-reveal-copy';
+import { keepMemoryOn, switchOffMemory } from './import-reveal-copy';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { importLimit, parseImportFile } from '../../wallet/src/provider-reply';
 
@@ -32,10 +32,10 @@ export function exportSteps(site: Site, view: OwnerView) {
   return [steps, desktop ? button(title, async () => { await ownerMessage({ action: 'export-settings', site }); }) : link(title, url, true)];
 }
 
-// The reveal's footer outside the tour: Not Now closes the sheet, and the one primary opens that AI's Memory settings,
+// The reveal's footer outside the tour: Leave {AI}'s Memory On closes the sheet, and the one primary opens that AI's Memory settings,
 // where bleib's memory guide waits (in the desktop app, through the app).
 function revealFooter(view: OwnerView, shell: HTMLDialogElement, site: Site): [HTMLButtonElement, HTMLElement] {
-  const notNow = button(view.language === 'de' ? 'Nicht jetzt' : 'Not Now', () => shell.close());
+  const notNow = button(keepMemoryOn(view.language, providers[site].name), () => shell.close());
   notNow.classList.add('plain');
   const label = switchOffMemory(view.language, providers[site].name);
   // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there (founder, loop 5).

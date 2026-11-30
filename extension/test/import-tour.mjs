@@ -478,6 +478,7 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
       // The past question is listed, unticked, under one line saying why, and isn't counted (finding 8).
       const asked = t('I have asked about hiking routes in the Black Forest.', 'Ich habe nach Wanderwegen im Schwarzwald gefragt.');
       assert.equal(await sheet.getByRole('checkbox', { name: asked, exact: true }).isChecked(), false, 'a past question came in ticked');
+      assert.equal(await sheet.locator('.import-reveal-row').filter({ hasText: asked }).locator('.pill').count(), 0, 'a past question carries a category chip');
       assert.match(await sheet.locator('.grouped-list:has(.group-footer)').last().locator('.group-footer').innerText(),
         de ? /^Frühere Fragen, als Kontext selten nützlich\./u : /^Past questions, rarely useful as context\./u);
     }
@@ -562,7 +563,7 @@ async function importSummary(page, locale, run, names, tabs, own, ownClaude, cli
   const row = name => summary.locator('.import-checklist-row').filter({ hasText: name });
   for (const [index, site] of run.entries()) {
     const switched = primary || !(de ? site === 'claude' : site === 'gemini');
-    if (switched) await row(names[index]).getByText(new RegExp(t(`(?:found|Nothing new) · ${names[index]}’s memory is off$`, `(?:gefunden|Nichts Neues) · Das Gedächtnis von ${names[index]} ist aus$`), 'u')).waitFor();
+    if (switched) await row(names[index]).getByText(new RegExp(t(`(?:kept|Nothing new) · ${names[index]}’s memory is off$`, `(?:behalten|Nichts Neues) · Das Gedächtnis von ${names[index]} ist aus$`), 'u')).waitFor();
     else await row(names[index]).getByRole('button', { name: revealWords(locale, names[index]).primary, exact: true }).waitFor();
   }
   await capture(page, locale, 'ap-summary');

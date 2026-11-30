@@ -180,7 +180,7 @@ export async function checkImportRead(build) {
     assert.equal(await reveal.evaluate(dialog => dialog.ownerDocument.activeElement?.closest('label')?.textContent?.trim().startsWith('In every answer') ||
       dialog.ownerDocument.activeElement?.closest('label')?.textContent?.trim().startsWith('My GitHub')), true, 'Show goes to the first line left out');
     // The person's choice: Not Now saves exactly the ticked rows.
-    await reveal.getByRole('button', { name: 'Not Now', exact: true }).click();
+    await reveal.getByRole('button', { name: 'Leave ChatGPT’s Memory On', exact: true }).click();
     await reveal.waitFor({ state: 'detached' });
     const saved = await waitFor(async () => { const list = await s.titles(); return list.length >= everyday.length && list; }, 'P1-1: Not Now saved nothing');
     assert.deepEqual([...saved].sort(), [...everyday].sort(), 'P1-1: Not Now saved something other than the ticked rows');
@@ -425,7 +425,8 @@ export async function checkBringSheet(build, locale = 'en-US') {
     await signIn.waitFor({ timeout: 10_000 });
     for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await row(name).locator('img.provider-icon').count(), 1, `${name} has no mark`);
     // Founder, loop 5: three selectable tiles side by side, each with its mark at 32 px, its name, a status line and a check
-    // badge while chosen; an AI this browser hasn't seen yet offers Sign In… too.
+    // badge while chosen. Sign In… shows only for an AI bleib has seen signed out; one it hasn't seen yet has no line, so
+    // a fresh install never says Sign In… to someone already signed in (real-site run, 0.9.11).
     const tiles = await sheet.locator('.import-tile').evaluateAll(nodes => nodes.map(node => {
       const box = node.getBoundingClientRect();
       const logo = node.querySelector('.import-tile-logo').getBoundingClientRect();
@@ -624,7 +625,7 @@ export async function checkImportVolume(build) {
     await waitFor(async () => (await reveal.locator('.import-reveal-row:visible').count()) >= 400, 'Show All did not show the group');
     const ticked = await reveal.locator('input[type=checkbox]:checked').count();
     assert.ok(ticked >= 390, `only ${ticked} of 400 rows are ticked`);
-    await reveal.getByRole('button', { name: 'Not Now', exact: true }).click();
+    await reveal.getByRole('button', { name: 'Leave ChatGPT’s Memory On', exact: true }).click();
     await reveal.waitFor({ state: 'detached', timeout: 60_000 });
     await waitFor(async () => (await s.titles()).length >= ticked, `Not Now did not save the ${ticked} ticked rows`, 60_000);
     return { openMs, savedMs: Math.round(performance.now() - started) };

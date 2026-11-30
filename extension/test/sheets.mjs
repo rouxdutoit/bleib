@@ -80,7 +80,7 @@ export async function checkSheets(browser, url) {
     await reveal.waitFor();
     assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), '2 memories');
     assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now they’re yours.');
-    assert.deepEqual((await reveal.locator('.sheet-actions > *').allTextContents()), ['Not Now', 'Switch Off ChatGPT’s Memory']);
+    assert.deepEqual((await reveal.locator('.sheet-actions > *').allTextContents()), ['Leave ChatGPT’s Memory On', 'Switch Off ChatGPT’s Memory']);
     assert.equal(await focusedName(page), 'Switch Off ChatGPT’s Memory', 'the next step focuses its primary');
     assert.deepEqual(await page.evaluate(revealIssues), [], 'the next step’s measured geometry');
     await reveal.getByRole('button', { name: 'Undo Import', exact: true }).click();

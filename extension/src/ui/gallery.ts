@@ -5,7 +5,7 @@ import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
 import { confirmEditedMemory, requestDialogClose, restageSheet, showAlert, showChatSheet, showDialog } from './dialog';
-import { importGroupLabel, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } from '../import-reveal-copy';
+import { importGroupLabel, keepMemoryOn, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } from '../import-reveal-copy';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
@@ -224,7 +224,7 @@ function sheetStates() {
           item.append(rowContent(element('div', '', 'import-review-row import-reveal-row'), null, element('span', line, 'cell-copy'), actions(symbolPill(pill, symbol))));
           rows.append(item);
         }
-        const notNow = button(text('Not Now', 'Nicht jetzt'), () => dialog.close());
+        const notNow = button(keepMemoryOn(words, 'ChatGPT'), () => dialog.close());
         notNow.classList.add('plain');
         const primary = button(switchOffMemory(words, 'ChatGPT'), () => { outcome.textContent = text('Opened Memory settings.', 'Gedächtnis-Einstellungen geöffnet.'); dialog.close(); }, true);
         let back = () => {};
