@@ -1,6 +1,7 @@
 // Real-site P0 (0.9.11): after a run of three AIs the bleib window showed the empty library, no reveal, and the answer
 // was gone. The run handed the answer to the window once and cleared it; a save made elsewhere while the window was in
 // the background drew the window again as it came forward, between the route and the reveal, and the reveal was lost.
+// It also checks the run's end: Done on the summary after Try It ends the run (it brought the practice forward again).
 // node test/chrome-import-redraw.mjs. Real Chrome, offline fixtures on BLEIB_REDRAW_PORT.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -117,6 +118,16 @@ try {
   await revealOf(owner, 'gemini').waitFor();
   const kept = await owner.evaluate(async () => (await chrome.storage.session.get('importTourV1')).importTourV1.steps.find(step => step.site === 'chatgpt'));
   assert.equal(kept.answer, undefined, 'ChatGPT’s answer stayed in the run after the person decided');
+  // The summary: Try It brings the practice forward; back in bleib, Done ends the run there and then.
+  await revealOf(owner, 'gemini').getByRole('button', { name: 'Switch Off Gemini’s Memory', exact: true }).click();
+  const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+  await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor();
+  await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).click();
+  await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).waitFor({ state: 'detached' });
+  await owner.bringToFront();
+  await summary.getByRole('button', { name: 'Done', exact: true }).click();
+  await summary.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => { throw new Error('Done after Try It did not close the summary'); });
+  assert.equal(await owner.evaluate(async () => (await chrome.storage.session.get('importTourV1')).importTourV1), undefined, 'Done left the run going');
   console.log(JSON.stringify({ importRedraw: 'green' }));
 } finally {
   await browser.close();

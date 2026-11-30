@@ -242,7 +242,9 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
       await startRun(view, checklist, askAccess([pendingSite(checklist)!]), close, () => void tourMessage('sign-in', { site: pendingSite(checklist)! }), output);
       return;
     }
-    if (practice()) { await tourMessage('practice'); after.hidden = true; paintFooter(); return; }
+    // Try It brings the practice forward; after it the same button is Done and ends the run (0.9.11 click budget: Done
+    // used to bring the practice forward again, so the summary never closed while practice waited).
+    if (practice() && !after.hidden) { await tourMessage('practice'); after.hidden = true; paintFooter(); return; }
     await finish();
   }, true);
   const after = button(t('Not Now', 'Nicht jetzt'), async () => {
