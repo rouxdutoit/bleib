@@ -18,7 +18,8 @@ const { title, facts, at = 3 } = Astro.props;
 </div></div>
 
 <script>
-  /* The box keeps the chip's space from the start, so nothing is laid out again when it lands. Its height goes to the
+  /* (Until it's measured, CSS assumes the chip's usual 60px, so the box is the right size from the first frame.)
+     The box keeps the chip's space from the start, so nothing is laid out again when it lands. Its height goes to the
      chat around it, where bleib's notice waits that much lower and the box's outline starts that much lower, until
      both rise together at the chip's step. The notice rises by transform, so it moves as one rigid piece. */
   for (const attach of document.querySelectorAll<HTMLElement>('.attach')) {
@@ -32,8 +33,10 @@ const { title, facts, at = 3 } = Astro.props;
   /* Once bleib's card has been read, the chip lands in the message box, in space the box already holds. */
   .attach { grid-template-rows: 1fr; }
   :global(.composer.composer:has(> .attach)) { position: relative; box-shadow: none; }
-  :global(.composer:has(> .attach))::before { content: ''; position: absolute; inset: var(--attach-h, 0px) 0 0; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; transition: top var(--t-open) var(--ease); }
-  :global(.s2 .composer:has(> .attach.at-2))::before, :global(.s3 .composer:has(> .attach.at-3))::before { top: 0; }
+  :global(.composer:has(> .attach))::before { content: ''; position: absolute; inset: var(--attach-h, 60px) 0 0; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
+  :global(.s2 .composer:has(> .attach.at-2))::before, :global(.s3 .composer:has(> .attach.at-3))::before { top: 0; transition: top var(--t-open) var(--ease-move); }
+  /* Only the opening is animated: going back to the start (as the page loads, or on a replay) is instant, so the box
+     never shrinks in front of you. */
   .chip { will-change: transform; position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 8px 30px 8px 8px; border-radius: 14px; background: var(--fill); }
   .chip-app { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
   .chip-text { min-width: 0; display: flex; flex-direction: column; }

@@ -271,6 +271,9 @@ h3 {
   --t-fade: 0.4s;
   --t-lag: 0.12s;
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* For things that travel (bleib's notice, the attachment): eases in and out evenly, with no long slow tail, so the
+     move reads as one motion that simply stops, never as a move and then a settle. */
+  --ease-move: cubic-bezier(0.45, 0, 0.25, 1);
 }
 .reveal {
   display: grid;
@@ -329,7 +332,7 @@ h3 {
   animation: press 0.3s var(--ease);
 }
 .s1 .land.at-1, .s2 .land.at-2, .s3 .land.at-3, .s4 .land.at-4, .s5 .land.at-5, .s6 .land.at-6 {
-  animation: land 0.6s var(--ease) calc(var(--delay, 0s) + var(--t-lag)) both;
+  animation: land 0.6s var(--ease-move) calc(var(--delay, 0s) + var(--t-lag)) both;
 }
 .toggle {
   position: relative;
