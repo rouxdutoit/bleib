@@ -1526,7 +1526,9 @@ async function ownerAssistances(page, t, photo, nav, de) {
 async function ownerReceipts(page, t, photo, nav, de) {
   await nav(t.owner.receipts).click();
   const inspector = page.locator('.activity-inspector');
-  const listed = inspector.locator('.split-list .memory-choice').first();
+  // Drafts never sent fold under Not Sent below what reached an AI (0.9.11 P2), so the receipt with an exact text is
+  // found by what it shared, not by its place.
+  const listed = inspector.locator('.split-list .memory-choice').filter({ hasNotText: /Nothing shared|Nichts geteilt/u }).first();
   await listed.click();
   const summary = de ? 'Genauer Wortlaut' : 'Exact text';
   const exact = inspector.locator('.split-detail .receipt-disclosure').filter({ has: page.locator('summary').filter({ hasText: summary }) });
