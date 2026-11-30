@@ -3,7 +3,7 @@
 (async () => {
   const send = message => new Promise(resolve => chrome.runtime.sendMessage(message, resolve));
   const command = command => send({ action: 'owner', command });
-  const phrase = 'synthetic wallet test passphrase';
+  const phrase = 'synthetic offline wallet test passphrase';
   const result = {};
   const report = () => history.replaceState({}, '', '?fixture=' + encodeURIComponent(JSON.stringify(result)));
   const check = (condition, message) => { if (!condition) throw new Error(message); };

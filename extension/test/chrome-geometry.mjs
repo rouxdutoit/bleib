@@ -182,7 +182,7 @@ async function importConflict(page, color) {
 async function protect(page, color) {
   await page.evaluate(() => { location.hash = 'protect'; });
   const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
-  await sheet.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
+  await sheet.getByLabel('Passphrase', { exact: true }).fill('offline geometry fixture passphrase');
   await measure(page, 'protect-kit', color);
   const [kit] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
   const choose = sheet.getByRole('button', { name: 'Choose…', exact: true });
@@ -536,8 +536,8 @@ async function windowLocale(color, locale) {
     await page.getByRole('button', { name: say.more, exact: true }).click();
     await page.getByRole('menuitem', { name: say.passphrase }).click();
     await chooseOwnPassphrase(page);
-    await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
-    await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('geometry fixture passphrase');
+    await page.getByLabel('Passphrase', { exact: true }).first().fill('offline geometry fixture passphrase');
+    await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('offline geometry fixture passphrase');
     await page.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(page);
     for (const [body, kind, category] of say.memories) await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
@@ -640,8 +640,8 @@ async function run(color) {
     await chooseOwnPassphrase(page);
     await page.getByLabel('Passphrase', { exact: true }).first().waitFor();
     await setupStep(page, 'setup-passphrase', color);
-    await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
-    await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('geometry fixture passphrase');
+    await page.getByLabel('Passphrase', { exact: true }).first().fill('offline geometry fixture passphrase');
+    await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('offline geometry fixture passphrase');
     await page.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
     const picker = page.getByRole('region', { name: 'Bring your memories' });
@@ -838,7 +838,7 @@ async function run(color) {
     await page.locator('[data-settings-link="unlockMethods"]').click();
     await page.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
     const enroll = page.getByRole('dialog', { name: 'Set Up a Passkey' });
-    await enroll.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
+    await enroll.getByLabel('Passphrase', { exact: true }).fill('offline geometry fixture passphrase');
     await enroll.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
     await enroll.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
     await measure(page, 'passkey-ready', color);
@@ -890,7 +890,7 @@ async function run(color) {
     if (await page.locator('dialog[open]').count()) (found[`${color} lock-recovery`] ??= []).push('recovery opens a sheet over the lock panel');
     await measure(page, 'lock-recovery', color);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
+    await page.getByLabel('Passphrase', { exact: true }).first().fill('offline geometry fixture passphrase');
     await page.keyboard.press('Enter');
     await page.locator('.owner-nav').waitFor();
     // Opened from a chat's Unlock, the lock panel asks for the passkey at once: one touch and bleib is open, with

@@ -19,7 +19,7 @@ import { chooseOwnPassphrase } from './setup-helpers.mjs';
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const unpacked = resolve(dir, 'dist/model-chrome');
 const temporary = join(homedir(), '.cache/bleib-codex-tmp/granite');
-const phrase = 'synthetic model test passphrase';
+const phrase = 'synthetic offline model test passphrase';
 const qualifiedDraft = 'Plan a weekend in Lisbon for me.';
 const fallbackDraft = 'Can you plan a weekend in Lisbon for me?';
 const label = 'Smarter suggestions';

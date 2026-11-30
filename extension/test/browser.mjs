@@ -18,7 +18,7 @@ import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { probe } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const passphrase = 'synthetic wallet test passphrase';
+const passphrase = 'synthetic offline wallet test passphrase';
 const temp = await mkdtemp(join(tmpdir(), 'bl-ext-'));
 const server = createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

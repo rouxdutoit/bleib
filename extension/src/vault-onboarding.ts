@@ -5,6 +5,7 @@ import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
 import { alert, field, input, revealToggle } from './ui/forms';
 import { copyForAWhile, suggestPassphrase } from './passphrase-suggest';
+import { strongPassphrase } from './passphrase-strength';
 import { newPassphrase, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
 import { ownerMessage } from './owner-transport';
@@ -156,10 +157,14 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   function ownPhrase() {
     const { form, submit, passphrase } = phraseForm(copy.create, async value => { await create(value)(); });
     setLines(output, '');
-    // The step's line names the rule, so the field points at it.
-    const rule = element('p', copy.firstProof);
+    // The rule, once, under the field it is about (LOOPFIX 8): a strength bar, not a length; Create stays dimmed until the
+    // passphrase meets it, as macOS dims Continue, and Suggest One goes back to bleib's own suggestion.
+    const rule = element('p', copy.strengthRule, 'secondary passphrase-rule');
     rule.id = 'passphrase-rule';
     passphrase.setAttribute('aria-describedby', rule.id);
+    const suggest = quietButton(copy.suggestOne, () => choosePhrase(false, true));
+    const hint = element('div', '', 'passphrase-hint');
+    hint.append(rule, suggest);
     // Typed twice, as Users & Groups asks for New and Verify: before the first import there is no kit, so a typo here
     // would lock the person out. Create waits until both agree; a mismatch shows inline.
     const confirmation = newPassphrase();
@@ -171,7 +176,9 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       setLines(mismatch, wrong ? de ? 'Die Passphrasen stimmen nicht überein.' : 'The passphrases don’t match.' : '');
       if (wrong) confirmation.setAttribute('aria-invalid', 'true');
       else confirmation.removeAttribute('aria-invalid');
-      submit.disabled = !passphrase.checkValidity() || confirmation.value !== passphrase.value;
+      const strong = strongPassphrase(passphrase.value);
+      rule.dataset.state = !passphrase.value ? '' : strong ? 'strong' : 'weak';
+      submit.disabled = !passphrase.checkValidity() || !strong || confirmation.value !== passphrase.value;
     };
     form.addEventListener('input', () => check());
     confirmation.addEventListener('blur', () => check(true));
@@ -183,7 +190,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     second.append(revealToggle(confirmation, eyes));
     first.classList.add('reveal-field');
     second.classList.add('reveal-field');
-    setupStep(panel, copy.proofTitle, [rule, output, first, second, mismatch], setupActions(submit, leading()), form);
+    setupStep(panel, copy.proofTitle, [output, first, hint, second, mismatch], setupActions(submit, leading()), form);
     check();
     passphrase.focus();
   }

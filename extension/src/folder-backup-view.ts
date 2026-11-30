@@ -56,7 +56,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   const toggle = input('', 'checkbox');
   toggle.disabled = true;
   const control = switchField(label, toggle, false, 'regular');
-  const pick = button(t('Choose…', 'Auswählen …'), choose);
+  const pick = button(t('Choose…', 'Auswählen …'), async () => { await choose(); });
   const stateLabel = textPair(label);
   stateLabel.append(status);
   // The switch names it, so the group needs no heading of the same words.
@@ -86,19 +86,22 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
     pick.textContent = current?.issue === 'permission' ? t('Choose Again…', 'Erneut auswählen …') : t('Choose…', 'Auswählen …');
   }
 
+  // Resolves true once a folder was chosen (its confirmation sheet is then open).
   async function choose() {
-    if (pending) return;
+    if (pending) return false;
     pending = true;
     output.textContent = '';
     try {
       // The original gesture opens the picker, and only the worker writes to the resulting handle.
       const directory = await picker!.call(window, { mode: 'readwrite', id: 'bleib-backup' });
-      if (!group.isConnected) return;
+      if (!group.isConnected) return false;
       const token = crypto.randomUUID();
       await folderChoice({ directory, token, expires: Date.now() + 10 * 60_000 });
       if (group.isConnected) confirmFolder(token, directory.name);
+      return true;
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== 'AbortError') output.textContent = t('Couldn’t open that folder.', 'Der Ordner ließ sich nicht öffnen.');
+      return false;
     } finally { pending = false; }
   }
 
@@ -118,7 +121,15 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   toggle.addEventListener('change', async event => {
     if (!event.isTrusted) return;
     toggle.checked = current?.active === true;
-    if (!current?.active) { await choose(); return; }
+    // On with no folder opens the folder choice; with none chosen, the switch says what it needs (LOOPFIX 8), as Time
+    // Machine asks for a disk first. It never just stays off.
+    if (!current?.active) {
+      if (await choose() || !group.isConnected) return;
+      if (output.textContent) return;
+      setLines(output, t('Choose a folder for your backups first.', 'Wähle zuerst einen Ordner für deine Sicherungen.'));
+      output.append(' ', button(t('Choose Folder…', 'Ordner auswählen …'), async () => { await choose(); }));
+      return;
+    }
     toggle.disabled = true;
     const result = await ownerMessage({ action: 'vault-folder-stop' });
     if (view.report(result, output)) await render();

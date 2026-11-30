@@ -21,9 +21,11 @@ export function claimTab(isolated: Isolated, version: string, live: () => boolea
 
 // bleib's controls are a popover host at the root whose (closed) shadow root holds an aside.surface. An earlier
 // version's are removed by shape, since an old script left no other mark.
+// A shadow root has no :scope element, so its top-level children are read directly: `:scope >` in a shadow root's
+// querySelector matches nothing, which left an old version's card under the new one's (LOOPFIX 8, P1).
 export function orphanHosts(root: ParentNode, shadowOf: (host: HTMLElement) => ShadowRoot | null | undefined) {
   return [...root.querySelectorAll<HTMLElement>(':scope > div[popover]')]
-    .filter(host => shadowOf(host)?.querySelector(':scope > aside.surface'));
+    .filter(host => [...shadowOf(host)?.children ?? []].some(child => child.matches('aside.surface')));
 }
 
 export function openShadow(host: HTMLElement) {

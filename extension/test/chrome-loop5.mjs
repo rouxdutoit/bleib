@@ -118,7 +118,7 @@ export async function session(build, { passkey = false, locale = 'en-US', memory
     }
     return all;
   };
-  return { browser, context, id, base, owner, call, titles, authenticator,
+  return { browser, context, id, base, owner, call, titles, authenticator, path,
     async close() { await browser.close(); await rm(path, { recursive: true, force: true }); } };
 }
 
@@ -1238,4 +1238,189 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'switchfail') { await checkSwitchOffFails(build); console.log('loop 5: Switch It Off falls back honestly'); }
   if (!only || only === 'signedout') { await checkSignedOutAndHidden(build); console.log('loop 5 spike: signed out with a composer, hidden tab'); }
   if (!only || only === 'dual') { await checkPasskeyVaultTap(build); console.log('founder 30 Nov: a passkey vault shares a Private detail on the tap, with no prompt'); }
+}
+
+// LOOPFIX 8 P1-8: bleib updated (here reloaded in place) with a chat open: the worker puts the new version into the tab,
+// and the old version's card goes. One bleib card at a time: never "bleib was updated. Reload" under the new one's.
+export async function checkReloadOneCard(build) {
+  const s = await session(build);
+  try {
+    await giveChatAccess(s.owner);
+    const chat = await chatPage(s.context, 'https://chatgpt.com/?reload-one-card');
+    await chat.editor.click();
+    await delay(800);
+    const hosts = () => chat.page.locator('html > div[popover]').count();
+    assert.equal(await hosts(), 1);
+    await s.browser.install(s.path);
+    await waitFor(async () => {
+      const { root } = await chat.cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      return JSON.stringify(root).includes('shadowRoots') && await hosts() >= 1;
+    }, 'the page lost bleib');
+    await delay(2500);
+    await chat.page.mouse.click(5, 5);
+    await chat.editor.click();
+    await chat.editor.pressSequentially('Hi');
+    await delay(1500);
+    const { root } = await chat.cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    const words = [];
+    const walk = (node, inside) => {
+      if (inside && node.nodeType === 3 && node.nodeValue.trim()) words.push(node.nodeValue.trim());
+      for (const shadow of node.shadowRoots ?? []) walk(shadow, true);
+      for (const child of node.children ?? []) walk(child, inside);
+    };
+    walk(root, false);
+    assert.equal(await hosts(), 1, 'the old version’s bleib stayed on the page beside the new one: ' + JSON.stringify(words));
+    assert.equal(words.some(text => /bleib was updated/u.test(text)), false, 'the old version’s Reload card shows');
+  } finally { await s.close(); }
+}
+
+
+// LOOPFIX 8 P1-9: Automatic backups switched on with no folder opens the folder choice; cancelled, the switch stays off
+// and says what it needs, with the button that chooses one. Never a switch that does nothing and says nothing.
+export async function checkBackupNeedsFolder(build) {
+  const s = await session(build);
+  try {
+    await s.context.addInitScript(() => {
+      if (location.protocol !== 'chrome-extension:') return;
+      window.pickerCalls = 0;
+      window.showDirectoryPicker = async () => { window.pickerCalls++; throw new DOMException('The user aborted a request.', 'AbortError'); };
+    });
+    await s.owner.goto(`${s.base}/owner.html#settings/backup`);
+    await s.owner.reload();
+    const toggle = s.owner.getByRole('switch', { name: 'Automatic backups' });
+    await waitFor(async () => await toggle.isEnabled(), 'the Automatic backups switch never became usable');
+    await toggle.click();
+    const line = s.owner.locator('[data-settings-pane="backup"] [role=alert]').filter({ hasText: 'Choose a folder for your backups first.' });
+    await line.waitFor({ timeout: 5000 });
+    assert.equal(await s.owner.evaluate(() => window.pickerCalls), 1, 'switching on with no folder did not open the folder choice');
+    assert.equal(await toggle.isChecked(), false, 'the switch shows on with no folder');
+    await line.getByRole('button', { name: 'Choose Folder…', exact: true }).click();
+    await waitFor(async () => await s.owner.evaluate(() => window.pickerCalls) === 2, 'Choose Folder… did not open the folder choice');
+  } finally { await s.close(); }
+}
+
+// LOOPFIX 8 P1-4: Choose My Own holds a passphrase to a strength bar, not a length: "password1234" (the real-site run's
+// vault) keeps Create dimmed under one line, "Use at least four random words, or let bleib suggest one.", shown once,
+// under the field; four random words open it; Suggest One goes back to bleib's suggestion.
+export async function checkWeakPassphrase(build) {
+  const path = await unpacked(build);
+  const browser = await brandedChrome('en-US');
+  try {
+    const id = await browser.install(path);
+    const owner = await waitFor(() => browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`), 'Setup did not open', 20_000);
+    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await chooseOwnPassphrase(owner);
+    const create = owner.getByRole('button', { name: 'Create Your bleib', exact: true });
+    const rule = 'Use at least four random words, or let bleib suggest one.';
+    assert.equal(await owner.getByText(rule, { exact: true }).count(), 1, 'the rule is not shown exactly once');
+    assert.equal(await owner.getByText('Use at least 12 characters.', { exact: false }).count(), 0, 'the old length rule still shows');
+    const below = await owner.evaluate(text => {
+      const field = document.querySelector('input[autocomplete="new-password"]').getBoundingClientRect();
+      const line = [...document.querySelectorAll('p')].find(node => node.textContent === text).getBoundingClientRect();
+      return line.top >= field.bottom;
+    }, rule);
+    assert.ok(below, 'the rule is not under the passphrase field');
+    for (const weak of ['password1234', 'Password1234!', 'summer2026summer', 'qwertyuiop12']) {
+      await owner.getByLabel('Passphrase', { exact: true }).first().fill(weak);
+      await owner.getByLabel('Confirm').fill(weak);
+      assert.equal(await create.isDisabled(), true, `"${weak}" can create a bleib`);
+    }
+    const strong = 'harbour violet tractor nineteen';
+    await owner.getByLabel('Passphrase', { exact: true }).first().fill(strong);
+    await owner.getByLabel('Confirm').fill(strong);
+    await waitFor(() => create.isEnabled(), 'four random words leave Create dimmed');
+    await owner.getByRole('button', { name: 'Suggest One', exact: true }).click();
+    assert.match(await owner.getByLabel('Suggested passphrase', { exact: true }).inputValue(), /^[a-z]+(?:-[a-z]+){5}$/u, 'Suggest One did not suggest one');
+  } finally { await browser.close(); await rm(path, { recursive: true, force: true }); }
+}
+
+// LOOPFIX 8 P1-3: Settings → Passkey & Passphrase → Change Passphrase…: the current passphrase first, then a new one held
+// to the same bar; a wrong current one is answered; afterwards the new one opens bleib, the old one doesn't, and the
+// recovery kit still does. Opened with the kit, bleib offers "Choose a new passphrase?" once, and the kit proves it.
+export async function checkChangePassphrase(build) {
+  const s = await session(build);
+  const next = 'harbour violet tractor nineteen';
+  const third = 'copper meadow lantern seventeen';
+  try {
+    await s.owner.goto(`${s.base}/owner.html#settings/backup`);
+    const row = s.owner.locator('[data-settings-pane="backup"] .owner-cell').filter({ has: s.owner.getByText('Recovery kit', { exact: true }) });
+    await row.getByRole('button').click();
+    const kitSheet = s.owner.locator('dialog[open]');
+    await kitSheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
+    const [download] = await Promise.all([s.owner.waitForEvent('download'), kitSheet.locator('.sheet-actions button.primary').click()]);
+    const kit = await download.path();
+    await kitSheet.waitFor({ state: 'detached', timeout: 10_000 });
+
+    await s.owner.goto(`${s.base}/owner.html#settings/unlockMethods`);
+    await s.owner.getByRole('button', { name: 'Change Passphrase…', exact: true }).click();
+    const sheet = s.owner.getByRole('dialog', { name: 'Change passphrase' });
+    const current = sheet.getByLabel('Passphrase', { exact: true });
+    const fresh = sheet.getByLabel('New passphrase', { exact: true });
+    const confirm = sheet.getByLabel('Confirm', { exact: true });
+    const save = sheet.locator('.sheet-actions button.primary, footer button.primary').last();
+    const top = async locator => (await locator.boundingBox()).y;
+    assert.ok(await top(current) < await top(fresh), 'the new passphrase comes before the current one');
+    await sheet.getByText('Your recovery kit still opens your bleib.', { exact: true }).waitFor();
+    await current.fill(phrase);
+    await fresh.fill('password1234');
+    await confirm.fill('password1234');
+    assert.equal(await save.isDisabled(), true, 'a weak new passphrase can be saved');
+    await fresh.fill(next);
+    await confirm.fill(next);
+    await current.fill('not the passphrase at all');
+    await waitFor(() => save.isEnabled(), 'Change Passphrase stays dimmed with everything filled in');
+    await save.click();
+    await sheet.getByText('Check your passphrase and try again.', { exact: true }).waitFor();
+    await s.owner.evaluate(() => chrome.storage.session.remove('vaultProofThrottle'));
+    await current.fill(phrase);
+    await fresh.fill(next);
+    await confirm.fill(next);
+    await save.click();
+    // Done: the button says so and the fields lock (the done label is in the button from the start, unseen).
+    await waitFor(() => fresh.isDisabled(), 'Change Passphrase did not finish', 20_000);
+    await s.owner.keyboard.press('Escape');
+
+    const lockCard = s.owner.locator('.lock-card');
+    const field = lockCard.getByLabel('Passphrase', { exact: true });
+    const unlockWith = async value => {
+      await s.owner.evaluate(() => chrome.storage.session.remove('vaultProofThrottle'));
+      await field.fill(value);
+      await lockCard.getByRole('button', { name: 'Unlock', exact: true }).click();
+    };
+    await sheet.waitFor({ state: 'detached' });
+    await s.owner.goto(`${s.base}/owner.html`);
+    await s.owner.reload();
+    await s.owner.locator('.toolbar-lock').click();
+    await field.waitFor();
+    await unlockWith(phrase);
+    await lockCard.getByText('Check your passphrase and try again.', { exact: true }).waitFor();
+    await unlockWith(next);
+    await s.owner.locator('.owner-nav').waitFor();
+
+    // The kit still opens bleib, and bleib offers a new passphrase once.
+    await s.owner.locator('.toolbar-lock').click();
+    await lockCard.locator('.lock-alternative').click();
+    await lockCard.locator('.lock-recovery input[type=file]').setInputFiles(kit);
+    await lockCard.locator('.lock-recovery .setup-actions button.primary, .lock-recovery button.primary').first().click();
+    const offer = s.owner.getByRole('alertdialog', { name: 'Choose a new passphrase?', exact: true });
+    await offer.waitFor({ timeout: 15_000 });
+    await offer.getByRole('button', { name: 'Choose New Passphrase', exact: true }).click();
+    const again = s.owner.getByRole('dialog', { name: 'Change passphrase' });
+    await again.locator('input[type=file]').setInputFiles(kit);
+    await again.getByLabel('New passphrase', { exact: true }).fill(third);
+    await again.getByLabel('Confirm', { exact: true }).fill(third);
+    const saveAgain = again.locator('.sheet-actions button.primary, footer button.primary').last();
+    await waitFor(() => saveAgain.isEnabled(), 'the kit did not prove it is the owner');
+    await saveAgain.click();
+    await waitFor(() => again.getByLabel('New passphrase', { exact: true }).isDisabled(), 'the kit’s Change Passphrase did not finish', 20_000);
+    await s.owner.keyboard.press('Escape');
+    await s.owner.reload();
+    await s.owner.locator('.owner-nav').waitFor();
+    await delay(800);
+    assert.equal(await offer.count(), 0, 'Choose a new passphrase? came twice');
+    await s.owner.locator('.toolbar-lock').click();
+    await unlockWith(third);
+    await s.owner.locator('.owner-nav').waitFor();
+  } finally { await s.close(); }
 }

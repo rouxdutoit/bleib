@@ -281,7 +281,10 @@ test('P2-16: one content instance per version runs in a tab, and an update repla
   assert.equal(claimTab(tab, '0.9.9', () => true), true, 'an orphaned instance of the same version is replaced');
   assert.equal(claimTab(tab, '0.10.0', () => true), true, 'an update starts the new version');
   assert.equal(tab.bleibContent.version, '0.10.0');
-  const shadow = hasControls => ({ querySelector: selector => hasControls && selector === ':scope > aside.surface' ? {} : null });
+  // A shadow root as Chrome gives it: its top-level children, and a querySelector in which `:scope` matches nothing.
+  const child = (tag, classes) => ({ matches: selector => selector === 'aside.surface' && tag === 'aside' && classes.includes('surface') });
+  const shadow = hasControls => ({ children: hasControls ? [child('div', []), child('aside', ['surface', 'quiet'])] : [child('div', [])],
+    querySelector: selector => selector.startsWith(':scope') ? null : undefined });
   const old = { name: 'old bleib', shadow: shadow(true) };
   const page = { name: 'the page\'s own popover', shadow: shadow(false) };
   const plain = { name: 'no shadow' };

@@ -2841,3 +2841,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
    small unlock window has no room to hold an empty line, so there the line still comes and goes. */
 .lock-card:not(.unlock-window > *) .unlock-form > .notice { min-block-size: var(--one-line); }
 :is(.owner, .popup) .lock-card:not(.unlock-window > *) .unlock-form > .notice[role="alert"]:empty { display: block; }
+
+/* LOOPFIX 8: the passphrase rule sits once, under the field it is about, with bleib's suggestion one tap away. */
+.passphrase-hint { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-2); }
+.passphrase-hint > .passphrase-rule { flex: 1 1 16em; margin: 0; }
+.passphrase-hint > button { flex: none; }
+.automatic-setting { display: grid; gap: var(--space-1); }
+.automatic-footnote { margin: 0; }

@@ -16,9 +16,18 @@ import { clearPasskeyProof, registeredPasskey } from './vault-passkey-actions';
 import { memoryStorage, ProofWait, recoveryIdentity, type BrowserVault } from './vault-session';
 import { lockSettings } from './lock-settings';
 
+import { strongPassphrase } from './passphrase-strength';
+
 const phrase = (value: unknown) => {
   if (typeof value !== 'string' || value.length > 1024) throw new UserError('invalid');
   return value;
+};
+// A passphrase the person chooses now (Create, Add a Passphrase, Change Passphrase…) must be hard to guess, the same bar
+// the bleib window holds Create to (LOOPFIX 8). Passphrases chosen before keep working.
+const newPhrase = (value: unknown) => {
+  const chosen = phrase(value);
+  if (!strongPassphrase(chosen)) throw new UserError('passphrase_weak');
+  return chosen;
 };
 const ok = (value?: unknown): Reply => ({ state: 'owner_ok', value });
 
@@ -138,9 +147,12 @@ export class VaultOwner {
       }
       case 'vault-passkey-migrate': return this.enroll(root, identity, message);
       case 'vault-set-passphrase':
-        if (passphrase) return reply('invalid');
+      // Change Passphrase… (LOOPFIX 8): the current passphrase, the passkey or, after Forgot Passphrase?, the recovery
+      // kit proves it is the owner; only the passphrase's wrapper changes, so the kit and the passkey keep working.
+      case 'vault-change-passphrase':
+        if (message.action === 'vault-set-passphrase' ? passphrase : !passphrase) return reply('invalid');
         await this.vault.changeAccess(root, identity, async current => ({
-          ...current.wrappers, ...await passphraseAccess(phrase(message.newPassphrase))(identity, current.recipient, current.id),
+          ...current.wrappers, ...await passphraseAccess(newPhrase(message.newPassphrase))(identity, current.recipient, current.id),
         }));
         break;
       case 'vault-remove-passkey':
@@ -267,7 +279,7 @@ export class VaultOwner {
         return ok(await this.vault.changeLockSettings(lockSettings(message.settings)));
       case 'vault-create':
         await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
-        return ok(await this.vault.setup(passphraseAccess(phrase(message.passphrase))));
+        return ok(await this.vault.setup(passphraseAccess(newPhrase(message.passphrase))));
       case 'vault-passkey-create': {
         const { key, prf } = await registeredPasskey(message);
         try {
@@ -318,6 +330,7 @@ export class VaultOwner {
       case 'vault-passkey-enroll':
       case 'vault-passkey-migrate':
       case 'vault-set-passphrase':
+      case 'vault-change-passphrase':
       case 'vault-remove-passkey':
       case 'vault-remove-passphrase': return this.changeAccess(message, caller);
       case 'vault-delete-all': {

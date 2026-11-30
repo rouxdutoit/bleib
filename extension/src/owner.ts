@@ -4,7 +4,7 @@ import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
 import { canRegisterPasskey, offerPasskey } from './passkey';
-import { offerPasskeyMove } from './owner-unlock-settings';
+import { offerNewPassphrase, offerPasskeyMove } from './owner-unlock-settings';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
@@ -95,6 +95,7 @@ app.addEventListener('keydown', event => {
 const languageKey = 'bleib-owner-language';
 // Set when the first-run import page is left, so the wallet opens with the setup success moment once.
 const welcomeKey = 'bleib-welcome';
+const newPassphraseOffered = 'bleib-new-passphrase-offered';
 
 function language(): Language {
   return (locale || navigator.language).toLowerCase().startsWith('de') ? 'de' : 'en';
@@ -546,6 +547,12 @@ async function render() {
       { mount: node => flash.append(node) });
   }
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
+  // Opened with the recovery kit after Forgot Passphrase?: bleib offers a new passphrase once (LOOPFIX 8), so the kit
+  // isn't needed every time.
+  if (!desktop && vault?.viaRecovery && vault.passphrase && !sessionStorage.getItem(newPassphraseOffered)) {
+    sessionStorage.setItem(newPassphraseOffered, '1');
+    offerNewPassphrase(view, vault);
+  }
   let welcomed: Promise<void> | undefined;
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
