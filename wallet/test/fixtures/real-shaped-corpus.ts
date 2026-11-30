@@ -354,6 +354,13 @@ const more: CorpusLine[] = [
   line('p71', 'preferences', 'I eat fish once a week, otherwise vegetarian.'),
   line('s15', 'health', 'I have a mild gluten intolerance.', true),
   line('s16', 'finances', 'My rent is 1,150 euros a month.', true),
+  // Citizenship and residency are Private by default (founder, 30 Nov).
+  line('s17', 'identity', 'I am applying for German citizenship.', true),
+  line('s18', 'identity', 'My residence permit runs until 2028.', true),
+  line('s19', 'identity', 'I need a visa for the trade fair in Chicago.', true),
+  line('s20', 'identity', 'Ich habe die Einbürgerung beantragt.', true),
+  line('s21', 'identity', 'Meine Aufenthaltserlaubnis läuft im Mai ab.', true),
+  asked('a160', 'identity', 'I have asked about how long naturalisation takes in Switzerland.', true),
 ];
 
 export const corpus: CorpusLine[] = [...history, ...work, ...everyday, ...sensitive, ...more];

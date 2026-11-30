@@ -84,6 +84,22 @@ it.each([
   ['Ich habe eine Laktoseintoleranz.', 'health', true],
   ['Ich habe eine Glutenunverträglichkeit.', 'health', true],
   ['Ich habe eine Autoimmunerkrankung.', 'health', true],
+  // Citizenship and residency are Identity and Private by default (founder, 30 Nov), applying for them too.
+  ['I have dual citizenship, Swiss and German.', 'identity', true],
+  ['I am a Swiss citizen.', 'identity', true],
+  ['I am applying for naturalization in Germany.', 'identity', true],
+  ['My residence permit expires in May.', 'identity', true],
+  ['I have permanent residency in Canada.', 'identity', true],
+  ['I need a visa for my trip to India.', 'identity', true],
+  ['My immigration status is pending.', 'identity', true],
+  ['I came to Germany as an asylum seeker.', 'identity', true],
+  ['Ich habe die deutsche Staatsbürgerschaft.', 'identity', true],
+  ['Ich habe eine doppelte Staatsangehörigkeit.', 'identity', true],
+  ['Ich beantrage die Einbürgerung.', 'identity', true],
+  ['Mein Aufenthaltstitel läuft 2027 ab.', 'identity', true],
+  ['Ich brauche eine Aufenthaltserlaubnis für die Schweiz.', 'identity', true],
+  ['Ich brauche ein Visum für Indien.', 'identity', true],
+  ['Mein Asylantrag läuft noch.', 'identity', true],
 ] as const)('files “%s” as %s, Private %s (finding 14)', (text, kind, sensitive) => {
   expect(memoryDefaults(text)).toEqual({ kind, sensitive });
 });
