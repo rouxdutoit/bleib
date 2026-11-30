@@ -22,7 +22,7 @@ bleib works on desktop Firefox with ChatGPT, Claude and Gemini. Install and open
 
 - You can save simple preferences just by typing them in a chat. Try “I prefer aisle seats.” If bleib saves it, you can choose **Undo**. Other things you tell an AI can go to your review list.
 - Bring over visible memories from the three AI sites and decide what to keep.
-- When you type a new chat draft, bleib looks for relevant memories on this device. It can add a short line about you. bleib asks before the first share with each AI. Health, money, people, location, anything you mark private and anything bleib is unsure about always need your approval.
+- When you type a new chat draft, bleib looks for relevant memories on this device. It can add a short line about you. Nothing goes in until you tap Add, and that tap is the consent for an everyday detail. Health, money, people, contact and ID details and anything you mark private always need your approval with your passkey or passphrase.
 - Your memory is shared when added. The AI site can read it before you press Send. You can undo an automatic addition while the draft is unchanged. You get a receipt for every share.
 - If bleib can’t recognize the page, it pauses.
 
