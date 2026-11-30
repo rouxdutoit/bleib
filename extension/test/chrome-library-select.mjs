@@ -154,6 +154,15 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await boxes.nth(3).click({ modifiers: ['Shift'] });
     assert.equal(await owner.locator('.memory-choice[aria-checked=true]').count(), 4);
     assert.equal(await footer.locator('.memory-select-count').innerText(), t('4 selected', '4 ausgewählt'));
+    // 0.9.11 P2: every row in Select leads with its selection circle, filled with a tick once chosen.
+    const circles = await rows.evaluateAll(nodes => nodes.map(node => {
+      const circle = node.firstElementChild?.matches('.select-circle') ? node.firstElementChild : undefined;
+      const style = circle && getComputedStyle(circle);
+      return circle && { chosen: node.getAttribute('aria-checked') === 'true', round: style.borderRadius !== '0px',
+        width: circle.getBoundingClientRect().width, filled: style.backgroundColor !== 'rgba(0, 0, 0, 0)' };
+    }));
+    assert.ok(circles.every(Boolean), 'a row in Select has no selection circle');
+    assert.ok(circles.every(circle => circle.round && circle.width >= 16 && circle.filled === circle.chosen), 'selection circles: ' + JSON.stringify(circles.slice(0, 6)));
     await picture(owner, `${locale}-library-select`);
     await checkDesktopDesign(owner, `${locale} library select`);
     // At 360 px the list alone fills the window and Select keeps its two bars.
@@ -195,6 +204,10 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await waitFor(async () => await liveCount(s) === 0, 'finding 31: one Delete did not take out the selection');
     const banner = owner.locator('.status-banner');
     await banner.getByText(t(`${total} memories`, `${total} Erinnerungen`), { exact: true }).waitFor();
+    // 0.9.11 P2: Undo is a text button beside what went, never a × on the pill.
+    assert.equal(await banner.locator('.pill-remove, .notice-x').count(), 0, 'Undo is drawn as a × on the pill');
+    assert.equal(await banner.getByRole('button', { name: t(`Undo: ${total} memories`, `Rückgängig: ${total} Erinnerungen`), exact: true }).innerText(),
+      t('Undo', 'Rückgängig'));
     // The tell stays while the pointer rests on it, as a macOS banner does; a slow run would otherwise outlast it.
     await banner.hover();
     await picture(owner, `${locale}-library-deleted-undo`);

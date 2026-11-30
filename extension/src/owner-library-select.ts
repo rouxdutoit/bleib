@@ -1,5 +1,5 @@
 import { actions, button, element, iconButton } from './ui/elements';
-import { materialSymbol } from './ui/icons';
+import { drawTick, materialSymbol } from './ui/icons';
 import { emptyState } from './ui/layout';
 import type { OwnerView } from './owner-controls';
 import { words } from './memory-library-copy';
@@ -131,12 +131,18 @@ export function memorySelection(view: OwnerView, host: SelectionHost) {
     return true;
   }
 
-  // A row while selecting is a checkbox that says whether it is chosen.
+  // A row while selecting is a checkbox that says whether it is chosen, and leads with the selection circle a Mac or
+  // iPhone list draws in Select (filled with a tick once chosen).
   function decorate(row: HTMLButtonElement) {
     if (!active) return;
     row.removeAttribute('aria-pressed');
     row.setAttribute('role', 'checkbox');
     row.setAttribute('aria-checked', String(chosen.has(row.dataset.memory!)));
+    if (row.querySelector('.select-circle')) return;
+    const circle = element('span', '', 'select-circle');
+    circle.setAttribute('aria-hidden', 'true');
+    circle.append(drawTick());
+    row.prepend(circle);
   }
 
   return { start, bar, footer, summary, isActive: () => active, items, click, selectAll, decorate, keydown, leave, paint };

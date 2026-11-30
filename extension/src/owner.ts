@@ -635,7 +635,7 @@ function showVaultChange(returning: boolean) {
   if (!vaultChanged || !unlocked || document.hidden || document.querySelector('dialog[open]')) return;
   if (!returning && document.hasFocus() && (editing() || !['your', 'review', 'receipts'].includes(current))) return;
   // A tell with Undo on screen keeps it: the redraw waits until the tell has gone (finding 31, a Delete of many).
-  if (flash?.querySelector('.pill-remove')) { void bannerLeft?.then(() => showVaultChange(returning)); return; }
+  if (flash?.querySelector('.pill-remove, .tell-undo')) { void bannerLeft?.then(() => showVaultChange(returning)); return; }
   vaultChanged = false;
   categoryCache = undefined;
   // The redraw keeps the keyboard where it was: the same control, found again by its role and name.

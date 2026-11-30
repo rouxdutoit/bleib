@@ -1015,6 +1015,8 @@ html:has(> body.popup) { overflow: hidden; }
   border-radius: var(--bleib-card-tile-radius); background: var(--notice-ink); color: var(--tell-fill);
 }
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
+/* A deletion's tell: what went, as a pill, and Undo as a text button on the same line. */
+.tell-undo-row { display: flex; align-items: center; justify-content: space-between; gap: var(--bleib-card-gap); min-inline-size: 0; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 /* The editable rule pill is as wide as its words and grows as you type, up to its maximum. */
@@ -2453,6 +2455,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .memory-choice .cell-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .owner .memory-choice:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--selection-fill); color: var(--selection-ink); }
 .owner .memory-choice:is([aria-pressed="true"], [aria-checked="true"]) .secondary { color: inherit; }
+/* Select's circle leads each row, as a Mac or iPhone list draws it: an empty ring, filled with a tick once chosen. */
+.owner .memory-choice > .select-circle {
+  flex: none; display: grid; place-items: center; box-sizing: border-box; inline-size: var(--owner-glyph); block-size: var(--owner-glyph);
+  border: calc(var(--rule) * 1.5) solid var(--muted); border-radius: var(--radius-round);
+}
+.owner .memory-choice > .select-circle > .tick { box-sizing: border-box; padding: var(--rule); }
+.owner .memory-choice[aria-checked="true"] > .select-circle { border-color: var(--selection-ink); background: var(--selection-ink); color: var(--selection-fill); }
+.owner .memory-choice[aria-checked="true"] > .select-circle .tick path { stroke-dashoffset: 0; }
 /* Selected rows that touch read as one block, as a Mac list draws a run of selected rows. */
 .owner .memory-row:has(> .memory-choice[aria-checked="true"]) + .memory-row > .memory-choice[aria-checked="true"] { border-start-start-radius: 0; border-start-end-radius: 0; }
 .owner .memory-row:has(+ .memory-row > .memory-choice[aria-checked="true"]) > .memory-choice[aria-checked="true"] { border-end-start-radius: 0; border-end-end-radius: 0; }

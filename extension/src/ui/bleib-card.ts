@@ -1,4 +1,4 @@
-import { element, iconButton, setLines } from './elements';
+import { button, element, iconButton, setLines } from './elements';
 import { crossGlyph, mark } from './icons';
 
 const removal = new WeakMap<HTMLButtonElement, () => Promise<void>>();
@@ -62,11 +62,27 @@ export function noticeClose(label: string, run: () => void | Promise<void>) {
   return close;
 }
 
+// A tell's Undo for something that is gone (a deletion), as Mail's Undo: a text button, not a × that reads as dismiss.
+// ⌘Z reaches it as it reaches a pill's ×; `spoken` names what it brings back.
+export function tellUndo(label: string, spoken: string, run: () => void | Promise<void>) {
+  let running = false;
+  const apply = async () => {
+    if (running || !control.isConnected || control.disabled) return;
+    running = true;
+    try { await run(); } finally { running = false; }
+  };
+  const control = button(label, apply);
+  control.classList.add('plain', 'tell-undo');
+  control.setAttribute('aria-label', spoken);
+  removal.set(control, apply);
+  return control;
+}
+
 export function undoFromKeyboard(event: KeyboardEvent, banner: HTMLElement) {
   if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey || event.altKey ||
       !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z' ||
       event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select, dialog'))) return false;
-  const controls = banner.querySelectorAll<HTMLButtonElement>('.pill-remove');
+  const controls = banner.querySelectorAll<HTMLButtonElement>('.pill-remove, .tell-undo');
   const control = controls.length === 1 ? controls[0] : undefined;
   const run = control && removal.get(control);
   if (!run || !control.checkVisibility()) return false;
