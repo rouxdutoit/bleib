@@ -528,6 +528,46 @@ export async function checkBringSheet(build, locale = 'en-US') {
   } finally { await s.close(); }
 }
 
+// Re-test of 0.9.11, N22 and N23: Review → Import → Paste Memories reads an AI's bleib-import answer with the run's own
+// parser and becomes the run's reveal (picking the AI the answer names); nothing is saved until the person decides, then
+// the sheet closes on the library with the kept lines, and nothing goes to Review. Something that isn't a list says so on
+// the field, never Saved. The lines are invented.
+export async function checkPasteMemories(build, locale = 'en-US') {
+  const s = await session(build, { locale });
+  const de = locale.startsWith('de');
+  const t = (en, german) => de ? german : en;
+  const kept = ['I am a pharmacist in Graz.', 'I prefer answers in British English.', 'I cook for two most evenings.', 'I am training for a 10k in March.'];
+  const pasted = JSON.stringify({ format: 'bleib-import', version: 1, source: 'claude', language: 'en', about: [kept[0]], preferences: [kept[1]],
+    memories: [kept[2], kept[3], 'I have asked about cheap flights to Malta.'] }, null, 2);
+  try {
+    await s.owner.goto(`${s.base}/owner.html#review`);
+    await s.owner.getByRole('button', { name: 'Import', exact: true }).click();
+    await s.owner.getByRole('menuitem', { name: t('Paste Memories', 'Erinnerungen einfügen'), exact: true }).click();
+    const sheet = s.owner.getByRole('dialog', { name: t('Paste memories', 'Erinnerungen einfügen'), exact: true });
+    const review = sheet.getByRole('button', { name: t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen'), exact: true });
+    assert.equal(await review.isDisabled(), true, 'the primary goes before anything is pasted');
+    const box = sheet.locator('textarea');
+    await box.fill('{ "format": "notes" ');
+    await review.click();
+    await sheet.getByText(t('This isn’t a list bleib can read.', 'Das ist keine Liste, die bleib lesen kann.'), { exact: true }).waitFor();
+    assert.equal(await box.getAttribute('aria-invalid'), 'true', 'the error isn’t tied to the field');
+    assert.equal(await s.owner.getByText(t('Saved', 'Gespeichert'), { exact: true }).count(), 0, 'a paste bleib couldn’t read said Saved');
+    await box.fill(pasted);
+    await review.click();
+    const reveal = s.owner.locator('dialog.import-reveal[open]');
+    await reveal.getByText(t('This is what Claude kept about you.', 'Das hat Claude über dich gespeichert.'), { exact: true }).waitFor({ timeout: 15_000 });
+    const rows = await reveal.locator('.import-reveal-row').allInnerTexts();
+    for (const line of [...kept, 'I have asked about cheap flights to Malta.']) assert.ok(rows.some(row => row.includes(line)), `the reveal doesn’t show "${line}"`);
+    assert.deepEqual(await s.titles(), [], 'Paste Memories saved before the person decided');
+    await reveal.getByRole('button', { name: t('Leave Claude’s Memory On', 'Gedächtnis von Claude anlassen'), exact: true }).click();
+    await reveal.waitFor({ state: 'detached', timeout: 15_000 });
+    const titles = await waitFor(async () => { const list = await s.titles(); return list.length >= kept.length && list; }, 'the kept lines never reached the library');
+    assert.deepEqual([...titles].sort(), [...kept].sort(), 'the library doesn’t hold exactly the kept lines');
+    const proposals = await s.call({ action: 'proposals', offset: 0 });
+    assert.equal(proposals.value.items.length, 0, 'Paste Memories still sent something to Review');
+  } finally { await s.close(); }
+}
+
 // Founder, loop 5: a "Verify you are human" page is never "the page changed"; Report a Page Change opens bleib's own
 // window with the report (what happened, editable details with no page path), and Copy never ends in a dead end.
 export async function checkPageChange(build) {
@@ -907,6 +947,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'suggest') { await checkSuggestedPassphrase(build); await checkSuggestedPassphrase(build, 'de-DE'); console.log('loop 5 founder: bleib suggests the passphrase'); }
   if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
   if (!only || only === 'bring') { await checkBringSheet(build); await checkBringSheet(build, 'de-DE'); console.log('loop 5 founder: Bring your memories'); }
+  if (!only || only === 'paste') { await checkPasteMemories(build); await checkPasteMemories(build, 'de-DE'); console.log('re-test of 0.9.11: Paste Memories is the run’s reveal'); }
   if (!only || only === 'report') { await checkPageChange(build); console.log('loop 5 founder: challenge pages and the page report'); }
   if (!only || only === 'passkey') { await checkPasskeyFailStates(build); console.log('loop 5 founder: passkey fail states'); }
   if (!only || only === 'closed') { await checkImportTabClosed(build); console.log('loop 5 founder: AI tab closed mid-import'); }

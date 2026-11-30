@@ -4,7 +4,7 @@ import type { VaultStatus } from './vault-onboarding';
 import { kinds, type Approval, type Kind, type Proposal } from '../../wallet/src/domain';
 import { actions, button, element } from './ui/elements';
 import { dialog, doneAction, kindLabel, kindPill, type OwnerView, type Page } from './owner-controls';
-import { alert, field, input, select } from './ui/forms';
+import { alert, field, fieldError, input, select } from './ui/forms';
 import { ownerIcon, providerIcon } from './ui/layout';
 import type { SymbolName } from './ui/icons';
 import { requestDialogClose, showAlert } from './ui/dialog';
@@ -17,7 +17,11 @@ import { menuButton } from './ui/menu';
 import { recordTipEvent, showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { reviewQueue, type QueueItem } from './ui/review-queue';
-import { endSession, ownerCall } from './owner-transport';
+import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
+import { revealImport } from './import-review-reveal';
+import { keepMemoryOn, switchOffMemory } from './import-reveal-copy';
+import { providers, sites, type Site } from './providers';
+import { bleibImportBlock, parseProviderReply } from '../../wallet/src/provider-reply';
 import { importRuleTitle, importWorkingRulesView, ruleImportSource, type WorkingImportReview } from './working-rule-view';
 
 export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
@@ -187,16 +191,61 @@ function editProposal(view: OwnerView, item: Proposal) {
   });
 }
 
+// Paste Memories reads the paste with the run's own parser (an AI's bleib-import JSON, or the plain list an AI wrote) and
+// the sheet becomes the run's reveal: the lines with bleib's ticks, kept only once the person decides, and the sheet
+// closes on the library with what was kept. Nothing pasted here goes to Review, and nothing says Saved before it is in
+// the library (re-test of 0.9.11, N22, N23).
 function pasteMemory(view: OwnerView) {
   const { copy } = view;
+  const t = (en: string, de: string) => view.language === 'de' ? de : en;
   dialog(view, copy.pasteMemory, shell => {
-    const provider = select(['ChatGPT', 'Claude', 'Gemini'].map(name => [name, name]), 'ChatGPT');
+    const provider = select(sites.map(site => [site, providers[site].name]), 'chatgpt');
     const body = element('textarea');
     body.rows = 8;
+    body.spellcheck = false;
+    const problem = fieldError(body);
     const output = alert();
-    const save = doneAction(view, copy.save, copy.saved, () => ownerCall({
-      action: 'paste', provider: provider.value as 'ChatGPT' | 'Claude' | 'Gemini', body: body.value,
-    }), output, () => { body.value = ''; shell.addEventListener('close', () => void view.reload(), { once: true }); });
-    return { body: [field(copy.from, provider), field(copy.pasteMemory, body), output], primary: save };
+    const form = element('div', '', 'stack');
+    const review = button(t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen'), async () => {
+      // A bleib-import answer names its AI: bleib picks it for the person.
+      const source = bleibImportBlock(body.value) ? /["“”]source["“”]\s*:\s*["“”](chatgpt|claude|gemini)["“”]/u.exec(body.value)?.[1] as Site | undefined : undefined;
+      if (source) provider.value = source;
+      const site = provider.value as Site;
+      const name = providers[site].name;
+      let reply: ReturnType<typeof parseProviderReply>;
+      try { reply = parseProviderReply(body.value, view.language); }
+      catch (error) {
+        problem.show(error instanceof Error && error.message === 'Import is too large'
+          ? t(`This is too long for bleib. Ask ${name} again with the bleib prompt.`, `Das ist zu lang für bleib. Frag ${name} noch einmal mit dem bleib-Prompt.`)
+          : t('This isn’t a list bleib can read.', 'Das ist keine Liste, die bleib lesen kann.'));
+        return;
+      }
+      if (!reply.facts.length) { problem.show(t('This isn’t a list bleib can read.', 'Das ist keine Liste, die bleib lesen kann.')); return; }
+      form.hidden = true;
+      const footer = (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
+        const keepOn = button(keepMemoryOn(view.language, name), async () => { if (await settle()) shell.close(); });
+        keepOn.classList.add('plain');
+        const switchOff = button(switchOffMemory(view.language, name), async () => {
+          if (!await settle()) return;
+          // In the desktop app the app opens the AI's Memory settings with the guide; here bleib switches it off in that tab.
+          const result = await ownerMessage({ action: desktop ? 'memory-settings' : 'memory-switch-off', site });
+          if (desktop) view.report(result);
+          if (desktop || result.state === 'opened') shell.close();
+          else view.report(result, report);
+        }, true);
+        return [keepOn, switchOff];
+      };
+      let report: HTMLElement = output;
+      shell.addEventListener('close', () => void view.reload(), { once: true });
+      const shown = await revealImport(view, shell, output, { name, site, facts: reply.facts.map(item => item.content),
+        groups: reply.facts.map(item => item.group), unread: reply.unread, footer, saved() {} });
+      if (shown) report = shown;
+      else form.hidden = false;
+    }, true);
+    // The primary stays dimmed until there is something to review, as macOS does.
+    review.disabled = true;
+    body.addEventListener('input', () => { problem.clear(); review.disabled = !body.value.trim(); });
+    form.append(field(copy.from, provider), field(copy.pasteMemory, body), problem.root);
+    return { body: [form, output], primary: review };
   });
 }
