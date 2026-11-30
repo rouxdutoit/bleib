@@ -105,8 +105,8 @@ type Area = { top: number; bottom: number; left: number; right: number };
 const meets = (box: DOMRect | Area, area: Area) => box.bottom > area.top && box.top < area.bottom && box.right > area.left && box.left < area.right;
 
 // The lines of the page's own visible text in an area. A container that scrolls (the conversation, a sidebar's list)
-// is passed over: text moving under the composer is not the page's greeting. Fixed and positioned parts of the page
-// can sit outside their parents' boxes, so every other element is entered.
+// and the page's open popovers and dialogs are passed over: neither is the page's greeting. Fixed and positioned parts
+// of the page can sit outside their parents' boxes, so every other element is entered.
 function pageText(area: Area) {
   const found: DOMRect[] = [];
   const range = document.createRange();
@@ -117,6 +117,9 @@ function pageText(area: Area) {
         range.selectNodeContents(child);
         for (const line of range.getClientRects()) if (line.width && line.height && meets(line, area)) found.push(line);
       } else if (child instanceof Element && !(child instanceof HTMLScriptElement || child instanceof HTMLStyleElement)) {
+        // A popover or dialog the page opens over everything is passing, not its greeting: it never moves the ask (a
+        // page could otherwise shift Add under a cover, loop 5 security P2-1).
+        if (child.matches(':popover-open, dialog[open]')) continue;
         if (child.scrollHeight > child.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(child).overflowY)) continue;
         visit(child);
       }
