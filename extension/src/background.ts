@@ -46,7 +46,9 @@ const storage = chrome.storage.local;
 const vault = new BrowserVault();
 const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
-type TabAccount = { document: string; marker?: string; blocked: boolean };
+// `pending`: a page bleib has watched since its load whose ChatGPT account it can't name yet; the person's answer to the
+// one question, or the profile control drawing late, settles it for that page. `before` is the tab's earlier account.
+type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
 type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
@@ -70,15 +72,42 @@ async function trackTabAccount(target: Target, message: Record<string, unknown>)
   const key = tabAccountKey(target.tab, target.site);
   const prior = await tabAccount(target);
   if (message.action === 'account-changed') {
-    if (prior?.document === target.document && !prior.blocked) await memoryStorage.set({ [key]: { ...prior, blocked: true } });
+    if (prior?.document === target.document && (!prior.blocked || prior.pending)) await memoryStorage.set({ [key]: { ...prior, blocked: true, pending: false } });
     return reply('ready');
   }
-  if (prior?.document === target.document) return reply(prior.blocked ? 'ask_account' : 'stable_account');
   const marker = accountMarker(target);
+  // Settling only ever binds the page's first account: never one the page changed to, never a second answer.
+  if (message.action === 'account-settled') {
+    if (prior?.document !== target.document || !prior.pending || !marker || message.eligible !== true ||
+        prior.before !== undefined && prior.before !== marker) return reply('ask_account');
+    await memoryStorage.set({ [key]: { document: target.document, marker, blocked: false } satisfies TabAccount });
+    return reply('stable_account');
+  }
+  if (prior?.document === target.document) return reply(prior.pending ? 'pending_account' : prior.blocked ? 'ask_account' : 'stable_account');
   const same = marker !== undefined && marker === prior?.marker;
   const blocked = !marker || message.eligible !== true || Boolean(prior && (!same || prior.blocked && message.reload !== true));
-  await memoryStorage.set({ [key]: { document: target.document, marker, blocked } satisfies TabAccount });
-  return reply(blocked ? 'ask_account' : 'stable_account');
+  const pending = !marker && message.watching === true && target.site === 'chatgpt' && !prior?.blocked;
+  await memoryStorage.set({ [key]: { document: target.document, marker, blocked,
+    ...(pending && { pending, before: prior?.marker }) } satisfies TabAccount });
+  return reply(pending ? 'pending_account' : blocked ? 'ask_account' : 'stable_account');
+}
+
+// "Is this your personal or work ChatGPT?" is remembered for this browser session only, per profile look and container.
+const answersKey = 'chatgptAnswersV1';
+type Answers = Record<string, Record<string, 'personal' | 'work'>>;
+async function accountAnswers(target: Target) {
+  const saved = (await memoryStorage.get(answersKey))[answersKey] as Answers | undefined;
+  return saved?.[target.container ?? ''] ?? {};
+}
+async function rememberAccountAnswer(target: Target, fingerprint: unknown, answer: unknown) {
+  if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/u.test(fingerprint) || answer !== 'personal' && answer !== 'work') return reply('invalid');
+  const prior = await tabAccount(target);
+  if (prior?.document !== target.document || !prior.pending) return reply('changed');
+  const saved = (await memoryStorage.get(answersKey))[answersKey] as Answers | undefined ?? {};
+  const container = target.container ?? '';
+  const answers = Object.entries({ ...saved[container], [fingerprint]: answer }).slice(-32);
+  await memoryStorage.set({ [answersKey]: { ...saved, [container]: Object.fromEntries(answers) } });
+  return reply('ready');
 }
 
 async function stableTabAccount(target: Target) {
@@ -419,6 +448,7 @@ async function choice(message: Record<string, unknown>, target: Target) {
   if (result.state !== 'released') return result;
   if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft, accountCheck }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
   if (result.undo) remember(result.undo, target);
+  if (result.alwaysOffer) remember(result.alwaysOffer.ticket, target);
   rememberReceipt(result.receipt_id, target);
   if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
   else tickets.delete(message.ticket as string);
@@ -454,10 +484,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   const sent = message.sent === true && afterSend.has(String(message.action));
   if (!target || !sent && (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
   const { site, href } = target;
-  if (message.action === 'account-document' || message.action === 'account-changed') {
+  if (['account-document', 'account-changed', 'account-settled', 'account-answers', 'account-answer'].includes(String(message.action))) {
     if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
     const access = await providerTextAccess(site);
-    return access === 'allowed' || access === 'quiet' ? trackTabAccount(target, message) : reply(access);
+    if (access !== 'allowed' && access !== 'quiet') return reply(access);
+    if (message.action === 'account-answers') return site === 'chatgpt' ? { state: 'ready', value: await accountAnswers(target) } : reply('denied');
+    if (message.action === 'account-answer') return site === 'chatgpt' ? rememberAccountAnswer(target, message.fingerprint, message.answer) : reply('denied');
+    return trackTabAccount(target, message);
   }
   // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).
   if (message.action === 'memory-auto-off') {
@@ -560,6 +593,12 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     case 'quiet-choice': return choice(message, target);
+    // Yes to "Add {category} details in {AI} by yourself from now on?" only while bleib still knows the account.
+    case 'always-offer': {
+      if (!scopedTicket(message.ticket, target) || typeof message.accept !== 'boolean') return reply('stale');
+      if (message.accept && !await activeChat(target, 'chat-check', { accountCheck: true })) return reply('changed');
+      return walletRequest({ action: 'always-offer', ticket: message.ticket, accept: message.accept }, target);
+    }
     // The message holding bleib's text was seen to go: its receipts now count as shared.
     case 'composer-sent': {
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];

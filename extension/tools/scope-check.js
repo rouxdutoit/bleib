@@ -15,6 +15,12 @@
   let profilePath = '';
   try { if (href && new URL(href, location.href).origin === location.origin) profilePath = new URL(href, location.href).pathname; }
   catch { /* The diagnostic only reports recognized shapes. */ }
+  // ChatGPT draws the address in the profile control or in the account menu it controls, and names Business and
+  // Enterprise workspaces in a switcher; only whether each is present is printed.
+  const emailIn = text => /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(text ?? '');
+  const menuId = node?.getAttribute('aria-controls');
+  const menu = menuId ? document.getElementById(menuId) : null;
+  const switchers = document.querySelectorAll('[data-testid="workspace-switcher"], [data-testid="workspace-switcher-button"]');
   console.table({
     visibleProfileControls: visible.length,
     accountId: Boolean(fields.accountId),
@@ -24,6 +30,10 @@
     personalMarker: fields.workspaceType === 'personal' || fields.organizationType === 'personal',
     chatGptPersonalLink: location.hostname === 'chatgpt.com' && /^\/u\/[\w-]+\/?$/.test(profilePath),
     chatGptTeamLink: location.hostname === 'chatgpt.com' && /^\/w\/[\w-]+\/[\w-]+\/?$/.test(profilePath),
+    chatGptDrawnEmail: location.hostname === 'chatgpt.com' && [node?.getAttribute('aria-label'), node?.getAttribute('title'), node?.textContent].some(emailIn),
+    chatGptMenuInDom: location.hostname === 'chatgpt.com' && Boolean(menu),
+    chatGptMenuEmail: location.hostname === 'chatgpt.com' && emailIn(menu?.textContent),
+    chatGptWorkspaceSwitchers: location.hostname === 'chatgpt.com' ? switchers.length : 0,
     googleAccountLabel: location.hostname === 'gemini.google.com' && /\([^()]+@[^()]+\)$/.test(node?.getAttribute('aria-label') ?? ''),
     googleAccountSlot: location.hostname === 'gemini.google.com' &&
       (new URLSearchParams(location.search).has('authuser') || /^\/u\/\d+\//.test(location.pathname)),

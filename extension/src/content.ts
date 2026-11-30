@@ -4,7 +4,7 @@ import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl, sendSelector } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
-import { currentRecipient, matchesChat, observeAccount, type ChatScope } from './chat-scope';
+import { currentRecipient, matchesChat, observeAccount, rememberAnswer, unansweredProfile, type AccountWatch, type ChatGptAnswer, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
@@ -55,7 +55,11 @@ type SentReceipt = { id: string; kept?: number[] };
 // receipts whose text it still held.
 type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; facts?: string[]; receipts?: SentReceipt[] };
 
-function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
+// The one question for a ChatGPT account bleib can't name: the profile it is about, and the answer that scopes it.
+type AccountQuestion = { unanswered: () => string | undefined; answer: (fingerprint: string, answer: ChatGptAnswer) => Promise<boolean> };
+
+function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean,
+  accountQuestion: AccountQuestion) {
   const initialRoute = destination(location.href)!;
   const mutedKey = `muted:${initialRoute.site}`;
   const label = (en: string, de: string) => language === 'de' ? de : en;
@@ -949,7 +953,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (mode === 'introduce') void tipActionPerformed('always-add-chosen');
       void tipActionPerformed('chat-added');
       return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined,
-        continued: tour.practice() ? tour.continued() : undefined };
+        continued: tour.practice() ? tour.continued() : undefined, extra: afterAdd(site, outcome, recipient) };
     }, index => {
       const removed = pills.find(item => item.index === index);
       if (removed) rememberDismissal([keyOf(removed)]);
@@ -1003,6 +1007,44 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       shortcutDraft = undefined;
       await addByKey();
     }
+  }
+
+  // After an Add, the Added tell may ask one more thing: for a ChatGPT account bleib can't name, once per page, whether it
+  // is personal or work; after the third Add of a category in a known account, once ever, whether bleib may add that
+  // category by itself from now on.
+  let accountAsked = false;
+  function afterAdd(site: Site, outcome: Reply, recipient: string | undefined) {
+    const fingerprint = site === 'chatgpt' && !accountAsked ? accountQuestion.unanswered() : undefined;
+    if (fingerprint) {
+      accountAsked = true;
+      const choose = (answer: ChatGptAnswer) => async () => {
+        for (const control of section.querySelectorAll('button')) control.disabled = true;
+        await accountQuestion.answer(fingerprint, answer);
+        section.remove();
+      };
+      const personal = button(copy.personal, choose('personal'));
+      const work = button(copy.work, choose('work'));
+      const section = element('div', '', 'added-question');
+      section.dataset.question = 'account';
+      section.append(element('p', copy.accountQuestion(providers[site].name), 'secondary'), actions(personal, work));
+      return section;
+    }
+    const offer = outcome.alwaysOffer;
+    if (!offer || !stableAccount(recipient)) return;
+    const answer = (accept: boolean) => async () => {
+      for (const control of section.querySelectorAll('button')) control.disabled = true;
+      const result = await request('always-offer', { ticket: offer.ticket, accept });
+      if (accept && result.state === 'updated') section.replaceChildren(element('p', copy.alwaysOn, 'secondary'));
+      else section.remove();
+    };
+    const name = categoryName(offer.category).name;
+    const notNow = button(copy.notNow, answer(false));
+    notNow.classList.add('plain');
+    const section = element('div', '', 'added-question');
+    section.dataset.question = 'always';
+    section.append(element('p', copy.alwaysOffer(language === 'en' ? name.toLocaleLowerCase('en') : name, providers[site].name), 'secondary'),
+      actions(notNow, button(copy.alwaysAdd, answer(true), true)));
+    return section;
   }
 
   // L4: "Not on This Site" and "Don't Suggest {Kind}" stick (Settings → Suggestions lists them). The ask goes, and a
@@ -1575,34 +1617,62 @@ async function startControls() {
   const documentKey = crypto.randomUUID();
   let snapshotSent = false;
   let changed = false;
+  let settled = false;
+  let accountState = '';
   const accountMessage = (action: string, fields: Record<string, unknown> = {}) => send({ action, href: location.href,
     document: documentKey, recipient: currentRecipient(), ...fields });
   const accountChanged = () => {
     changed = true;
+    accountState = 'ask_account';
     if (snapshotSent && !active.signal.aborted) void accountMessage('account-changed');
   };
+  // A ChatGPT profile that appears after the load, or that the person's answer scopes, settles the account for this page.
+  const accountSettled = async () => {
+    settled = true;
+    if (!snapshotSent || active.signal.aborted || changed) return false;
+    const result = await accountMessage('account-settled', { eligible: watch.stable() });
+    if (result.state === 'stable_account' && !changed) accountState = 'stable_account';
+    return accountState === 'stable_account';
+  };
+  // The answers to "Is this your personal or work ChatGPT?" given in this browser session, fetched before the page is read.
+  const answered = route.site === 'chatgpt' ? send({ action: 'account-answers', href: location.href, document: documentKey }) : undefined;
+  let watch: AccountWatch = { stable: () => false, watching: () => false };
   const stopWatching = onConsentWithdrawn(() => active.abort(), route.site);
   active.signal.addEventListener('abort', stopWatching, { once: true });
   try {
     // The registered script starts before the page loads. A late permission grant can only offer manual sharing.
-    const stable = document.readyState === 'loading'
-      ? await new Promise<(recipient?: string) => boolean>(resolve => {
-        const loaded = (event: Event) => {
-          if (!event.isTrusted) return;
-          document.removeEventListener('DOMContentLoaded', loaded);
-          resolve(active.signal.aborted ? () => false : observeAccount(active.signal, accountChanged));
-        };
-        document.addEventListener('DOMContentLoaded', loaded);
-      }) : () => false;
+    if (document.readyState === 'loading') watch = await new Promise<AccountWatch>(resolve => {
+      const loaded = async (event: Event) => {
+        if (!event.isTrusted) return;
+        document.removeEventListener('DOMContentLoaded', loaded);
+        const remembered = (await answered?.catch(() => undefined))?.value as Record<string, unknown> | undefined;
+        for (const [fingerprint, answer] of Object.entries(remembered ?? {})) {
+          if (answer === 'personal' || answer === 'work') rememberAnswer(fingerprint, answer);
+        }
+        resolve(active.signal.aborted ? watch : observeAccount(active.signal, accountChanged, () => { void accountSettled(); }));
+      };
+      document.addEventListener('DOMContentLoaded', loaded);
+    });
     const access = await send({ action: 'chat-access-status' });
     if ((access.state !== 'allowed' && access.state !== 'quiet') || active.signal.aborted) return active.abort();
-    const eligible = stable();
+    const eligible = watch.stable();
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    const account = await accountMessage('account-document', { eligible, reload: eligible && navigation?.type === 'reload' });
+    const account = await accountMessage('account-document', { eligible, watching: watch.watching(),
+      reload: eligible && navigation?.type === 'reload' });
+    accountState = changed ? 'ask_account' : account.state;
     snapshotSent = true;
     if (changed && !active.signal.aborted) void accountMessage('account-changed');
+    else if (settled) void accountSettled();
     if (!active.signal.aborted) initialize(active.signal, access.state === 'quiet', documentKey,
-      account.state === 'stable_account' ? stable : () => false);
+      recipient => accountState === 'stable_account' && watch.stable(recipient), {
+        unanswered: () => accountState === 'pending_account' ? unansweredProfile() : undefined,
+        async answer(fingerprint, answer) {
+          if (unansweredProfile() !== fingerprint) return false;
+          await send({ action: 'account-answer', href: location.href, document: documentKey, fingerprint, answer });
+          rememberAnswer(fingerprint, answer);
+          return accountSettled();
+        },
+      });
   } catch { active.abort(); }
 }
 // One instance per extension version: a second injection of this version does nothing, and an

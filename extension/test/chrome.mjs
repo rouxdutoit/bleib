@@ -16,6 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
+import { checkChatGptScope } from './chrome-chatgpt-scope.mjs';
 import { checkPrivateTap, checkDeclinePrivate, checkPasskeyVaultTap, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkSuggestedPassphrase, checkTourSwitchOff, checkTourSwitchOffFallback, checkSignedOutAndHidden, checkPasteMemories } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { checkComposerSearch, checkLibrarySelect } from './chrome-library-select.mjs';
@@ -364,6 +365,8 @@ await checkLockSurfaces(resolve(dir, 'dist/chrome'), resolve(output, 'lock'));
 await checkAutoLock(resolve(dir, 'dist/chrome'));
 // Loop 4 security P2-1, P2-2: a covered ask takes no click, and window.find cannot test its pills.
 await checkClickjacking(resolve(dir, 'dist/chrome'));
+// 30 Nov 2026: Always Add in ChatGPT keeps to the account its page draws, or asks once whether it is personal or work.
+await checkChatGptScope(resolve(dir, 'dist/chrome'));
 await checkImportRead(resolve(dir, 'dist/chrome'));
 await checkPasskeyVaultTap(resolve(dir, 'dist/chrome'));
 await checkPopupTell(resolve(dir, 'dist/chrome'));
