@@ -109,9 +109,19 @@ function pixels(value: string) {
 }
 
 export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement) {
-  const notice = tells.firstElementChild?.getBoundingClientRect();
   const bounds = ask?.getBoundingClientRect();
-  const obstructed = notice && bounds && bounds.width > 0 && bounds.height > 0 &&
+  const shown = Boolean(bounds && bounds.width > 0 && bounds.height > 0);
+  // Docked at the composer, a tell that comes while a card still shows there (an error after Add, a tip beside Save to
+  // bleib?, "Choose Pause memory" over the settings guide) sits just above it, so neither covers the other; the Added
+  // tell replaces the ask in place (real-site finding 23).
+  if (tells.hasAttribute('data-composer-attached')) {
+    tells.toggleAttribute('data-above-ask', shown);
+    tells.style.setProperty('--ask-height', shown ? `${bounds!.height}px` : '0px');
+    tells.removeAttribute('data-ask-has-priority');
+    return;
+  }
+  const notice = tells.firstElementChild?.getBoundingClientRect();
+  const obstructed = notice && bounds && shown &&
     bounds.top < notice.bottom && bounds.bottom > notice.top && bounds.left < notice.right && bounds.right > notice.left;
   tells.toggleAttribute('data-ask-has-priority', Boolean(obstructed));
 }

@@ -663,8 +663,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function positionBanner() {
     anchor.place(page.state === 'chat' ? composerFrame(page.editor, sendSelector) : undefined);
     const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
-      // Only an ask outranks a tell: the settings guide's "Choose Pause memory" tell must show over the guide.
-      ? controls.querySelector<HTMLElement>(':scope > .chat-card.chat-ask') ?? undefined : undefined;
+      // The ask, a Save to bleib? card or the settings guide: a tell that comes while one shows stacks above it.
+      ? controls.querySelector<HTMLElement>(':scope > .chat-card:not(.tour-card)') ?? undefined : undefined;
     leaveRoomForAsk(tells.region, ask);
   }
 

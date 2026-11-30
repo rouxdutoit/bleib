@@ -968,7 +968,7 @@ async function failedReceipt(t) {
   try {
     await editor.pressSequentially('Plan a weekend in Lisbon');
     await addAction(chat, t).click();
-    await chat.getByText('bleib couldn’t do that. Try again.', { exact: true }).waitFor();
+    await chat.getByLabel('bleib notifications').getByText('bleib couldn’t do that. Try again.', { exact: true }).waitFor();
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     assert.equal((await daemon.wallet.ownerStatus()).unlocked, false);
   } finally {

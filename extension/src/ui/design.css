@@ -755,6 +755,13 @@ html:has(> body.popup) { overflow: hidden; }
     left: anchor(left, var(--anchor-inline));
   }
 }
+/* A tell that comes while the ask still shows (an error after Add) stacks just above the ask. */
+.surface.chat-tells[data-composer-attached][data-above-ask] { bottom: calc(var(--composer-bottom) + var(--ask-height) + var(--chat-anchor-gap)); }
+@supports (bottom: anchor(top)) {
+  .surface.chat-tells[data-composer-attached][data-above-ask] {
+    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--ask-height) + 2 * var(--chat-anchor-gap));
+  }
+}
 /* Over an AI's greeting, the ask keeps to the room before the heading's first word (real-site finding 22): its pills
    stay in the one line, and without room for whole pills the ask is the key and its Add alone. A tell there wraps. */
 .surface.quiet[data-compact]:has(> .chat-ask), .surface.quiet[data-compact] > .chat-ask { max-inline-size: max(var(--heading-room), var(--chat-ask-compact-min)); }
