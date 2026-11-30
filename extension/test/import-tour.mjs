@@ -169,11 +169,12 @@ const revealExpected = {
     preferences: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I have asthma.', 'Ich habe Asthma.')],
   } }),
-  gemini: t => ({ count: t('1 memory, 3 preferences · 2 already in your bleib', '1 Erinnerung, 3 Vorlieben · 2 schon in deinem bleib'), figure: '4', already: 2,
+  // Gemini's location setting is a place among the memories, saying where it came from (LOOPFIX 6 finding 25).
+  gemini: t => ({ count: t('2 memories, 3 preferences · 2 already in your bleib', '2 Erinnerungen, 3 Vorlieben · 2 schon in deinem bleib'), figure: '5', already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.'), t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'),
       t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
-    memories: [t('I have asthma.', 'Ich habe Asthma.')],
+    memories: [t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.'), t('I have asthma.', 'Ich habe Asthma.')],
   } }),
 };
 async function openOwner(locale) {
@@ -311,7 +312,8 @@ const answerFor = (site, de, first) => {
       ...(site === 'gemini' ? [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.')] : []),
     ],
     memories: first ? [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')] :
-      site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.')] :
+      site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.'),
+        t('I am currently located in Freiburg, Germany.', 'Ich befinde mich derzeit in Freiburg.')] :
       [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I have asthma.', 'Ich habe Asthma.')],
   };
 };
@@ -474,6 +476,11 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
   }
   const expected = revealExpected[site](t);
   await checkReveal(page, ai, { locale, provider, ...expected });
+  if (site === 'gemini') {
+    const place = sheet.locator('.import-reveal-row').filter({ hasText: expected.groups.memories[0] }).locator('..');
+    assert.equal((await place.locator('.pill').first().innerText()).trim(), t('Places', 'Orte'), 'the location setting’s chip is not Places');
+    await place.getByText(t('From Gemini’s location setting', 'Aus der Standorteinstellung von Gemini'), { exact: true }).waitFor();
+  }
   await capture(page, locale, 'ap-reveal-' + site);
   const titles = async () => (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
   const waiting = await titles();

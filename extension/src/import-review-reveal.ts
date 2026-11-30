@@ -10,8 +10,8 @@ import { element } from './ui/elements';
 import { field, input, select } from './ui/forms';
 import { libraryChanged, secondaryLine, unreadLines } from './guided-import-view';
 import { showReveal, type RevealItem, type RevealLive } from './import-reveal';
-import { maskSecret } from './import-reveal-copy';
-import type { Site } from './providers';
+import { fromLocationSetting, locationSettingNote, maskSecret } from './import-reveal-copy';
+import { providers, type Site } from './providers';
 
 type Row = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
   conflictSites: (string | null)[]; secret?: boolean; steering?: boolean };
@@ -51,10 +51,14 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const groupOf = (index: number, content: string, category: MemoryCategory): ImportGroup =>
     category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups[index] ?? 'memories';
   const placed = (content: string, kind: Kind, index: number): { category: MemoryCategory; group: ImportGroup } => {
+    // A row's chip matches its heading: Gemini's location setting is a place among the memories (finding 25).
+    if (fromLocationSetting(options.site, content)) return { category: 'location', group: 'memories' };
     const category = memoryCategory({ title: content, kind });
     return { category, group: groupOf(index, content, category) };
   };
-
+  // Where a row came from, when it isn't something the AI remembered.
+  const origin = (content: string) => fromLocationSetting(options.site, content)
+    ? [secondaryLine(locationSettingNote(view.language, providers[options.site].name))] : [];
   const ticks = new Map<number, HTMLInputElement>();
   // Lines bleib itself leaves out for safety: they don't make the founder's line say less, they get a quiet line of their own.
   const heldBack = (row: Row) => Boolean(row.secret || row.steering);
@@ -96,7 +100,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
       : row.steering ? t('Reads like an instruction to an AI, so bleib leaves it out unless you tick it.',
         'Liest sich wie eine Anweisung an eine KI. bleib lässt es weg, außer du hakst es an.')
       : row.choiceNeeded ? t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.') : '';
-    const notes = why ? [secondaryLine(why)] : [];
+    const notes = [...origin(row.content), ...(why ? [secondaryLine(why)] : [])];
     const extra = notes.length ? element('div', '', 'import-review-extra') : undefined;
     extra?.append(...notes);
     return { ...item, control: label, extra, counted: heldBack(row) ? () => check.checked : undefined };

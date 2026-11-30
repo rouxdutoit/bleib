@@ -2388,3 +2388,13 @@ test('practice starts from what the person brought in, then every other everyday
   assert.ok(!seat.some(task => /Lisbon|Lissabon/u.test(task.text)), 'the built-in fallback is not a candidate');
 });
 
+test('Gemini’s location setting is a place it read, not a memory, in English and German (LOOPFIX 6 finding 25)', async () => {
+  const { fromLocationSetting, locationSettingNote } = await ts('import-reveal-copy');
+  assert.equal(fromLocationSetting('gemini', 'I am currently located in Freiburg, Germany.'), true);
+  assert.equal(fromLocationSetting('gemini', 'Ich befinde mich derzeit in Freiburg.'), true);
+  // Only Gemini answers from a location setting; a place the person told an AI stays what it is.
+  assert.equal(fromLocationSetting('chatgpt', 'I am currently located in Freiburg, Germany.'), false);
+  assert.equal(fromLocationSetting('gemini', 'I live in Berlin.'), false);
+  assert.equal(locationSettingNote('en', 'Gemini'), 'From Gemini’s location setting');
+  assert.equal(locationSettingNote('de', 'Gemini'), 'Aus der Standorteinstellung von Gemini');
+});
