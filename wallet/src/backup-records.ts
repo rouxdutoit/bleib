@@ -73,7 +73,7 @@ const receipt = z.strictObject({
   destination: z.string().min(1).max(115), destination_basis: z.enum(['declared', 'observed']),
   browser_site: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
   browser_account_hint: z.string().regex(/^[a-f0-9]{32}$/u).optional(),
-  browser_share_mode: z.literal('automatic').optional(),
+  browser_share_mode: z.enum(['automatic', 'tap']).optional(),
   browser_write: z.literal('acknowledge').optional(),
   working_rules: z.strictObject({ tool: z.string().max(100), project: z.string().max(100).optional(), count: z.int().nonnegative().max(120) }).optional(),
   destination_host: z.string().min(1).max(260).optional(), outbound_digest: digest.optional(),

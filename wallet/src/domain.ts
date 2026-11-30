@@ -145,7 +145,8 @@ export interface Receipt {
   destination_basis: 'declared' | 'observed';
   browser_site?: BrowserSite;
   browser_account_hint?: string;
-  browser_share_mode?: 'automatic';
+  // 'tap': a Private detail the person shared with their own tap on the chat's ask.
+  browser_share_mode?: 'automatic' | 'tap';
   browser_write?: 'acknowledge';
   working_rules?: { tool: string; project?: string; count: number };
   destination_host?: string;

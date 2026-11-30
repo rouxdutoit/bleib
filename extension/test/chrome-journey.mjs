@@ -509,47 +509,29 @@ async function p19({ owner, context, base }) {
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
-// C P1-14 and journey loop 4 P1-4: a Private detail is approved in place. Add opens a small window over the chat with the
-// exact text and the verification (here the passphrase; with a passkey it starts at once), Allow Once closes it, and the
-// chat adds the detail by itself: no card to press first, no owner tab, no Check Again.
+// C P1-14 and journey loop 4 P1-4, as the founder changed them on 30 Nov: a Private detail goes in on the person's own
+// tap on Add, in place: no window, no passkey or passphrase, no owner tab, no Check Again.
 async function c14({ owner, context }) {
   const ai = await chat(context, 'chatgpt');
   const editor = ai.getByRole('textbox', { name: 'Message' });
   await editor.click();
   await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
   const ownerUrl = owner.url();
-  const opened = context.waitForEvent('page');
+  let windows = 0;
+  const opened = () => { windows++; };
+  context.on('page', opened);
+  await byName(ai, 'Add').waitFor();
+  // Add counts once it has sat still for a moment, as a person's press does.
+  await delay(700);
   await byName(ai, 'Add').click();
-  const window = await opened;
-  await window.waitForURL(/owner\.html#approve\//u);
-  const frame = await context.serviceWorkers()[0].evaluate(async () => (await chrome.windows.getAll({ populate: true }))
-    .filter(item => item.tabs?.some(tab => tab.url?.includes('#approve/'))).map(({ type, width, height }) => ({ type, width, height })));
-  // Headless Chrome draws popup windows at its default size, so the 440 × 460 window (60 px of it title bar) is set here.
-  assert.ok(frame.length === 1 && frame[0].type === 'popup', 'P1-4: the approval is its own small window: ' + JSON.stringify(frame));
-  await window.setViewportSize({ width: 440, height: 400 });
-  await ai.getByText('Confirm in the bleib window.', { exact: true }).waitFor();
-  assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
-  assert.equal(owner.url(), ownerUrl, 'P1-4: the bleib tab is not brought forward for the approval');
-  const panel = window.locator('.approve-card');
-  await panel.waitFor();
-  // Not Now is the same bordered secondary button as Cancel on every sheet and alert (loop 4 design P1-2), never quiet text.
-  const notNow = await panel.getByRole('button', { name: 'Not Now', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor);
-  assert.notEqual(notNow, 'rgba(0, 0, 0, 0)', 'P1-4: the approval window’s Not Now is quiet text, unlike Cancel on every sheet');
-  const widths = await panel.locator('.setup-actions > button').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)));
-  assert.ok(widths.length === 2 && Math.abs(widths[0] - widths[1]) <= 1, 'P1-4: the approval window’s two buttons differ in width, unlike an alert’s: ' + widths.join(', '));
-  assert.equal(await panel.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
-  assert.equal(await panel.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
-  await shot(window, 'p1-4-approve-window');
-  assert.equal(await window.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth), true,
-    'P1-4: the approval fits its small window');
-  await panel.getByLabel('Passphrase', { exact: true }).fill(phrase);
-  await panel.getByRole('button', { name: 'Allow Once', exact: true }).click();
-  await window.waitForEvent('close', { timeout: 10_000 }).catch(() => { throw new Error('P1-4: the approval window stays open after Allow'); });
-  await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: back in the chat, the detail was not added');
+  await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: the tap did not add the Private detail');
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-  assert.equal(await ai.evaluate(() => document.visibilityState), 'visible', 'C P1-14: the chat tab did not come back');
+  context.off('page', opened);
+  assert.equal(windows, 0, 'P1-4: a Private detail still opened a bleib window');
+  assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
+  assert.equal(owner.url(), ownerUrl, 'P1-4: the bleib tab was brought forward for a Private detail');
   await ai.close();
-  results.push('P1-4 Add on a Private detail opens the small approval window; Allow Once closes it and the chat adds the detail');
+  results.push('P1-4 a Private detail goes in on the person’s own tap on Add, with no window');
 }
 
 // C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules
@@ -849,6 +831,8 @@ async function f16({ context }) {
     await ai.keyboard.type(question, { delay: 15 });
     clicks++;
     const approval = context.waitForEvent('page', { timeout: 2500 }).catch(() => undefined);
+    await byName(ai, 'Add').waitFor();
+    await delay(700);
     await byName(ai, 'Add').click();
     const window = await approval;
     if (window) {

@@ -40,7 +40,7 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('picks'), credential, site }),
   z.strictObject({ action: z.literal('pick'), credential, site, ticket: credential,
     include: z.array(z.number().int().min(0).max(askPillLimit - 1)).max(askPillLimit),
-    mode: z.enum(['add', 'once', 'introduce', 'automatic', 'remove', 'dismiss', 'cancel']) }),
+    mode: z.enum(['add', 'once', 'private', 'introduce', 'automatic', 'remove', 'dismiss', 'cancel']) }),
   z.strictObject({ action: z.literal('undo-add'), credential, site, ticket: credential }),
   z.strictObject({ action: z.literal('review-status'), credential }),
   z.strictObject({ action: z.literal('preview'), credential, site, ask, requestScope: z.string().regex(/^[a-f0-9]{64}$/u).optional() }),

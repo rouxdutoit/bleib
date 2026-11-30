@@ -593,7 +593,7 @@ export async function chatMoments({ color, locale, output, found }) {
       }
 
       // The site's health demo (promise audit P61b): with a private asthma note, a running plan, workouts, a 5k schedule
-      // and a hike offer it as a private detail, and Add asks in bleib instead of adding it.
+      // and a hike offer it as a private detail; the person's own tap on Add (founder, 30 Nov) puts it in, with no window.
       if (site === 'gemini' && color === 'light') {
         const drafts = locale === 'de-DE'
           ? ['Erstelle mir einen Laufplan für nächsten Monat', 'Hilf mir, mein Training für diese Woche zu planen', 'Was soll ich für eine Wanderung in den Alpen einpacken?']
@@ -609,13 +609,14 @@ export async function chatMoments({ color, locale, output, found }) {
           const ask = await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add")?.textContent ?? ""; }');
           if (!ask.includes(privatePill)) problems.push(`${text} did not offer the private health note: ${ask}`);
           else if (text === drafts[0]) {
+            await delay(700);
             await clickShadow('.chat-add .share-confirm');
-            await delay(800);
-            if (/asthma/iu.test(await editor.innerText())) problems.push('Add put the private health note in the draft without asking');
-            // The request in bleib names the task, as the site's demo does: "For your running plan".
+            await delay(1200);
+            if (!/asthma/iu.test(await editor.innerText())) problems.push('the tap on Add did not put the private health note in the draft');
+            // The receipt records the tap and names the task, as the site's demo does: "For your running plan".
             const task = locale === 'de-DE' ? 'Trainingsplanung' : 'Training plan';
-            const pending = JSON.stringify(await command({ action: 'approvals' }));
-            if (!pending.includes(`"ownerTask":"${task}"`)) problems.push(`the request in bleib does not name ${task}: ${pending.slice(0, 300)}`);
+            const [receipt] = (await command({ action: 'receipts', offset: 0 })).items;
+            if (receipt?.browser_share_mode !== 'tap' || !receipt.purpose.includes(task)) problems.push(`the receipt does not record the tap for ${task}: ${JSON.stringify(receipt).slice(0, 300)}`);
           }
           if (!problems.length) delete found[`${color} ${locale} ${site} health-offer`];
         }
@@ -1012,6 +1013,8 @@ export async function siteDemo({ locale, found }) {
       return offered();
     };
     const add = async () => {
+      // A Private detail's Add counts once it has sat still for a moment, as a person's press does.
+      await delay(700);
       const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
       await chat.mouse.click(box[0], box[1]);
       await delay(1200);
@@ -1031,9 +1034,9 @@ export async function siteDemo({ locale, found }) {
       const pills = await ask(text);
       if (!pills?.includes(privatePill)) { problems.push(`${text} does not offer the health note asking first: ${JSON.stringify(pills)}`); continue; }
       await add();
-      if (/asthma/iu.test(await editor.innerText())) problems.push(`${text}: Add put the health note in the draft without asking`);
-      const pending = JSON.stringify((await command({ action: 'approvals' })).value ?? '');
-      if (!pending.includes('"ownerTask"')) problems.push(`${text}: Add did not ask in bleib: ${pending.slice(0, 200)}`);
+      if (!/asthma/iu.test(await editor.innerText())) problems.push(`${text}: the tap on Add did not put the health note in the draft`);
+      const [receipt] = (await command({ action: 'receipts', offset: 0 })).value?.items ?? [];
+      if (receipt?.browser_share_mode !== 'tap') problems.push(`${text}: the receipt does not record the tap`);
     }
   } catch (error) {
     problems.push(String(error?.message ?? error));

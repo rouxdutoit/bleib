@@ -61,16 +61,15 @@ Apple's pattern throughout: a dimmed primary until the step can go (never a brow
 | Gemini Apps Activity | A guide only: bleib links to the activity page and says what to switch; it never clicks there. | The AI's own page | Founder (the activity link is real Google, not in fixtures); `browser.mjs` memory guide for Gemini |
 | Deleting what an AI remembers | bleib never deletes; the guide shows where to delete on the AI's own page. | The AI's own page | `browser.mjs` memory guide (no delete control is ever clicked) |
 
-## Approval window (a Private detail from a chat)
+## A Private detail in a chat (founder, 30 Nov: the person's own tap, no passkey)
 
 | Fail | What bleib shows | Way forward | Test |
 | --- | --- | --- | --- |
-| Window closed | The chat row waits: "Confirm in the bleib window." with Show Window and Not Now; a waiting request from another chat opens next. | Show Window | `checkApprovalQueue` |
-| Second request while one is open | The open window stays; the second opens after it, starting nothing by itself. | Decide the first | `checkApprovalQueue` |
-| Verification failed (passkey) | "bleib couldn't confirm your passkey." with Allow Once to retry and Use a Passphrase Instead where there is one. | Allow Once, or the passphrase | `checkDualApproval` |
-| Wrong passphrase | Shake, selected text, the reason under the field. | Type, Allow Once | `checkDualApproval`, `checkUnlockFailStates` (same control) |
-| Request timed out (10 minutes) | "This request is no longer active." | Not Now closes; Add again in the chat | Founder (10-minute wait) |
-| Not Now | Only the Private detail is declined; the everyday details go in. | — | `checkDeclinePrivate` |
+| A press as the ask appears, or just after the page moved it | Nothing: the press is ignored until Add has sat still for 500 ms. | Press Add again | `checkPrivateTap`, `chrome-clickjack.mjs` |
+| A page layer over the ask | Nothing: the covered Add takes no press. | Close the layer, press Add | `chrome-clickjack.mjs` |
+| A script's click, or Tab or Return sent to the composer | Nothing: only the browser's trusted press on bleib's own Add counts; Tab only moves focus to Add. | Press Add, or Return with Add focused | `checkPrivateTap` |
+| Leave the Private detail out | Its × takes it out of the ask; Add adds the everyday details alone. | — | `checkDeclinePrivate` |
+| bleib is locked | The ask unlocks as any other does; nothing goes in until it is unlocked. | Unlock | `chrome-lock.mjs` |
 
 ## Backup and restore
 

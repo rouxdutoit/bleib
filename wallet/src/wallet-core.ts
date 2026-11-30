@@ -1175,7 +1175,9 @@ export class WalletCore {
       const ask = offer.ask;
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const request = sha256(requestKey(ask) + ticket);
-      if (offer.confirmedOnly && mode !== 'once') return { state: 'stale' } as const;
+      if (offer.confirmedOnly && mode !== 'once' && mode !== 'private') return { state: 'stale' } as const;
+      // Share on a Private detail is its own choice: it releases only an ask that holds one.
+      if (mode === 'private' && !projection.sensitiveKinds.length) return { state: 'stale' } as const;
       const automatic = mode === 'automatic';
       const introduce = mode === 'introduce';
       const eligible = introduce && this.options.kindScopedBrowserAutomatic
@@ -1206,6 +1208,15 @@ export class WalletCore {
             lastUsed: now, decidedAt: new Date(now).toISOString(), revoked: true, sensitive: false });
         }
       }
+      // A Private detail in a chat is shared by the person's own tap on the ask (founder, 30 Nov): a separate, deliberate
+      // yes that the extension accepts only as a trusted press on its own unobscured control, never by a key sent to the
+      // composer. It decides once, for this ask, and the receipt records the tap; it never turns Always Add on.
+      if (mode === 'private') {
+        for (const kind of consent.needed.splice(0)) {
+          consent.grants.set(kind, { ...scopeFor(agent, kind, ask.purpose), id: randomUUID(), duration: 'once',
+            lastUsed: now, decidedAt: new Date(now).toISOString(), revoked: true, sensitive: projection.sensitiveKinds.includes(kind) });
+        }
+      }
       if (consent.needed.length) {
         if (offer.approval) return this.approvalReply(offer.approval.id);
         const result = await this.requestApproval(store, agent, ask, projection, consent.needed, request, previewKey(projection), now, true);
@@ -1217,7 +1228,7 @@ export class WalletCore {
   }
 
   private async releaseChoice(store: Store, agent: Agent, ticket: string, offer: BrowserOffer, projection: Preview, consent: Consent,
-    include: number[], mode: 'add' | 'once' | 'introduce' | 'automatic', now: number) {
+    include: number[], mode: 'add' | 'once' | 'private' | 'introduce' | 'automatic', now: number) {
     const explanations = new Map<string, string[]>();
     for (const ref of projection.entries) {
       const task = offer.tasks.get(ref.id);
@@ -1231,7 +1242,8 @@ export class WalletCore {
     const accountHint = mode === 'automatic' && this.options.kindScopedBrowserAutomatic
       ? /\/([a-f0-9]{32})$/u.exec(agent.destination.value)?.[1] : undefined;
     if (mode === 'automatic' && this.options.kindScopedBrowserAutomatic && !accountHint) return { state: 'stale' } as const;
-    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose, accountHint);
+    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose, accountHint,
+      undefined, mode === 'private');
     const introduced = { destination: agent.destination.value, time: new Date(now).toISOString() };
     const automaticGrants: Grant[] = mode === 'introduce' && this.options.kindScopedBrowserAutomatic
       ? [...new Set(projection.releasedKinds)].map(kind => ({ ...scopeFor(agent, kind, offer.ask.purpose),
@@ -1513,13 +1525,14 @@ export class WalletCore {
 
   private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
     previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string,
-    working?: Receipt['working_rules']): Receipt {
+    working?: Receipt['working_rules'], tapped = false): Receipt {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
     const body: Omit<Receipt, 'hash'> = {
       receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
       ...(automaticAccountHint ? { browser_account_hint: automaticAccountHint, browser_share_mode: 'automatic' as const } : {}),
+      ...(tapped ? { browser_share_mode: 'tap' as const } : {}),
       ...(working && { working_rules: working }),
       ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' } : {}),
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,

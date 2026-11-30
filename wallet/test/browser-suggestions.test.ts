@@ -49,7 +49,7 @@ const credential = (site: BrowserSite) => browserCredential(browser, site);
 const capture = (note: string) => wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note, capture: 'offer' });
 const offer = (request = draft, site: BrowserSite = 'claude') =>
   wallet.quietBrowser({ action: 'quiet', credential: credential(site), site, request, language: 'en' });
-const pick = (ticket: string, include: number[], mode: 'add' | 'once' | 'introduce' | 'automatic' | 'remove' | 'dismiss' = 'add', site: BrowserSite = 'claude') =>
+const pick = (ticket: string, include: number[], mode: 'add' | 'once' | 'private' | 'introduce' | 'automatic' | 'remove' | 'dismiss' = 'add', site: BrowserSite = 'claude') =>
   wallet.pickBrowser({ action: 'pick', site, credential: credential(site), ticket, include, mode });
 
 async function ticket(request = draft) {
@@ -199,6 +199,33 @@ it('rejects a changed entry, suppresses exact private content and fails closed o
   await wallet.unlock(passphrase);
   expect(await wallet.receipts()).toEqual([]);
   expect(await offer('Plan a run for my asthma')).toMatchObject({ automatic: false });
+});
+
+// Founder, 30 Nov: a Private detail in a chat is shared by the person's own tap on the ask, with no passkey or
+// passphrase. The tap is its own mode: it releases only an ask holding a Private detail, decides once, records the
+// tap on the receipt and never turns Always Add on; the everyday Add still can't release a Private detail.
+it('shares a Private detail on the ask\'s own tap, once, and records the tap', async () => {
+  const everyday = await ticket();
+  await expect(pick(everyday, [0], 'private')).resolves.toEqual({ state: 'stale' });
+  await wallet.pasteMemory('Claude', en.health);
+  const item = (await wallet.proposals())[0]!;
+  await wallet.decideProposal(item.id, 'save', { kind: 'health', title: en.health, content: en.health });
+  const health = (await wallet.entries()).find(entry => entry.kind === 'health')!;
+  await wallet.edit(health.id, health.version, { kind: 'health', title: en.health, body: en.health, sensitive: true, ownerOnly: false });
+  scores = [{ slot: 'health.condition', score: 1 }];
+  const shown = await offer('Plan a run for my asthma');
+  if (shown.state !== 'suggested') throw new Error('Expected an ask-first pill.');
+  expect(shown).toHaveProperty('pills', [{ index: 0, privateDetail: true }]);
+  await expect(pick(shown.ticket, [0], 'introduce')).resolves.toEqual({ state: 'stale' });
+  expect(await pick(shown.ticket, [0], 'once')).toMatchObject({ state: 'approval_required' });
+  const again = await offer('Plan a run for my asthma for this weekend');
+  if (again.state !== 'suggested') throw new Error('Expected an ask-first pill.');
+  const shared = await pick(again.ticket, [0], 'private');
+  expect(shared).toMatchObject({ state: 'released', content: expect.stringMatching(/asthma/u) });
+  const [receipt] = await wallet.receipts();
+  expect(receipt).toMatchObject({ browser_share_mode: 'tap', sensitive_kinds: ['health'], decisions: [{ kind: 'health', mode: 'once' }] });
+  // Once means once: the next ask for the same detail asks again.
+  expect(await offer('Plan a run for my asthma next week')).toMatchObject({ state: 'suggested', pills: [{ privateDetail: true }] });
 });
 
 it('uses the keyword fallback while the model is loading and after it fails', async () => {

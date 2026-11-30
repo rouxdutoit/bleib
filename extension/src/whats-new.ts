@@ -139,8 +139,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Geändert: Jede Erinnerung, deren Worte zu deiner Eingabe passen, kann angeboten werden, nicht nur einige Arten, und die Frage zeigt höchstens drei.',
   } },
   { id: 'add-is-consent', version: '0.9.11', kind: 'default-changed', text: {
-    en: 'Changed: Add puts an everyday detail in your message at once, with no extra window. Private details still ask with your passkey or passphrase.',
-    de: 'Geändert: „Hinzufügen“ setzt ein alltägliches Detail sofort in deine Nachricht, ohne weiteres Fenster. Private Details fragen weiter mit Passkey oder Passphrase.',
+    en: 'Changed: Add puts a detail in your message at once, with no extra window. A private detail asks every time, and your own tap on Add is the yes.',
+    de: 'Geändert: „Hinzufügen“ setzt ein Detail sofort in deine Nachricht, ohne weiteres Fenster. Ein privates Detail fragt jedes Mal, und dein eigener Tipp auf „Hinzufügen“ ist die Zustimmung.',
   } },
   { id: 'asked-group', version: '0.9.11', kind: 'default-changed', text: {
     en: 'Changed: An import lists what you once asked an AI in its own group, unticked, and keeps only private details Private.',

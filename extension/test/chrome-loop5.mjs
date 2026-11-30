@@ -221,40 +221,55 @@ export async function checkPopupTell(build) {
   } finally { await s.close(); }
 }
 
-export async function checkApprovalQueue(build) {
+// Founder, 30 Nov: a Private detail goes in on the person's own tap on Add, with no passkey, passphrase or window. The
+// press counts only as the browser's trusted click (or Return on a focused Add) on bleib's own control, once Add has
+// sat still for a moment: a script's click, a key sent to the composer and a press the moment the ask appears do nothing.
+const receiptsOf = async s => (await s.call({ action: 'receipts', offset: 0 })).value.items;
+const approvalWindows = s => s.context.pages().filter(page => page.url().includes('#approve/'));
+const holds = (chat, pattern) => async () => pattern.test(await chat.editor.innerText());
+export async function checkPrivateTap(build) {
   const s = await session(build);
   try {
     assert.equal((await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
     assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
     await giveChatAccess(s.owner);
-    const approvals = () => s.context.pages().filter(page => page.url().includes('#approve/'));
-    const a = await chatPage(s.context, 'https://chatgpt.com/?tab-a');
+    const a = await chatPage(s.context, 'https://chatgpt.com/?tap-a');
     await a.editor.pressSequentially('What should I cook tonight?');
-    const openedA = s.context.waitForEvent('page');
+    // A press the moment the ask appears is not the person's: nothing goes in.
+    const add = await waitFor(() => a.find('button', 'Add'), 'no ask for the Private detail', 15_000);
+    await a.clickNode(add);
+    await delay(1200);
+    assert.equal(await holds(a, /vegetarian/u)(), false, 'a press as the ask appeared shared the Private detail');
+    // A script's click on bleib's own Add, even holding the element, is not the person's either.
+    await a.scriptClick('button', 'Add');
+    await a.page.evaluate(() => {
+      const editor = document.querySelector('[role="textbox"]');
+      for (const key of ['Tab', 'Enter']) editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+    await delay(1200);
+    assert.equal(await holds(a, /vegetarian/u)(), false, 'a synthetic click or key shared the Private detail');
+    // The person's own tap: the detail goes in, with no window and no prompt, and the receipt records the tap.
     await a.click('button', 'Add');
-    const first = await openedA;
-    await first.waitForURL(/#approve\/[0-9a-f-]{36}$/u);
-    const field = first.locator('.approve-card').getByLabel('Passphrase', { exact: true });
-    await waitFor(() => field.evaluate(node => document.activeElement === node), 'journey P2-4: the passphrase field is not focused');
-    const b = await chatPage(s.context, 'https://chatgpt.com/?tab-b');
+    await waitFor(holds(a, /vegetarian/u), 'the person’s tap did not share the Private detail');
+    assert.equal(approvalWindows(s).length, 0, 'a Private detail still opened the approval window');
+    const [receipt] = await receiptsOf(s);
+    assert.equal(receipt.browser_share_mode, 'tap', 'the receipt does not record the tap');
+    // Tab from the composer only moves focus to Add; Return on the focused Add is the person's own press.
+    const b = await chatPage(s.context, 'https://chatgpt.com/?tap-b');
     await b.editor.pressSequentially('Plan a hike for this weekend.');
-    await b.click('button', 'Add');
-    await delay(1500);
-    assert.equal(approvals().length, 1, 'P2-4: a second window opened');
-    assert.equal(first.isClosed(), false, 'P2-4: the second request closed the first window');
-    assert.match(await first.locator('.approve-card').innerText(), /vegetarian/u, 'P2-4: the open window changed to the second request');
-    // The first is decided; the second request's window follows, waiting for the person.
-    const openedB = s.context.waitForEvent('page');
-    await field.fill(phrase);
-    await first.locator('.approve-card').getByRole('button', { name: 'Allow Once', exact: true }).click();
-    const second = await openedB;
-    await second.waitForURL(/#approve\/[0-9a-f-]{36}\/next$/u);
-    await waitFor(async () => /vegetarian/u.test(await a.editor.innerText()), 'the first chat did not get its detail');
-    assert.match(await second.locator('.approve-card').innerText(), /asthma/u, 'the waiting window is not the second request');
-    assert.doesNotMatch(await b.editor.innerText(), /asthma/u);
+    const addB = await waitFor(() => b.find('button', 'Add'), 'no ask for the Private detail', 15_000);
+    await delay(700);
+    await b.editor.press('Tab');
+    await delay(800);
+    assert.equal(await holds(b, /asthma/u)(), false, 'Tab from the composer shared the Private detail');
+    await b.focusNode(addB);
+    await b.page.keyboard.press('Enter');
+    await waitFor(holds(b, /asthma/u), 'Return on the focused Add did not share the Private detail');
+    assert.equal(approvalWindows(s).length, 0, 'a Private detail still opened the approval window');
   } finally { await s.close(); }
 }
 
+// Leaving the Private detail out of a mixed ask keeps the everyday one: Add adds it alone.
 export async function checkDeclinePrivate(build) {
   const s = await session(build);
   try {
@@ -263,13 +278,14 @@ export async function checkDeclinePrivate(build) {
     await giveChatAccess(s.owner);
     const chat = await chatPage(s.context, 'https://chatgpt.com/?decline');
     await chat.editor.pressSequentially('Plan a hike for this weekend.');
-    const opened = s.context.waitForEvent('page');
+    const leave = await waitFor(async () => (await chat.nodes()).find(node => node.role?.value === 'button' && /^Leave out Private/u.test(node.name?.value ?? '')),
+      'the ask has no way to leave the Private detail out');
+    await delay(700);
+    await chat.clickNode(leave);
+    await delay(700);
     await chat.click('button', 'Add');
-    const window = await opened;
-    await window.waitForURL(/#approve\//u);
-    await window.locator('.approve-card').getByRole('button', { name: 'Not Now', exact: true }).click();
-    await waitFor(async () => /10k/u.test(await chat.editor.innerText()), 'journey P2-5: declining the Private detail dropped the everyday one too');
-    assert.doesNotMatch(await chat.editor.innerText(), /asthma/iu, 'the declined Private detail went in');
+    await waitFor(holds(chat, /10k/u), 'journey P2-5: leaving out the Private detail dropped the everyday one too');
+    assert.doesNotMatch(await chat.editor.innerText(), /asthma/iu, 'the Private detail left out went in');
   } finally { await s.close(); }
 }
 
@@ -950,15 +966,28 @@ export async function chatPage(context, url = 'https://chatgpt.com/') {
   await page.locator('html > div[popover]').waitFor({ state: 'attached', timeout: 20_000 });
   const control = async (role, name) => (await cdp.send('Accessibility.getFullAXTree')).nodes
     .find(node => !node.ignored && node.role?.value === role && node.name?.value === name);
-  const click = async (role, name) => {
-    const node = await waitFor(() => control(role, name), `no ${role} "${name}"`);
+  const clickNode = async node => {
     const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendDOMNodeId });
     await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
   };
-  return { page, click, editor: page.getByRole('textbox', { name: 'Message' }) };
+  // A Private detail's Add counts only once it has sat still for a moment, as a person's press does.
+  const click = async (role, name) => {
+    const node = await waitFor(() => control(role, name), `no ${role} "${name}"`);
+    if (role === 'button' && name === 'Add') await delay(700);
+    await clickNode(node);
+  };
+  // A page script that somehow holds bleib's control: its click is the page's, not the person's.
+  const scriptClick = async (role, name) => {
+    const node = await waitFor(() => control(role, name), `no ${role} "${name}"`);
+    const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId });
+    await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { this.click(); }' });
+  };
+  const nodes = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored);
+  const focusNode = node => cdp.send('DOM.focus', { backendNodeId: node.backendDOMNodeId });
+  return { page, click, clickNode, scriptClick, nodes, focusNode, find: (role, name) => control(role, name), editor: page.getByRole('textbox', { name: 'Message' }) };
 }
 
-export async function checkDualApproval(build) {
+export async function checkPasskeyVaultTap(build) {
   const s = await session(build, { passkey: true });
   try {
     await s.owner.goto(`${s.base}/owner.html#settings/unlockMethods`);
@@ -973,47 +1002,17 @@ export async function checkDualApproval(build) {
     assert.equal((await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
     await giveChatAccess(s.owner);
 
-    // The window: the passkey first, Use a Passphrase Instead one click away; the passphrase is accepted and focused.
-    const first = await chatPage(s.context, 'https://chatgpt.com/?dual-window');
-    await first.editor.pressSequentially('What should I cook tonight?');
-    const opened = s.context.waitForEvent('page');
-    await first.click('button', 'Add');
-    const win = await opened;
-    await win.waitForURL(/#approve\//u);
-    const panel = win.locator('.approve-card');
-    await panel.waitFor();
-    const usePhrase = panel.getByRole('button', { name: 'Use a Passphrase Instead', exact: true });
-    await usePhrase.waitFor({ timeout: 10_000 });
-    assert.match(await panel.innerText(), /Confirm with your passkey\./u, 'P1-3: the window offers the passkey first');
-    await usePhrase.click();
-    const field = panel.getByLabel('Passphrase', { exact: true });
-    assert.equal(await field.evaluate(node => document.activeElement === node), true, 'the passphrase field takes focus once chosen');
-    await field.fill(phrase);
-    const closed = win.waitForEvent('close');
-    await panel.getByRole('button', { name: 'Allow Once', exact: true }).click();
-    await closed;
-    await waitFor(async () => /vegetarian/u.test(await first.editor.innerText()), 'P1-3: the passphrase approval did not add the detail');
-    await first.page.close();
-
-    // Review in bleib, whose authenticator made this vault: the passkey is accepted without the passphrase.
-    const second = await chatPage(s.context, 'https://chatgpt.com/?dual-review');
-    await second.editor.pressSequentially('What should I cook tonight?');
-    const reopened = s.context.waitForEvent('page');
-    await second.click('button', 'Add');
-    const window2 = await reopened;
-    await window2.waitForURL(/#approve\//u);
-    await window2.close();
-    await s.owner.goto(`${s.base}/owner.html#approvals`);
-    await s.owner.reload();
-    await s.owner.locator('.request-card button').first().click({ timeout: 15_000 });
-    const review = s.owner.locator('dialog[open]');
-    await review.waitFor();
-    assert.equal(await review.getByRole('button', { name: 'Use a Passphrase Instead', exact: true }).count(), 1);
-    await review.getByRole('button', { name: 'Allow Once', exact: true }).click();
-    await review.waitFor({ state: 'detached', timeout: 20_000 }).catch(async () => {
-      throw new Error('P1-3: Review did not accept the passkey: ' + await review.innerText());
-    });
-    assert.equal((await s.call({ action: 'approvals' })).value.items.length, 0, 'the request is still waiting');
+    // With a passkey and a passphrase, a Private detail still goes in on the one tap: no window, and the passkey signs
+    // nothing (its counter stays where it was).
+    const { cdp, authenticatorId } = s.authenticator;
+    const signed = async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.map(item => item.signCount).join();
+    const before = await signed();
+    const chat = await chatPage(s.context, 'https://chatgpt.com/?dual-tap');
+    await chat.editor.pressSequentially('What should I cook tonight?');
+    await chat.click('button', 'Add');
+    await waitFor(holds(chat, /vegetarian/u), 'a passkey vault’s Private detail did not go in on the tap');
+    assert.equal(approvalWindows(s).length, 0, 'a Private detail opened the approval window');
+    assert.equal(await signed(), before, 'the passkey was asked for a Private detail');
   } finally { await s.close(); }
 }
 
@@ -1037,8 +1036,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = process.argv[3];
   if (!only || only === 'import') console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', await checkImportRead(build));
   if (!only || only === 'tell') { await checkPopupTell(build); console.log('loop 5 P2-3: Tell bleib in the popup holds a likely secret for Save Anyway'); }
-  if (!only || only === 'queue') { await checkApprovalQueue(build); console.log('loop 5 P2-4: a second approval waits its turn'); }
-  if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: Not Now declines only the Private detail'); }
+  if (!only || only === 'tap') { await checkPrivateTap(build); console.log('founder 30 Nov: a Private detail goes in on the person’s own tap, never a script’s'); }
+  if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: leaving out the Private detail keeps the everyday one'); }
   if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
   if (!only || only === 'suggest') { await checkSuggestedPassphrase(build); await checkSuggestedPassphrase(build, 'de-DE'); console.log('loop 5 founder: bleib suggests the passphrase'); }
   if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
@@ -1053,5 +1052,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'tourfallback') { await checkTourSwitchOffFallback(build); console.log('founder 30 Nov: a changed page is guided with no click'); }
   if (!only || only === 'switchfail') { await checkSwitchOffFails(build); console.log('loop 5: Switch It Off falls back honestly'); }
   if (!only || only === 'signedout') { await checkSignedOutAndHidden(build); console.log('loop 5 spike: signed out with a composer, hidden tab'); }
-  if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
+  if (!only || only === 'dual') { await checkPasskeyVaultTap(build); console.log('founder 30 Nov: a passkey vault shares a Private detail on the tap, with no prompt'); }
 }

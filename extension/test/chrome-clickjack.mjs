@@ -8,8 +8,9 @@
 // - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing, and neither does
 //   rewriting Chat Access consent, a pause or the ask's exclusions there: the worker decides from its own copy and puts
 //   the mirror back;
-// - the same guard covers what a press starts beyond the draft: Add on a Private detail, which opens the approval
-//   window by itself, and Turn On in the composer mark's menu of a disconnected AI.
+// - the same guard covers what a press starts beyond the draft: Add on a Private detail, which shares it on that press
+//   alone (founder, 30 Nov), and so also refuses a press made as the ask appears or just after the page moved it, and
+//   Turn On in the composer mark's menu of a disconnected AI.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -163,27 +164,51 @@ export async function checkClickjacking(dist) {
     await editor.pressSequentially('Plan a weekend trip to Madrid');
     await waitFor(() => control('button', 'Add'), 'a rewritten consent, pause or exclusion silenced the next ask');
 
-    // Add on a Private detail opens the approval window by itself, so a covered Add must open nothing.
+    // A Private detail goes in on the person's own tap with no further check (founder, 30 Nov), so its Add is guarded
+    // hardest: a covered Add shares nothing, nor does a press the moment the ask appears or just after the page slid
+    // the ask under the pointer; the visible, steady Add shares it, with no window.
     const vegetarian = saved.food;
     assert.equal((await call({ action: 'edit', id: vegetarian.id, version: vegetarian.version ?? 1, title: 'I am vegetarian.',
       body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
-    await chat.goto('https://chatgpt.com/?private');
-    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-    await editor.pressSequentially('What should I cook tonight?');
-    const privateAdd = await centre(await waitFor(() => control('button', 'Add'), 'no ask for the Private detail'));
+    const privateTask = 'What should I cook tonight?';
     const approvals = () => browser.context.pages().filter(page => page.url().includes('#approve/')).length;
     const reconnectWindows = () => browser.context.pages().filter(page => page.url().includes('#reconnect/'));
+    const privateAsk = async query => {
+      await chat.goto('https://chatgpt.com/' + query);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.pressSequentially(privateTask);
+      return centre(await waitFor(() => control('button', 'Add'), 'no ask for the Private detail'));
+    };
+    const shared = async () => /vegetarian/u.test(await editor.innerText());
+    // At once: the ask has only just appeared.
+    const early = await privateAsk('?private-early');
+    await chat.mouse.click(early.x, early.y);
+    await delay(1200);
+    assert.equal(await shared(), false, 'a press as the ask appeared shared the Private detail');
+    // Covered by a page layer.
+    const privateAdd = await privateAsk('?private');
+    await delay(700);
     await cover(privateAdd);
     await delay(400);
     await chat.mouse.click(privateAdd.x, privateAdd.y);
     await delay(1500);
-    assert.equal(approvals(), 0, 'a click on the decoy opened the approval window through the covered ask');
-    assert.equal(await control('StaticText', 'Confirm in the bleib window.'), undefined, 'the covered ask went on to wait for an approval');
+    assert.equal(await shared(), false, 'a click on the decoy shared the Private detail through the covered ask');
+    assert.equal(approvals(), 0, 'a click on the decoy opened a window through the covered ask');
     await uncover();
-    await delay(400);
-    await chat.mouse.click(privateAdd.x, privateAdd.y);
-    await waitFor(() => approvals() === 1, 'Add on the visible ask did not open the approval window');
-    for (const page of browser.context.pages().filter(page => page.url().includes('#approve/'))) await page.close();
+    // Slid under the pointer: the page moves its composer, and bleib's ask with it, just before the press.
+    await delay(700);
+    await chat.evaluate(() => { document.querySelector('form').style.marginBlockEnd = '48px'; });
+    await delay(120);
+    const moved = await centre(await control('button', 'Add'));
+    await chat.mouse.click(moved.x, moved.y);
+    await delay(1200);
+    assert.equal(await shared(), false, 'a press on an ask the page had just moved shared the Private detail');
+    // The person's own press on the visible, steady Add shares it, with no window.
+    await delay(700);
+    const steady = await centre(await control('button', 'Add'));
+    await chat.mouse.click(steady.x, steady.y);
+    await waitFor(shared, 'the person’s tap on the visible Add did not share the Private detail');
+    assert.equal(approvals(), 0, 'a Private detail still opened the approval window');
 
     // Turn On in the composer mark's menu of a disconnected ChatGPT acts only while nothing covers it, and only asks:
     // bleib's own window reconnects (loop 5 security P2-2).
