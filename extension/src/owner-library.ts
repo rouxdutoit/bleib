@@ -1,4 +1,4 @@
-import { readChecklist } from './import-checklist';
+import { everyAIImported, readChecklist } from './import-checklist';
 import { sites } from './providers';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
@@ -12,7 +12,7 @@ import { plusGlyph } from './ui/icons';
 import { emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
-import { exportReminder } from './owner-import-tour';
+import { exportReminder, importPicker } from './owner-import-tour';
 import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
@@ -208,7 +208,12 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         search.control.dispatchEvent(new Event('input', { bubbles: true }));
         search.control.focus();
       }));
-      else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
+      // An empty bleib leads with bringing what the AIs already know (one tap does the most), then adding one by hand;
+      // once every AI is in, Add a Memory is the one thing left.
+      else if (!entries.length && !desktop && !everyAIImported(localStorage, sites)) {
+        const add = button(t('Add a Memory', 'Erinnerung hinzufügen'), compose);
+        placeholder.append(actions(add, button(t('Bring Your Memories', 'Erinnerungen mitnehmen'), () => importPicker(view), true)));
+      } else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
       else placeholder.append(button(t('Clear Filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
       listBody.append(placeholder);
       if (!entries.length) listBody.append(...remind);

@@ -213,6 +213,9 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await picture(owner, `${locale}-library-deleted-undo`);
     // The keyboard stays in the library (on Add a Memory, now that it is empty), so ⌘Z reaches the tell's Undo.
     await waitFor(() => owner.evaluate(() => document.activeElement?.matches('.memory-list-body .empty-state button')), 'the keyboard left the library after Delete');
+    // 0.9.11 P2: an empty bleib leads with Bring Your Memories as its primary, Add a Memory beside it.
+    assert.deepEqual(await owner.locator('.memory-list-body .empty-state button').evaluateAll(nodes => nodes.map(node => [node.textContent, node.classList.contains('primary')])),
+      [[t('Add a Memory', 'Erinnerung hinzufügen'), false], [t('Bring Your Memories', 'Erinnerungen mitnehmen'), true]], 'the empty library offers only Add a Memory');
     await owner.keyboard.press('ControlOrMeta+Z');
     await waitFor(async () => await liveCount(s) === total, 'finding 31: Undo did not restore the whole selection');
     await waitFor(async () => await rows.count() === total, 'the restored memories are not listed');
