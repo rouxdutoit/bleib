@@ -1,7 +1,7 @@
 // Competitor lessons in real Chrome on the offline provider fixtures: the readable export (L1), each tab's status and
 // keystroke latency with bleib on and off (L3), the ask's keys and sticky exclusions (L4), the setup check (L7) and
 // What's New (L10), then the owner window's Settings views for them and the skills export and import.
-// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock | --only-access | --only-disconnect | --only-update]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
+// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock | --only-access | --only-disconnect | --only-update | --only-news]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
@@ -628,11 +628,21 @@ async function disconnectJourney({ owner, id, send, call }, context) {
 // L10: the one-time tell at the top centre on open, retired as it shows, with Settings opening the place it names.
 async function whatsNewView({ owner, id, send }) {
   await owner.goto(ownerUrl(id) + '#settings/whatsNew');
-  await owner.locator('.settings-form[data-settings-pane="whatsNew"] .grouped-list').waitFor();
+  await owner.locator('.settings-form[data-settings-pane="whatsNew"] .grouped-list').first().waitFor();
   // Loop 2 P2-10: the version Settings names has its own lines, and the list reads newest first.
   const { version } = await owner.evaluate(() => chrome.runtime.getManifest());
-  const versions = await owner.locator('[data-settings-pane="whatsNew"] .cell-copy .secondary').allInnerTexts();
+  // 0.9.11 P2: one group per version under its heading, said once; each change in plain text, never a wall of bold
+  // lines with the version on every row.
+  const versions = await owner.locator('[data-settings-pane="whatsNew"] .group-heading').allInnerTexts();
   assert.equal(versions[0], 'Version ' + version, 'loop 2 P2-10: What’s New does not lead with the installed version');
+  assert.equal(new Set(versions).size, versions.length, 'a version heads more than one group: ' + versions.join(', '));
+  assert.equal(await owner.locator('[data-settings-pane="whatsNew"] .cell-copy .secondary').count(), 0, 'a row repeats its version');
+  const weights = await owner.locator('[data-settings-pane="whatsNew"] .cell-copy').evaluateAll(nodes => nodes.map(node =>
+    getComputedStyle(node.firstElementChild).fontWeight));
+  assert.ok(weights.length > 10 && weights.every(weight => Number(weight) < 500), 'What’s New is a wall of bold lines: ' + [...new Set(weights)].join(', '));
+  // The private ask is one tap on Share in bleib's own frame; no 0.9.11 line says a passkey or passphrase asks.
+  const latest = await owner.locator('[data-settings-pane="whatsNew"] .grouped-list').filter({ has: owner.getByRole('heading', { name: 'Version 0.9.11', exact: true }) }).innerText();
+  assert.doesNotMatch(latest, /passkey|passphrase/iu, 'What’s New 0.9.11 still says Private details ask with a passkey or passphrase');
   assert.ok(versions.includes('Version 0.9.11') && versions.includes('Version 0.9.10') && versions.includes('Version 0.9.9') && versions.includes('Version 0.9.8') && versions.includes('Version 0.9.7') && versions.includes('Version 0.9.6') && versions.includes('Version 0.9.5'), 'loop 2 P2-10: What’s New lacks a version: ' + versions.join(', '));
   await owner.evaluate(() => chrome.storage.local.set({ whatsNewV1: { queue: ['tab-adds'], seen: [] } }));
   // Only a hash changes, so the window is reloaded to open it afresh.
@@ -958,8 +968,9 @@ try {
   for (const browser of [on, off]) await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const bleib = await setUp(on);
-  const only = ['--only-access', '--only-lock', '--only-latency', '--only-disconnect', '--only-update'].find(flag => process.argv.includes(flag));
+  const only = ['--only-access', '--only-lock', '--only-latency', '--only-disconnect', '--only-update', '--only-news'].find(flag => process.argv.includes(flag));
   if (only === '--only-access') await askAccess(bleib, on.context);
+  else if (only === '--only-news') await whatsNewView(bleib);
   else if (only === '--only-disconnect') await disconnectJourney(bleib, on.context);
   else if (only === '--only-update') await updateInjection(bleib, on.context);
   else if (only === '--only-lock') await lockViews(bleib, on);

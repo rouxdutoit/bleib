@@ -2,7 +2,7 @@ import { words } from './memory-library-copy';
 import { send } from './messages';
 import type { OwnerView } from './owner-controls';
 import { actions, button, element } from './ui/elements';
-import { listRows, navigationRow, notification, placeholderGroup, rowContent, rowList, textPair } from './ui/layout';
+import { listRows, navigationRow, notification, placeholderGroup, rowContent, rowList } from './ui/layout';
 import type { WhatsNewEntry } from './whats-new';
 
 // L10: after an update that changes a default or adds something bleib does by itself, the owner window tells it once
@@ -23,7 +23,8 @@ export async function showWhatsNew(language: Language, show: (card: HTMLElement)
   await send({ action: 'whats-new-dismiss', id: entry.id });
 }
 
-// Newest first, the version as secondary text. An entry that names a setting opens it.
+// Newest first, one group per version under its own heading, as Apple's release notes read: each change in plain text,
+// the version said once. An entry that names a setting opens it.
 export async function whatsNewPane(view: OwnerView, open: (route: string) => void) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const reply = await send({ action: 'whats-new-list' });
@@ -31,14 +32,22 @@ export async function whatsNewPane(view: OwnerView, open: (route: string) => voi
   // The pane is titled What's New, so its one group needs no heading of its own.
   if (!entries.length) return [placeholderGroup('', t('Changes to what bleib does by itself will appear here.',
     'Änderungen daran, was bleib von selbst tut, erscheinen hier.'))];
-  const rows = listRows();
-  rows.classList.add('text-rows');
+  const groups = new Map<string, HTMLElement>();
   for (const entry of entries) {
-    const label = textPair(entry.text[view.language], `Version ${entry.version}`);
+    let rows = groups.get(entry.version);
+    if (!rows) {
+      rows = listRows();
+      rows.classList.add('text-rows');
+      groups.set(entry.version, rows);
+    }
+    const label = element('span', '', 'cell-copy');
+    const text = element('span', entry.text[view.language], 'whats-new-line');
+    text.dir = 'auto';
+    label.append(text);
     const route = entry.settings;
     const item = element('li');
     item.append(route ? navigationRow(label, null, () => open(route)) : rowContent(element('div'), null, label));
     rows.append(item);
   }
-  return [rowList('', rows)];
+  return [...groups].map(([version, rows]) => rowList(`Version ${version}`, rows));
 }

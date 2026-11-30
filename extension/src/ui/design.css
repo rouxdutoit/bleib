@@ -1396,6 +1396,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .owner .cell-copy { min-inline-size: 0; flex: 1; display: grid; gap: var(--rule); overflow-wrap: anywhere; }
 .owner .cell-copy strong { font: var(--type-callout); letter-spacing: var(--track-callout);  font-weight: var(--weight-semibold); }
 .owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
+.owner .cell-copy .whats-new-line { font: var(--type-callout); letter-spacing: var(--track-callout); }
 .owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 /* A label and its value (Where, When, Why): the label never folds; the value trails, and a long value wraps beside
    it, leading-aligned (System Settings' About rows). */
