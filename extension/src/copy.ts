@@ -132,7 +132,7 @@ const de: typeof en = {
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
   updated: 'bleib wurde aktualisiert.', reload: 'Neu laden',
   offFor: (name: string) => `bleib ist für ${name} ausgeschaltet`, turnOn: 'Einschalten', onFor: (name: string) => `bleib ist für ${name} eingeschaltet.`,
-  // A link names where it goes, as Apple's "Show in Finder": no quoted destination (loop 1 P2-7).
+  // A link names where it goes, as Apple's "Show in Finder": no quoted destination.
   receipt: (provider: string) => ({ button: 'Beleg ansehen', title: 'Für ' + provider + ' hinzugefügt', loading: 'Beleg wird geöffnet …',
     unavailable: 'Öffne „Aktivität“, um den Beleg zu sehen.', state: 'Zu einem Entwurf hinzugefügt · nicht gesendet',
     sent: 'Mit deiner Nachricht gesendet', activity: 'In Aktivität öffnen' }),

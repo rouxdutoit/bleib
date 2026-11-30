@@ -3,7 +3,7 @@ import { bleibCard } from './bleib-card';
 import { button, element } from './elements';
 
 const providerIcons: Record<string, string> = {
-  // Each AI's own mark in its own colours, as Apple lists services (founder, loop 5): OpenAI's is monochrome by design.
+  // Each AI's own mark in its own colours, as Apple lists services (founder): OpenAI's is monochrome by design.
   chatgpt: 'openai', openai: 'openai', claude: 'claude-color', anthropic: 'claude-color', gemini: 'gemini-color',
   'claude desktop': 'claude-color', 'claude code': 'claude-color', 'codex cli': 'openai', 'gemini cli': 'gemini-color',
 };
@@ -187,7 +187,7 @@ export function ownerToolbar(title: string, navigation: HTMLElement, back?: { la
   }
   compact.append(navigation);
   const heading = detailHeading(title, back);
-  // Every toolbar item sits on one capsule (macOS 27): Back as well as New, Edit and Lock (loop 1 P2-18).
+  // Every toolbar item sits on one capsule (macOS 27): Back as well as New, Edit and Lock.
   heading.querySelector('.detail-back')?.classList.remove('plain');
   bar.append(compact, heading);
   return bar;

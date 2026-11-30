@@ -45,7 +45,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   const pick = button(t('Choose…', 'Auswählen …'), choose);
   const stateLabel = textPair(label);
   stateLabel.append(status);
-  // The switch names it, so the group needs no heading of the same words (journey C P2-8).
+  // The switch names it, so the group needs no heading of the same words.
   const group = formGroup('', [
     [stateLabel, control],
     [folder, pick],

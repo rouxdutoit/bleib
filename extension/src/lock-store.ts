@@ -24,7 +24,7 @@ async function record<T>(key: string, value?: T | null) {
 }
 
 // Other settings that steer what bleib shares or how it judges its own storage live here too, for the same reason:
-// the per-AI credential scopes, the vault's own id, and whether the app connection may start (loop 4 security P2-4).
+// the per-AI credential scopes, the vault's own id, and whether the app connection may start.
 export const readPolicy = <T>(name: string) => record<T>(`policy:${name}`);
 export const writePolicy = <T>(name: string, value: T | null) => record<T>(`policy:${name}`, value);
 

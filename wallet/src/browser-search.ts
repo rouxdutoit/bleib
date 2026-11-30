@@ -34,7 +34,7 @@ async function asPick(store: Store, entry: Entry, now: number, site?: BrowserSit
   return { id: entry.id, kind: entry.kind, category: memoryCategory(entry), ...(!hidden && { detail: aboutDetail(fact) }), private: hidden };
 }
 
-// Search Your bleib at the composer (finding 27): each memory this AI may be offered whose words contain every typed word,
+// Search Your bleib at the composer: each memory this AI may be offered whose words contain every typed word,
 // in the order Use from bleib lists its picks (Always Add, then shared with this AI most recently, then newest). With
 // nothing typed it is that list. A Private memory is found by its words but shown by its category only, and adds through
 // the approval window like any Private detail.

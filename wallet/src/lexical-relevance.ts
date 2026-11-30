@@ -83,12 +83,12 @@ const concepts: Record<string, string[]> = {
   cat: ['cat', 'katz', 'kitten', 'dog', 'hund', 'pet', 'haustier'],
   code: ['typescript', 'react', 'frontend', 'backend', 'javascript'],
   japan: ['japan', 'tokyo', 'kyoto', 'osaka'],
-  // Booking a seat or a table is a reservation, never a book to read (re-test of 0.9.11, N13).
+  // Booking a seat or a table is a reservation, never a book to read.
   reserve: ['reserv', 'reservier'],
 };
 
 // A time of day is a theme, never a shared word on its own: "tonight" and "before bed" meet, but "heute Abend kochen"
-// doesn't meet "Ich lese abends gern Krimis" by the evening alone (N13).
+// doesn't meet "Ich lese abends gern Krimis" by the evening alone.
 const themeOnly: Record<string, string> = { tonight: 'evening', evening: 'evening', evenings: 'evening', bed: 'evening', bedtime: 'evening', abend: 'evening', abends: 'evening' };
 
 // German umlauts and ß fold so "Gepäck" and "Gepack" meet; accents fold too.
@@ -183,7 +183,7 @@ for (const [german, english] of Object.entries(translations)) {
 // "Book a flight", "Buche mir …": the verb that starts a task is not its topic.
 const leadingVerb = /^(?:book|order|buche|bestelle?)\s+/iu;
 
-// Words whose sense their neighbours decide (re-test of 0.9.11, N13): "I always book a window seat" reserves, "a book for
+// Words whose sense their neighbours decide: "I always book a window seat" reserves, "a book for
 // tonight" is read; "keep the books" is bookkeeping; "partner shops" are a business's, not someone's partner; a repair
 // café is no café. Each phrase becomes one word before the words are counted.
 const senses: [RegExp, string][] = [

@@ -4,7 +4,7 @@ import { mark } from './icons';
 
 type Action = () => void | Promise<void>;
 
-// The row leads with the bleib mark, or with another symbol where the ask is a warning (P2-18). An ask made of
+// The row leads with the bleib mark, or with another symbol where the ask is a warning. An ask made of
 // removable pills has no trailing × (`dismissLabel` undefined): each pill has its own, and Escape dismisses the ask.
 export function chatAsk(label: string, dismissLabel: string | undefined, dismiss: Action, visibleLabel = false, leading: SVGSVGElement = mark()) {
   const row = element('div', '', 'chat-ask chat-card');

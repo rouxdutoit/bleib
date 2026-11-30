@@ -2,7 +2,7 @@ import type { CaptureSlot, Kind } from './domain.js';
 import { everydayFact } from './everyday-facts.js';
 import { plainQuotes } from './plain-text.js';
 
-// Two memories that differ only in case, spacing or closing punctuation are the same memory (review P2-15).
+// Two memories that differ only in case, spacing or closing punctuation are the same memory.
 export const cleanFact = (text: string) => plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!…]+$/u, '').toLowerCase();
 
 const sensitive = /\b(health|doctor|dentist|allerg\w*|diagnos\w*|medication|therapy|salary|income|bank|debt|mortgage|tax|partner|spouse|family|child\w*|parents?|address|email|phone|password|passphrase|token|secret|api key|recovery|gesund\w*|arzt|zahnarzt|allergie\w*|medikament\w*|gehalt|konto|steuer\w*|familie|kinder|adresse|passwort|kennwort)\b/iu;
@@ -57,13 +57,13 @@ export const foods = new RegExp('(?<![\\p{L}\\p{N}])(?:' + [
 const seat = /^(?:i prefer|ich bevorzuge) (?:an? |einen? )?(aisle seats?|window seats?|gangplatz|fensterplatz)[.!]?$/iu;
 // Where someone lives, also with whom and since when: "I live with my partner in Lisbon.", "Ich wohne mit meinem Partner
 // in Lissabon." are Places in both languages (classifier gaps, 0.9.8); "I just moved to Hamburg" / "Ich bin gerade nach
-// Hamburg gezogen" update the home city (journey loop 4 P1-5).
+// Hamburg gezogen" update the home city.
 const household = '(?:with (?:my )?(?:partner|wife|husband|girlfriend|boyfriend|family|kids|children|dog|cat|flatmates?|roommates?|parents) )?';
 const haushalt = '(?:mit (?:meine[mnr]|unsere[mnr]) (?:partner(?:in)?|frau|mann|freund(?:in)?|familie|kindern|hund|katze|mitbewohner(?:in|n|innen)?|eltern) )?';
 const residence = new RegExp('^(?:i (?:(?:now |currently )?live ' + household + 'in|(?:just |recently )?moved to|(?:have|[\'’]ve) (?:just |recently )?moved to)' +
   '|ich (?:(?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?' + haushalt + 'in|bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach))' +
   ' ([\\p{L}][\\p{L} -]{1,60}?)(?: gezogen)?[.!]?$', 'iu');
-// A move is kept as the home it names: "I just moved to Hamburg" becomes "I live in Hamburg." (loop 5 journey P2-14).
+// A move is kept as the home it names: "I just moved to Hamburg" becomes "I live in Hamburg."
 export function homeStatement(text: string) {
   const content = plainQuotes(text).trim();
   const city = residence.exec(content)?.[1]?.trim();

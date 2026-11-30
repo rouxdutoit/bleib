@@ -30,9 +30,9 @@ export type Reply = {
   site?: Site;
   muted?: boolean;
   suggestProtection?: true;
-  // The everyday memory a new one would update, word for word: "I live in Berlin." (journey loop 4 P1-5).
+  // The everyday memory a new one would update, word for word: "I live in Berlin."
   replaces?: string;
-  // Save to bleib? for an everyday like, which is saved as everyday, never Private (real-site finding 32).
+  // Save to bleib? for an everyday like, which is saved as everyday, never Private.
   everyday?: true;
 };
 export const reply = (state: string): Reply => ({ state });

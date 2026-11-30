@@ -19,7 +19,7 @@ export type LockSurface = {
   unlocked(): Promise<void>;
   // Open with Recovery Kit; `back` returns to the resting card.
   recover?(back: () => void): void;
-  // Forgot Passphrase?: the other ways in that exist, then Erase and Start Over (founder, loop 5: never a dead end).
+  // Forgot Passphrase?: the other ways in that exist, then Erase and Start Over (founder: never a dead end).
   forgot?(ways: { passkey?: () => void; recover?: () => void }): void;
   // The small unlock window over a chat: Forgot Passphrase? joins Other Ways to Unlock instead of taking a line.
   compact?: boolean;
@@ -50,7 +50,7 @@ function phraseUnlock(surface: LockSurface, other?: HTMLElement) {
   proof.setAttribute('aria-describedby', output.id);
   const form = element('form', '', 'unlock-form');
   const submit = submitButton(copy.unlock);
-  // Unlock stays dimmed until the field has text, so an empty submit can't happen (no browser bubble; founder, loop 5).
+  // Unlock stays dimmed until the field has text, so an empty submit can't happen (no browser bubble).
   const ready = () => { submit.disabled = !proof.value; };
   proof.addEventListener('input', ready);
   ready();
@@ -70,7 +70,7 @@ function phraseUnlock(surface: LockSurface, other?: HTMLElement) {
 
 // A wrong passphrase, as the macOS login answers it: the field shakes (not with reduced motion), its text is selected so
 // typing replaces it, and the one-line reason sits under it. The field says it holds the mistake until the person types
-// again (P2-19).
+// again.
 export function rejected(field: HTMLInputElement) {
   field.setAttribute('aria-invalid', 'true');
   field.addEventListener('input', () => field.removeAttribute('aria-invalid'), { once: true });
@@ -85,7 +85,6 @@ export function rejected(field: HTMLInputElement) {
 // The lock card's controls: Other Ways to Unlock leading and the unlock action trailing on one line, as Setup
 // Assistant's footer and Apple's button order. `atOnce` starts the passkey request as the card opens, as AutoFill asks
 // for Touch ID at the field: the chat's unlock window was opened by pressing Unlock, so one touch is all that is left.
-//
 // While the browser's passkey sheet is up the card stays calm, as Passwords does under the system sheet: the default
 // button keeps its look, the line reads "Waiting for your passkey…", and Other Ways to Unlock or Escape withdraws the
 // request. A dismissed or failed request returns to the resting card with Try Again.
@@ -139,7 +138,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
 
   function render(focus = false) {
     cancel();
-    // Another way to unlock starts clean: a failed passkey's sentence never sits above the passphrase (loop 4 journey P2-14).
+    // Another way to unlock starts clean: a failed passkey's sentence never sits above the passphrase.
     rest();
     const owner = surface.language === 'de' ? deutsch : english;
     const alternatives = [
@@ -163,7 +162,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     if (method === 'key') methods.append(setupActions(passkeyButton(), more));
     else if (vault?.passphrase !== false) methods.append(phraseUnlock(surface, more));
     else if (more) methods.append(setupActions(more));
-    // Forgot Passphrase? is quiet text under the field, as the macOS login offers its hint (founder, loop 5).
+    // Forgot Passphrase? is quiet text under the field, as the macOS login offers its hint (founder).
     if (offerForgot && !surface.compact) {
       const forgot = quietButton(copy.forgot, () => forgotten());
       forgot.classList.add('lock-forgot');

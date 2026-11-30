@@ -114,7 +114,7 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
   return manual;
 }
 
-// Without a folder, Back Up Now is one step, as Time Machine's is (loop 5 journey P2-9): with a passkey it asks for it at
+// Without a folder, Back Up Now is one step, as Time Machine's is: with a passkey it asks for it at
 // once and then the Save panel; with a passphrase a sheet asks for it first. Success closes everything, says "Backup
 // verified" and shows the time in the row; nothing is left to dismiss.
 function backUpToFile(view: OwnerView, vault: VaultStatus, label: string, showLast: (last: number) => void) {
@@ -156,7 +156,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const kit = t('Save Recovery Kit…', 'Sichern …');
-  // The desktop app restores in its own Restore; in the browser the row starts the restore here (journey C P1-7).
+  // The desktop app restores in its own Restore; in the browser the row starts the restore here.
   const restore = desktopBuild && desktop ? [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
     button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => {
       dialog(view, copy.restore, () => [element('p', copy.restoreExplain)], words(language, 'Done', 'Fertig'));
@@ -190,8 +190,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
 }
 
 // One row per provider with one control (rule 3): Check in {AI} opens that AI's Memory setting itself, so the row only
-// says the step left, switching it off, or that its Memory is already off where bleib saw it off or you said Done
-// (journey loop 4 P2-18).
+// says the step left, switching it off, or that its Memory is already off where bleib saw it off or you said Done.
 async function providerMemory(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const found = desktop ? undefined : await ownerMessage({ action: 'tour-memory-choices' });
@@ -227,7 +226,7 @@ type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
 
 // One row per AI account and category, each with the macOS pop-up button, as Safari's Websites settings list a pop-up
 // per website. A choice applies at once and holds from the next draft; Suggest switches the category off there,
-// including each of its memories' own Always Add (promise audit X04).
+// including each of its memories' own Always Add.
 function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
   const { language } = view;
   const active = defaults.filter(item => item.active);
@@ -298,7 +297,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
         await resetTips();
         view.banner(words(language, 'Tips will show again as you use bleib.', 'Tipps erscheinen wieder, während du bleib nutzt.'));
       });
-      // System Settings never repeats the pane's title as a group heading (journey C P2-8).
+      // System Settings never repeats the pane's title as a group heading.
       const learning = formGroup('', [[textPair(words(language, 'Learned choices', 'Gelernte Entscheidungen'), copy.learningExplain), reset],
         [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
@@ -311,7 +310,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
     case 'providerMemory': return providerMemory(view);
     case 'unlockMethods': return vault ? [unlockMethods(view, vault), ...desktop ? [] : [await lockGroup(view)]] : [];
     case 'chatAccess': return chatAccess(view);
-    // System Settings never repeats the pane's title as a group heading (journey C P2-8).
+    // System Settings never repeats the pane's title as a group heading.
     case 'defaults': return [defaultsForm(view, await sharingDefaults(view), '')];
     case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
     case 'whatsNew': return whatsNewPane(view, route => openRoute(navigation, route));
@@ -339,7 +338,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
   // Setup Check's glyph says what its value says: a warning only while something needs the person (System Settings'
-  // alert badge). A new bleib's suggestions are never a warning (design loop 4 P2-9).
+  // alert badge). A new bleib's suggestions are never a warning.
   const checkRowSymbol = () => ownerSymbol(checks?.some(item => item.state === 'warn') ? 'setupCheckOpen' : 'setupCheck');
   // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;

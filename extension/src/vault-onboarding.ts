@@ -76,7 +76,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     return panel;
   }
   const output = alert();
-  // A step the person chose takes focus to its first field, or to its title, as Setup Assistant does (P1-7).
+  // A step the person chose takes focus to its first field, or to its title, as Setup Assistant does.
   const back = button(copy.back, () => { open(); panel.querySelector<HTMLElement>('h1')?.focus(); });
   back.classList.add('plain');
   const restore = () => {
@@ -89,7 +89,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     { label: copy.restore, run: restore },
   ]);
   // Choose a passphrase: bleib suggests a strong one first, as Safari's Strong Password does, because a password manager
-  // can't fill bleib's own page (founder, loop 5). Use This Passphrase creates the bleib with it; Choose My Own opens
+  // can't fill bleib's own page (founder). Use This Passphrase creates the bleib with it; Choose My Own opens
   // the two fields, each with a show/hide eye.
   function create(value: string) {
     return async () => {
@@ -105,7 +105,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   function choosePhrase(failed = false, chosen = false) {
     const suggestion = suggestPassphrase(view.language === 'de' ? 'de' : 'en');
     setLines(output, failed ? copy.passkeySetupFailed : '');
-    // A text view, not a one-line field: six words wrap between words instead of hiding their end at 360 px (LOOPFIX 6).
+    // A text view, not a one-line field: six words wrap between words instead of hiding their end at 360 px.
     const shown = element('textarea', suggestion, 'suggested-passphrase');
     shown.readOnly = true;
     shown.spellcheck = false;
@@ -128,7 +128,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     const row = element('div', '', 'suggested-passphrase-row');
     row.append(field(copy.suggestedPhrase, shown), copyButton);
     // Right under the field, its words on the field's leading edge, as Apple's Passwords offers its own choice under a
-    // suggested password (re-test of 0.9.11, N1).
+    // suggested password.
     const own = quietButton(copy.chooseOwn, () => ownPhrase());
     const suggested = element('div', '', 'suggested-passphrase-group');
     suggested.append(row, own);
@@ -156,12 +156,12 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   function ownPhrase() {
     const { form, submit, passphrase } = phraseForm(copy.create, async value => { await create(value)(); });
     setLines(output, '');
-    // The step's line names the rule, so the field points at it (P2-19).
+    // The step's line names the rule, so the field points at it.
     const rule = element('p', copy.firstProof);
     rule.id = 'passphrase-rule';
     passphrase.setAttribute('aria-describedby', rule.id);
     // Typed twice, as Users & Groups asks for New and Verify: before the first import there is no kit, so a typo here
-    // would lock the person out (journey A P1-4). Create waits until both agree; a mismatch shows inline.
+    // would lock the person out. Create waits until both agree; a mismatch shows inline.
     const confirmation = newPassphrase();
     const mismatch = alert();
     const de = view.language === 'de';
@@ -203,7 +203,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       if ((status.value as VaultStatus | undefined)?.phase === 'ready') await view.reload();
       else if (result.state !== 'cancelled') choosePhrase(true);
       else {
-        // A cancelled or timed-out passkey sheet leaves Try Again and the passphrase, never a stuck step (founder, loop 5).
+        // A cancelled or timed-out passkey sheet leaves Try Again and the passphrase, never a stuck step (founder).
         setLines(output, copy.passkeyCancelled);
         const label = passkey.querySelector('.action-label');
         if (label) label.textContent = copy.tryAgain;

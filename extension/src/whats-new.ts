@@ -80,7 +80,7 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: More everyday memories save by themselves, such as how you pack, how you like to travel, foods you like and how long answers should be. Places you travel to ask first.',
     de: 'Geändert: Mehr alltägliche Erinnerungen werden von selbst gespeichert, etwa wie du packst, wie du am liebsten reist, was du gern isst und wie lang Antworten sein sollen. Bei Orten, an die du reist, fragt bleib zuerst.',
   } },
-  // Rewritten for 0.9.10: bleib now reads the answer from the chat, so the clipboard part no longer holds (loop 5 P2-10).
+  // Rewritten for 0.9.10: bleib now reads the answer from the chat, so the clipboard part no longer holds.
   { id: 'import-secrets', version: '0.9.8', kind: 'default-changed', text: {
     en: 'Changed: An import never ticks a line that looks like a password or key.',
     de: 'Geändert: Ein Import hakt nie eine Zeile an, die wie ein Passwort oder Schlüssel aussieht.',
@@ -89,7 +89,7 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: Imports keep everyday lines, such as the language you write in, your devices and your routines, out of Private.',
     de: 'Geändert: Importe lassen alltägliche Angaben wie die Sprache, in der du schreibst, deine Geräte und deine Gewohnheiten nicht privat.',
   } },
-  // Rewritten for 0.9.10: the library fills in once you choose, not behind the reveal (loop 5 P2-10).
+  // Rewritten for 0.9.10: the library fills in once you choose, not behind the reveal.
   { id: 'import-reveal-all', version: '0.9.8', kind: 'new', text: {
     en: 'New: The reveal lists everything an AI kept, with what was already in your bleib.',
     de: 'Neu: Die Übersicht nach einem Import zeigt alles, was eine KI gespeichert hat, auch was schon in deinem bleib war.',

@@ -18,7 +18,7 @@ export const tipRules: TipRule[] = [
   { id: 'first-visit-review', surface: 'review', after: { 'visit-review': 1 } },
   { id: 'first-visit-activity', surface: 'activity', after: { 'visit-activity': 1 } },
   { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0, reminder: true },
-  // Until an AI is allowed, the popup teaches Use bleib with an AI with a tip; the row keeps its place (loop 2 P2-6).
+  // Until an AI is allowed, the popup teaches Use bleib with an AI with a tip; the row keeps its place.
   { id: 'popup-chat-access', surface: 'popup', maxDisplays: 3 },
   { id: 'connect-app', surface: 'popup', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   // Chat: taught the first time each moment happens there, at bleib's own control. Protection is paced by the
@@ -52,7 +52,7 @@ export function recordImported(name: string) {
 
 export const chatTipIds = [...new Set(tipRules.filter(rule => rule.surface === 'chat').map(rule => rule.id))];
 
-// A first session would otherwise carry a tip on almost every moment (design loop 4 P2-8). TipKit caps how often tips
+// A first session would otherwise carry a tip on almost every moment. TipKit caps how often tips
 // show, so one chat session presents at most one teaching tip. The first ask's tip, the secret warning's tip and
 // protection (paced by the background, decision 12) are exempt: they explain something before it matters.
 const sessionExempt = new Set(['first-card', 'first-warning', 'protect']);
@@ -81,7 +81,7 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
       action: action('chat-access', t('Choose AIs', 'KIs auswählen')) },
     // The popup's row Use bleib with an AI is the way in, so this tip points at it and carries no button of its own: one
-    // action is never offered twice (loop 3 P2-4).
+    // action is never offered twice.
     'popup-chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
       message: t('Choose Use bleib with an AI to pick the AIs where bleib can check your drafts.',
         'Wähl „bleib mit einer KI nutzen“, um die KIs festzulegen, in denen bleib deine Entwürfe prüfen darf.') },
@@ -106,7 +106,7 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     'first-visit-activity': { title: t('Every share has a receipt', 'Jede Weitergabe hat einen Beleg'),
       message: t('See what each AI got, and when.', 'Sieh, was jede KI bekommen hat und wann.') },
     'first-card': { title: t('Add it to your message', 'Füg es deiner Nachricht hinzu'),
-      // Promise audit X05: the site can read its own composer, so a tip never says nothing leaves before Send.
+      // The site can read its own composer, so a tip never says nothing leaves before Send.
       message: t('Remove any detail you don’t want. Once it’s in the box, the site can read it, even before you press Send.',
         'Nimm raus, was nicht mit soll. Sobald es im Feld steht, kann die Seite es lesen, auch vor dem Senden.') },
     'first-automatic': { title: t('Added for you', 'Für dich hinzugefügt'),

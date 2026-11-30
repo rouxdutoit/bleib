@@ -11,7 +11,7 @@ export type EmptyState = 'on' | 'off' | 'unknown';
 // anything runs), `done` draws the tick, and `stalled` says that this AI's step didn't start.
 export type RowState = { text?: string; done?: boolean; account?: boolean; stalled?: boolean };
 
-// A step that hasn't started 10 s after it began has stalled: the sheet says so, with Try Again (finding 2).
+// A step that hasn't started 10 s after it began has stalled: the sheet says so, with Try Again.
 const stallAfter = 10_000;
 export const stalled = (run: LiveRun | undefined, now: number) =>
   Boolean(run && run.stage === 'draft' && !run.heard && run.since !== undefined && now - run.since >= stallAfter);
@@ -30,7 +30,7 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
   const off = choices[site] === 'off' || choices[site] === 'done';
   const memory = off ? t(` · ${possessive(name)} memory is off`, ` · Das Gedächtnis von ${name} ist aus`) : '';
   if (checklist.empty?.includes(site) || step?.empty) return { done: true, text: emptyLine(language, [name], empty[site] ?? 'unknown') };
-  // Once the reveal is answered the row says what the person kept, not what the AI held (real-site run N9).
+  // Once the reveal is answered the row says what the person kept, not what the AI held.
   if (count !== undefined) return { done: true, text: (count === 0 ? t('Nothing new', 'Nichts Neues') : t(`${count} kept`, `${count} behalten`)) + memory };
   if (step?.count !== undefined) return { done: true, text: t(`${step.count} found`, `${step.count} gefunden`) };
   if (step?.unread) return { text: live ? t('Paste the answer in bleib', 'Antwort in bleib einfügen') : t('Couldn’t read the answer', 'Antwort nicht lesbar') };
@@ -41,7 +41,7 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
   return { account: true };
 }
 
-// What bleib found for an AI that answered with nothing, in one line (founder, loop 5): its memory off, still on, or
+// What bleib found for an AI that answered with nothing, in one line (founder): its memory off, still on, or
 // only that it remembers nothing when bleib couldn't read the switch. Whose memory it is, always: "memory" alone reads
 // as bleib's own.
 function emptyLine(language: 'en' | 'de', names: string[], state: EmptyState) {

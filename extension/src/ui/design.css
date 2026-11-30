@@ -125,7 +125,7 @@
   --reveal-list-gap: var(--space-2);
   --scroll-edge-bottom: 0%;
   --proof-width: 28rem;
-  /* Tall enough for Bring your memories with its three AIs and the privacy note, in German too (loop 5). */
+  /* Tall enough for Bring your memories with its three AIs and the privacy note, in German too. */
   --setup-height: 31rem;
   --setup-footer-primary: 13rem;
   /* Setup Assistant's large symbol over each page's title: a 64 px mark (the symbol box is 80/90 of the drawing). */
@@ -179,7 +179,7 @@
   --window-gutter-responsive: 4vw;
   --divider-inset: .625rem;
   --action-gap: var(--space-2);
-  /* Bring your memories (founder, loop 5): Apple spaces the privacy note from the list and the buttons, never a rule. */
+  /* Bring your memories (founder): Apple spaces the privacy note from the list and the buttons, never a rule. */
   --import-privacy-before: var(--space-4);
   --import-privacy-after: var(--space-5);
   --import-tile-logo: 2rem;
@@ -246,9 +246,9 @@
   --bleib-card-remove-gap: var(--rule);
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
-  /* A tell's time, as long as Apple's undo toasts stay (real-site finding 17); hovering or focusing it holds it. */
+  /* A tell's time, as long as Apple's undo toasts stay; hovering or focusing it holds it. */
   --notification-time: 8000ms;
-  /* A tell that carries a tip stays this long in all, counted from when it appeared (loop-1 P2-2). */
+  /* A tell that carries a tip stays this long in all, counted from when it appeared. */
   --notification-tip-time: 10000ms;
   --chat-ask-height: var(--space-10);
   /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
@@ -578,8 +578,8 @@ button, .action {
 }
 .plain { color: var(--ink); background: transparent; backdrop-filter: none; }
 /* Cancel and Not Now are one bordered push button in every sheet and alert footer, as macOS 27 draws them in a Mail
-   sheet, a Save panel and an NSAlert alike (loop 4 design P1-2): never quiet text in one and a capsule in the next. */
-/* The small approval window over a chat is that kind of decision too (journey loop 4 P1-4). */
+   sheet, a Save panel and an NSAlert alike: never quiet text in one and a capsule in the next. */
+/* The small approval window over a chat is that kind of decision too. */
 :is(.sheet-actions, .approve-card > .setup-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
 a:not(.action, .primary) { color: var(--ink); }
 button:disabled { cursor: default; }
@@ -672,7 +672,7 @@ html:has(> body.popup) { overflow: hidden; }
   background: var(--selection-fill); color: var(--selection-ink); outline: none;
 }
 .popup .popup-main > .module-list > .owner-cell .secondary { color: inherit; }
-/* A drill-in row's chevron trails at the row's edge, as a menu's submenu arrow does (loop 5 journey P2-14). */
+/* A drill-in row's chevron trails at the row's edge, as a menu's submenu arrow does. */
 /* A row with a detail ("Bring Your Memories" over "1 of 3 imported") stacks it, as a menu item's subtitle sits under it. */
 .popup .popup-main > .module-list > .owner-cell > .cell-copy { flex: 1; min-inline-size: 0; display: grid; gap: var(--rule); }
 .popup .popup-main > .module-list > .owner-cell > .chevron { margin-inline-end: 0; }
@@ -732,7 +732,7 @@ html:has(> body.popup) { overflow: hidden; }
   max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
 /* At a chat, a tell docks where the ask was, 8 px above the composer, and so does its receipt: the Added and Saved tells
-   never jump to the top of the window (real-site finding 23). */
+   never jump to the top of the window. */
 .surface.chat-tells[data-composer-attached], .chat-tells[data-composer-attached] .popover-panel.chat-receipt-tell {
   inset: auto auto var(--composer-bottom) var(--composer-inline);
   margin-inline: 0;
@@ -754,7 +754,7 @@ html:has(> body.popup) { overflow: hidden; }
   }
 }
 /* When the AI's own text fills the band above the composer (a new chat's greeting and the line under it), the ask and
-   its tells dock in free room instead, whole and never covering that text (real-site finding 22, 0.9.11 P0): below the
+   its tells dock in free room instead, whole and never covering that text: below the
    composer, or above the greeting. Add never shows without what it adds. */
 .surface[data-composer-attached][data-dock] { left: var(--anchor-inline); }
 .surface[data-composer-attached][data-dock="above"] { top: auto; bottom: var(--composer-bottom); }
@@ -814,7 +814,7 @@ html:has(> body.popup) { overflow: hidden; }
   .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
   :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
 }
-/* Pressed comes after hover: a pointer that presses is also hovering, and the approved .26 must win (loop 4 design P2-1). */
+/* Pressed comes after hover: a pointer that presses is also hovering, and the approved .26 must win. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 /* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
@@ -856,7 +856,7 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 /* A chat tip folds into the card it explains, TipKit's inline tip as one section of that card: one yellow card, never
-   two stacked (loop-1 P2-1). Over an ask it is the card's first section, so the ask's row stays on the composer; in
+   two stacked. Over an ask it is the card's first section, so the ask's row stays on the composer; in
    a tell it is the last, under what it explains. A hairline parts the two. */
 .surface.quiet:has(> .ask-tip) {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; justify-items: stretch;
@@ -868,7 +868,7 @@ html:has(> body.popup) { overflow: hidden; }
 .surface > .ask-tip + :is(.chat-ask, .bleib-card, .card) { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: none; border-block-start: 0; }
 .surface > .ask-tip + .chat-ask > .chat-ask-info { flex: 1; }
 /* One × per card: over a row with its own × (the before-you-send warning), the folded tip has none. Using the row,
-   its × included, retires the tip (loop-2 P2-2). */
+   its × included, retires the tip. */
 .surface > .ask-tip:has(+ .chat-ask > .chat-ask-dismiss) > .tip-dismiss { display: none; }
 /* In a tell the tip runs to the card's edges, with its own symmetric insets, so its symbol lines up with the tell's. */
 .bleib-card > .card-tip {
@@ -936,7 +936,7 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .composer-use:hover { background: var(--tell-fill-hover); }
 .composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
-/* With memories to list, the same key is a menu trigger (journey A P0-4); it keeps the key's centred glyph. */
+/* With memories to list, the same key is a menu trigger; it keeps the key's centred glyph. */
 .menu-trigger.composer-use { display: grid; place-items: center; gap: 0; padding: 0; }
 /* L3: paused on this site, the key keeps its place and turns grey, as a dimmed AutoFill key; it opens a menu. */
 .menu-trigger.composer-use.composer-status {
@@ -980,7 +980,7 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 /* A card title runs the card's full width before it wraps, as a notification's does; balancing left the German working
-   rule question on two half-empty lines (loop 4 design P2-13). Pretty wrapping still avoids a lone last word. */
+   rule question on two half-empty lines. Pretty wrapping still avoids a lone last word. */
 .chat-title-text { min-inline-size: 0; color: var(--notice-title); text-wrap: pretty; }
 /* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
 .bleib-card-mark {
@@ -1077,7 +1077,7 @@ input:not([type=checkbox], [type=radio]), textarea, pre {
   padding: var(--field-block-inset) var(--field-inset);
   font: var(--type-callout); letter-spacing: var(--track-callout);
 }
-/* A passphrase field's show/hide eye sits inside the field's trailing edge, as Passwords draws it (founder, loop 5). */
+/* A passphrase field's show/hide eye sits inside the field's trailing edge, as Passwords draws it (founder). */
 .reveal-field { position: relative; display: block; }
 .reveal-field > input { padding-inline-end: calc(var(--target) + var(--field-inset)); }
 .reveal-field > .reveal-toggle {
@@ -1089,17 +1089,17 @@ input:not([type=checkbox], [type=radio]), textarea, pre {
 .suggested-passphrase-row { display: flex; align-items: flex-end; gap: var(--action-gap); }
 .suggested-passphrase-row > label { flex: 1; min-inline-size: 0; }
 .suggested-passphrase-row > button { flex: none; min-block-size: var(--target); }
-/* It grows to a second line rather than scrolling, so the whole suggestion stays readable at 360 px (LOOPFIX 6). One
+/* It grows to a second line rather than scrolling, so the whole suggestion stays readable at 360 px. One
    line sits centred in the field's height, as the one-line field drew it. */
 textarea.suggested-passphrase {
   display: block; field-sizing: content; font-variant-ligatures: none;
   padding-block: var(--text-view-block-inset);
 }
 /* Choose My Own sits right under the field, its words on the field's leading edge, as Passwords offers its own choice
-   under a suggested password (re-test of 0.9.11, N1). */
+   under a suggested password. */
 .suggested-passphrase-group { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .suggested-passphrase-group > .suggested-passphrase-row { align-self: stretch; }
-/* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip (loop 5 journey P2-13). */
+/* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip. */
 textarea { resize: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .check {
@@ -1156,7 +1156,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   box-shadow: var(--switch-shadow);
   transition: transform var(--switch-time) var(--ease), background-color var(--switch-time) var(--ease), scale var(--chat-sheet-motion) var(--spring);
 }
-/* With Increase Contrast the off track's edge takes the row's border colour, so the off state reads at 3:1 (P2-17). */
+/* With Increase Contrast the off track's edge takes the row's border colour, so the off state reads at 3:1. */
 @media (prefers-contrast: more) { .switch-track { box-shadow: inset 0 0 0 var(--rule) var(--owner-border); } }
 .switch-control input:checked + .switch-track { background: var(--switch-checked-fill); }
 .switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); background: var(--switch-checked-knob); }
@@ -1283,7 +1283,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding: var(--space-2) var(--row-inset); color: inherit; background: transparent; border: 0;
   font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); text-align: start; border-radius: 0; backdrop-filter: none;
 }
-/* A selection list (memories, Review, Activity) keeps one row shape wherever the row sits (loop 4 design P2-2). */
+/* A selection list (memories, Review, Activity) keeps one row shape wherever the row sits. */
 .owner .group-rows:not(.selection-list) > .owner-cell:first-child, .owner .group-rows:not(.selection-list) > :first-child > .owner-cell { border-start-start-radius: var(--radius-group); border-start-end-radius: var(--radius-group); }
 .owner .group-rows:not(.selection-list) > .owner-cell:last-child, .owner .group-rows:not(.selection-list) > :last-child:not([open]) > .owner-cell { border-end-start-radius: var(--radius-group); border-end-end-radius: var(--radius-group); }
 .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus]) { outline: none; position: relative; }
@@ -1293,7 +1293,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 /* On a selected row the ring takes the selection ink, so it shows on bleib yellow in both themes. */
 .owner .owner-cell:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus])::after { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
-/* Any other selected control keeps a ring that shows on its yellow: dark mode's focus colour is the selection's own (P1-2). */
+/* Any other selected control keeps a ring that shows on its yellow: dark mode's focus colour is the selection's own. */
 :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus]) { outline-color: var(--selection-ink); }
 @media (forced-colors: active) {
   .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after { border: var(--focus-ring-width) solid Highlight; box-shadow: none; }
@@ -1392,12 +1392,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   display: grid; grid-template-columns: minmax(0, var(--proof-width)); justify-content: center; align-content: safe center;
   block-size: 100dvh; inline-size: 100%; padding: var(--panel-inset) var(--space-4); gap: var(--space-2);
 }
-/* The lock panel is drawn as the setup panel is, one centred panel style (loop 5 journey P2-13): the cell fill, the
+/* The lock panel is drawn as the setup panel is, one centred panel style: the cell fill, the
    window corner and its soft shadow, no edge. */
 .owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border-radius: var(--radius-window); background: var(--cell); box-shadow: var(--chat-window-shadow); }
 .lock-screen > .status-banner:empty { display: none; }
-/* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window (loop-1 P1-6),
-   its card centred top to bottom (loop 2 P2-4) and titled at Title 2, as a small window's title. */
+/* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window,
+   its card centred top to bottom and titled at Title 2, as a small window's title. */
 .owner #app.lock-screen.unlock-window { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; gap: 0; }
 .owner .unlock-window > .lock-card {
   min-block-size: 100dvh; align-content: center; padding-block: var(--space-4); border: 0; border-radius: 0; box-shadow: none;
@@ -1405,13 +1405,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .unlock-window > .lock-card > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .lock-card :is(.unlock-methods, .unlock-form) { display: grid; gap: var(--space-2); margin: 0; }
 /* The footer is Setup Assistant's: one centre line, the alternative leading and the unlock action trailing, on every
-   lock surface (loop 2 P1-6). It wraps only when even the compact size can't hold both, as at 200% zoom. */
+   lock surface. It wraps only when even the compact size can't hold both, as at 200% zoom. */
 .lock-card .setup-actions { margin-block-start: var(--space-2); gap: var(--action-gap); }
 /* The default button keeps Setup Assistant's width where the row has room and gives way to the alternative's longer
    name, never narrower than its own words. */
 .lock-card .setup-actions > button.primary { flex: 1 1 auto; min-inline-size: max-content; max-inline-size: var(--setup-footer-primary); }
 /* While the passkey sheet is up the default button keeps its resting look: never dimmed as busy, never the hover shade
-   under the pointer that pressed it. The line above already says it is waiting (loop 3 P2-2). */
+   under the pointer that pressed it. The line above already says it is waiting. */
 .lock-waiting .setup-actions > button.primary:is([aria-busy="true"], :hover, [data-state=hover]) { opacity: 1; background-color: var(--btn); cursor: default; }
 /* In the chat's small unlock window and in the popover, the footer takes the regular control size, as macOS 27 resets
    controls inside popovers and as a small panel's buttons are: one 32 px height, 13 px labels, the regular inset. */
@@ -1423,7 +1423,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
 }
-/* One button size in the popover (loop 4 design P1-2): a sub-view's decision (Allow Access) is the small push button the
+/* One button size in the popover: a sub-view's decision (Allow Access) is the small push button the
    lock row uses, 32 px tall. */
 .popup .footer-actions > :is(button, .action) {
   min-block-size: var(--control-height); padding-block: 0; padding-inline: var(--control-small-inset);
@@ -1439,7 +1439,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .lock-recovery { display: grid; gap: var(--space-3); }
 .owner .lock-recovery > h1 { font: var(--type-title); letter-spacing: var(--track-title); }
 .owner .lock-recovery .recovery-explanation { font: var(--type-body); letter-spacing: var(--track-body); }
-/* Every lock surface leads with the bleib mark at Setup Assistant's size (loop 2 P1-6). Passwords centres its locked
+/* Every lock surface leads with the bleib mark at Setup Assistant's size. Passwords centres its locked
    state: the mark, "Passwords Is Locked" and its one line, as Setup Assistant centres its pages; the field and the
    footer keep their edges. The line keeps its height while empty, so "Waiting for your passkey…" moves nothing. */
 .lock-card { --symbol-size: var(--setup-mark); }
@@ -1774,7 +1774,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .import-tile-badge > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); }
 .import-tile:not(:has(.import-tile-box:checked)) .import-tile-badge { visibility: hidden; }
 .import-tile > .import-account { position: relative; z-index: 1; min-block-size: var(--button-height); display: grid; place-items: center; }
-/* With no account line the tile is its mark and name, centred: no empty line's height (re-test of 0.9.11, N21). */
+/* With no account line the tile is its mark and name, centred: no empty line's height. */
 .import-tile > .import-account:empty { display: none; }
 /* The AI's name on its tile, as a list row names its item. */
 .import-tile-name { font: var(--type-callout); letter-spacing: var(--track-callout); font-weight: var(--weight-semibold); }
@@ -1789,7 +1789,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .library-tip:empty { display: none; }
 .setup-success { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
 .setup-flow :is(h1, [role=alert]):focus:not(:focus-visible) { outline: none; }
-/* Setup Assistant centres a large symbol over the title on every page (loop 1 P2-9), and its one-sentence description
+/* Setup Assistant centres a large symbol over the title on every page, and its one-sentence description
    under them; lists and fields below keep the leading edge. */
 .setup-title {
   --symbol-size: var(--setup-mark);
@@ -1810,7 +1810,7 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
 }
-/* The panel's full measure: a line breaks only where it must, never early to even out the last line (P2-24). */
+/* The panel's full measure: a line breaks only where it must, never early to even out the last line. */
 .owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: wrap; }
 
 .owner dialog.alert-panel.sharing-proof { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--proof-width)); }
@@ -1820,7 +1820,7 @@ dialog > .card > .sheet-actions { flex: none; }
   color: var(--label); font: var(--type-callout); letter-spacing: var(--track-callout); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
-/* A Private detail's approval from a chat is this window alone, as the unlock window is (journey loop 4 P1-4). */
+/* A Private detail's approval from a chat is this window alone, as the unlock window is. */
 .owner .unlock-window > .approve-card { justify-items: center; text-align: center; }
 .owner .unlock-window > .approve-card > .approve-glyph { inline-size: var(--space-8); block-size: var(--space-8); }
 .owner .unlock-window > .approve-card > :is(.shared-quote, label, .setup-actions) { justify-self: stretch; text-align: start; }
@@ -1882,7 +1882,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   max-inline-size: calc(100vw - 2 * var(--space-3));
 }
 .popover-panel { inline-size: var(--floating-width); }
-/* The panel only positions and shadows the yellow card, so no glass fill or edge shows around it (loop-2 P2-3). */
+/* The panel only positions and shadows the yellow card, so no glass fill or edge shows around it. */
 .receipt-popover .popover-panel { padding: 0; border: 0; background: none; backdrop-filter: none; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
 /* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
 .receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
@@ -1899,7 +1899,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
 .receipt-disclosure .chevron { margin: 0; transition: transform var(--fade) var(--ease); }
 .receipt-disclosure[aria-expanded="true"] .chevron { transform: rotate(var(--disclosure-open-angle)); }
 .receipt-peek > .save-exact { margin: 0; }
-/* The title takes focus when the popover opens, so the ring never outlines the whole card (P1-10). */
+/* The title takes focus when the popover opens, so the ring never outlines the whole card. */
 .receipt-popover .popover-panel:focus, .receipt-popover .chat-title:focus { outline: none; }
 .receipt-popover .bleib-card > .quiet-action { justify-self: start; }
 /* A popover inside a chat surface must not inherit the surface's composer point; only the fallback sets its own. */
@@ -1919,7 +1919,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
 .menu-items:focus { outline: none; }
 @supports (position-area: block-end) {
   .menu-items[popover] { position-area: block-end span-inline-end; }
-  /* On a row that sits on the composer a menu opens upward and keeps the draft and Send in view (loop 1 P2-6). */
+  /* On a row that sits on the composer a menu opens upward and keeps the draft and Send in view. */
   .menu-items.opens-up[popover] { position-area: block-start span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
   /* A tip extends toward the trailing side and stays below its control, so its arrow always points up at it. */
   .tip-popover[popover] { position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
@@ -1947,9 +1947,9 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   color: var(--selection-ink);
   outline: none;
 }
-/* The keyboard's item also carries the ring, so it reads at more than 3:1 on the menu's glass in light mode (P1-3). */
+/* The keyboard's item also carries the ring, so it reads at more than 3:1 on the menu's glass in light mode. */
 .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
-/* A dimmed item stays in the menu for the keyboard and VoiceOver (P2-12): it takes the ring, never the selection. */
+/* A dimmed item stays in the menu for the keyboard and VoiceOver: it takes the ring, never the selection. */
 .menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
 .menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
 .menu-items:not([data-pointer-open]):has(button:hover:not(:disabled, [aria-disabled=true])) button:focus-visible:not(:hover) {
@@ -1992,7 +1992,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   align-content: center;
   padding: var(--space-1);
   background: var(--fill);
-  /* One size, one shape: at 32 px the segmented control is a capsule like the pop-ups beside it (loop 4 design P2-3). */
+  /* One size, one shape: at 32 px the segmented control is a capsule like the pop-ups beside it. */
   border-radius: var(--capsule);
 }
 .segmented legend { position: absolute; clip-path: inset(50%); }
@@ -2090,7 +2090,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .field-error > button { flex: none; }
 /* A sheet's next step (restageSheet): an optional symbol leading the title on its line, an optional hero figure, the
    description with one quiet control beside it, and the closing statement under it, so the header is the moment and the
-   list comes last (loop 3 P2-7). */
+   list comes last. */
 .sheet-description-row, .sheet-note-row { display: flex; align-items: center; justify-self: stretch; gap: var(--action-gap); min-inline-size: 0; }
 .owner :is(.sheet-description-row, .sheet-note-row) > p { flex: 1; min-inline-size: 0; margin: 0; }
 :is(.sheet-description-row, .sheet-note-row) > .quiet-action { flex: none; }
@@ -2309,7 +2309,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-shortcut, .menu-detail { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible :is(.menu-shortcut, .menu-detail),
 .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover :is(.menu-shortcut, .menu-detail) { color: inherit; }
-/* Search Your bleib at the composer (finding 27): the search field over the matches as menu rows, one glass sheet. */
+/* Search Your bleib at the composer: the search field over the matches as menu rows, one glass sheet. */
 .composer-search {
   inline-size: var(--composer-search-width);
   padding: var(--menu-inset);
@@ -2349,7 +2349,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* Selected rows that touch read as one block, as a Mac list draws a run of selected rows. */
 .owner .memory-row:has(> .memory-choice[aria-checked="true"]) + .memory-row > .memory-choice[aria-checked="true"] { border-start-start-radius: 0; border-start-end-radius: 0; }
 .owner .memory-row:has(+ .memory-row > .memory-choice[aria-checked="true"]) > .memory-choice[aria-checked="true"] { border-end-start-radius: 0; border-end-end-radius: 0; }
-/* Select (finding 31), as iOS Photos selects: Select All leading and Done trailing in the list's toolbar band, and under
+/* Select, as iOS Photos selects: Select All leading and Done trailing in the list's toolbar band, and under
    the list a bar with the count and Delete. */
 .memory-select-toolbar { justify-content: space-between; gap: var(--action-gap); flex-wrap: nowrap; }
 .memory-select-footer {
@@ -2393,7 +2393,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner-window > .workspace { background: var(--card); }
 .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
   /* Tells sit top right under the toolbar band, as macOS banners do, clear of the list band, the detail heading and
-     every toolbar control (loop 1 P1-10), and above every sticky toolbar. */
+     every toolbar control, and above every sticky toolbar. */
   position: fixed; z-index: calc(var(--z-toolbar) + 2);
   inset: calc(var(--toolbar-height) + var(--window-tell-inset)) var(--window-tell-inset) auto auto;
   inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-inset)));
@@ -2454,7 +2454,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
 :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
-/* One selection in bleib yellow at a time (loop 1 P2-21): as in a macOS window, only the list in use takes the accent.
+/* One selection in bleib yellow at a time: as in a macOS window, only the list in use takes the accent.
    While the content shows a selected row or has a list's focus, the sidebar's selection is the inactive grey unless the
    sidebar itself has focus; while the sidebar has focus, the content's selection is grey. */
 .owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
@@ -2502,7 +2502,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;
 }
-/* One secondary push button (loop 4 design P1-2): on a grouped row it is lifted off the grey group, the cell fill with a
+/* One secondary push button: on a grouped row it is lifted off the grey group, the cell fill with a
    hairline and a 1-step shadow, as System Settings draws its row commands and pop-ups; 12 px in at 32 px tall. Every
    pop-up on a grouped row is drawn this way: the memory record, the Edit sheet and the reveal's choices too (loop 5
    journey P2-12). */
@@ -2595,7 +2595,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .popup-search-results:empty { display: none; }
 .popup-search-results button { text-align: start; min-inline-size: 0; }
-/* Result rows only: the told card's pill × keeps its 18 px circle (journey loop 4 P1-6). */
+/* Result rows only: the told card's pill × keeps its 18 px circle. */
 .popup .popup-search-results button:not(.notice-x) {
   display: flex; justify-content: space-between; min-block-size: var(--row-height-single);
   padding: var(--space-1) var(--space-2); border-radius: var(--radius-control);
@@ -2680,7 +2680,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* Settings lists added with the competitor lessons (L4, L7): removable rows and checks. Kept as one block for merges. */
 .owner .check-state[data-state="ok"] { color: var(--check-ok); }
 .owner .check-state[data-state="warn"] { color: var(--caution); }
-/* A suggestion (a new bleib's kit and backup before Protect is offered) is calm secondary ink (design loop 4 P2-9). */
+/* A suggestion (a new bleib's kit and backup before Protect is offered) is calm secondary ink. */
 .owner .check-state[data-state="suggest"] { color: var(--label-2); }
 .owner .owner-cell > .row-remove {
   display: grid; place-items: center; flex: none; inline-size: var(--control-height); min-block-size: var(--control-height); padding: 0;
@@ -2691,7 +2691,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 
 
-/* Forced colours (loop 4 design P1-1), as Increase Contrast and high-contrast themes draw macOS and Windows controls:
+/* Forced colours, as Increase Contrast and high-contrast themes draw macOS and Windows controls:
    a selection is the system highlight, never weight alone, and every filled control keeps an edge. The selection
    wins over the inactive-selection tint above, which would otherwise show its fill un-forced. */
 @media (forced-colors: active) {
@@ -2711,7 +2711,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   :is(.chat-ask, .bleib-card) { border: var(--rule) solid CanvasText; }
 }
 
-/* A wrong passphrase shakes its field, as the macOS login does (founder, loop 5); no movement with reduced motion. */
+/* A wrong passphrase shakes its field, as the macOS login does (founder); no movement with reduced motion. */
 @keyframes field-shake { 0%, 100% { translate: 0; } 20%, 60% { translate: calc(-1 * var(--shake-distance)); } 40%, 80% { translate: var(--shake-distance); } }
 .field-shake { animation: field-shake var(--shake-time) var(--ease); }
 @media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }

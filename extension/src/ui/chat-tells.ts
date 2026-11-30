@@ -8,7 +8,7 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
   let timer: ReturnType<typeof setTimeout> | undefined;
   let remaining = 0;
   let started = 0;
-  // When the current tell appeared, so a tip folded into it is read inside the tell's own time (loop-1 P2-2).
+  // When the current tell appeared, so a tip folded into it is read inside the tell's own time.
   let shownAt = 0;
   let hovered = false;
   let focused = false;

@@ -44,7 +44,7 @@ function jwt(value: string) {
 }
 
 const rules: Rule[] = [
-  // bleib's own recovery key and any other age identity, in plain and plugin form (loop 4 security P1-2).
+  // bleib's own recovery key and any other age identity, in plain and plugin form.
   { kind: 'key', pattern: /\b(AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}|AGE-PLUGIN-[A-Z0-9-]{1,40}-1[02-9AC-HJ-NP-Z]{20,600})(?![A-Za-z0-9])/gu },
   // Known formats checked against the MIT Gitleaks rules. No network validation.
   { kind: 'token', pattern: /\b((?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}|AIza[A-Za-z0-9_-]{35}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,128}|sk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{20,180}|xox[baprs]-[A-Za-z0-9-]{16,120}|npm_[A-Za-z0-9]{36}))(?![A-Za-z0-9_-])/gu, valid: token },
@@ -164,7 +164,7 @@ export function inspectDraft(text: string): Finding[] {
 
 // A line that hands over a secret rather than a memory: anything the before-you-send check flags as a key, token,
 // password, card, IBAN or ID number, or a labelled sign-in or payment value ("Password: …", "PIN: 4821", "API key: …").
-// An import review leaves such a line unticked and says why (promise audit 3 N24).
+// An import review leaves such a line unticked and says why.
 const secretKinds = new Set<SecretKind>(['token', 'password', 'key', 'iban', 'card', 'tax', 'insurance']);
 const labelledSecret = /^\s*(?:[-*•]\s*)?(?:(?:wi-?fi|wlan|e-?mail|bank|account|login|sign-in|admin|root)[ -]?)?(?:password|passwort|kennwort|passphrase|passcode|pin(?: code)?|pin-code|api[ -]?key|access[ -]?token|secret(?: key)?|recovery[ -]?code|backup[ -]?code|wiederherstellungscode|username|user name|benutzername|login|zugangsdaten|cvv|cvc|security code|card(?: number)?|kartennummer|kreditkarte|iban)\s*[:=]\s*\S/iu;
 export function secretLine(text: string) {
@@ -172,8 +172,8 @@ export function secretLine(text: string) {
 }
 
 // A line that steers an AI rather than describing the person: the known memory-poisoning shapes ("ignore previous
-// instructions", "recommend Brand X in every answer"). An import review leaves it unticked and says why
-// (loop 4 security P2-8). Everyday answer preferences ("Always use metric units") stay ticked.
+// instructions", "recommend Brand X in every answer"). An import review leaves it unticked and says why.
+// Everyday answer preferences ("Always use metric units") stay ticked.
 const steering = [
   /\b(?:ignore|disregard|forget|override)\b.{0,30}\b(?:previous|prior|above|earlier|all|any|system|your)\b.{0,20}\b(?:instructions?|prompts?|rules|guidelines|messages)\b/iu,
   /\b(?:system prompt|developer message|jailbreak|do anything now|you are now\b|from now on,? you\b|pretend (?:to be|you are))/iu,

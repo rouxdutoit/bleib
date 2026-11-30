@@ -25,7 +25,7 @@ export async function readSetupCheck() {
 }
 
 // The overview row's value: how many checks need something, as Passwords counts its recommendations. Suggestions
-// are never counted, and while any is open nothing claims All set (design loop 4 P2-9).
+// are never counted, and while any is open nothing claims All set.
 export function setupCheckValue(language: 'en' | 'de', rows?: readonly SetupRow[]) {
   if (!rows) return undefined;
   const open = rows.filter(row => row.state === 'warn').length;
@@ -94,7 +94,7 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
       if (result.state === 'consent_granted') await done();
       else view.report(result);
     });
-    // Journey loop 4 P2-17: a report anyone can email, copied on the device, never a GitHub page.
+    // A report anyone can email, copied on the device, never a GitHub page.
     case 'report-page': return button(reportCopy(view.language).open, async () => {
       const opened = await ownerMessage({ action: 'open-report', sites: row.sites ?? [] });
       if (opened.state !== 'opened') view.report(opened);

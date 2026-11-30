@@ -5,7 +5,7 @@ export type KeyEquivalent = { label: string; keys: string };
 const mac = /Mac/u.test(navigator.platform);
 const symbols: Record<string, string> = { '⌃': 'Control+', '⌥': 'Alt+', '⇧': 'Shift+', '⌘': 'Meta+' };
 
-// One spelling for a key everywhere bleib shows it (loop 3 P2-6): a Mac shows the menu symbols (⌥⇧U), as macOS 27 menus
+// One spelling for a key everywhere bleib shows it: a Mac shows the menu symbols (⌥⇧U), as macOS 27 menus
 // do; elsewhere the modifiers are named as the language names them, with Apple's German word for Shift
 // ("Alt+Umschalttaste+U", "Strg+N"), whatever spelling the browser reported.
 export function keyLabel(shortcut: string, language: 'en' | 'de') {

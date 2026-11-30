@@ -16,7 +16,7 @@ export const english = {
   receipts: 'Receipts', settings: 'Settings', unlock: 'Unlock', lock: 'Lock',
   lockedTitle: 'bleib is locked', unlockToAdd: (name: string) => `Unlock to add to ${name}`, unlockToAddLine: 'Then bleib takes you back to the chat.',
   locked: 'Unlock your bleib to see your memories.', passphrase: 'Passphrase',
-  // Desktop-only lines (P49): the store build has no desktop app, so desktopBuild drops them from its bundles.
+  // Desktop-only lines: the store build has no desktop app, so desktopBuild drops them from its bundles.
   offline: desktopBuild ? 'Open the bleib desktop app to start your bleib.' : 'bleib couldn’t do that. Try again.', owner_locked: 'Unlock your bleib to continue.',
   wait: 'Wait a moment before trying again.', wrong_passphrase: 'Check your passphrase and try again.',
   choose_file: 'Choose a new file outside your bleib.', share_first: 'Share once with this AI before you switch on Always Add.',

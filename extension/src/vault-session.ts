@@ -326,7 +326,7 @@ export class BrowserVault {
   }
 
   // Whether the Protect offer is due on this surface. `record` marks it offered; the window asks without it and records
-  // only once its tip is actually on screen, so an offer the person never saw is never used up (loop 2 P1-4).
+  // only once its tip is actually on screen, so an offer the person never saw is never used up.
   async protectionNotice(surface: 'owner' | 'popup' | 'chat', record = true) {
     const marker = await this.recovery();
     if (!marker || marker.ready && marker.backupAt) return;
@@ -401,7 +401,7 @@ export class BrowserVault {
     return found ? this.wallet.browserDisconnected(site, found.credential) : false;
   }
 
-  // "Turn On" in a chat reconnects that chat's own account (journey loop 4 P0-1).
+  // "Turn On" in a chat reconnects that chat's own account.
   async reconnect(site: Site, recipient?: string, container?: string) {
     const found = await this.siteCredential(site, recipient, container);
     return found ? this.wallet.reconnectBrowser(site, found.credential) : { state: 'locked' } as const;

@@ -52,7 +52,7 @@ const skip = Symbol('skip');
 type Statement = string | undefined | typeof skip;
 
 // An answer's own framing is never a fact, wherever the AI put it (a list item, a JSON entry): a line that only
-// introduces what follows ("Here is the list you wanted:") or signs off ("Let me know if…") (journey loop 4 P2-6).
+// introduces what follows ("Here is the list you wanted:") or signs off ("Let me know if…").
 const framing = /^(?:here(?:['’]s| is| are)\b|hier (?:ist|sind)\b|let me know\b|lass (?:es )?mich wissen\b|sag (?:mir )?bescheid\b|feel free\b|i hope\b|ich hoffe\b|hope this\b|anything else\b)/iu;
 const answerFrame = (line: string) => {
   const text = line.trim().replace(/^[-*•+▪◦‣–—]\s+/u, '').replace(/^["“]|["”],?$/gu, '');
@@ -335,7 +335,7 @@ function splitLabel(line: string) {
 
 const tidy = (text: string) => text
   .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/gu, '')
-  // ChatGPT's saved memories carry their date first: "[2025-03-02]. User prefers aisle seats." (loop 3 P2-3).
+  // ChatGPT's saved memories carry their date first: "[2025-03-02]. User prefers aisle seats."
   .replace(/^\[?\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?\]?[.:]?\s+(?=\S)/u, '')
   .replace(/^[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{fe0f}\s]+|[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{fe0f}\s]+$/gu, '')
   .replace(/\s*(?:【[^】]*】|\[\d{1,3}\])/gu, '')
@@ -424,7 +424,7 @@ function readText(text: string, out: Collector) {
     const body = tagged ? item.text.slice(tagged[0].length) : item.text;
     for (const sentence of item.listed || tagged ? [body] : sentences(body)) {
       if (!item.listed && !tagged && remark(sentence)) continue;
-      // Prose lists several facts in one sentence; each "that you …" clause is its own fact (loop 3 P2-3).
+      // Prose lists several facts in one sentence; each "that you …" clause is its own fact.
       for (const part of item.listed || tagged ? [sentence] : clauses(sentence)) {
         out.add(statement(part, item.listed || Boolean(tagged), out.language), lineGroup, unmark(tidy(part)));
       }
@@ -572,8 +572,7 @@ function readJson(blocks: string[], out: Collector) {
 export function parseProviderReply(text: string, language: ImportLanguage = 'en', options: { jsonOnly?: boolean } = {}): ProviderReply {
   bounded(text);
   const out = new Collector(answerLanguage(text, language));
-  // An answer bleib read from the AI's page is its bleib-import JSON object alone: nothing else is ever read as a fact
-  // (loop 5 security P1-2).
+  // An answer bleib read from the AI's page is its bleib-import JSON object alone: nothing else is ever read as a fact.
   if (options.jsonOnly) {
     readJson([text.trim()], out);
     return { facts: out.facts, unread: out.unread };

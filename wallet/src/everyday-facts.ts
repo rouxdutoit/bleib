@@ -1,7 +1,7 @@
 import { plainQuotes } from './plain-text.js';
 import type { Slot } from './slots.js';
 
-// Everyday facts people tell an AI about themselves, in closed English and German forms (review P1-2): how they like
+// Everyday facts people tell an AI about themselves, in closed English and German forms: how they like
 // answers, what they drink and eat, what they cook with and how they travel. Each form names its slot and a short,
 // nominative label ("Train" / "Zug", "Cast-iron pan" / "Gusseiserne Pfanne"), so a match is an ordinary preference
 // that saves quietly, reaches the drafts it fits and shows as a short pill. Open wording stays out on purpose: only
@@ -60,14 +60,14 @@ const drinks: Values = {
   sprudelwasser: ['Sparkling water', 'Sprudelwasser'], 'still water': ['Still water', 'Stilles Wasser'], 'stilles wasser': ['Still water', 'Stilles Wasser'],
 };
 
-// What goes in the coffee: "I take oat milk in my coffee", "Ich nehme Hafermilch im Kaffee" (promise audit P22).
+// What goes in the coffee: "I take oat milk in my coffee", "Ich nehme Hafermilch im Kaffee".
 const milks: Values = {
   'oat milk': ['Oat milk', 'Hafermilch'], hafermilch: ['Oat milk', 'Hafermilch'], 'soy milk': ['Soy milk', 'Sojamilch'], sojamilch: ['Soy milk', 'Sojamilch'],
   'almond milk': ['Almond milk', 'Mandelmilch'], mandelmilch: ['Almond milk', 'Mandelmilch'],
   'lactose-free milk': ['Lactose-free milk', 'Laktosefreie Milch'], 'laktosefreie milch': ['Lactose-free milk', 'Laktosefreie Milch'],
 };
 
-// Units the person measures in: metric or imperial, Celsius or Fahrenheit (promise audit P22).
+// Units the person measures in: metric or imperial, Celsius or Fahrenheit.
 const units: Values = {
   metric: ['Metric units', 'Metrische Einheiten'], metrische: ['Metric units', 'Metrische Einheiten'], metrischen: ['Metric units', 'Metrische Einheiten'],
   imperial: ['Imperial units', 'Imperiale Einheiten'], imperiale: ['Imperial units', 'Imperiale Einheiten'], imperialen: ['Imperial units', 'Imperiale Einheiten'],
@@ -102,21 +102,21 @@ const replyLanguages: Values = Object.fromEntries(([
   const label: Label = [`${name} replies`, `Antworten auf ${sprache}`];
   return [[en, label], [de, label], [de + 'e', label]];
 }).concat(([
-  // A variety of English is still an answer language: "Always answer in British English" (loop-2 P1-5).
+  // A variety of English is still an answer language: "Always answer in British English".
   ['british', 'britisch', 'British English', 'britischem Englisch', 'uk'], ['american', 'amerikanisch', 'American English', 'amerikanischem Englisch', 'us'],
 ] as const).flatMap(([en, de, name, sprache, short]) => {
   const label: Label = [`${name} replies`, `Antworten auf ${sprache}`];
   return [`${en} english`, `${short} english`, `${en} spelling`, `${de}em englisch`, `${de}es englisch`, `${de}e rechtschreibung`].map(key => [key, label]);
 })));
 
-// How the person packs for a trip: "Carry-on only", "I travel with hand luggage only", "Nur Handgepäck" (promise audit 2 N02).
+// How the person packs for a trip: "Carry-on only", "I travel with hand luggage only", "Nur Handgepäck".
 const luggage: Values = {
   'carry-on': ['Carry-on only', 'Nur Handgepäck'], 'carry on': ['Carry-on only', 'Nur Handgepäck'],
   'hand luggage': ['Carry-on only', 'Nur Handgepäck'], 'hand baggage': ['Carry-on only', 'Nur Handgepäck'],
   'cabin bag': ['Carry-on only', 'Nur Handgepäck'], handgepäck: ['Carry-on only', 'Nur Handgepäck'],
 };
 
-// Foods the person likes, so "Ich mag dunkle Schokolade" is as everyday as "I like dark chocolate" (loop-2 P1-5).
+// Foods the person likes, so "Ich mag dunkle Schokolade" is as everyday as "I like dark chocolate".
 const sweets: Values = {
   'dark chocolate': ['Dark chocolate', 'Dunkle Schokolade'], 'dunkle schokolade': ['Dark chocolate', 'Dunkle Schokolade'],
   zartbitterschokolade: ['Dark chocolate', 'Dunkle Schokolade'], 'milk chocolate': ['Milk chocolate', 'Vollmilchschokolade'],
@@ -190,7 +190,7 @@ const forms: Form[] = [
     `|i prefer ${value} (?:answers|replies)|(?:always |please )?use ${value}|antworte (?:mir )?(?:immer |bitte |grundsätzlich )*(?:auf|in) ${value}` +
     `|(?:bitte )?(?:verwende|benutze|nutze|schreib|schreibe) (?:immer |bitte )*(?:in )?${value}` +
     `|ich (?:mag|bevorzuge|möchte) (?:antworten (?:auf|in) ${value}|${value} antworten)` +
-    // The language the person writes in is the one answers should come back in: "I write in British English." (loop 3 P2-1).
+    // The language the person writes in is the one answers should come back in: "I write in British English."
     `|i ${often}(?:write|speak)(?: to (?:you|ais?|chatbots?))? in ${value}|ich (?:schreibe|spreche) ${oft}(?:mit (?:dir|ki|kis) )?(?:auf|in) ${value})$`, 'u') },
   { slot: 'travel.luggage', values: luggage, pattern: value => new RegExp(
     `^(?:${value}(?: (?:luggage|bags?|baggage))? only|only ${value}(?: (?:luggage|bags?|baggage))?` +
@@ -208,7 +208,7 @@ const forms: Form[] = [
 ];
 
 // A reply tone the person prefers, as a statement or a standing instruction: "I prefer a casual tone", "Use a warm,
-// direct tone", "Ich bevorzuge einen lockeren Ton". Only the listed tones match (promise audit P22).
+// direct tone", "Ich bevorzuge einen lockeren Ton". Only the listed tones match.
 const tone = '(?:casual|friendly|warm|direct|formal|informal|neutral|professional|relaxed|polite|plain|conversational|encouraging|gentle|calm|playful|serious|matter-of-fact)';
 const tones = `(?:an? )?${tone}(?:(?:,| and|, and) ${tone}){0,2} tone`;
 const ton = '(?:lockeren|freundlichen|warmen|herzlichen|direkten|förmlichen|formellen|informellen|sachlichen|neutralen|professionellen|entspannten|höflichen|ruhigen|lässigen|verspielten|ernsten)';
@@ -219,7 +219,7 @@ const replyTone = new RegExp(`^(?:i ${often}(?:prefer|like|want|love) ${tones}(?
   `|(?:bitte )?(?:verwende|nutze|benutze|schreib|schreibe|antworte|sprich)(?: mir| mit mir)? (?:bitte |immer )*(?:einen|in einem) ${töne}(?: bitte)?)$`, 'u');
 
 // How the person likes answers laid out, as a standing instruction or statement: bullet points, no emojis, step by step,
-// examples, sources, plain language, "du" (loop-2 P1-5). Only these closed forms match.
+// examples, sources, plain language, "du". Only these closed forms match.
 const replyStyle = new RegExp('^(?:' + [
   `(?:please )?(?:always )?(?:use|answer in|reply in|respond in|write in|give me answers in|format answers as) (?:short )?(?:bullet points|bullets|lists|tables)`,
   `i ${often}(?:prefer|like|want) (?:answers in |replies in )?(?:bullet points|bullets|tables|step-by-step (?:answers|explanations|instructions)|examples|plain language)`,
@@ -238,7 +238,7 @@ const replyStyle = new RegExp('^(?:' + [
 ].join('|') + ')$', 'u');
 
 // Devices and daily routines people mention about themselves: "I use a MacBook Pro.", "I read before bed." / "Ich
-// benutze ein iPhone.", "Ich lese abends." They name an everyday category, never Private (loop 3 P2-1). Closed lists only.
+// benutze ein iPhone.", "Ich lese abends." They name an everyday category, never Private. Closed lists only.
 const deviceName = '(?:macbook(?: pro| air)?|imac|mac(?: mini| studio| pro)?|iphone(?: \\d{1,2})?(?: pro(?: max)?| plus| mini)?|ipad(?: pro| air| mini)?|apple watch' +
   '|android(?: phone| tablet)?|pixel(?: \\d{1,2})?(?: pro)?|samsung galaxy(?: [\\p{L}\\d]{1,6})?|galaxy phone|windows (?:laptop|pc|computer)|thinkpad|chromebook|surface(?: pro| laptop)?' +
   '|linux(?: laptop| pc)?|kindle|e-reader|android-handy|android-smartphone|windows-laptop|windows-pc)';
@@ -259,7 +259,7 @@ export const everydayRoutine = (text: string) => routine.test(statement(text));
 const statement = (text: string) => plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase();
 export const replyStyleFact = (text: string) => replyTone.test(statement(text)) || replyStyle.test(statement(text));
 // How AIs should answer: length, units, language, tone and layout. An import groups these as preferences, whichever list
-// the AI put them in, so the reveal's count agrees with its headings (loop 3 P2-1).
+// the AI put them in, so the reveal's count agrees with its headings.
 export const answerStyle = (text: string) => replyStyleFact(text) || Boolean(everydayFact(text)?.slot.startsWith('format.'));
 
 const compiled = forms.map(form => ({ ...form, regex: form.pattern(v(form.values)) }));

@@ -35,7 +35,7 @@ export function setLines<T extends Element>(node: T, text: string) {
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, content = '', className = '') {
   const node = document.createElement(tag);
   // bleib never shows the browser's validation bubbles: its forms check themselves and keep the primary dimmed until
-  // they can go (founder, loop 5).
+  // they can go (founder).
   if (node instanceof HTMLFormElement) node.noValidate = true;
   if (Object.hasOwn(nativeControls, tag)) node.dataset.ui = nativeControls[tag as keyof typeof nativeControls];
   if (content) {

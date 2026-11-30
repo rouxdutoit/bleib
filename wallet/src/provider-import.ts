@@ -194,7 +194,7 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     if (requestedSlots.has(exclusiveAnswer(content))) existing.push({ entry, content, site: sourceSite((metadata.x_import as { format?: unknown } | undefined)?.format) });
   }
   const unique: string[] = [];
-  // What the answer holds that the wallet already keeps: counted and listed with the answer (loop 3 P1-2), never saved again.
+  // What the answer holds that the wallet already keeps: counted and listed with the answer, never saved again.
   const already: { index: number; content: string; kind: Kind; sensitive: boolean }[] = [];
   const rows = facts.flatMap((content, index) => {
     if (unique.some(text => equivalentAnswer(text, content))) return [];
@@ -208,11 +208,11 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     const choiceNeeded = !!slot && (conflicts.length > 0 || facts.some((other, ref) =>
       ref !== index && exclusiveAnswer(other) === slot && !equivalentAnswer(content, other)));
     const { kind, sensitive } = classify(store, content);
-    // A password, key or card number in an answer is never ticked for the person (promise audit 3 N24).
+    // A password, key or card number in an answer is never ticked for the person.
     const secret = secretLine(content);
-    // So is a line that tells the AI what to do instead of saying something about the person (loop 4 security P2-8).
+    // So is a line that tells the AI what to do instead of saying something about the person.
     const steering = !secret && steeringLine(content);
-    // "I have asked about …" is chat history, rarely useful as context: it waits unticked in its own group (finding 8).
+    // "I have asked about …" is chat history, rarely useful as context: it waits unticked in its own group.
     const asked = !secret && !steering && pastQuestion(content);
     return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret, steering, pastQuestion: asked }];
   });

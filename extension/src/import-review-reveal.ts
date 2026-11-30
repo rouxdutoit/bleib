@@ -18,7 +18,7 @@ type Row = { index: number; content: string; kind: Kind; sensitive: boolean; cho
 type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
 type Plan = { revision: string; rows: Row[]; already?: Known[] };
 type Saved = ImportSummary & { canUndo: boolean };
-// A conflict with what bleib already has is a choice between the two, never an unticked puzzle (journey loop 4 P2-4).
+// A conflict with what bleib already has is a choice between the two, never an unticked puzzle.
 type Decision = 'keep' | 'use' | 'both';
 
 export type ImportReveal = {
@@ -33,9 +33,9 @@ export type ImportReveal = {
   saved(count: number): void;
 };
 
-// The reveal is the review (journey loop 4 P1-1): it opens with bleib's ticks and saves nothing until the person decides.
-// Its forward actions (Switch Off, Not Now, Done) save the ticked rows; closing the tab without choosing saves nothing
-// (loop 5 security P1-1). A line that looks like a password or key, or reads like an instruction to an AI, waits
+// The reveal is the review: it opens with bleib's ticks and saves nothing until the person decides.
+// Its forward actions (Switch Off, Not Now, Done) save the ticked rows; closing the tab without choosing saves nothing.
+// A line that looks like a password or key, or reads like an instruction to an AI, waits
 // unticked with its reason.
 // A row without its own tick keeps its words on the ticked rows' text edge.
 function pastTick(content: string) {
@@ -51,7 +51,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const groupOf = (index: number, content: string, category: MemoryCategory): ImportGroup =>
     category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups[index] ?? 'memories';
   const placed = (content: string, kind: Kind, index: number, asked = false): { category: MemoryCategory; group: RevealGroup } => {
-    // A row's chip matches its heading: Gemini's location setting is a place among the memories (finding 25).
+    // A row's chip matches its heading: Gemini's location setting is a place among the memories.
     if (fromLocationSetting(options.site, content)) return { category: 'location', group: 'memories' };
     const category = memoryCategory({ title: content, kind });
     return { category, group: asked ? 'asked' : groupOf(index, content, category) };
@@ -62,7 +62,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const ticks = new Map<number, HTMLInputElement>();
   // Lines bleib itself leaves out for safety: they don't make the founder's line say less, they get a quiet line of their own.
   const heldBack = (row: Row) => Boolean(row.secret || row.steering);
-  // What bleib leaves unticked by itself: those, and past questions (real-site finding 8). None makes the line say less.
+  // What bleib leaves unticked by itself: those, and past questions. None makes the line say less.
   const leftByBleib = (row: Row) => heldBack(row) || Boolean(row.pastQuestion);
   const decisions = new Map<number, HTMLSelectElement>();
   let live: RevealLive | undefined;
@@ -89,7 +89,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     }
     const check = input('', 'checkbox');
     // Everything comes over, as Safari's import does; sensitive kinds are kept Private. Only a contradiction inside the
-    // answer, a line that looks like a password or key (promise audit 3 N24) or one that steers an AI (loop 5 security
+    // answer, a line that looks like a password or key or one that steers an AI (loop 5 security
     // P1-1) waits for the person.
     check.checked = !row.choiceNeeded && !leftByBleib(row);
     check.addEventListener('change', () => changed());
@@ -142,7 +142,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   function changed() { live?.refresh(); }
   const left = (row: Row) => leftByBleib(row) && !ticks.get(row.index)?.checked;
   // "All" holds while only lines bleib left out for safety are unticked; the person leaving a line out, or an unread line,
-  // makes it say only what is true (loop 5 journey P2-1).
+  // makes it say only what is true.
   const complete = () => !unread.left().length && rows.every(row => decisions.has(row.index) || ticks.get(row.index)?.checked || left(row));
   const held = () => {
     const out = rows.filter(row => heldBack(row) && left(row));

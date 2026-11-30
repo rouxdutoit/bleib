@@ -1,5 +1,5 @@
 // The passphrase bleib suggests when you create your bleib, as Safari suggests a strong password: password managers
-// can't fill an extension's own page (founder, loop 5). Six common words with hyphens, picked with the browser's
+// can't fill an extension's own page (founder). Six common words with hyphens, picked with the browser's
 // cryptographic random numbers, never fewer than 20 characters. The word lists are bleib's own (common, short, plain
 // ASCII words, so any keyboard can type them): 4,096 English and 4,096 German words, so six words give 72 bits in
 // either language (LOOPFIX 6 asked for at least 70; the five words from 617 and 499 words before gave 46 and 45).

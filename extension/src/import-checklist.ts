@@ -2,7 +2,7 @@ import type { Site } from './providers';
 
 // Migration Assistant's checklist for bringing memories in from each AI. It lives in local storage, so it survives
 // closing the browser, until the person finishes it (Done) or dismisses it (Skip). It holds only AI names and counts.
-// `empty`: the AIs whose answer was an empty list; they remember nothing about the person (founder, loop 5).
+// `empty`: the AIs whose answer was an empty list; they remember nothing about the person (founder).
 export type Checklist = { selected: Site[]; done: Partial<Record<Site, number>>; skipped: Site[]; active?: Site; empty?: Site[] };
 export type MemoryChoices = Partial<Record<Site, string>>;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -87,7 +87,7 @@ export function undone(checklist: Checklist, site: Site): Checklist {
 }
 
 // Each finished AI offers to switch its own Memory off until bleib sees it off; bleib switches it off after the tap.
-// The guide's Done, where bleib couldn't see the switch, is believed: that AI counts as off too (journey loop 4 P2-7).
+// The guide's Done, where bleib couldn't see the switch, is believed: that AI counts as off too.
 export function memoryOffers(checklist: Checklist, choices: MemoryChoices, sites: readonly Site[]) {
   return sites.filter(site => checklist.done[site] !== undefined && !checklist.empty?.includes(site) && choices[site] !== 'off' && choices[site] !== 'done');
 }
@@ -101,7 +101,7 @@ export function progress(checklist: Checklist, sites: readonly Site[]) {
 const importedKey = 'importedProvidersV1';
 
 // Every AI is in: the checklist finished each one, or the tour marked it. The popup then drops Bring Your Memories,
-// which stays in Review → Import (journey loop 4 P2-10).
+// which stays in Review → Import.
 export function everyAIImported(store: Pick<Storage, 'getItem'>, sites: readonly Site[]) {
   const checklist = readChecklist({ getItem: key => store.getItem(key), setItem: () => {}, removeItem: () => {} }, sites);
   return sites.every(site => checklist?.done[site] !== undefined || store.getItem(`${importedKey}:${site}`) !== null);

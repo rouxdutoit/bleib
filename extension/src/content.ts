@@ -116,7 +116,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let attempted = '';
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
-  // A typed fact waits here until its message is sent, and goes the moment the draft changes (loop 1 P1-7).
+  // A typed fact waits here until its message is sent, and goes the moment the draft changes.
   let heldFact: { editor: HTMLElement; text: string; note: string } | undefined;
   let lastSend = { at: '', time: 0 };
   let awaitingDraft = false;
@@ -132,7 +132,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
-  // the Add nor counts as a new draft (loop-2 P2-1). bleib's text goes at the start, so later keys never meet it.
+  // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
   let adding: { editor: HTMLElement; base: string } | undefined;
   const typedOn = (editor: HTMLElement, base: string) => adding?.editor === editor && adding.base === base && draft(editor).startsWith(base);
   let dismissOffer: (() => Promise<void>) | undefined;
@@ -160,7 +160,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Manual fill rests at the composer only while it is focused and empty; the popup and Alt+Shift+U reach it too.
   const use = composerUse(copy.use, 'Alt+Shift+U', async () => { await manualFill(); });
   // With memories that fit this AI, the same key opens them as a menu at the composer, as AutoFill's key lists what it
-  // can fill; one choice adds it (journey A P0-4). Searching all of bleib stays the last item.
+  // can fill; one choice adds it. Searching all of bleib stays the last item.
   type Pick = { id: string; kind: string; category: string; detail?: string; private: boolean };
   const pickEntries: MenuEntry[] = [];
   const picksMenu = menuButton('', pickEntries, copy.use, 'plain');
@@ -192,7 +192,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     ]));
     syncUse();
   }
-  // Search Your bleib searches in place, in a sheet at the key (finding 27): a result is offered exactly as a pick is.
+  // Search Your bleib searches in place, in a sheet at the key: a result is offered exactly as a pick is.
   const pickRow = (pick: Pick) => pick.private ? { id: pick.id, label: copy.privatePick(categoryName(pick.category).name) }
     : { id: pick.id, label: shortLabel(pick.detail!, pick.kind, language).text, detail: categoryName(pick.category).name };
   const searchSheet = composerSearch(copy.search, {
@@ -206,8 +206,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     closed: () => syncUse(),
   });
   picksMenu.root.append(searchSheet.panel);
-  // Alt+Shift+U at an empty composer opens the same menu at the key; with nothing to list, the search window
-  // (journey B P1-8).
+  // Alt+Shift+U at an empty composer opens the same menu at the key; with nothing to list, the search window.
   async function openPicks() {
     if (picksFor !== href) await loadPicks();
     if (switchedOff()) {
@@ -250,10 +249,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   statusMark.trigger.addEventListener('pointerdown', event => event.preventDefault());
   statusMark.root.classList.add('composer-status-anchor');
   const pausedHere = () => tabStatus === 'paused-on-site' || muted;
-  // Journey loop 4 P0-1: an AI disconnected in Settings says so at the composer and turns back on from there.
+  // An AI disconnected in Settings says so at the composer and turns back on from there.
   const switchedOff = () => tabStatus === 'disconnected';
   let offTold = false;
-  // Turn On asks bleib's own window, where one click reconnects (loop 5 security P2-2); the chat follows when it does.
+  // Turn On asks bleib's own window, where one click reconnects; the chat follows when it does.
   async function turnOn() {
     const result = await request('reconnect-site');
     if (result.state === 'opened') return;
@@ -405,7 +404,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Each chat moment is taught once, the first time it happens: a TipKit popover pointing at bleib's own control,
   // inline beside the card at compact widths. `ids` are the tips this moment may present; nothing else shows.
-  // One teaching tip per chat session (design loop 4 P2-8); the exempt tips still come at once.
+  // One teaching tip per chat session; the exempt tips still come at once.
   function chatTip(event: string | undefined, ids: string[], place: (id: string) => TipPresentation | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
     if (muted) return Promise.resolve(undefined);
@@ -418,7 +417,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // An ask's tip is folded into the ask as its first section: one yellow card, so two yellow cards never stack and
-  // nothing covers the ask (loop-1 P2-1). The ask's own row stays next to the composer, where the caret is.
+  // nothing covers the ask. The ask's own row stays next to the composer, where the caret is.
   function askTip(ask: HTMLElement): TipPresentation {
     return { mount: node => {
       if (ask.parentElement !== controls) return;
@@ -429,9 +428,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Using an ask in any way (a pill's ×, Add, Escape) retires that ask's own tip only, as TipKit's
-  // invalidate(reason: .actionPerformed); the other moments still teach when they first come (loop-1 P1-1). The
+  // invalidate(reason: .actionPerformed); the other moments still teach when they first come. The
   // listeners go on once per card, however often the tip engine asks for a presentation. A click, not the press
-  // before it, retires the tip, so the card never changes under the pointer and the first Add always lands (P2-5).
+  // before it, retires the tip, so the card never changes under the pointer and the first Add always lands.
   function askUsed(ask: HTMLElement, ...events: string[]) {
     const done = new AbortController();
     const used = () => {
@@ -441,9 +440,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     for (const type of ['click', 'keydown']) ask.addEventListener(type, used, { capture: true, signal: done.signal });
   }
 
-  // A tell's tip is folded into the tell as its last section, under what it explains (loop-1 P2-1). `teaches` is the
+  // A tell's tip is folded into the tell as its last section, under what it explains. `teaches` is the
   // control the tip is about; without it there is nothing to teach. The tip is read inside the tell's own time,
-  // which grows to the tip-bearing length counted from when the tell appeared (P2-2).
+  // which grows to the tip-bearing length counted from when the tell appeared.
   function tellTip(event: string | undefined, ids: string[], card: HTMLElement, teaches: HTMLElement | null | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
     if (!teaches) return;
@@ -455,7 +454,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } }), parameters, actions);
   }
 
-  // Once the message is sent, the Added tell and its undo no longer apply (journey B P1-2).
+  // Once the message is sent, the Added tell and its undo no longer apply.
   function retireSentTell() {
     if (!insertion) return;
     insertion = undefined;
@@ -463,7 +462,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Passwords offers to save after you submit, never while you type (§16): bleib acts on a message only once it is seen
-  // to go, when the composer empties after Send or Return (loop 1 P1-7).
+  // to go, when the composer empties after Send or Return.
   function watchSend() {
     if (muted || page.state !== 'chat' || tour.blocking()) return;
     afterInput.settle();
@@ -471,7 +470,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const text = draft(editor);
     if (!text.trim()) return;
     const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text);
-    // Facts told on the way to a task are offered one by one (journey loop 4 P1-5).
+    // Facts told on the way to a task are offered one by one.
     const facts = typedText ? taskFacts(typedText, language) : [];
     const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : facts.length ? undefined : typedText && candidateFact(typedText);
     const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, facts, receipts: sentReceipts(editor, text) };
@@ -479,7 +478,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
   }
 
-  // An add counts as shared only for the details its message still held when it went (loop 1 P1-8): a detail taken
+  // An add counts as shared only for the details its message still held when it went: a detail taken
   // out with its × or edited away is left out, and an add taken out entirely never counts.
   function sentReceipts(editor: HTMLElement, text: string): SentReceipt[] {
     if (insertion?.editor !== editor) return [];
@@ -562,7 +561,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else {
       // A "Verify you are human" or consent step: bleib waits quietly and carries on once the chat box appears. A new
       // address (ChatGPT's temporary chat moving to /c/…) drops the composer for a moment, so "paused" waits until the
-      // page has stayed without one (real-site finding 29).
+      // page has stayed without one.
       controls.replaceChildren();
       clearTimeout(pausedTimer);
       if (!challengePage()) pausedTimer = setTimeout(showPaused, pausedAfter);
@@ -765,7 +764,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Save to bleib? for a private fact asks once its message is sent, as Passwords asks after you submit.
-  // A new home offers to update the old one in the same card: "Update “I live in Berlin.” → Hamburg" (journey loop 4 P1-5).
+  // A new home offers to update the old one in the same card: "Update “I live in Berlin.” → Hamburg".
   function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined, replaces?: string, everyday?: true) {
     const label = shortLabel(note, kind, language);
     const save = button(replaces ? copy.update : copy.save, async () => {
@@ -787,8 +786,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
     const error = status('');
-    // A Private save says what is saved with the lock: "🔒 Asthma", "🔒 Sam · Partner" (P2-4). An everyday like keeps
-    // its own symbol, and its tip says bleib asks this once (real-site finding 32).
+    // A Private save says what is saved with the lock: "🔒 Asthma", "🔒 Sam · Partner". An everyday like keeps
+    // its own symbol, and its tip says bleib asks this once.
     const offer = card(replaces ? copy.updateTitle(replaces, label.text) : copy.saveTitle,
       cardPills(exactPill(pill(note, kind, replaces || everyday ? label : { ...label, symbol: 'lock' }), note)), footer, error);
     offer.classList.add('save-offer');
@@ -832,7 +831,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
   }
 
-  // Show What bleib Can Add always answers (real-site finding 11): the ask, the one already showing, or that nothing fits.
+  // Show What bleib Can Add always answers: the ask, the one already showing, or that nothing fits.
   async function showWhatFits(editor: HTMLElement, text: string) {
     const showing = controls.querySelector<HTMLElement>(':scope > .chat-add:not([data-refreshing]) .share-confirm');
     if (showing) { showing.focus({ preventScroll: true }); return; }
@@ -935,7 +934,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (fromRow) offer.focusResult();
           return true;
         };
-        // Not Now on the Private detail declines only that detail (loop 5 journey P2-5): the everyday ones still go in.
+        // Not Now on the Private detail declines only that detail: the everyday ones still go in.
         const declined = async () => {
           const everyday = include.filter(index => !pills.find(item => item.index === index)?.privateDetail);
           const rest = everyday.length ? await release(everyday, mode) : undefined;
@@ -1029,7 +1028,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // A private share waits for the person in their bleib. Approving there returns them to this tab and adds the detail by
-  // itself (journey C P1-14): the worker says so, and coming back to the tab checks once more, so there is no Check Again.
+  // itself: the worker says so, and coming back to the tab checks once more, so there is no Check Again.
   function showApproval(id: string, recheck: () => Promise<Reply | undefined>,
     insert: (result: Reply) => void, dismiss: () => Promise<void>) {
     let running = false;
@@ -1045,7 +1044,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       } finally { running = false; }
     };
     // Add already said yes: the small approval window opens at once with the device's own verification, and this row
-    // only waits for it, with the window one click away if it went behind (journey loop 4 P1-4).
+    // only waits for it, with the window one click away if it went behind.
     const ask = chatAsk(copy.approveWaiting, copy.notNow, dismiss, true);
     const review = askButton(copy.showWindow, async () => { await request('approval', { id }); }, true);
     ask.addAction(review);
@@ -1054,7 +1053,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (approvalWait?.id === id) approvalWait = undefined;
       if (ask.row.isConnected) await dismiss();
     } };
-    // The approval row never takes the keyboard from the draft (journey B P0-3); a keyboard user already in the row moves on.
+    // The approval row never takes the keyboard from the draft; a keyboard user already in the row moves on.
     const fromRow = controls.contains(shadow.activeElement);
     controls.replaceChildren(ask.row);
     positionBanner();
@@ -1078,7 +1077,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
     const userDraft = previous ? original.slice(previous.prefix.length) : original;
-    // Each memory goes in as its stored sentence (loop 1 P1-4). The second receipt covers the new details; the
+    // Each memory goes in as its stored sentence. The second receipt covers the new details; the
     // already shared ones stay in the same line.
     const facts = result.facts?.length === indices.length ? result.facts : aboutFacts(result.content, indices.length);
     const earlier = previous?.parts?.map(part => part.text);
@@ -1122,8 +1121,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       void tipActionPerformed('receipt-opened');
       const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[]; sent: boolean };
       const { details, exact } = meta.sent ? meta : unsentReceipt(id, meta);
-      // The same labels as the ask's pills (loop 1 P1-5): "Gangplatz", not the kind "Vorlieben".
-      // Until the message goes, the receipt says the AI has not received it (loop 1 P1-8).
+      // The same labels as the ask's pills: "Gangplatz", not the kind "Vorlieben".
+      // Until the message goes, the receipt says the AI has not received it.
       return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
         state: meta.sent ? words.sent : words.state,
         exact, pills: details.map(({ kind, detail }) => pill('', kind, shortLabel(detail ?? '', kind, language))) };
@@ -1133,7 +1132,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Before Send, a receipt shows what the draft still holds: a detail taken out with its × or edited away leaves its pill
-  // and its sentence (real-site finding 18), as the sent receipt does.
+  // and its sentence, as the sent receipt does.
   function unsentReceipt(id: string, meta: { exact: string; details: { kind: string; detail?: string }[] }) {
     const receipt = insertion?.receipts.find(item => item.id === id);
     if (!receipt?.facts || receipt.facts.length !== meta.details.length || page.state !== 'chat' || insertion?.editor !== page.editor) return meta;
@@ -1168,7 +1167,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       for (const ticket of tickets) void request('undo-add', { ticket });
       insertion = undefined;
       resting();
-      // Undo removes the detail, never the way on: the tour's next step stays in the tell (journey A P0-2).
+      // Undo removes the detail, never the way on: the tour's next step stays in the tell.
       const continued = tour.practice() ? tour.continued(false) : undefined;
       tells.show(notification(copy.draftRemoved, ...(continued ? [actions(continued)] : [])));
     } else {
@@ -1179,7 +1178,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return true;
   }
 
-  // Undo always works or says so (real-site finding 17): the Added tell keeps its other pills and says to take the line
+  // Undo always works or says so: the Added tell keeps its other pills and says to take the line
   // out in the box.
   function removalFailed() {
     const shown = tells.region.querySelector<HTMLElement>(':scope > .bleib-card');
@@ -1212,7 +1211,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function onInput(event: Event) {
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
     // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
-    // as it changes; the draft is checked once it is committed, so nothing interrupts the composition (loop-2 P1-2).
+    // as it changes; the draft is checked once it is committed, so nothing interrupts the composition.
     const composing = event instanceof InputEvent && event.isComposing;
     if (composing) {
       if (event.isTrusted && event.inputType === 'insertCompositionText') follow(page.editor, event);
@@ -1229,7 +1228,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
-    // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask (real-site finding 28).
+    // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask.
     if (emptyDraft(page.editor)) startOver();
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
@@ -1480,11 +1479,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const shown = tells.region.firstElementChild;
     if (shown instanceof HTMLElement) moveInToolbar(event, shown);
   }, { signal });
-  // A click on bleib's buttons at the composer keeps the caret in the draft, as AutoFill's list does (journey B P0-3).
+  // A click on bleib's buttons at the composer keeps the caret in the draft, as AutoFill's list does.
   controls.addEventListener('pointerdown', event => {
     if (event.target instanceof Element && event.target.closest('button') && !event.target.closest('[popover]')) event.preventDefault();
   }, { signal });
-  // Something of bleib's that shows at the composer is spoken once and described on the composer (P1-1).
+  // Something of bleib's that shows at the composer is spoken once and described on the composer.
   new MutationObserver(describeControls).observe(controls, { childList: true });
   signal.addEventListener('abort', composerKeys.clear, { once: true });
   document.addEventListener('paste', event => {
@@ -1510,7 +1509,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
   document.addEventListener('input', onInput, listening);
-  // The person's own Send also tells the import tour that its prompt has left (loop 5 security P1-2).
+  // The person's own Send also tells the import tour that its prompt has left.
   const tourSend = () => { const site = destination(location.href)?.site; if (site && page.state === 'chat') tour.sending(site, page.editor); };
   document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
   document.addEventListener('keydown', event => {
@@ -1606,7 +1605,7 @@ async function startControls() {
       account.state === 'stable_account' ? stable : () => false);
   } catch { active.abort(); }
 }
-// One instance per extension version (journey loop 4 P2-16): a second injection of this version does nothing, and an
+// One instance per extension version: a second injection of this version does nothing, and an
 // update's injection replaces the old version's controls.
 if (claimTab(globalThis as Parameters<typeof claimTab>[0], chrome.runtime.getManifest().version)) {
   for (const host of orphanHosts(document.documentElement, openShadow)) host.remove();

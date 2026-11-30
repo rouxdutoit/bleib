@@ -10,7 +10,7 @@ export function purposeTasks(purpose = '') {
 }
 
 // The receipt names what was shared with the same pills as the ask, says what it was for in its meta line and shows
-// the exact text inline, so one look answers "what did this AI get?" (loop 1 P1-5).
+// the exact text inline, so one look answers "what did this AI get?"
 export type ReceiptPeek = { date: string; why?: string; state?: string; pills: HTMLElement[]; exact?: string };
 type ReceiptCopy = { button: string; title: string; loading: string; unavailable: string; state: string; activity: string };
 
@@ -39,7 +39,7 @@ export function receiptPopover(copy: ReceiptCopy, getMeta: () => Promise<Receipt
     }
     const line = element('p', '', 'receipt-line');
     line.append(element('span', [...purposeTasks(meta.why), meta.date].join(' · ')), element('span', meta.state ?? copy.state, 'secondary'));
-    // The exact text reads as plain secondary text on the card, as in the Activity detail, never as a field (loop-2 P2-3).
+    // The exact text reads as plain secondary text on the card, as in the Activity detail, never as a field.
     const exact = element('p', meta.exact ?? '', 'save-exact secondary');
     exact.dir = 'auto';
     output.replaceChildren(line, ...(meta.pills.length ? [cardPills(...meta.pills)] : []), ...(meta.exact ? [exact] : []));

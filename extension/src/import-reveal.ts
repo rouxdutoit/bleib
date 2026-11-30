@@ -11,10 +11,10 @@ import { groupFooter, listRows, providerIcon, rowContent, rowList } from './ui/l
 import type { Site } from './providers';
 
 // `already` marks what the AI kept that bleib already had, `left` what the person left unticked: listed and counted with
-// the rest, quietly, so the reveal describes everything the AI kept (loop 3 P1-2).
+// the rest, quietly, so the reveal describes everything the AI kept.
 export type RevealGroup = ImportGroup | 'asked';
 export type RevealItem = { content: string; group: RevealGroup; category: MemoryCategory; sensitive: boolean; already?: boolean; left?: boolean;
-  // Where the reveal is also the review (journey loop 4 P1-1): the row's own tick or choice in place of its plain text, a
+  // Where the reveal is also the review: the row's own tick or choice in place of its plain text, a
   // secondary line under it (why it waits, what it differs from), and whether it counts in the hero right now (a line bleib
   // left out for safety counts only once the person ticks it, P2-5).
   control?: HTMLElement; extra?: HTMLElement; counted?: () => boolean; asked?: boolean };
@@ -22,11 +22,11 @@ export type RevealItem = { content: string; group: RevealGroup; category: Memory
 export type RevealLive = { refresh(): void; undo?: HTMLButtonElement };
 type Reveal = {
   name: string;
-  // The AI's own mark leads the sheet (loop 3 P2-7).
+  // The AI's own mark leads the sheet.
   site?: Site;
   items: RevealItem[];
   // Lines of the answer bleib couldn't read and the person didn't add; `complete` is false when anything the AI kept
-  // isn't in bleib (an unread line, a row left unticked), so the closing line never says "all" (promise audit 3 N21).
+  // isn't in bleib (an unread line, a row left unticked), so the closing line never says "all".
   unread?: string[];
   complete?: boolean | (() => boolean);
   // Lines bleib itself left out for safety (a secret, an instruction to an AI), still unticked, and the first one's tick.
@@ -152,7 +152,7 @@ function revealGroups(view: OwnerView, items: RevealItem[], name: string) {
     rows.classList.add('text-rows');
     const quiet = (entry: RevealItem) => entry.already || entry.left;
     // A long answer (ChatGPT keeps 300 and more, spike 29 Nov 2026) reads by category, and a long group shows its first
-    // rows with Show All; a row that waits for the person (a reason, a choice) always shows (founder, loop 5).
+    // rows with Show All; a row that waits for the person (a reason, a choice) always shows (founder).
     const byCategory = (list: RevealItem[]) => kept.length > foldAfter ? [...list].sort((a, b) => a.category.localeCompare(b.category)) : list;
     const ordered = [...byCategory(kept.filter(entry => !quiet(entry))), ...kept.filter(quiet)];
     let shown = 0;
@@ -160,7 +160,7 @@ function revealGroups(view: OwnerView, items: RevealItem[], name: string) {
     for (const item of ordered) {
       const text = item.control ?? element('span', item.content, 'cell-copy');
       text.dir = 'auto';
-      // A past question carries no category chip: it isn't a memory of that kind (real-site run N6).
+      // A past question carries no category chip: it isn't a memory of that kind.
       const pills = item.already ? actions(symbolPill(alreadyPill(view.language))) : item.left ? actions(symbolPill(leftPill(view.language)))
         : item.asked ? undefined : actions(kindPill(view, item.category), ...(item.sensitive && item.category !== 'private' ? [symbolPill(view.language === 'de' ? 'Privat' : 'Private')] : []));
       const row = element('li');

@@ -193,7 +193,7 @@ export function pickWorkingRules<T>(rules: WorkingRule<T>[], target: RuleAudienc
   return { picked, conflicts };
 }
 
-// A rule offered at the message box must fit the task (journey loop 4 P2-15): "When I ask for code, always use
+// A rule offered at the message box must fit the task: "When I ask for code, always use
 // TypeScript." belongs on "Write a function that…", never on a cover letter. A rule about code, or one whose "when I
 // ask for…" names code, fits only a coding task; one whose condition names another subject needs that subject in the
 // task; any other rule fits every task bleib adds rules to.

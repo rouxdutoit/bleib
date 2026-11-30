@@ -10,9 +10,9 @@ export const kinds = [
   'activities', 'health', 'finances', 'relationships', 'credentials', 'private', 'working-rules',
 ] as const;
 export type Kind = (typeof kinds)[number];
-// Private by default: these kinds always ask before an AI sees them. A home city or a job is an everyday fact
-// (journey B P0-4); the person can still mark any memory Private. Identity is Private by its words, not its kind: a
-// birthday, an ID or pronouns are (memory-topics.ts), "My name is Mika." isn't (real-site finding 14).
+// Private by default: these kinds always ask before an AI sees them. A home city or a job is an everyday fact;
+// the person can still mark any memory Private. Identity is Private by its words, not its kind: a
+// birthday, an ID or pronouns are (memory-topics.ts), "My name is Mika." isn't.
 export const sensitiveKind = (kind: Kind) =>
   ['health', 'finances', 'relationships', 'contact', 'credentials', 'private'].includes(kind);
 
@@ -166,8 +166,8 @@ export interface Receipt {
   prev_hash: string | null;
   hash: string;
 }
-// A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go
-// (loop 1 P1-8); `sent_entries` lists the entries still in a message from which some were removed.
+// A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go;
+// `sent_entries` lists the entries still in a message from which some were removed.
 export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[] };
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }

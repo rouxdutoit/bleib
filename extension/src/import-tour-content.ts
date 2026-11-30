@@ -16,7 +16,7 @@ import { noticeClose } from './ui/bleib-card';
 const temporaryChat = [
   'button:is([data-testid="temporary-chat-button"], [aria-label="Temporary chat"]):is([data-state="on"], [data-state="active"], [data-state="checked"], [aria-pressed="true"])',
   '[aria-label="Incognito chat"][aria-pressed="true"]', 'button[aria-label="Turn off temporary chat"]', 'button[aria-label="Temporären Chat deaktivieren"]'].join(', ');
-// bleib sends its question at a person's pace: the prompt shows in the box for a moment first (finding 3).
+// bleib sends its question at a person's pace: the prompt shows in the box for a moment first.
 const humanPause = 1200;
 // How long bleib looks for the AI's Send button before it asks the person to press it.
 const sendWait = 5000;
@@ -25,7 +25,7 @@ const offShown = 2000;
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
-// The built-in practice task, used only when nothing the person brought in fits a better one (finding 11).
+// The built-in practice task, used only when nothing the person brought in fits a better one.
 const fallbackExample = ['Plan a weekend in Lisbon.', 'Plane ein Wochenende in Lissabon.'] as const;
 
 // The AI's own Send button for this composer: in its form, or beside it, as each AI draws it.
@@ -51,8 +51,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let newTabRequested = false;
   let completedPractice = false;
-  // bleib reads its own answer block once the AI has finished writing it, so nobody copies it (journey loop 4 P1-1), and
-  // only from the reply the AI wrote after the prompt left (loop 5 security P1-2): the page as it was when the prompt was
+  // bleib reads its own answer block once the AI has finished writing it, so nobody copies it, and
+  // only from the reply the AI wrote after the prompt left: the page as it was when the prompt was
   // written, and again at Send, is the baseline nothing in which is ever read.
   let settingsSince = performance.now();
   let settingsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -80,7 +80,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     answerSent = true;
     const result = settled ? await sendTour('answer', { text: settled }) : await sendTour('unreadable');
     if (result.state !== 'opened') { answerSent = false; return; }
-    // The card says where the answer went, in the one line it has, and never "Reading…" after that (finding 24).
+    // The card says where the answer went, in the one line it has, and never "Reading…" after that.
     if (current) current.stage = settled ? 'read' : 'unread';
     previousState = undefined;
     paintPast(site);
@@ -100,7 +100,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
 
   // Continue was the consent, and the sheet said so: bleib presses Send itself, once the prompt has shown for a moment,
-  // only in a regular chat with the prompt still exactly as written (finding 3). Where it can't find Send, it asks.
+  // only in a regular chat with the prompt still exactly as written. Where it can't find Send, it asks.
   function sendPrompt(site: Site, editor: HTMLElement, since = performance.now()) {
     clearTimeout(sendTimer);
     sendTimer = setTimeout(() => {
@@ -136,7 +136,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     reset();
   }
   const skip = (label: string) => button(label, () => skipStep());
-  // `dismiss: null` leaves the card without its ×, where the card's own Not Now is the one way out (loop 3 P2-5). While
+  // `dismiss: null` leaves the card without its ×, where the card's own Not Now is the one way out. While
   // bleib asks an AI, its × leaves that AI out and the run goes on.
   const show = (node: HTMLElement, dismiss: (() => void) | null = () => skipStep(), label = t('Skip This AI', 'Diese KI überspringen')) => {
     node.classList.add('tour-card');
@@ -183,7 +183,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     () => skipStep(), t('Skip Tour', 'Tour überspringen'));
   }
 
-  // The quiet check after an empty answer: the switch's state, read with no click, then the next AI (founder, loop 5).
+  // The quiet check after an empty answer: the switch's state, read with no click, then the next AI (founder).
   let checking = false;
   async function checkEmpty(site: Site) {
     if (checking) return;
@@ -275,7 +275,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (route.path !== providers[site].chat || route.hash || new URL(location.href).search || document.querySelector(temporaryChat)) {
       if (previousState === 'normal') return false;
       previousState = 'normal';
-      // One click opens the regular new chat the import needs; bleib never asks in a temporary chat (finding 3).
+      // One click opens the regular new chat the import needs; bleib never asks in a temporary chat.
       card(t('The import continues in a regular new chat.', 'Der Import geht in einem neuen normalen Chat weiter.'),
         actions(button(t('New Chat', 'Neuer Chat'), () => { location.assign(providers[site].origin + providers[site].chat); }, true)));
       return false;

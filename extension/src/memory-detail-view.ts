@@ -18,9 +18,9 @@ type EditValues = { title: string; body: string; category: MemoryCategory; sensi
 type Choices = Record<string, SharingChoice>;
 
 // In Edit, a value is the macOS pop-up button: its title is the current value, with the up/down chevrons. Private is
-// the switch beside it, never a category (journey C P1-1), and Working Rules are made in their own form.
+// the switch beside it, never a category, and Working Rules are made in their own form.
 function categoryMenu(view: OwnerView, current: MemoryCategory, change: (category: MemoryCategory) => void | Promise<void>) {
-  // In the order of their names, as a pop-up of peers is (loop 5 journey P2-14).
+  // In the order of their names, as a pop-up of peers is.
   const offered = (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules' && category !== 'private')
     .sort((a, b) => kindLabel(view, a).localeCompare(kindLabel(view, b), view.language));
   const menu = menuButton(kindLabel(view, current), offered.map(category => ({
@@ -85,7 +85,7 @@ export async function removeMemory(view: OwnerView, entry: Entry, update: Update
     await update(entry.id);
     view.banner(copy.restored);
   });
-  // The undo stays one Command-Z away; moving focus into the tell would hold it on screen (journey C P0-1).
+  // The undo stays one Command-Z away; moving focus into the tell would hold it on screen.
   view.banner(copy.gone, cardPills(memory));
 }
 
@@ -102,7 +102,7 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   // journey P2-14); a row says when it was shared.
   const title = words(language, 'Sharing', 'Teilen');
   // The dates follow the receipts, the same record as Activity, so it never says "not shared" about a memory an AI
-  // has seen (journey C P0-2).
+  // has seen.
   const shared = new Map<string, string>();
   for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt.time);
   const sharedDetail = (name: string) => {
@@ -114,7 +114,7 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   if (!entry.choices.length && !elsewhere.length) return placeholderGroup(title, words(language, 'Not shared yet', 'Noch nicht geteilt'));
   const others: [HTMLElement, HTMLElement][] = elsewhere.map(name => [textPair(name, sharedDetail(name)), element('span')]);
   return formGroup(title, [...entry.choices.map((ai): [HTMLElement, HTMLElement] => {
-    // The value is what bleib really does for this AI account, in every build (promise audit X04).
+    // The value is what bleib really does for this AI account, in every build.
     const label = (choice: SharingChoice) => sharingLabel(language, choice, entry.privateEntry);
     if (!choices) return [textPair(ai.name, sharedDetail(ai.name)), value(label(ai.choice))];
     const holder = element('div');
@@ -151,7 +151,7 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
 }
 
 // Category and Private change right in the record, as Reminders' info pane does, so marking a memory Private is two
-// clicks, not Edit, the switch and Done (journey loop 4 P2-12). The Edit sheet keeps both for a fuller change.
+// clicks, not Edit, the switch and Done. The Edit sheet keeps both for a fuller change.
 function detailCategory(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
   return categoryMenu(view, memoryCategory(entry), category => {
     if (category === memoryCategory(entry)) return;
@@ -172,7 +172,7 @@ function detailPrivacy(view: OwnerView, entry: MemoryDetail, update: Updated, ou
   return switchField(view.copy.private, toggle, false);
 }
 
-// `removeImport` takes out everything the import this memory came from brought (finding 31); `leaving` runs once it has.
+// `removeImport` takes out everything the import this memory came from brought; `leaving` runs once it has.
 export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>,
   removeImport?: (source: string, leaving: () => void) => Promise<void>) {
   const { copy, language } = view;
@@ -182,7 +182,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   title.tabIndex = -1;
   const output = alert();
   const backButton = button(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
-  // On the toolbar capsule beside Edit, as every toolbar item (loop 1 P2-18).
+  // On the toolbar capsule beside Edit, as every toolbar item.
   backButton.classList.add('split-back');
   const editButton = button(copy.edit, () => edit());
   const tools = actions(backButton, editButton);

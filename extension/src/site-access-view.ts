@@ -33,8 +33,8 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     const current = (await send({ action: 'popup-site' })).site;
     if (rows.isConnected && current) await select(current);
   }
-  // A text-led command row, as macOS 27 menus hide item symbols (loop 2 P2-6). It drills into a sub-view, so it ends in
-  // the chevron that says so, as bleib's navigation rows do; rows that open a window have none (loop 4 design P2-7).
+  // A text-led command row, as macOS 27 menus hide item symbols. It drills into a sub-view, so it ends in
+  // the chevron that says so, as bleib's navigation rows do; rows that open a window have none.
   const toggle = rowContent(button('', open), null, textPair(label), chevron());
   function leave() {
     clear();
@@ -115,7 +115,7 @@ export function chatAccessPane(language: 'en' | 'de') {
     show(changed ? on : !on);
     await render();
   });
-  // A disconnected AI reads off with "Disconnected" under its name; switching it on reconnects it (journey loop 4 P0-1).
+  // A disconnected AI reads off with "Disconnected" under its name; switching it on reconnects it.
   const siteRow = (site: Site, allowed: boolean, disconnected: boolean) => {
     const name = providers[site].name;
     const control = input('', 'checkbox');

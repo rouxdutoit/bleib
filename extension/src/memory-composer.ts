@@ -29,7 +29,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   let selected: string | undefined;
   let confirmation: HTMLDialogElement | undefined;
   let leaveRule: (() => void) | undefined;
-  // Working rules live behind the composer's + (Messages' apps button), not in a second row under it (P1-12). One
+  // Working rules live behind the composer's + (Messages' apps button), not in a second row under it. One
   // sheet at a time (HIG Sheets, journey C P1-18): Add replaces the conversation in place; Import closes Tell bleib first.
   const more = menuButton('', [
     { label: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), run: addRule },

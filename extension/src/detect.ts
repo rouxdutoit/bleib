@@ -6,14 +6,14 @@ import { plainQuotes } from '../../wallet/src/plain-text';
 
 const closedDiet = /^I (?:eat (?:vegetarian|vegan|pescatarian)|(?:don['’]t|do not|never) eat meat)[.!]?$/iu;
 // A German like in any word order: "Ich sitze im Restaurant gern am Fenster.", "Im Zug sitze ich lieber am Gang."
-// (real-site finding 32: only "Ich sitze gern …" was heard). A wish ("Ich möchte gern …") is a request, not a like.
+// (only "Ich sitze gern …" was heard). A wish ("Ich möchte gern …") is a request, not a like.
 const germanLike = /^(?:[Ii]ch|\p{Lu}\p{L}*(?: [\p{L}-]+){0,3} \p{L}+ ich)(?! (?:möchte|hätte|würde|will|wollte|könnte|brauche)\b)(?: [\p{L}-]+){0,6} (?:gern|gerne|lieber|am liebsten)(?: [\p{L}-]+){0,6}[.!]?$/u;
 
 // A statement about the person, worth offering to save: the usual openings, or one of the closed everyday forms
 // ("Ich reise am liebsten mit dem Zug", "I cook with a cast-iron pan"), so a request that only starts like one
 // ("Ich fahre morgen nach Hamburg und …") still gets an ask, and an instruction ("Antworte auf Deutsch") stays a
 // working-rule candidate.
-// A reply tone or style, or a medicine taken regularly, counts too, as a standing instruction or statement (promise audit P22).
+// A reply tone or style, or a medicine taken regularly, counts too, as a standing instruction or statement.
 // Typographic apostrophes read as plain ones; the fact keeps the person's own text.
 export function candidateFact(value: string): string | undefined {
   const original = value.trim();
@@ -25,12 +25,12 @@ export function candidateFact(value: string): string | undefined {
 }
 
 // What a sentence asks or tells the AI to do, the end of the person's own statements: "Suggest a breakfast",
-// "can you suggest some cafés?", "Schlag mir … vor", "kannst du mir … empfehlen?".
+// "can you suggest some cafés?", "Schlag mir … vor", "kannst du mir … empfehlen?"
 const request = /^(?:can|could|would|will|please|suggest|recommend|help|give|make|plan|find|write|tell|show|list|create|book|what|where|how|which|who|why|when|is there|are there|any|kannst|könntest|würdest|bitte|schlag|empfiehl|hilf|gib|mach|plane|finde|such|schreib|erzähl|zeig|nenn|erstell|buch|was|wo|wie|welche\p{L}*|wer|warum|wann|gibt es)(?![\p{L}\p{N}])/iu;
 
 // A fact told with a task, before or after it: "I like green tea in the morning. Suggest a breakfast for tomorrow.",
 // "I just moved to Hamburg, can you suggest some cafés?", "Book me a table for two on Friday; I'm allergic to peanuts."
-// (real-site finding 19). Each of the person's statements that bleib can place is offered on its own, a Private one
+// Each of the person's statements that bleib can place is offered on its own, a Private one
 // too; a draft with no task keeps the lone-fact path. Each fact is a verbatim piece of the draft, so the background
 // can check it against the sent message.
 export function taskFacts(value: string, language: 'en' | 'de' = 'en'): string[] {

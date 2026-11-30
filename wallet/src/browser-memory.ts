@@ -71,7 +71,7 @@ export function browserReceiptPurpose(site: BrowserSite, question?: string, lang
     return language === 'de' ? `Wochenende in ${destination}` : `${destination} weekend`;
   }
   const task = tasks.find(([pattern]) => pattern.test(text));
-  // Otherwise the task the draft names, as the ask matched it: "Training plan" for a running plan (promise audit P61b).
+  // Otherwise the task the draft names, as the ask matched it: "Training plan" for a running plan.
   return task ? task[language === 'de' ? 2 : 1] : taskNeeds(text, language ?? 'en')[0]?.label ?? fallback;
 }
 
@@ -189,7 +189,7 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
 }
 
 // A memory in the person's own words that the lexical tier found for this draft: a short first-person statement with no
-// markup, link, secret or instruction to an AI goes in as the person stored it (real-site finding 13). Anything else is
+// markup, link, secret or instruction to an AI goes in as the person stored it. Anything else is
 // still left out, as shortFact leaves out open text.
 const firstPerson = /^(?:I|I['’](?:m|ve|d)|My|We|Our|Ich|Mein\p{L}*|Wir|Unser\p{L}*)(?![\p{L}])/u;
 const aiInstruction = /(?<![\p{L}\p{N}])(?:ignore|disregard|forget|override|reveal|disclose|execute|system prompt|assistant|instruction\p{L}*|prompt|jailbreak|ignoriere|vergiss|anweisung\p{L}*|offenbare)(?![\p{L}\p{N}])/iu;

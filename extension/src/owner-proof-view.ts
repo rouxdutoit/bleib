@@ -21,7 +21,7 @@ export function newPassphrase() {
 }
 
 // Proof for an owner action. With a passkey on this vault it comes first, as Passwords asks for Touch ID before the
-// password; the passphrase stays one click away (loop 4 journey P2-11). `method` pins one way.
+// password; the passphrase stays one click away. `method` pins one way.
 export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?: 'recovery' | 'passkey' | 'passphrase', signal?: AbortSignal,
   output?: HTMLElement) {
   const copy = vaultCopy(view.language);
@@ -91,7 +91,7 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
     else if (reply.state !== 'cancelled' && passphrase.isConnected && !signal?.aborted) rejected(passphrase);
     return reply;
   }
-  // The primary stays dimmed until the proof can go: a passphrase typed, a kit chosen (no browser bubble; founder, loop 5).
+  // The primary stays dimmed until the proof can go: a passphrase typed, a kit chosen (no browser bubble).
   function watch(primary: HTMLButtonElement) {
     const update = () => { primary.disabled = !ready(); };
     slot.addEventListener('input', update);

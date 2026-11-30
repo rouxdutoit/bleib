@@ -1,11 +1,11 @@
 import type { Kind } from './domain.js';
 import { plainQuotes } from './plain-text.js';
 
-// Open-text topics for memories as the AIs keep them (real-site finding 8): ChatGPT's export is mostly "I have asked
+// Open-text topics for memories as the AIs keep them: ChatGPT's export is mostly "I have asked
 // about …" history and founder or work lines, with a few genuinely sensitive ones. Closed templates (picker.ts,
 // everyday-facts.ts) still decide slots; these word lists decide only the category, whether a line is a past question,
 // and whether it is sensitive enough to stay Private. Private is for health, money, IDs, an exact address, relationships,
-// contact details and credentials, never a bin for what bleib can't place (founder, LOOPFIX 6 P0-2).
+// contact details and credentials, never a bin for what bleib can't place (founder).
 
 const statement = (text: string) => plainQuotes(text).normalize('NFKC').trim().replace(/\s+/gu, ' ');
 const B = '(?<![\\p{L}\\p{N}])';
@@ -17,15 +17,15 @@ const stems = (source: string) => new RegExp(`${B}(?:${source})`, 'iu');
 // "I have asked about …", "I have investigated …", "The user asked …", "Ich habe mich nach … erkundigt": what someone
 // asked an AI once, kept by ChatGPT as chat history. Rarely useful as standing context.
 const askedEn = /^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:also |previously |recently |often |repeatedly |once |frequently )*(?:(?:asked|inquired|enquired|queried|requested|sought|been asking)(?: (?:chatgpt|claude|gemini|you|the assistant))? (?:about|how|whether|what|which|if|why|where|when|who|for (?:help|advice|tips|ideas|recommendations|information|suggestions|a list|examples))|wanted to know|investigated|researched|explored|looked (?:into|up)|been (?:researching|exploring|looking into|investigating)|searched for|compared|brainstormed)\b/iu;
-// The wider shapes a real export keeps as chat history (re-test of 0.9.11): "I have requested short outreach pitches.",
-// "I have discussed an example involving …", "I stated in October 2026 that …", "I have used Munich as an example city.".
+// The wider shapes a real export keeps as chat history: "I have requested short outreach pitches.",
+// "I have discussed an example involving …", "I stated in October 2026 that …", "I have used Munich as an example city."
 // A talk with someone in the person's life ("discussed the move with my landlord") is not a chat with an AI.
 const askedEnWide = /^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:also |previously |recently |often |repeatedly |once )*(?:requested\b|discussed\b(?!.*\bwith (?:my|our|his|her|their)\b)|(?:stated|mentioned|said|noted|explained|indicated)(?: to (?:chatgpt|claude|gemini|you|the assistant))? (?:in|on|during|earlier|before|last|at one point)\b|used .{1,80} as (?:an? )?(?:example|illustration|sample|test case)\b)/iu;
 const askedDe = /^(?:(?:der |die )?(?:nutzer|nutzerin|benutzer|benutzerin) hat |ich habe |hat )(?:mich |sich )?(?:auch |schon |früher |kürzlich |mehrfach |oft |einmal )*(?:(?:nach|über|zu|wegen) .{2,160} )?(?:gefragt|erfragt|erkundigt|recherchiert|informiert|untersucht|nachgefragt|nachgeschlagen|verglichen|gesucht)\b/iu;
 const askedDeLead = /^(?:ich habe|hat) (?:mich |sich )?(?:auch |schon |früher |kürzlich )*(?:gefragt|recherchiert|untersucht|nachgefragt|mich erkundigt|mich informiert)\b/iu;
 
 // German, with its verb last: "Ich habe kurze Pitches angefordert.", "Ich habe ein Beispiel mit einer Bäckerei besprochen.",
-// "Ich habe im Oktober 2026 gesagt, dass …", "Ich habe München als Beispielstadt verwendet.", "Ich habe mir … angesehen.".
+// "Ich habe im Oktober 2026 gesagt, dass …", "Ich habe München als Beispielstadt verwendet.", "Ich habe mir … angesehen."
 const askedDeWide = /^(?:(?:der |die )?(?:nutzer|nutzerin|benutzer|benutzerin) hat |ich habe |hat )(?:(?!.*\bmit (?:meine[mr]?|unsere[mr]?|seine[mr]?|ihre[mr]?)\b).{2,160} (?:angefordert|angefragt|besprochen|diskutiert|verglichen|durchgespielt|gebrainstormt)|(?:mir|sich) .{2,160} (?:angesehen|angeschaut|durchgelesen)|(?:im|am|letzte[nm]?|vor) .{2,40} (?:gesagt|erwähnt|angegeben|geschrieben)|.{2,80} als (?:ein |eine |einen )?beispiel\p{L}* (?:verwendet|benutzt|genommen|genutzt|gewählt))\b/iu;
 export function pastQuestion(text: string) {
   const content = statement(text);
@@ -79,7 +79,7 @@ export function sensitiveTopic(text: string): Kind | undefined {
   return sensitiveTopics.find(([, pattern]) => pattern.test(content))?.[0];
 }
 
-// Building a company and doing the work: founders' lines are Work, never Preferences (real-site finding 8).
+// Building a company and doing the work: founders' lines are Work, never Preferences.
 const workEn = words([
   'startup|start-up|company|companies|business(?:es)?|brand|founder|co-?founder|founding|venture|enterprise|saas|b2b|b2c|d2c|e-?commerce|marketplace|shopify',
   'product(?:s|ion)?|prototype|mvp|launch(?:ed|ing)?|roadmap|go-to-market|pricing|customers?|clients?|users? research|user interviews?|pitch(?: deck)?|investors?|funding|seed round|pre-seed|series a|angel',
@@ -90,7 +90,7 @@ const workEn = words([
   'meeting|stand-?up|deadline|project|projects|client work|consulting|consultant|workshop|conference|keynote|presentation|slides|okrs?|kpis?|strategy|stakeholders?',
   'code|coding|programming|developer|engineer(?:ing)?|software|typescript|javascript|python|rust|golang|react|backend|frontend|api|database|deploy(?:ment)?|devops|repository|github',
   'design(?:er|ing)?|ux|ui|figma|copywriting|writing (?:a|my) (?:book|newsletter)|editor|publisher|portfolio|workspace|office|cowork(?:ing)?|remote work|work(?:ing)? on|my work',
-  // Product wants, worries and findings (re-test of 0.9.11: "I want <product> users to …", "the demo", "stock data").
+  // Product wants, worries and findings ("I want <product> users to …", "the demo", "stock data").
   'users|end users|user base|shop owners|demos?|partner (?:shops|stores|brands|companies|businesses|cafés|cafes)|stock data|inventory data|product data|sample data|(?:in)?accurate data|data quality',
   'availability|target (?:market|group|audience|segment)|segments?|competitors?|use cases?|features?|pilots?|beta testers?|ai agents?|ai (?:tools?|models?|products?|startups?)|llms?|large language models?|generative ai|artificial intelligence|machine learning',
   'subscriptions?|waitlist|wait list|showroom|negotiat(?:e|es|ing|ion)|minimum order|terms and conditions|booking page|redesign(?:ing)?|manuals?|charges|stockists?|atelier|sell(?:s|ing)?|sales|prices?|channels?|trade fairs?|exhibit(?:ion)?|onboarding|paying (?:\\p{L}+ )?(?:customers|users|shops|stores|clients)|\\d+ (?:shops|stores|customers|users|clients|subscribers|orders)|keep the books|bookkeeper|tax advis[eo]r|quality checks?|orders|shipping|warehouse|stock levels|samples?|moq|lead times?|wholesale',
@@ -129,7 +129,7 @@ export function everydayTopic(text: string): Kind | undefined {
   return everydayTopics.find(([, pattern]) => pattern.test(content))?.[0];
 }
 
-// "My name is Mika." is how to address someone, not a secret (finding 14): an everyday identity line. A birthday, an ID
+// "My name is Mika." is how to address someone, not a secret: an everyday identity line. A birthday, an ID
 // or pronouns still are Private by sensitiveTopic.
 const nameLead = /^(?:my name is|my first name is|i(?: am|['’]m) called|call me|i go by|mein name ist|mein vorname ist|ich heiße|nenn mich)\s+(.+?)[.!]?$/iu;
 const nameValue = /^\p{Lu}[\p{L}'’-]{1,30}(?: \p{Lu}[\p{L}'’-]{1,30})?$/u;

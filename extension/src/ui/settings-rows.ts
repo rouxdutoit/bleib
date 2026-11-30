@@ -15,7 +15,7 @@ export function removableRow(icon: HTMLElement | SVGSVGElement | null, title: st
 
 // Security Recommendations and System Settings' checks: a green tick or an orange warning, the check, and on a row
 // that needs it the button that fixes it. The symbol is named, so the state never rests on colour alone.
-// A suggestion is calm: the information glyph in secondary ink, never the warning a problem gets (design loop 4 P2-9).
+// A suggestion is calm: the information glyph in secondary ink, never the warning a problem gets.
 export function checkRow(ok: boolean | 'suggest', stateLabel: string, title: string, subtitle?: string, fix?: HTMLElement) {
   const state = ok === 'suggest' ? 'suggest' : ok ? 'ok' : 'warn';
   const symbol = materialSymbol(state === 'suggest' ? 'info' : state === 'ok' ? 'check_circle' : 'warning');

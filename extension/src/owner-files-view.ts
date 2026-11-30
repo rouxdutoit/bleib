@@ -92,7 +92,7 @@ function weeklyWidget({ copy }: OwnerView, summary: Summary) {
   const total = element('p', '', 'weekly-total');
   const { facts, agents, hasBrowserDrafts } = summary;
   // The figure counts details that reached an AI, so it says "sent", the word the receipts below use; a draft never
-  // sent has a receipt marked "not sent" and isn't counted (journey loop 4 P2-18).
+  // sent has a receipt marked "not sent" and isn't counted.
   const count = copy.facts(facts, agents);
   total.append(element('strong', String(facts)), document.createTextNode(' ' + count));
   const privacy = element('p', '', 'widget-privacy secondary');
@@ -247,7 +247,7 @@ function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
 // A list row reads as a person would say it: the task, then what went ("Trip planning · Aisle seat, Vegetarian, Train").
 function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
-  // A receipt where nothing went says so, so it never reads like a share (loop 5 journey P2-14).
+  // A receipt where nothing went says so, so it never reads like a share.
   const shared = entry.content ? sharedLabels(view.language, entry).map(label => label.text).join(', ') : t('Nothing shared', 'Nichts geteilt');
   const unsent = entry.content && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed') ? t('Not sent', 'Nicht gesendet') : '';
   return [purposeTasks(entry.purpose).join(', '), shared, unsent].filter(Boolean).join(' · ');
@@ -255,7 +255,7 @@ function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
 
 function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
-  // Plain secondary text, as the chat receipt shows it (loop 2 P2-3): a box would read as a field to type in.
+  // Plain secondary text, as the chat receipt shows it: a box would read as a field to type in.
   const exact = element('p', entry.content, 'secondary receipt-exact');
   exact.dir = 'auto';
   return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))), disclosure(copy.exactText, exact)];
@@ -288,7 +288,7 @@ function receiptDestination({ copy }: OwnerView, entry: Receipt) {
   return [entry.provider ?? entry.destination, entry.model, entry.destination_host, evidence].filter(Boolean).join(' · ');
 }
 
-// A draft add counts as shared only once its message is sent (loop 1 P1-8); until then the receipt says so.
+// A draft add counts as shared only once its message is sent; until then the receipt says so.
 function receiptState({ language }: OwnerView, entry: ActivityReceipt) {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   if (entry.insertion === 'unconfirmed') return t('Insertion not confirmed', 'Einfügen nicht bestätigt');
@@ -313,7 +313,7 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
       : element('p', copy.nothingElse, 'secondary');
   const automatic = entry.browser_share_mode === 'automatic' && entry.browser_account_hint;
   // Codes a person rarely needs wait under More details: the receipt's ID and, for an automatic add, which account of
-  // the AI it was for (journey loop 4 P2-18).
+  // the AI it was for.
   const technical = element('div', '', 'receipt-technical');
   technical.append(...(automatic ? [element('p', `${copy.aiAccount}: ${automatic.slice(0, 8)}`, 'secondary')] : []),
     element('p', copy.receiptId + ': ', 'secondary'));

@@ -35,7 +35,7 @@ const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, che
 
 
 // "Bring your memories", as System Settings → Internet Accounts lists accounts and Setup Assistant ends a privacy step
-// (founder, loop 5). Screen 1 chooses and signs in: one tile per AI with its mark, its name and its account line ("Signed
+// (founder). Screen 1 chooses and signs in: one tile per AI with its mark, its name and its account line ("Signed
 // In" or "Sign In…"); unticking dims the tile. The privacy line sits above the buttons with "How bleib handles your
 // data…". Continue asks every AI chosen by itself. Screen 2 (the same sheet once the run starts) shows each AI's progress
 // live while bleib asks, and becomes the summary that waits once the run is over (findings 1, 6, 24).
@@ -64,12 +64,12 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
 type Sheet = { body: HTMLElement[]; primary: HTMLButtonElement; after: HTMLButtonElement; notice?: HTMLElement };
 
 // How long Continue may wait for the run to start before it says why (a browser prompt left unanswered, or an AI that
-// didn't open), with Try Again in its place (N20). Never a silent wait.
+// didn't open), with Try Again in its place. Never a silent wait.
 const startPatience = 10_000;
 type Attempt = { current(): boolean; stage: 'access' | 'start' };
 
 // Continue: the tap is the consent for every AI chosen (the sheet says bleib sends one question to each), so the
-// background turns Chat Access on for each and asks the first one; the sheet becomes the run's progress (finding 6).
+// background turns Chat Access on for each and asks the first one; the sheet becomes the run's progress.
 // A newer tap (Try Again) replaces this one: once it isn't `current`, it starts nothing.
 async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<boolean>, close: () => void,
   consent: (site: Site) => void, output: HTMLElement, skip?: (opened: boolean) => void | Promise<void>, attempt?: Attempt) {
@@ -78,13 +78,13 @@ async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<
   await granted;
   if (attempt && !attempt.current()) return;
   if (attempt) attempt.stage = 'start';
-  // The AIs still to come after this one, in the order chosen, so the run goes straight on to each (journey loop 4 P1-1).
+  // The AIs still to come after this one, in the order chosen, so the run goes straight on to each.
   const queue = checklist.selected.filter(item => item !== site && checklist.done[item] === undefined && !checklist.skipped.includes(item));
   const result = await tourMessage('start', { site, language: view.language, checklist: true, queue });
   if (attempt && !attempt.current()) return;
   if (result.state === 'consent_required') { consent(site); return; }
   if (result.state !== 'opened') { view.report(result, output); return; }
-  // "Reading…" is stored only once bleib really asks (finding 1).
+  // "Reading…" is stored only once bleib really asks.
   storeChecklist(begin(checklist, site));
   history.replaceState(null, '', '#import-run');
   close();
@@ -221,7 +221,7 @@ async function readRun(): Promise<LiveRun | undefined> {
 
 // Screen 2: each AI's row says what is happening, live (findings 1, 6): its account line before anything runs, "Opening…"
 // and "Reading…" only while bleib does that, then what it found. A step that hasn't started within 10 s says so with
-// Try Again (finding 2). Once the run is over it is the summary, which waits for Done (finding 24): what each AI kept,
+// Try Again. Once the run is over it is the summary, which waits for Done: what each AI kept,
 // whose memory is off, Switch Off where it is still on, and Try It where practice waits.
 function progressSheet(view: OwnerView, checklist: Checklist, close: () => void): Sheet {
   const t = translate(view);
@@ -271,7 +271,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   }, true);
   // Its words (Continue, Try It in …, Done) come from the run, which the sheet reads after it opens. Until then the
   // button waits hidden, so the sheet never shows a default button without a name, or one Return could press before
-  // bleib knows what it does (lf7 gate: axe caught the summary's primary empty as the last reveal handed over).
+  // bleib knows what it does (axe caught the summary's primary empty as the last reveal handed over).
   primary.hidden = true;
   const after = button(t('Not Now', 'Nicht jetzt'), async () => {
     if (running(run, Date.now())) { close(); return; }
@@ -315,7 +315,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
       cell.copy.replaceWith(copy);
       cell.copy = copy;
       if (state.account) {
-        // Before anything runs, the row says how this browser last saw the AI's account (finding 1).
+        // Before anything runs, the row says how this browser last saw the AI's account.
         const status = element('span', '', 'import-account');
         statuses.set(site, status);
         cell.trailing.replaceChildren(status);
@@ -489,7 +489,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       void checkAnswer();
     });
     // Coming back from the AI puts the cursor in the box, ready for ⌘V or Ctrl+V: bleib never reads the clipboard itself, so
-    // there is no permission to ask for (re-test of 0.9.11, N20).
+    // there is no permission to ask for.
     const returned = () => { if (shell.open && !revealing) reply.focus(); };
     addEventListener('focus', returned);
     document.addEventListener('visibilitychange', returned);
@@ -499,11 +499,11 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
     }, { once: true });
     // The next step is switching off this AI's memory: one tap saves what is ticked, and bleib switches it off on that AI's
     // own settings page, in front, then comes back here to say what happened (findings 10, 24). Not Now saves too and carries the run on to the next
-    // reveal; it never ends it (P1-2).
+    // reveal; it never ends it.
     const footerFor = (contents: string[]) => (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
       const move = (later: boolean) => async () => {
         if (!await settle()) return;
-        // Practice uses a task from what the person kept, one bleib can add to (finding 11).
+        // Practice uses a task from what the person kept, one bleib can add to.
         await tourMessage('example-type', { example: await practiceTask(contents, view.language, practiceSite(site)) });
         const result = await tourMessage('memory', later ? { later } : {});
         if (result.state !== 'opened') { view.report(result, report); return; }
@@ -546,7 +546,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
         : t(`bleib couldn’t switch off ${possessive(name)} memory. Finish it in ${name}.`, `bleib konnte das Gedächtnis von ${name} nicht ausschalten. Mach es in ${name} fertig.`));
     }
     async function review(text: string) {
-      // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full (loop 5 security P1-2).
+      // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full.
       const { facts, unread } = parseProviderReply(text, view.language, { jsonOnly: text === answer });
       if (!facts.length) throw new Error('Empty reply');
       reply.value = '';
@@ -570,7 +570,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       if (shown) report = shown;
       else if (!shell.classList.contains('import-reveal')) { revealing = false; step.hidden = false; }
     }
-    // Nothing bleib can read: say what to do, on the field, with the prompt one tap away (loop 2 P1-1).
+    // Nothing bleib can read: say what to do, on the field, with the prompt one tap away.
     const copyPrompt = button(t('Copy Prompt', 'Prompt kopieren'), async () => {
       await navigator.clipboard.writeText(importPrompt(site, view.language));
       copyPrompt.textContent = t('Copied', 'Kopiert');
@@ -627,7 +627,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
   takeAnswer?.();
 }
 
-// The run is over: the summary sheet says what each AI kept and whose memory is off, and waits for Done (finding 24);
+// The run is over: the summary sheet says what each AI kept and whose memory is off, and waits for Done;
 // where practice waits in the last AI, its primary is Try It.
 export async function importDone(view: OwnerView) {
   if (readChecklist()) importPicker(view);

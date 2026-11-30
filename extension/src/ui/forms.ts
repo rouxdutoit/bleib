@@ -92,7 +92,7 @@ export function input(value = '', type = 'text', maximum = 1024) {
   return field;
 }
 
-// A passphrase field's show/hide eye, inside its label after the field (founder, loop 5). The eye shows what is typed in
+// A passphrase field's show/hide eye, inside its label after the field (founder). The eye shows what is typed in
 // clear and back; the field keeps its name and focus.
 export function revealToggle(control: HTMLInputElement, labels: { show: string; hide: string }) {
   const eye = button('', () => {
@@ -202,7 +202,7 @@ export function radioGroup(label: string, name: string, choices: readonly (reado
   return group;
 }
 
-// `placeholder` is the short word the field shows, as Passwords shows "Search" (P2-20); `label` names it in full.
+// `placeholder` is the short word the field shows, as Passwords shows "Search"; `label` names it in full.
 export function searchField(label: string, maximum = 120, clearLabel?: string, placeholder = label) {
   const control = input('', 'search', maximum);
   control.placeholder = placeholder;

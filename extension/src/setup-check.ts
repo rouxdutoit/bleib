@@ -6,7 +6,7 @@ import { lockIsSafe, type LockSettings } from './lock-settings';
 // fixes it, so a warn row links straight to its fix.
 type SetupFix = 'allow-ai' | 'resume-ai' | 'reconnect-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
 type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
-// warn needs the person; suggest is a calm recommendation that no badge counts (design loop 4 P2-9).
+// warn needs the person; suggest is a calm recommendation that no badge counts.
 export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn' | 'suggest'; fix: SetupFix; site?: Site; sites?: Site[]; lock?: LockSettings & { deviceSignal: boolean } };
 
 export type SetupInput = {
@@ -18,7 +18,7 @@ export type SetupInput = {
   recognition: Partial<Record<Site, { recognised: boolean }>>;
   kitSaved: boolean;
   // When bleib first offered Protect. Until a day after that, a new bleib's missing kit and backup are suggestions, not
-  // problems: System Settings badges only what needs action, and day one never ends on "2 to fix" (loop 5 journey P2-2).
+  // problems: System Settings badges only what needs action, and day one never ends on "2 to fix".
   protectionOfferedAt?: number;
   backupAt?: number;
   folder?: { issue?: string };

@@ -10,7 +10,7 @@ import type { VaultStatus } from './vault-onboarding';
 
 // L1, as Passwords' File → Export All Passwords…: the format and fresh proof, then one Save panel per file (Markdown
 // first). A task with fields is a sheet, as Back Up Automatically and Save Recovery Kit are; the warning that the file
-// is readable by anyone is its caution line (loop 4 design P2-4).
+// is readable by anyone is its caution line.
 const formats: Record<string, ReadableFormat[]> = { both: ['markdown', 'json'], markdown: ['markdown'], json: ['json'] };
 
 function exportSheet(view: OwnerView, vault?: VaultStatus) {

@@ -89,7 +89,7 @@ export function undoPrefix(editor: HTMLElement, expected: string, prefix: string
 // The DOM range holding characters `start` to `end` of the draft `expected`. A "\n" the draft reads between two text
 // nodes is a <br> or a block boundary, and a range ending there ends at the next node's start, so taking it out joins
 // the lines. A "\n" inside a text node is an ordinary character: ChatGPT's composer is pre-wrap, so its line break is
-// a literal "\n" in the one paragraph that holds bleib's line and the task (real-site finding 17).
+// a literal "\n" in the one paragraph that holds bleib's line and the task.
 function draftRange(editor: HTMLElement, expected: string, start: number, end: number, root: Document = document) {
   const tree = root.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
   let cursor = 0;

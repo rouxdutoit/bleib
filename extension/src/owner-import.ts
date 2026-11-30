@@ -34,7 +34,7 @@ function revealFooter(view: OwnerView, shell: HTMLDialogElement, site: Site): [H
   const notNow = button(keepMemoryOn(view.language, providers[site].name), () => shell.close());
   notNow.classList.add('plain');
   const label = switchOffMemory(view.language, providers[site].name);
-  // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there (founder, loop 5).
+  // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there (founder).
   const switchOff = desktop
     ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); }, true)
     : button(label, async () => {

@@ -81,7 +81,7 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const shell = dialog(view, approvalTitle(view, item), modal => {
     const proof = isPrivate ? ownerVerification(view, vault, undefined, dialogSignal(modal)) : undefined;
     const output = alert();
-    // What goes out is quoted, read-only text, never drawn like a field the person could edit (journey C P1-14).
+    // What goes out is quoted, read-only text, never drawn like a field the person could edit.
     const preview = element('blockquote', item.content || copy.nothingShared, 'shared-quote');
     preview.dir = 'auto';
     const run = (choice: 'once' | 'no') => {
@@ -126,7 +126,7 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
 
 type Agent = Grants['agents'][number];
 
-// Disconnect asks first and names what stops, as macOS asks before removing a login item (journey loop 4 P0-1).
+// Disconnect asks first and names what stops, as macOS asks before removing a login item.
 // Resolves true once the AI is disconnected.
 function confirmDisconnect(view: OwnerView, ai: Agent) {
   const { copy } = view;
@@ -177,7 +177,7 @@ function disconnectedTell(view: OwnerView, ai: Agent, paused: boolean, row: HTML
   view.banner(copy.offFor(ai.name), cardPills(pill));
 }
 
-// Add on a Private detail in a chat opens this small window and nothing else (journey loop 4 P1-4): what goes out, quoted
+// Add on a Private detail in a chat opens this small window and nothing else: what goes out, quoted
 // exactly, the chat it is for, and the device's own verification. With a passkey it starts at once, as AutoFill asks for
 // Touch ID, and verifying is the Allow; the passphrase is the fallback. Deciding closes the window back to the chat.
 export async function approvalWindow(view: OwnerView, root: HTMLElement, id: string, vault?: VaultStatus) {
@@ -193,7 +193,7 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   const controller = new AbortController();
   addEventListener('pagehide', () => controller.abort(), { once: true });
   // The passkey first and, on a vault that also has a passphrase, Use a Passphrase as the fallback; either one is
-  // accepted (loop 5 security P1-3).
+  // accepted.
   const proof = item.sensitiveKinds.length ? ownerVerification(view, vault, vault?.passkey && !vault.passphrase ? 'passkey' : undefined, controller.signal) : undefined;
   const output = alert();
   const heading = element('h1', approvalTitle(view, item));
@@ -220,8 +220,8 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   panel.append(head, heading, task, quote, ...(proof?.controls ?? []), output, footer);
   document.title = approvalTitle(view, item);
   // The passkey starts with the window; cancelling it leaves Allow Once to try again. The passphrase field takes focus
-  // once it is on screen and the window has focus, so typing goes straight in (loop 5 journey P2-4).
-  // A window that waited for another one starts nothing by itself (loop 5 security P2-4): the person reads whose request
+  // once it is on screen and the window has focus, so typing goes straight in.
+  // A window that waited for another one starts nothing by itself: the person reads whose request
   // it is, then Allow Once asks for the passkey.
   const waited = location.hash.split('/')[2] === 'next';
   if (proof?.usesPasskey() && !waited) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
@@ -229,7 +229,7 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
 }
 
 // Turn On in a chat whose AI was disconnected: bleib's own small window asks once, and Turn On reconnects that chat's
-// account; the worker then closes the window and the chat says bleib is on (loop 5 security P2-2).
+// account; the worker then closes the window and the chat says bleib is on.
 export function reconnectWindow(view: OwnerView, root: HTMLElement, site: Site) {
   const { copy } = view;
   const name = providers[site].name;
@@ -314,7 +314,7 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
     sheet.addEventListener('close', () => {
       if (!disconnected) return;
       if (!ai.browserSite) { void view.reload(); return; }
-      // Back in the list, the row says Disconnected and the tell carries the Undo (journey loop 4 P0-1).
+      // Back in the list, the row says Disconnected and the tell carries the Undo.
       const row = disconnectedRow(view, ai, paused);
       open.replaceWith(row);
       row.querySelector('button')?.focus({ preventScroll: true });

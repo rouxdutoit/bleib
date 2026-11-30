@@ -17,7 +17,7 @@ type SelectionHost = {
   remove(count: number): void;
 };
 
-// Select in Your bleib (finding 31), as a Mac list selects: ⌘- or Ctrl-click adds a row, Shift-click a range, ⌘A or
+// Select in Your bleib, as a Mac list selects: ⌘- or Ctrl-click adds a row, Shift-click a range, ⌘A or
 // Ctrl+A all of them, and Select in the toolbar does the same without keys. Delete then takes the selection out in one
 // step with one Undo; Escape or Done ends it.
 export function memorySelection(view: OwnerView, host: SelectionHost) {

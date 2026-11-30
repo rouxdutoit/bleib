@@ -8,8 +8,8 @@ import type { SymbolName } from './ui/icons';
 export type ShortLabel = { text: string; symbol: SymbolName };
 type Language = 'en' | 'de';
 
-// The pill for one memory, derived on this device: "Berlin", "Product designer", "Gangplatz", "Zug", "Sam · Partner"
-// (review P2-3). The ask, Save to bleib?, the Saved tell, Use from bleib and receipts all name a memory with this
+// The pill for one memory, derived on this device: "Berlin", "Product designer", "Gangplatz", "Zug", "Sam · Partner".
+// The ask, Save to bleib?, the Saved tell, Use from bleib and receipts all name a memory with this
 // one function, so a row of pills never mixes labels and sentences. A memory it can't shorten keeps its sentence.
 
 // The wallet may hand over a projected fact ("travelling by train", "einen Gangplatz"); the everyday forms are whole
@@ -18,7 +18,7 @@ const openings = ['', 'i prefer ', 'i like ', 'ich bevorzuge ', 'ich mag '];
 // Also with whom and since when: "I live with my partner in Lisbon", "I just moved to Hamburg", "Ich bin gerade nach Hamburg gezogen".
 const residence = /^(?:i (?:(?:now |currently )?live (?:with [\p{L} ]{2,30}? )?in|(?:just |recently )?moved to|(?:have|['’]ve) (?:just |recently )?moved to|am based in|['’]m based in)|ich (?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?(?:mit [\p{L} ]{2,30}? )?in|ich bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach) (\p{L}[\p{L}'’ -]{1,40}?)(?: gezogen)?$/iu;
 const role = /^(?:i (?:work as|am|['’]m) an? |i work as |ich (?:arbeite als|bin) )(\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*){0,2})$/iu;
-// Who the person is to them stays in the pill, in the reader's language: "Mia · Sister" / "Mia · Schwester" (journey loop 4 P2-18).
+// Who the person is to them stays in the pill, in the reader's language: "Mia · Sister" / "Mia · Schwester".
 const relations: Readonly<Record<string, readonly [string, string]>> = {
   partner: ['Partner', 'Partner'], partnerin: ['Partner', 'Partnerin'], wife: ['Wife', 'Frau'], frau: ['Wife', 'Frau'],
   husband: ['Husband', 'Mann'], mann: ['Husband', 'Mann'], girlfriend: ['Girlfriend', 'Freundin'], freundin: ['Girlfriend', 'Freundin'],
@@ -35,7 +35,7 @@ const condition = /^(?:i have|ich habe) (\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*)?)$/iu
 // keeps the person's own sentence, so nothing is turned around.
 const like = /^(?:i (?:really )?(?:like|love|enjoy|prefer)|ich (?:mag|liebe|esse gern|bevorzuge)) (?!(?:kein\p{L}*|nicht|no|not|nothing) )((?:[\p{L}-]+ ?){1,3})$/iu;
 
-// What someone trains for and whom they cook for read as the thing itself, beside "Vegetarian" (loop 5 journey P2-14):
+// What someone trains for and whom they cook for read as the thing itself, beside "Vegetarian":
 // "I am training for a 10k run" is "10k run", "I cook for two most weeknights" is "Cooks for two", as "I cook for two." already reads.
 const training = /^(?:i(?: am|['’]m) (?:currently |now )?training for|ich trainiere (?:gerade |jetzt )?für) (?:a |an |the |my (?:first |next )?|einen |eine |den |meinen (?:ersten |nächsten )?)?(\p{L}?[\p{L}\p{N}-]+(?: (?:run|race))?)$/iu;
 const servings = /^(?:i (?:usually |mostly |often )?cook for|ich koche (?:meistens |oft |normalerweise )?für) (\p{L}+|\d+)(?: (?:people|personen|most (?:weeknights|days|evenings)|(?:at|on) weeknights|unter der woche|meistens))*$/iu;

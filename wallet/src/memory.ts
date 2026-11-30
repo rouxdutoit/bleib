@@ -93,7 +93,7 @@ const dateExpired = (input: unknown, now: number, endOfDay = false) => {
 };
 
 // An everyday memory kept out of every AI (an export the person chose not to share). A Private memory is never kept
-// out this way: it is offered and asks each time, as "Save to bleib?" promises (promise audit 2 P61b, N02, N03), even
+// out this way: it is offered and asks each time, as "Save to bleib?" promises, even
 // one an earlier version stored as owner-only.
 export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true && !entry.sensitive;
 

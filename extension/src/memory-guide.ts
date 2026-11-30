@@ -93,7 +93,7 @@ const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // How long a switch shows highlighted before bleib flips it, so the person sees what changes.
 const switchPace = 700;
 // The one choice bleib may press when an AI asks before its memory goes off: Claude's Pause memory, which keeps what it
-// remembers. Reset memory deletes it for good, so bleib never presses anything but this (finding 20).
+// remembers. Reset memory deletes it for good, so bleib never presses anything but this.
 const safeChoice = /^(?:pause memory|pause|gedächtnis pausieren|erinnerungen pausieren|pausieren)$/iu;
 const askSelector = '[role="alertdialog"], [role="dialog"], dialog[open]';
 const controlText = (node: HTMLElement) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim();
@@ -174,9 +174,9 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   const de = language === 'de';
   const name = providers[site].name;
   // On the settings page after an import, the person already chose Switch Off: the guide says only what is left to do,
-  // and never asks again or repeats the step bleib took them through (journey loop 4 P2-2).
+  // and never asks again or repeats the step bleib took them through.
   const here = toured && afterImport && inSettings;
-  // Every line says whose memory it is: "memory" alone reads as bleib's own (founder, loop 5).
+  // Every line says whose memory it is: "memory" alone reads as bleib's own (founder).
   const title = here ? (de ? `Gedächtnis von ${name} ausschalten` : `Switch off ${possessive(name)} memory`) : de ? `Gedächtnis von ${name} ausschalten?` : `Switch off ${possessive(name)} memory?`;
   const intro = element('p', de ? `Wenn du die gewünschten Angaben behalten hast, kannst du das Gedächtnis von ${name} hier ausschalten.`
     : `Once you’ve kept the details you want, you can switch off ${possessive(name)} memory here.`);
@@ -213,7 +213,7 @@ export function memoryOffLine(site: Site, language: 'en' | 'de') {
   return line;
 }
 
-// The guide on the AI's own memory settings (finding 21): the person is already there, so it never sends them there
+// The guide on the AI's own memory settings: the person is already there, so it never sends them there
 // again. Off is one line and Done; on is one Switch Off, which bleib does itself with the same switchMemoryOff the import
 // uses; where bleib can't read the switch, only the steps left to do on this page.
 export function settingsGuide(site: Site, state: MemoryState, language: 'en' | 'de', switchOff: () => Promise<void>, done: () => void) {

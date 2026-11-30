@@ -194,7 +194,7 @@ function editProposal(view: OwnerView, item: Proposal) {
 // Paste Memories reads the paste with the run's own parser (an AI's bleib-import JSON, or the plain list an AI wrote) and
 // the sheet becomes the run's reveal: the lines with bleib's ticks, kept only once the person decides, and the sheet
 // closes on the library with what was kept. Nothing pasted here goes to Review, and nothing says Saved before it is in
-// the library (re-test of 0.9.11, N22, N23).
+// the library.
 function pasteMemory(view: OwnerView) {
   const { copy } = view;
   const t = (en: string, de: string) => view.language === 'de' ? de : en;

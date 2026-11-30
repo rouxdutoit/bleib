@@ -13,7 +13,7 @@ import { ruleOfferKey, ruleUpdatesKey } from './working-rule-ask';
 const mcpPermission: chrome.permissions.Permissions = { permissions: ['nativeMessaging'] };
 const mcpPendingChanged = 'mcpPendingChanged';
 const enabledKey = 'mcpEnabled';
-// Whether the app connection may start lives in the extension's own database (loop 4 security P2-4). The first check
+// Whether the app connection may start lives in the extension's own database. The first check
 // after the update adopts a pairing recorded in storage.local before 0.9.9; after that, storage.local is never read.
 async function mcpEnabled() {
   const owned = await readPolicy<boolean>(enabledKey);

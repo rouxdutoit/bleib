@@ -16,7 +16,7 @@ import type { RevealGroup, RevealItem } from './import-reveal';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
   conflictSites: (string | null)[]; secret?: boolean; steering?: boolean; pastQuestion?: boolean };
-// What the answer holds that bleib already keeps: counted, and listed in the reveal (loop 3 P1-2).
+// What the answer holds that bleib already keeps: counted, and listed in the reveal.
 type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
 type Plan = { revision: string; rows: ReviewRow[]; already?: Known[] };
 type Saved = ImportSummary & { canUndo: boolean };
@@ -24,7 +24,7 @@ type Saved = ImportSummary & { canUndo: boolean };
 // had), the lines left unread, whether everything the AI kept is now in bleib, and the import's undo, which reports into
 // the reveal and steps the sheet back (`back`) before the review returns.
 export type Finished = { items: RevealItem[]; unread?: string[]; complete?: boolean; undo?: (report: HTMLElement, back: () => void) => Promise<void> };
-// The library behind the sheet shows what an import changed at once, before the reveal (loop 3 P1-1).
+// The library behind the sheet shows what an import changed at once, before the reveal.
 export const libraryChanged = () => document.dispatchEvent(new Event('bleib-library-changed'));
 type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void;
   saved(summary: Saved, contents: string[], finished: Finished): void; undone?: () => void;
@@ -53,7 +53,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   // Where each row sits in the review (its group, category and Private), so the reveal lists it the same way.
   const placed = new Map<number, Omit<RevealItem, 'content'>>();
   // Food and travel are memories; a line that says how AIs should answer is a preference, whichever list the AI put it in,
-  // so the reveal's count agrees with its headings (loop 3 P2-1).
+  // so the reveal's count agrees with its headings.
   const groupOf = (index: number, content: string, category: RevealItem['category']): ImportGroup =>
     category === 'food' || category === 'travel' ? 'memories' : answerStyle(content) ? 'preferences' : options.groups?.[index] ?? 'memories';
   const place = (row: ReviewRow) => {
@@ -139,7 +139,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const count = element('p', '', 'secondary');
   function choose() {
     const kept = selection.size + unread.added().length;
-    // Found counts everything the AI kept, with what bleib already had said at the end (loop 3 P1-2).
+    // Found counts everything the AI kept, with what bleib already had said at the end.
     const read = rows.length + known.length;
     const found = unread.count ? t(`${read} of ${read + unread.count} found`, `${read} von ${read + unread.count} gefunden`)
       : t(`${read} found`, `${read} gefunden`);
@@ -152,10 +152,10 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const sections = new Map<RevealGroup, HTMLElement>();
   for (const row of rows) {
     const check = input('', 'checkbox');
-    // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped (journey A P0-3).
-    // Only a real conflict between two answers, or a line that looks like a password or key (promise audit 3 N24), waits
+    // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped.
+    // Only a real conflict between two answers, or a line that looks like a password or key, waits
     // for the person's choice.
-    // So does a past question ("I have asked about …"), which waits unticked in its own group (real-site finding 8).
+    // So does a past question ("I have asked about …"), which waits unticked in its own group.
     check.checked = !row.choiceNeeded && !row.secret && !row.steering && !row.pastQuestion;
     if (check.checked) selection.set(row.index, { index: row.index });
     const { group, category } = place(row);
@@ -172,7 +172,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const item = element('li');
     const keep = element('div', '', 'cell-copy');
     keep.append(field(row.content, check, 'checkbox'));
-    // The lock pill shows once: a memory with no better category is filed as Private already (journey A P1-13).
+    // The lock pill shows once: a memory with no better category is filed as Private already.
     const badges = actions(kindPill(view, category), ...(row.sensitive && category !== 'private' ? [symbolPill(t('Private', 'Privat'))] : []));
     const line = rowContent(element('div', '', 'import-review-row'), null, keep, badges);
     item.append(line);

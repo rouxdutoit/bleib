@@ -8,7 +8,7 @@ export function bleibCard(title: string, ...body: HTMLElement[]) {
   const tile = element('span', '', 'bleib-card-mark');
   tile.append(mark());
   const heading = element('h2', '', 'chat-title');
-  // One sentence per line (founder, loop 5): a two-sentence title breaks after the first.
+  // One sentence per line (founder): a two-sentence title breaks after the first.
   heading.append(tile, setLines(element('span', '', 'chat-title-text'), title));
   const card = element('section', '', 'chat-card bleib-card');
   card.dataset.ui = 'bleib-card';

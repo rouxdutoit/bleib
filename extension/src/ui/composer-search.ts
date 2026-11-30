@@ -12,7 +12,7 @@ export type SearchLabels = { search: string; clear: string; results: string; loo
 // says why where it says everything else.
 type SearchSource = { find(query: string): Promise<SearchRow[] | undefined>; choose(id: string): void; closed?(): void };
 
-// Search Your bleib at the composer (finding 27), as Safari's AutoFill opens Passwords: a compact sheet at the key with a
+// Search Your bleib at the composer, as Safari's AutoFill opens Passwords: a compact sheet at the key with a
 // search field and the matching memories as rows. Choosing one adds it as a pick does, and the chat stays where it is.
 export function composerSearch(labels: SearchLabels, source: SearchSource) {
   const popover = anchoredPopover('composer-search', 'dialog', labels.search);

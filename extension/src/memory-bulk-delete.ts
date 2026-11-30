@@ -13,7 +13,7 @@ type Wording = { title: string; message: string; action: string };
 const memories = (language: 'en' | 'de', count: number) =>
   words(language, count === 1 ? '1 memory' : `${count} memories`, count === 1 ? '1 Erinnerung' : `${count} Erinnerungen`);
 
-// Delete for a selection (finding 31), as Passwords deletes several: one alert names how many, one Delete takes them all
+// Delete for a selection, as Passwords deletes several: one alert names how many, one Delete takes them all
 // out, and the tell's × or ⌘Z brings back exactly those. `items` is read when Delete is pressed, so a memory edited
 // elsewhere meanwhile goes as it is now.
 export function removeMemories(view: OwnerView, count: number, items: () => Promise<Item[]>, update: Updated, wording?: Wording) {

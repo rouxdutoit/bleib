@@ -2,7 +2,7 @@ import { replacedRange } from './draft-provenance';
 
 // Text the person enters without a key of its own: a composed character (dead keys, ⌥U, press-and-hold, any IME),
 // dictation, the character viewer, a spelling replacement. The browser announces each with a trusted beforeinput; a
-// page's own execCommand insert fires input with no beforeinput, so it never counts (loop-2 P1-2).
+// page's own execCommand insert fires input with no beforeinput, so it never counts.
 const personal = ['insertText', 'insertCompositionText', 'insertReplacementText', 'insertFromDictation'];
 
 // Quiet capture follows an uninterrupted sequence of the person's own edits, never a later page read.
@@ -35,7 +35,7 @@ export class TypedDraft {
     const announced = this.announced;
     this.announced = undefined;
     // A typographic apostrophe or quote arrives as text with no key of its own (a keyboard's smart punctuation, the
-    // character viewer), so "I’m vegetarian" typed still counts as typed (promise audit P22).
+    // character viewer), so "I’m vegetarian" typed still counts as typed.
     if (this.valid && this.expected === undefined && kind === 'insertText' && data && /^[‘’‚‛“”„«»]$/u.test(data) &&
         now - this.keyAt <= 2000 && current === this.value + data) {
       this.value = current;
@@ -59,7 +59,7 @@ export class TypedDraft {
   }
 
   // The draft as the person's own edits left it, however long they paused before Send: only an edit that wasn't
-  // theirs (a page rewrite, a paste, a keyless insert) ends it, never the time (LOOPFIX 6, lf5 Decide 4).
+  // theirs (a page rewrite, a paste, a keyless insert) ends it, never the time.
   read(current: string) {
     return this.valid && current.replaceAll('\u00a0', ' ') === this.value ? current : undefined;
   }

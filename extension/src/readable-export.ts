@@ -13,7 +13,7 @@ type ReadableMemory = {
 };
 type ReadableExport = { memories: ReadableMemory[]; receipts: ActivityReceipt[] };
 export type ReadableFormat = 'markdown' | 'json';
-// What each receipt records, as Activity shows it: a chat add counts as sent only once its message went (loop 1 P1-8).
+// What each receipt records, as Activity shows it: a chat add counts as sent only once its message went.
 type ReceiptState = 'sent' | 'sent_automatically' | 'not_sent' | 'not_confirmed' | 'shared' | 'nothing_shared';
 export type ReadableFile = { name: string; type: string; blob: Blob };
 type Language = 'en' | 'de';

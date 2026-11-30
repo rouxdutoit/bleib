@@ -110,7 +110,7 @@ export class VaultOwner {
     return this.vault.provePasskey(root, this.signedProof(root, message, caller));
   }
 
-  // A vault with both a passkey and a passphrase accepts either one (loop 5 security P1-3): a passkey proof is checked
+  // A vault with both a passkey and a passphrase accepts either one: a passkey proof is checked
   // as on a passkey-only vault, bound to this action, and the passphrase stays the fallback.
   private passkeyProof(root: VaultRoot, message: Record<string, unknown>) {
     return Boolean(root.wrappers.passkey && message.proof !== undefined && message.passphrase === undefined);

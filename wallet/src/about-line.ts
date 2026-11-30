@@ -1,5 +1,5 @@
 // The line bleib writes at the top of a draft: a label, then each memory as its own stored sentence, as AutoFill
-// inserts exactly the stored value (loop 1 P1-4). Never a case-inflected fragment such as "einen Gangplatz".
+// inserts exactly the stored value. Never a case-inflected fragment such as "einen Gangplatz".
 const labels = { en: 'About me', de: 'Über mich' } as const;
 const labelled = /^(?:About me|Über mich): /u;
 

@@ -66,7 +66,7 @@ export function learnInstruction(history: readonly LearningRecord[], candidate: 
 
 // What the person tells bleib directly that reads as a standing instruction rather than a fact about them: "When I ask
 // for code, always use TypeScript.", "Always answer in British English.", "Antworte immer auf Deutsch." Tell bleib
-// saves these as working rules, not memories (journey loop 4 P2-15). A sentence about the person ("I prefer short
+// saves these as working rules, not memories. A sentence about the person ("I prefer short
 // answers.") stays a memory, and so does anything naming something of theirs or carrying a secret.
 const toldVerb = String.raw`(?:use|write|answer|reply|respond|keep|avoid|skip|omit|give|show|explain|include|format|add|put|start|end|sign|speak|talk|be|make|follow|stick|check|double-check|test|cite|list|stop|translate|summari[sz]e|ask|do|don['’]t|do not|antworte|schreib\w*|nutze|verwende|benutze|halte|vermeide|lass\w*|gib|zeig\w*|erklär\w*|formuliere|sprich|sei|mach\w*|füge|prüf\w*|teste|frag\w*|nenne|übersetze|fasse)`;
 const toldLead = String.raw`(?:(?:please|bitte)\s+)?(?:(?:always|never|immer|nie|niemals)\s+)?`;

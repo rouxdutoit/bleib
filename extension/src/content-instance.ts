@@ -1,4 +1,4 @@
-// Journey loop 4 P2-16: after an update the worker injects the new version into open AI tabs. The old version's
+// After an update the worker injects the new version into open AI tabs. The old version's
 // script stays behind with no connection to bleib, so one instance per extension version runs in a tab, and the old
 // one's controls go before the new one draws its own.
 

@@ -65,7 +65,7 @@ export async function openAiTab(site: Site, windowId?: number) {
 }
 
 // The tab an AI is asked in: the person's own when one is open (its address is given back at the end), never a second
-// one beside it; otherwise a new tab next to the bleib window, which bleib closes at the end (finding 24).
+// one beside it; otherwise a new tab next to the bleib window, which bleib closes at the end.
 async function stepTab(tour: Pick<Tour, 'restore' | 'opened'>, site: Site, owner: chrome.tabs.Tab | undefined, active: boolean) {
   const open = await findAiTab(site, owner?.windowId);
   if (open?.id !== undefined) {
@@ -166,7 +166,7 @@ async function requestExport(site: Site, owner: number, language: Tour['language
 }
 
 // Continue on Bring your memories: the tap is the consent for every AI chosen, so bleib turns Chat Access on for each,
-// even where the browser already allows the site (finding 2), and asks the first one in its own tab.
+// even where the browser already allows the site, and asks the first one in its own tab.
 async function startRun(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, site: Site, language: Tour['language']) {
   const queue = Array.isArray(message.queue) ? [...new Set(message.queue.filter(validSite))].filter(item => item !== site) : [];
   if (!await grantSite(site) || await providerTextAccess(site) !== 'allowed') return reply('consent_required');
@@ -287,12 +287,12 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example } };
   }
   // The AI's answer, read by bleib from its own conversation: only the bleib-import JSON object, nothing around it, only
-  // after the prompt was sent (loop 5 security P1-2). It waits in the run until every AI has been asked.
+  // after the prompt was sent. It waits in the run until every AI has been asked.
   if (action === 'tour-answer' && normal && tour.stage === 'sent' && typeof message.text === 'string' &&
       message.text.length <= importLimit && answerObject(message.text, tour.site)) {
     const empty = emptyAnswer(message.text);
     const read = withStep(tour, { answer: message.text, count: answerCount(message.text), empty });
-    // An empty answer has nothing to review: bleib checks this AI's memory switch in the same tab first (founder, loop 5).
+    // An empty answer has nothing to review: bleib checks this AI's memory switch in the same tab first (founder).
     if (empty) return tourMove(read, 'checking', memorySettingsUrl(tour.site));
     return nextRead(read);
   }
@@ -353,7 +353,7 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
 }
 
 // An AI asked earlier in this run, in its own tab: its card says where its answer went, never "Reading…" while the run
-// is elsewhere (finding 24).
+// is elsewhere.
 function earlierStep(tour: Tour, action: unknown, here: number, site: Site): Reply {
   const step = tour.steps?.find(item => item.site === site && item.tab === here);
   if (action !== 'tour-status' || !step || !(step.count !== undefined || step.unread)) return reply('denied');

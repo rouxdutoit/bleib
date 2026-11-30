@@ -11,7 +11,7 @@ import { everydayName, everydayTopic, pastQuestion, pastQuestionTopic, sensitive
 export type MemoryCategory = Kind | 'food' | 'travel';
 
 export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'category'>): MemoryCategory {
-  // Private is the flag, never a category (review P1-2): a memory saved before that rule shows its real category.
+  // Private is the flag, never a category: a memory saved before that rule shows its real category.
   if (entry.kind === 'private') return memoryCategory({ ...entry, kind: memoryKind(entry.title) });
   if (entry.kind !== 'preferences') return entry.kind;
   if (entry.category) return entry.category;
@@ -25,7 +25,7 @@ const workFacts = /\b(?:I work as|I am an? (?:\p{L}+ )?(?:designer|engineer|deve
 const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
 
 // A pet is part of everyday life, not an activity nor a person: "I have a dog called Juno." files under Preferences,
-// the closest category bleib has (journey loop 4 P2-18).
+// the closest category bleib has.
 const pet = /^(?:(?:i|we) (?:have|['’]ve got|own)|ich habe|wir haben) (?:an? |two |three |zwei |drei |einen |eine |ein )?(?:old |young |little |alten |jungen |kleinen )?(?:dogs?|cats?|pupp(?:y|ies)|kittens?|rabbits?|hamsters?|guinea pigs?|parrots?|budgies?|tortoises?|hund|hunde|hündin|katze|katzen|kater|welpen|kaninchen|hamster|meerschweinchen|papagei|wellensittich|schildkröte)(?: (?:called|named|namens) \p{L}{2,20}(?: (?:and|und) \p{L}{2,20})?)?[.!]?$/iu;
 
 type Placed = { kind: Kind; sensitive: boolean };
@@ -42,22 +42,22 @@ function placedKind(text: string): Placed | undefined {
   const slot = templateSlot(content);
   if (slot?.startsWith('health.') || slot === 'food.allergy') return by('health');
   if (slot?.startsWith('people.')) return by('relationships');
-  // "My name is Mika." is how to address someone, not a secret (real-site finding 14).
+  // "My name is Mika." is how to address someone, not a secret.
   if (everydayName(content)) return by('identity', true);
   const captured = assessBrowserCapture(content);
   // A home city, with whom someone lives there, is a place ("I live with my partner in Lisbon."); a street address isn't.
   if (captured.kind === 'location' && captured.slot === 'residence') return { kind: 'location', sensitive: sensitiveWords === 'contact' };
   // Health, money, IDs, an exact address, relationships, contact details and credentials stay Private whatever else the
-  // line says: "I had knee surgery last year and avoid running downhill." is health, not Activities (finding 14).
+  // line says: "I had knee surgery last year and avoid running downhill." is health, not Activities.
   if (sensitiveWords) return by(sensitiveWords);
   // Below here a sensitive kind needs sensitive words: "email templates" or "customers in their thirties" aren't Private.
   const plain = (kind: Kind) => !sensitiveKind(kind);
   if (slot?.startsWith('activities.')) return by('activities');
   if (pet.test(content)) return by('preferences');
-  // A daily routine is an activity, not a plan: "I read the news every morning." (journey loop 4 P2-18).
+  // A daily routine is an activity, not a plan: "I read the news every morning."
   if (everydayRoutine(content)) return by('activities');
   if (captured.automatic || captured.kind !== 'private' && captured.kind !== 'preferences' && plain(captured.kind)) return by(captured.kind);
-  // Building a company and doing the work is Work, never Preferences (finding 8).
+  // Building a company and doing the work is Work, never Preferences.
   if (workTopic(content) || workFacts.test(content)) return by('work');
   const named = classifyMemory(content).kind;
   if (named !== 'private' && plain(named)) return by(named);
@@ -72,14 +72,14 @@ function placedKind(text: string): Placed | undefined {
 }
 
 // The kind a memory belongs to: always a real category, so "Private" stays the flag and never a bin for anything
-// bleib can't name (journey C P1-1, review P1-2). A sentence bleib can't place files under Preferences.
+// bleib can't name. A sentence bleib can't place files under Preferences.
 export function memoryKind(text: string): Kind {
   return placedKind(text)?.kind ?? 'preferences';
 }
 
 // Private only for what is sensitive by its kind or its words (health, money, IDs, an exact address, relationships,
 // contact details, credentials). A sentence bleib can't place is an everyday preference, not Private (founder, LOOPFIX 6
-// P0-2: real imports were 90% Private, so bleib asked before adding nearly everything).
+// Real imports were 90% Private, so bleib asked before adding nearly everything).
 export function memoryDefaults(text: string) {
   const placed = placedKind(text);
   const sensitive = placed ? placed.sensitive : sensitiveTopic(text) !== undefined;
@@ -89,7 +89,7 @@ export function memoryDefaults(text: string) {
 // Whether bleib can name a category for the sentence at all; a sentence it can't place is never offered as a fact.
 export const placedMemory = (text: string) => placedKind(text) !== undefined;
 
-// "I have asked about …": a past question an AI kept as chat history, offered in the reveal unticked (finding 8).
+// "I have asked about …": a past question an AI kept as chat history, offered in the reveal unticked.
 export { pastQuestion } from './memory-topics.js';
 
 // The kinds a slot family can hold. A slot the on-device model guessed must agree with the words: a health, money,

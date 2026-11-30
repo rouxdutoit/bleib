@@ -35,7 +35,7 @@ function drawn(node: HTMLElement) {
 }
 
 // Docks each surface to the composer's top edge, `--chat-anchor-gap` above its frame: the ask and, in its place, the
-// Added and Saved tells (real-site finding 23).
+// Added and Saved tells.
 export function composerAnchor(...surfaces: HTMLElement[]) {
   // A local proxy keeps both sides of the CSS anchor in the same shadow tree.
   const proxy = element('div', '', 'composer-anchor');
@@ -79,8 +79,8 @@ function attach(surface: HTMLElement, bounds: DOMRect | undefined, dock: Dock | 
 }
 
 // The AI's greeting, and the line under it, often fill the band just above an empty composer ("Ready when you are.",
-// ChatGPT's "This chat can reference memory…"). The ask never covers that text (real-site finding 22) and never hides
-// what Add adds (0.9.11 P0), so it docks in free room instead: below the composer, then above the greeting. Every line
+// ChatGPT's "This chat can reference memory…"). The ask never covers that text and never hides
+// what Add adds, so it docks in free room instead: below the composer, then above the greeting. Every line
 // of the page's own text counts, not only headings; a conversation that scrolls under the composer doesn't.
 function freeDock(frame: DOMRect, surface: HTMLElement): Dock | undefined {
   const style = getComputedStyle(surface);
@@ -142,7 +142,7 @@ export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement) {
   const shown = Boolean(bounds && bounds.width > 0 && bounds.height > 0);
   // Docked at the composer, a tell that comes while a card still shows there (an error after Add, a tip beside Save to
   // bleib?, "Choose Pause memory" over the settings guide) sits just above it, so neither covers the other; the Added
-  // tell replaces the ask in place (real-site finding 23).
+  // tell replaces the ask in place.
   if (tells.hasAttribute('data-composer-attached')) {
     tells.toggleAttribute('data-above-ask', shown);
     tells.style.setProperty('--ask-height', shown ? `${bounds!.height}px` : '0px');

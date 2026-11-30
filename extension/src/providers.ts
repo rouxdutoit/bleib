@@ -16,7 +16,7 @@ export type Site = keyof typeof providers;
 export const sites = Object.keys(providers) as Site[];
 
 // Each AI's own sign-in page, by its known address: bleib opens it and never points at or clicks the AI's own buttons
-// (founder, loop 5). Google's sign-in returns to Gemini by itself.
+// (founder). Google's sign-in returns to Gemini by itself.
 const logins: Record<Site, string> = {
   chatgpt: 'https://chatgpt.com/auth/login',
   claude: 'https://claude.ai/login',

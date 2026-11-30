@@ -286,7 +286,7 @@ export function confirmDiscard(shell: HTMLDialogElement, labels: {
 }
 
 // Tell bleib keeps its chat design (a header with Done, the conversation and the composer) and the behaviour of every
-// sheet. Its one dismissal is Done, trailing (P1-12); Escape and a click outside also close it. Return belongs to the
+// sheet. Its one dismissal is Done, trailing; Escape and a click outside also close it. Return belongs to the
 // composer, which sends.
 export function showChatSheet(stage: HTMLElement, title: string, doneLabel: string,
   contents: HTMLElement[], dismissed: () => void | Promise<void>) {

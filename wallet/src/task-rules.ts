@@ -31,9 +31,9 @@ const families = [
     when: [
       [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|getaway|city break|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenende(?: \p{L}+){0,3} (?:in|nach))\b/u }, 'travel.seat'],
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*|essen|restaurant)\b/u }, 'food.diet'],
-      // How the person likes to travel decides how they get there (review P1-3).
+      // How the person likes to travel decides how they get there.
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|itinerary)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*)\b/u }, 'travel.transport'],
-      // What goes in the bag decides what to pack and which fares fit (promise audit 2 N02).
+      // What goes in the bag decides what to pack and which fares fit.
       [{ en: /\b(?:flights?|fligths?|flying|fly|trip|vacation|holiday|getaway|city break|weekend|pack(?:ing)?|luggage)\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|pack\p{L}*|gepäck)\b/u }, 'travel.luggage'],
       [{ en: /\b(?:hotels?|accommodation|where to stay|overnight)\b/u, de: /\b(?:hotels?|unterkunft|übernacht\p{L}*)\b/u }, 'travel.hotel_budget'],
       [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
@@ -42,7 +42,7 @@ const families = [
     label: { en: 'Getting there', de: 'Anreise' },
     intent: {
       en: /\bhow (?:do|can|should|would) (?:i|we) (?:best )?get (?:from \p{L}.{0,40} )?to \p{L}|\b(?:best|fastest|cheapest|easiest|quickest) way (?:to get |to travel )?(?:from|to) \p{L}|\b(?:get(?:ting)?|travel(?:l?ing)?|go(?:ing)?) from \p{L}.{0,40} to \p{L}|\b(?:route|journey|connections?) (?:from|to) \p{L}|\b(?:trains?|bus(?:es)?|ferr(?:y|ies)) (?:from|to) \p{L}/u,
-      // A day or time may sit before the destination, as in the site's demo: "Wie komme ich am Freitag nach Hamburg?".
+      // A day or time may sit before the destination, as in the site's demo: "Wie komme ich am Freitag nach Hamburg?"
       de: /\bwie (?:komme|kommt|gelange|gelangt|fahre|reise|kommen) (?:ich|man|wir) (?:(?:am|diesen|diese|nächsten|nächste|kommenden|kommende) \p{L}+ |(?:morgen|heute|übermorgen|bald) )?(?:am besten |am schnellsten |am günstigsten |am einfachsten )?(?:von \p{L}.{0,40} )?(?:nach|zu[mr]?) \p{L}|\b(?:verbindung\p{L}*|anreise|route|zugverbindung\p{L}*|fahrt|weg) (?:von|nach) \p{L}|\bvon \p{L}.{0,40} nach \p{L}.{0,40} (?:fahren|kommen|reisen|gelangen)\b|\b(?:zug|züge|bus|busse|fähre) (?:von|nach) \p{L}/u,
     },
     slots: ['travel.transport'],
@@ -52,7 +52,7 @@ const families = [
       en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|breakfast|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b|\b(?:shopping|grocery) list\b|\bgroceries\b|\bweekly shop\b/u,
       de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empf(?:iehl|ehl)\p{L}*|mach\p{L}*|gib mir|schlag\p{L}*|vorschl\p{L}*)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann) ich (?:zum|als) (?:frühstück|abendessen|mittagessen)\b|\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü)\b.{0,40}\b(?:empfehlen|vorschlagen|planen|zusammenstellen)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b|\beinkaufsliste\p{L}*|\bwocheneinkauf\p{L}*/u,
     },
-    // A shopping list is meal planning too: the diet and the portions decide what goes on it (N14).
+    // A shopping list is meal planning too: the diet and the portions decide what goes on it.
     slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
     when: [
       [{ en: /\b(?:cook|cooking|recipes?|bake|baking|make)\b/u, de: /\b(?:koch\p{L}*|rezept\p{L}*|back\p{L}*|zubereit\p{L}*|mach\p{L}*)\b/u }, 'food.equipment'],
@@ -105,7 +105,7 @@ const families = [
     ],
   }, {
     // A hike or a day in the mountains asks about the body as a training plan does: a health note stays private, so
-    // bleib asks each time (promise audit P61b). Packing also asks about medicine to bring.
+    // bleib asks each time. Packing also asks about medicine to bring.
     label: { en: 'Hiking', de: 'Wandern' },
     intent: {
       en: /\b(?:pack|bring|plan|prepare|wear|take|need)\b.{0,55}\b(?:hikes?|hiking|trek(?:king)?|backpacking|camping trip|mountain (?:trip|tour|walk)|day in the mountains|hill ?walk(?:ing)?|via ferrata|trail run(?:ning)?)\b|\b(?:hiking|trekking|camping) (?:trip|plan|list|gear|route)\b|\bpacking list\b.{0,40}\b(?:hike|hiking|trek|mountains?)\b/u,
@@ -156,7 +156,7 @@ const families = [
     label: { en: 'Going out', de: 'Ausgehen' },
     intent: {
       en: /\b(?:find|book|recommend|suggest|pick|plan)\b.{0,50}\b(?:restaurants?|caf[eé]s?|events?|tables?|night out|going out)\b|^(?:restaurants?|events?) (?:near|in)\b|\bwhere (?:can|should|do|could) i (?:get|find|have|grab|go for)\b.{0,40}\b(?:coffee|breakfast|brunch|lunch|dinner)\b/u,
-      // Where to get a coffee or breakfast in a city is going out too (loop 5 journey P2-6).
+      // Where to get a coffee or breakfast in a city is going out too.
       de: /\b(?:find\p{L}*|such\p{L}*|buch\p{L}*|empf(?:iehl|ehl)\p{L}*|plan\p{L}*|schlag\p{L}*)\b.{0,50}\b(?:restaurant\p{L}*|caf[eé]s?|veranstaltung\p{L}*|aktivitäten|ausgehen)\b|\bwo (?:bekomme|finde|kriege|gibt es|bekommt|findet)\b.{0,40}\b(?:kaffee|cappuccino|espresso|frühstück|brunch|mittagessen|abendessen)\b|\bwo kann (?:ich|man)\b.{0,40}\b(?:frühstücken|brunchen|kaffee trinken|essen gehen)\b|\b(?:restaurant\p{L}*|caf[eé]s?|bars?|veranstaltung\p{L}*)\b.{0,50}\b(?:empfehlen|vorschlagen|finden|suchen|buchen|zeigen)\b/u,
     },
     slots: [],
@@ -201,7 +201,7 @@ const families = [
 export type TaskPick = SlotScore & { label: string };
 
 // JavaScript's \b only knows ASCII letters, so "café", "Menü" or "Übernachtung" never matched at a word edge. Every
-// pattern here gets a boundary that knows all letters, so German and accented words match as English ones do (P1-3).
+// pattern here gets a boundary that knows all letters, so German and accented words match as English ones do.
 const edge = '(?:(?<![\\p{L}\\p{N}])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?![\\p{L}\\p{N}]))';
 const words = (pattern: RegExp) => new RegExp(pattern.source.replaceAll('\\b', edge), pattern.flags);
 const wordsIn = (patterns: Patterns): Patterns => ({ en: words(patterns.en), de: words(patterns.de) });

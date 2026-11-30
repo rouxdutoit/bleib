@@ -56,7 +56,7 @@ const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
 const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
   JSON.stringify([tab, href, document, recipient, documentId, container]);
 
-// One record per tab and AI (loop 5 journey P2-3): going to another AI in the same tab and back keeps that AI's account
+// One record per tab and AI: going to another AI in the same tab and back keeps that AI's account
 // judged on its own, so Always Add isn't lost for the life of the tab; a switch of account on one AI still blocks it.
 const tabAccountKey = (tab: number, site: Site) => `tab-account:${tab}:${site}`;
 const accountMarker = ({ site, recipient, container }: Target) => recipient && sha256(JSON.stringify([site, recipient, container]));
@@ -152,8 +152,8 @@ async function unlockFromChat(target: Target) {
   return reply('opened');
 }
 
-// The unlock window is only the lock panel, as small as AutoFill's Touch ID prompt, centred on the chat it came from
-// (loop-1 P1-6). Chrome and Firefox both size popup windows from their outer frame.
+// The unlock window is only the lock panel, as small as AutoFill's Touch ID prompt, centred on the chat it came from.
+// Chrome and Firefox both size popup windows from their outer frame.
 const unlockWindow = { width: 400, height: 340 };
 async function centredOnChat(tab: number, size: { width: number; height: number }) {
   const chat = await chrome.tabs.get(tab).then(({ windowId }) => chrome.windows.get(windowId)).catch(() => undefined);
@@ -176,10 +176,10 @@ async function returnAfterUnlock() {
 // Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
 const approvalReturnKey = 'approvalReturn';
 type Waiting = { tab: number; id: string };
-// `queue`: requests from other chats that came while this window was open. They wait their turn instead of replacing it
-// (loop 5 security P2-4), so no chat is left waiting with no window.
+// `queue`: requests from other chats that came while this window was open. They wait their turn instead of replacing it,
+// so no chat is left waiting with no window.
 type ApprovalReturn = Waiting & { window?: number; queue?: Waiting[] };
-// A Private detail is approved in place (journey loop 4 P1-4): Add opens a small window, centred on the chat, with the
+// A Private detail is approved in place: Add opens a small window, centred on the chat, with the
 // exact text and the device's own verification (the passkey starts at once), and it closes back to the chat.
 const approveWindow = { width: 440, height: 460 };
 async function approveFromChat(target: Target, id: string) {
@@ -212,7 +212,7 @@ async function nextApproval(queue: Waiting[]) {
   if (next) await openApproval(next, rest, true);
 }
 
-// Report a Page Change opens bleib's own small window (founder, loop 5): what happened, the details, Copy. It never
+// Report a Page Change opens bleib's own small window (founder): what happened, the details, Copy. It never
 // fails and sends nothing anywhere.
 const reportWindow = { width: 460, height: 560 };
 async function openReport(sites: unknown, step: unknown, tab?: number) {
@@ -224,7 +224,7 @@ async function openReport(sites: unknown, step: unknown, tab?: number) {
 }
 
 // Switch It Off in bleib (an AI that remembers nothing yet but has memory on): the person's tap is the consent. bleib
-// opens that AI's memory setting in its tab and the page there switches it off and confirms it (founder, loop 5).
+// opens that AI's memory setting in its tab and the page there switches it off and confirms it (founder).
 const autoSwitchKey = 'autoSwitchOffV1';
 async function switchOffFromOwner(site: Site, windowId?: number) {
   const url = memorySettingsUrl(site);
@@ -259,7 +259,7 @@ async function returnAfterApproval(id: unknown, choice: unknown) {
   }
 }
 
-// Turn On in a chat is confirmed in bleib's own small window (loop 5 security P2-2): the page can't undo a Disconnect
+// Turn On in a chat is confirmed in bleib's own small window: the page can't undo a Disconnect
 // by itself, so the chat only asks, and the window (an extension page) reconnects this tab's own account.
 const reconnectReturnKey = 'reconnectReturn';
 type ReconnectReturn = { tab: number; site: Site; recipient?: string; container?: string; window?: number };
@@ -446,7 +446,7 @@ async function claimComposerRelease(message: Record<string, unknown>, sender: ch
 const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, target.recipient, target.container);
 
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
-// address, and the save or receipt for that message still belongs to it (loop 1 P1-7, P1-8).
+// address, and the save or receipt for that message still belongs to it.
 const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
@@ -459,7 +459,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     const access = await providerTextAccess(site);
     return access === 'allowed' || access === 'quiet' ? trackTabAccount(target, message) : reply(access);
   }
-  // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder, loop 5).
+  // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).
   if (message.action === 'memory-auto-off') {
     const flag = (await chrome.storage.session.get(autoSwitchKey))[autoSwitchKey] as { site: Site; tab: number; expires: number } | undefined;
     if (!flag || flag.site !== site || flag.tab !== target.tab || flag.expires < Date.now() || !isMemorySettings(destination(href))) return reply('denied');
@@ -475,8 +475,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
       if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
-      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7): the whole message, or one
-      // fact it told on the way to a task, word for word (journey loop 4 P1-5).
+      // Only a message that was sent is saved, never a draft still being typed: the whole message, or one
+      // fact it told on the way to a task, word for word.
       if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
           !sentFact(message.note, message.draft)) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
@@ -516,13 +516,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (result.ticket) remember(result.ticket, target, message.request);
       return result;
     }
-    // Use from bleib at an empty composer lists what fits this AI, and a choice is offered as an ask would offer it
-    // (journey A P0-4), so receipts and approvals stay exactly as for any add.
+    // Use from bleib at an empty composer lists what fits this AI, and a choice is offered as an ask would offer it,
+    // so receipts and approvals stay exactly as for any add.
     case 'composer-picks': {
       if (!await chatCheck(target, 'chat-check', { draft: '' })) return reply('changed');
       return walletRequest({ action: 'picks' }, target);
     }
-    // Search Your bleib at the composer searches in place (finding 27); a result is then chosen as a pick is.
+    // Search Your bleib at the composer searches in place; a result is then chosen as a pick is.
     case 'composer-search': {
       const query = browserSearchQuery.safeParse(message.query);
       if (!query.success) return reply('invalid');
@@ -546,8 +546,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await recordSignIn(site, href, message.account === true, message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
-    // "bleib is off for ChatGPT · Turn On" asks bleib's window to reconnect this tab's own account (journey loop 4 P0-1);
-    // the chat itself never can (loop 5 security P2-2).
+    // "bleib is off for ChatGPT · Turn On" asks bleib's window to reconnect this tab's own account;
+    // the chat itself never can.
     case 'reconnect-site': {
       const status = (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status;
       return status === 'disconnected' ? reconnectFromChat(target) : { state: 'ready', value: status };
@@ -560,7 +560,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     case 'quiet-choice': return choice(message, target);
-    // The message holding bleib's text was seen to go: its receipts now count as shared (loop 1 P1-8).
+    // The message holding bleib's text was seen to go: its receipts now count as shared.
     case 'composer-sent': {
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
       const wallet = sent ? await vault.ready() : undefined;
@@ -682,9 +682,9 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
     const { body } = await wallet.memoryDetail(message.id, allowed);
     return { state: 'owner_ok', value: body };
   }
-  // Telling bleib from the popup's search is Tell bleib's own save, with its classification (journey loop 4 P1-6).
+  // Telling bleib from the popup's search is Tell bleib's own save, with its classification.
   if (message.action === 'popup-tell' && typeof message.note === 'string' && message.note.length <= 240) {
-    // The same check as the import's (loop 5 security P2-3): a likely password or key waits for Save Anyway.
+    // The same check as the import's: a likely password or key waits for Save Anyway.
     if (message.anyway !== true && secretLine(message.note)) return { state: 'owner_ok', value: { state: 'secret' } };
     const told = await wallet.captureOwner(message.note, undefined, allowed);
     if (told.state === 'saved' && 'rule' in told) {
@@ -706,7 +706,7 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   const byMeaning = new Set(found);
   const matches = entries.filter(entry => !query || entry.title.toLocaleLowerCase(lang).includes(query) ||
     byMeaning.has(entry.id) || relevance(query, entry.title, entry.kind));
-  // A private memory is listed by its category until the person reveals it (journey B P1-6).
+  // A private memory is listed by its category until the person reveals it.
   return { state: 'owner_ok', value: matches.slice(0, 5).map(({ id, title, kind, sensitive, ownerOnly }) =>
     sensitive || ownerOnly ? { id, kind, private: true } : { id, title }) };
 }
@@ -799,7 +799,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
     return value ? { state: 'tip', value } : reply('quiet');
   }
-  // The window and the popup each use up the offer only once its tip is on screen (loop 2 P1-4).
+  // The window and the popup each use up the offer only once its tip is on screen.
   if (message.action === 'protection-shown' && (ownerTab || panel && !options)) {
     return await vault.protectionNotice(ownerTab ? 'owner' : 'popup') ? reply('updated') : reply('quiet');
   }
@@ -814,7 +814,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((ownerTab || panel && !options) && message.action === 'open-report') return openReport(message.sites, 'chat');
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
-    // Switching an AI's chat access on also reconnects it where the person had disconnected it (journey loop 4 P0-1).
+    // Switching an AI's chat access on also reconnects it where the person had disconnected it.
     if (sites.includes(site)) return reply(await grantSite(site) && await reconnectSite(site) ? 'consent_granted' : 'consent_required');
     // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
     if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
@@ -840,7 +840,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return reply('consent_required');
   }
   // Forgot Passphrase? with no other way in: erase everything bleib keeps in this browser and start over, only from the
-  // bleib window and only while locked (founder, loop 5). It reveals nothing; whoever can use the browser could remove
+  // bleib window and only while locked (founder). It reveals nothing; whoever can use the browser could remove
   // the extension just the same.
   if (ownerTab && message.action === 'vault-start-over' && message.confirmed === true) {
     if (await vault.ready()) return reply('denied');
@@ -948,7 +948,7 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
       message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) invalidateReleases();
 }
 
-// Whether this browser was last seen signed in to each AI, for Bring your memories (founder, loop 5): the page's own
+// Whether this browser was last seen signed in to each AI, for Bring your memories (founder): the page's own
 // account control on a recognised chat page is signed in; its sign-in page, or a chat without it, is signed out.
 // Session only.
 const signedInKey = 'aiSignedInV1';
@@ -1088,7 +1088,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void startBackupAlarm().catch(() => {});
   void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
-  // Journey loop 4 P2-16: after an update, open AI tabs get the new version instead of going silent.
+  // After an update, open AI tabs get the new version instead of going silent.
   void restoreProviderScripts().then(() => reason === 'update' ? injectAfterUpdate() : undefined)
     .catch(error => console.error('bleib could not restore chat access', error));
 });
@@ -1133,7 +1133,7 @@ function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, 
     : area === 'local' && keys.some(key => key === askPreferencesKey || key.startsWith('muted:') ||
       ['providerTextConsentV1', 'providerPermissionsChanged'].includes(key));
 }
-// Loop 4 security P2-4: the worker owns Chat Access consent, the pauses and the ask's exclusions from its first start,
+// The worker owns Chat Access consent, the pauses and the ask's exclusions from its first start,
 // and puts their storage.local mirror back whenever anything else rewrites it.
 void adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', ...sites.map(site => `muted:${site}`)]).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -1192,7 +1192,7 @@ chrome.windows.onRemoved.addListener(id => {
   void memoryStorage.get(unlockReturnKey).then(async stored => {
     if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);
   }).catch(() => {});
-  // An approval window closed without a decision hands over to the next request waiting (loop 5 security P2-4).
+  // An approval window closed without a decision hands over to the next request waiting.
   void serialize(async () => {
     const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
     if (saved?.window !== id) return;

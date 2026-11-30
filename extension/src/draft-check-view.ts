@@ -176,7 +176,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         present(showing, true);
       }, true);
       replace.setAttribute('aria-label', t('Replace with Placeholder', 'Durch Platzhalter ersetzen'));
-      // The row keeps Replace and ×; the rarer answers wait in the … menu, led by a warning symbol (P2-18).
+      // The row keeps Replace and ×; the rarer answers wait in the … menu, led by a warning symbol.
       const ask = chatAsk(title, t('Not Now', 'Nicht jetzt'), leave, true, materialSymbol('warning'));
       shortAskLabel(ask.heading, t(englishLabel, germanLabel) + '?');
       const more = menuButton('', [

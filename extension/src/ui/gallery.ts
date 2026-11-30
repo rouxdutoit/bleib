@@ -396,7 +396,7 @@ function displayStates() {
   paused.trigger.classList.remove('plain');
   paused.trigger.classList.add('composer-use', 'composer-status');
   paused.trigger.replaceChildren(mark());
-  // Search Your bleib at the key: a compact sheet with a search field and the matches as rows (finding 27).
+  // Search Your bleib at the key: a compact sheet with a search field and the matches as rows.
   const searchRoot = element('div', '', 'menu-anchor');
   const searchKey = button(text('Search Your bleib…', 'In deinem bleib suchen …'), () => searchSheet.open(searchKey));
   const memories = [{ id: 'a', label: text('Aisle seats', 'Gangplätze'), detail: text('travel', 'Reisen') },
@@ -604,7 +604,7 @@ function tellState() {
 }
 
 // Setup Assistant's first and only step as the product shows it: create with a passkey, Other Options leading
-// (vault-onboarding.ts). Protect is a sheet now, never a step here (loop 4 design P2-14).
+// (vault-onboarding.ts). Protect is a sheet now, never a step here.
 function setupState() {
   const setup = setupPanel();
   const other = menuButton(text('Other Options', 'Weitere Optionen'), [{ label: text('Use a Passphrase Instead', 'Passphrase verwenden'), run() {} }]);
@@ -715,11 +715,11 @@ function settingsListStates() {
     text('Remove Food', 'Essen entfernen'), () => { kind.remove(); });
   removable.append(site, kind);
   const checks = listRows();
-  // As Setup Check names its rows: the item, with its state underneath (loop 2 P2-9).
+  // As Setup Check names its rows: the item, with its state underneath.
   checks.append(checkRow(true, text('Done', 'Erledigt'), 'ChatGPT', text('Allowed', 'Erlaubt')),
     checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit', 'Wiederherstellungspaket'),
       text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})),
-    // A new bleib's first backup is a calm suggestion until Protect is offered (design loop 4 P2-9).
+    // A new bleib's first backup is a calm suggestion until Protect is offered.
     checkRow('suggest', text('Suggested', 'Empfohlen'), text('Backup', 'Sicherung'),
       text('No backup yet', 'Noch keine Sicherung'), button(text('Set Up…', 'Einrichten …'), () => {})));
   // Passkey & Passphrase → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.

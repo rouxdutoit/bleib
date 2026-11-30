@@ -31,7 +31,7 @@ export function practiceCandidates(contents: string[], language: 'en' | 'de') {
     .map(task => ({ text: tasks[task][language === 'de' ? 1 : 0], language }));
 }
 
-// Practice always answers (finding 11): the first candidate for which bleib's own quiet path would offer something from
+// Practice always answers: the first candidate for which bleib's own quiet path would offer something from
 // the person's memories in this AI, so their first try adds something. Nothing fits: the built-in task (undefined).
 export async function practiceTask(contents: string[], language: 'en' | 'de', site: Site) {
   const candidates = practiceCandidates(contents, language);

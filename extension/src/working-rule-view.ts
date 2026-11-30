@@ -245,7 +245,7 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       review(supplied);
     } else {
       const output = alert();
-      // A new choice clears the last file's error (journey C P1-16).
+      // A new choice clears the last file's error.
       const file = filePicker(t('Choose Rules File…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json,.zip', () => { output.textContent = ''; },
         t('You can also drop a rules file, SKILL.md or skill zip here.', 'Du kannst auch eine Regeldatei, SKILL.md oder Skill-ZIP hierher ziehen.'));
       const project = projectFields(view);

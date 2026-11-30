@@ -1043,7 +1043,7 @@ export class WalletCore {
         const slot = value && isSlot(value) ? value : 'unclassified';
         return { slot, score: scored.find(item => item.slot === slot)?.score ?? 0 };
       });
-      // Kind-scoped Always Add adds by itself only what this draft's task needs, so the receipt can name the task (P61).
+      // Kind-scoped Always Add adds by itself only what this draft's task needs, so the receipt can name the task.
       const scoped = this.options.kindScopedBrowserAutomatic;
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
         !privateEntries.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
@@ -1160,7 +1160,7 @@ export class WalletCore {
         return { state: 'dismissed' } as const;
       }
       // Once the person has decided the approval (declined the Private detail), the rest of the offer may still go in
-      // without it; anything it holds that needs approval asks again (loop 5 journey P2-5).
+      // without it; anything it holds that needs approval asks again.
       if (offer.approval && offer.approval.include !== include.join() && store.approvals.get(offer.approval.id)?.decided !== false) offer.approval = undefined;
       if (!include.length || include.some((index, i) => !offer.projection.entries[index] || offer.removed.has(index) ||
           i > 0 && index <= include[i - 1]!) || offer.approval && offer.approval.include !== include.join()) {
@@ -1197,7 +1197,7 @@ export class WalletCore {
         return { state: 'stale' } as const;
       }
       // The person's Add tap in the page is the consent for everyday details, on the first share to an AI too, and
-      // whether or not bleib can read the chat's account (LOOPFIX 6 P1-3): only Private details open the approval
+      // whether or not bleib can read the chat's account: only Private details open the approval
       // window, and an unknown account only keeps automatic adding off (Always Add was refused above).
       if ((introduce || mode === 'once') && !projection.sensitiveKinds.length) {
         for (const kind of consent.needed.splice(0)) {
@@ -1237,7 +1237,7 @@ export class WalletCore {
         id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false,
         lastUsed: now, decidedAt: introduced.time })) : [];
     // Always Add in the chat is the same choice as Always Add on the memory: these details now add by themselves for
-    // this AI, up to the limit, and the person can turn each off in their bleib (journey B P0-2).
+    // this AI, up to the limit, and the person can turn each off in their bleib.
     const alwaysEntries: Entry[] = [];
     if (mode === 'introduce' && this.options.kindScopedBrowserAutomatic) {
       let pins = [...store.entries.values()].filter(item => !item.supersededBy && this.pinFor(item, agent)).length;
@@ -1315,7 +1315,7 @@ export class WalletCore {
   }
 
   // A confirmed save ("Save to bleib?", or something told to bleib that it can't place) is Private: it is offered when
-  // it helps and asks each time, never added by itself (promise audit 2 P61b, N02, N03).
+  // it helps and asks each time, never added by itself.
   private async holdsFact(store: Store, content: string) {
     for (const entry of store.entries.values()) {
       if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) return true;
@@ -1346,7 +1346,7 @@ export class WalletCore {
   }
 
   // The everyday home a new one from a chat would replace: "I just moved to Hamburg" offers to update "I live in Berlin."
-  // (journey loop 4 P1-5). A Private home is never named on the page, so it is left as it is.
+  // A Private home is never named on the page, so it is left as it is.
   private async everydayHome(store: Store, note: string) {
     let home: { entry: Entry; text: string } | undefined;
     for (const entry of store.entries.values()) {
@@ -1383,13 +1383,13 @@ export class WalletCore {
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
       return this.saveCaptured(store, captureBy, note, assessment);
     }
-    // One rule for everyday likes from a chat (real-site finding 32): bleib asks once, then keeps them as it keeps green
+    // One rule for everyday likes from a chat: bleib asks once, then keeps them as it keeps green
     // tea, with Undo and never Private. A like it can't place by itself ("I prefer aisle seats on trains.") asks while
     // bleib holds no everyday memory from a chat, and is saved as everyday when the person says Save.
     const everyday = captureBy !== 'owner' && everydayLike(store, note, assessment);
     if (everyday && keptFromChat(store)) return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
     // Telling bleib is saving: what the person tells bleib directly is saved at once, Private when its kind is, and
-    // Tell bleib offers Undo instead of asking "Save to bleib?" a second time (journey loop 4 P1-6).
+    // Tell bleib offers Undo instead of asking "Save to bleib?" a second time.
     if (captureBy === 'owner') return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
@@ -1409,7 +1409,7 @@ export class WalletCore {
     }, authorize);
   }
 
-  // An instruction told to bleib is a working rule for every tool, offered where the task fits (journey loop 4 P2-15).
+  // An instruction told to bleib is a working rule for every tool, offered where the task fits.
   private async saveToldRule(store: Store, text: string, now: number) {
     const rule = parsePersonalRule(text, { target: 'all' });
     const same = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/[\s.!]+$/u, '').replace(/\s+/gu, ' ');
@@ -1424,8 +1424,8 @@ export class WalletCore {
   }
 
   private async saveConfirmedCapture(store: Store, captureBy: string, note: string, assessment: ReturnType<typeof assessFact>, now: number) {
-    // What the person tells bleib directly is Private only when its kind is sensitive (journey C P1-1); a private save
-    // from a chat keeps the flag. Either way the memory gets its real category, never Private (review P1-2).
+    // What the person tells bleib directly is Private only when its kind is sensitive; a private save
+    // from a chat keeps the flag. Either way the memory gets its real category, never Private.
     const defaults = memoryDefaults(note);
     const result = await this.saveCaptured(store, captureBy, note, { ...assessment, kind: defaults.kind },
       captureBy === 'owner' ? defaults.sensitive || store.privateKinds.has(defaults.kind) : true);
@@ -1707,7 +1707,7 @@ export class WalletCore {
         if (approval.expires <= this.now()) throw new UserError('This request is no longer active.');
       }
       // Declining keeps the chat's offer for what needs no approval, so the everyday details can still go in without the
-      // declined one (loop 5 journey P2-5); the chat dismisses it otherwise, and it expires on its own.
+      // declined one; the chat dismisses it otherwise, and it expires on its own.
       if (choice === 'no' && pending) {
         await store.commit({ approvals: [{ ...approval, decided: true }] });
         return;
@@ -1874,7 +1874,7 @@ export class WalletCore {
     }, authorize);
   }
 
-  // The import's practice task (LOOPFIX 6, finding 11): the first of these everyday tasks for which bleib's own quiet
+  // The import's practice task: the first of these everyday tasks for which bleib's own quiet
   // path, the one a chat's ask uses, would offer something that isn't Private, so the person's first try always adds
   // something. Nothing is released or recorded; -1 when none of them would offer anything.
   practiceTask(tasks: { text: string; language: 'en' | 'de' }[], site?: BrowserSite, authorize?: OwnerGuard) {
@@ -2128,11 +2128,11 @@ export class WalletCore {
         id: agent.id, name: agent.name,
         allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
         override: entry.sharing?.[agent.id],
-        // The memory says Always Add only while bleib really adds it by itself for this AI account (promise audit X04).
+        // The memory says Always Add only while bleib really adds it by itself for this AI account.
         choice: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.automaticKind(store, agent, entry.kind, now) &&
           (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' as const : 'ask' as const,
       } }));
-      // Sharing lists each AI once (LOOPFIX 6 P2, finding 26), though a second account or a reconnect gives it another
+      // Sharing lists each AI once, though a second account or a reconnect gives it another
       // agent: the row is the one that adds this memory by itself, else the one that can, else a known account, else
       // the newest.
       const rank = ({ agent, row }: typeof rows[number]) =>
@@ -2157,7 +2157,7 @@ export class WalletCore {
       const kind = requestedKind ?? defaults.kind;
       if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
       // The same sentence again, differing only in case, spacing or closing punctuation, is the memory already kept:
-      // it is found before any privacy decision, so two copies can never end up with different flags (loop-2 P1-5).
+      // it is found before any privacy decision, so two copies can never end up with different flags.
       const fact = cleanFact(body);
       for (const entry of store.entries.values()) {
         if (!entry.supersededBy && !entry.workingRule && (entry.sensitive || !requestedPrivacy) &&
@@ -2196,7 +2196,7 @@ export class WalletCore {
       const sharing = { ...entry.sharing };
       if (choice) sharing[agentId] = choice;
       else delete sharing[agentId];
-      // The memory lists each AI once, so Suggest there applies to every account of that AI (finding 26).
+      // The memory lists each AI once, so Suggest there applies to every account of that AI.
       if (choice === 'ask') for (const other of this.siteAgents(store, entry)) if (other.browserSite === agent.browserSite) sharing[other.id] = 'ask';
       const histories = { ...agent.memoryChoices };
       if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
@@ -2212,7 +2212,7 @@ export class WalletCore {
   }
 
   // Per AI account and category: Always Add while anything in the category adds by itself there, so the person can
-  // switch the whole category off in one place (promise audit X04), plus the defaults bleib learned.
+  // switch the whole category off in one place, plus the defaults bleib learned.
   sharingDefaults(authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const rows = [];
@@ -2367,7 +2367,7 @@ export class WalletCore {
   }
 
   // One Delete takes out every memory chosen, one or a whole import, and keeps them for ten minutes, so one Undo brings
-  // back exactly what that Delete took (finding 31: 268 imported memories took 268 presses).
+  // back exactly what that Delete took (268 imported memories took 268 presses).
   deleteEntries(items: { id: string; version: number }[], authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entries = items.map(({ id, version }) => {
@@ -2500,7 +2500,7 @@ export class WalletCore {
         (grant.duration !== 'always' || now - grant.lastUsed < grantLifetime) &&
         (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now));
       const disconnected = new Set(disconnectedBrowserAgents(store));
-      // A disconnected browser AI keeps its row, as "Disconnected" with Reconnect (journey loop 4 P0-1).
+      // A disconnected browser AI keeps its row, as "Disconnected" with Reconnect.
       const agents = [...store.agents.values()].filter(agent => !agent.revoked || disconnected.has(agent)).map(agent => ({
         id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite, mcp: Boolean(agent.mcpKey),
         disconnected: agent.revoked,
@@ -2546,7 +2546,7 @@ export class WalletCore {
   }
 
   // The readable export (L1): each live memory as the person wrote it, with its category, private flag and source,
-  // and every receipt as Activity shows it, newest first, with its sent state (promise audit X09).
+  // and every receipt as Activity shows it, newest first, with its sent state.
   readableExport(authorize: OwnerGuard) {
     return this.owner(async store => ({
       memories: await this.readableMemories(store),
@@ -2592,7 +2592,7 @@ export class WalletCore {
     });
   }
 
-  // The message the receipt's draft text went into was seen to go (loop 1 P1-8). `kept` is the entries still in it.
+  // The message the receipt's draft text went into was seen to go. `kept` is the entries still in it.
   acknowledgeBrowserSend(id: string, kept: number[] | undefined, current: () => boolean) {
     return this.serial(async () => {
       const store = this.#state;
@@ -2609,7 +2609,7 @@ export class WalletCore {
   }
 
   // What an AI actually received: a composer receipt counts once its message was sent, and only for the details still
-  // in it. Counts, Used and Shared with read this, never a draft that was not sent (loop 1 P1-8).
+  // in it. Counts, Used and Shared with read this, never a draft that was not sent.
   private sharedReceipts(store: Store) {
     return [...store.receipts.values()].flatMap(receipt => {
       if (!receipt.browser_write) return [receipt];

@@ -85,7 +85,7 @@ export async function grantSite(site: Site) {
   return true;
 }
 
-// Journey loop 4 P2-16: an update leaves open AI tabs with the old version's script, cut off from bleib, so the new
+// An update leaves open AI tabs with the old version's script, cut off from bleib, so the new
 // version goes into every open tab of an AI the person allowed (or paused, which the tab then shows). A tab that
 // can't take it shows "bleib was updated" with Reload from the old script.
 export async function injectAfterUpdate() {

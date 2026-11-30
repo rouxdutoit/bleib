@@ -17,7 +17,7 @@ const guidedReplyStyles = /^(?:I prefer (?:detailed answers|answers of moderate 
 // A short like or dislike of a food is a preference the person confirms before it is saved: "I love anchovies".
 const taste = /^(?:I (?:really )?(?:like|love|enjoy|prefer|hate|dislike|avoid|can['’]t stand|don['’]t (?:like|eat))|Ich (?:mag|liebe|esse (?:sehr |besonders )?(?:gern|gerne|am liebsten)|koche (?:gern|gerne)|hasse|meide|esse kein\p{L}*))\s[\p{L} ,’'-]{2,60}[.!]?$/iu;
 // A medicine taken regularly is a health detail worth keeping, so it gets Save to bleib? (Private) rather than nothing:
-// "I take metformin every morning", "Ich nehme jeden Morgen Metformin" (promise audit P22). It needs a medicine word, a
+// "I take metformin every morning", "Ich nehme jeden Morgen Metformin". It needs a medicine word, a
 // drug-like name or a dose, and a regular time, so "I take the train every morning" stays out.
 const medicine = '(?:medication|medicine|meds|pills?|tablets?|insulin|vitamins?(?: [a-z]\\d{0,2})?|antidepressants?|antihistamines?|blood thinners?|birth control|the pill|iron|magnesium|melatonin|[\\p{L}-]{3,}(?:formin|statin|pril|sartan|olol|prazole|xetine|azepam|cillin|mycin|oxacin|thyroxine|tidine|zole|mab|pine|done|fen|ine|ide|in|ol))';
 const device = '(?:an? |my )?(?:inhaler|insulin|eye drops|nasal spray|asthma spray|cpap(?: machine)?)';

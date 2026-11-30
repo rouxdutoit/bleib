@@ -1,4 +1,4 @@
-// A bleib control on an AI's page acts only when the person could see it (loop 4 security P2-1). Page script can
+// A bleib control on an AI's page acts only when the person could see it. Page script can
 // open its own top-layer element over bleib's, draw a decoy on it and let the click fall through (pointer-events:
 // none) onto Add. As the system's own prompts are, bleib's controls stay inert while something covers them: a press
 // counts only when, as the pointer went down, no page layer in the top layer (a popover, a modal dialog, fullscreen)
@@ -28,7 +28,7 @@ const drawn = (layer: Element) => layer.checkVisibility(shown) || [...layer.quer
 
 // Nothing the page has open in the top layer (a popover, a modal dialog, fullscreen) lies over the control, and the
 // page is in view. The page's layers are read from the document as the pointer goes down, not learnt from toggle
-// events, which page script can stop before bleib hears them (loop 5 security P2-1); a page layer over bleib's
+// events, which page script can stop before bleib hears them; a page layer over bleib's
 // control blocks the press whether or not it takes pointer events. Only a layer inside the page's own closed shadow
 // root can't be seen this way (docs/fin-security.md).
 function clear(control: HTMLElement, host: Element) {

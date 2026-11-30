@@ -1,7 +1,7 @@
 import { noTimer } from './lock-settings';
 
 // Lock Automatically holds even when nothing wakes the worker: an alarm at the deadline runs the lock check, as
-// Bitwarden's vault timeout does (loop 4 security P1-1). Never and When the Browser Quits have no deadline, so no alarm.
+// Bitwarden's vault timeout does. Never and When the Browser Quits have no deadline, so no alarm.
 export const lockAlarm = 'vault-lock';
 
 export async function scheduleLock(expires: number) {

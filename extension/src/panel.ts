@@ -81,7 +81,7 @@ function memorySearch(output: HTMLElement) {
   const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear Search', de ? 'Suchen' : 'Search');
   const results = element('div', '', 'module-list popup-search-results');
   const root = element('div', '', 'stack');
-  // The count is spoken from a status mounted with the field (P2-18).
+  // The count is spoken from a status mounted with the field.
   const live = announcer();
   root.append(search.root, results, live.node);
   let revision = 0;
@@ -133,7 +133,7 @@ function memorySearch(output: HTMLElement) {
       } else show(memory.title!);
       return control;
     }));
-    // A sentence, or text nothing matches, can be told to bleib right here: its row leads and Return saves it (P1-6).
+    // A sentence, or text nothing matches, can be told to bleib right here: its row leads and Return saves it.
     if (offered) results.prepend(tellRow(query, offered));
     else if (!count) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
   }
@@ -147,7 +147,7 @@ function memorySearch(output: HTMLElement) {
     return control;
   };
   // Saved at once, in place: the field clears for the next thing, and the card's pills undo, as in Tell bleib. A line
-  // that looks like a password or key is not saved: a calm line says why, with Save Anyway (loop 5 security P2-3).
+  // that looks like a password or key is not saved: a calm line says why, with Save Anyway.
   async function tell(notes: string[], anyway = false) {
     const version = ++revision;
     clearTimeout(timer);
@@ -249,7 +249,7 @@ function memorySearch(output: HTMLElement) {
 }
 
 // Locked, the popup is the bleib window's lock card sized to the popover, and unlocks in place as the Passwords
-// menu-bar window does: the mark, the state, the passkey or passphrase, and Other Ways to Unlock (loop 2 P2-5).
+// menu-bar window does: the mark, the state, the passkey or passphrase, and Other Ways to Unlock.
 async function lockedPopup(module: HTMLElement) {
   const owner = language === 'de' ? deutsch : english;
   const head = lockHead(owner.lockedTitle, owner.locked);
@@ -291,7 +291,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   if (!unlocked) {
-    // Before setup there is nothing to allow yet: one line and one primary (journey loop 4 P2-1).
+    // Before setup there is nothing to allow yet: one line and one primary.
     module.append(element('p', de ? 'Richte bleib ein, damit dein KI-Gedächtnis auf diesem Gerät bleibt.'
       : 'Set up bleib to keep your AI memory on this device.'),
       actions(action('wallet', setupTitle, output, undefined, true)), output);
@@ -299,8 +299,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   header.append(popupLock(output));
-  // Commands are text-led and keep one order on every day, as macOS 27 menus hide item symbols (loop 2 P2-6).
-  // Once every AI is in, Bring Your Memories leaves the popup; Review → Import keeps it (journey loop 4 P2-10).
+  // Commands are text-led and keep one order on every day, as macOS 27 menus hide item symbols.
+  // Once every AI is in, Bring Your Memories leaves the popup; Review → Import keeps it.
   const shortcuts = ([
     ['wallet', copy.wallet],
     ['import-start', copy.bring],
@@ -359,7 +359,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
       'connect-app': async () => { await send({ action: 'access' }); },
     }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
     { protect: protection?.state === 'tip', 'popup-chat-access': noAI });
-    // The offer counts as made only once its tip is on screen, as in the window (loop 2 P1-4).
+    // The offer counts as made only once its tip is on screen, as in the window.
     if (shown && visibleTip() === 'protect') await send({ action: 'protection-shown' });
   }
   const result = await send({ action: 'review-status' });
@@ -396,13 +396,13 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
     if (after.value === 'paused-on-site') close(await send({ action: 'open-place', place: 'chatAccess' }));
     else void tabStatusRow(main, output).then(() => row.remove());
   });
-  // Journey loop 4 P0-1: an AI disconnected in Settings turns back on here, for every account of that AI.
+  // An AI disconnected in Settings turns back on here, for every account of that AI.
   const turnOn = button(de ? 'Einschalten' : 'Turn On', async () => {
     const result = await send({ action: 'popup-reconnect' });
     if (result.state === 'updated') void tabStatusRow(main, output).then(() => row.remove());
     else report(output, result.state);
   });
-  // Report a Page Change opens bleib's own small window with the report to copy (founder, loop 5).
+  // Report a Page Change opens bleib's own small window with the report to copy (founder).
   const reportLink = button(reportCopy(language).open, async () => {
     const opened = await send({ action: 'open-report', sites: [site] });
     if (opened.state === 'opened') window.close();
@@ -483,7 +483,7 @@ function popupSubview(module: HTMLElement, header: HTMLElement, main: HTMLElemen
 }
 
 async function options() {
-  // Chat access lives in Settings → Chat Access; the browser's Extension options link goes there (journey C P0-3).
+  // Chat access lives in Settings → Chat Access; the browser's Extension options link goes there.
   // The offline fixtures keep this page as their consent surface.
   if (!FIXTURE_ORIGIN) { location.replace(chrome.runtime.getURL('owner.html#settings/chatAccess')); return; }
   const output = status();
@@ -641,7 +641,7 @@ async function openPanel() {
   const initialized = state?.state === 'ready';
   const unlocked = initialized && (state.value as { unlocked?: boolean })?.unlocked === true;
   const showPanel = () => popupPage ? popup(initialized, unlocked) : options();
-  // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone (journey loop 4 P2-1).
+  // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone.
   if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();
   const output = status();
   if (current.state !== 'consent_required') setLines(output, copy.unavailable);

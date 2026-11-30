@@ -62,7 +62,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       const item = entries.find(entry => entry.id === row.dataset.memory);
       if (item) removeMemory(view, item, afterDelete(item.id));
     });
-  // Delete keeps the person's place, as Mail and Passwords do (loop 5 journey P2-11): the next memory (or the one before
+  // Delete keeps the person's place, as Mail and Passwords do: the next memory (or the one before
   // it) is selected, and a keyboard user's focus moves to its row. Undo selects the restored memory.
   const afterDelete = (id: string) => {
     const shown = filtered().map(item => item.id);
@@ -378,7 +378,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   // Protect is offered only where the person sees it: never in this tab while they are in the AI's tab, nor during an
-  // import still going on there (loop 5 journey P2-2); the next time this tab shows, it gets its turn.
+  // import still going on there; the next time this tab shows, it gets its turn.
   function protectSeen() {
     const touring = Boolean(readChecklist(localStorage, sites)?.active);
     if (document.visibilityState === 'visible' && !touring) return true;
@@ -406,7 +406,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
       'connect-app': !band,
     });
-    // The offer counts as made only once its tip is on screen; until then it waits for the next library visit (P1-4).
+    // The offer counts as made only once its tip is on screen; until then it waits for the next library visit.
     if (shown && visibleTip() === 'protect') {
       protection = undefined;
       await ownerMessage({ action: 'protection-shown' });
@@ -463,7 +463,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     }
   });
   // An import saved in a sheet over the library fills it in at once, behind the sheet, and so does coming back to this
-  // window: the sidebar's categories and the rows never contradict what the sheet just said (loop 3 P1-1). Only the index
+  // window: the sidebar's categories and the rows never contradict what the sheet just said. Only the index
   // is read again; nothing takes focus, and tips and merges wait for the library's own refresh.
   async function refreshBehind() {
     const ticket = ++indexVersion;

@@ -177,13 +177,13 @@ function focusSettingsRow(pane: SettingsPane) {
   app.querySelector<HTMLElement>(`[data-settings-link="${pane}"]`)?.focus();
 }
 
-// Opened from a chat's Add on a Private detail, the window is only that approval (journey loop 4 P1-4).
+// Opened from a chat's Add on a Private detail, the window is only that approval.
 function approveFor() {
   const [page, target] = location.hash.slice(1).split('/');
   return !desktop && page === 'approve' && /^[a-f0-9-]{36}$/u.test(target ?? '') ? target : undefined;
 }
 
-// Opened from Turn On in a chat whose AI was disconnected, the window is only that confirmation (loop 5 security P2-2).
+// Opened from Turn On in a chat whose AI was disconnected, the window is only that confirmation.
 function reconnectFor() {
   const [page, target] = location.hash.slice(1).split('/');
   return !desktop && page === 'reconnect' && sites.includes(target as Site) ? target as Site : undefined;
@@ -236,7 +236,7 @@ function reportWindow(view: OwnerView, root: HTMLElement, chosen: Site[], step: 
   what.focus();
 }
 
-// Opened from a chat's Unlock, the window is only the lock panel, named for what unlocking does there (loop-1 P1-6).
+// Opened from a chat's Unlock, the window is only the lock panel, named for what unlocking does there.
 function unlockFor() {
   const [page, target] = location.hash.slice(1).split('/');
   return !desktop && page === 'unlock' && sites.includes(target as Site) ? target as Site : undefined;
@@ -246,7 +246,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
   const site = unlockFor();
-  // Passwords names its lock screen for the state it is in: "Passwords Is Locked" (loop-1 P2-17).
+  // Passwords names its lock screen for the state it is in: "Passwords Is Locked".
   const head = lockHead(site ? copy.unlockToAdd(providers[site].name) : copy.lockedTitle, site ? copy.unlockToAddLine : copy.locked);
   panel.setAttribute('aria-labelledby', head.heading.id);
   panel.append(...head.nodes);
@@ -335,12 +335,11 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
   };
 }
 
-// Rule 7 (P1-8): one polite status for the whole window, mounted outside the app so a re-render never replaces it.
+// Rule 7: one polite status for the whole window, mounted outside the app so a re-render never replaces it.
 const live = announcer();
 document.body.append(live.node);
 
-// A tell leaves on its own after the notification time, as a macOS banner does, unless the pointer or focus is on it
-// (journey C P0-1).
+// A tell leaves on its own after the notification time, as a macOS banner does, unless the pointer or focus is on it.
 let bannerTimer: ReturnType<typeof setTimeout> | undefined;
 let bannerGone: (() => void) | undefined;
 let bannerLeft: Promise<void> | undefined;
@@ -372,7 +371,7 @@ async function hideMemories(reply?: Reply) {
   categoryCache = undefined;
   unlocked = false;
   await render();
-  // The lock card says what to do; a second "Unlock your bleib to continue." above it only repeats it (loop 4 journey P2-13).
+  // The lock card says what to do; a second "Unlock your bleib to continue." above it only repeats it.
   if (reply && desktopBuild && reply.state === 'offline') setLines(info, (language() === 'de' ? deutsch : english).offline);
 }
 
@@ -408,7 +407,7 @@ async function render() {
   app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor() || reconnectFor() || reportFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
-  // Report a Page Change works locked or not: it holds nothing from the vault (founder, loop 5).
+  // Report a Page Change works locked or not: it holds nothing from the vault (founder).
   const reporting = reportFor();
   if (reporting) {
     app.classList.add('lock-screen');
@@ -544,8 +543,8 @@ async function render() {
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
     if (sessionStorage.getItem(welcomeKey)) {
       sessionStorage.removeItem(welcomeKey);
-      // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success
-      // (journey A P1-3). It is the window's tell (the one success primitive), so it never sits over the empty state.
+      // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success.
+      // It is the window's tell (the one success primitive), so it never sits over the empty state.
       // The library's first tip waits for it, so one yellow card shows at a time (TipKit).
       if (!document.hidden) welcomed = showBanner(...successTell(vaultCopy(view.language).created));
     }
@@ -567,7 +566,7 @@ async function render() {
     } else if (unlocked && !exportSite && route !== 'import-done') void importAnswer(view, () => {}, true);
   }
   // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
-  // last, so Tab then Space never locks by surprise; the window toolbar still draws first (loop 4 design P2-6). The
+  // last, so Tab then Space never locks by surprise; the window toolbar still draws first. The
   // library mounts its panes while it loads, so the toolbar moves after whatever it adds.
   if (current === 'your') {
     new MutationObserver((_, observer) => {
@@ -616,7 +615,7 @@ async function render() {
 
 let vaultChanged = false;
 // Typing in a field of this window is never interrupted by a redraw; the change shows once the field is left. A
-// selection in Your bleib is kept the same way until Select ends (finding 31).
+// selection in Your bleib is kept the same way until Select ends.
 const editing = () => document.activeElement instanceof HTMLElement &&
   document.activeElement.matches('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]') ||
   Boolean(document.querySelector('.memory-select-toolbar:not([hidden])'));
@@ -685,7 +684,7 @@ async function start() {
       tells.show(notification(locale === 'de' ? `Deine Regeln sind in ${names} aktuell.` : `Your rules are up to date in ${names}.`));
     });
     // A save made elsewhere (a chat, the popup, another bleib tab) shows here without a reload: at once when this window
-    // isn't the one in use, otherwise as soon as it comes back or its sheet closes (journey A P0-1).
+    // isn't the one in use, otherwise as soon as it comes back or its sheet closes.
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes.vaultRevision?.newValue as { writer?: string } | undefined;
       if (area !== 'session' || !change || !unlocked || change.writer === ownClient) return;
@@ -699,7 +698,7 @@ async function start() {
       if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue && !unlocked && app.classList.contains('lock-screen') &&
         !document.querySelector('dialog[open]')) void render();
     });
-    // An import saved in a sheet changes what the sidebar counts; Your bleib recounts behind the sheet (loop 3 P1-1).
+    // An import saved in a sheet changes what the sidebar counts; Your bleib recounts behind the sheet.
     document.addEventListener('bleib-library-changed', () => {
       categoryCache = undefined;
       if (current !== 'your') recountCategories?.();

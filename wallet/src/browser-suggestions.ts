@@ -29,7 +29,7 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
 
 type Candidate = { entry: Entry; body: string };
 export const alwaysAddLimit = 4;
-// The ask shows at most three details: what the task needs most, never a list to read (LOOPFIX 6 P0-1).
+// The ask shows at most three details: what the task needs most, never a list to read.
 const askOfferLimit = 3;
 
 // Places ask first, every time (promises P22 and P30): a home city or another place joins a draft only when the person
@@ -60,7 +60,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const pins: Candidate[] = [];
   const pinTasks = new Map<string, TaskPick>();
   // Two memories in one slot are the normal case (two health conditions, two languages): the ask offers them all,
-  // never none (journey loop 4 P1-3).
+  // never none.
   const available = new Map<Slot, Candidate[]>();
   // Every memory this AI may see, slot or not, for the lexical tier.
   const pool: Candidate[] = [];
@@ -85,7 +85,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   }
   const pinned = new Set(pins.map(({ entry }) => entry.id));
   pins.push(...await chatRules(store, now, ask, site));
-  // The lexical tier: every memory whose own words fit the draft, slot or not (real-site finding 13).
+  // The lexical tier: every memory whose own words fit the draft, slot or not.
   const byId = new Map(pool.map(item => [item.entry.id, item]));
   const words = lexicalRelevance(lexicalTier ? question : '', pool.filter(({ entry }) => !pinned.has(entry.id)).map(({ entry, body }) => ({ id: entry.id, text: body })));
   const lexical = words.relevant.map(hit => byId.get(hit.id)!).filter(({ entry }) => entry.kind !== 'location' || asksAboutHome(question));
@@ -124,7 +124,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const safety = (item: Candidate) => item.entry.slot?.startsWith('health.') ? 0.5 : 0;
   const fit = (item: Candidate) => words.scores.get(item.entry.id) ?? 0;
   // The rule's own weight goes to the best memory of each slot it asked for; a second one in the same slot competes on
-  // its words, so two diet lines never crowd out the portions (re-test of 0.9.11, N14). Of equal fits, the fuller line
+  // its words, so two diet lines never crowd out the portions. Of equal fits, the fuller line
   // says more ("I eat fish once a week, otherwise vegetarian." over "I am vegetarian.").
   const fuller = (a: Candidate, b: Candidate) => fit(b) - fit(a) || b.body.length - a.body.length || a.entry.id.localeCompare(b.entry.id);
   const leads = new Set([...picks].flatMap(slot => [...available.get(slot)!].sort(fuller).slice(0, 1).map(({ entry }) => entry.id)));
@@ -185,7 +185,7 @@ export async function revalidateSuggestion(store: Store, ask: Ask, expected: Pre
   return { ...renderCandidates(candidates, store, ask, pinned, tasks, open), skipped: expected.skipped };
 }
 
-// Use from bleib at an empty composer (journey A P0-4): the memories this AI is most likely to need, as AutoFill lists
+// Use from bleib at an empty composer: the memories this AI is most likely to need, as AutoFill lists
 // what it can fill. Always Add first, then what was shared with this AI most recently, then the newest. A private
 // memory is listed by its category only.
 export type BrowserPick = { id: string; kind: Kind; category: MemoryCategory; detail?: string; private: boolean };

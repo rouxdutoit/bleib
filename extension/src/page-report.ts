@@ -1,6 +1,6 @@
 import { providers, type Site } from './providers';
 
-// Journey loop 4 P2-17: a changed page is reported by copying a short report the person can email, so it works without
+// A changed page is reported by copying a short report the person can email, so it works without
 // a GitHub account and nothing leaves the device until they send it themselves.
 const reportAddress = 'hello@bleib.dev';
 
@@ -22,7 +22,7 @@ export function systemName(userAgent: string) {
 }
 
 // Which AI (its host only), the step, what bleib's page check found, bleib's version, the browser, the system and the
-// day. Never the page's content, its address path or anything about the person (founder, loop 5).
+// day. Never the page's content, its address path or anything about the person (founder).
 export function pageReport(sites: readonly Site[], language: 'en' | 'de', version: string, userAgent: string, date = new Date(), step = 'chat') {
   const ais = sites.map(site => `${providers[site].name} (${new URL(providers[site].origin).host})`).join(', ');
   const day = date.toISOString().slice(0, 10);

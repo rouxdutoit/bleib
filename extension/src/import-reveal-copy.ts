@@ -14,7 +14,7 @@ export const revealTitle = (language: Language, name: string) =>
   words(language, `This is what ${name} kept about you.`, `Das hat ${name} über dich gespeichert.`);
 
 // “47 memories, 12 preferences”; a part that is zero is left out. The count describes everything the AI kept, and what
-// bleib already had is said after it: “3 memories · 2 already in your bleib” (loop 3 P1-2).
+// bleib already had is said after it: “3 memories · 2 already in your bleib”.
 export function revealCount(language: Language, memories: number, preferences: number, already = 0) {
   const kept = [
     memories ? counted(language, memories, words(language, 'memory', 'Erinnerung'), words(language, 'memories', 'Erinnerungen')) : '',
@@ -29,20 +29,20 @@ export const alreadyPill = (language: Language) => words(language, 'Already in y
 // The quiet pill on a row the AI kept that the person left unticked in the review.
 export const leftPill = (language: Language) => words(language, 'Not kept', 'Nicht behalten');
 
-// The founder's line when everything the AI kept is now in bleib (0.10 spec: "Now they're yours."); when a line went
-// unread or a row was left out, it says only what is true: the ones you kept are yours (promise audit 3 N21).
-// With nothing ticked it says what to do instead of claiming anything is kept (real-site run N8).
+// The founder's line when everything the AI kept is now in bleib ("Now they're yours."); when a line went
+// unread or a row was left out, it says only what is true: the ones you kept are yours.
+// With nothing ticked it says what to do instead of claiming anything is kept.
 export const revealLine = (language: Language, complete = true, none = false) => none
   ? words(language, 'Tick what you want to keep.', 'Hak an, was du behalten möchtest.')
   : complete
     ? words(language, 'Now they’re yours.', 'Jetzt gehören sie dir.')
     : words(language, 'Now the ones you kept are yours.', 'Jetzt gehören dir die, die du behalten hast.');
 
-// The reveal's leading choice keeps that AI's memory as it is, and says whose it is (real-site run N10).
+// The reveal's leading choice keeps that AI's memory as it is, and says whose it is.
 export const keepMemoryOn = (language: Language, name: string) =>
   words(language, `Leave ${possessive(name)} Memory On`, `Gedächtnis von ${name} anlassen`);
 
-// The quiet line under the founder's line when bleib itself left lines out for safety (loop 5 journey P2-1): the line
+// The quiet line under the founder's line when bleib itself left lines out for safety: the line
 // keeps "all", and this says what bleib held back, with Show beside it.
 export function heldBackLine(language: Language, secrets: number, instructions: number) {
   const parts = [
@@ -65,7 +65,7 @@ export const unreadHeading = (language: Language) => words(language, 'Lines blei
 export const switchOffMemory = (language: Language, name: string) =>
   words(language, `Switch Off ${possessive(name)} Memory`, `Gedächtnis von ${name} ausschalten`);
 
-// The same button while bleib switches it off: dimmed and busy, it still names whose memory (lf7 gate).
+// The same button while bleib switches it off: dimmed and busy, it still names whose memory.
 export const switchingOffMemory = (language: Language, name: string) =>
   words(language, `Switching Off ${possessive(name)} Memory…`, `Gedächtnis von ${name} wird ausgeschaltet …`);
 
@@ -75,21 +75,21 @@ export const importGroupLabel = (language: Language, group: Group, name = 'ChatG
   about: words(language, 'About you', 'Über dich'),
   preferences: words(language, 'How AIs should answer', 'Wie KIs antworten sollen'),
   memories: words(language, 'Memories', 'Erinnerungen'),
-  // ChatGPT keeps "I have asked about …" as chat history (real-site finding 8): its own group, unticked.
+  // ChatGPT keeps "I have asked about …" as chat history: its own group, unticked.
   asked: words(language, `Things you asked ${name} about`, `Was du ${name} gefragt hast`),
 })[group];
 // Under the past questions: why they wait unticked, in one line.
 export const askedNote = (language: Language) =>
   words(language, 'Past questions, rarely useful as context. Tick any you want to keep.', 'Frühere Fragen, als Kontext selten nützlich. Hak an, was du behalten möchtest.');
 
-// A password or key bleib left out is shown with its middle hidden, so the reveal never prints it (journey loop 4 P2-6).
+// A password or key bleib left out is shown with its middle hidden, so the reveal never prints it.
 export function maskSecret(text: string) {
   return text.replace(/[^\s"“”'‘’,;:()]{6,}/gu, word => /\p{L}/u.test(word) && (/\d/u.test(word) || word.length >= 20)
     ? `${word.slice(0, Math.min(8, Math.floor(word.length / 2)))}••••${word.slice(-3)}` : word);
 }
 
 // Gemini answers with what its location setting tells it ("I am currently (located) in …"): that is where the person is,
-// not something Gemini remembered, so the reveal files it under Places and says where it came from (finding 25).
+// not something Gemini remembered, so the reveal files it under Places and says where it came from.
 const locationSetting = /^(?:I am|I'm|I’m) (?:currently (?:located )?in|located in)\b|^(?:Ich bin|Ich befinde mich) (?:derzeit|gerade|aktuell) in\b|^Mein (?:aktueller )?Standort\b/iu;
 export const fromLocationSetting = (site: string, content: string) => site === 'gemini' && locationSetting.test(content.trim());
 export const locationSettingNote = (language: Language, name: string) =>

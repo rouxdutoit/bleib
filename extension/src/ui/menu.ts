@@ -30,7 +30,7 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   });
   control.classList.add('menu-item');
   control.tabIndex = -1;
-  // Dimmed items stay reachable and are read as dimmed (P2-12); button() ignores activating them.
+  // Dimmed items stay reachable and are read as dimmed; button() ignores activating them.
   if (entry.disabled) control.setAttribute('aria-disabled', 'true');
   control.classList.toggle('destructive', entry.destructive ?? false);
   if (entry.name) control.dataset.name = '';
@@ -116,7 +116,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     panel.toggleAttribute('data-pointer-open', pointer);
     resetTypeahead();
     panel.style.setProperty('--menu-trigger-width', source === trigger ? `${trigger.getBoundingClientRect().width}px` : '0px');
-    // A menu on a row that sits on a chat composer opens upward, so it never covers the draft or Send (loop 1 P2-6).
+    // A menu on a row that sits on a chat composer opens upward, so it never covers the draft or Send.
     panel.classList.toggle('opens-up', Boolean(source.closest('[data-composer-attached]')));
     popover.show(source);
     trigger.setAttribute('aria-expanded', 'true');
