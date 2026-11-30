@@ -17,7 +17,9 @@
 import Mark from './Mark.astro';
 import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
-interface Props { title: string; sub: string; facts: { t: string; icon: string }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string } }
+/** A fact marked `private` (health, money, IDs, an address, contacts, sign-in) is a black pill with a lock, and an `ask` with
+ *  `secure` shows the fingerprint on its button: private details ask for your passkey or passphrase every time. */
+interface Props { title: string; sub: string; facts: { t: string; icon: string; private?: boolean }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; secure?: boolean } }
 const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
 const x = removable || Boolean(controls);
 /* A geometric ×: two strokes crossing at the exact centre of a 12px box, so it sits dead centre in its 18px circle. */
@@ -25,9 +27,9 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
 ---
 <div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask }]}>
   <div class="fill">
-    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span>{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{sub}</span></p>
+    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span class="verb">{ask.secure && <span class="key" set:html={icon('fingerprint')} />}{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{sub}</span></p>
     <ul class="facts">{facts.map((f) => (
-      <li class="t-foot" data-detail={f.t}>
+      <li class:list={['t-foot', { priv: f.private }]} data-detail={f.t}>
         <span class="sym" set:html={icon(f.icon as IconName)} />
         {controls ? <span aria-hidden="true">{f.t}</span> : f.t}
         {controls
@@ -76,6 +78,17 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .facts li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .85); color: #0a0a0a; font-weight: 500; white-space: nowrap; }
   .sym { display: grid; color: rgba(10, 10, 10, .62); }
   .sym :global(svg) { width: 14px; height: 14px; display: block; }
+  /* A private detail is the one pill in black with bleib yellow ink, so it stands apart from everyday ones at a glance. */
+  .facts li.priv { background: #0a0a0a; color: #f6e79a; }
+  .priv .sym { color: #f6e79a; }
+  .priv .x { background: rgba(246, 231, 154, .22); color: #f6e79a; }
+  /* The fingerprint before the verb: this answer needs your passkey or passphrase, like a Face ID button. */
+  .verb { display: inline-flex; align-items: center; gap: 4px; }
+  .key { display: grid; }
+  .key :global(svg) { width: 14px; height: 14px; display: block; }
+  /* On the narrowest phones (320px) the fingerprint gives way, so the German question still fits on one line; the black
+     pill and "Private · asks every time" still say it. */
+  @media (max-width: 339px) { .key { display: none; } }
   /* A removable pill ends in a small ×, like a token in Mail's To field: tap it to leave that detail out. */
   /* 4px on the right, as above and below, so the circle sits centred in the pill's rounded end. */
   .facts li:has(.x) { padding-right: 4px; }

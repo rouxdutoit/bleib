@@ -2,7 +2,6 @@
  * Google Material Symbols (Rounded, weight 400), bundled as inline SVG so the site makes no
  * third-party requests. Source: @material-symbols/svg-400, Apache-2.0. Only these icons ship.
  */
-import favorite from '@material-symbols/svg-400/rounded/favorite-fill.svg?raw';
 import lock from '@material-symbols/svg-400/rounded/lock-fill.svg?raw';
 import verifiedUser from '@material-symbols/svg-400/rounded/verified_user-fill.svg?raw';
 import code from '@material-symbols/svg-400/rounded/code.svg?raw';
@@ -37,7 +36,6 @@ import shortText from '@material-symbols/svg-400/rounded/short_text.svg?raw';
 const check = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="m378-358 350-349q14-14 34-14t34 14q14 14 14 34t-14 34L412-256q-14 14-34 14t-34-14L164-436q-14-14-14-34t14-34q14-14 34-14t34 14l146 146Z"/></svg>';
 
 const raw = {
-  favorite,
   lock,
   check,
   verified_user: verifiedUser,
