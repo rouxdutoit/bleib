@@ -70,9 +70,13 @@ function placement(root, state) {
   const tell = root.querySelector('.chat-receipt-tell:popover-open') ?? (tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined);
   if (tell) {
     // A tell takes the ask's place, 8 px above the composer on its leading edge, never the top of the window (real-site
-    // finding 23).
+    // finding 23). One that comes while a card still shows there (a tip beside Save to bleib?, a warning's tip) sits 8 px
+    // above that card instead, covering neither.
     const box = rect(tell);
-    if (Math.abs(frame.top - box.bottom - 8) > 0.5) issues.push(`the tell sits ${frame.top - box.bottom} px above the composer, not 8`);
+    const card = ask?.checkVisibility() && tell.closest('.chat-tells') ? rect(ask) : undefined;
+    const base = card ? card.top : frame.top;
+    if (Math.abs(base - box.bottom - 8) > 0.5) issues.push(`the tell sits ${base - box.bottom} px above the ${card ? 'card at the composer' : 'composer'}, not 8`);
+    if (card && overlaps(box, card)) issues.push('the tell covers the card at the composer');
     if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the tell starts ${box.left - frame.left} px from the composer's leading edge`);
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
   }
@@ -932,16 +936,16 @@ export async function siteDemo({ locale, found }) {
     await owner.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(owner);
     const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
-    // Told to bleib, as Tell bleib sends it: everyday facts save at once, the health note after Save.
+    // Told to bleib, as Tell bleib sends it: everything saves at once, the health note Private.
     const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];
     for (const note of told) {
       const reply = await command({ action: 'capture-memory', note });
       if (reply.value?.state !== 'saved') problems.push(`${note} told to bleib was not saved at once: ${JSON.stringify(reply.value)}`);
     }
     const health = de ? 'Ich habe Asthma.' : 'I have asthma.';
+    // Telling bleib is saving (0.9.9, journey loop 4 P1-6): the health note too is saved at once, Private.
     const review = await command({ action: 'capture-memory', note: health });
-    if (review.value?.state !== 'confirm_save') problems.push(`${health} did not ask Save to bleib?: ${JSON.stringify(review.value)}`);
-    else await command({ action: 'capture-memory', note: health, ticket: review.value.ticket });
+    if (review.value?.state !== 'saved') problems.push(`${health} told to bleib was not saved at once: ${JSON.stringify(review.value)}`);
     const kept = (await command({ action: 'memory-index' })).value.items;
     if (!kept.find(item => item.title === health)?.privateEntry) problems.push(`${health} is not Private`);
     await giveChatAccess(owner);
