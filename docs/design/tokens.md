@@ -84,6 +84,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--settings-width` | `var(--memory-detail-width)` |
 | `--search-width` | `30rem` |
 | `--sheet-width` | `32rem` |
+| `--reveal-width` | `39rem` |
 | `--floating-width` | `23rem` |
 | `--composer-search-width` | `20rem` |
 | `--composer-search-height` | `16rem` |

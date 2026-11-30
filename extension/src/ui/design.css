@@ -100,6 +100,8 @@
   --settings-width: var(--memory-detail-width);
   --search-width: 30rem;
   --sheet-width: 32rem;
+  /* The reveal is wider so its two choices, each naming the AI, sit side by side in English and German. */
+  --reveal-width: 39rem;
   --floating-width: 23rem;
   /* Search Your bleib at the composer: Safari's AutoFill Passwords sheet, about eight rows before it scrolls. */
   --composer-search-width: 20rem;
@@ -1646,6 +1648,11 @@ dialog > .card > .sheet-actions { flex: none; }
   .chat-sheet .site-composer { margin-block-start: auto; }
 }
 .sheet-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--action-gap); }
+/* The reveal's two choices both name the AI ("Leave ChatGPT's Memory On", "Switch Off ChatGPT's Memory"): the sheet is
+   wide enough for them side by side, and where they still don't fit (a narrow window, larger text) they stack as
+   NSAlert's do, the primary on top. */
+.owner dialog.import-reveal { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--reveal-width)); }
+.import-reveal .sheet-actions { flex-wrap: wrap-reverse; }
 .owner .sheet-actions > button { white-space: nowrap; }
 .file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
 .file-selection {

@@ -142,6 +142,10 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   for (const pill of await quiet.locator('.pill').allTextContents()) assert.equal(pill.trim(), words.already);
   const footer = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.classList.contains('primary')]));
   assert.deepEqual(footer, [[words.notNow, false], [words.primary, true]], 'Not Now leads and the one primary trails');
+  // Side by side, the primary trails on the same line; stacked (German, larger text), it sits on top as NSAlert's does.
+  const [leading, trailing] = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  if (Math.abs(leading.top - trailing.top) < 1) assert.ok(trailing.left > leading.right, 'the primary does not trail');
+  else assert.ok(trailing.bottom <= leading.top, 'the stacked reveal buttons put the primary below');
   assert.equal(await sheet.getByRole('button', { name: words.primary, exact: true }).evaluate(node => node === document.activeElement), true, 'the primary is focused');
   // The reveal saves nothing until the person chooses (loop 5 security P1-1), so there is no import to undo while it shows.
   await page.waitForTimeout(500);
