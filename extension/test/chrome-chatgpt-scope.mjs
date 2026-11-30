@@ -3,7 +3,7 @@
 // - the address in the account menu the profile control controls tells two accounts apart: they never share Always Add,
 //   even when the profile control draws only after the page has loaded, as ChatGPT's sidebar does;
 // - after the third Add of a category in one account, the Added tell offers once to add it by itself; one tap says yes,
-//   and from then on that category adds by itself in that account only;
+//   and from then on the Added notice reads "bleib remembered · Just what ChatGPT needs", with no button;
 // - with no address and no workspace name, an Add asks once "Is this your personal or work ChatGPT?"; the answer is
 //   remembered for this browser session and that profile, another profile asks again, and a page with no profile at
 //   all only ever offers Add.
@@ -117,10 +117,15 @@ export async function checkChatGptScope(dist) {
     await third.click(await third.control('button', 'Always Add'));
     await waitFor(() => third.control('StaticText', 'Always add is on'), 'one tap on the offer did not turn Always Add on');
     await third.close();
-    // Mika's next travel draft adds by itself.
+    // Mika's next travel draft adds by itself, and says so as the site's hero does, with no button.
     const automatic = await draft('mika');
     await waitFor(automatic.added, 'Always Add did not add by itself in the same account');
     assert.equal((await receipts())[0].browser_share_mode, 'automatic');
+    await waitFor(() => automatic.control('heading', /bleib remembered/u), 'the automatic notice does not read bleib remembered');
+    const said = await automatic.text();
+    assert.match(said, /Just what ChatGPT needs/u, 'the automatic notice does not say Just what ChatGPT needs: ' + said);
+    assert.equal(await automatic.control('button', /View Receipt|Always Add|^Add$/u), undefined, 'the automatic notice has a button');
+    assert.ok(await automatic.control('button', /^Undo: /u), 'the automatic notice lost its pill ×');
     await automatic.close();
     // Sam, the same name but another address, never gets Mika's Always Add: Add asks, with no offer to add by itself.
     const before = (await receipts()).length;

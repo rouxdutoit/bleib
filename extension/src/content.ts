@@ -900,13 +900,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
         return;
       }
-      const added = card(copy.added, cardPills(...pills.filter(item => auto.includes(item.index)).map(item => {
+      // What Always Add added by itself, as the site's hero shows it: "bleib remembered · Just what ChatGPT needs", with no
+      // button; each pill's × takes that detail back out.
+      const added = card(copy.remembered, cardPills(...pills.filter(item => auto.includes(item.index)).map(item => {
         const node = pill(item.detail ?? '', item.kind);
         pillRemove(node, copy.undoDetail(item.detail ?? ''), () => {
           if (drop(item.index)) node.closest('li')?.remove();
         });
         return node;
-      })), ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
+      })));
+      added.querySelector('.chat-title-text')?.append(document.createElement('br'), copy.justWhat(providers[site].name));
+      added.classList.add('chat-remembered');
       tells.show(added, undefined, true);
       tellTip('chat-automatic', ['first-automatic'], added, added.querySelector<HTMLElement>('.pill-remove'));
       expected = draft(editor);
