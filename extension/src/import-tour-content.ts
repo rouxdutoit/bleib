@@ -28,7 +28,7 @@ const fallbackExample = ['Plan a weekend in Lisbon.', 'Plane ein Wochenende in L
 
 // The AI's own Send button for this composer: in its form, or beside it, as each AI draws it.
 function sendButton(editor: HTMLElement) {
-  let scope: HTMLElement | null = composerFrame(editor);
+  let scope: HTMLElement | null = composerFrame(editor, sendSelector);
   for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
     const found = [...scope.querySelectorAll<HTMLButtonElement>(sendSelector)].find(node => visible(node) && !node.disabled && node.getAttribute('aria-disabled') !== 'true');
     if (found) return found;
