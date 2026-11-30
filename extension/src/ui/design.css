@@ -142,7 +142,6 @@
   --memory-row-height: var(--row-height-single);
   --memory-search-height: var(--control-height);
   --memory-detail-width: 42rem;
-  --owner-pane-width: calc(var(--memory-list-width) + var(--memory-detail-width));
   --split-compact: 0;
   --search-glyph: var(--owner-glyph);
   --form-popup-height: var(--control-height);
@@ -177,9 +176,7 @@
   --identity-pill-max: 45%;
   --settings-control-max: 60%;
   --dialog-max-height: 90dvh;
-  --lock-top-responsive: 9vh;
   --window-gutter-responsive: 4vw;
-  --group-inset: var(--space-5);
   --divider-inset: .625rem;
   --action-gap: var(--space-2);
   /* Bring your memories (founder, loop 5): Apple spaces the privacy note from the list and the buttons, never a rule. */
@@ -194,7 +191,6 @@
   --menu-check-column: 0;
   --menu-item-inset: var(--space-2);
   --menu-item-height: var(--target-accessory);
-  --setup-action-gap: var(--space-6);
   /* macOS 27 switch sizes with .toggle styling from site/src/styles/global.css (measurement in apple-spec.md).
      Mini for a single row in a grouped form; regular for the one primary setting that leads a pane or group. */
   --switch-mini-width: 36px;
@@ -247,9 +243,7 @@
   --bleib-card-tile: var(--notice-tile);
   --bleib-card-tile-radius: var(--notice-tile-radius);
   --bleib-card-mark: var(--space-3);
-  --bleib-card-remove: var(--notice-x);
   --bleib-card-remove-gap: var(--rule);
-  --bleib-card-remove-symbol: var(--notice-x-glyph);
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
   /* A tell's time, as long as Apple's undo toasts stay (real-site finding 17); hovering or focusing it holds it. */
@@ -299,7 +293,6 @@
   /* Every × on yellow is one family: an 18 px circle with a 12 px geometric cross and a 28 px invisible hit area. */
   --notice-x: 18px;
   --notice-x-glyph: 12px;
-  --notice-x-stroke: 1.6;
   --notice-x-fill: rgb(10 10 10 / .14);
   --notice-x-hover: rgb(10 10 10 / .20);
   --notice-x-active: rgb(10 10 10 / .26);
@@ -336,7 +329,6 @@
   /* Set by the tip engine: where a popover tip's arrow meets its control. */
   --tip-arrow: 50%;
   --tip-arrow-angle: 45deg;
-  --preserved-height: 0;
   --chevron-size: .45rem;
   --chevron-optical-inset: calc(var(--button-icon-size) / 4);
   /* chevron.up.chevron.down (icons.ts popUpChevrons): its ink leaves 7.5 of 24 units empty at each side. */
@@ -397,7 +389,6 @@
   --fill-pressed-weight: 20%;
   --fill-pressed: rgb(var(--fill-rgb) / var(--fill-pressed-weight));
   --bleib-card-fill: var(--tell-fill);
-  --bleib-card-secondary: var(--notice-secondary);
   --system-green: #34c759;
   --ok: var(--system-green);
   /* Setup Check's ok and warn symbols: macOS's accessible systemGreen and systemOrange, 3:1 or better on a group. */
@@ -578,19 +569,18 @@ button, .action {
 }
 .primary { color: var(--btn-ink); background: var(--btn); backdrop-filter: none; }
 /* Footers carry the site's capsule at the Mac large size; every button in one footer shares that size. */
-:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action),
-:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
+:is(.setup-actions, .sheet-actions, .footer-actions, .empty-state) > :is(button, .action),
+:is(.setup-actions, .sheet-actions, .footer-actions) > .menu-anchor > .menu-trigger {
   min-block-size: var(--button-height);
   padding: var(--button-block-inset) var(--button-inline-inset);
   font: var(--type-button);
   letter-spacing: var(--track-button);
 }
-.primary.soft-disabled:disabled { color: var(--muted); background: var(--fill); opacity: 1; }
 .plain { color: var(--ink); background: transparent; backdrop-filter: none; }
 /* Cancel and Not Now are one bordered push button in every sheet and alert footer, as macOS 27 draws them in a Mail
    sheet, a Save panel and an NSAlert alike (loop 4 design P1-2): never quiet text in one and a capsule in the next. */
 /* The small approval window over a chat is that kind of decision too (journey loop 4 P1-4). */
-:is(.sheet-actions, .alert-actions, .approve-card > .setup-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
+:is(.sheet-actions, .approve-card > .setup-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
 a:not(.action, .primary) { color: var(--ink); }
 button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
@@ -601,7 +591,7 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
   }
   :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
   :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
-  :is(.sheet-actions, .alert-actions, .approve-card > .setup-actions) > :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) {
+  :is(.sheet-actions, .approve-card > .setup-actions) > :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) {
     background-color: var(--button-secondary-hover);
   }
 }
@@ -1328,10 +1318,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A selected row's glyph takes the selection ink: these marks are drawn in black, so they keep it on the yellow fill. */
   .owner :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]) .provider-icon { filter: none; }
 }
-.owner .encryption-note, .owner .widget-privacy { display: flex; align-items: center; gap: var(--space-2); }
-.owner .encryption-note .owner-icon, .owner .widget-privacy .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
-.owner .memory-groups { display: grid; gap: var(--space-3); }
-.owner .memory-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+.owner .widget-privacy { display: flex; align-items: center; gap: var(--space-2); }
+.owner .widget-privacy .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 
 .owner .request-card {
   justify-items: start; text-align: start; gap: var(--action-gap); padding: var(--space-5) var(--space-5) var(--space-4);
@@ -1371,22 +1359,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .filter-pill { display: grid; align-items: center; position: relative; min-inline-size: var(--target); max-inline-size: 100%; }
 .filter-pill input { position: absolute; inset: 0; margin: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
 /* Radio pills share the counted pill's look: the quiet fill, bleib yellow when chosen, never an edge or inset ring. */
-.filter-pill span, .owner .filter-categories > summary {
+.filter-pill span {
   display: flex; align-items: center; justify-content: center; min-block-size: var(--target);
   background: var(--fill); color: var(--label); border: 0;
   border-radius: var(--capsule); padding: var(--space-1) var(--space-3); margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
 }
 .filter-pill input:checked + span { background: var(--selection-fill); color: var(--selection-ink); box-shadow: none; }
 .filter-pill input:is(:focus-visible, [data-state=focus]) + span { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
-.owner .filter-categories { min-inline-size: 0; max-inline-size: 100%; }
-.owner .filter-categories[open] { flex: 1 0 100%; }
-.owner .filter-categories > summary { display: list-item; inline-size: fit-content; padding-inline: var(--space-3); }
-.owner .filter-categories[open] > .filter-pills { margin-block: var(--space-2); }
-.owner .receipt-list { gap: var(--space-3); }
-@media (min-width: 1050px) {
-  .owner .receipt-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .owner .receipt-list > :only-child { grid-column: 1 / -1; }
-}
 .owner .receipt-card { gap: var(--space-2); }
 .owner .receipt-card .card-identity { margin-block-end: var(--space-1); }
 .owner .receipt-card dl { grid-template-columns: auto minmax(0, 1fr); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
@@ -1398,7 +1377,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .receipt-withheld .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 .owner .shared-values { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .owner .receipt-disclosure + .receipt-withheld { padding-block-start: 0; }
-.owner .receipt-disclosure summary, .owner .history-disclosure summary {
+.owner .receipt-disclosure summary {
   color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
 /* The Mac disclosure (Finder's Get Info): a chevron that turns down as the section opens, never the HTML triangle. */
@@ -1408,7 +1387,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .receipt-disclosure:dir(rtl) > summary .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
 .owner .receipt-disclosure[open] > summary .chevron { transform: rotate(var(--disclosure-open-angle)); }
 .owner .receipt-disclosure code { overflow-wrap: anywhere; }
-.owner .history-disclosure { gap: var(--focus-width); padding-block: 0; }
 
 .owner #app.lock-screen {
   display: grid; grid-template-columns: minmax(0, var(--proof-width)); justify-content: center; align-content: safe center;
@@ -1470,9 +1448,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .popup .popup-locked > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .popup .popup-locked > .lock-line { font: var(--type-body); letter-spacing: var(--track-body); }
 .lock-card > .lock-line { margin: 0; min-block-size: var(--one-line); text-wrap: pretty; font: var(--type-instructions); letter-spacing: var(--track-instructions); }
-.owner .restore-link { padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--line); }
-.owner .restore-link summary { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.owner .restore-link .actions { margin-block-start: var(--space-2); }
 .owner .notice { margin-block: var(--space-1); }
 .owner [role="alert"]:empty:not(.file-notice),
 .owner [role="status"]:empty:not(.file-selection) { display: none; }
@@ -1676,7 +1651,6 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .destructive { color: var(--danger); }
 .owner .destructive .row-symbol { color: var(--danger); }
 .owner .destructive .cell-copy strong { color: var(--danger); }
-.owner .grant-row { margin-block: var(--space-1); }
 
 @media (hover: hover) {
   .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true], [aria-checked=true]):is(:hover, [data-state=hover]) { background: var(--control); }
@@ -1684,7 +1658,6 @@ dialog > .card > .sheet-actions { flex: none; }
 }
 @media (max-width: 400px) {
   :root, :host { --row-inset: var(--space-3); --row-gap: var(--space-2); }
-  .owner .receipt-tools { justify-content: flex-start; }
   .owner .cell-copy strong { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
   .owner .card-identity > .pill { max-inline-size: var(--identity-pill-max); }
 }
@@ -1767,7 +1740,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block: var(--import-privacy-before) var(--import-privacy-after); }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
 .owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
-.owner :is(.setup-flow, .sheet-card, dialog) .import-privacy-text > p, .owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner :is(.setup-flow, dialog) .import-privacy-text > p, .owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 /* The standard text link, as Setup Assistant's "See how your data is managed…": the text's own column and type, no
    underline until hover. */
 .owner .import-privacy-link { justify-self: start; margin: 0; padding: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--ink); text-decoration: none; }
@@ -1855,8 +1828,6 @@ dialog > .card > .sheet-actions { flex: none; }
 /* A decision of two, as an alert's: Not Now and Allow Once side by side at one width (macOS 27 NSAlert). */
 .owner .unlock-window > .approve-card > .setup-actions { display: grid; grid-template-columns: 1fr 1fr; }
 .owner .unlock-window > .approve-card > .setup-actions > button { min-inline-size: 0; max-inline-size: none; margin-inline-start: 0; }
-.owner .alert-actions { justify-content: end; }
-.owner .alert-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
 .owner .setting-choice { flex-wrap: wrap; }
 .owner .setting-choice .cell-copy { min-inline-size: max-content; }
 .owner .setting-choice .language-menu { min-inline-size: 0; }
@@ -2083,7 +2054,6 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
   inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none;
   accent-color: var(--bleib);
 }
-.import-review-scroll { min-block-size: 0; overflow: auto; }
 .import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
 .import-review-row > .actions { justify-content: end; }
 .import-review-row > .cell-copy .checkbox span { min-inline-size: 0; }
@@ -2402,7 +2372,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .split-view.split-has-selection .split-list { display: none; }
   .split-back { display: inline-flex; margin-inline-end: auto; }
 }
-.tidy-preview { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
 #split-example { grid-column: 1 / -1; }
 #split-example .split-view { block-size: auto; min-block-size: var(--toolbar-height); }
 
@@ -2653,7 +2622,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
 .menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }
 .menu-trigger.pop-up { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)); }
-:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
+:is(.setup-actions, .sheet-actions, .footer-actions) > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--button-inline-inset) - var(--chevron-optical-inset));
 }
 /* An empty bleib has nothing to search or sort: the toolbar keeps only New. */
