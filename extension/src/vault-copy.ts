@@ -81,6 +81,8 @@ const en = {
   request_failed: 'bleib couldn’t do that. Try again.',
   vault_exists: 'Your bleib already exists in this browser.',
   restore_failed: 'Check that the backup and recovery kit belong together.',
+  notBackup: 'This isn’t a bleib backup.',
+  notKit: 'This isn’t a recovery kit.',
 };
 const de: typeof en = {
   setupPasskey: 'Erstelle dein bleib',
@@ -164,6 +166,8 @@ const de: typeof en = {
   request_failed: 'Das hat nicht geklappt. Versuch es noch einmal.',
   vault_exists: 'In diesem Browser gibt es schon ein bleib.',
   restore_failed: 'Prüfe, ob die Sicherung und das Wiederherstellungspaket zusammengehören.',
+  notBackup: 'Das ist keine bleib-Sicherung.',
+  notKit: 'Das ist kein Wiederherstellungspaket.',
 };
 export const vaultCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
 

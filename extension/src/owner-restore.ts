@@ -1,9 +1,9 @@
 import { words } from './memory-library-copy';
 import { dialog, type OwnerView } from './owner-controls';
-import { readKit } from './owner-proof-view';
+import { isBackup, isKit, readKit } from './owner-proof-view';
 import { ownerMessage } from './owner-transport';
 import { showGuidedReview } from './guided-import-view';
-import { button, element } from './ui/elements';
+import { button, element, setLines } from './ui/elements';
 import { filePicker } from './ui/file-picker';
 import { alert } from './ui/forms';
 import { textPair } from './ui/layout';
@@ -19,9 +19,13 @@ function restoreSheet(view: OwnerView) {
   dialog(view, view.copy.restore, shell => {
     const output = alert();
     output.classList.add('file-notice');
-    const changed = () => { output.textContent = ''; open.disabled = !archive.file || !kit.file; };
-    const archive = filePicker(copy.chooseBackup, '.age', changed);
-    const kit = filePicker(copy.chooseKit, '.txt', changed);
+    // Each file is read as it's chosen: only a bleib backup and a recovery kit get their tick.
+    const changed = () => {
+      setLines(output, archive.refused ? copy.notBackup : kit.refused ? copy.notKit : '');
+      open.disabled = !archive.file || !kit.file;
+    };
+    const archive = filePicker(copy.chooseBackup, '.age', changed, undefined, isBackup);
+    const kit = filePicker(copy.chooseKit, '.txt', changed, undefined, isKit);
     const files = element('div', '', 'restore-files');
     files.append(archive.root, kit.root);
     const step = element('div', '', 'stack');

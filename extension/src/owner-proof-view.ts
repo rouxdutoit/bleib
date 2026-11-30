@@ -13,6 +13,19 @@ export async function readKit(file?: File) {
   return file.text().catch(() => undefined);
 }
 
+// A recovery kit carries its age key on a line of its own; an encrypted backup starts with age's header. Checked before
+// a file gets its tick, so a wrong file is named at once rather than as a pair that doesn't belong together.
+const kitKey = /AGE-SECRET-KEY-1[A-Z0-9]{58}/u;
+export async function isKit(file: File) {
+  const text = await readKit(file);
+  return Boolean(text && kitKey.test(text));
+}
+export async function isBackup(file: File) {
+  if (file.size > 32 * 1024 ** 2) return false;
+  const head = new TextDecoder().decode(await file.slice(0, 64).arrayBuffer());
+  return head.startsWith('age-encryption.org/v1\n') || head.startsWith('-----BEGIN AGE ENCRYPTED FILE-----');
+}
+
 export function newPassphrase() {
   const input = password();
   input.autocomplete = 'new-password';

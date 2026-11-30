@@ -13,7 +13,9 @@ export function acceptFileDrop(root: HTMLElement, receive: (file: File) => void,
   });
 }
 
-export function filePicker(label: string, accept: string, changed?: () => void, dropHint?: string) {
+// `check` reads a chosen file before it is taken: a file it refuses gets no tick, and `refused` says so until the next
+// choice, so the sheet can name what the file isn't.
+export function filePicker(label: string, accept: string, changed?: () => void, dropHint?: string, check?: (file: File) => Promise<boolean>) {
   const root = element('div', '', 'file-picker');
   const input = element('input');
   input.type = 'file';
@@ -23,21 +25,36 @@ export function filePicker(label: string, accept: string, changed?: () => void, 
   const selection = element('div', '', 'file-selection done');
   selection.setAttribute('role', 'status');
   let dropped: File | undefined;
-  function update() {
+  let chosen: File | undefined;
+  let refused = false;
+  let turn = 0;
+  async function update() {
     const file = dropped ?? input.files?.[0];
-    selection.replaceChildren(...(file ? [drawTick(), element('bdi', file.name)] : []));
+    const mine = ++turn;
+    chosen = undefined;
+    refused = false;
+    selection.replaceChildren();
+    if (file && check && !await check(file).catch(() => false)) {
+      if (mine !== turn) return;
+      refused = true;
+      dropped = undefined;
+      input.value = '';
+    } else if (mine !== turn) return;
+    else chosen = file;
+    if (chosen) selection.replaceChildren(drawTick(), element('bdi', chosen.name));
     changed?.();
   }
-  input.addEventListener('change', () => { dropped = undefined; update(); });
+  input.addEventListener('change', () => { dropped = undefined; void update(); });
   acceptFileDrop(root, file => {
     dropped = file;
     input.value = '';
-    update();
+    void update();
   }, () => !choose.disabled);
   root.append(choose, input, ...(dropHint ? [element('p', dropHint, 'secondary')] : []), selection);
   return {
     root, choose,
-    get file() { return dropped ?? input.files?.[0]; },
-    clear() { dropped = undefined; input.value = ''; update(); },
+    get file() { return chosen; },
+    get refused() { return refused; },
+    clear() { dropped = undefined; input.value = ''; void update(); },
   };
 }
