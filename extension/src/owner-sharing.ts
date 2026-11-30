@@ -269,7 +269,12 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
   if (ai.disconnected) return disconnectedRow(view, ai, paused);
   const automatic = input('', 'checkbox');
   automatic.checked = ai.automatic;
-  automatic.disabled = !ai.introduced && !ai.automatic;
+  // A switch that can't turn on is dimmed with a footnote that says why and what to do, as Apple dims a setting it can't
+  // apply; it never flips and snaps back (LOOPFIX 8).
+  const blocked = !ai.automatic && ai.browserSite ? ai.automaticBlocked : undefined;
+  automatic.disabled = Boolean(blocked) || !ai.introduced && !ai.automatic;
+  const why = element('p', blocked ? copy.automaticBlocked(blocked, ai.name, ai.browserSite) : '', 'secondary automatic-footnote');
+  why.hidden = !blocked;
   let disconnected = false;
   const status = () => disconnected ? copy.disconnected : paused ? copy.paused : automatic.checked ? copy.automatic : copy.suggests;
   const badge = element('span', status(), 'secondary');
@@ -280,10 +285,21 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
     automatic.disabled = true;
     const result = await ownerCall({ action: 'automatic', id: ai.id, enabled: automatic.checked });
     if (view.report(result, output)) badge.textContent = status();
-    else automatic.checked = !automatic.checked;
+    else {
+      automatic.checked = !automatic.checked;
+      if (/^automatic_/u.test(result.state)) {
+        output.replaceChildren();
+        why.textContent = copy.automaticBlocked(result.state, ai.name, ai.browserSite);
+        why.hidden = false;
+        automatic.disabled = true;
+        return;
+      }
+    }
     automatic.disabled = false;
   });
-  const toggle = field(copy.automaticChoice, automatic);
+  automatic.setAttribute('aria-describedby', why.id = 'automatic-why-' + ai.id);
+  const toggle = element('div', '', 'automatic-setting');
+  toggle.append(field(copy.automaticChoice, automatic), why);
   toggle.hidden = !ai.browserSite;
   const choice = actions();
   let sheet: HTMLDialogElement | undefined;

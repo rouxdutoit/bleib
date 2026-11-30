@@ -166,6 +166,41 @@ export async function checkChatGptScope(dist) {
       assert.equal(await page.control('StaticText', /by yourself from now on/u), undefined, 'an account bleib can’t name was offered Always Add');
       await page.close();
     }
+
+    // LOOPFIX 8 P1-6: in Settings → AIs, the switch for an account bleib can't name never flips and snaps back. It is
+    // dimmed, and its footnote says why and what to do; Mika's, where Always Add is on, still turns off and on again.
+    await owner.goto(`${base}/owner.html#settings/ais`);
+    const rows = owner.locator('.ai-settings-row').filter({ hasText: 'ChatGPT' });
+    await rows.first().waitFor();
+    const footnotes = [];
+    let movable = 0;
+    for (let index = 0; index < await rows.count(); index++) {
+      await rows.nth(index).click();
+      const sheet = owner.getByRole('dialog', { name: 'ChatGPT' });
+      const toggle = sheet.getByRole('switch', { name: 'Always add everyday details' });
+      await toggle.waitFor();
+      const before = await toggle.isChecked();
+      if (await toggle.isDisabled()) {
+        const why = (await sheet.locator('.automatic-footnote').innerText()).replace(/\s+/gu, ' ');
+        assert.ok(why.trim(), 'a dimmed Always Add switch says nothing about why');
+        assert.equal(await toggle.getAttribute('aria-describedby'), await sheet.locator('.automatic-footnote').getAttribute('id'));
+        await toggle.click({ force: true });
+        await delay(500);
+        assert.equal(await toggle.isChecked(), before, 'a dimmed switch moved');
+        footnotes.push(why);
+      } else {
+        await toggle.click();
+        await waitFor(async () => await toggle.isChecked() !== before && !await toggle.isDisabled(), 'an Always Add switch that can turn on snapped back');
+        await toggle.click();
+        await waitFor(async () => await toggle.isChecked() === before && !await toggle.isDisabled(), 'an Always Add switch did not move back');
+        movable++;
+      }
+      await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+      await sheet.waitFor({ state: 'detached' });
+    }
+    assert.ok(movable >= 1, 'no ChatGPT account could switch Always Add');
+    assert.ok(footnotes.includes('bleib can’t tell which ChatGPT account this is, so it asks each time. Add a detail in ChatGPT and answer Personal or Work.'),
+      'the account bleib can’t name has no footnote that says why: ' + JSON.stringify(footnotes));
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });

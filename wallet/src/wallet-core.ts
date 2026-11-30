@@ -837,17 +837,28 @@ export class WalletCore {
       const agent = store.agents.get(id);
       if (!agent || agent.revoked) throw new UserError('This AI is disconnected.');
       const scoped = agent.browserSite && this.options.kindScopedBrowserAutomatic;
-      if (enabled && (agent.browserRecipientUnknown || !this.hasReleasedTo(store, id, scoped))) {
-        throw new UserError('Share something with this AI once before turning on automatic sharing.');
-      }
+      // Codes, so the bleib window can say why the switch stays off and what to do (LOOPFIX 8: never a silent snap back).
+      if (enabled && agent.browserRecipientUnknown) throw new UserError('automatic_account');
+      if (enabled && !this.hasReleasedTo(store, id, scoped)) throw new UserError('automatic_share');
       const grants = [...store.grants.values()].filter(grant => grant.agentId === id &&
         (enabled ? grant.duration === 'automatic' && !grant.withdrawn && (!scoped || Boolean(grant.decidedAt)) : !grant.revoked &&
           (grant.duration === 'automatic' || grant.duration === 'always')));
-      if (scoped && enabled && !grants.length) throw new UserError('Choose Always add for a detail in a chat first.');
+      if (scoped && enabled && !grants.length) throw new UserError('automatic_choose');
       await store.commit({ agents: [{ ...agent, introduced: enabled
         ? { destination: agent.destination.value, time: new Date(now).toISOString() } : undefined }],
       grants: grants.map(grant => ({ ...grant, revoked: !enabled, lastUsed: enabled ? now : grant.lastUsed })) });
     }, authorize);
+  }
+
+  // Why the "Always add everyday details" switch can't turn on yet, as automatic() would refuse it: an account bleib can't
+  // tell apart, nothing shared yet, or (Always Add by category) no category chosen with Always Add in a chat.
+  private automaticBlocked(store: Store, agent: Agent): 'automatic_account' | 'automatic_share' | 'automatic_choose' | undefined {
+    if (!agent.browserSite) return;
+    if (agent.browserRecipientUnknown) return 'automatic_account';
+    const scoped = this.options.kindScopedBrowserAutomatic;
+    if (!this.hasReleasedTo(store, agent.id, scoped)) return 'automatic_share';
+    if (scoped && ![...store.grants.values()].some(grant => grant.agentId === agent.id && grant.duration === 'automatic' &&
+      !grant.withdrawn && Boolean(grant.decidedAt))) return 'automatic_choose';
   }
 
   private trackScopedApproval(store: Store, approval: string, now: number) {
@@ -2604,6 +2615,7 @@ export class WalletCore {
           !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
           !grant.sensitive && !sensitiveKind(grant.kind) && !store.privateKinds.has(grant.kind)),
         introduced: this.hasReleasedTo(store, agent.id),
+        automaticBlocked: this.automaticBlocked(store, agent),
       }));
       return { agents, grants };
     }, authorize);
