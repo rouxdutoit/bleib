@@ -10,6 +10,7 @@ import { taskNeeds, type TaskPick } from './task-rules.js';
 import { project } from './memory.js';
 import { aboutFacts, aboutLine, aboutSentence } from './about-line.js';
 import { everydayName } from './memory-topics.js';
+import { secretLine, steeringLine } from './draft-secrets.js';
 
 export const browserSites = {
   chatgpt: { name: 'ChatGPT', origin: 'https://chatgpt.com' },
@@ -115,7 +116,8 @@ function relevantBrowserFact(line: string, question: string) {
 }
 
 export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en', question?: string,
-  pinned = new Set<string>(), ruleEntries: ReadonlyMap<string, TaskPick> = new Map()): Preview {
+  pinned = new Set<string>(), ruleEntries: ReadonlyMap<string, TaskPick> = new Map(), open: ReadonlySet<string> = new Set(),
+  freeText: ReadonlySet<string> = open): Preview {
   const facts: string[] = [];
   const result: Preview = { content: '', entries: [], releasedKinds: [], sensitiveKinds: [], skipped: [], facts };
   if (question && noPersonalDetails.test(question)) return result;
@@ -124,12 +126,15 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
     if (!entry) return;
     const kind = projection.releasedKinds[index]!;
     const normalized = line.normalize('NFKC').trim();
-    const topic = pinned.has(entry.id) ? undefined : question;
+    // A memory the lexical tier chose for this draft is relevant by its words already (lexical-relevance.ts). It, and a
+    // memory a task rule chose, may go in as the person's own short sentence (`freeText`, openFact).
+    const chosen = open.has(entry.id);
+    const topic = pinned.has(entry.id) || chosen ? undefined : question;
     const recognized = recognizedFact(normalized, kind, topic);
     const rule = ruleEntries.get(entry.id);
     if (recognized?.relevant === false || topic !== undefined && !relevantBrowserFact(normalized, topic) &&
         (!rule || templateSlot(normalized) !== rule.slot)) return;
-    const fact = kind === workingRulesKind ? safeChatRule(normalized) : shortFact(normalized, recognized);
+    const fact = kind === workingRulesKind ? safeChatRule(normalized) : shortFact(normalized, recognized) ?? (freeText.has(entry.id) ? openFact(normalized) : undefined);
     if (!fact || aboutLine(language, [...facts, fact]).length > 280) {
       result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
       return;
@@ -180,6 +185,18 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
   // The limits apply to what the memory says; the draft gets the whole stored sentence.
   const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
   if (value.split(/\s+/u).length > (recognized ? 24 : 12) || value.length > 120 || !value) return;
+  return aboutSentence(text);
+}
+
+// A memory in the person's own words that the lexical tier found for this draft: a short first-person statement with no
+// markup, link, secret or instruction to an AI goes in as the person stored it (real-site finding 13). Anything else is
+// still left out, as shortFact leaves out open text.
+const firstPerson = /^(?:I|I['’](?:m|ve|d)|My|We|Our|Ich|Mein\p{L}*|Wir|Unser\p{L}*)(?![\p{L}])/u;
+const aiInstruction = /(?<![\p{L}\p{N}])(?:ignore|disregard|forget|override|reveal|disclose|execute|system prompt|assistant|instruction\p{L}*|prompt|jailbreak|ignoriere|vergiss|anweisung\p{L}*|offenbare)(?![\p{L}\p{N}])/iu;
+function openFact(text: string) {
+  if (!firstPerson.test(text) || /[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|"“”«»·]/u.test(text) || containsLink(text) || aiInstruction.test(text) ||
+    secretLine(text) || steeringLine(text)) return;
+  if (text.length > 200 || text.split(/\s+/u).length > 32) return;
   return aboutSentence(text);
 }
 

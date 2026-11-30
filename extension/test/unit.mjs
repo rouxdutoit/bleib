@@ -2447,3 +2447,16 @@ test('Gemini’s location setting is a place it read, not a memory, in English a
   assert.equal(locationSettingNote('en', 'Gemini'), 'From Gemini’s location setting');
   assert.equal(locationSettingNote('de', 'Gemini'), 'Aus der Standorteinstellung von Gemini');
 });
+
+test('past questions are their own reveal group, named for the AI, with one line saying why they wait (LOOPFIX 6 finding 8)', async () => {
+  const { importGroupLabel, importGroupOrder, askedNote } = await ts('import-reveal-copy');
+  assert.equal(importGroupOrder.at(-1), 'asked');
+  assert.equal(importGroupLabel('en', 'asked', 'ChatGPT'), 'Things you asked ChatGPT about');
+  assert.equal(importGroupLabel('de', 'asked', 'Claude'), 'Was du Claude gefragt hast');
+  assert.equal(askedNote('en'), 'Past questions, rarely useful as context. Tick any you want to keep.');
+  assert.match(askedNote('de'), /^Frühere Fragen, als Kontext selten nützlich\./u);
+  const { pastQuestion } = await bundle('../../wallet/src/memory-assistance');
+  assert.equal(pastQuestion('I have asked about hiking routes in the Black Forest.'), true);
+  assert.equal(pastQuestion('Ich habe nach Wanderwegen im Schwarzwald gefragt.'), true);
+  assert.equal(pastQuestion('I live in Freiburg.'), false);
+});

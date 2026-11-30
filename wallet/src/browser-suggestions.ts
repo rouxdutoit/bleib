@@ -3,11 +3,12 @@ import type { Ask, Entry, Kind, Preview } from './domain.js';
 import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
 import type { JournalStore as Store } from './journal.js';
 import { aboutDetail } from './about-line.js';
-import { askPillLimit, browserFacts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
+import { browserFacts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
 import { workingRulesFor } from './working-rule-store.js';
+import { asksAboutHome, lexicalAbstains, lexicalFloor, lexicalRelevance } from './lexical-relevance.js';
 import { pickWorkingRules, ruleFitsTask, workingRulesKind } from './working-rules.js';
 
 function privacyFromProjection(projection: Preview) {
@@ -28,6 +29,8 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
 
 type Candidate = { entry: Entry; body: string };
 export const alwaysAddLimit = 4;
+// The ask shows at most three details: what the task needs most, never a list to read (LOOPFIX 6 P0-1).
+export const askOfferLimit = 3;
 
 // Places ask first, every time (promises P22 and P30): a home city or another place joins a draft only when the person
 // presses Add in the ask, never by itself, so it is offered no Always Add (integration loop 4, task coverage).
@@ -45,7 +48,7 @@ export async function alwaysAddCandidate(store: Store, entry: Entry, now: number
 // task needs its category (Always Add for one AI account, promise audit P61), so the receipt can name that task.
 export type PinScope = boolean | 'task' | undefined;
 
-export async function suggestBrowser(store: Store, ask: Ask, now: number, prediction?: SlotScore[] | SuggestionScores, usePins = false, pinFor = (entry: Entry): PinScope => entry.alwaysAdd, site?: BrowserSite, rules = taskNeeds(ask.question ?? '', ask.language ?? 'en')) {
+export async function suggestBrowser(store: Store, ask: Ask, now: number, prediction?: SlotScore[] | SuggestionScores, usePins = false, pinFor = (entry: Entry): PinScope => entry.alwaysAdd, site?: BrowserSite, rules = taskNeeds(ask.question ?? '', ask.language ?? 'en'), lexicalTier = true) {
   const question = ask.question ?? '';
   if (pickerAbstains(question) || noPersonalDetails.test(question) || sendPrivate.test(question) || taskAbstains(question)) {
     return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned: new Set<string>(), tasks: new Map<string, TaskPick>() };
@@ -59,6 +62,8 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   // Two memories in one slot are the normal case (two health conditions, two languages): the ask offers them all,
   // never none (journey loop 4 P1-3).
   const available = new Map<Slot, Candidate[]>();
+  // Every memory this AI may see, slot or not, for the lexical tier.
+  const pool: Candidate[] = [];
   for (const entry of store.entries.values()) {
     if (keptFromAIs(entry) || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const scope = usePins && pins.length < alwaysAddLimit ? pinFor(entry) : undefined;
@@ -71,14 +76,23 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
         continue;
       }
     }
-    if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot)) continue;
+    if (entry.kind === workingRulesKind || entry.workingRule) continue;
     const body = (await activeMemory(store, entry, now))?.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
+    pool.push({ entry, body });
+    if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot)) continue;
     available.set(entry.slot, [...available.get(entry.slot) ?? [], { entry, body }]);
   }
   const pinned = new Set(pins.map(({ entry }) => entry.id));
   pins.push(...await chatRules(store, now, ask, site));
-  if (!scores && !rules.length) {
+  // The lexical tier: every memory whose own words fit the draft, slot or not (real-site finding 13).
+  const byId = new Map(pool.map(item => [item.entry.id, item]));
+  const words = lexicalRelevance(lexicalTier ? question : '', pool.filter(({ entry }) => !pinned.has(entry.id)).map(({ entry, body }) => ({ id: entry.id, text: body })));
+  const lexical = words.relevant.map(hit => byId.get(hit.id)!).filter(({ entry }) => entry.kind !== 'location' || asksAboutHome(question));
+  const open = new Set(lexical.map(({ entry }) => entry.id));
+  // Code, a plain question or a long paste with no task rule gets nothing but what the person always adds.
+  if (!scores && !rules.length && lexicalAbstains(question) && !pins.length) return { ...renderSuggestions([], store, ask, pinned), scored: [], pinned, tasks: new Map<string, TaskPick>() };
+  if (!scores && !rules.length && !lexical.length) {
     const tasks = new Map<string, TaskPick>();
     const fallback = await projectBrowser(store, ask, now, site);
     if (!pins.length) return { projection: fallback, privateEntries: privacyFromProjection(fallback), scored: [], pinned, tasks };
@@ -100,33 +114,46 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const eligible = new Set([...available].flatMap(([slot, items]) => needed.has(slot) || items.length === 1 ? [slot] : []));
   const modelPicks = rankedNeeds(scores ?? [], eligible, model?.floors);
   const picks = new Set([...matchedRules, ...modelPicks].map(({ slot }) => slot));
-  const candidates = [...pins, ...[...picks].flatMap(slot => available.get(slot)!)].slice(0, Math.max(pins.length, askPillLimit));
+  // What a task rule or the model asked for comes first; then the memories whose words fit the draft best.
+  const slotted = [...picks].flatMap(slot => available.get(slot)!);
+  const ruled = new Set(slotted.map(({ entry }) => entry.id));
+  // A memory a task rule asked for counts as relevant on its own; its words, or a lexical match alone, rank the rest.
+  // The best fits make the cut; they then show in the task's own order, rule picks first, as before.
+  const ordered = [...slotted, ...lexical.filter(({ entry }) => !ruled.has(entry.id))];
+  // A health detail a task rule asked for (asthma for a hike, a knee for a training plan) is the one that matters most.
+  const safety = (item: Candidate) => item.entry.slot?.startsWith('health.') ? 0.5 : 0;
+  const score = (item: Candidate) => (ruled.has(item.entry.id) ? lexicalFloor + safety(item) : 0) + (words.scores.get(item.entry.id) ?? 0);
+  const kept = new Set([...ordered].sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, askOfferLimit - pins.length)));
+  const candidates = [...pins, ...ordered.filter(item => kept.has(item))].slice(0, Math.max(pins.length, askOfferLimit));
   const chosen = new Set(candidates.map(({ entry }) => entry.id));
   const tasks = new Map([...pinTasks, ...matchedRules.flatMap(rule => available.get(rule.slot)!
     .filter(({ entry }) => chosen.has(entry.id)).map(({ entry }) => [entry.id, rule] as const))]);
-  const result = renderSuggestions(candidates, store, ask, pinned, tasks);
+  // A memory an authored task rule asked for may go in as the person's own sentence too; a model guess may not.
+  const authored = matchedRules.flatMap(rule => available.get(rule.slot)!.map(({ entry }) => entry.id));
+  const result = renderSuggestions(candidates, store, ask, pinned, tasks, open, new Set([...open, ...authored]));
   const released = new Set(result.projection.entries.map(ref => ref.id));
   for (const id of tasks.keys()) if (!released.has(id)) tasks.delete(id);
   return { ...result, pinned, tasks, scored: model ? [] : modelPicks.filter(({ slot }) => available.get(slot)!.some(({ entry }) => released.has(entry.id))) };
 }
 
-function renderSuggestions(candidates: Candidate[], store: Store, ask: Ask, pinned: Set<string>, tasks?: ReadonlyMap<string, TaskPick>) {
-  const projection = renderCandidates(candidates, store, ask, pinned, tasks);
+function renderSuggestions(candidates: Candidate[], store: Store, ask: Ask, pinned: Set<string>, tasks?: ReadonlyMap<string, TaskPick>, open?: ReadonlySet<string>, freeText?: ReadonlySet<string>) {
+  const projection = renderCandidates(candidates, store, ask, pinned, tasks, open, freeText);
   const privateEntries = new Set(candidates.filter(({ entry, body }) => browserFactSensitive(store, entry, body)).map(({ entry }) => entry.id));
   return { projection, privateEntries };
 }
 
-function renderCandidates(candidates: Candidate[], store: Store, ask: Ask, pinned?: Set<string>, tasks?: ReadonlyMap<string, TaskPick>) {
+function renderCandidates(candidates: Candidate[], store: Store, ask: Ask, pinned?: Set<string>, tasks?: ReadonlyMap<string, TaskPick>, open?: ReadonlySet<string>, freeText?: ReadonlySet<string>) {
   return draftProjection({
     content: candidates.map(item => item.body).join('\n'),
     entries: candidates.map(({ entry: { id, version } }) => ({ id, version })),
     releasedKinds: candidates.map(({ entry }) => entry.kind),
     sensitiveKinds: candidates.filter(({ entry, body }) => browserFactSensitive(store, entry, body)).map(({ entry }) => entry.kind),
-  }, ask.language, ask.question, pinned, tasks);
+  }, ask.language, ask.question, pinned, tasks, open, freeText ?? open);
 }
 
 export async function revalidateSuggestion(store: Store, ask: Ask, expected: Preview, now: number, pinned?: Set<string>, site?: BrowserSite, tasks?: ReadonlyMap<string, TaskPick>) {
   const candidates = [];
+  const open = new Set<string>();
   const facts = browserFacts(expected);
   for (const [index, ref] of expected.entries.entries()) {
     const entry = store.entries.get(ref.id);
@@ -136,15 +163,20 @@ export async function revalidateSuggestion(store: Store, ask: Ask, expected: Pre
     if (!memory) return;
     // The bound entry version keeps the originally selected statement immutable.
     const bodies = memory.split(/\r?\n/).map(line => line.trim().replace(/^(?:[-*+] |\d+\. )/u, ''));
-    const match = bodies.find(body => {
-      if (!body) return false;
-      const rendered = renderCandidates([{ entry, body }], store, ask, pinned, tasks);
-      return rendered.content && browserFacts(rendered)[0] === facts[index];
-    });
+    // A detail the lexical tier offered renders as the person stored it; the bound version keeps it the same statement.
+    const renders = (body: string, open?: ReadonlySet<string>) => {
+      const rendered = renderCandidates([{ entry, body }], store, ask, pinned, tasks, open, open);
+      return Boolean(rendered.content) && browserFacts(rendered)[0] === facts[index];
+    };
+    let match = bodies.find(body => body && renders(body));
+    if (!match) {
+      match = bodies.find(body => body && renders(body, new Set([entry.id])));
+      if (match) open.add(entry.id);
+    }
     if (!match) return;
     candidates.push({ entry, body: match });
   }
-  return { ...renderCandidates(candidates, store, ask, pinned, tasks), skipped: expected.skipped };
+  return { ...renderCandidates(candidates, store, ask, pinned, tasks, open), skipped: expected.skipped };
 }
 
 // Use from bleib at an empty composer (journey A P0-4): the memories this AI is most likely to need, as AutoFill lists

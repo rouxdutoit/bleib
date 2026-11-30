@@ -104,8 +104,8 @@ it('measures the shipped picker on the same 152 held-out drafts before and after
       const score = async () => {
         const metrics = { right: 0, wrong: 0, expected: 0, highRight: 0, highWrong: 0 };
         for (const { ask, expected, scores } of examples) {
-          // This held-out comparison measures the model independently of authored task rules.
-          const { projection, scored } = await suggestBrowser(store, ask, now, scores, false, undefined, undefined, []);
+          // This held-out comparison measures the model independently of authored task rules and the lexical tier.
+          const { projection, scored } = await suggestBrowser(store, ask, now, scores, false, undefined, undefined, [], false);
           metrics.expected += expected.length;
           for (const [index, entry] of projection.entries.entries()) {
             const correct = expected.includes(entry.id);

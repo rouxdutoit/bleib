@@ -315,7 +315,8 @@ it('offers every memory a needed slot holds, Private ones as Private pills (jour
   await tell('Ich habe Asthma.');
   const wandern = await quiet('Hilf mir, eine Wanderung in den Alpen zu planen', 'de');
   expect(wandern).toMatchObject({ state: 'suggested' });
-  expect(wandern.state === 'suggested' && wandern.pills.length).toBe(4);
+  // The ask shows at most three details (LOOPFIX 6 P0-1).
+  expect(wandern.state === 'suggested' && wandern.pills.length).toBe(3);
   expect(wandern.state === 'suggested' && wandern.pills.every(pill => pill.privateDetail)).toBe(true);
 });
 

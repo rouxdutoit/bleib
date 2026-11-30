@@ -24,7 +24,7 @@ export function classifierReport() {
 
 it('keeps a real-shaped export mostly everyday: Private ≤ 10% and only for sensitive lines (P0-2)', () => {
   const report = classifierReport();
-  console.log(JSON.stringify(report, null, 1));
+  process.stdout.write(`classifier ${JSON.stringify({ ...report, kindWrong: report.kindWrong.length })}\n`);
   expect(report.lines).toBeGreaterThanOrEqual(250);
   expect(report.privateShare).toBeLessThanOrEqual(0.1);
   expect(report.wronglyPrivate).toEqual([]);

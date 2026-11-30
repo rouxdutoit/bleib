@@ -46,10 +46,10 @@ const sensitiveTopics: [Kind, RegExp][] = [
   ].join('|'))],
   ['health', stems('operation|knie-?op|verletz|gebroch|bänderriss|kreuzband|meniskus|diagnos|medikament|therap|psychiat|psycholog(?:e|in)(?![\\p{L}])|depress|angststörung|panikattack|burnout|migräne|epilep|asthma|diabet|krebs|tumor|allergi|allergisch|unverträglich|zöliakie|schwanger|krankheit|erkrank|chronisch|rückenschmerz|bandscheib|blutdruck|herzinfarkt|schlaganfall|behinder|rollstuhl|hörgerät|reha(?![\\p{L}])|krankenhaus|arzt|ärzt|zahnarzt|gesundheit|symptom|krankgeschrieben')],
   ['finances', words([
-    'salary|salaries|my income|i earn|earning \\p{Sc}?\\d|net worth|my savings|savings of|my debts?|in debt|loans?|mortgage|credit card(?: number)?|credit score',
+    'salary|salaries|my rent|rent is|my income|i earn|earning \\p{Sc}?\\d|net worth|my savings|savings of|my debts?|in debt|loans?|mortgage|credit card(?: number)?|credit score',
     'bank account|account number|iban|bic|sort code|routing number|tax (?:return|id|number|bill|debt)|social security|pension pot|overdraft|bankrupt(?:cy)?|alimony|child support',
   ].join('|'))],
-  ['finances', stems('gehalt|mein einkommen|ich verdiene|schulden|kredit(?:karte|würdig)?|hypothek|darlehen|kontonummer|iban|steuer-?id|steuernummer|steuererklärung|privatinsolvenz|insolvenz|unterhalt(?:szahlung\\p{L}*)?(?![\\p{L}])|rente(?:n|nversicherung)?(?![\\p{L}])|vermögen|ersparnisse|dispo(?:kredit)?(?![\\p{L}])')],
+  ['finances', stems('gehalt|meine miete|miete (?:ist|beträgt)|mein einkommen|ich verdiene|schulden|kredit(?:karte|würdig)?|hypothek|darlehen|kontonummer|iban|steuer-?id|steuernummer|steuererklärung|privatinsolvenz|insolvenz|unterhalt(?:szahlung\\p{L}*)?(?![\\p{L}])|rente(?:n|nversicherung)?(?![\\p{L}])|vermögen|ersparnisse|dispo(?:kredit)?(?![\\p{L}])')],
   ['identity', words('passport(?: number)?|id card number|identity card|national id|driver[\'’]?s licen[cs]e(?: number)?|social security number|ssn|date of birth|born on|my birthday is|birthday is on|pronouns|sexual orientation|i am (?:gay|lesbian|bisexual|trans|transgender|queer|non-binary)|my religion|i am (?:muslim|christian|jewish|hindu|buddhist|atheist)|i vote for|political views?|immigration status|visa status|asylum|criminal record')],
   ['identity', stems('reisepass|personalausweis|ausweisnummer|führerschein|geburtsdatum|geboren am|mein geburtstag ist|pronomen|sexuelle orientierung|ich bin (?:schwul|lesbisch|bisexuell|trans|queer|nicht-binär)|meine religion|ich wähle (?:die )?(?:partei|cdu|csu|spd|grüne|afd|fdp|linke)|aufenthaltstitel|asyl|vorstrafe')],
   ['contact', words('my (?:email|e-mail)(?: address)?|my (?:phone|mobile|cell)(?: number)?|my address|i live at|postcode|post code|zip code|[\\p{L}.+-]+@[\\p{L}-]+\\.[\\p{L}]{2,}|\\+?\\d[\\d ()-]{7,}\\d')],
@@ -81,14 +81,14 @@ const workEn = words([
   'meeting|stand-?up|deadline|project|projects|client work|consulting|consultant|workshop|conference|keynote|presentation|slides|okrs?|kpis?|strategy|stakeholders?',
   'code|coding|programming|developer|engineer(?:ing)?|software|typescript|javascript|python|rust|golang|react|backend|frontend|api|database|deploy(?:ment)?|devops|repository|github',
   'design(?:er|ing)?|ux|ui|figma|copywriting|writing (?:a|my) (?:book|newsletter)|editor|publisher|portfolio|workspace|office|cowork(?:ing)?|remote work|work(?:ing)? on|my work',
-  'sell(?:s|ing)?|sales|prices?|channels?|trade fairs?|exhibit(?:ion)?|onboarding|paying (?:customers|users|shops|clients)|\\d+ (?:shops|stores|customers|users|clients|subscribers|orders)|keep the books|bookkeeper|tax advis[eo]r|quality checks?|orders|shipping|warehouse|stock levels|samples?|moq|lead times?|wholesale',
+  'subscriptions?|waitlist|wait list|showroom|negotiat(?:e|es|ing|ion)|minimum order|terms and conditions|booking page|redesign(?:ing)?|manuals?|charges|stockists?|atelier|sell(?:s|ing)?|sales|prices?|channels?|trade fairs?|exhibit(?:ion)?|onboarding|paying (?:customers|users|shops|clients)|\\d+ (?:shops|stores|customers|users|clients|subscribers|orders)|keep the books|bookkeeper|tax advis[eo]r|quality checks?|orders|shipping|warehouse|stock levels|samples?|moq|lead times?|wholesale',
 ].join('|'));
 const workDe = stems([
   'startup|firma|firmen|unternehmen|gründ|mitgründ|geschäft|marke(?![\\p{L}])|produkt|prototyp|markteinführung|kunden|kundin|investor|finanzierung|förderung|hersteller|herstell',
   'fabrik|lieferant|zulieferer|großhandel|einzelhandel|vertrieb|lager(?:bestand)?|kleinserie|serienfertigung|fertigung|umsatz|marge|gewinn|rechnung|buchhaltung|gmbh|ug(?![\\p{L}])',
   'markenrecht|patent|vertrag|freiberuf|selbstständig|agentur|marketing|webseite|website|app(?![\\p{L}])|verpackung|logo|crowdfunding|einstell|bewerb|team|kolleg|mitarbeit',
   'chef(?:in)?(?![\\p{L}])|arbeitgeber|beruf|karriere|lebenslauf|anschreiben|vorstellungsgespräch|meeting|besprechung|frist|projekt|beratung|berater|workshop|konferenz|präsentation|strategie',
-  'programmier|entwickl|software|datenbank|design|büro|homeoffice|arbeit',
+  'programmier|entwickl|software|datenbank|design|büro|homeoffice|arbeit|verkauf|läden|atelier|showroom|warteliste|abonnement',
 ].join('|'));
 
 export function workTopic(text: string) {
