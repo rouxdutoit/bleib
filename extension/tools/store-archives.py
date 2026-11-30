@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import re
 import sys
-from zipfile import ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 DIST = Path('dist')
@@ -58,12 +58,13 @@ def create_archives():
     for browser, label, suffix in ARCHIVES:
         path = archive_path(label, suffix)
         with ZipFile(path, 'w') as archive:
-            # Fixed timestamps, mode and ordering make the stored ZIP reproducible.
+            # Fixed timestamps, mode, ordering and compression level keep the deflated ZIP reproducible.
             for name in sorted(browser_files(browser)):
                 entry = ZipInfo(name)
                 entry.create_system = 3
                 entry.external_attr = 0o100644 << 16
-                archive.writestr(entry, release_file(browser, label, name))
+                entry.compress_type = ZIP_DEFLATED
+                archive.writestr(entry, release_file(browser, label, name), compresslevel=9)
         print(f'{sha256(path.read_bytes()).hexdigest()}  {path}')
 
 
