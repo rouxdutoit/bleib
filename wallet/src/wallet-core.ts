@@ -157,6 +157,8 @@ export class WalletCore {
   #slotMigration?: Store;
   #addUndo = new Map<string, { agentId: string; observations: Observation[]; expires: number }>();
   #browserOffers = new Map<string, BrowserOffer>();
+  // "Add {category} details in {AI} by yourself from now on?", offered after the third Add of a category in an account.
+  #alwaysOffers = new Map<string, { agentId: string; category: MemoryCategory; expires: number }>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #scopedApprovals = new Set<string>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number; replaces?: { id: string; version: number } }>();
@@ -1261,9 +1263,11 @@ export class WalletCore {
         pins++;
       }
     }
+    const offered = mode === 'once' && !offer.confirmedOnly ? await this.thirdAddCategory(store, agent, projection, now) : undefined;
     await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
       ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
+      ...(offered ? { agents: [{ ...agent, alwaysOffered: [...agent.alwaysOffered ?? [], offered] }] } : {}),
       ...(mode !== 'automatic' ? { pickerLearning: this.feedback(store, offer, include, 'add') } : {}) });
     for (const index of include) offer.removed.add(index);
     if (mode !== 'automatic' || offer.removed.size === offer.projection.entries.length) this.#browserOffers.delete(ticket);
@@ -1272,8 +1276,69 @@ export class WalletCore {
     const undo = secret();
     this.#addUndo.set(undo, { agentId: agent.id, observations: include.map(index => offer.observations[index]!),
       expires: now + tenMinutes });
-    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, facts: browserFacts(projection), undo } as const
+    let alwaysOffer: { ticket: string; category: MemoryCategory } | undefined;
+    if (offered) {
+      for (const [key, item] of this.#alwaysOffers) if (item.expires <= now) this.#alwaysOffers.delete(key);
+      if (this.#alwaysOffers.size >= 64) this.#alwaysOffers.delete(this.#alwaysOffers.keys().next().value!);
+      alwaysOffer = { ticket: secret(), category: offered };
+      this.#alwaysOffers.set(alwaysOffer.ticket, { agentId: agent.id, category: offered, expires: now + tenMinutes });
+    }
+    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, facts: browserFacts(projection), undo,
+      ...(alwaysOffer && { alwaysOffer }) } as const
       : { state: 'locked' } as const;
+  }
+
+  // The everyday category this Add makes the third the person added by hand in this AI account, if bleib may offer to
+  // add it by itself: never a Private detail, never twice, never one already added by itself, never an account bleib
+  // can't tell apart from another.
+  private async thirdAddCategory(store: Store, agent: Agent, projection: Preview, now: number) {
+    if (!agent.browserSite || !this.options.kindScopedBrowserAutomatic || agent.browserRecipientUnknown ||
+        !this.hasReleasedTo(store, agent.id, true)) return;
+    const categoryOf = (id: string) => {
+      const entry = store.entries.get(id);
+      if (!entry || entry.workingRule || privateMemory(entry, store.privateKinds) || asksEveryTime(entry.kind)) return;
+      return memoryCategory(entry);
+    };
+    const adding = await this.alwaysAddedCategories(store, agent, now);
+    const candidates = new Set(projection.entries.flatMap((ref, index) => projection.sensitiveKinds.includes(projection.releasedKinds[index]!) ? []
+      : [categoryOf(ref.id)].filter((category): category is MemoryCategory => Boolean(category) &&
+        !agent.alwaysOffered?.includes(category!) && !adding.has(category!) && agent.memoryDefaults?.[category!] !== 'always')));
+    if (!candidates.size) return;
+    // Earlier Adds by hand in this account that are in a draft: this one makes the third.
+    const counts = new Map<MemoryCategory, number>();
+    for (const receipt of store.receipts.values()) {
+      if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || receipt.browser_share_mode ||
+          !receipt.decisions?.some(decision => decision.mode === 'once') ||
+          receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
+      for (const category of new Set(receipt.entries.map(ref => categoryOf(ref.id)))) {
+        if (category && candidates.has(category)) counts.set(category, (counts.get(category) ?? 0) + 1);
+      }
+    }
+    return [...candidates].find(category => (counts.get(category) ?? 0) >= 2);
+  }
+
+  // One tap on the offer turns Always Add on for that category in this AI account; dismissing it leaves it off, and the
+  // offer never comes back (it was recorded when it was made).
+  alwaysOfferBrowser({ credential, site, ticket, accept }: Extract<BrowserCommand, { action: 'always-offer' }>) {
+    return this.withAgent(credential, async (store, agent) => {
+      const now = this.now();
+      const item = this.#alwaysOffers.get(ticket);
+      if (!item || item.agentId !== agent.id || item.expires <= now) return { state: 'stale' } as const;
+      this.#alwaysOffers.delete(ticket);
+      if (!accept) return { state: 'dismissed' } as const;
+      const kind: Kind = item.category === 'food' || item.category === 'travel' ? 'preferences' : item.category;
+      if (agent.browserRecipientUnknown || sensitiveKind(kind) || store.privateKinds.has(kind) || !this.hasReleasedTo(store, agent.id, true)) {
+        return { state: 'stale' } as const;
+      }
+      const time = new Date(now).toISOString();
+      const grants: Grant[] = this.automaticKind(store, agent, kind, now) ? [] : [{ ...scopeFor(agent, kind, browserPurpose),
+        id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false, lastUsed: now, decidedAt: time }];
+      const introduced = agent.introduced?.destination === agent.destination.value ? agent.introduced
+        : { destination: agent.destination.value, time };
+      await store.commit({ agents: [{ ...agent, introduced, memoryDefaults: { ...agent.memoryDefaults, [item.category]: 'always' } }],
+        ...(grants.length ? { grants } : {}) });
+      return { state: 'updated' } as const;
+    }, site);
   }
 
   undoBrowserAdd({ credential, site, ticket }: Extract<BrowserCommand, { action: 'undo-add' }>) {

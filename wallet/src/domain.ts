@@ -87,6 +87,8 @@ export interface Agent {
   memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
   memoryDefaults?: Partial<Record<MemoryCategory, SharingChoice>>;
   introduced?: { destination: string; time: string };
+  // Categories bleib has offered to add by itself in this AI account after the third Add: offered once, ever.
+  alwaysOffered?: MemoryCategory[];
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
 export interface Grant extends Scope {

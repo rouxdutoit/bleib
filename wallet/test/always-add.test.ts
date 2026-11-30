@@ -207,3 +207,55 @@ it('never adds a home city by itself: no Always Add, no automatic add, not in th
   expect((await wallet.alwaysAddEntries(() => true)).map(item => item.id)).not.toContain(entry.id);
   await expect(wallet.setAlwaysAdd(entry.id, entry.version, true, () => true)).rejects.toThrow();
 });
+
+// 30 Nov 2026: after the third Add by hand of a category in one account, bleib offers once to add that category by
+// itself there. One tap says yes; dismissing it, or letting it pass, is final for that category and account; another
+// account of the same AI keeps its own count; a Private detail is never offered.
+it('offers once, after the third Add of a category in an account, to add it by itself', async () => {
+  const credential = await session(account);
+  const release = async (which = credential) => {
+    const shown = await suggest(which);
+    const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential: which, ticket: shown.ticket, include: [0], mode: 'once' });
+    if (released.state !== 'released') throw new Error(`Expected a release, received ${released.state}`);
+    await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+    return released;
+  };
+  expect(await release()).not.toHaveProperty('alwaysOffer');
+  expect(await release()).not.toHaveProperty('alwaysOffer');
+  const third = await release();
+  expect(third).toMatchObject({ alwaysOffer: { category: 'travel', ticket: expect.any(String) } });
+  if (!('alwaysOffer' in third) || !third.alwaysOffer) throw new Error('Expected the offer');
+  // Only this account may answer it, and only once.
+  const other = await session(otherWorkspace);
+  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential: other, ticket: third.alwaysOffer.ticket, accept: true }))
+    .resolves.toEqual({ state: 'stale' });
+  expect(await release()).not.toHaveProperty('alwaysOffer');
+  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential, ticket: third.alwaysOffer.ticket, accept: true }))
+    .resolves.toEqual({ state: 'updated' });
+  expect(await suggest(credential)).toMatchObject({ automaticIndices: [0] });
+  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential, ticket: third.alwaysOffer.ticket, accept: true }))
+    .resolves.toEqual({ state: 'stale' });
+  // The other account counts its own Adds and still adds nothing by itself.
+  expect(await suggest(other)).toMatchObject({ automaticIndices: [] });
+  await release(other);
+  await release(other);
+  const declined = await release(other);
+  if (!('alwaysOffer' in declined) || !declined.alwaysOffer) throw new Error('Expected the offer in the other account');
+  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential: other, ticket: declined.alwaysOffer.ticket, accept: false }))
+    .resolves.toEqual({ state: 'dismissed' });
+  for (let index = 0; index < 3; index++) expect(await release(other)).not.toHaveProperty('alwaysOffer');
+  expect(await suggest(other)).toMatchObject({ automaticIndices: [] });
+});
+
+it('never offers to add a Private category by itself', async () => {
+  const credential = await session(account);
+  const seat = (await wallet.entries())[0]!;
+  await wallet.edit(seat.id, seat.version, { kind: 'preferences', title: 'I prefer aisle seats', body: 'I prefer aisle seats', sensitive: true, ownerOnly: false });
+  for (let index = 0; index < 4; index++) {
+    const shown = await suggest(credential);
+    const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [0], mode: 'private' });
+    if (released.state !== 'released') throw new Error(`Expected a release, received ${released.state}`);
+    expect(released).not.toHaveProperty('alwaysOffer');
+    await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+  }
+});
