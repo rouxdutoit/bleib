@@ -1,5 +1,5 @@
 import { button, element, quietButton, submitButton, setLines } from './ui/elements';
-import { alert, field, password } from './ui/forms';
+import { alert, capsLockHint, field, password } from './ui/forms';
 import { mark } from './ui/icons';
 import { ownerCall } from './owner-transport';
 import { canUsePasskey, passkeyAction } from './passkey';
@@ -41,8 +41,9 @@ export function lockHead(title: string, resting = ''): LockHead {
   return { nodes: [symbol, heading, line], heading, line, resting };
 }
 
-function phraseUnlock(surface: LockSurface, other?: HTMLElement) {
+function phraseUnlock(surface: LockSurface, other: HTMLElement | undefined, missed: () => void) {
   const copy = surface.language === 'de' ? deutsch : english;
+  const words = vaultCopy(surface.language);
   const proof = password();
   proof.autofocus = true;
   const output = alert();
@@ -50,19 +51,46 @@ function phraseUnlock(surface: LockSurface, other?: HTMLElement) {
   proof.setAttribute('aria-describedby', output.id);
   const form = element('form', '', 'unlock-form');
   const submit = submitButton(copy.unlock);
+  // While bleib makes the person wait after wrong tries, the line counts the seconds down and Unlock stays dimmed.
+  let waitUntil = 0;
+  let ticking: ReturnType<typeof setInterval> | undefined;
   // Unlock stays dimmed until the field has text, so an empty submit can't happen (no browser bubble).
-  const ready = () => { submit.disabled = !proof.value; };
+  const ready = () => { submit.disabled = !proof.value || Date.now() < waitUntil; };
+  const wait = (until: number) => {
+    waitUntil = until;
+    clearInterval(ticking);
+    const tick = () => {
+      const left = Math.ceil((waitUntil - Date.now()) / 1000);
+      if (!form.isConnected || left <= 0) {
+        clearInterval(ticking);
+        if (form.isConnected) setLines(output, '');
+        ready();
+        return;
+      }
+      setLines(output, words.tryIn(left));
+      ready();
+    };
+    tick();
+    ticking = setInterval(tick, 250);
+  };
   proof.addEventListener('input', ready);
   ready();
-  form.append(field(copy.passphrase, proof), output, setupActions(submit, other));
+  form.append(capsLockHint(field(copy.passphrase, proof), proof, words.capsLock), output, setupActions(submit, other));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!event.isTrusted || submit.disabled || !proof.value) return;
     submit.disabled = true;
     try {
-      const result = await ownerCall({ action: 'unlock', passphrase: proof.value });
-      if (surface.report(result, output)) { proof.value = ''; await surface.unlocked(); }
-      else if (proof.isConnected) rejected(proof);
+      const typed = proof.value;
+      const result = await ownerCall({ action: 'unlock', passphrase: typed });
+      const retryAt = (result.value as { retryAt?: unknown } | undefined)?.retryAt;
+      if (result.state === 'try_later' && typeof retryAt === 'number') { wait(retryAt); return; }
+      if (surface.report(result, output)) { proof.value = ''; await surface.unlocked(); return; }
+      if (result.state !== 'proof_failed' || !proof.isConnected) return;
+      // A pasted passphrase often brings a space along; say so rather than only that it's wrong.
+      if (typed !== typed.trim()) setLines(output, words.edgeSpace);
+      rejected(proof);
+      missed();
     } finally { ready(); }
   });
   return form;
@@ -96,6 +124,15 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
   let method: 'key' | 'phrase' = canUsePasskey && passkey ? 'key' : 'phrase';
   let ceremony: AbortController | undefined;
   let start: (() => Promise<void>) | undefined;
+  // After three wrong passphrases Forgot Passphrase? comes forward as a bordered button, as the login window offers
+  // its reset after repeated tries.
+  let misses = 0;
+  const forward = () => misses >= 3;
+  const missed = () => {
+    misses += 1;
+    const forgot = panel.querySelector<HTMLElement>('.lock-forgot');
+    if (forward()) forgot?.classList.remove('plain', 'quiet-action');
+  };
 
   const rest = () => {
     setLines(head.line, head.resting);
@@ -154,18 +191,22 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     if (offerForgot && surface.compact) alternatives.push({ label: copy.forgot, run: () => forgotten() });
     // A bleib that opens only with a passkey still has a way on when the passkey is gone: the kit, or Erase and Start Over.
     if (method === 'key' && vault?.passphrase === false && surface.forgot) alternatives.push({ label: copy.lostPasskey, run: () => forgotten(true) });
-    const more = alternatives.length ? menuButton(copy.otherWays, alternatives).root : undefined;
+    // One other way is a plain button that names it; a menu holding one item would only hide it (Passwords).
+    const only = alternatives.length === 1 ? alternatives[0]! : undefined;
+    const more: HTMLElement | undefined = only ? button(only.label, only.run) : alternatives.length ? menuButton(copy.otherWays, alternatives).root : undefined;
+    more?.classList.add('lock-alternative');
     // Choosing another way withdraws a passkey request still waiting, as Cancel on the system sheet would.
     more?.addEventListener('click', cancel, true);
-    more?.addEventListener('keydown', event => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) cancel(); }, true);
+    more?.addEventListener('keydown', (event: KeyboardEvent) => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) cancel(); }, true);
     const methods = element('div', '', 'unlock-methods');
     if (method === 'key') methods.append(setupActions(passkeyButton(), more));
-    else if (vault?.passphrase !== false) methods.append(phraseUnlock(surface, more));
+    else if (vault?.passphrase !== false) methods.append(phraseUnlock(surface, more, missed));
     else if (more) methods.append(setupActions(more));
     // Forgot Passphrase? is quiet text under the field, as the macOS login offers its hint (founder).
     if (offerForgot && !surface.compact) {
       const forgot = quietButton(copy.forgot, () => forgotten());
       forgot.classList.add('lock-forgot');
+      if (forward()) forgot.classList.remove('plain', 'quiet-action');
       methods.append(forgot);
     }
     panel.replaceChildren(...intro, methods);
@@ -174,7 +215,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
   }
   function back() {
     render();
-    panel.querySelector<HTMLElement>('.menu-trigger')?.focus({ preventScroll: true });
+    panel.querySelector<HTMLElement>('.lock-alternative, .lock-alternative .menu-trigger')?.focus({ preventScroll: true });
   }
   render();
   if (atOnce && method === 'key') void start?.();

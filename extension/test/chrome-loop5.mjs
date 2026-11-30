@@ -395,27 +395,80 @@ export async function checkUnlockFailStates(build, locale = 'en-US') {
   const s = await session(build, { locale });
   const de = locale.startsWith('de');
   const t = (en, german) => de ? german : en;
+  const clearThrottle = () => s.owner.evaluate(() => chrome.storage.session.remove('vaultProofThrottle'));
   try {
     await s.owner.locator('.toolbar-lock').click();
     const card = s.owner.locator('.lock-card');
     const unlock = card.getByRole('button', { name: t('Unlock', 'Entsperren'), exact: true });
     const field = card.getByLabel('Passphrase', { exact: true });
+    const line = card.locator('.unlock-form [role=alert]');
     await field.waitFor();
     assert.equal(await unlock.isDisabled(), true, 'Unlock is not dimmed while the field is empty');
     assert.equal(await card.locator('form').evaluate(form => form.noValidate), true, 'the unlock form leaves validation to the browser');
+    // 0.9.11 P2: with one other way in (no passkey), it is a plain button that names it, never a menu of one.
+    assert.equal(await card.locator('.menu-trigger').count(), 0, 'Other Ways to Unlock is a menu with one item');
+    assert.equal(await card.locator('.lock-alternative').innerText(), t('Open with Recovery Kit', 'Mit Wiederherstellungspaket öffnen'));
     await field.press('Enter');
     assert.equal(await field.evaluate(node => node.validationMessage), '', 'the browser has a validation message ready');
+    // 0.9.11 P2: Caps Lock shows its symbol in the field, as the macOS login window does, and only while it is on.
+    const caps = card.locator('.caps-lock-symbol');
+    const capsKey = on => field.evaluate((node, on) => node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true, modifierCapsLock: on })), on);
+    assert.equal(await caps.evaluate(node => getComputedStyle(node).visibility), 'hidden', 'the Caps Lock symbol shows with Caps Lock off');
+    await capsKey(true);
+    assert.equal(await caps.evaluate(node => getComputedStyle(node).visibility), 'visible', 'no Caps Lock symbol with Caps Lock on');
+    assert.equal(await caps.getAttribute('aria-label'), t('Caps Lock is on', 'Feststelltaste ist aktiviert'));
+    await capsKey(false);
+    assert.equal(await caps.evaluate(node => getComputedStyle(node).visibility), 'hidden');
+    // 0.9.11 P2: the card holds still when the error line appears (it jumped 16 px).
+    const cardTop = () => card.evaluate(node => node.getBoundingClientRect().top);
+    const before = await cardTop();
     await field.fill('not the passphrase at all');
     assert.equal(await unlock.isEnabled(), true);
     await unlock.click();
-    await card.locator('[role=alert]').filter({ hasText: /\S/u }).waitFor();
+    await line.filter({ hasText: /\S/u }).waitFor();
+    assert.equal(await line.innerText(), t('Check your passphrase and try again.', 'Prüfe deine Passphrase und versuch es noch einmal.'));
+    assert.ok(Math.abs(await cardTop() - before) < 0.5, `the lock card moved ${await cardTop() - before} px when the error appeared`);
     const after = await field.evaluate(node => ({ invalid: node.getAttribute('aria-invalid'), value: node.value,
       selected: node.selectionStart === 0 && node.selectionEnd === node.value.length, focused: document.activeElement === node }));
     assert.deepEqual(after, { invalid: 'true', value: 'not the passphrase at all', selected: true, focused: true }, 'a wrong passphrase is not answered as the macOS login does');
-    // Forgot Passphrase? on a bleib with no passkey and no kit saved: Erase and Start Over, behind its own alert.
-    await card.getByRole('button', { name: t('Forgot Passphrase?', 'Passphrase vergessen?'), exact: true }).click();
+    // 0.9.11 P2: a short passphrase is simply wrong; the lock never answers with the rules for a new one.
+    await clearThrottle();
+    await field.fill('short');
+    await unlock.click();
+    await waitFor(async () => (await line.innerText()) === t('Check your passphrase and try again.', 'Prüfe deine Passphrase und versuch es noch einmal.')
+      && await field.getAttribute('aria-invalid') === 'true', 'a short passphrase is not answered as a wrong one');
+    // 0.9.11 P2: a pasted passphrase with a space at the start or end says so.
+    const forgot = card.getByRole('button', { name: t('Forgot Passphrase?', 'Passphrase vergessen?'), exact: true });
+    assert.equal(await forgot.evaluate(node => node.classList.contains('plain')), true, 'Forgot Passphrase? came forward before three wrong tries');
+    await clearThrottle();
+    await field.fill(` ${phrase} `);
+    await unlock.click();
+    await waitFor(async () => (await line.innerText()) === t('Your passphrase has a space at the start or end.', 'Deine Passphrase hat am Anfang oder Ende ein Leerzeichen.'),
+      'a passphrase with a space at its end gets no hint');
+    // After three wrong tries Forgot Passphrase? comes forward as a bordered button.
+    assert.equal(await forgot.evaluate(node => node.classList.contains('plain')), false, 'Forgot Passphrase? stays quiet after three wrong tries');
+    // 0.9.11 P2: the throttle says how long, counts down, and dims Unlock until then; then Unlock comes back.
+    const wait = ms => s.owner.evaluate(ms => chrome.storage.session.set({ vaultProofThrottle: { attempts: 5, retryAt: Date.now() + ms } }), ms);
+    await wait(2500);
+    await field.fill('another wrong passphrase');
+    await unlock.click();
+    await waitFor(async () => /^(?:Try again in [23] seconds\.|Versuch es in [23] Sekunden noch einmal\.)$/u.test(await line.innerText()), `the wait says ${await line.innerText()}`);
+    assert.equal(await unlock.isDisabled(), true, 'Unlock is not dimmed while bleib makes the person wait');
+    await waitFor(async () => await line.innerText() === '' && await unlock.isEnabled(), 'Unlock did not come back after the wait', 5000);
+    await wait(30_000);
+    await unlock.click();
+    await waitFor(async () => /^(?:Try again in (?:29|30) seconds\.|Versuch es in (?:29|30) Sekunden noch einmal\.)$/u.test(await line.innerText()), `the wait says ${await line.innerText()}`);
+    assert.equal(await unlock.isDisabled(), true);
+    const counted = await line.innerText();
+    await delay(1300);
+    assert.notEqual(await line.innerText(), counted, 'the wait does not count down');
+    // Forgot Passphrase? on a bleib with no passkey and no kit saved: Erase and Start Over, behind its own alert, which
+    // first sends the person to their password manager (0.9.11 P2).
+    await forgot.click();
     const alert = s.owner.getByRole('alertdialog', { name: t('Erase bleib and start over?', 'bleib löschen und neu beginnen?'), exact: true });
     await alert.waitFor();
+    assert.equal(await alert.locator('.alert-text > p').first().innerText(), t('Look for your passphrase in your password manager first.',
+      'Sieh zuerst in deinem Passwort-Manager nach deiner Passphrase.'), 'the erase alert does not send the person to their password manager first');
     assert.match(await alert.innerText(), de ? /nicht wiederherstellen/u : /can’t be recovered/u);
     // Every label fits inside its button (the German destructive label ran edge to edge, 0.9.11 side by side).
     assert.deepEqual(await alert.locator('.sheet-actions > button').evaluateAll(nodes => nodes.filter(node => {
@@ -426,12 +479,56 @@ export async function checkUnlockFailStates(build, locale = 'en-US') {
     }).map(node => node.textContent)), [], 'an alert button’s label overflows it');
     await alert.getByRole('button', { name: t('Cancel', 'Abbrechen'), exact: true }).click();
     await alert.waitFor({ state: 'detached' });
-    await card.getByRole('button', { name: t('Forgot Passphrase?', 'Passphrase vergessen?'), exact: true }).click();
+    // Unlock, save the recovery kit, and lock again: now Forgot Passphrase? offers the kit first, Erase below it.
+    await clearThrottle();
+    await s.owner.reload();
+    await field.fill(phrase);
+    await unlock.click();
+    await s.owner.locator('.owner-nav').waitFor();
+    await checkKitSheet(s, t);
+    await s.owner.locator('.toolbar-lock').click();
+    await forgot.click();
+    const ways = s.owner.getByRole('alertdialog', { name: t('Open your bleib another way', 'Dein bleib anders öffnen'), exact: true });
+    await ways.waitFor();
+    const order = await ways.locator('.sheet-actions > button').evaluateAll(nodes => nodes.map(node => [node.getBoundingClientRect().top, node.textContent])
+      .sort((a, b) => a[0] - b[0]).map(([, text]) => text));
+    assert.deepEqual(order, [t('Open with Recovery Kit', 'Mit Wiederherstellungspaket öffnen'), t('Erase bleib…', 'bleib löschen …'), t('Cancel', 'Abbrechen')],
+      'Forgot Passphrase? does not lead with the recovery kit');
+    await ways.getByRole('button', { name: t('Erase bleib…', 'bleib löschen …'), exact: true }).click();
+    await alert.waitFor();
+    assert.equal(await alert.locator('.alert-object').count(), 0, 'with a kit saved, the erase alert still sends the person to their password manager');
     await alert.getByRole('button', { name: t('Erase bleib and Start Over', 'bleib löschen und neu beginnen'), exact: true }).click();
     await s.owner.getByRole('button', { name: t('Continue with Passkey', 'Mit Passkey fortfahren'), exact: true }).waitFor({ timeout: 15_000 });
     const status = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(status.value.phase, 'new', 'erasing left a bleib behind');
   } finally { await s.close(); }
+}
+
+// 0.9.11 P2, Save Recovery Kit: Save… is dimmed while the passphrase is empty, a short or wrong one is answered as a wrong
+// passphrase (never "Use at least 12 characters."), and once the kit is saved the sheet closes and the row says so.
+async function checkKitSheet(s, t) {
+  await s.owner.goto(`${s.base}/owner.html#settings/backup`);
+  const pane = s.owner.locator('[data-settings-pane="backup"]');
+  const row = pane.locator('.owner-cell').filter({ has: s.owner.getByText(t('Recovery kit', 'Wiederherstellungspaket'), { exact: true }) });
+  await row.getByRole('button').click();
+  const sheet = s.owner.locator('dialog[open]');
+  const save = sheet.locator('.sheet-actions button.primary');
+  const field = sheet.getByLabel('Passphrase', { exact: true });
+  await field.waitFor();
+  assert.equal(await save.isDisabled(), true, 'Save… is not dimmed while the passphrase is empty');
+  await field.press('Enter');
+  assert.equal(await sheet.locator('[role=alert]').innerText(), '', 'Return in an empty field did something');
+  await field.fill('short');
+  await save.click();
+  await sheet.locator('[role=alert]').filter({ hasText: /\S/u }).waitFor();
+  assert.equal(await sheet.locator('[role=alert]').innerText(), t('Check your passphrase and try again.', 'Prüfe deine Passphrase und versuch es noch einmal.'),
+    'confirming with a short passphrase is answered with the rules for a new one');
+  assert.equal(await field.getAttribute('aria-invalid'), 'true');
+  await s.owner.evaluate(() => chrome.storage.session.remove('vaultProofThrottle'));
+  await field.fill(phrase);
+  await Promise.all([s.owner.waitForEvent('download'), save.click()]);
+  await sheet.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => { throw new Error('the recovery kit sheet stays open after saving'); });
+  await row.getByText(t('Recovery kit saved', 'Wiederherstellungspaket gespeichert'), { exact: true }).waitFor({ timeout: 10_000 });
 }
 
 // Founder, loop 5: Bring your memories as Internet Accounts lists accounts. One row per AI with a tick, its mark and its

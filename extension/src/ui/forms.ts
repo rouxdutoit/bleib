@@ -114,6 +114,26 @@ export function revealToggle(control: HTMLInputElement, labels: { show: string; 
   return eye;
 }
 
+// The Caps Lock symbol inside a password field's trailing edge while Caps Lock is on, as the macOS login window draws
+// it. It reads the key state from the person's own key presses and clicks; the field's label shell holds it.
+export function capsLockHint(shell: HTMLElement, control: HTMLInputElement, label: string) {
+  const symbol = materialSymbol('keyboard_capslock');
+  symbol.classList.add('caps-lock-symbol');
+  symbol.setAttribute('role', 'img');
+  symbol.setAttribute('aria-label', label);
+  symbol.setAttribute('aria-hidden', 'true');
+  const show = (event: KeyboardEvent | MouseEvent) => {
+    const on = event.getModifierState('CapsLock') && document.activeElement === control;
+    symbol.setAttribute('aria-hidden', String(!on));
+    shell.classList.toggle('caps-lock-on', on);
+  };
+  for (const type of ['keydown', 'keyup', 'mousedown'] as const) control.addEventListener(type, show);
+  control.addEventListener('blur', () => { shell.classList.remove('caps-lock-on'); symbol.setAttribute('aria-hidden', 'true'); });
+  shell.classList.add('caps-lock-field');
+  shell.append(symbol);
+  return shell;
+}
+
 export function password() {
   const control = input('', 'password');
   control.autocomplete = 'current-password';

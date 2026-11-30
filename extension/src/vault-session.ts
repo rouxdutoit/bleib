@@ -31,6 +31,10 @@ type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: 
   protectionNotice?: number; protectionPopup?: number; protectionContextShown?: true };
 const day = 24 * 60 * 60_000;
 type ProofThrottle = { attempts: number; retryAt: number };
+// A proof refused for the throttle says until when, so the lock card can say how long and dim Unlock until then.
+export class ProofWait extends UserError {
+  constructor(readonly retryAt: number) { super('try_later'); }
+}
 type RecoveryIdentity = { id: string; consentScope?: string };
 
 export const memoryStorage = chrome.storage.session;
@@ -238,7 +242,7 @@ export class BrowserVault {
   private async verify<T>(work: () => Promise<T>) {
     await trusted;
     const previous = (await memoryStorage.get(throttleKey))[throttleKey] as ProofThrottle | undefined;
-    if (previous && Date.now() < previous.retryAt) throw new UserError('try_later');
+    if (previous && Date.now() < previous.retryAt) throw new ProofWait(previous.retryAt);
     const count = Math.min(previous?.attempts ?? 0, 6);
     const delay = Math.min(60_000, 1000 * 2 ** count);
     const attempts = Math.min(count + 1, 6);

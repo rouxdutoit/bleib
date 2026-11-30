@@ -288,7 +288,8 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
 // that exist come first (the passkey, the recovery kit); Erase and Start Over is always last, behind its own alert.
 function forgotPassphrase(view: OwnerView, ways: { passkey?: () => void; recover?: () => void }) {
   const copy = vaultCopy(view.language);
-  if (!ways.passkey && !ways.recover) { eraseAndStartOver(view); return; }
+  // With no other way in saved, the passphrase may still be in a password manager: say so before the erase alert.
+  if (!ways.passkey && !ways.recover) { eraseAndStartOver(view, copy.lookInManager); return; }
   // The lock screen has no workspace; its alerts sit on the page itself.
   showAlert(document.body, copy.forgotTitle, shell => {
     const choose = (run: () => void) => () => { shell.close(); run(); };
@@ -298,11 +299,12 @@ function forgotPassphrase(view: OwnerView, ways: { passkey?: () => void; recover
     ];
     const erase = button(copy.eraseOffer, choose(() => eraseAndStartOver(view)));
     erase.classList.add('destructive');
-    return { message: copy.forgotMessage, cancel: button(view.copy.cancel, () => shell.close()), actions: [...options, erase] };
+    // A stacked alert draws its last button on top: the ways back in lead, the passkey first, and Erase sits below them.
+    return { message: copy.forgotMessage, cancel: button(view.copy.cancel, () => shell.close()), actions: [erase, ...options.reverse()] };
   });
 }
 
-function eraseAndStartOver(view: OwnerView) {
+function eraseAndStartOver(view: OwnerView, first?: string) {
   const copy = vaultCopy(view.language);
   showAlert(document.body, copy.eraseTitle, shell => {
     const output = alert();
@@ -312,7 +314,7 @@ function eraseAndStartOver(view: OwnerView) {
       startOverHere();
     });
     erase.classList.add('destructive');
-    return { message: copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
+    return { object: first, message: copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
   });
 }
 

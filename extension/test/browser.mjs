@@ -1726,8 +1726,9 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
   assert.equal(await page.locator('.memory-row').count(), 0);
   await photo('locked');
-  await page.locator('.lock-card .menu-trigger').press('Enter');
-  await page.getByRole('menuitem', { name: t.owner.recovery, exact: true }).press('Enter');
+  // With the recovery kit the only other way in, it is a plain button that names it, never a menu of one (0.9.11 P2).
+  assert.equal(await page.locator('.lock-card .menu-trigger').count(), 0, 'Other Ways to Unlock is a menu with one item');
+  await page.locator('.lock-card').getByRole('button', { name: t.owner.recovery, exact: true }).press('Enter');
   // Recovery replaces the lock panel's contents rather than stacking a sheet on it.
   const recoveryPanel = page.getByRole('region', { name: t.owner.recovery });
   await recoveryPanel.waitFor();

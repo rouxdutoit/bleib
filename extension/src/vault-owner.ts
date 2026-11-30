@@ -13,7 +13,7 @@ import { passkeyBytes } from './passkey-proof';
 import { readRoot, type VaultRoot } from './vault-db';
 import { passkeyAccess, passphraseAccess } from './vault-store';
 import { clearPasskeyProof, registeredPasskey } from './vault-passkey-actions';
-import { memoryStorage, recoveryIdentity, type BrowserVault } from './vault-session';
+import { memoryStorage, ProofWait, recoveryIdentity, type BrowserVault } from './vault-session';
 import { lockSettings } from './lock-settings';
 
 const phrase = (value: unknown) => {
@@ -344,7 +344,11 @@ export class VaultOwner {
     if (!parsed.success) return reply('invalid');
     const cmd = parsed.data;
     if (cmd.action === 'unlock') {
-      await this.vault.unlock(cmd.passphrase);
+      try { await this.vault.unlock(cmd.passphrase); }
+      catch (error) {
+        if (error instanceof ProofWait) return { state: error.message, value: { retryAt: error.retryAt } };
+        throw error;
+      }
       return ok();
     }
     if (cmd.action === 'lock') {

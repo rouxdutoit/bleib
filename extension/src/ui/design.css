@@ -1110,6 +1110,14 @@ input:not([type=checkbox], [type=radio]), textarea, pre {
   inline-size: var(--target); block-size: var(--target);
   padding: 0; display: grid; place-items: center; background: transparent; color: var(--muted); border-radius: var(--radius-control);
 }
+/* Caps Lock's symbol sits in the field's trailing edge while it is on, as the macOS login window draws it. */
+.caps-lock-field { position: relative; display: block; }
+.caps-lock-field > input { padding-inline-end: calc(var(--target) + var(--field-inset)); }
+.caps-lock-field > .caps-lock-symbol {
+  position: absolute; inset-inline-end: calc((var(--target) - var(--button-icon-size)) / 2); inset-block-end: calc((var(--target) - var(--button-icon-size)) / 2);
+  inline-size: var(--button-icon-size); block-size: var(--button-icon-size); color: var(--muted); visibility: hidden; pointer-events: none;
+}
+.caps-lock-field.caps-lock-on > .caps-lock-symbol { visibility: visible; }
 /* The suggested passphrase in clear with its Copy button, as Safari's Strong Password shows it. */
 .suggested-passphrase-row { display: flex; align-items: flex-end; gap: var(--action-gap); }
 .suggested-passphrase-row > label { flex: 1; min-inline-size: 0; }
@@ -2803,3 +2811,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }
 /* Forgot Passphrase? sits centred under the unlock row as quiet text, as the macOS login offers its help. */
 .lock-card .unlock-methods > .lock-forgot { justify-self: center; }
+/* The error line keeps its room while empty, so a wrong passphrase never moves the card (the macOS login). */
+.lock-card .unlock-form > .notice { min-block-size: var(--one-line); }
+:is(.owner, .popup) .lock-card .unlock-form > .notice[role="alert"]:empty { display: block; }
