@@ -1862,6 +1862,7 @@ async function startControls() {
   };
   // The answers to "Is this your personal or work ChatGPT?" given in this browser session, fetched before the page is read.
   const answered = route.site === 'chatgpt' ? send({ action: 'account-answers', href: location.href, document: documentKey }) : undefined;
+  const languageLoaded = loadLanguage();
   let watch: AccountWatch = { stable: () => false, watching: () => false };
   const stopWatching = onConsentWithdrawn(() => active.abort(), route.site);
   active.signal.addEventListener('abort', stopWatching, { once: true });
@@ -1889,8 +1890,9 @@ async function startControls() {
     snapshotSent = true;
     if (changed && !active.signal.aborted) void accountMessage('account-changed');
     else if (settled) void accountSettled();
-    // bleib's Language setting, not the browser's, from the first card on; a change applies to the next one.
-    await loadLanguage();
+    // bleib's Language setting, not the browser's, from the first card on (read since the script started, so the
+    // controls come up no later than before); a change applies to the next card.
+    await languageLoaded;
     const languageChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
       if (area === 'local' && changes[languageKey]) useLanguage(changes[languageKey].newValue);
     };
