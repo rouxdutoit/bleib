@@ -44,6 +44,8 @@ const sensitiveTopics: [Kind, RegExp][] = [
     'disabilit(?:y|ies)|disabled|wheelchair|hearing aid|blind in|rehab(?:ilitation)?|hospital(?:ised|ized)?|doctor|dentist|gp appointment|my health|health (?:issue|condition|problem)s?',
     'antihistamines?|hay fever|side effects|symptoms?|illness|sick leave|knee (?:problem|injury|pain)|bad knee|recovering from|recovery from',
   ].join('|'))],
+  // German joins a condition onto its cause ("Erdnussallergie", "Laktoseintoleranz"): these endings count mid-word.
+  ['health', stems('\\p{L}*(?:allergi|unverträglich|intoleranz|erkrankung|krankheit)')],
   ['health', stems('operation|knie-?op|verletz|gebroch|bänderriss|kreuzband|meniskus|diagnos|medikament|therap|psychiat|psycholog(?:e|in)(?![\\p{L}])|depress|angststörung|panikattack|burnout|migräne|epilep|asthma|diabet|krebs|tumor|allergi|allergisch|unverträglich|zöliakie|schwanger|krankheit|erkrank|chronisch|rückenschmerz|bandscheib|blutdruck|herzinfarkt|schlaganfall|behinder|rollstuhl|hörgerät|reha(?![\\p{L}])|krankenhaus|arzt|ärzt|zahnarzt|gesundheit|symptom|krankgeschrieben')],
   ['finances', words([
     'salary|salaries|my rent|rent is|my income|i earn|earning \\p{Sc}?\\d|net worth|my savings|savings of|my debts?|in debt|loans?|mortgage|credit card(?: number)?|credit score',

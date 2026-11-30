@@ -49,6 +49,11 @@ it.each([
   ['I want a manufacturer for a small run of 20 chairs.', 'work', false],
   ['I live in Germany.', 'location', false],
   ['My partner is Sam.', 'relationships', true],
+  // German joins the condition onto its cause (gate, 0.9.11): still health, still Private.
+  ['Ich habe eine Erdnussallergie.', 'health', true],
+  ['Ich habe eine Laktoseintoleranz.', 'health', true],
+  ['Ich habe eine Glutenunverträglichkeit.', 'health', true],
+  ['Ich habe eine Autoimmunerkrankung.', 'health', true],
 ] as const)('files “%s” as %s, Private %s (finding 14)', (text, kind, sensitive) => {
   expect(memoryDefaults(text)).toEqual({ kind, sensitive });
 });
