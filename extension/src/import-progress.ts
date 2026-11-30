@@ -4,7 +4,7 @@ import { providers, type Site } from './providers';
 
 // The run as the background keeps it in session storage (import-tour-state.ts): which AI bleib is on, at which stage,
 // and what each AI answered so far.
-export type LiveStep = { site: Site; count?: number; empty?: boolean; unread?: boolean; skipped?: boolean };
+type LiveStep = { site: Site; count?: number; empty?: boolean; unread?: boolean; skipped?: boolean };
 export type LiveRun = { site: Site; stage: string; steps?: LiveStep[]; since?: number; heard?: boolean; expires?: number };
 export type EmptyState = 'on' | 'off' | 'unknown';
 // What a row of Bring your memories says (findings 1, 6): `account` asks for the AI's own account line instead (before
@@ -12,7 +12,7 @@ export type EmptyState = 'on' | 'off' | 'unknown';
 export type RowState = { text?: string; done?: boolean; account?: boolean; stalled?: boolean };
 
 // A step that hasn't started 10 s after it began has stalled: the sheet says so, with Try Again (finding 2).
-export const stallAfter = 10_000;
+const stallAfter = 10_000;
 export const stalled = (run: LiveRun | undefined, now: number) =>
   Boolean(run && run.stage === 'draft' && !run.heard && run.since !== undefined && now - run.since >= stallAfter);
 export const running = (run: LiveRun | undefined, now: number) =>
@@ -44,7 +44,7 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
 // What bleib found for an AI that answered with nothing, in one line (founder, loop 5): its memory off, still on, or
 // only that it remembers nothing when bleib couldn't read the switch. Whose memory it is, always: "memory" alone reads
 // as bleib's own.
-export function emptyLine(language: 'en' | 'de', names: string[], state: EmptyState) {
+function emptyLine(language: 'en' | 'de', names: string[], state: EmptyState) {
   const de = language === 'de';
   const many = names.length > 1;
   const list = many ? `${names.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${names.at(-1)}` : names[0] ?? '';

@@ -58,7 +58,7 @@ export function returned(checklist: Checklist): Checklist {
 }
 
 // The AI answered with nothing: done, with nothing to switch off or bring in.
-export function rememberedNothing(checklist: Checklist, site: Site): Checklist {
+function rememberedNothing(checklist: Checklist, site: Site): Checklist {
   return { ...imported(checklist, site, 0), empty: [...new Set([...checklist.empty ?? [], site])] };
 }
 

@@ -39,7 +39,7 @@ export function categoryName(kind: string, menu = false) {
 }
 
 // Modifier names reach aria-keyshortcuts in their spec spelling, whatever language Chrome names them in (P2-16).
-export function shortcutKeys(shortcut: string) {
+function shortcutKeys(shortcut: string) {
   const names: Record<string, string> = { '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Meta', '⌃': 'Control', Umschalttaste: 'Shift', Umschalt: 'Shift',
     Strg: 'Control', Ctrl: 'Control', Befehl: 'Meta', Command: 'Meta', Wahltaste: 'Alt', Option: 'Alt' };
   const parts = shortcut.replaceAll(' ', '').split(/\+|(?<=[⌥⇧⌘⌃])/u).filter(Boolean);

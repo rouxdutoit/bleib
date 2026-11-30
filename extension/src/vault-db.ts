@@ -21,7 +21,7 @@ function currentRoot(root?: StoredRoot): VaultRoot | undefined {
   throw new UserError('storage_lost');
 }
 
-export type EncryptedFiles = ReadonlyMap<string, Uint8Array>;
+type EncryptedFiles = ReadonlyMap<string, Uint8Array>;
 export type VaultHistory = { root?: VaultRoot; segments: Uint8Array[]; files: string[] };
 const database = 'bleib-vault';
 const stores = ['vault', 'journal', 'entries'];

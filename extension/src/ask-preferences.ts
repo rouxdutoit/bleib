@@ -8,9 +8,9 @@ import { policyArea } from './policy-mirror';
 // Both only quiet bleib's suggestions; the before-you-send check keeps protecting every site.
 
 export const askPreferencesKey = 'askPreferencesV1';
-export const askCategories: readonly string[] = [...kinds.filter(kind => kind !== 'working-rules'), 'food', 'travel'];
-export type SiteExclusion = { host: string; site: Site; at: number };
-export type KindExclusion = { kind: string; at: number };
+const askCategories: readonly string[] = [...kinds.filter(kind => kind !== 'working-rules'), 'food', 'travel'];
+type SiteExclusion = { host: string; site: Site; at: number };
+type KindExclusion = { kind: string; at: number };
 export type AskPreferences = { hosts: SiteExclusion[]; kinds: KindExclusion[]; tabAdds: boolean };
 export type AskPreferenceChange =
   | { type: 'not-on-site'; site: Site } | { type: 'restore-site'; host: string }
@@ -18,7 +18,7 @@ export type AskPreferenceChange =
   | { type: 'tab-adds'; enabled: boolean };
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(values: Record<string, unknown>): Promise<void> };
 
-export const providerHost = (site: Site) => new URL(providers[site].origin).host;
+const providerHost = (site: Site) => new URL(providers[site].origin).host;
 const time = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
 
 // Stored values are checked, so a damaged entry can only fall back to the defaults.
@@ -35,7 +35,7 @@ function unique<T>(items: T[], key: (item: T) => string) {
   return [...new Map(items.map(item => [key(item), item])).values()];
 }
 
-export function applyAskPreference(current: AskPreferences, change: AskPreferenceChange, now: number): AskPreferences | undefined {
+function applyAskPreference(current: AskPreferences, change: AskPreferenceChange, now: number): AskPreferences | undefined {
   switch (change.type) {
     case 'not-on-site':
       if (!sites.includes(change.site)) return;

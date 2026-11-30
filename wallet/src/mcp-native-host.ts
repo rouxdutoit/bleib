@@ -10,7 +10,7 @@ const browserReplyTimeout = 12_000;
 const maxPeers = 16;
 
 // The managed block decides the outcome; the skill folder is best effort, so a folder bleib does not own never blocks it.
-export async function syncRuleFiles(client: CodingClient, home: string, content: string, skill?: string) {
+async function syncRuleFiles(client: CodingClient, home: string, content: string, skill?: string) {
   const block = await syncManagedRuleFile(client, home, content).catch(() => 'failed' as const);
   if (skill === undefined || block === 'failed') return block;
   const folder = await syncClientSkill(client, home, skill).catch(() => 'failed' as const);

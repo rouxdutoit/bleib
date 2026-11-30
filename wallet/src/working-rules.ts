@@ -71,7 +71,7 @@ export function ruleFlag(text: string, scoped: boolean): RuleRow['flag'] {
   if (reference.test(text) || inspectDraft(text).length) return 'reference';
 }
 
-export function cleanRule(text: string) {
+function cleanRule(text: string) {
   return bounded(500).parse(text.normalize('NFC').replace(/\s+/gu, ' '));
 }
 

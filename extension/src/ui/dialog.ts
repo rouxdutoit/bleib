@@ -19,14 +19,6 @@ function labelledDialog(title: string, appearance = '') {
 }
 
 // A sheet title can carry one small pill, such as Pilot, on its own line (System Settings badges).
-export function titleAccessory(shell: HTMLDialogElement, accessory: HTMLElement) {
-  const heading = shell.querySelector('.sheet-title');
-  if (!heading) return;
-  const row = element('div', '', 'sheet-title-row');
-  heading.replaceWith(row);
-  row.append(heading, accessory);
-}
-
 // A sheet whose step changes can say what the new step does in its one description line.
 export function describeDialog(shell: HTMLDialogElement, text: string) {
   const id = shell.getAttribute('aria-describedby');
@@ -89,7 +81,7 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
 
 // macOS 27's soft scroll edge: where a scrolling body has more above or below, its content fades out under the header
 // or the footer, so a long list reads as longer than the sheet. Returns the way to stop watching.
-export function scrollEdges(scroller: HTMLElement) {
+function scrollEdges(scroller: HTMLElement) {
   const update = () => {
     const more = scroller.scrollHeight - scroller.clientHeight;
     scroller.toggleAttribute('data-more-above', scroller.scrollTop > 1);

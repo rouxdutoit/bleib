@@ -4,7 +4,6 @@ export const settingsPanes = ['suggestions', 'backup', 'providerMemory', 'unlock
   'setupCheck', 'whatsNew', 'keyboard'] as const;
 export type SettingsPane = typeof settingsPanes[number];
 const windowPlaces = { 'working-rules': 'your/working-rules', review: 'review', activity: 'receipts' } as const;
-export type BleibPlace = SettingsPane | keyof typeof windowPlaces;
 
 export function placeRoute(place: unknown): string | undefined {
   if (typeof place === 'string' && Object.hasOwn(windowPlaces, place)) return windowPlaces[place as keyof typeof windowPlaces];

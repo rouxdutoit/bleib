@@ -2,7 +2,7 @@
 // script stays behind with no connection to bleib, so one instance per extension version runs in a tab, and the old
 // one's controls go before the new one draws its own.
 
-export type ContentInstance = { version: string; live: () => boolean };
+type ContentInstance = { version: string; live: () => boolean };
 type Isolated = { bleibContent?: ContentInstance };
 
 // Whether the old script's extension context is gone: Chrome clears runtime.id, and calls into it throw.

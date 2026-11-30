@@ -30,7 +30,7 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
 type Candidate = { entry: Entry; body: string };
 export const alwaysAddLimit = 4;
 // The ask shows at most three details: what the task needs most, never a list to read (LOOPFIX 6 P0-1).
-export const askOfferLimit = 3;
+const askOfferLimit = 3;
 
 // Places ask first, every time (promises P22 and P30): a home city or another place joins a draft only when the person
 // presses Add in the ask, never by itself, so it is offered no Always Add (integration loop 4, task coverage).

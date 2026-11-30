@@ -20,7 +20,7 @@ const browserCaller = z.string().regex(/^(?:bleib@bleib\.dev|chrome-extension:\/
 const socketPath = (home: string) => join(home, 'owner.sock');
 const retiredHandoff = /^\.owner-open-[0-9a-f-]{36}\.html$/;
 
-export function walletOrigin(home: string) {
+function walletOrigin(home: string) {
   const port = home === join(homedir(), '.bleib') ? 8847 : 20000 + parseInt(sha256(home).slice(0, 8), 16) % 25000;
   return `http://127.0.0.1:${port}`;
 }

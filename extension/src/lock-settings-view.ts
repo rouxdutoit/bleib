@@ -19,7 +19,7 @@ function span(after: LockAfter, t: T) {
 }
 
 // Menu items are title-style in English (After 10 Minutes), as Mac menus are.
-export function lockChoiceLabel(after: LockAfter, t: T) {
+function lockChoiceLabel(after: LockAfter, t: T) {
   if (after === 'quit') return t('When the Browser Quits', 'Beim Beenden des Browsers');
   if (after === 'never') return t('Never', 'Nie');
   const amount = span(after, t);
@@ -47,7 +47,7 @@ export function lockWarning(lock: LockSettings & { deviceSignal: boolean }, t: T
 
 // Never is allowed, not recommended: NSAlert with Keep Locked as the default and the destructive choice trailing.
 // Its message teaches the core idea in the founder's words: leaving memories readable is what an AI company does.
-export function confirmNever(view: OwnerView) {
+function confirmNever(view: OwnerView) {
   const t: T = (en, de) => words(view.language, en, de);
   return new Promise<boolean>(resolve => {
     let keep = false;

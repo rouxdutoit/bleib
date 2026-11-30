@@ -217,7 +217,7 @@ const conceptWeight = 0.6;
 const k1 = 1.2;
 const b = 0.75;
 
-export function rankLexical(query: string, docs: readonly LexicalDoc[]): LexicalHit[] {
+function rankLexical(query: string, docs: readonly LexicalDoc[]): LexicalHit[] {
   const wanted = [...new Set(terms(query, true))];
   if (!wanted.length || !docs.length) return [];
   const indexed = docs.map(doc => ({ doc, tokens: terms(doc.text) }));
@@ -265,7 +265,7 @@ export function lexicalAbstains(draft: string) {
 // synthetic real-shaped corpus, wallet/test/relevance-eval.test.ts). `scores` keeps every hit, so a memory a task rule
 // asked for can be ranked by how well its words fit too.
 export const lexicalFloor = 2.2;
-export const lexicalRatio = 0.6;
+const lexicalRatio = 0.6;
 
 export function lexicalRelevance(draft: string, docs: readonly LexicalDoc[]) {
   const hits = lexicalAbstains(draft) ? [] : rankLexical(draft, docs);

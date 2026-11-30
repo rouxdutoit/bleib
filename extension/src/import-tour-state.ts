@@ -18,12 +18,12 @@ const duration = 40 * 60_000;
 type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'checking' | 'example' | 'practice' | 'export' | 'done';
 // One AI of the run: its tab, and what bleib read there: the answer (handed to the bleib window once), how many lines it
 // holds, or that it was empty, couldn't be read, or skipped; `revealed` once the person decided in its reveal.
-export type TourStep = { site: Site; tab?: number; answer?: string; count?: number; empty?: boolean; unread?: boolean; skipped?: boolean; revealed?: boolean };
-export type SwitchOutcome = 'off' | 'stuck' | 'unsafe' | 'unknown';
+type TourStep = { site: Site; tab?: number; answer?: string; count?: number; empty?: boolean; unread?: boolean; skipped?: boolean; revealed?: boolean };
+type SwitchOutcome = 'off' | 'stuck' | 'unsafe' | 'unknown';
 // `queue` holds the AIs still to ask; `steps` every AI of the run in order. `since` is when the current step began and
 // `heard` that the AI's page answered for it, so the bleib window can say a step didn't start. `restore` lists the
 // person's own tabs bleib used, with the address to give back, and `opened` the tabs bleib opened, closed at the end.
-export type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string;
+type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string;
   checklist?: boolean; retried?: boolean; queue?: Site[]; position?: number; total?: number; answer?: string;
   steps?: TourStep[]; since?: number; heard?: boolean; switched?: { site: Site; outcome: SwitchOutcome };
   restore?: { tab: number; url: string }[]; opened?: number[] };

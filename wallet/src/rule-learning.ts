@@ -22,7 +22,7 @@ type Feature = readonly [number, number];
 export type RuleCandidate = { text: string; explicit: boolean; family?: (typeof meaning)[number][0]; negative: boolean; features: Feature[] };
 export type LearningRecord = Omit<RuleCandidate, 'text' | 'explicit'> & { id: string; sessions: string[]; at: number; offered?: true; trusted?: true };
 // A connected app chooses its own session hashes, so its observations count as repetition only with time between them.
-export const appRepeatGap = 10 * 60_000;
+const appRepeatGap = 10 * 60_000;
 
 export function ruleCandidate(draft: string): RuleCandidate | undefined {
   if (draft.length > learningDraftLimit || pickerAbstains(draft) || inspectDraft(draft).length || unsafe.test(draft) ||

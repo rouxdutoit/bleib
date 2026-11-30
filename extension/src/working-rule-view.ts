@@ -11,7 +11,7 @@ import { showAlert } from './ui/dialog';
 import { isSkillZip, skillsLeftOut, skillZipRules } from './owner-skills';
 
 const wording = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
-export const workingRuleTitle = (view: OwnerView) => wording(view)('Working rules', 'Arbeitsregeln');
+const workingRuleTitle = (view: OwnerView) => wording(view)('Working rules', 'Arbeitsregeln');
 export const importRuleTitle = (view: OwnerView) => wording(view)('Import working rules…', 'Arbeitsregeln importieren …');
 
 function targetName(view: OwnerView, target: RuleMeta['target']) {

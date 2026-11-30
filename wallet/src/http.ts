@@ -17,7 +17,7 @@ export async function body(req: IncomingMessage, limit = defaultLimit) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function typeIs(req: IncomingMessage, mediaType: string) {
+function typeIs(req: IncomingMessage, mediaType: string) {
   return req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() === mediaType;
 }
 

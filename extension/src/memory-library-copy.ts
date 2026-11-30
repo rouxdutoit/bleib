@@ -9,7 +9,7 @@ export type MemoryIndex = Entry & { privateEntry: boolean; lastUsed?: string; au
 export const sharingLabel = (language: 'en' | 'de', choice: SharingChoice, privateEntry = false) =>
   choice === 'always' ? words(language, 'Always Add', 'Immer hinzufügen')
     : privateEntry ? words(language, 'Ask Each Time', 'Jedes Mal fragen') : words(language, 'Suggest', 'Vorschlagen');
-export type SharingRow = { id: string; name: string; allowed: boolean; choice: SharingChoice; override?: SharingChoice };
+type SharingRow = { id: string; name: string; allowed: boolean; choice: SharingChoice; override?: SharingChoice };
 export type MemoryDetail = Entry & {
   body: string; created: string; origin?: string; source?: string;
   privateEntry: boolean; fixedPrivacy: boolean;

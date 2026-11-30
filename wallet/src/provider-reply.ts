@@ -7,7 +7,7 @@ export type ReplySite = 'chatgpt' | 'claude' | 'gemini';
 export type ImportLanguage = 'en' | 'de';
 export const importGroups = ['about', 'preferences', 'memories'] as const;
 export type ImportGroup = typeof importGroups[number];
-export type ImportFact = { content: string; group: ImportGroup };
+type ImportFact = { content: string; group: ImportGroup };
 export type ProviderReply = { facts: ImportFact[]; unread: string[] };
 
 export const importLimit = 96 * 1024;
@@ -15,7 +15,7 @@ export const importLimit = 96 * 1024;
 // guard against runaway text (the byte limit above).
 export const importItemsLimit = 1000;
 const factLength = 500;
-export const unsafeImportText = /[<>\p{Cf}\p{Cc}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu;
+const unsafeImportText = /[<>\p{Cf}\p{Cc}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu;
 
 // The tour hands off through the provider's Copy control and a user paste.
 // See docs/provider-import-boundaries.md for the provider terms and settings boundaries.

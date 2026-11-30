@@ -7,7 +7,7 @@ import { importRuleRows, ruleFileLimit, type RuleScope } from './working-rules.j
 const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const frontmatter = /^\uFEFF?---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/u;
 export const rulesSkillName = 'bleib-rules';
-export const rulesSkillDescription = 'The person\'s standing working rules, kept in their bleib. Apply them on every task, ' +
+const rulesSkillDescription = 'The person\'s standing working rules, kept in their bleib. Apply them on every task, ' +
   'in every reply and every change, unless the person says otherwise in the conversation.';
 const rulesSkillIntro = '# Working rules\n\nFollow these standing rules from the person\'s bleib on every task. ' +
   'A rule the person gives in the conversation takes precedence.\n';

@@ -10,7 +10,7 @@ import { showDialog } from './ui/dialog';
 import { doneAction, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 
 type Tidy = TidySuggestion & { key: string };
-export type SharingDefault = { id: string; name: string; kind: MemoryCategory; active?: SharingChoice; proposed?: SharingChoice; allowed?: boolean };
+type SharingDefault = { id: string; name: string; kind: MemoryCategory; active?: SharingChoice; proposed?: SharingChoice; allowed?: boolean };
 
 export async function sharingDefaults(view: OwnerView) {
   const response = await ownerCall({ action: 'sharing-defaults' });

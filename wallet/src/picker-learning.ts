@@ -24,9 +24,9 @@ export function learnChoices(current: PickerLearning, choices: (Observation & { 
 const scoreFloor = 0.9;
 const z = 1.6448536269514722; // One-sided 95% Wilson lower confidence bound.
 export type NeedEvidence = Partial<Record<Slot, Partial<Record<'en' | 'de', { correct: number; total: number }>>>>;
-export const launchEvidence: NeedEvidence = {};
+const launchEvidence: NeedEvidence = {};
 // Q2's lower automatic floor missed on held-out data. Use its higher rank floor for every pick.
-export const automaticScoreFloor = 0.98;
+const automaticScoreFloor = 0.98;
 
 export function highConfidence(learning: PickerLearning, pick: SlotScore, language: 'en' | 'de') {
   if (!Number.isFinite(pick.score) || pick.score < 0 || pick.score > 1) return false;

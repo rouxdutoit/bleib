@@ -7,11 +7,11 @@ import { reply, type Reply } from './messages';
 // L1, the readable export: the person's memories and receipts as plain Markdown and JSON they can open anywhere.
 // It is unencrypted by design, so it needs fresh proof (passkey or passphrase) and says so before it is saved.
 
-export type ReadableMemory = {
+type ReadableMemory = {
   id: string; text: string; kind: string; category: MemoryCategory; private: boolean;
   source: { origin: string; app?: string; at?: string }; created?: string; updated?: string;
 };
-export type ReadableExport = { memories: ReadableMemory[]; receipts: ActivityReceipt[] };
+type ReadableExport = { memories: ReadableMemory[]; receipts: ActivityReceipt[] };
 export type ReadableFormat = 'markdown' | 'json';
 // What each receipt records, as Activity shows it: a chat add counts as sent only once its message went (loop 1 P1-8).
 type ReceiptState = 'sent' | 'sent_automatically' | 'not_sent' | 'not_confirmed' | 'shared' | 'nothing_shared';
@@ -66,7 +66,7 @@ function grouped(memories: readonly ReadableMemory[], language: Language) {
 
 // One receipt as Activity shows it (owner-files-view): which AI, where it went, when, why, its sent state and the
 // details it carried. A message sent without some of the added details lists only those it held.
-export type ReadableReceipt = {
+type ReadableReceipt = {
   id: string; ai: string; where: string; site?: string; account?: string; time: string; state: ReceiptState;
   purpose: string; shared: string[]; kinds: string[]; notShared?: string[]; exactText: string; fingerprint: string;
 };
@@ -88,7 +88,7 @@ function receiptWhere(receipt: ActivityReceipt, language: Language) {
   return [receipt.provider ?? receipt.destination, receipt.model, receipt.destination_host].filter(Boolean).join(' · ');
 }
 
-export function readableReceipt(receipt: ActivityReceipt, language: Language): ReadableReceipt {
+function readableReceipt(receipt: ActivityReceipt, language: Language): ReadableReceipt {
   const kept = (_: unknown, index: number) => !receipt.sent_entries || receipt.sent_entries.includes(index);
   const facts = receipt.content ? aboutFacts(receipt.content, receipt.kinds.length) : [];
   const shared = facts ? facts.filter(kept) : receipt.content.split('\n').filter(Boolean);

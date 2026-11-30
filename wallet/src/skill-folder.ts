@@ -10,7 +10,7 @@ import { ruleFileLimit } from './working-rules.js';
 const skillBases: Record<CodingClient, string | undefined> = {
   'claude-code': '.claude/skills', codex: '.agents/skills', gemini: '.agents/skills', cursor: undefined,
 };
-export const skillSources = [
+const skillSources = [
   { base: '.claude/skills', tool: 'Claude Code' },
   { base: '.agents/skills', tool: 'Codex CLI' },
   { base: '.gemini/skills', tool: 'Gemini CLI' },
@@ -63,7 +63,7 @@ export async function syncClientSkill(client: CodingClient, home: string, conten
   return folder ? syncSkillFolder(folder, content || undefined) : 'unchanged';
 }
 
-export type FoundSkill = { name: string; tool: string; path: string; text: string };
+type FoundSkill = { name: string; tool: string; path: string; text: string };
 
 // The six documented skill folders: user level under `home`, project level under `project`.
 export async function scanSkillFolders(home: string, project?: string) {

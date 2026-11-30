@@ -1,4 +1,4 @@
-import { day, tipActionPerformed, type TipContent, type TipRule } from './ui/tips';
+import { tipActionPerformed, type TipContent, type TipRule } from './ui/tips';
 import { providers, sites, type Site } from './providers';
 import { addKeyLabel } from './lock-keys';
 
@@ -42,7 +42,7 @@ export const tipRules: TipRule[] = [
 ];
 
 export function visitEvent(site: Site) { return 'visit-' + site; }
-export function importedEvent(site: Site) { return 'imported-' + site; }
+function importedEvent(site: Site) { return 'imported-' + site; }
 export function importTip(site: Site) { return 'import-' + site; }
 // Importing from an AI retires that AI's import nudge; any import unlocks the nudges for the others.
 export function recordImported(name: string) {
@@ -67,8 +67,6 @@ export function chatSessionTips(shownThisSession: boolean): Record<string, boole
 export function onlyTips(...ids: string[]) {
   return Object.fromEntries(chatTipIds.map(id => [id, ids.includes(id)]));
 }
-
-export const tipCooldown = day;
 
 type Language = 'en' | 'de';
 type Actions = Partial<Record<string, () => void | Promise<void>>>;

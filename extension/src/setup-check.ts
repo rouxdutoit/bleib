@@ -4,8 +4,8 @@ import { lockIsSafe, type LockSettings } from './lock-settings';
 
 // L7: one Settings screen of ticks, like System Settings' checks. Each row is ok or warn and names the action that
 // fixes it, so a warn row links straight to its fix.
-export type SetupFix = 'allow-ai' | 'resume-ai' | 'reconnect-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
-export type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
+type SetupFix = 'allow-ai' | 'resume-ai' | 'reconnect-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
+type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
 // warn needs the person; suggest is a calm recommendation that no badge counts (design loop 4 P2-9).
 export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn' | 'suggest'; fix: SetupFix; site?: Site; sites?: Site[]; lock?: LockSettings & { deviceSignal: boolean } };
 
@@ -30,7 +30,7 @@ export type SetupInput = {
 
 const day = 24 * 60 * 60_000;
 // A week, like Time Machine's "no backup for N days" warning, matched to the weekly protection reminder.
-export const backupFreshFor = 7 * day;
+const backupFreshFor = 7 * day;
 
 export function setupRows(input: SetupInput): SetupRow[] {
   const sites = Object.keys(input.access) as Site[];

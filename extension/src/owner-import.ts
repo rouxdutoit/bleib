@@ -20,11 +20,7 @@ import { keepMemoryOn, switchOffMemory } from './import-reveal-copy';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { importLimit, parseImportFile } from '../../wallet/src/provider-reply';
 
-export function exportImportButton(view: OwnerView) {
-  return button(view.copy.importExport, () => importDialog(view));
-}
-
-export function exportSteps(site: Site, view: OwnerView) {
+function exportSteps(site: Site, view: OwnerView) {
   const { instructions, url } = exportGuides[site];
   const steps = element('ol', '', 'memory-steps');
   steps.append(...instructions.map(step => element('li', step[view.language === 'de' ? 1 : 0])));

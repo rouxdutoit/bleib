@@ -1,6 +1,6 @@
 // A provider export can include large attachments. Inspect the directory and read only selected text files.
 const MiB = 1024 * 1024;
-export const maxArchive = 512 * MiB;
+const maxArchive = 512 * MiB;
 export const maxDocument = 24 * MiB;
 const maxExpanded = 64 * MiB;
 const utf8 = new TextDecoder('utf-8', { fatal: true });

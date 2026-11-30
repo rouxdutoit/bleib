@@ -156,7 +156,7 @@ export const whatsNew: readonly WhatsNewEntry[] = [
   } },
 ];
 
-export const whatsNewKey = 'whatsNewV1';
+const whatsNewKey = 'whatsNewV1';
 export type WhatsNewState = { queue: string[]; seen: string[] };
 type Area = Pick<chrome.storage.StorageArea, 'get' | 'set'>;
 

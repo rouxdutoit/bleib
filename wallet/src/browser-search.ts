@@ -10,7 +10,7 @@ import { workingRulesKind } from './working-rules.js';
 
 // The words typed into Search Your bleib at a composer: plain text, as long as the field allows.
 export const browserSearchQuery = z.string().max(120).refine(value => !/[\p{Cc}\p{Cf}]/u.test(value));
-export const browserSearchLimit = 8;
+const browserSearchLimit = 8;
 
 // Matching ignores case, accents and ß as a person types: "knie" finds "Knie", "cafe" finds "Café".
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('de').replace(/ß/gu, 'ss');

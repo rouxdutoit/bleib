@@ -37,7 +37,7 @@ export type Recognition = Partial<Record<Site, { recognised: boolean; at: number
 
 // A composer can vanish for a moment while a provider re-renders or opens a dialog. Only a page that stays
 // unrecognised this long counts as changed.
-export const pageChangedAfter = 3000;
+const pageChangedAfter = 3000;
 
 // Content-side reporter: one message when recognition settles or changes, never one per mutation or keystroke.
 export function pageReporter(send: (recognised: boolean) => void, delay = pageChangedAfter,
@@ -58,7 +58,7 @@ export function pageReporter(send: (recognised: boolean) => void, delay = pageCh
   };
 }
 
-export const isTabStatus = (value: unknown): value is TabStatus => tabStatuses.includes(value as TabStatus);
+const isTabStatus = (value: unknown): value is TabStatus => tabStatuses.includes(value as TabStatus);
 
 // Content side: reports recognition through `request`, and hears the worker's pushes when lock, access or the
 // person's preferences change. `changed` receives each new status.

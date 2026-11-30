@@ -2,7 +2,7 @@ import { providers, type Site } from './providers';
 
 // Journey loop 4 P2-17: a changed page is reported by copying a short report the person can email, so it works without
 // a GitHub account and nothing leaves the device until they send it themselves.
-export const reportAddress = 'hello@bleib.dev';
+const reportAddress = 'hello@bleib.dev';
 
 // The browser and its major version, read from the user agent string (Edge and Firefox name themselves).
 export function browserName(userAgent: string) {

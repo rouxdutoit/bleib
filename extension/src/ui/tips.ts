@@ -75,7 +75,7 @@ const sameTips = (a: TipState, b: TipState) => {
   return key(a) === key(b);
 };
 
-export function storageTipStore(): TipStore {
+function storageTipStore(): TipStore {
   const area = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
   if (area) {
     const read = async () => ({ ...emptyTipState(), ...((await area.get(storeKey))[storeKey] as TipState | undefined) });

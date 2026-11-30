@@ -23,7 +23,7 @@ type Grants = Awaited<ReturnType<Wallet['grants']>>;
 type Tool = Awaited<ReturnType<Wallet['installedClients']>>[number];
 type Rule = Awaited<ReturnType<Wallet['rules']>>[number];
 
-export function destinationLabel(view: OwnerView, destination: Destination) {
+function destinationLabel(view: OwnerView, destination: Destination) {
   return destination.value === 'local' ? view.copy.onDevice : destination.provider ?? view.copy.hosted;
 }
 

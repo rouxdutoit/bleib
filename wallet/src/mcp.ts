@@ -98,7 +98,7 @@ function createMcp(ops: AgentOperations, extension = false, working?: () => Prom
   return server;
 }
 
-export class WorkingRulesStdio extends StdioServerTransport {
+class WorkingRulesStdio extends StdioServerTransport {
   constructor(private readRules: () => Promise<ToolReply>) { super(); }
 
   override async send(message: JSONRPCMessage) {
