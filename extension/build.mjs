@@ -77,7 +77,8 @@ async function browser(target, folder, fixtureOrigin = '') {
   const { metafile } = await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts',
       ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
-    bundle: true, minify: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
+    // The Material Symbols licence ships once, in THIRD-PARTY-NOTICES.txt, not again at the end of every bundle.
+    bundle: true, minify: true, legalComments: 'none', format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), DESKTOP_OWNER: 'false', ...modelDefines(model) },
     loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' }, metafile: true,
   });
