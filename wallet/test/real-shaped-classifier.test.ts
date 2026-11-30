@@ -19,6 +19,11 @@ export function classifierReport() {
     askedRecall: rows.filter(row => row.item.asked && row.asked).length / rows.filter(row => row.item.asked).length,
     askedWrong: rows.filter(row => Boolean(row.item.asked) !== row.asked).map(row => row.item.text),
     kindWrong: rows.filter(row => !row.item.asked && row.kind !== row.item.kind).map(row => `${row.item.text} → ${row.kind} (want ${row.item.kind})`),
+    // Where the lines a reveal keeps by default land, as the founder counted his real export (LOOPFIX 7: Preferences was
+    // the catch-all, 129 of 222).
+    keptKinds: rows.filter(row => !row.asked).reduce<Record<string, number>>((counts, row) => ({ ...counts, [row.kind]: (counts[row.kind] ?? 0) + 1 }), {}),
+    // Lines filed under Preferences that are something else: Preferences is for how answers and everyday life should be.
+    preferencesWrong: rows.filter(row => !row.item.asked && row.kind === 'preferences' && row.item.kind !== 'preferences').map(row => `${row.item.text} (want ${row.item.kind})`),
   };
 }
 
@@ -31,6 +36,31 @@ it('keeps a real-shaped export mostly everyday: Private ≤ 10% and only for sen
   expect(report.missedPrivate).toEqual([]);
   expect(report.workRecall).toBeGreaterThanOrEqual(0.9);
   expect(report.askedWrong).toEqual([]);
+  // Three lines with no business or activity word left (a lamp's materials, a glaze, "Ich lese abends gern Krimis.");
+  // before LOOPFIX 7 it was 12, the product wants among them.
+  expect(report.preferencesWrong.length).toBeLessThanOrEqual(3);
+});
+
+// LOOPFIX 7 item 3 (re-test of 0.9.11): product wants, worries, findings and expectations are Work, never Preferences.
+it.each([
+  'I want Tidyfile users to submit their own documents.',
+  'I want the demo to show availability at partner shops.',
+  'I am concerned about inaccurate stock data in Tidyfile.',
+  'I have identified small clinics as Tidyfile’s paying customers.',
+  'I expect AI agents to become widespread.',
+  'Ich möchte, dass Tidyfile-Nutzer ihre eigenen Dokumente hochladen.',
+  'Ich mache mir Sorgen über ungenaue Lagerdaten in Tidyfile.',
+])('files “%s” as Work (LOOPFIX 7)', text => {
+  expect(memoryDefaults(text)).toEqual({ kind: 'work', sensitive: false });
+});
+
+it.each([
+  ['I prefer short answers with bullet points.', 'preferences'],
+  ['Please answer in German.', 'preferences'],
+  ['I want AI answers to use metric units.', 'preferences'],
+  ['I like a calm, direct tone.', 'preferences'],
+] as const)('keeps how answers should be, “%s”, under Preferences (LOOPFIX 7)', (text, kind) => {
+  expect(memoryDefaults(text).kind).toBe(kind);
 });
 
 // Real-site finding 14: Tell bleib's persona lines (Mika is invented).
@@ -66,9 +96,15 @@ it('gives an injury its health slot, so a training plan can ask about it (findin
 });
 
 it('knows a past question from a fact, in English and German (finding 8)', () => {
-  for (const text of ['I have asked about hiking routes in the Black Forest.', 'I have investigated CE marking for lamps.',
+  for (const text of ['I have requested short outreach pitches.', 'I have discussed an example involving a flower shop.',
+    'I stated in October 2026 that I prefer remote work.', 'I have used Munich as an example city.', 'I have compared two CRM tools.',
+    'I have looked into grants for hardware startups.', 'The user has discussed pricing for a yoga studio.',
+    'Ich habe kurze Pitches angefordert.', 'Ich habe ein Beispiel mit einem Blumenladen besprochen.', 'Ich habe im Oktober 2026 gesagt, dass ich remote arbeiten möchte.',
+    'Ich habe München als Beispielstadt verwendet.', 'Ich habe zwei CRM-Tools verglichen.', 'Ich habe mir Förderprogramme angesehen.',
+    'I have asked about hiking routes in the Black Forest.', 'I have investigated CE marking for lamps.',
     'The user asked about TypeScript generics.', 'Has asked about a weekend in Porto.', 'Ich habe nach Wanderwegen gefragt.',
     'Ich habe mich nach Herstellern erkundigt.', 'Ich habe recherchiert, wie man eine UG gründet.']) expect(pastQuestion(text), text).toBe(true);
-  for (const text of ['I have a cat called Miso.', 'I have asthma.', 'I asked my landlord to fix the heating.', 'Ich habe einen Hund.'])
+  for (const text of ['I have a cat called Miso.', 'I have asthma.', 'I asked my landlord to fix the heating.', 'Ich habe einen Hund.',
+    'I have used a Kindle for years.', 'I have discussed moving with my landlord.', 'Ich habe einen Kindle.'])
     expect(pastQuestion(text), text).toBe(false);
 });

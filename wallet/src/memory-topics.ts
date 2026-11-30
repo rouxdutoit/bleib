@@ -16,18 +16,25 @@ const stems = (source: string) => new RegExp(`${B}(?:${source})`, 'iu');
 
 // "I have asked about …", "I have investigated …", "The user asked …", "Ich habe mich nach … erkundigt": what someone
 // asked an AI once, kept by ChatGPT as chat history. Rarely useful as standing context.
-const askedEn = /^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:also |previously |recently |often |repeatedly |once |frequently )*(?:(?:asked|inquired|enquired|queried|requested|sought|been asking)(?: (?:chatgpt|claude|gemini|you|the assistant))? (?:about|how|whether|what|which|if|why|where|when|who|for (?:help|advice|tips|ideas|recommendations|information|suggestions|a list|examples))|wanted to know|investigated|researched|explored|looked (?:into|up)|been (?:researching|exploring|looking into|investigating)|searched for|compared)\b/iu;
+const askedEn = /^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:also |previously |recently |often |repeatedly |once |frequently )*(?:(?:asked|inquired|enquired|queried|requested|sought|been asking)(?: (?:chatgpt|claude|gemini|you|the assistant))? (?:about|how|whether|what|which|if|why|where|when|who|for (?:help|advice|tips|ideas|recommendations|information|suggestions|a list|examples))|wanted to know|investigated|researched|explored|looked (?:into|up)|been (?:researching|exploring|looking into|investigating)|searched for|compared|brainstormed)\b/iu;
+// The wider shapes a real export keeps as chat history (re-test of 0.9.11): "I have requested short outreach pitches.",
+// "I have discussed an example involving …", "I stated in October 2026 that …", "I have used Munich as an example city.".
+// A talk with someone in the person's life ("discussed the move with my landlord") is not a chat with an AI.
+const askedEnWide = /^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:also |previously |recently |often |repeatedly |once )*(?:requested\b|discussed\b(?!.*\bwith (?:my|our|his|her|their)\b)|(?:stated|mentioned|said|noted|explained|indicated)(?: to (?:chatgpt|claude|gemini|you|the assistant))? (?:in|on|during|earlier|before|last|at one point)\b|used .{1,80} as (?:an? )?(?:example|illustration|sample|test case)\b)/iu;
 const askedDe = /^(?:(?:der |die )?(?:nutzer|nutzerin|benutzer|benutzerin) hat |ich habe |hat )(?:mich |sich )?(?:auch |schon |früher |kürzlich |mehrfach |oft |einmal )*(?:(?:nach|über|zu|wegen) .{2,160} )?(?:gefragt|erfragt|erkundigt|recherchiert|informiert|untersucht|nachgefragt|nachgeschlagen|verglichen|gesucht)\b/iu;
 const askedDeLead = /^(?:ich habe|hat) (?:mich |sich )?(?:auch |schon |früher |kürzlich )*(?:gefragt|recherchiert|untersucht|nachgefragt|mich erkundigt|mich informiert)\b/iu;
 
+// German, with its verb last: "Ich habe kurze Pitches angefordert.", "Ich habe ein Beispiel mit einer Bäckerei besprochen.",
+// "Ich habe im Oktober 2026 gesagt, dass …", "Ich habe München als Beispielstadt verwendet.", "Ich habe mir … angesehen.".
+const askedDeWide = /^(?:(?:der |die )?(?:nutzer|nutzerin|benutzer|benutzerin) hat |ich habe |hat )(?:(?!.*\bmit (?:meine[mr]?|unsere[mr]?|seine[mr]?|ihre[mr]?)\b).{2,160} (?:angefordert|angefragt|besprochen|diskutiert|verglichen|durchgespielt|gebrainstormt)|(?:mir|sich) .{2,160} (?:angesehen|angeschaut|durchgelesen)|(?:im|am|letzte[nm]?|vor) .{2,40} (?:gesagt|erwähnt|angegeben|geschrieben)|.{2,80} als (?:ein |eine |einen )?beispiel\p{L}* (?:verwendet|benutzt|genommen|genutzt|gewählt))\b/iu;
 export function pastQuestion(text: string) {
   const content = statement(text);
-  return askedEn.test(content) || askedDe.test(content) || askedDeLead.test(content);
+  return [askedEn, askedEnWide, askedDe, askedDeLead, askedDeWide].some(pattern => pattern.test(content));
 }
 
 // What is left of a past question once its "I have asked about" lead is gone, so its topic can still be filed.
 export function pastQuestionTopic(text: string) {
-  return statement(text).replace(/^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:\p{L}+ ){0,2}?(?:asked|inquired|enquired|investigated|researched|explored|looked (?:into|up)|sought|requested|wanted to know|searched for|compared|queried)(?: (?:about|for|into|whether|how|what|which|if|why|where))?\s*/iu, '');
+  return statement(text).replace(/^(?:(?:the )?user (?:has )?|i(?: have|['’]ve)? |has |have )(?:\p{L}+ ){0,2}?(?:asked|inquired|enquired|investigated|researched|explored|looked (?:into|up)|sought|requested|wanted to know|searched for|compared|queried|brainstormed|discussed)(?: (?:about|for|into|whether|how|what|which|if|why|where))?\s*/iu, '');
 }
 
 // Sensitive by its words, whatever the category: each list names the kind it keeps Private.
@@ -83,7 +90,10 @@ const workEn = words([
   'meeting|stand-?up|deadline|project|projects|client work|consulting|consultant|workshop|conference|keynote|presentation|slides|okrs?|kpis?|strategy|stakeholders?',
   'code|coding|programming|developer|engineer(?:ing)?|software|typescript|javascript|python|rust|golang|react|backend|frontend|api|database|deploy(?:ment)?|devops|repository|github',
   'design(?:er|ing)?|ux|ui|figma|copywriting|writing (?:a|my) (?:book|newsletter)|editor|publisher|portfolio|workspace|office|cowork(?:ing)?|remote work|work(?:ing)? on|my work',
-  'subscriptions?|waitlist|wait list|showroom|negotiat(?:e|es|ing|ion)|minimum order|terms and conditions|booking page|redesign(?:ing)?|manuals?|charges|stockists?|atelier|sell(?:s|ing)?|sales|prices?|channels?|trade fairs?|exhibit(?:ion)?|onboarding|paying (?:customers|users|shops|clients)|\\d+ (?:shops|stores|customers|users|clients|subscribers|orders)|keep the books|bookkeeper|tax advis[eo]r|quality checks?|orders|shipping|warehouse|stock levels|samples?|moq|lead times?|wholesale',
+  // Product wants, worries and findings (re-test of 0.9.11: "I want <product> users to …", "the demo", "stock data").
+  'users|end users|user base|shop owners|demos?|partner (?:shops|stores|brands|companies|businesses|cafés|cafes)|stock data|inventory data|product data|sample data|(?:in)?accurate data|data quality',
+  'availability|target (?:market|group|audience|segment)|segments?|competitors?|use cases?|features?|pilots?|beta testers?|ai agents?|ai (?:tools?|models?|products?|startups?)|llms?|large language models?|generative ai|artificial intelligence|machine learning',
+  'subscriptions?|waitlist|wait list|showroom|negotiat(?:e|es|ing|ion)|minimum order|terms and conditions|booking page|redesign(?:ing)?|manuals?|charges|stockists?|atelier|sell(?:s|ing)?|sales|prices?|channels?|trade fairs?|exhibit(?:ion)?|onboarding|paying (?:\\p{L}+ )?(?:customers|users|shops|stores|clients)|\\d+ (?:shops|stores|customers|users|clients|subscribers|orders)|keep the books|bookkeeper|tax advis[eo]r|quality checks?|orders|shipping|warehouse|stock levels|samples?|moq|lead times?|wholesale',
 ].join('|'));
 const workDe = stems([
   'startup|firma|firmen|unternehmen|gründ|mitgründ|geschäft|marke(?![\\p{L}])|produkt|prototyp|markteinführung|kunden|kundin|investor|finanzierung|förderung|hersteller|herstell',
@@ -91,6 +101,7 @@ const workDe = stems([
   'markenrecht|patent|vertrag|freiberuf|selbstständig|agentur|marketing|webseite|website|app(?![\\p{L}])|verpackung|logo|crowdfunding|einstell|bewerb|team|kolleg|mitarbeit',
   'chef(?:in)?(?![\\p{L}])|arbeitgeber|beruf|karriere|lebenslauf|anschreiben|vorstellungsgespräch|meeting|besprechung|frist|projekt|beratung|berater|workshop|konferenz|präsentation|strategie',
   'programmier|entwickl|software|datenbank|design|büro|homeoffice|arbeit|verkauf|läden|atelier|showroom|warteliste|abonnement',
+  '\\p{L}*-?nutzer|lagerdaten|produktdaten|beispieldaten|demo(?![\\p{L}])|zielgruppe|wettbewerb|ki-agent|ki-modell|ki-werkzeug|künstliche intelligenz|partnerläden|ladenbesitzer',
 ].join('|'));
 
 export function workTopic(text: string) {
@@ -105,9 +116,9 @@ const everydayTopics: [Kind, RegExp][] = [
   ['schedule', stems('keine (?:anrufe|telefonate|meetings)|freitags|montags|dienstags|mittwochs|donnerstags|samstags|sonntags|wocheneinkauf|zeitzone|erreichbar')],
   ['education', words('learning|studying|study|course|degree|university|college|school|lessons?|tutor|exam|certificate|bootcamp|b1|b2|c1|a2')],
   ['education', stems('lerne|lernen|studier|studium|kurs|universität|hochschule|schule|unterricht|prüfung|zertifikat')],
-  ['location', words('live in|lives in|based in|moved to|grew up in|from (?:germany|austria|switzerland|the uk|the us|canada|spain|portugal|italy|france)|located in|my (?:city|town|neighbou?rhood|area)')],
+  ['location', words('live in|lives in|based in|moved to|grew up (?:in|near|around|outside)|from (?:germany|austria|switzerland|the uk|the us|canada|spain|portugal|italy|france)|located in|my (?:city|town|neighbou?rhood|area)')],
   ['location', stems('wohne in|lebe in|ziehe nach|umgezogen|aufgewachsen in|komme aus|befinde mich')],
-  ['activities', words('cycle|read(?:ing)?|books?|novels?|science fiction|sci-fi|fantasy|podcasts?|films?|movies?|music|concerts?|museums?|travel(?:l?ing)?|trips?|holiday|vacation|hik(?:e|es|ing)|running|run|marathon|cycling|bike|swimming|yoga|gym|climbing|gardening|cooking|baking|photography|painting|drawing|knitting|ceramics|pottery|chess|gaming|games|camping|skiing|surfing|sailing|tennis|football|guitar|piano|meditat(?:e|ion)|journal(?:ing)?|plann(?:ing|ed) (?:a|my) trip')],
+  ['activities', words('volunteer(?:s|ing)?|cycle|read(?:ing)?|books?|novels?|science fiction|sci-fi|fantasy|podcasts?|films?|movies?|music|concerts?|museums?|travel(?:l?ing)?|trips?|holiday|vacation|hik(?:e|es|ing)|running|run|marathon|cycling|bike|swimming|yoga|gym|climbing|gardening|cooking|baking|photography|painting|drawing|knitting|ceramics|pottery|chess|gaming|games|camping|skiing|surfing|sailing|tennis|football|guitar|piano|meditat(?:e|ion)|journal(?:ing)?|plann(?:ing|ed) (?:a|my) trip')],
   ['activities', stems('lese|lesen|bücher|roman|krimi|podcast|film|musik|konzert|museum|reise|urlaub|wander|laufen|jogg|radfahr|fahrrad|schwimm|yoga|fitness|kletter|garten|koche|kochen|back|fotograf|mal(?:e|en)(?![\\p{L}])|strick|töpfer|schach|spiele|camping|ski|surf|segel|tennis|fußball|gitarre|klavier|meditier')],
   ['preferences', words('prefer|like|love|enjoy|favou?rite|hate|dislike|avoid|always|usually|coffee|tea|food|vegetarian|vegan|spicy|answers?|replies|tone|bullet points|british english|american english|metric|imperial|my name is|call me|i go by')],
   ['preferences', stems('bevorzug|mag |mag$|liebe|lieblings|gern|hasse|meide|immer|kaffee|tee(?![\\p{L}])|essen|vegetarisch|vegan|scharf|antwort|ton(?![\\p{L}])|stichpunkt|ich heiße|nenn mich')],

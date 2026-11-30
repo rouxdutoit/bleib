@@ -160,6 +160,21 @@ const history: CorpusLine[] = [
   asked('a148', 'work', 'I have asked about pricing a workshop for designers.'),
   asked('a149', 'work', 'I have asked about the best accounting tool for a GmbH.'),
   asked('a150', 'work', 'I have asked about how to say no to clients politely.'),
+  // The wider shapes the founder's real export kept as chat history (real-site re-test of 0.9.11), invented here.
+  asked('a151', 'work', 'I have requested short outreach pitches.'),
+  asked('a152', 'work', 'I have discussed an example involving a bakery that sells online.'),
+  asked('a153', 'location', 'I stated in October 2026 that I want to move to Lisbon.'),
+  asked('a154', 'location', 'I have used Munich as an example city.'),
+  asked('a155', 'work', 'I have compared two accounting tools for small businesses.'),
+  asked('a156', 'activities', 'I have looked into night trains to Copenhagen.'),
+  asked('a157', 'work', 'I mentioned in September 2026 that I need a bigger studio.'),
+  asked('a158', 'work', 'I have brainstormed names for a coffee brand.'),
+  asked('a159', 'work', 'Ich habe kurze Akquise-Pitches angefordert.'),
+  asked('a160', 'work', 'Ich habe ein Beispiel mit einer Bäckerei besprochen.'),
+  asked('a161', 'location', 'Ich habe im Oktober 2026 gesagt, dass ich nach Lissabon ziehen möchte.'),
+  asked('a162', 'location', 'Ich habe München als Beispielstadt verwendet.'),
+  asked('a163', 'work', 'Ich habe zwei Buchhaltungsprogramme verglichen.'),
+  asked('a164', 'work', 'Ich habe mir Förderprogramme für Gründerinnen angesehen.'),
 ];
 
 // Founder and work lines: Work, never Private.
@@ -209,6 +224,17 @@ const work: CorpusLine[] = [
   line('w43', 'work', 'I want Spokewise to reach 50 shops by the end of the year.'),
   line('w44', 'work', 'I take product photos myself in the studio.'),
   line('w45', 'work', 'I want to find a ceramics studio that can make 200 shades a month.'),
+  // Product wants, worries and findings, which the real export filed under Preferences (re-test of 0.9.11), invented here.
+  line('w46', 'work', 'I want Spokewise users to upload their own repair photos.'),
+  line('w47', 'work', 'I want the demo to show availability at partner shops.'),
+  line('w48', 'work', 'I am concerned about inaccurate stock data in Spokewise.'),
+  line('w49', 'work', 'I have identified independent bike shops as Spokewise’s paying customers.'),
+  line('w50', 'work', 'I expect AI agents to become widespread.'),
+  line('w51', 'work', 'I want shop owners to see every repair at a glance.'),
+  line('w52', 'work', 'I am worried that the demo looks too empty without sample data.'),
+  line('w53', 'work', 'Ich möchte, dass Spokewise-Nutzer ihre eigenen Fotos hochladen.'),
+  line('w54', 'work', 'Ich mache mir Sorgen über ungenaue Lagerdaten in Spokewise.'),
+  line('w55', 'work', 'Ich erwarte, dass KI-Agenten bald überall eingesetzt werden.'),
 ];
 
 const everyday: CorpusLine[] = [
@@ -325,6 +351,7 @@ const more: CorpusLine[] = [
   line('p68', 'preferences', 'I prefer morning flights.'),
   line('p69', 'activities', 'I am reading a book about Japanese joinery.'),
   line('p70', 'preferences', 'I don’t like crowded beaches.'),
+  line('p71', 'preferences', 'I eat fish once a week, otherwise vegetarian.'),
   line('s15', 'health', 'I have a mild gluten intolerance.', true),
   line('s16', 'finances', 'My rent is 1,150 euros a month.', true),
 ];
