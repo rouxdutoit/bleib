@@ -31,7 +31,7 @@ A complete gap questionnaire uses up to 16 actions with one option per field gro
 
 The provider's Copy action and local paste keep automatic reply extraction outside the tour. The file picker grants access to an export after the browser reports that it arrived. Gemini's Google Takeout steps appear as numbered guidance because Takeout is a separate origin under the existing permissions. The picker starts with no AI selected because sign-in cannot be determined reliably without additional access.
 
-The board contains 576 captures across 59 states. It is generated locally at [phase07/ap/index.html](../../extension/test/artifacts/phase07/ap/index.html) with `node extension/test/ap-board.mjs`. The test suite uses synthetic provider pages and never enters a real account.
+The board contains 576 captures across 59 states. It was generated locally at [phase07/ap/index.html](../../extension/test/artifacts/phase07/ap/index.html); its generator was retired with the lean pass (git history has it). The test suite uses synthetic provider pages and never enters a real account.
 
 ## Verification
 

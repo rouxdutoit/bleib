@@ -2,7 +2,7 @@
 
 Preview the shipping components locally with `cd extension && npm run preview`, then open [localhost:4400](http://localhost:4400/). The switcher sets language, appearance and width, and each state has a shareable local URL. Real UI bundles run against fictional wallet data and the three offline provider fixtures. The preview rebuilds on source edits. Package tests check that the shim, local routes and gallery stay out of the store builds.
 
-[Open the local AQ board](../../extension/test/artifacts/phase07/aq/index.html). Run `node extension/test/aq-board.mjs` to regenerate it after capturing. Source captures are in `after/`, `owner/`, `chrome/` and `preview/` under `extension/test/artifacts/phase07/aq/`. The board references Apple’s public images from the local `apple-ref` cache. [Interface sources and metrics](apple-spec.md#aq-desktop-window-and-browser-moments).
+[Open the local AQ board](../../extension/test/artifacts/phase07/aq/index.html). Its generator was retired with the lean pass (git history has it). Source captures are in `after/`, `owner/`, `chrome/` and `preview/` under `extension/test/artifacts/phase07/aq/`. The board references Apple’s public images from the local `apple-ref` cache. [Interface sources and metrics](apple-spec.md#aq-desktop-window-and-browser-moments).
 
 ## Daily actions
 

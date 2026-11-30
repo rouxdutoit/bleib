@@ -2,7 +2,7 @@
 
 The founder’s final decisions govern all 16 reviewed surfaces. The website’s BleibCard provides the 14 px radius, 10/10/10/12 px inset, 8 px gap, 22 px tile and removable detail pills. The desktop switch keeps the site colours, white knob, shadow and motion on a 36 × 16 px track derived from Apple’s public System Settings image. The contrast adjustment in light mode, source measurements and native-control choices are in the [Apple specification](apple-spec.md). The design gate checks both components and rejects a separate Undo button inside a notification. It also checks selected-row contrast under the pointer, same-line toolbar controls, inset form structure and clear composer placement. [Founder decisions](blueprints/00-founder-decisions.md) · [Generated tokens](tokens.md)
 
-The local [review board](../../extension/test/artifacts/phase07/ax/index.html) has one page per blueprint and links to 1,653 distinct screenshots. Chrome captures use controlled versions of the three provider pages. The native Chrome screenshots show the browser’s own extension popup and its actual content width. To rebuild the board from those captures, run `node extension/test/ax-board.mjs`.
+The local [review board](../../extension/test/artifacts/phase07/ax/index.html) has one page per blueprint and links to 1,653 distinct screenshots. Chrome captures use controlled versions of the three provider pages. The native Chrome screenshots show the browser’s own extension popup and its actual content width. Its generator was retired with the lean pass (git history has it).
 
 ## Surface review
 
