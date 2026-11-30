@@ -89,13 +89,15 @@ function freeDock(frame: DOMRect, surface: HTMLElement): Dock | undefined {
   const lines = (top: number, bottom: number) => pageText({ top, bottom, left: frame.left, right: frame.right });
   let taken = lines(frame.top - gap - height, frame.top - gap);
   if (!taken.length) return undefined;
+  // Free room keeps a full gap from the page's own lines on both sides, never touching one (re-test of 0.9.11: on Claude's
+  // incognito chat the ask docked below sat flush on "Incognito sessions stay out of your history…").
   const below = frame.bottom + gap;
-  if (below + height + gap <= innerHeight && !lines(below, below + height).length) return { side: 'below', top: below };
+  if (below + height + gap <= innerHeight && !lines(frame.bottom, below + height + gap).length) return { side: 'below', top: below };
   // Above the greeting: the top of the text block over the composer, climbed line by line until free room shows.
   for (let step = 0; step < 6 && taken.length; step++) {
     const top = Math.min(...taken.map(line => line.top));
     if (top - gap - height < gap) return undefined;
-    taken = lines(top - gap - height, top - gap);
+    taken = lines(top - 2 * gap - height, top - gap);
     if (!taken.length) return { side: 'above', bottom: innerHeight - top + gap };
   }
   return undefined;

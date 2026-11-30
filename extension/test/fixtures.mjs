@@ -132,6 +132,9 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 .composer-dock.centred{top:34%;bottom:auto}
 .greeting-note{margin:0 0 12px;text-align:center;font-size:14px;line-height:1.4}
 .composer-dock.centred .greeting{margin:0}
+/* Claude's new incognito chat: its line sits under the composer, just past the room the ask needs there (re-test of
+   0.9.11, N15 residue), so an ask docked below would touch it. */
+.composer-dock.incognito .incognito-note{margin:46px 0 0}
 .account-bar{position:fixed;top:8px;right:16px}
 /* A check that brings its own account marker (an account id) stands in for the default account control, so the page shows one account, as a real page does. */
 main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
@@ -165,9 +168,11 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
   ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${url.searchParams.has('greeting')
-    ? '' : `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section>`}<div class="composer-dock${url.searchParams.get('greeting') === 'centred' ? ' centred' : ''}">${url.searchParams.get('greeting') === 'centred'
+    ? '' : `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section>`}<div class="composer-dock${['centred', 'incognito'].includes(url.searchParams.get('greeting')) ? ' centred ' + url.searchParams.get('greeting') : ''}">${url.searchParams.get('greeting') === 'centred'
     ? '<h2 class="greeting">Temporary Chat</h2><p class="greeting-note">This chat won’t appear in your history or be used to train models.</p>'
-    : url.searchParams.has('greeting') ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}</div>` : content}
+    : url.searchParams.get('greeting') === 'incognito' ? '<h2 class="greeting">You’re incognito</h2>'
+    : url.searchParams.has('greeting') ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}${url.searchParams.get('greeting') === 'incognito'
+    ? '<p class="greeting-note incognito-note">Incognito sessions stay out of your history and aren’t used to train models.</p>' : ''}</div>` : content}
 <script>
 window.events = [];
 ${site === 'claude' ? claudeMemoryQuestion : ''}

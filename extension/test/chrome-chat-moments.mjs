@@ -107,6 +107,11 @@ function placement(root, state) {
   for (const node of [ask, tell].filter(item => item?.checkVisibility())) {
     for (const own of page) {
       if (overlaps(rect(node), own.matches('.greeting, .greeting-note') ? words(own) : rect(own))) issues.push(`bleib covers the page's ${own.className || own.tagName}`);
+      // A full gap (8 px) from the page's own lines, never touching them (re-test of 0.9.11, N15 residue).
+      const line = own.matches('.greeting, .greeting-note') ? words(own) : undefined;
+      const box = rect(node);
+      const apart = line && Math.max(line.top - box.bottom, box.top - line.bottom);
+      if (line && line.left < box.right && line.right > box.left && apart >= 0 && apart < 7.5) issues.push(`bleib sits ${apart.toFixed(1)} px from the page's ${own.className}`);
     }
   }
   if (state === 'receipt') {
@@ -899,12 +904,14 @@ export async function chatMoments({ color, locale, output, found }) {
       // whole in free room, with its pills beside Add, and covers neither the greeting, the line under it nor the top
       // bar: above the greeting when the composer sits at the bottom, below the composer when it sits mid-window.
       const dockOf = () => inShadow('function (root) { return root.querySelector("aside.surface:not(.chat-tells)")?.dataset.dock ?? "none"; }');
-      for (const [shape, side] of [['1', 'above'], ['centred', 'below']]) {
+      // Re-test of 0.9.11 (N15 residue): with the page's own line just under the composer, as Claude's incognito chat
+      // shows it, the ask keeps a full gap from it and docks above the greeting instead of touching it.
+      for (const [shape, side] of [['1', 'above'], ['centred', 'below'], ['incognito', 'above']]) {
         await chat.goto(sites[site] + (sites[site].includes('?') ? '&' : '?') + 'greeting=' + shape);
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
         const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
         const docked = await dockOf();
-        await capture(shape === '1' ? 'ask-greeting' : 'ask-greeting-centred', docked === side ? greeted : [...greeted, `the ask over the greeting docked ${docked}, not ${side}`]);
+        await capture({ 1: 'ask-greeting', centred: 'ask-greeting-centred', incognito: 'ask-greeting-incognito' }[shape], docked === side ? greeted : [...greeted, `the ask over the greeting docked ${docked}, not ${side}`]);
       }
       if (site === 'chatgpt') {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
