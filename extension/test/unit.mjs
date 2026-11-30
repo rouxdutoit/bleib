@@ -2338,3 +2338,13 @@ test('bleib suggests a passphrase of five common words, uniformly picked, and cl
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(clipboard, 'maple-river-candle-orbit-quiet');
 });
+
+test('an everyday memory reads Suggest under Sharing, and only a Private one Ask Each Time (LOOPFIX 6 P1-3)', async () => {
+  const { sharingLabel } = await ts('memory-library-copy');
+  assert.equal(sharingLabel('en', 'ask'), 'Suggest');
+  assert.equal(sharingLabel('de', 'ask'), 'Vorschlagen');
+  assert.equal(sharingLabel('en', 'ask', true), 'Ask Each Time');
+  assert.equal(sharingLabel('de', 'ask', true), 'Jedes Mal fragen');
+  assert.equal(sharingLabel('en', 'always'), 'Always Add');
+  assert.equal(sharingLabel('de', 'always', false), 'Immer hinzufügen');
+});

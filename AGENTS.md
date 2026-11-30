@@ -28,7 +28,7 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 - Remove dead code and commented-out code. Record deferred work in the phase CONTEXT.
 - Use names to describe what the code does. Use comments to explain why a choice matters.
 - Keep user-facing errors to one plain sentence. Keep extension copy in English and German, using “du” in German.
-- Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Select the relevant minimum locally. Ask on the first disclosure to an AI and for each sensitive disclosure, including owner-private kinds and uncertain classifications. Commit receipts before disclosures.
+- Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Select the relevant minimum locally. In a chat, the person's Add tap is the consent for an everyday detail, the first time too; ask in the approval window for each sensitive disclosure, including owner-private kinds and uncertain classifications, and on the first disclosure to an AI with no Add tap (MCP tools). Commit receipts before disclosures.
 - Each principle has a test or review check that can fail the change. Use lint and static analysis for dead code, type checking for contracts, and focused tests for behavior and trust boundaries. Review module boundaries, function size, comments and copy in the diff.
 - Stop every server and browser you start before finishing the run.
 - Keep automated tests offline and use dedicated test accounts only for the separately scheduled provider watcher.

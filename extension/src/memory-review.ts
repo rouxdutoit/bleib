@@ -1,6 +1,6 @@
 import { memoryCategory, type MemoryCategory, type SharingChoice, type TidySuggestion } from '../../wallet/src/memory-assistance';
 import { cleanFact } from '../../wallet/src/local-memory';
-import { formatDate, words } from './memory-library-copy';
+import { formatDate, sharingLabel, words } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
 import { alert, input, section, symbolPill } from './ui/forms';
@@ -80,13 +80,13 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
   }
   root.replaceChildren();
   if (offer) {
-    const label = offer.proposed === 'always' ? t('Always Add', 'Immer hinzufügen') : t('Ask Each Time', 'Jedes Mal fragen');
+    const label = sharingLabel(view.language, offer.proposed!);
     const title = t('Use this choice by default?', 'Diese Einstellung als Standard verwenden?');
     const explanation = offer.proposed === 'always'
       ? t(`Always add ${kindLabel(view, offer.kind)} with ${offer.name} when relevant.`,
         `${kindLabel(view, offer.kind)} bei ${offer.name} automatisch hinzufügen, wenn es passt.`)
-      : t(`Always ask before sharing ${kindLabel(view, offer.kind)} with ${offer.name}.`,
-        `Vor dem Teilen von ${kindLabel(view, offer.kind)} mit ${offer.name} immer fragen.`);
+      : t(`Suggest ${kindLabel(view, offer.kind)} with ${offer.name}, and add it only when you tap Add.`,
+        `${kindLabel(view, offer.kind)} bei ${offer.name} vorschlagen und erst hinzufügen, wenn du auf „Hinzufügen“ tippst.`);
     const confirm = doneAction(view, label, copy.saved, () =>
       ownerCall({ action: 'sharing-default', agent: offer.id, kind: offer.kind, choice: offer.proposed! }), output, async () => {
         const affected = symbolPill(kindLabel(view, offer.kind));

@@ -1179,7 +1179,10 @@ export class WalletCore {
           }))) {
         return { state: 'stale' } as const;
       }
-      if ((introduce || mode === 'once') && !agent.browserRecipientUnknown && !projection.sensitiveKinds.length) {
+      // The person's Add tap in the page is the consent for everyday details, on the first share to an AI too, and
+      // whether or not bleib can read the chat's account (LOOPFIX 6 P1-3): only Private details open the approval
+      // window, and an unknown account only keeps automatic adding off (Always Add was refused above).
+      if ((introduce || mode === 'once') && !projection.sensitiveKinds.length) {
         for (const kind of consent.needed.splice(0)) {
           consent.grants.set(kind, { ...scopeFor(agent, kind, ask.purpose), id: randomUUID(), duration: 'once',
             lastUsed: now, decidedAt: new Date(now).toISOString(), revoked: true, sensitive: false });
@@ -2054,6 +2057,11 @@ export class WalletCore {
     return activity;
   }
 
+  // The connected AI accounts a memory can go to in a chat.
+  private siteAgents(store: Store, entry: Entry) {
+    return [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked && availableToProvider(entry, agent.browserSite));
+  }
+
   memoryDetail(id: string, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
@@ -2065,14 +2073,25 @@ export class WalletCore {
       const history = this.sharedReceipts(store).filter(receipt => receipt.entries.some(ref => ref.id === id))
         .slice(-3).reverse().map(({ time, agent, receipt_id }) => ({ time, agent, id: receipt_id }));
       const always = !!await alwaysAddCandidate(store, entry, now);
-      const choices = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked && availableToProvider(entry, agent.browserSite)).map(agent => ({
+      const rows = this.siteAgents(store, entry).map(agent => ({ agent, row: {
         id: agent.id, name: agent.name,
         allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
         override: entry.sharing?.[agent.id],
         // The memory says Always Add only while bleib really adds it by itself for this AI account (promise audit X04).
         choice: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.automaticKind(store, agent, entry.kind, now) &&
-          (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' : 'ask',
-      }));
+          (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' as const : 'ask' as const,
+      } }));
+      // Sharing lists each AI once (LOOPFIX 6 P2, finding 26), though a second account or a reconnect gives it another
+      // agent: the row is the one that adds this memory by itself, else the one that can, else a known account, else
+      // the newest.
+      const rank = ({ agent, row }: typeof rows[number]) =>
+        Number(row.choice === 'always') * 4 + Number(row.allowed) * 2 + Number(!agent.browserRecipientUnknown);
+      const perSite = new Map<string, typeof rows[number]>();
+      for (const item of rows) {
+        const kept = perSite.get(item.agent.browserSite!);
+        if (!kept || rank(item) >= rank(kept)) perSite.set(item.agent.browserSite!, item);
+      }
+      const choices = [...perSite.values()].map(({ row }) => row);
       return { ...entry, body, created: String(metadata.recorded_at ?? metadata.x_created ?? ''), origin, source, history, choices,
         ...(entry.workingRule && { workingConflict: await workingConflict(store, entry, body, now) }),
         privateEntry: privateMemory(entry, store.privateKinds), fixedPrivacy: sensitiveKind(entry.kind) ||
@@ -2126,6 +2145,8 @@ export class WalletCore {
       const sharing = { ...entry.sharing };
       if (choice) sharing[agentId] = choice;
       else delete sharing[agentId];
+      // The memory lists each AI once, so Suggest there applies to every account of that AI (finding 26).
+      if (choice === 'ask') for (const other of this.siteAgents(store, entry)) if (other.browserSite === agent.browserSite) sharing[other.id] = 'ask';
       const histories = { ...agent.memoryChoices };
       if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
           await alwaysAddCandidate(store, entry, now)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);

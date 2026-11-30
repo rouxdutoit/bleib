@@ -289,16 +289,12 @@ async function lowEndCard(browser, page, end) {
 
   await chat.goto(origin + '/claude/new?unknownAccount=1');
   await adb.pressSequentially('Plan a weekend in Lisbon');
+  // LOOPFIX 6 P1-3: on a chat whose account bleib can't read, the Add tap is still the consent for an everyday detail,
+  // with no approval window (a Private one's approval is covered by chrome-journey.mjs c14 and f16).
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
-  await chat.getByRole('button', { name: 'Review in Your bleib', exact: true }).waitFor();
-  assert.equal(await adb.innerText(), draft);
-  assert.equal((await command(page, { action: 'verify-receipts' })).count, 1);
-  const approval = (await command(page, { action: 'approvals', offset: 0 })).items[0];
-  assert.match(approval.content, /^About me: /u);
-  await command(page, { action: 'unlock', passphrase: phrase });
-  await command(page, { action: 'approve', id: approval.id, choice: 'once' });
-  // Journey C P1-14: the chat waiting on this request adds the detail by itself once it is approved; there is no Check Again.
   await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  assert.match(await adb.innerText(), /^About me: /u);
+  assert.equal((await command(page, { action: 'approvals', offset: 0 })).items.length, 0);
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 2);
   // An AI has seen an add only once its message is sent (loop 1 P1-8).
   assert.equal((await command(page, { action: 'summary' })).agents, 0);
