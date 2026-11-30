@@ -64,7 +64,7 @@ Static checks, offline trust-boundary tests, dependency audits and browser fixtu
 
 ## Website and product: bleib notifications are always bleib yellow (founder instruction, 26 Nov 2026)
 
-Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike. That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
+Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike, except a private ask, which is its black inverse (below). That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
 
 | Part | Value |
 | --- | --- |
@@ -75,7 +75,7 @@ Every notification bleib shows is bleib yellow with black ink, in light mode and
 | bleib's app icon | black tile `#0a0a0a`, 36px, radius 9px (as tall as the two text lines), with the bleib mark in `#f6e79a` at 18px. Always black tile and yellow mark, never a plain or washed-out mark |
 | Another app's icon (for example Claude in a receipt) | that app's logo on a cream tile `#fffbea`, 42px, radius 10px (50px, radius 12px beside two lines of text) |
 | Detail pills | capsule, `rgb(255 255 255 / 0.85)` background, no border, `#0a0a0a` text at weight 500, Footnote 13/18; leading symbol 14px in `rgb(10 10 10 / 0.62)`. The same in both themes |
-| Private detail pill | health, money, IDs, an exact address, relationships, contact and sign-in details: the same white pill (black is only for buttons), with its symbol replaced by a lock in bleib yellow on an 18px black disc, like bleib's tile, and 4px left padding so the disc sits as evenly in the pill's end as the ×. Line two of the notice says "Private · asks every time" ("Privat · fragt jedes Mal"), and the answer button carries a fingerprint before the verb, since a private detail asks for a passkey or passphrase each time (hidden below 340px wide so the German line fits). The notice itself stays yellow: never red or orange, which read as an error |
+| Private ask | health, money, IDs, an exact address, relationships, contact and sign-in details: the one notice that turns black `#0a0a0a` (with a 1px `rgb(246 231 154 / 0.18)` edge), words in bleib yellow (line two at 0.72), bleib's tile inverted (yellow tile, black mark), the answer button white with black text and a fingerprint before the verb (hidden below 340px wide so the German line fits), and pills in yellow on a `rgb(246 231 154 / 0.16)` wash with a lock symbol. Line two says "Private · asks every time" ("Privat · fragt jedes Mal"). Never red or orange, which read as an error |
 | Remove × on a pill | 18px circle in `rgb(10 10 10 / 0.14)` (hover 0.20, pressed 0.26), geometric close glyph in `rgb(10 10 10 / 0.85)`. Keep circle and glyph sizes an even difference apart so the × lands on whole pixels and sits dead centre |
 | Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
 | Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |

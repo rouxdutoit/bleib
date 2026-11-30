@@ -17,19 +17,19 @@
 import Mark from './Mark.astro';
 import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
-/** A fact marked `private` (health, money, IDs, an address, contacts, sign-in) carries a lock on a black disc, and an `ask` with
- *  `secure` shows the fingerprint on its button: private details ask for your passkey or passphrase every time. */
-interface Props { title: string; sub: string; facts: { t: string; icon: string; private?: boolean }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; secure?: boolean } }
+/** A private ask (health, money, IDs, an address, contacts, sign-in) is the one notice in black with bleib yellow words, its button
+ *  white with a fingerprint (`ask.secure`): private details ask for your passkey or passphrase every time. */
+interface Props { title: string; sub: string; facts: { t: string; icon: string }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; secure?: boolean } }
 const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
 const x = removable || Boolean(controls);
 /* A geometric ×: two strokes crossing at the exact centre of a 12px box, so it sits dead centre in its 18px circle. */
 const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 ---
-<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask }]}>
+<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask, private: ask?.secure }]}>
   <div class="fill">
     <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span class="verb">{ask.secure && <span class="key" set:html={icon('fingerprint')} />}{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{sub}</span></p>
     <ul class="facts">{facts.map((f) => (
-      <li class:list={['t-foot', { priv: f.private }]} data-detail={f.t}>
+      <li class="t-foot" data-detail={f.t}>
         <span class="sym" set:html={icon(f.icon as IconName)} />
         {controls ? <span aria-hidden="true">{f.t}</span> : f.t}
         {controls
@@ -78,11 +78,6 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .facts li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .85); color: #0a0a0a; font-weight: 500; white-space: nowrap; }
   .sym { display: grid; color: rgba(10, 10, 10, .62); }
   .sym :global(svg) { width: 14px; height: 14px; display: block; }
-  /* A private detail stays a white pill (only buttons are black), but its symbol is a lock on a small black disc with
-     bleib yellow, like bleib's own tile: protected by bleib, at a glance. */
-  .facts li.priv { padding-left: 4px; }
-  .priv .sym { width: 18px; height: 18px; place-items: center; border-radius: 50%; background: #0a0a0a; color: #f6e79a; }
-  .priv .sym :global(svg) { width: 11px; height: 11px; }
   /* The fingerprint before the verb: this answer needs your passkey or passphrase, like a Face ID button. */
   .verb { display: inline-flex; align-items: center; gap: 4px; }
   .key { display: grid; }
@@ -109,4 +104,14 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   @media (hover: hover) { button.x:hover { background: rgba(10, 10, 10, .20); } }
   /* The card is yellow in both themes, so its focus ring is always black. */
   button.x:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; border-radius: 50%; }
+  /* The private ask: the notice turns black with bleib yellow words, its tile turns yellow with a black mark, and its
+     button turns white, so a private detail never looks like an everyday one. Pills take yellow on a faint yellow wash. */
+  .private .fill { background: #0a0a0a; color: #f6e79a; box-shadow: inset 0 0 0 1px rgba(246, 231, 154, .18); }
+  .private .tile { background: #f6e79a; color: #0a0a0a; }
+  .private .fill-title { color: #f6e79a; }
+  .private .sub { color: rgba(246, 231, 154, .72); }
+  .private .add, :global(.s3) .private .add { background: #fff; color: #0a0a0a; }
+  .private .facts li { background: rgba(246, 231, 154, .16); color: #f6e79a; }
+  .private .sym { color: #f6e79a; }
+  .private .x { background: rgba(246, 231, 154, .22); color: #f6e79a; }
 </style>

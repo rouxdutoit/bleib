@@ -118,7 +118,7 @@ const caption = [
            yellow notice drops in above the message box to ask, as all its notices do; Share is tapped and the notes
            land in the message as bleib's About me attachment, as in the hero. */
         <div class="card need-draft" {...play}>
-          <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'lock', private: true }]} ask={{ q: c.ask.title, add: c.ask.action, secure: true }} removable />
+          <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'lock' }]} ask={{ q: c.ask.title, add: c.ask.action, secure: true }} removable />
           <Composer typed={c.ask.draft} filled><AttachChip title={t(lang).preview.attachment} facts={c.ask.fact} /></Composer>
         </div>
       )}
