@@ -88,7 +88,7 @@ async function setupStep(page, name, color, loaded = false) {
     const focused = document.activeElement;
     return { width: box.width, height: box.height, primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
       width: primary.width, height: primary.height }, focus: focused === document.body ? 'document' : focused.outerHTML.slice(0, 80),
-      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility()).length,
+      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility() && !input.closest('.visually-hidden')).length,
       // Setup Assistant: the mark and title centred (P2-9), and one bordered secondary leading every footer (P2-10).
       centred: [panel.querySelector('.setup-title svg, .setup-title .symbol'), panel.querySelector('.setup-title h1')].every(node => {
         const item = node.getBoundingClientRect();

@@ -321,6 +321,13 @@ export async function checkSuggestedPassphrase(build, locale = 'en-US') {
     await shown.evaluate((node, text) => { node.value = text; }, suggestion);
     await owner.setViewportSize(size);
     await owner.getByText(t('Save it in your password manager.', 'Speichere sie in deinem Passwort-Manager.'), { exact: true }).waitFor();
+    // Real-site run, 0.9.11: the step is a sign-up form a password manager can save from, an account name and the
+    // suggestion as a new password, unseen and out of the tab order.
+    const saveable = await owner.locator('form.setup-form').evaluate(form => ({
+      account: form.querySelector('input[autocomplete="username"]')?.value,
+      secret: [...form.querySelectorAll('input[type="password"][autocomplete="new-password"]')].map(field => ({ value: field.value, tab: field.tabIndex })),
+      submits: Boolean(form.querySelector('button[type="submit"]')) }));
+    assert.deepEqual(saveable, { account: 'bleib', secret: [{ value: suggestion, tab: -1 }], submits: true }, 'the suggestion is not a form a password manager can save');
     // Choose My Own: two empty fields, each with an eye that shows and hides what is typed.
     await owner.getByRole('button', { name: t('Choose My Own', 'Eigene wählen'), exact: true }).click();
     const own = owner.getByLabel('Passphrase', { exact: true }).first();

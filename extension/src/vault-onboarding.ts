@@ -3,7 +3,7 @@ import { button, element, submitButton, setLines } from './ui/elements';
 import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
-import { alert, field, revealToggle } from './ui/forms';
+import { alert, field, input, revealToggle } from './ui/forms';
 import { copyForAWhile, suggestPassphrase } from './passphrase-suggest';
 import { newPassphrase, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
@@ -137,7 +137,16 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       submit.disabled = true;
       try { await create(suggestion)(); } finally { submit.disabled = false; }
     });
-    setupStep(panel, copy.proofTitle, [output, row, element('p', copy.saveInManager, 'secondary'), copied, own],
+    // Password managers offer to save what a sign-up form submits: an account name and a new password. bleib's form
+    // carries both, unseen, so Use This Passphrase can bring up that offer where the manager works on this page.
+    const account = input('bleib', 'text');
+    account.autocomplete = 'username';
+    const secret = input(suggestion, 'password');
+    secret.autocomplete = 'new-password';
+    const saved = element('div', '', 'visually-hidden');
+    saved.setAttribute('aria-hidden', 'true');
+    for (const hidden of [account, secret]) { hidden.tabIndex = -1; hidden.readOnly = true; saved.append(hidden); }
+    setupStep(panel, copy.proofTitle, [output, row, element('p', copy.saveInManager, 'secondary'), copied, own, saved],
       setupActions(submit, leading()), form);
     if (chosen || failed) submit.focus();
   }
