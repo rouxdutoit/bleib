@@ -23,6 +23,7 @@ import { providerCopy } from '../copy';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
+import { composerSearch } from './composer-search';
 import { sidebarKeys, sidebarRow, sidebarSection, type SidebarItem } from './sidebar';
 import { setupActions, setupPanel, setupStep } from './setup';
 import { checkRow, removableRow } from './settings-rows';
@@ -395,6 +396,21 @@ function displayStates() {
   paused.trigger.classList.remove('plain');
   paused.trigger.classList.add('composer-use', 'composer-status');
   paused.trigger.replaceChildren(mark());
+  // Search Your bleib at the key: a compact sheet with a search field and the matches as rows (finding 27).
+  const searchRoot = element('div', '', 'menu-anchor');
+  const searchKey = button(text('Search Your bleib…', 'In deinem bleib suchen …'), () => searchSheet.open(searchKey));
+  const memories = [{ id: 'a', label: text('Aisle seats', 'Gangplätze'), detail: text('travel', 'Reisen') },
+    { id: 'b', label: text('Vegetarian', 'Vegetarisch'), detail: text('food', 'Essen') },
+    { id: 'c', label: text('health · Private', 'Gesundheit · Privat') }];
+  const searchSheet = composerSearch({ search: text('Search Your bleib', 'In deinem bleib suchen'), clear: text('Clear Search', 'Suche leeren'),
+    results: text('Memories', 'Erinnerungen'), looking: text('Looking…', 'Wird gesucht …'),
+    nothing: text('Nothing in your bleib to add here yet.', 'In deinem bleib gibt es hier noch nichts zum Einfügen.'),
+    none: query => text(`No memories match “${query}”.`, `Keine Erinnerung passt zu „${query}“.`),
+    count: count => text(`${count} memories`, `${count} Erinnerungen`) }, {
+    find: async query => memories.filter(item => item.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())),
+    choose() {},
+  });
+  searchRoot.append(searchKey, searchSheet.panel);
   // The before-you-send row: a warning symbol, Replace and ×, with the rarer answers in the 24 px … menu.
   const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not Now', 'Nicht jetzt'),
     () => { guard.row.hidden = true; }, true, materialSymbol('warning'));
@@ -412,7 +428,8 @@ function displayStates() {
     spec(ask.row, measure(() => ask.row, '--chat-ask-height', 'height', height),
       measure(() => ask.row.querySelector('.chat-ask-button'), '--chat-ask-button-height', 'height', text('Button', 'Taste')),
       measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
-    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root, receipt, pair,
+    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root,
+    spec(searchRoot, measure(() => searchSheet.panel, '--composer-search-width', 'width', width)), receipt, pair,
     spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

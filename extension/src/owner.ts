@@ -343,11 +343,13 @@ document.body.append(live.node);
 // (journey C P0-1).
 let bannerTimer: ReturnType<typeof setTimeout> | undefined;
 let bannerGone: (() => void) | undefined;
+let bannerLeft: Promise<void> | undefined;
 // Resolves once the tell has left, on its own or for the next one.
 function showBanner(message: string, ...extra: HTMLElement[]) {
   const card = notification(message, ...extra);
   bannerGone?.();
   const gone = new Promise<void>(resolve => { bannerGone = resolve; });
+  bannerLeft = gone;
   flash.replaceChildren(card);
   live.say(cardSentence(card));
   clearTimeout(bannerTimer);
@@ -613,13 +615,17 @@ async function render() {
 }
 
 let vaultChanged = false;
-// Typing in a field of this window is never interrupted by a redraw; the change shows once the field is left.
+// Typing in a field of this window is never interrupted by a redraw; the change shows once the field is left. A
+// selection in Your bleib is kept the same way until Select ends (finding 31).
 const editing = () => document.activeElement instanceof HTMLElement &&
-  document.activeElement.matches('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]');
+  document.activeElement.matches('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]') ||
+  Boolean(document.querySelector('.memory-select-toolbar:not([hidden])'));
 // Only the views that show memories or receipts redraw at once; Settings picks the change up when the window returns.
 function showVaultChange(returning: boolean) {
   if (!vaultChanged || !unlocked || document.hidden || document.querySelector('dialog[open]')) return;
   if (!returning && document.hasFocus() && (editing() || !['your', 'review', 'receipts'].includes(current))) return;
+  // A tell with Undo on screen keeps it: the redraw waits until the tell has gone (finding 31, a Delete of many).
+  if (flash?.querySelector('.pill-remove')) { void bannerLeft?.then(() => showVaultChange(returning)); return; }
   vaultChanged = false;
   categoryCache = undefined;
   // The redraw keeps the keyboard where it was: the same control, found again by its role and name.

@@ -28,6 +28,7 @@ import { highConfidence, learnChoices, type Observation } from './picker-learnin
 import { applyGuidedImport, importDetails, planGuidedImport, settleImport, undoImport, type GuidedSelection, type GuidedSource, type ImportUndo, type ProviderDetail } from './provider-import.js';
 
 import { taskAbstains, type TaskPick } from './task-rules.js';
+import { searchBrowser } from './browser-search.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
@@ -153,7 +154,7 @@ export class WalletCore {
   #ruleOffers = new Map<string, { text: string; scope: string; expires: number; explicit: boolean; agent?: AppSource }>();
   #ruleUndo = new Map<string, { id: string; scope: string; expires: number }>();
   #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; reviewedAt: number; expires: number }>();
-  #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
+  #deletionUndo = new Map<string, { entries: Entry[]; expires: number }>();
   #queue = Promise.resolve();
   #deadline = 0;
   #absoluteDeadline = Infinity;
@@ -1058,6 +1059,11 @@ export class WalletCore {
   picksBrowser(input: Extract<BrowserCommand, { action: 'picks' }>) {
     return this.withAgent(input.credential, async (store, agent) =>
       ({ state: 'picks', picks: await browserPicks(store, this.now(), agent.id, entry => this.pinFor(entry, agent), input.site) }) as const, input.site);
+  }
+
+  searchBrowser(credential: string, site: BrowserSite, query: string) {
+    return this.withAgent(credential, async (store, agent) =>
+      ({ state: 'picks', picks: await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number) {
@@ -2312,17 +2318,27 @@ export class WalletCore {
   }
 
   deleteEntry(id: string, version: number, authorize?: OwnerGuard) {
+    return this.deleteEntries([{ id, version }], authorize);
+  }
+
+  // One Delete takes out every memory chosen, one or a whole import, and keeps them for ten minutes, so one Undo brings
+  // back exactly what that Delete took (finding 31: 268 imported memories took 268 presses).
+  deleteEntries(items: { id: string; version: number }[], authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
-      const entry = store.entries.get(id);
-      if (!entry || entry.workingRule?.pack || entry.supersededBy || entry.version !== version) {
-        throw new UserError('This memory changed. Open it again before deleting.');
-      }
+      const entries = items.map(({ id, version }) => {
+        const entry = store.entries.get(id);
+        if (!entry || entry.workingRule?.pack || entry.supersededBy || entry.version !== version) {
+          throw new UserError(items.length === 1 ? 'This memory changed. Open it again before deleting.'
+            : 'Some of these memories changed. Select them again before deleting.');
+        }
+        return entry;
+      });
       const token = secret();
       const expires = now + tenMinutes;
-      await store.commit({ deletions: [{ id, expires }] });
-      this.#deletionUndo.set(token, { entry, expires });
+      await store.commit({ deletions: entries.map(({ id }) => ({ id, expires })) });
+      this.#deletionUndo.set(token, { entries, expires });
       this.scheduleDeletion();
-      return { token };
+      return { token, count: entries.length };
     }, authorize);
   }
 
@@ -2339,7 +2355,7 @@ export class WalletCore {
       await store.commit({ deletions: members.map(item => ({ id: item.id, expires })) });
       const tokens = members.map(item => {
         const token = secret();
-        this.#deletionUndo.set(token, { entry: item, expires });
+        this.#deletionUndo.set(token, { entries: [item], expires });
         return token;
       });
       this.scheduleDeletion();
@@ -2347,21 +2363,41 @@ export class WalletCore {
     }, authorize);
   }
 
+  // Undo restores all of one Delete or none of it: a memory that a newer one has replaced since keeps the rest out too,
+  // so the library never ends up with part of what the person took out.
   undoDeletion(token: string, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const record = this.#deletionUndo.get(token);
       if (!record || record.expires <= now) throw new UserError('This memory can no longer be restored with Undo.');
-      const { entry } = record;
-      const original = await store.readEntry(entry);
-      const slot = replacementSlot(entry);
-      if (store.entries.has(entry.id) || (slot && [...store.entries.values()].some(current =>
-        replacementSlot(current) === slot && !current.supersededBy))) {
-        throw new UserError('A newer memory already fills this place.');
+      const live = [...store.entries.values()].filter(current => !current.supersededBy);
+      for (const entry of record.entries) {
+        const slot = replacementSlot(entry);
+        if (store.entries.has(entry.id) || (slot && live.some(current => replacementSlot(current) === slot))) {
+          throw new UserError('A newer memory already fills this place.');
+        }
       }
-      const restored = await store.putEntry({ ...entry, version: entry.version + 1 }, original);
-      await store.commit({ entries: [restored] });
+      const restored = [];
+      for (const entry of record.entries) restored.push(await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry)));
+      await store.commit({ entries: restored });
       this.#deletionUndo.delete(token);
       this.scheduleDeletion();
+      return { count: restored.length };
+    }, authorize);
+  }
+
+  // Each source's import, so the library can remove one AI's whole import in one step: the live memories it brought.
+  importSources(authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const sources = new Map<string, { id: string; version: number }[]>();
+      for (const entry of store.entries.values()) {
+        if (entry.supersededBy || entry.workingRule) continue;
+        const { metadata } = splitMarkdown(await store.readEntry(entry));
+        const origin = (metadata.source as { origin?: unknown } | undefined)?.origin;
+        const app = (metadata.x_import as { format?: unknown } | undefined)?.format;
+        if (origin !== 'import' || typeof app !== 'string') continue;
+        sources.set(app, [...sources.get(app) ?? [], { id: entry.id, version: entry.version }]);
+      }
+      return [...sources].map(([source, items]) => ({ source, items }));
     }, authorize);
   }
 

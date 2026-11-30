@@ -405,11 +405,15 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
   return page;
 }
 
-// With memories that fit, the key opens them as a menu (journey A P0-4); the search window is its last item.
-async function openSearch(page, t) {
-  await page.getByRole('button', { name: t.use }).click();
-  const search = page.getByRole('menuitem', { name: /^(?:Search Your bleib…|In deinem bleib suchen …)$/u });
-  if (await search.isVisible().catch(() => false)) await search.click();
+// The fill window, as the popup's "Use from bleib in this chat" opens it. Search Your bleib in the key's menu searches in
+// place since finding 27 (test/chrome-library-select.mjs), so the menu no longer leads here.
+async function openSearch(page) {
+  await page.bringToFront();
+  const opened = await worker.evaluate(async href => {
+    const tab = (await chrome.tabs.query({ url: 'http://127.0.0.1/*' })).find(item => item.url === href);
+    return tab && chrome.tabs.sendMessage(tab.id, { action: 'manual-fill', href }, { frameId: 0 });
+  }, page.url());
+  assert.equal(opened?.ok, true, 'the fill window did not open');
 }
 
 async function fill(t, site, width, color, textarea = false, abandon = false) {
@@ -420,7 +424,7 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   await chat.getByRole('button', { name: t.use }).waitFor();
   await axe(chat, `${site} chat button`, width, color, 'aside');
   // With memories that fit, the key opens them as a menu (journey A P0-4); the search window is its last item.
-  const panel = await clickNew(chat, () => openSearch(chat, t));
+  const panel = await clickNew(chat, () => openSearch(chat));
   await panel.getByLabel(t.question).fill('Plan a flight');
   await panel.getByRole('button', { name: t.preview, exact: true }).click();
   const review = panel.getByRole('button', { name: t.approval });
@@ -1102,7 +1106,7 @@ async function ownerScreenData(locale) {
   // Use from bleib rests at the composer only while it is focused and empty.
   await chat.getByRole('textbox', { name: 'Message' }).focus();
   await chat.getByRole('button', { name: tFor(locale).use }).waitFor();
-  const panel = await clickNew(chat, () => openSearch(chat, tFor(locale)));
+  const panel = await clickNew(chat, () => openSearch(chat));
   await panel.getByLabel(tFor(locale).question).fill('Asthma');
   await panel.getByRole('button', { name: tFor(locale).preview, exact: true }).click();
   await panel.getByRole('button', { name: tFor(locale).approval, exact: true }).waitFor();
@@ -1581,7 +1585,7 @@ async function securityFixtures(t, locale) {
   const target = await pageAt(url(fixturePaths.claude.chat));
   await bleibReady(target);
   await target.getByRole('textbox', { name: 'Message' }).focus();
-  const chooser = await clickNew(target, () => openSearch(target, t));
+  const chooser = await clickNew(target, () => openSearch(target));
   await chooser.getByRole('textbox').fill('Plan a flight');
   const manualPreview = chooser.getByRole('button', { name: t.preview, exact: true });
   await manualPreview.click();

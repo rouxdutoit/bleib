@@ -60,7 +60,10 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('undo-tidy'), token }),
   z.strictObject({ action: z.literal('edit'), id, version, title, body, kind: kindSchema, sensitive: z.boolean(), ownerOnly: z.boolean().optional(), category: projectedCategory.nullish() }),
   z.strictObject({ action: z.literal('delete'), id, version }),
+  z.strictObject({ action: z.literal('delete-many'), items: z.array(z.strictObject({ id, version })).min(1).max(5000)
+    .refine(items => new Set(items.map(item => item.id)).size === items.length) }),
   z.strictObject({ action: z.literal('undo-delete'), token }),
+  z.strictObject({ action: z.literal('import-sources') }),
   z.strictObject({ action: z.literal('remove-working-pack'), id, version }),
   z.strictObject({ action: z.literal('delete-all'), confirmation, passphrase }),
   z.strictObject({ action: z.literal('proposals'), offset }),
@@ -167,7 +170,9 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'undo-tidy': return wallet.undoTidy(cmd.token, allowed);
     case 'edit': return wallet.edit(cmd.id, cmd.version, cmd, allowed);
     case 'delete': return wallet.deleteEntry(cmd.id, cmd.version, allowed);
+    case 'delete-many': return wallet.deleteEntries(cmd.items, allowed);
     case 'undo-delete': return wallet.undoDeletion(cmd.token, allowed);
+    case 'import-sources': return wallet.importSources(allowed);
     case 'remove-working-pack': return wallet.removeWorkingPack(cmd.id, cmd.version, allowed);
     case 'delete-all': return wallet.deleteEverything(cmd.passphrase, fresh);
     case 'proposals': return page(await wallet.proposals(allowed), cmd.offset);

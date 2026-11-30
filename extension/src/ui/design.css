@@ -101,6 +101,9 @@
   --search-width: 30rem;
   --sheet-width: 32rem;
   --floating-width: 23rem;
+  /* Search Your bleib at the composer: Safari's AutoFill Passwords sheet, about eight rows before it scrolls. */
+  --composer-search-width: 20rem;
+  --composer-search-height: 16rem;
   --popup-width: 21.5rem;
   --popup-max-height: 35rem;
   --window-width: 78rem;
@@ -1611,7 +1614,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .grant-row { margin-block: var(--space-1); }
 
 @media (hover: hover) {
-  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):is(:hover, [data-state=hover]) { background: var(--control); }
+  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true], [aria-checked=true]):is(:hover, [data-state=hover]) { background: var(--control); }
   .owner .owner-nav button:not([aria-current]):hover { background: var(--card); }
 }
 @media (max-width: 400px) {
@@ -2221,7 +2224,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: transparent;
   backdrop-filter: none;
 }
-.memory-add, .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
+.memory-add, .memory-select, .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
 /* Lock ends the window toolbar (Passwords, Safari): painted last at once, and moved last in the DOM once the pane is in. */
 .owner-toolbar > .toolbar-lock { order: 1; }
 .popup .popup-header > .toolbar-lock { margin-inline-start: auto; }
@@ -2259,10 +2262,25 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
 .menu-items:not(.has-checks) .menu-check { visibility: hidden; }
 .menu-item .menu-label { grid-column: 2; }
-.menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 3; }
-.menu-shortcut { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible .menu-shortcut,
-.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover .menu-shortcut { color: inherit; }
+.menu-item :is(.menu-submenu, .menu-shortcut, .menu-detail) { grid-column: 3; }
+.menu-shortcut, .menu-detail { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible :is(.menu-shortcut, .menu-detail),
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover :is(.menu-shortcut, .menu-detail) { color: inherit; }
+/* Search Your bleib at the composer (finding 27): the search field over the matches as menu rows, one glass sheet. */
+.composer-search {
+  inline-size: var(--composer-search-width);
+  padding: var(--menu-inset);
+  border-radius: var(--radius-group);
+}
+@supports (position-area: block-end) {
+  .composer-search[popover] { position-area: block-end span-inline-end; }
+  .composer-search.opens-up[popover] { position-area: block-start span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+}
+.composer-search > * + * { margin-block-start: var(--menu-inset); }
+.composer-search-results { inline-size: auto; min-inline-size: 0; max-block-size: var(--composer-search-height); padding: 0; border-radius: 0; }
+.composer-search-results:empty { display: none; }
+.composer-search-row .menu-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-search-results .inline-progress, .composer-search-empty { margin: 0; padding: var(--space-2) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-item .menu-check { grid-column: 1; }
 .menu-submenu { margin-inline-start: var(--space-2); }
 .menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
@@ -2283,8 +2301,23 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .owner .memory-choice .cell-copy { overflow: hidden; }
 .owner .memory-choice .cell-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.owner .memory-choice[aria-pressed="true"] { background: var(--selection-fill); color: var(--selection-ink); }
-.owner .memory-choice[aria-pressed="true"] .secondary { color: inherit; }
+.owner .memory-choice:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--selection-fill); color: var(--selection-ink); }
+.owner .memory-choice:is([aria-pressed="true"], [aria-checked="true"]) .secondary { color: inherit; }
+/* Selected rows that touch read as one block, as a Mac list draws a run of selected rows. */
+.owner .memory-row:has(> .memory-choice[aria-checked="true"]) + .memory-row > .memory-choice[aria-checked="true"] { border-start-start-radius: 0; border-start-end-radius: 0; }
+.owner .memory-row:has(+ .memory-row > .memory-choice[aria-checked="true"]) > .memory-choice[aria-checked="true"] { border-end-start-radius: 0; border-end-end-radius: 0; }
+/* Select (finding 31), as iOS Photos selects: Select All leading and Done trailing in the list's toolbar band, and under
+   the list a bar with the count and Delete. */
+.memory-select-toolbar { justify-content: space-between; gap: var(--action-gap); flex-wrap: nowrap; }
+.memory-select-footer {
+  display: flex; align-items: center; gap: var(--action-gap); flex-wrap: nowrap;
+  min-block-size: var(--toolbar-height); padding-inline: var(--space-3); margin: 0;
+  border-block-start: var(--rule) solid var(--line);
+}
+.memory-select-count {
+  flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-variant-numeric: tabular-nums;
+}
 .split-back { display: none; }
 @media (max-width: 59.999em) {
   .split-view {

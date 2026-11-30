@@ -743,7 +743,7 @@ export async function checkSignedOutAndHidden(build) {
 }
 
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
-async function chatPage(context, url = 'https://chatgpt.com/') {
+export async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1280, height: 800 });
   const cdp = await context.newCDPSession(page);
