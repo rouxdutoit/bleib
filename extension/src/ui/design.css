@@ -1781,7 +1781,7 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (max-width: 400px) { .import-checklist.import-tiles { grid-template-columns: minmax(0, 1fr); } }
 .owner .import-checklist.import-tiles > * + *::before { content: none; }
 .import-checklist-row.import-tile {
-  position: relative; display: grid; justify-items: center; align-content: start; gap: var(--space-1);
+  position: relative; display: grid; justify-items: center; align-content: center; gap: var(--space-1);
   padding: var(--space-2); border: var(--rule) solid var(--owner-border); border-radius: var(--radius-control);
   background: var(--cell); text-align: center;
 }
@@ -1798,6 +1798,8 @@ dialog > .card > .sheet-actions { flex: none; }
 .import-tile-badge > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); }
 .import-tile:not(:has(.import-tile-box:checked)) .import-tile-badge { visibility: hidden; }
 .import-tile > .import-account { position: relative; z-index: 1; min-block-size: var(--button-height); display: grid; place-items: center; }
+/* With no account line the tile is its mark and name, centred: no empty line's height (re-test of 0.9.11, N21). */
+.import-tile > .import-account:empty { display: none; }
 /* The AI's name on its tile, as a list row names its item. */
 .import-tile-name { font: var(--type-callout); letter-spacing: var(--track-callout); font-weight: var(--weight-semibold); }
 .import-checklist-row.import-tile.unchosen > :is(.import-tile-choice, .import-account) { opacity: var(--dimmed-opacity); }

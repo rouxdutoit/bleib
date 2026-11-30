@@ -437,7 +437,10 @@ export async function checkBringSheet(build, locale = 'en-US') {
       const box = node.getBoundingClientRect();
       const logo = node.querySelector('.import-tile-logo').getBoundingClientRect();
       const badge = node.querySelector('.import-tile-badge');
-      return { top: Math.round(box.top), logo: Math.round(logo.width), badge: getComputedStyle(badge).visibility, status: node.querySelector('.import-account').textContent.trim() };
+      const choice = node.querySelector('.import-tile-choice').getBoundingClientRect();
+      const account = node.querySelector('.import-account');
+      return { top: Math.round(box.top), logo: Math.round(logo.width), badge: getComputedStyle(badge).visibility, status: account.textContent.trim(),
+        lineHeight: account.getBoundingClientRect().height, offCentre: Math.abs((choice.top - box.top) - (box.bottom - choice.bottom)) };
     }));
     assert.equal(tiles.length, 3, 'the AIs are not tiles');
     assert.equal(new Set(tiles.map(tile => tile.top)).size, 1, 'the tiles are not side by side');
@@ -446,6 +449,11 @@ export async function checkBringSheet(build, locale = 'en-US') {
       assert.equal(tile.badge, 'visible', 'a chosen tile has no check badge');
     }
     assert.deepEqual(tiles.map(tile => tile.status), [t('Sign In…', 'Anmelden …'), '', ''], 'an AI bleib hasn’t seen shows an account line');
+    // Re-test of 0.9.11, N21: a tile with no account line keeps no empty line's height; its mark and name sit centred.
+    for (const tile of tiles.slice(1)) {
+      assert.equal(tile.lineHeight, 0, 'a tile keeps the height of its empty account line');
+      assert.ok(tile.offCentre <= 1, `a tile’s mark and name sit ${tile.offCentre} px off centre`);
+    }
     // Apple spaces the privacy note: 16 px or more above it, 20 px or more to the buttons, and no rule.
     const spacing = await sheet.evaluate(dialog => {
       const note = dialog.querySelector('.import-privacy').getBoundingClientRect();
