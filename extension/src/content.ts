@@ -663,7 +663,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function positionBanner() {
     anchor.place(page.state === 'chat' ? composerFrame(page.editor, sendSelector) : undefined);
     const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
-      ? controls.querySelector<HTMLElement>(':scope > .chat-card') ?? undefined : undefined;
+      // Only an ask outranks a tell: the settings guide's "Choose Pause memory" tell must show over the guide.
+      ? controls.querySelector<HTMLElement>(':scope > .chat-card.chat-ask') ?? undefined : undefined;
     leaveRoomForAsk(tells.region, ask);
   }
 
