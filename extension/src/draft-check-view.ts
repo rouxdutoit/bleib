@@ -22,8 +22,9 @@ const words: Record<SecretKind, [string, string, string, string]> = {
   insurance: ['Possible social insurance number', 'Mögliche Sozialversicherungsnummer', 'Social insurance number', 'Sozialversicherungsnummer'],
 };
 
-export const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
-export const isSendControl = (target: EventTarget | null) => target instanceof HTMLElement && Boolean(target.closest(sendSelector));
+export const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
+// A click on a send button usually lands on its icon, an SVG element inside it (real-site finding, ChatGPT 0.9.11).
+export const isSendControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(sendSelector));
 
 function draftSelection(editor: HTMLElement): Span | undefined {
   if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };

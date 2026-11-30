@@ -258,6 +258,15 @@ async function axe(page, name, width, color, selector) {
 
 // bleib saves a fact once its message is sent, as Passwords offers after you submit (loop 1 P1-7).
 const sendDraft = page => page.locator('#provider-send').click();
+// A real click on an AI's Send lands on its icon: the SVG inside the button takes the pointer, as on ChatGPT today.
+async function sendByIcon(page) {
+  const icon = page.locator('#provider-send svg');
+  await icon.evaluate(node => { node.style.pointerEvents = 'auto'; for (const part of node.querySelectorAll('*')) part.style.pointerEvents = 'auto'; });
+  const box = await icon.boundingBox();
+  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.namespaceURI, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  assert.equal(hit, 'http://www.w3.org/2000/svg', 'the click lands on the Send icon');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 
 async function pageAt(address) {
   const page = await context.newPage();
@@ -533,7 +542,7 @@ async function saveCards(t, locale, color) {
   await editor.pressSequentially(note);
   await setTimeout(400);
   assert.equal(await page.getByRole('heading', { name: t.saveTitle }).count(), 0, 'Save to bleib? waits for Send');
-  await sendDraft(page);
+  await sendByIcon(page);
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   // A private save names what it saves, with the lock (review P2-4).
   const detail = color === 'light' ? 'Asthma' : 'Sam · Partner';
