@@ -21,6 +21,7 @@ const CHAR_STEP_MS = 18;
 const GLYPH_SWAP_MS = 42;
 const GLYPH_SETTLE_MS = 200;
 const DOT = '•';
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /** fazit.dev's wordmark decode, run the other way: left to right, each character of el flickers through glyphs for
  *  200ms (a new one every 42ms, 18ms after the one before), then settles on a dot, as the value is stored encrypted.
@@ -30,7 +31,7 @@ const DOT = '•';
 const scramble = (el: HTMLElement) => {
   const text = (el.dataset.text ??= el.textContent ?? '');
   const dots = Number(el.dataset.dots ?? [...text].length);
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (motion.matches) {
     const words = Object.assign(document.createElement('span'), { textContent: text });
     const sealed = Object.assign(document.createElement('span'), { textContent: DOT.repeat(dots) });
     const pair = Object.assign(document.createElement('span'), { className: 'xf' });
@@ -89,7 +90,6 @@ const setStep = (sv: HTMLElement, n: number) => {
 const timers = new WeakMap<HTMLElement, number[]>();
 /** Scenes that have started playing, so a change to reduced motion can finish them. */
 const started = new Set<HTMLElement>();
-const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const replays = (sv: HTMLElement) => sv.dataset.replay !== undefined;
 const later = (sv: HTMLElement, fn: () => void, ms: number) => timers.get(sv)?.push(window.setTimeout(fn, ms));
 
