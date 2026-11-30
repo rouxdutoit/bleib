@@ -391,6 +391,13 @@ export async function checkUnlockFailStates(build, locale = 'en-US') {
     const alert = s.owner.getByRole('alertdialog', { name: t('Erase bleib and start over?', 'bleib löschen und neu beginnen?'), exact: true });
     await alert.waitFor();
     assert.match(await alert.innerText(), de ? /nicht wiederherstellen/u : /can’t be recovered/u);
+    // Every label fits inside its button (the German destructive label ran edge to edge, 0.9.11 side by side).
+    assert.deepEqual(await alert.locator('.sheet-actions > button').evaluateAll(nodes => nodes.filter(node => {
+      const label = document.createRange();
+      label.selectNodeContents(node);
+      const style = getComputedStyle(node);
+      return label.getBoundingClientRect().width > node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 0.5;
+    }).map(node => node.textContent)), [], 'an alert button’s label overflows it');
     await alert.getByRole('button', { name: t('Cancel', 'Abbrechen'), exact: true }).click();
     await alert.waitFor({ state: 'detached' });
     await card.getByRole('button', { name: t('Forgot Passphrase?', 'Passphrase vergessen?'), exact: true }).click();

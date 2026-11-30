@@ -243,9 +243,21 @@ export function showAlert(stage: HTMLElement, title: string, build: (shell: HTML
   shell.append(card);
   shell.addEventListener('close', () => shell.remove(), { once: true });
   const shown = present(stage, shell, () => footerDefault(footer));
-  // NSAlert stacks two buttons when a label would not fit beside the other (a long German label, larger text).
-  if ([...footer.children].some(control => control.scrollWidth > control.clientWidth)) footer.classList.add('alert-stacked');
+  // NSAlert stacks two buttons when a label would not fit beside the other (a long German label, larger text), and
+  // widens when a label still doesn't fit on its own line ("bleib löschen und neu beginnen").
+  const overflowing = () => [...footer.children].some(control => control instanceof HTMLElement && labelOverflows(control));
+  if (overflowing()) footer.classList.add('alert-stacked');
+  if (overflowing()) shell.classList.add('alert-wide');
   return shown;
+}
+
+// A button's label wider than the room inside it. A button's scrollWidth doesn't grow with its overflowing label, so
+// the label's own box is measured.
+function labelOverflows(control: HTMLElement) {
+  const label = document.createRange();
+  label.selectNodeContents(control);
+  const style = getComputedStyle(control);
+  return label.getBoundingClientRect().width > control.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 0.5;
 }
 
 export function confirmEditedMemory(stage: HTMLElement, labels: {
