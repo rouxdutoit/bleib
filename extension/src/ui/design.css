@@ -791,6 +791,11 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .surface.chat-tells[data-composer-attached][data-dock="above"][data-above-ask] { bottom: calc(var(--composer-bottom) + var(--ask-height) + var(--chat-anchor-gap)); }
 .surface.chat-tells[data-composer-attached][data-dock="below"][data-above-ask] { top: calc(var(--dock-top) + var(--ask-height) + var(--chat-anchor-gap)); }
+/* A receipt opened from a tell docked below the composer opens there too, never over the page's greeting (0.9.11 P2). */
+.chat-tells[data-composer-attached][data-dock="below"] .popover-panel.chat-receipt-tell {
+  inset: var(--dock-top) auto auto var(--composer-inline);
+  max-block-size: calc(100dvh - var(--dock-top) - var(--chat-anchor-gap));
+}
 /* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
   --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);

@@ -74,7 +74,7 @@ export function composerSearch(labels: SearchLabels, source: SearchSource) {
     search.setValue('');
     results.replaceChildren();
     // At a composer the sheet opens upward, as the menu it came from does, so it never covers the draft or Send.
-    panel.classList.toggle('opens-up', Boolean(from.closest('[data-composer-attached]')));
+    panel.classList.toggle('opens-up', Boolean(from.closest('[data-composer-attached]:not([data-dock="below"])')));
     popover.show(from);
     search.focusForSearch();
     void refresh(++revision);

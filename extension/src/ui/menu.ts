@@ -116,8 +116,9 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     panel.toggleAttribute('data-pointer-open', pointer);
     resetTypeahead();
     panel.style.setProperty('--menu-trigger-width', source === trigger ? `${trigger.getBoundingClientRect().width}px` : '0px');
-    // A menu on a row that sits on a chat composer opens upward, so it never covers the draft or Send.
-    panel.classList.toggle('opens-up', Boolean(source.closest('[data-composer-attached]')));
+    // A menu on a row that sits on a chat composer opens away from it, so it never covers the draft or Send: upward,
+    // or downward when the row is docked below the composer (0.9.11 P2: it opened over ChatGPT's draft).
+    panel.classList.toggle('opens-up', Boolean(source.closest('[data-composer-attached]:not([data-dock="below"])')));
     popover.show(source);
     trigger.setAttribute('aria-expanded', 'true');
     if (pointer) {

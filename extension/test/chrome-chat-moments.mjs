@@ -851,6 +851,9 @@ export async function chatMoments({ color, locale, output, found }) {
       await chat.reload();
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       await command({ action: 'lock' });
+      // With no bleib window open (an open one is reused instead, chrome-loop5.mjs checkUnlockReusesWindow), this test's
+      // own controller page leaves the bleib window for another extension page until the chat is unlocked.
+      await owner.goto(`chrome-extension://${id}/popup.html`);
       const shiftLocked = await typeAsk(say.query, 'aside.surface:not(.chat-tells) > .chat-card');
       await capture('locked', shiftLocked);
       // Unlock opens a small window with only the lock panel, centred on the chat and named for it, never a full tab.
@@ -902,6 +905,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await waitShadow('.chat-ask.chat-add');
       const back = await owner.evaluate(async href => (await chrome.tabs.query({ active: true })).some(tab => tab.url?.startsWith(href)), new URL(sites[site]).origin);
       if (!back) problems.push('the chat is not brought back after unlocking');
+      await owner.goto(`chrome-extension://${id}/owner.html`);
       if (!problems.length) delete found[key];
       // Real-site finding 22 and the 0.9.11 P0: a new chat's greeting fills the band above the composer. The ask docks
       // whole in free room, with its pills beside Add, and covers neither the greeting, the line under it nor the top
@@ -915,6 +919,30 @@ export async function chatMoments({ color, locale, output, found }) {
         const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
         const docked = await dockOf();
         await capture({ 1: 'ask-greeting', centred: 'ask-greeting-centred', incognito: 'ask-greeting-incognito' }[shape], docked === side ? greeted : [...greeted, `the ask over the greeting docked ${docked}, not ${side}`]);
+        if (shape === 'centred' && docked === 'below') {
+          // 0.9.11 P2: the ask's … menu opens away from the composer, here below the ask docked under it, never over the draft.
+          await clickShadow('.chat-add .share-more .menu-trigger');
+          await waitShadow('.menu-items:popover-open');
+          const away = await inShadow(`function (root) {
+            const trigger = root.querySelector('.chat-add .share-more .menu-trigger')?.getBoundingClientRect();
+            const menu = root.querySelector('.share-more .menu-items:popover-open')?.getBoundingClientRect();
+            return trigger && menu ? menu.top >= trigger.bottom - 1 : null; }`);
+          await capture('ask-greeting-centred-menu', away ? [] : ['the ask’s … menu opened over the composer']);
+          await chat.keyboard.press('Escape');
+          // 0.9.11 P2: Add, then View Receipt: the receipt opens where the tell is, below the composer, never over the greeting.
+          await waitShadow('.menu-items:popover-open', true);
+          await clickShadow('.chat-add .share-confirm');
+          await waitShadow('.chat-tells .receipt-popover > button');
+          await clickShadow('.chat-tells .receipt-popover > button');
+          await waitShadow('.chat-receipt-tell .save-exact');
+          const below = await inShadow(`function (root) {
+            const tells = root.querySelector('.chat-tells');
+            const panel = root.querySelector('.chat-receipt-tell:popover-open')?.getBoundingClientRect();
+            if (!tells || !panel || tells.dataset.dock !== 'below') return null;
+            return panel.top >= parseFloat(getComputedStyle(tells).getPropertyValue('--dock-top')) - 1; }`);
+          await capture('ask-greeting-centred-receipt', below !== true ? ['the receipt opened over the greeting, above the composer'] : []);
+          await chat.keyboard.press('Escape');
+        }
       }
       if (site === 'chatgpt') {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
