@@ -1463,7 +1463,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // (loop 4 security P1-2, P2-3). Loop 5 adds about 15 KB, with room for the page report sheet: Bring your memories' accounts, privacy line and data sheet,
     // Forgot Passphrase and Erase, the reconnect window, the approval queue, the held-back reveal line, one-step Back Up
     // Now and the passphrase checks that replace the browser's.
-    for (const [file, maximum] of [['owner.js', 576 * 1024], ['background.js', 900 * 1024]]) {
+    // The suggested passphrase's own word lists, 4,096 English and 4,096 German words so six give 72 bits, add about
+    // 50 KB (LOOPFIX 6).
+    for (const [file, maximum] of [['owner.js', 664 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2312,27 +2314,44 @@ test('a password or key left out of an import is shown with its middle hidden (j
   assert.doesNotMatch(maskSecret('My token is ghp_abcdefghijklmnopqrstuvwxyz0123456789'), /abcdefghijklmnop/u);
 });
 
-test('bleib suggests a passphrase of five common words, uniformly picked, and clears it from the clipboard only if unchanged', async () => {
-  const { suggestPassphrase, passphraseWords, copyForAWhile } = await bundle('passphrase-suggest');
+test('bleib suggests a passphrase of six common words with at least 70 bits, uniformly picked, and clears it from the clipboard only if unchanged', async () => {
+  const { suggestPassphrase, passphraseWords, pick, copyForAWhile } = await bundle('passphrase-suggest');
+  // LOOPFIX 6: at least 70 bits in either language. Six words need 2^(70/6), about 3,251 words, per list; the five words
+  // from 617 English and 499 German words before gave about 46 and 45 bits.
   for (const language of ['en', 'de']) {
-    const words = new Set(passphraseWords[language]);
-    assert.ok(words.size >= 450, `${language}: the list is too short for a strong passphrase`);
-    for (const word of words) assert.match(word, /^[a-z]{3,9}$/u, `${language}: "${word}" is not a plain lowercase word`);
-    for (let index = 0; index < 50; index++) {
+    const list = passphraseWords[language];
+    const words = new Set(list);
+    assert.equal(words.size, list.length, `${language}: the list repeats a word`);
+    assert.ok(words.size >= 3251, `${language}: ${words.size} words are too few for 70 bits from six`);
+    assert.ok(Math.log2(words.size ** 6) >= 70, `${language}: six words give only ${Math.log2(words.size ** 6).toFixed(1)} bits`);
+    for (const word of words) assert.match(word, /^[a-z]{3,8}$/u, `${language}: "${word}" is not a plain lowercase word of 3 to 8 letters`);
+    for (let index = 0; index < 200; index++) {
       const phrase = suggestPassphrase(language);
       assert.ok(phrase.length >= 20);
       const parts = phrase.split('-');
-      assert.equal(parts.length, 5);
-      for (const part of parts) assert.ok(words.has(part), `${part} is not in the list`);
+      assert.equal(parts.length, 6, `${phrase} is not six words`);
+      for (const part of parts) assert.ok(words.has(part), `${part} is not in the ${language} list`);
     }
   }
-  // Random values at or above the last whole multiple of the list's size are drawn again, so no word is favoured.
-  const size = passphraseWords.en.length;
-  const limit = Math.floor(0x1_0000_0000 / size) * size;
-  const draws = [limit, limit + 1, 0, 1, 2, 3, 4];
-  const picked = suggestPassphrase('en', 5, values => { values[0] = draws.shift(); return values; });
-  assert.equal(picked, passphraseWords.en.slice(0, 5).join('-'));
+  const german = new Set(passphraseWords.de);
+  const shared = passphraseWords.en.filter(word => german.has(word));
+  assert.deepEqual(shared, [], 'a word is in both lists, where it may read differently');
+  // Each list holds 2^12 words, so every 32-bit draw maps to one word and each word has exactly 2^20 draws.
+  for (const language of ['en', 'de']) assert.equal(0x1_0000_0000 % passphraseWords[language].length, 0);
+  const counted = new Map();
+  for (const value of [0, 1, 4095, 4096, 4097, 0xffff_ffff]) {
+    const index = pick(4096, values => { values[0] = value; return values; });
+    counted.set(index, (counted.get(index) ?? 0) + 1);
+  }
+  assert.deepEqual([...counted.entries()], [[0, 2], [1, 2], [4095, 2]]);
+  // For a size that doesn't divide 2^32, values at or above the last whole multiple are drawn again, so no index is favoured.
+  const limit = Math.floor(0x1_0000_0000 / 3000) * 3000;
+  const draws = [limit, limit + 1, 0xffff_ffff, 2999];
+  assert.equal(pick(3000, values => { values[0] = draws.shift(); return values; }), 2999);
   assert.equal(draws.length, 0, 'the biased draws were not drawn again');
+  const sequence = [0, 1, 2, 3, 4, 5];
+  const picked = suggestPassphrase('en', 6, values => { values[0] = sequence.shift(); return values; });
+  assert.equal(picked, passphraseWords.en.slice(0, 6).join('-'));
   // Copy, then after 90 seconds clear it, unless something else was copied since.
   let clipboard = '';
   const later = [];
