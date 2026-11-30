@@ -119,7 +119,7 @@ const caption = [
            land in the message as bleib's About me attachment, as in the hero. */
         <div class="card need-draft" {...play}>
           <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'lock', secret: c.ask.secret }]} ask={{ q: c.ask.title, add: c.ask.action, done: c.ask.once }} removable />
-          <Composer typed={c.ask.draft} filled><AttachChip title={t(lang).preview.attachment} facts={c.ask.fact} /></Composer>
+          <Composer typed={c.ask.draft} filled><AttachChip title={t(lang).preview.attachment} facts={c.ask.secret} /></Composer>
         </div>
       )}
 

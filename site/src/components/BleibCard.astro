@@ -19,18 +19,18 @@ import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
 /** A private detail (health, money, IDs, an address, contacts, sign-in) is a fact with a `secret`. An ask that carries one
  *  is bleib's notice in black: yellow words, the tile inverted, a white button. The private pill shows a lock, its
- *  category and its words sealed as dots, which unscramble into the words only when you tap the button
- *  (scripts/story.ts); everyday pills in the same ask keep their own symbol. `ask.done` replaces line two once answered. */
+ *  category and exactly what would be shared, so you know what you're agreeing to; everyday pills in the same ask keep
+ *  their own symbol. `ask.done` replaces line two once answered. */
 type Fact = { t: string; icon: string; secret?: string };
 interface Props { title: string; sub: string; facts: Fact[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; done?: string } }
 const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
 const everyday = facts.filter((f) => !f.secret);
-const sealed = facts.filter((f) => f.secret);
+const privateFacts = facts.filter((f) => f.secret);
 const x = removable || Boolean(controls);
 /* A geometric ×: two strokes crossing at the exact centre of a 12px box, so it sits dead centre in its 18px circle. */
 const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 ---
-<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask, private: sealed.length }]}>
+<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask, private: privateFacts.length }]}>
   <div class="fill">
     <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span>{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{ask?.done ? <span class="swap"><span class="q">{sub}</span><span class="a">{ask.done}</span></span> : sub}</span></p>
     <ul class="facts">{everyday.map((f) => (
@@ -41,11 +41,11 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
           ? <button type="button" class="x" aria-label={controls.replace('{detail}', f.t)} set:html={cross} />
           : x && <span class="x" aria-hidden="true" set:html={cross} />}
       </li>
-    ))}{sealed.map((f) => (
+    ))}{privateFacts.map((f) => (
         <li class="t-foot priv" data-detail={f.t}>
           <span class="sym" set:html={icon('lock')} />
           <span class="cat">{f.t}</span>
-          <span class="sealed"><span class="w">{f.secret}</span><span class="d" data-unscramble-at="3" data-text={f.secret}>••••••</span></span>
+          <span class="secret">{f.secret}</span>
           {x && <span class="x" aria-hidden="true" set:html={cross} />}
         </li>
     ))}</ul>
@@ -122,8 +122,5 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .priv { max-width: 100%; min-width: 0; }
   .priv .sym, .priv .x, .cat { flex: none; }
   .cat { font-weight: 600; }
-  /* The words hold their width from the start (hidden), and the dots sit over them, so unsealing never moves anything. */
-  .sealed { display: inline-grid; min-width: 0; overflow: hidden; color: rgba(246, 231, 154, .82); }
-  .sealed > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .w { visibility: hidden; }
+  .secret { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(246, 231, 154, .82); }
 </style>

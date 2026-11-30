@@ -77,36 +77,6 @@ const scramble = (el: HTMLElement) => {
   });
 };
 
-/** The scramble run forwards: a sealed value's dots flicker through glyphs, left to right, and settle on its words, as a
- *  private detail is opened for one message. With reduced motion the dots crossfade into the words. */
-const unscramble = (el: HTMLElement) => {
-  const text = el.dataset.text ?? '';
-  if (motion.matches) {
-    el.textContent = text;
-    el.animate({ opacity: [0, 1] }, { duration: 700, easing: 'ease-in-out' });
-    return;
-  }
-  requestAnimationFrame((start) => {
-    const chars = [...text];
-    let lastSwap = 0;
-    const frame = (now: number) => {
-      if (el.dataset.open !== 'true') return;
-      const elapsed = now - start;
-      const swap = now - lastSwap > GLYPH_SWAP_MS;
-      if (swap) lastSwap = now;
-      let done = 0;
-      const shown = chars.map((char, index) => {
-        const from = index * CHAR_STEP_MS;
-        if (elapsed >= from + GLYPH_SETTLE_MS || char === ' ') { done += 1; return char; }
-        return elapsed >= from ? GLYPHS[Math.floor(Math.random() * GLYPHS.length)] : DOT;
-      });
-      if (swap || done === chars.length) el.textContent = shown.join('');
-      if (done < chars.length) requestAnimationFrame(frame);
-    };
-    frame(start);
-  });
-};
-
 const setStep = (sv: HTMLElement, n: number) => {
   sv.dataset.step = String(n);
   for (let k = 1; k <= 3; k++) sv.classList.toggle(`s${k}`, k <= n);
@@ -114,11 +84,6 @@ const setStep = (sv: HTMLElement, n: number) => {
     if (Number(el.dataset.scrambleAt) <= n) {
       if (el.dataset.sealed !== 'true') { el.dataset.sealed = 'true'; scramble(el); }
     } else if (el.dataset.text !== undefined) { el.dataset.sealed = 'false'; el.textContent = el.dataset.text; }
-  });
-  sv.querySelectorAll<HTMLElement>('[data-unscramble-at]').forEach((el) => {
-    if (Number(el.dataset.unscrambleAt) <= n) {
-      if (el.dataset.open !== 'true') { el.dataset.open = 'true'; unscramble(el); }
-    } else if (el.dataset.open === 'true') { el.dataset.open = 'false'; el.textContent = DOT.repeat(6); }
   });
 };
 
