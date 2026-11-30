@@ -20,7 +20,7 @@ export function componentBounds(surface = document.body) {
       icon.matches('.chat-ask > .brand-mark, .chat-ask > .chat-ask-symbol, .composer-use > .brand-mark') ? '--chat-ask-mark' :
       icon.matches(':is(.more-menu, .add-menu) .button-icon') ? '--compact-glyph' :
       icon.matches('.notice-x .cross-glyph') ? '--notice-x-glyph' :
-      icon.matches('.button-icon') ? '--button-icon-size' :
+      icon.matches('.button-icon, .caps-lock-symbol') ? '--button-icon-size' :
       icon.matches('.composer-send svg') ? '--composer-icon' :
       icon.matches('.search-field .owner-icon') ? '--search-glyph' :
       icon.matches('.sharing-dialog .sheet-header > .owner-icon') ? '--space-8' :

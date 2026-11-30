@@ -9,7 +9,7 @@ import { importGroupLabel, keepMemoryOn, revealCount, revealLine, revealSentence
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
-import { editablePill, field, fieldError, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
+import { capsLockHint, editablePill, field, fieldError, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
 import { makeToolbar } from '../ask-toolbar';
@@ -156,7 +156,13 @@ function formStates() {
   const regular = switchField(text('Automatic Backups', 'Automatische Sicherungen'), primary, true, 'regular');
   const mini = field(text('Automatic', 'Automatisch'), toggle);
   const segmented = radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This Week', 'Diese Woche')], ['all', text('All Time', 'Gesamt')]], true);
+  // A passphrase field with Caps Lock on draws its symbol in the trailing edge, as the macOS login window does.
+  const capsField = password();
+  const caps = capsLockHint(field(text('Passphrase with Caps Lock on', 'Passphrase mit Feststelltaste'), capsField), capsField,
+    text('Caps Lock is on', 'Feststelltaste ist aktiviert'));
+  caps.classList.add('caps-lock-on');
   return [
+    caps,
     spec(field(text('Name', 'Name'), name), measure(() => name, '--target', 'height', height)), field(text('Passphrase', 'Passphrase'), password()),
     spec(search.root, measure(() => search.control, '--memory-search-height', 'height', height)),
     spec(regular, measure(() => regular.querySelector('.switch-track'), '--switch-regular-width', 'width', width)),
