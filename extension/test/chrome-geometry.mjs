@@ -1009,6 +1009,64 @@ async function run(color) {
     const shadowIssues = (await inShadow(`function (root) { return (${geometryIssues.toString()})(root); }`)).flat();
     if (shadowIssues.length) found[`${color} chat-ask`] = shadowIssues;
     await chat.close();
+
+    // LOOPFIX 8 P1-7: at 360 and 390 px no notice has a scrollbar. Pills wrap to another row, a pill wider than the row
+    // ellipsizes its label, and every × and Add stay whole on screen and inside the card.
+    await owner({ action: 'new-memory', body: 'I am planning a trip to Japan in October.', kind: 'activities', sensitive: false }, page);
+    await owner({ action: 'new-memory', body: 'I prefer window seats on long flights.', kind: 'preferences', category: 'travel', sensitive: false }, page);
+    for (const width of [360, 390]) {
+      const narrow = await browser.context.newPage();
+      await narrow.setViewportSize({ width, height: 760 });
+      await narrow.goto('https://chatgpt.com/?narrow=' + width);
+      const ncdp = await browser.context.newCDPSession(narrow);
+      const narrowShadow = async declaration => {
+        const { root } = await ncdp.send('DOM.getDocument', { depth: -1, pierce: true });
+        const roots = [];
+        const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+        walk(root);
+        const results = [];
+        for (const shadow of roots) {
+          const { object } = await ncdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+          const { result } = await ncdp.send('Runtime.callFunctionOn', { functionDeclaration: declaration, objectId: object.objectId,
+            arguments: [{ objectId: object.objectId }], returnByValue: true });
+          results.push(result.value);
+        }
+        return results.filter(Boolean);
+      };
+      await narrow.getByRole('textbox', { name: 'Message' }).pressSequentially('Book me a flight to Tokyo for my Japan trip');
+      let measured;
+      for (let i = 0; i < 200 && !measured?.pills; i++) {
+        [measured] = await narrowShadow(`function (root) {
+          const ask = root.querySelector('.chat-ask.chat-add');
+          if (!ask) return;
+          const card = ask.getBoundingClientRect();
+          const inside = box => box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5 &&
+            box.left >= 0 && box.right <= innerWidth;
+          const scrollers = [ask, ...ask.querySelectorAll('*')].filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1 ||
+            ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1).map(node => node.className);
+          const xs = [...ask.querySelectorAll('.pill .notice-x')];
+          const add = ask.querySelector('.share-confirm');
+          return { pills: ask.querySelectorAll('.pill').length, scrollers, cardRight: card.right, width: innerWidth,
+            xs: xs.length, hiddenX: xs.filter(node => !inside(node.getBoundingClientRect())).length,
+            add: add ? inside(add.getBoundingClientRect()) : false,
+            cut: [...ask.querySelectorAll('.pill')].filter(node => !inside(node.getBoundingClientRect())).length };
+        }`);
+        if (!measured?.pills) await delay(50);
+      }
+      surfaces++;
+      await narrow.screenshot({ path: join(output, `${color}-chat-ask-${width}.png`), animations: 'disabled' });
+      const problems = [];
+      if (!measured?.pills) problems.push('no ask at ' + width + ' px');
+      else {
+        if (measured.scrollers.length) problems.push('a scrollbar inside the ask: ' + measured.scrollers.join(', '));
+        if (measured.cardRight > measured.width) problems.push('the ask runs off the screen');
+        if (measured.xs < measured.pills || measured.hiddenX) problems.push(`a pill’s × is hidden (${measured.hiddenX} of ${measured.xs})`);
+        if (measured.cut) problems.push(`${measured.cut} pill(s) cut off`);
+        if (!measured.add) problems.push('Add is cut off');
+      }
+      if (problems.length) found[`${color} chat-ask-${width}`] = problems;
+      await narrow.close();
+    }
   } finally {
     await browser.close();
     await rm(path, { recursive: true, force: true });
