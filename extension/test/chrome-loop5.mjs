@@ -539,6 +539,25 @@ export async function checkBringSheet(build, locale = 'en-US') {
   const de = locale.startsWith('de');
   const t = (en, german) => de ? german : en;
   try {
+    // 0.9.11 P2: at 390 px Setup Assistant's Bring your memories page has no small scroller inside the panel: the tiles
+    // stack, nothing is clipped, the window scrolls, and Not Now and Continue keep one row.
+    const desk = s.owner.viewportSize();
+    await s.owner.setViewportSize({ width: 390, height: 844 });
+    await s.owner.evaluate(() => sessionStorage.setItem('bleib-first-import', '1'));
+    await s.owner.reload();
+    const first = s.owner.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
+    await first.locator('.import-tile').first().waitFor();
+    const narrow = await first.evaluate(panel => {
+      const body = panel.querySelector('.setup-body');
+      const room = body.getBoundingClientRect();
+      const tiles = [...panel.querySelectorAll('.import-tile')].map(node => node.getBoundingClientRect());
+      return { scroll: body.scrollHeight - body.clientHeight, columns: new Set(tiles.map(box => Math.round(box.left))).size,
+        clipped: tiles.some(box => box.bottom > room.bottom + 0.5 || box.top < room.top - 0.5),
+        rows: new Set([...panel.querySelectorAll('.setup-actions > *')].map(node => Math.round(node.getBoundingClientRect().top))).size };
+    });
+    assert.deepEqual(narrow, { scroll: 0, columns: 1, clipped: false, rows: 1 }, 'Bring your memories at 390 px');
+    await s.owner.setViewportSize(desk);
+    await skipFirstImport(s.owner);
     await giveChatAccess(s.owner);
     const ai = await s.context.newPage();
     await ai.goto('https://chatgpt.com/?signedOut');

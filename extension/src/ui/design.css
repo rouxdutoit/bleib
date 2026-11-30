@@ -1906,6 +1906,14 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
 }
+/* At phone width a setup page grows with its content and the window scrolls, as an iPhone setup screen does: no small
+   scroller inside the panel, and its two buttons keep one row, the primary taking the room that's left. */
+@media (max-width: 400px) {
+  .setup-flow { block-size: auto; overflow: visible; }
+  .setup-flow .setup-body { overflow: visible; }
+  .setup-flow .setup-actions { flex-wrap: nowrap; }
+  .setup-flow .setup-actions > .primary { flex: 1 1 auto; min-inline-size: 0; }
+}
 /* The panel's full measure: a line breaks only where it must, never early to even out the last line. */
 .owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: wrap; }
 
