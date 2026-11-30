@@ -838,6 +838,16 @@ export async function checkPasskeyFailStates(build) {
       await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
       await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).waitFor();
     } else assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible(), true, 'the passphrase step has no field');
+    // 0.9.11 P2: a passkey that is made but can't protect a bleib (a password manager without PRF or hmac-secret, as the
+    // real-site run met) is a failure, not a cancel: Create says so and goes on to the passphrase, never silent.
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
+      transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    await owner.reload();
+    await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 15_000 });
+    await owner.getByText('The passkey wasn’t set up. You can use a passphrase instead.', { exact: true }).waitFor({ timeout: 60_000 });
+    assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible().catch(() => false) ||
+      await owner.getByRole('button', { name: 'Use This Passphrase', exact: true }).isVisible(), true, 'a failed passkey leaves no way on');
   } finally {
     await browser.close();
     await rm(path, { recursive: true, force: true });
@@ -847,8 +857,23 @@ export async function checkPasskeyFailStates(build) {
   try {
     const { cdp, authenticatorId } = s.authenticator;
     const owner = s.owner;
-    await owner.locator('.toolbar-lock').click();
+    // 0.9.11 P2: a passkey that fails a confirm-it's-you step is never silent: Save Recovery Kit's sheet and Back Up Now
+    // (which asks for the passkey at once, with no sheet) each say so in one sentence.
     await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+    const failed = 'bleib couldn’t confirm your passkey.';
+    await owner.goto(`${s.base}/owner.html#settings/backup`);
+    const pane = owner.locator('[data-settings-pane="backup"]');
+    await pane.locator('.owner-cell').filter({ has: owner.getByText('Recovery kit', { exact: true }) }).getByRole('button').click();
+    const sheet = owner.locator('dialog[open]');
+    await sheet.getByText('Confirm with your passkey.', { exact: true }).waitFor();
+    await sheet.getByRole('button', { name: 'Save…', exact: true }).click();
+    await sheet.getByRole('alert').getByText(failed, { exact: true }).waitFor({ timeout: 60_000 });
+    await owner.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+    await pane.getByRole('button', { name: 'Back Up Now', exact: true }).click();
+    await owner.getByRole('alert').filter({ hasText: failed }).first().waitFor({ timeout: 60_000 });
+    assert.ok(await owner.getByRole('alert').filter({ hasText: failed }).first().isVisible(), 'a failed passkey at Back Up Now says nothing on screen');
+    await owner.locator('.toolbar-lock').click();
     await owner.getByRole('button', { name: 'Unlock with Passkey', exact: true }).click();
     await owner.getByRole('button', { name: 'Try Again', exact: true }).waitFor({ timeout: 60_000 });
     await owner.getByRole('button', { name: 'Other Ways to Unlock', exact: true }).click();
