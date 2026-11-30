@@ -198,7 +198,7 @@ const en: Docs = {
       {
         id: 'permissions',
         h: 'Share just enough',
-        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Places, and private and sensitive details, always ask.' }],
+        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. After you’ve added the same kind of detail three times in an account, bleib offers once to add that kind to new chats there by itself (Always add). Places, and private and sensitive details, always ask: bleib shows exactly what would go, and one tap on Share sends it.' }],
       },
       {
         id: 'suggestions',
@@ -284,15 +284,15 @@ const en: Docs = {
           {
             rows: [
               { k: 'Add', v: 'Adds the details to this message, once. The first time with each AI account, this is the only choice.' },
-              { k: 'Always add', v: 'Offered once you’ve added the same kind of detail twice in the same account and workspace. bleib then adds that kind to new chats there by itself. Unused for 90 days, it switches off.' },
-              { k: 'Allow Once', v: 'For private or sensitive details: you check them in bleib and share them for this request only.' },
+              { k: 'Always add', v: 'Offered once, after you’ve added the same kind of detail three times in the same account and workspace. bleib then adds that kind to new chats there by itself. Unused for 90 days, it switches off. Private details never get it.' },
+              { k: 'Share', v: 'For private or sensitive details: bleib’s black ask shows exactly what would go, in its own frame that the AI’s page can’t read. One tap on Share sends it for this message only, and the receipt records it.' },
             ],
           },
         ],
       },
       {
         h: 'bleib always asks about sensitive information',
-        blocks: [{ p: 'Health, money, relationships, location, contact details, identity and sign-in details always need your approval for each request. So does anything you mark private or bleib can’t confidently classify. Switching to another account or workspace asks again. Saving follows the same rule: a few everyday preferences save quietly, with a × to undo, and everything else asks first.' }],
+        blocks: [{ p: 'Health, money, relationships, location, contact details, identity (including citizenship and residency status) and sign-in details always need your approval for each request: one tap on Share. So does anything you mark private or bleib can’t confidently classify. Switching to another account or workspace asks again. Saving follows the same rule: a few everyday preferences save quietly, with a × to undo, and everything else asks first.' }],
       },
       {
         h: 'Change your mind',
@@ -644,7 +644,7 @@ const en: Docs = {
         blocks: [
           { p: 'bleib picks the relevant minimum on your device and saves a receipt before adding anything. As soon as it places details in an AI’s message box, the AI provider can read them, even before you press Send. You can remove them from the draft, but the provider may already have seen them. The provider’s privacy policy applies to what it receives.' },
           { p: 'ChatGPT, Claude and Gemini can tell bleib is installed when it shows on their page: they can see the layer bleib draws there and the font it loads for it. They can’t read what bleib shows there; a detail reaches them only when you add it to your message.' },
-          { p: 'If you choose Always add for a kind of detail, bleib adds it to new chats in that account by itself. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
+          { p: 'If you choose Always add for a kind of detail, bleib adds it to new chats in that account by itself. To tell accounts apart, it reads account hints on the page (in ChatGPT, the account address or workspace name ChatGPT shows, or it asks you once whether it’s your personal or work account), and the receipt keeps a one-way fingerprint of that hint.' },
           { p: 'If you connect an AI app on your computer, it starts on Ask and gets only details your choices allow. bleib asks each time before sharing private details. The app may keep or forward what it receives.' },
         ],
       },
@@ -814,7 +814,7 @@ const de: Docs = {
       {
         id: 'permissions',
         h: 'Nur das Nötige teilen',
-        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei Orten und bei privaten und sensiblen Angaben fragt bleib immer.' }],
+        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto dreimal hinzugefügt, bietet bleib einmal an, diese Art dort in neuen Chats von selbst zu ergänzen („Immer hinzufügen“). Bei Orten und bei privaten und sensiblen Angaben fragt bleib immer: Es zeigt genau, was hineinkommt, und ein Tipp auf „Teilen“ schickt es ab.' }],
       },
       {
         id: 'suggestions',
@@ -900,15 +900,15 @@ const de: Docs = {
           {
             rows: [
               { k: 'Hinzufügen', v: 'Fügt die Angaben einmal in diese Nachricht ein. Beim ersten Mal mit einem KI-Konto ist das die einzige Wahl.' },
-              { k: 'Immer hinzufügen', v: 'Gibt es, sobald du Angaben derselben Art im selben Konto und Arbeitsbereich zweimal hinzugefügt hast. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Nach 90 Tagen ohne Nutzung schaltet es sich ab.' },
-              { k: 'Einmal erlauben', v: 'Für private oder sensible Angaben: Du prüfst sie in bleib und teilst sie nur für diese Anfrage.' },
+              { k: 'Immer hinzufügen', v: 'bleib bietet es einmal an, wenn du Angaben derselben Art im selben Konto und Arbeitsbereich dreimal hinzugefügt hast. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Nach 90 Tagen ohne Nutzung schaltet es sich ab. Private Angaben bekommen es nie.' },
+              { k: 'Teilen', v: 'Für private oder sensible Angaben: bleibs schwarze Frage zeigt genau, was hineinkommt, in einem eigenen Rahmen, den die Seite der KI nicht lesen kann. Ein Tipp auf „Teilen“ schickt es nur für diese Nachricht ab, und der Beleg hält es fest.' },
             ],
           },
         ],
       },
       {
         h: 'Bei sensiblen Angaben fragt bleib jedes Mal',
-        blocks: [{ p: 'Bei Gesundheit, Geld, Beziehungen, Aufenthaltsort, Kontaktdaten, Identität und Anmeldedaten braucht bleib für jede Anfrage deine Zustimmung. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann. Wechselst du zu einem anderen Konto oder Arbeitsbereich, fragt bleib neu. Beim Speichern gilt dieselbe Regel: Ein paar alltägliche Vorlieben speichert bleib im Hintergrund, mit einem × zum Rückgängigmachen. Bei allem anderen fragt es vorher.' }],
+        blocks: [{ p: 'Bei Gesundheit, Geld, Beziehungen, Aufenthaltsort, Kontaktdaten, Identität (auch Staatsangehörigkeit und Aufenthaltsstatus) und Anmeldedaten braucht bleib für jede Anfrage deine Zustimmung: ein Tipp auf „Teilen“. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann. Wechselst du zu einem anderen Konto oder Arbeitsbereich, fragt bleib neu. Beim Speichern gilt dieselbe Regel: Ein paar alltägliche Vorlieben speichert bleib im Hintergrund, mit einem × zum Rückgängigmachen. Bei allem anderen fragt es vorher.' }],
       },
       {
         h: 'Zugriff ändern',
@@ -1260,7 +1260,7 @@ const de: Docs = {
         blocks: [
           { p: 'bleib wählt auf deinem Gerät nur das Nötige aus und speichert einen Beleg, bevor es etwas einfügt. Sobald bleib Angaben in das Nachrichtenfeld einer KI einfügt, kann der Anbieter sie lesen, auch bevor du auf Senden tippst. Du kannst sie aus dem Entwurf entfernen, doch der Anbieter kann sie dann schon gesehen haben. Für erhaltene Daten gilt die Datenschutzerklärung des jeweiligen Anbieters.' },
           { p: 'ChatGPT, Claude und Gemini können erkennen, dass bleib installiert ist, wenn es auf ihrer Seite erscheint: Sie sehen die Ebene, die bleib dort zeigt, und die Schrift, die es dafür lädt. Lesen, was bleib dort zeigt, können sie nicht; eine Angabe erreicht sie erst, wenn du sie zu deiner Nachricht hinzufügst.' },
-          { p: 'Wählst du für eine Art von Angaben „Immer hinzufügen“, ergänzt bleib sie in neuen Chats dieses Kontos von selbst. Um Konten auseinanderzuhalten, liest es Kontohinweise auf der Seite, und der Beleg behält einen Einweg-Fingerabdruck dieses Hinweises.' },
+          { p: 'Wählst du für eine Art von Angaben „Immer hinzufügen“, ergänzt bleib sie in neuen Chats dieses Kontos von selbst. Um Konten auseinanderzuhalten, liest es Kontohinweise auf der Seite (bei ChatGPT die Kontoadresse oder den Namen des Arbeitsbereichs, die ChatGPT zeigt, oder es fragt dich einmal, ob es dein privates oder dein Arbeitskonto ist), und der Beleg behält einen Einweg-Fingerabdruck dieses Hinweises.' },
           { p: 'Wenn du eine KI-App auf deinem Rechner verbindest, fragt bleib anfangs jedes Mal nach, und die App bekommt nur Angaben, die deine Freigaben erlauben. Bei privaten Angaben fragt bleib jedes Mal. Die App kann die Angaben behalten oder weitergeben.' },
         ],
       },
