@@ -510,8 +510,10 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     assert.equal((await memoryChoices(page))[site], 'later', 'Not Now leaves that AI’s Memory as it was');
     assert.doesNotMatch(ai.url(), /settings|personalization|saved-info/iu, 'Not Now never opens the AI’s settings');
     const kept = await titles();
-    for (const items of Object.values(expected.groups)) for (const item of items) {
-      assert.equal(kept.includes(item), item !== (site === 'claude' ? answer.memories[0] : undefined), `Not Now saved what was ticked: "${item}"`);
+    // Exactly the ticked rows: a past question waits unticked (finding 8), and Claude's conflict keeps what bleib had.
+    for (const [group, items] of Object.entries(expected.groups)) for (const item of items) {
+      const ticked = group !== 'asked' && item !== (site === 'claude' ? answer.memories[0] : undefined);
+      assert.equal(kept.includes(item), ticked, `Not Now ${ticked ? 'left out' : 'saved'} "${item}"`);
     }
     flows++;
     return;
