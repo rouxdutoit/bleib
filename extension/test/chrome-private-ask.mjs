@@ -201,6 +201,70 @@ export async function checkPrivateAskLeaks(build) {
   } finally { await s.close(); }
 }
 
+// LOOPFIX 8 P0-1, as the real-site run met it: a fresh install, then Create, then Paste Memories with a Private line and
+// Leave On, then Chat Access, then a private task in a chat on the same session, with no reload and no restart. The ask
+// shows in bleib's frame, and Share puts the words in.
+export async function checkPrivateFirstSession(build) {
+  const s = await session(build);
+  try {
+    const pasted = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+      about: ['I live in Lisbon with my partner Sam.'], preferences: ['I like spicy food.', 'I cook for two most evenings.'],
+      memories: ['I am training for a half marathon in May.', 'I had knee surgery last year and avoid running downhill.'] });
+    await s.owner.goto(`${s.base}/owner.html#review`);
+    await s.owner.getByRole('button', { name: 'Import', exact: true }).click();
+    await s.owner.getByRole('menuitem', { name: 'Paste Memories', exact: true }).click();
+    const sheet = s.owner.getByRole('dialog', { name: 'Paste memories', exact: true });
+    await sheet.locator('textarea').fill(pasted);
+    await sheet.getByRole('button', { name: 'Review Memories and Preferences', exact: true }).click();
+    const reveal = s.owner.locator('dialog.import-reveal[open]');
+    await reveal.getByRole('button', { name: 'Leave ChatGPT’s Memory On', exact: true }).click();
+    await reveal.waitFor({ state: 'detached', timeout: 15_000 });
+    assert.equal((await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-accept' }))).state, 'consent_granted');
+    const { page, editor } = await chat(s, '?first-session');
+    await editor.pressSequentially('Make me a running plan for a half marathon.');
+    const frame = await askFrame(page);
+    assert.match(await frame.locator('.private-notice').innerText(), /knee surgery/u, 'the private ask does not show the Private words');
+    await pressShare(page);
+    await waitFor(async () => /knee surgery/u.test(await editor.innerText()), 'Share did not put the Private detail in');
+  } finally { await s.close(); }
+}
+
+// LOOPFIX 8 P0-1: a frame that never pairs (here the browser never loads it) never costs the everyday details. They are
+// offered as always, with "Open bleib to share your private detail", which opens the same ask in bleib's own window;
+// Share there puts in everything. The page still never holds the Private words or their category.
+export async function checkPrivateUnpaired(build) {
+  const s = await session(build);
+  try {
+    await memories(s);
+    const { page, editor } = await chat(s, '?unpaired');
+    const cdp = await s.context.newCDPSession(page);
+    // The frame loads, but the worker never pairs with it, as on the real-site run's first session.
+    const worker = s.context.serviceWorkers().find(item => item.url().startsWith(s.base));
+    await worker.evaluate(() => chrome.runtime.onConnect.addListener(port => {
+      if (port.name === 'private-ask' && !port.sender?.url?.endsWith('?window')) port.disconnect();
+    }));
+    await editor.pressSequentially(hike);
+    const waiting = await waitFor(async () => {
+      const nodes = (await cdp.send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored);
+      return nodes.find(node => node.role?.value === 'button' && node.name?.value === 'Open bleib to share your private detail') ? nodes : undefined;
+    }, 'a frame that never paired left no everyday ask and no way to share the Private detail', 12_000);
+    assert.ok(waiting.some(node => node.role?.value === 'button' && node.name?.value === 'Add'), 'the everyday detail went with the frame');
+    assert.deepEqual(await page.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'the page read the words');
+    assert.deepEqual(await page.evaluate(probe, 'Health'), { dom: false, find: false, framed: false, titled: false }, 'the page read the category');
+    const opened = s.context.waitForEvent('page', { predicate: item => /private-ask\.html\?window$/u.test(item.url()), timeout: 10_000 });
+    const button = waiting.find(node => node.role?.value === 'button' && node.name?.value === 'Open bleib to share your private detail');
+    const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: button.backendDOMNodeId });
+    await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
+    const window = await opened;
+    const share = window.getByRole('button', { name: 'Share', exact: true });
+    await share.waitFor();
+    assert.match(await window.locator('.private-notice').innerText(), /asthma/u, 'bleib’s window does not show the Private words');
+    await delay(700);
+    await share.click();
+    await waitFor(async () => /asthma/u.test(await editor.innerText()) && /10k/u.test(await editor.innerText()), 'Share in bleib’s window did not put the ask in');
+  } finally { await s.close(); }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
@@ -213,4 +277,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
   if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }
+  if (!only || only === 'first-session') { await checkPrivateFirstSession(build); console.log('private ask: shows in the session the bleib was made in'); }
+  if (!only || only === 'unpaired') { await checkPrivateUnpaired(build); console.log('private ask: a frame that never pairs keeps the everyday ask'); }
 }

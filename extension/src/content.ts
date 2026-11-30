@@ -8,7 +8,7 @@ import { currentRecipient, matchesChat, observeAccount, rememberAnswer, unanswer
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
-import { cardPills, exactPill, pillRemove } from './ui/bleib-card';
+import { appendCardPill, cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
 import { guardHost } from './ui/click-guard';
 import { shortLabel } from './short-label';
@@ -48,6 +48,8 @@ import { typingPauses } from './typing-pause';
 type Target = { id: string; href: string; editor: HTMLElement };
 // How long a page may stay without its composer before bleib says it paused there.
 const pausedAfter = 2000;
+// How long bleib's private frame has to pair with the worker before it loads once more, and then gives way.
+const privatePairing = 1200;
 type InsertedPart = { text: string };
 // A receipt for text bleib put in this draft: its memories' sentences in receipt order, or the whole line.
 type InsertedReceipt = { id: string; facts?: string[]; line: string };
@@ -144,6 +146,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let dismissOffer: (() => Promise<void>) | undefined;
   // The private ask showing on this page (bleib's own frame), answering the worker's questions about it.
   type PrivateSession = {
+    paired: () => void;
     check: (button: ButtonBox | undefined, windowed: boolean) => Record<string, unknown>;
     released: (outcome: Reply, include: number[]) => Promise<boolean>;
     remove: (index: number, done: boolean) => boolean;
@@ -858,7 +861,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   async function offerChoice(site: NonNullable<ReturnType<typeof chatRoute>>['site'], editor: HTMLElement,
-    original: string, at: string, recipient: string | undefined, result: Reply) {
+    original: string, at: string, recipient: string | undefined, result: Reply,
+    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }) {
     const ticket = result.ticket!;
     activeOffer = { ticket, at };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
@@ -1016,6 +1020,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const kept = [...controls.querySelectorAll<HTMLElement>(':scope > .ask-tip')]
       .filter(tip => tip.dataset.tip === 'first-card' || tip.dataset.tip === 'always-add' && always);
     controls.replaceChildren(...kept, offer.card);
+    if (waiting) {
+      const line = button(copy.privateWaiting, waiting.open);
+      line.classList.add('plain', 'private-waiting');
+      offer.card.append(line);
+      waiting.placed(offer.card);
+    }
     positionBanner();
     if (always) void recordTipEvent('always-add-offered');
     askUsed(offer.card, 'add-ask-used', ...always ? ['always-used'] : []);
@@ -1029,26 +1039,41 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
     // An ask holding a Private detail is bleib's own frame (founder, 30 Nov; private-ask-view.ts): the words reach it from
     // the worker, never this page, and one tap on its Share, judged there and checked here, is the consent.
+    // The frame counts once the worker says it paired. A frame that doesn't (it never loaded, or the worker couldn't open
+    // the ask) never leaves silence (LOOPFIX 8, P0): the everyday details are offered as always, with a way to share the
+    // Private detail in bleib's own window.
     async function offerPrivate() {
       const opened = await request('private-ask-open', { ticket, draft: expected });
       await pauses.settled();
-      if (opened.state !== 'ready' || activeOffer?.ticket !== ticket || !matches()) {
+      const openedId = (opened.value as { id?: unknown } | undefined)?.id;
+      if (activeOffer?.ticket !== ticket || !matches()) {
         if (activeOffer?.ticket === ticket) { activeOffer = undefined; void request('quiet-choice', { ticket, mode: 'cancel', include: [] }); }
-        void request('private-ask-close', { id: (opened.value as { id?: unknown } | undefined)?.id });
-        if (opened.state !== 'ready' && !signal.aborted) resting();
+        void request('private-ask-close', { id: openedId });
+        return;
+      }
+      if (opened.state !== 'ready') {
+        void request('private-ask-close', { id: openedId });
+        await waitingForBleib(undefined);
         return;
       }
       const { url, id } = (opened.value ?? {}) as { url?: unknown; id?: unknown };
       const close = () => request('private-ask-close', { id });
       let undo: ((index: number) => boolean) | undefined;
       let left = pills.length;
+      let paired = false;
+      // The everyday ask that stands in for a frame that never paired, while the Private detail waits in bleib's window.
+      let fallback: HTMLElement | undefined;
       const ask = privateAskFrame(pills, providers[site].name, url, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '' }), () => {
+        if (fallback) return;
         if (privateSession === session) privateSession = undefined;
         void close();
       });
+      const shown = () => fallback?.isConnected ?? ask.card.isConnected;
       const session: PrivateSession = {
+        paired() { paired = true; },
         check(button, windowed) {
-          if (!matches() || activeOffer?.ticket !== ticket || !ask.card.isConnected) return { ok: false };
+          if (!matches() || activeOffer?.ticket !== ticket || !shown()) return { ok: false };
+          if (fallback && !windowed) return { ok: false };
           return { ok: true, draft: expected, ...(windowed ? { steady: true, clear: true, drawn: true } : ask.check(button)) };
         },
         async released(outcome, include) {
@@ -1069,12 +1094,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           shortcutAdd = undefined;
           dismissOffer = undefined;
           activeOffer = undefined;
-          // The same notice says it's done and stays, as the Added tell does, until Send or the next edit.
-          ask.done();
           tells.clear();
-          ask.moveTo(tells.region, () => { void request('private-ask-frame'); });
-          controls.replaceChildren();
-          tells.show(ask.card, undefined, true);
+          if (fallback) {
+            // Shared from bleib's window: the Added tell lists what went in, each with its undo.
+            fallback = undefined;
+            controls.replaceChildren();
+            tells.show(addedTell(include), undefined, true);
+            if (privateSession === session) privateSession = undefined;
+          } else {
+            // The same notice says it's done and stays, as the Added tell does, until Send or the next edit.
+            ask.done();
+            ask.moveTo(tells.region, () => { void request('private-ask-frame'); });
+            controls.replaceChildren();
+            tells.show(ask.card, undefined, true);
+          }
           positionControls();
           void tipActionPerformed('chat-added');
           return true;
@@ -1087,7 +1120,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
             return true;
           }
           const removed = pills.find(item => item.index === index);
-          if (!removed || activeOffer?.ticket !== ticket) return false;
+          if (!removed || activeOffer?.ticket !== ticket || fallback) return false;
           // Leaving out the last detail is Not Now; leaving out the last Private one leaves an everyday ask.
           if (pills.length === 1) { void dismiss(); return true; }
           rememberDismissal([keyOf(removed)]);
@@ -1115,6 +1148,69 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       };
       controls.replaceChildren(ask.card);
       positionBanner();
+      // Paired, or loaded once more from this script's own address, or else the everyday ask with bleib's window.
+      for (const again of [true, false]) {
+        await new Promise(resolve => { setTimeout(resolve, privatePairing); });
+        if (paired || privateSession !== session || activeOffer?.ticket !== ticket || !matches()) return;
+        if (!again) break;
+        await request('private-ask-frame');
+        ask.retry();
+      }
+      ask.stop();
+      ask.card.remove();
+      fallback = await waitingForBleib(id, card => { fallback = card; });
+      if (!fallback && privateSession === session) { privateSession = undefined; void close(); }
+      // Once the stand-in ask goes (Add, Not Now, a new draft), so does the ask waiting in bleib's window.
+      const gone = setInterval(() => {
+        if (fallback?.isConnected && privateSession === session) return;
+        clearInterval(gone);
+        if (privateSession === session) { privateSession = undefined; void close(); }
+      }, 500);
+
+      function addedTell(include: number[]) {
+        const added = cardPills();
+        for (const item of pills.filter(entry => include.includes(entry.index))) {
+          const detail = item.privateDetail ? { text: copy.privateDetail, symbol: 'lock' as const } : shortLabel(item.detail ?? '', item.kind, language);
+          const node = pill('', item.privateDetail ? 'private' : item.kind, detail);
+          const entry = appendCardPill(added, node);
+          pillRemove(node, copy.undoDetail(detail.text), () => {
+            if (!undo?.(item.index)) return;
+            entry.remove();
+            if (--left <= 0) tells.clear();
+          });
+        }
+        const done = card(copy.added, added);
+        done.querySelector('h2')?.classList.add('done');
+        return done;
+      }
+    }
+
+    // The ask without its frame: the everyday details as always (Add puts in just those), and one line that opens the
+    // same ask in bleib's own window, where Share puts in all of it. With no everyday detail, the line alone.
+    async function waitingForBleib(id: unknown, placed?: (card: HTMLElement) => void) {
+      const openBleib = async () => {
+        let askId = id;
+        if (askId === undefined) {
+          const again = await request('private-ask-open', { ticket, draft: expected });
+          askId = again.state === 'ready' ? (again.value as { id?: unknown } | undefined)?.id : undefined;
+        }
+        if (askId === undefined || (await request('private-ask-window', { id: askId })).state !== 'opened') await request('wallet');
+      };
+      const everyday = pills.filter(item => !item.privateDetail);
+      if (everyday.length) {
+        await offerChoice(site, editor, expected, at, recipient, { ...result, pills: everyday, automaticIndices: [] },
+          { open: openBleib, placed: card => placed?.(card) });
+        return controls.querySelector<HTMLElement>(':scope > .chat-add') ?? undefined;
+      }
+      const line = button(copy.privateWaiting, openBleib, true);
+      const lone = card(copy.shareTitle, actions(line));
+      lone.classList.add('chat-add', 'private-waiting');
+      awaitingDraft = true;
+      dismissOffer = dismiss;
+      controls.replaceChildren(lone);
+      positionBanner();
+      placed?.(lone);
+      return lone;
     }
   }
 
@@ -1557,6 +1653,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (typeof message?.action === 'string' && message.action.startsWith('private-ask-')) {
         const session = privateSession;
         if (!session || !matchesChat(message, documentKey)) return respond({ ok: false });
+        if (message.action === 'private-ask-paired') { session.paired(); return respond({ ok: true }); }
         if (message.action === 'private-ask-check') return respond(session.check(message.button, message.window === true));
         if (message.action === 'private-ask-released') return respond({ ok: await session.released(message.outcome, message.include) });
         if (message.action === 'private-ask-remove') return respond({ ok: session.remove(message.index, message.done === true) });

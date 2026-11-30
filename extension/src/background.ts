@@ -616,6 +616,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return privateAsk.open(target, message, providers[site].name);
     }
     case 'private-ask-frame': privateAsk.expectFrame(target); return reply('ready');
+    case 'private-ask-window': return reply(await privateAsk.showWindow(target, message.id) ? 'opened' : 'stale');
     case 'private-ask-key': privateAsk.armed(target); return reply('ready');
     case 'private-ask-close': privateAsk.close(target.tab, typeof message.id === 'string' ? message.id : null); return reply('ready');
     // Yes to "Add {category} details in {AI} by yourself from now on?" only while bleib still knows the account.

@@ -110,5 +110,8 @@ export function privateAskFrame(pills: SuggestedPill[], provider: string, addres
     },
     focus() { frame.focus(); },
     stop() { watching = false; },
+    // A frame that never paired loads once more from the address this script knows, in case the worker's did not reach
+    // the page.
+    retry() { frame.src = own; },
   };
 }

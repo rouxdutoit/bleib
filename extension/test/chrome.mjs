@@ -16,7 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking, checkPrivateClickjack } from './chrome-clickjack.mjs';
-import { checkPrivateAskLeaks, checkPrivateAskLook } from './chrome-private-ask.mjs';
+import { checkPrivateAskLeaks, checkPrivateAskLook, checkPrivateFirstSession, checkPrivateUnpaired } from './chrome-private-ask.mjs';
 import { checkChatGptScope } from './chrome-chatgpt-scope.mjs';
 import { checkPrivateTap, checkDeclinePrivate, checkPasskeyVaultTap, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkSuggestedPassphrase, checkTourSwitchOff, checkTourSwitchOffFallback, checkSignedOutAndHidden, checkPasteMemories } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
@@ -371,6 +371,8 @@ await checkClickjacking(resolve(dir, 'dist/chrome'));
 await checkPrivateAskLook(resolve(dir, 'dist/chrome'));
 await checkPrivateAskLook(resolve(dir, 'dist/chrome'), 'de-DE');
 await checkPrivateAskLeaks(resolve(dir, 'dist/chrome'));
+await checkPrivateFirstSession(resolve(dir, 'dist/chrome'));
+await checkPrivateUnpaired(resolve(dir, 'dist/chrome'));
 await checkPrivateClickjack(resolve(dir, 'dist/chrome'));
 // 30 Nov 2026: Always Add in ChatGPT keeps to the account its page draws, or asks once whether it is personal or work.
 await checkChatGptScope(resolve(dir, 'dist/chrome'));

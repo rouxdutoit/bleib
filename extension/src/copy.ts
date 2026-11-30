@@ -5,6 +5,9 @@ const en = {
   shareTitle: 'Add to your message?', alwaysAdd: 'Always Add', alwaysOn: 'Always add is on',
   // The private ask (founder, 30 Nov): one tap on Share is the consent.
   privateAsk: { title: (name: string) => `Share with ${name}?`, share: 'Share', needsOk: 'Needs your OK', once: 'Just this once' },
+  // A private ask whose frame couldn't show: the Private detail waits in bleib's own window. The page never gets its
+  // category or words, so the line names neither.
+  privateWaiting: 'Open bleib to share your private detail', privateDetail: 'Private detail',
   remembered: 'bleib remembered', justWhat: (name: string) => `Just what ${name} needs`,
   alwaysOffer: (category: string, name: string) => `Add ${category} details in ${name} by yourself from now on?`,
   accountQuestion: (name: string) => `Is this your personal or work ${name}?`, personal: 'Personal', work: 'Work',
@@ -77,6 +80,7 @@ const de: typeof en = {
   add: 'Hinzufügen', added: 'Hinzugefügt', aboutMe: 'Über mich',
   shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an',
   privateAsk: { title: (name: string) => `Mit ${name} teilen?`, share: 'Teilen', needsOk: 'Braucht dein OK', once: 'Nur dieses Mal' },
+  privateWaiting: 'Öffne bleib, um deine private Angabe zu teilen', privateDetail: 'Private Angabe',
   remembered: 'bleib hat’s gemerkt', justWhat: (name: string) => `Nur das Nötige für ${name}`,
   alwaysOffer: (category: string, name: string) => `Angaben zu ${category} in ${name} ab jetzt von selbst hinzufügen?`,
   accountQuestion: (name: string) => `Nutzt du dieses ${name} privat oder für die Arbeit?`, personal: 'Privat', work: 'Arbeit',

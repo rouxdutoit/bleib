@@ -28,6 +28,9 @@ type Deps = {
 };
 
 const page = () => chrome.runtime.getURL(privateAskPage);
+// bleib's own window is an extension page, not a frame on the AI's page: it opens at the extension's fixed address, which
+// stays right even when the per-session address a page must use (use_dynamic_url) does not reach the page.
+const windowPage = () => new URL(privateAskPage + '?window', self.location.origin).href;
 const isKind = (kind: string): kind is Kind => (kinds as readonly string[]).includes(kind);
 
 export function privateAsks(deps: Deps) {
@@ -114,7 +117,7 @@ export function privateAsks(deps: Deps) {
       return;
     }
     ask.window = {};
-    const created = await chrome.windows.create({ url: page() + '?window', type: 'popup', width: 420, height: 220, focused: true }).catch(() => undefined);
+    const created = await chrome.windows.create({ url: windowPage(), type: 'popup', width: 420, height: 220, focused: true }).catch(() => undefined);
     if (!created || asks.get(ask.target.tab) !== ask) {
       if (created?.id !== undefined) void chrome.windows.remove(created.id).catch(() => {});
       return;
@@ -153,7 +156,12 @@ export function privateAsks(deps: Deps) {
     }
     port.onMessage.addListener((message: FromFrame) => {
       if (asks.get(ask.target.tab) !== ask) return;
-      if (message?.type === 'ready') post(port, { type: 'view', view: view(ask) });
+      if (message?.type === 'ready') {
+        post(port, { type: 'view', view: view(ask) });
+        // The content script waits for this before it counts on the frame: a frame that never pairs gives way to the
+        // everyday ask and a way to share the Private detail in bleib's own window (P0, LOOPFIX 8).
+        if (!windowed) void deps.tell(ask.target, 'private-ask-paired', { id: ask.id });
+      }
       else if (message?.type === 'share') void share(ask, port, message.button);
       else if (message?.type === 'remove' && Number.isInteger(message.index)) void remove(ask, message.index);
       else if (message?.type === 'dismiss') void deps.tell(ask.target, 'private-ask-dismiss').then(() => close(ask.target.tab));
@@ -167,5 +175,13 @@ export function privateAsks(deps: Deps) {
     return true;
   }
 
-  return { open, close, expectFrame, armed, connect, has: (tab: number) => asks.has(tab) };
+  // "Open bleib to share your private detail": the same ask in bleib's own window, for a frame that never paired.
+  async function showWindow(target: AskTarget, id: unknown) {
+    const ask = asks.get(target.tab);
+    if (!ask || !same(ask.target, target) || id !== ask.id || ask.state !== 'ask') return false;
+    await openWindow(ask);
+    return ask.window?.id !== undefined;
+  }
+
+  return { open, close, expectFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
 }
