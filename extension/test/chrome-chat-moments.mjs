@@ -52,8 +52,23 @@ function placement(root, state) {
   if (ask && ask.checkVisibility()) {
     const box = rect(ask);
     const surface = ask.parentElement;
-    const lowest = Math.max(...[...surface.children].filter(node => node.checkVisibility()).map(node => rect(node).bottom));
-    if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
+    const shownCards = [...surface.children].filter(node => node.checkVisibility()).map(rect);
+    const lowest = Math.max(...shownCards.map(card => card.bottom));
+    // Over a greeting the ask docks in free room (0.9.11 P0): 8 px below the composer, or 8 px above the greeting.
+    if (surface.dataset.dock === 'below') {
+      const highest = Math.min(...shownCards.map(card => card.top));
+      if (Math.abs(highest - frame.bottom - 8) > 0.5) issues.push(`the ask docked below sits ${highest - frame.bottom} px under the composer, not 8`);
+      if (lowest > innerHeight) issues.push('the ask docked below leaves the window');
+    } else if (surface.dataset.dock === 'above') {
+      if (lowest > frame.top - 8) issues.push('the ask docked above the greeting reaches the composer');
+    } else if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
+    // Add never stands alone: what it adds shows with it (0.9.11 P0, the Add tap is the consent).
+    const add = ask.querySelector('.share-confirm');
+    const info = ask.querySelector('.chat-ask-info');
+    if (add?.checkVisibility() && ask.matches('.chat-add')) {
+      const pills = [...(info?.querySelectorAll('.pill') ?? [])].filter(pill => pill.checkVisibility() && rect(pill).width > 0);
+      if (!info?.checkVisibility() || !rect(info).width || !pills.length) issues.push('Add shows without what it adds');
+    }
     if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the ask starts ${box.left - frame.left} px from the composer's leading edge`);
     if (box.width > frame.width + 0.5) issues.push('the ask is wider than the composer');
     if (overlaps(box, frame) || overlaps(box, send)) issues.push('the ask covers the composer or Send');
@@ -74,19 +89,24 @@ function placement(root, state) {
     // above that card instead, covering neither.
     const box = rect(tell);
     const card = ask?.checkVisibility() && tell.closest('.chat-tells') ? rect(ask) : undefined;
-    const base = card ? card.top : frame.top;
-    if (Math.abs(base - box.bottom - 8) > 0.5) issues.push(`the tell sits ${base - box.bottom} px above the ${card ? 'card at the composer' : 'composer'}, not 8`);
+    const dock = tells.dataset.dock;
+    if (dock === 'below') {
+      const base = card ? card.bottom : frame.bottom;
+      if (Math.abs(box.top - base - 8) > 0.5) issues.push(`the tell docked below sits ${box.top - base} px under the ${card ? 'card' : 'composer'}, not 8`);
+    } else if (!dock) {
+      const base = card ? card.top : frame.top;
+      if (Math.abs(base - box.bottom - 8) > 0.5) issues.push(`the tell sits ${base - box.bottom} px above the ${card ? 'card at the composer' : 'composer'}, not 8`);
+    }
     if (card && overlaps(box, card)) issues.push('the tell covers the card at the composer');
     if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the tell starts ${box.left - frame.left} px from the composer's leading edge`);
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
   }
   // bleib never covers the AI's own top bar or, with an ask, its greeting (real-site findings 4 and 22).
-  const page = [...document.querySelectorAll('.conversation > h1, .account-bar, .greeting')].filter(node => node.checkVisibility());
+  const page = [...document.querySelectorAll('.conversation > h1, .account-bar, .greeting, .greeting-note')].filter(node => node.checkVisibility());
   const words = node => { const text = document.createRange(); text.selectNodeContents(node); return text.getBoundingClientRect(); };
   for (const node of [ask, tell].filter(item => item?.checkVisibility())) {
     for (const own of page) {
-      if (own.matches('.greeting') && node === tell) continue;
-      if (overlaps(rect(node), own.matches('.greeting') ? words(own) : rect(own))) issues.push(`bleib covers the page's ${own.className || own.tagName}`);
+      if (overlaps(rect(node), own.matches('.greeting, .greeting-note') ? words(own) : rect(own))) issues.push(`bleib covers the page's ${own.className || own.tagName}`);
     }
   }
   if (state === 'receipt') {
@@ -875,13 +895,17 @@ export async function chatMoments({ color, locale, output, found }) {
       const back = await owner.evaluate(async href => (await chrome.tabs.query({ active: true })).some(tab => tab.url?.startsWith(href)), new URL(sites[site]).origin);
       if (!back) problems.push('the chat is not brought back after unlocking');
       if (!problems.length) delete found[key];
-      // Real-site finding 22: a new chat's greeting sits just above the composer. The ask still docks 8 px above the
-      // composer, keeps to the room before the greeting's first word, and covers neither it nor the top bar.
-      await chat.goto(sites[site] + (sites[site].includes('?') ? '&' : '?') + 'greeting=1');
-      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-      const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
-      const compact = await inShadow('function (root) { return root.querySelector("aside.surface:not(.chat-tells)")?.dataset.compact ?? "none"; }');
-      await capture('ask-greeting', compact === 'none' ? [...greeted, 'the ask over the greeting kept its full width'] : greeted);
+      // Real-site finding 22 and the 0.9.11 P0: a new chat's greeting fills the band above the composer. The ask docks
+      // whole in free room, with its pills beside Add, and covers neither the greeting, the line under it nor the top
+      // bar: above the greeting when the composer sits at the bottom, below the composer when it sits mid-window.
+      const dockOf = () => inShadow('function (root) { return root.querySelector("aside.surface:not(.chat-tells)")?.dataset.dock ?? "none"; }');
+      for (const [shape, side] of [['1', 'above'], ['centred', 'below']]) {
+        await chat.goto(sites[site] + (sites[site].includes('?') ? '&' : '?') + 'greeting=' + shape);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
+        const docked = await dockOf();
+        await capture(shape === '1' ? 'ask-greeting' : 'ask-greeting-centred', docked === side ? greeted : [...greeted, `the ask over the greeting docked ${docked}, not ${side}`]);
+      }
       if (site === 'chatgpt') {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
         await clickShadow('.chat-add .share-confirm');

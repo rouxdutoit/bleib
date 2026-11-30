@@ -224,8 +224,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-close-inset` | `calc((var(--chat-ask-height) - var(--notice-x)) / 2)` |
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
-| `--chat-ask-compact-min` | `192px` |
-| `--chat-tell-compact-min` | `240px` |
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--tour-card-inset` | `4.5rem` |
 | `--window-tell-inset` | `var(--space-3)` |
@@ -270,10 +268,10 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--comparison-column` | `calc(var(--sheet-width) / 2)` |
 | `--full-turn` | `1turn` |
 | `--composer-bottom` | `0px` |
-| `--ask-height` | `0px` |
 | `--composer-width` | `100vw` |
 | `--composer-inline` | `auto` |
-| `--heading-room` | `100vw` |
+| `--dock-top` | `0px` |
+| `--ask-height` | `0px` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
 | `--tip-arrow` | `50%` |
