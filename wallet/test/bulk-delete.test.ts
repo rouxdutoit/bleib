@@ -100,6 +100,11 @@ it('searches what this AI may be offered by its words, folding case and accents,
   expect((await search('AISLE seats')).map(pick => pick.detail)).toEqual([expect.stringMatching(/aisle/iu)]);
   expect(await search('cafe')).toHaveLength(1);
   expect(await search('window')).toEqual([]);
+  // 0.9.11 P2: a Private memory that matches but can't be offered here is reported, so the sheet can say so.
+  await wallet.newMemory('I had knee surgery last year and avoid running downhill.', 'health', true, undefined);
+  const knee = await wallet.searchBrowser(credential, 'claude', 'knee');
+  expect(knee).toEqual({ state: 'picks', picks: [], privateHidden: true });
+  expect(await wallet.searchBrowser(credential, 'claude', 'window')).toMatchObject({ privateHidden: false });
   expect(await search('  ')).toHaveLength(3);
   await expect(wallet.searchBrowser(browserCredential('someone else', 'claude'), 'claude', 'asthma')).resolves.toEqual({ state: 'denied' });
 });

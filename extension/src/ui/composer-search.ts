@@ -10,7 +10,8 @@ export type SearchLabels = { search: string; clear: string; results: string; loo
   none: (query: string) => string; count: (count: number) => string };
 // `find` answers undefined when bleib can't search (locked, no access, the page changed): the sheet closes and the caller
 // says why where it says everything else.
-type SearchSource = { find(query: string): Promise<SearchRow[] | undefined>; choose(id: string): void; closed?(): void };
+// `note`: a line under the results, such as that Private details don't show here.
+type SearchSource = { find(query: string): Promise<{ rows: SearchRow[]; note?: string } | undefined>; choose(id: string): void; closed?(): void };
 
 // Search Your bleib at the composer, as Safari's AutoFill opens Passwords: a compact sheet at the key with a
 // search field and the matching memories as rows. Choosing one adds it as a pick does, and the chat stays where it is.
@@ -46,14 +47,16 @@ export function composerSearch(labels: SearchLabels, source: SearchSource) {
     loading = setTimeout(() => {
       if (version === revision) results.replaceChildren(inlineProgress(labels.looking));
     }, duration(panel, '--busy-delay'));
-    const rows = await source.find(query);
+    const found = await source.find(query);
     clearTimeout(loading);
     if (version !== revision || !popover.isOpen()) return;
-    if (!rows) { close(false); return; }
+    if (!found) { close(false); return; }
+    const { rows, note } = found;
     const empty = query ? labels.none(query) : labels.nothing;
-    results.replaceChildren(...rows.length ? rows.map(row) : [element('p', empty, 'composer-search-empty')]);
+    results.replaceChildren(...rows.length ? rows.map(row) : [element('p', empty, 'composer-search-empty')],
+      ...note ? [element('p', note, 'composer-search-empty')] : []);
     shown = version;
-    live.say(rows.length ? labels.count(rows.length) : empty);
+    live.say([rows.length ? labels.count(rows.length) : empty, note].filter(Boolean).join(' '));
   }
 
   function rows() { return [...results.querySelectorAll<HTMLButtonElement>('.composer-search-row')]; }

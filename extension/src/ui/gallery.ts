@@ -413,7 +413,11 @@ function displayStates() {
     nothing: text('Nothing in your bleib to add here yet.', 'In deinem bleib gibt es hier noch nichts zum Einfügen.'),
     none: query => text(`No memories match “${query}”.`, `Keine Erinnerung passt zu „${query}“.`),
     count: count => text(`${count} memories`, `${count} Erinnerungen`) }, {
-    find: async query => memories.filter(item => item.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())),
+    find: async query => {
+      const rows = memories.filter(item => item.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+      // "knee" matches a Private memory that isn't offered here, so the sheet says so.
+      return { rows, ...(/^kn/iu.test(query) && { note: text('Private details don’t show here.', 'Private Angaben erscheinen hier nicht.') }) };
+    },
     choose() {},
   });
   searchRoot.append(searchKey, searchSheet.panel);

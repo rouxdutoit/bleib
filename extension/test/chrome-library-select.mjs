@@ -54,7 +54,7 @@ export async function checkComposerSearch(build, locale = 'en-US') {
   const s = await session(build, { locale });
   try {
     for (const [body, kind, sensitive, category] of [['I prefer aisle seats.', 'preferences', false], ['I have asthma.', 'health', true],
-      ['I live in Hamburg.', 'location', false]]) {
+      ['I live in Hamburg.', 'location', false], ['I had knee surgery last year and avoid running downhill.', 'health', true]]) {
       assert.equal((await s.call({ action: 'new-memory', body, kind, sensitive, ...(category && { category }) })).state, 'owner_ok');
     }
     await giveChatAccess(s.owner);
@@ -94,6 +94,11 @@ export async function checkComposerSearch(build, locale = 'en-US') {
       return rows.length ? rows : undefined;
     }, 'a Private match was not listed by its category');
     assert.doesNotMatch(asthma.name.value, /asthma/iu, 'a Private match showed its words');
+    // 0.9.11 P2: a Private memory that matches but isn't offered here is never a bare "No memories match".
+    await chat.page.keyboard.press('Escape');
+    await chat.page.keyboard.type('knee');
+    const hidden = t('Private details don’t show here.', 'Private Angaben erscheinen hier nicht.');
+    await waitFor(async () => (await spoken(chat.page)).includes(hidden), 'a hidden Private match left only “No memories match”');
     await chat.page.keyboard.press('Escape');
     await chat.page.keyboard.type('aisle');
     await waitFor(async () => (await named(chat.page, 'button', aisle)).length && !(await named(chat.page, 'button', /hamburg/iu)).length,

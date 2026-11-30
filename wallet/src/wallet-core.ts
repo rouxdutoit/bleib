@@ -1106,7 +1106,7 @@ export class WalletCore {
 
   searchBrowser(credential: string, site: BrowserSite, query: string) {
     return this.withAgent(credential, async (store, agent) =>
-      ({ state: 'picks', picks: await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
+      ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number) {

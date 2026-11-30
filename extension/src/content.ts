@@ -216,7 +216,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const searchSheet = composerSearch(copy.search, {
     async find(query) {
       const result = await request('composer-search', { query });
-      if (result.state === 'picks') return ((result as Reply & { picks?: Pick[] }).picks ?? []).map(pickRow);
+      if (result.state === 'picks') {
+        const { picks = [], privateHidden } = result as Reply & { picks?: Pick[]; privateHidden?: boolean };
+        return { rows: picks.map(pickRow), ...(privateHidden && { note: copy.search.privateHidden }) };
+      }
       if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) walletUnavailable(result.state, async () => searchSheet.open(picksMenu.trigger));
       else showStatus(result.state);
     },

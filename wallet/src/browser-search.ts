@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { Entry } from './domain.js';
 import type { JournalStore as Store } from './journal.js';
 import { activeMemory, availableToProvider, keptFromAIs } from './memory.js';
-import { memoryCategory } from './memory-assistance.js';
+import { memoryCategory, privateMemory } from './memory-assistance.js';
 import { aboutDetail } from './about-line.js';
 import { browserFacts, type BrowserSite } from './browser-memory.js';
 import { browserPicks, chosenBrowser, type BrowserPick } from './browser-suggestions.js';
@@ -38,10 +38,13 @@ async function asPick(store: Store, entry: Entry, now: number, site?: BrowserSit
 // in the order Use from bleib lists its picks (Always Add, then shared with this AI most recently, then newest). With
 // nothing typed it is that list. A Private memory is found by its words but shown by its category only, and adds through
 // the approval window like any Private detail.
+// `privateHidden`: a Private memory matched but can't be offered here, so the sheet says Private details don't show
+// here instead of "No memories match" alone (0.9.11 P2).
 export async function searchBrowser(store: Store, now: number, agentId: string, pinFor: (entry: Entry) => boolean, query: string,
-  site?: BrowserSite) {
+  site?: BrowserSite): Promise<{ picks: BrowserPick[]; privateHidden: boolean }> {
   const wanted = words(query);
-  if (!wanted.length) return browserPicks(store, now, agentId, pinFor, site);
+  if (!wanted.length) return { picks: await browserPicks(store, now, agentId, pinFor, site), privateHidden: false };
+  let privateHidden = false;
   const used = recentUse(store, agentId);
   const found: { pick: BrowserPick; rank: number }[] = [];
   for (const entry of store.entries.values()) {
@@ -52,6 +55,7 @@ export async function searchBrowser(store: Store, now: number, agentId: string, 
     if (!wanted.every(word => text.includes(word))) continue;
     const pick = await asPick(store, entry, now, site);
     if (pick) found.push({ pick, rank: (pinFor(entry) ? 4e15 : 0) + (used.get(entry.id) ?? 0) * 2 + (entry.addedAt ?? 0) / 1e6 });
+    else if (privateMemory(entry, store.privateKinds)) privateHidden = true;
   }
-  return found.sort((a, b) => b.rank - a.rank).slice(0, browserSearchLimit).map(({ pick }) => pick);
+  return { picks: found.sort((a, b) => b.rank - a.rank).slice(0, browserSearchLimit).map(({ pick }) => pick), privateHidden };
 }
