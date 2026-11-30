@@ -136,6 +136,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--removable-inset` | `calc(var(--target-accessory) + var(--space-1))` |
 | `--field-inset` | `var(--space-3)` |
 | `--field-block-inset` | `var(--space-1)` |
+| `--text-view-block-inset` | `calc((var(--target) - 1lh) / 2 - var(--rule))` |
 | `--paste-field-line` | `1.25rem` |
 | `--paste-field-height` | `calc(6 * var(--paste-field-line) + 2 * var(--space-2))` |
 | `--symbol-size` | `1em`, `var(--tip-glyph)`, `var(--setup-mark)` |

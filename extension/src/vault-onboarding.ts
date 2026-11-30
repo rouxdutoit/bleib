@@ -3,7 +3,7 @@ import { button, element, submitButton, setLines } from './ui/elements';
 import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
-import { alert, field, input, revealToggle } from './ui/forms';
+import { alert, field, revealToggle } from './ui/forms';
 import { copyForAWhile, suggestPassphrase } from './passphrase-suggest';
 import { newPassphrase, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
@@ -105,11 +105,11 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   function choosePhrase(failed = false, chosen = false) {
     const suggestion = suggestPassphrase(view.language === 'de' ? 'de' : 'en');
     setLines(output, failed ? copy.passkeySetupFailed : '');
-    const shown = input(suggestion, 'text');
+    // A text view, not a one-line field: six words wrap between words instead of hiding their end at 360 px (LOOPFIX 6).
+    const shown = element('textarea', suggestion, 'suggested-passphrase');
     shown.readOnly = true;
     shown.spellcheck = false;
     shown.autocomplete = 'off';
-    shown.classList.add('suggested-passphrase');
     shown.dir = 'ltr';
     const copied = alert();
     copied.setAttribute('role', 'status');

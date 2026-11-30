@@ -287,8 +287,9 @@ export async function checkGermanTaskFacts(build) {
 }
 
 // Founder, loop 5: password managers can't fill bleib's own page, so bleib suggests the passphrase, as Safari's Strong
-// Password does. Five common words in clear, Copy, "Save it in your password manager.", Use This Passphrase; the bleib
-// then opens with exactly that passphrase. Choose My Own opens the two fields, each with a show/hide eye.
+// Password does. Six common words in clear (LOOPFIX 6: at least 70 bits), Copy, "Save it in your password manager.", Use
+// This Passphrase; the bleib then opens with exactly that passphrase. Choose My Own opens the two fields, each with a
+// show/hide eye.
 export async function checkSuggestedPassphrase(build, locale = 'en-US') {
   const de = locale.startsWith('de');
   const t = (en, german) => de ? german : en;
@@ -303,9 +304,22 @@ export async function checkSuggestedPassphrase(build, locale = 'en-US') {
     await owner.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
     const shown = owner.getByLabel(t('Suggested passphrase', 'Vorgeschlagene Passphrase'), { exact: true });
     const suggestion = await shown.inputValue();
-    assert.match(suggestion, /^[a-z]+(?:-[a-z]+){4}$/u, 'the suggestion is five words with hyphens');
+    assert.match(suggestion, /^[a-z]+(?:-[a-z]+){5}$/u, 'the suggestion is six words with hyphens');
     assert.ok(suggestion.length >= 20, 'the suggestion is shorter than 20 characters');
-    assert.equal(await shown.getAttribute('type'), 'text', 'the suggestion is not shown in clear');
+    assert.notEqual(await shown.evaluate(node => node.type), 'password', 'the suggestion is not shown in clear');
+    // The whole suggestion stays readable, even the longest (six 8-letter words) at 360 px: it wraps between words
+    // instead of hiding its end (LOOPFIX 6).
+    const size = owner.viewportSize();
+    for (const [width, value] of [[size.width, suggestion], [360, suggestion], [360, Array(6).fill('abcdefgh').join('-')]]) {
+      await owner.setViewportSize({ width, height: size.height });
+      const hidden = await shown.evaluate((node, text) => {
+        node.value = text;
+        return node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight || document.documentElement.scrollWidth > innerWidth;
+      }, value);
+      assert.equal(hidden, false, `"${value}" does not fit at ${width} px`);
+    }
+    await shown.evaluate((node, text) => { node.value = text; }, suggestion);
+    await owner.setViewportSize(size);
     await owner.getByText(t('Save it in your password manager.', 'Speichere sie in deinem Passwort-Manager.'), { exact: true }).waitFor();
     // Choose My Own: two empty fields, each with an eye that shows and hides what is typed.
     await owner.getByRole('button', { name: t('Choose My Own', 'Eigene wählen'), exact: true }).click();
