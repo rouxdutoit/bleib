@@ -909,12 +909,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   // the extension just the same.
   if (ownerTab && message.action === 'vault-start-over' && message.confirmed === true) {
     if (await vault.ready()) return reply('denied');
-    tickets.clear();
-    await syncProviderScripts(false);
-    await chrome.alarms?.clearAll().catch(() => {});
-    await chrome.storage.session.clear();
-    await chrome.storage.local.clear();
-    await eraseDatabases();
+    await eraseEverything();
     return reply('owner_ok');
   }
   if ((panel || ownerTab) && message.action === 'consent-status') {
@@ -1027,6 +1022,23 @@ async function recordSignIn(site: Site, href: string, account: boolean, recognis
 
 // Empties every IndexedDB database the extension keeps (the vault, the lock and policy store, the backup folder handle).
 // Clearing their stores, rather than deleting the databases, never waits on a connection another bleib page holds open.
+// Erase bleib and Start Over (LOOPFIX 8, P0): everything bleib keeps in this browser, as its alert promises. The bleib
+// window clears its own localStorage and sessionStorage and opens again on Create.
+async function eraseEverything() {
+  tickets.clear();
+  privateAsk.closeAll();
+  invalidateReleases();
+  // Chat Access: the scripts it registered and the sites the browser granted for it.
+  await syncProviderScripts(false);
+  await chrome.permissions.remove({ origins: sites.map(sitePattern) }).catch(() => false);
+  await chrome.alarms?.clearAll().catch(() => {});
+  await chrome.storage.session.clear();
+  await chrome.storage.local.clear();
+  await eraseDatabases();
+  for (const name of await caches?.keys().catch(() => []) ?? []) await caches.delete(name).catch(() => false);
+  vault.forgetSettings();
+}
+
 async function eraseDatabases() {
   const names = (await indexedDB.databases?.().catch(() => []) ?? []).flatMap(database => database.name ? [database.name] : []);
   for (const name of new Set([...names, 'bleib-vault', 'bleib-lock', 'bleib-backup-folder'])) {

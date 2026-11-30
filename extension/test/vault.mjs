@@ -792,15 +792,13 @@ async function passkeyOwnerActions(flow) {
   await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Delete Everything', exact: true }).click();
   const erase = page.getByRole('alertdialog');
-  await erase.getByLabel('Type DELETE EVERYTHING', { exact: true }).fill('DELETE EVERYTHING');
+  // LOOPFIX 8: the passkey alone confirms it, and bleib starts over at Create, not at a lock screen for an empty bleib.
+  assert.equal(await erase.getByLabel('Type DELETE EVERYTHING', { exact: true }).count(), 0);
   await erase.getByRole('button', { name: 'Delete Everything', exact: true }).click();
-  await page.getByRole('button', { name: 'Unlock with Passkey', exact: true }).click();
-  await page.getByRole('navigation').waitFor();
-  assert.notEqual((await rawRoot(page)).recipient, recipient);
-  assert.equal((await command(page, { action: 'verify-receipts' })).count, 0);
+  await page.getByRole('button', { name: 'Continue with Passkey', exact: true }).waitFor({ timeout: 15_000 });
+  assert.notEqual((await rawRoot(page))?.recipient, recipient);
   const reset = (await owner(page, { action: 'vault-status' })).value;
-  assert.equal(reset.kitSaved, false);
-  assert.equal(reset.backupAt, undefined);
+  assert.equal(reset.phase, 'new');
   cases++;
 }
 

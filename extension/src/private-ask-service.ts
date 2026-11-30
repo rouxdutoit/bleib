@@ -183,5 +183,7 @@ export function privateAsks(deps: Deps) {
     return ask.window?.id !== undefined;
   }
 
-  return { open, close, expectFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
+  const closeAll = () => { for (const tab of [...asks.keys()]) close(tab); };
+
+  return { open, close, closeAll, expectFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
 }

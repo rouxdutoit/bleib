@@ -11,7 +11,6 @@ import { requestDialogClose, showAlert } from './ui/dialog';
 import { importDialog, pendingImportReviews } from './owner-import';
 import { askQuestions } from './onboarding-questions-view';
 import { importPicker } from './owner-import-tour';
-import { clearChecklist } from './import-checklist';
 import { approvalCard } from './owner-sharing';
 import { menuButton } from './ui/menu';
 import { recordTipEvent, showTip } from './ui/tips';
@@ -24,16 +23,24 @@ import { providers, sites, type Site } from './providers';
 import { bleibImportBlock, parseProviderReply } from '../../wallet/src/provider-reply';
 import { importRuleTitle, importWorkingRulesView, ruleImportSource, type WorkingImportReview } from './working-rule-view';
 
+// Erase leaves nothing of the old bleib in this window either (LOOPFIX 8, P0): the import's checklist and counts, the
+// tips, the selection. The window opens again on Create, as after a first install.
+export function startOverHere() {
+  try { localStorage.clear(); } catch { /* storage blocked: nothing kept */ }
+  try { sessionStorage.clear(); } catch { /* storage blocked: nothing kept */ }
+  location.replace(location.pathname);
+}
+
+// Delete Everything asks only for the passphrase or passkey (the confirmation is the alert itself, as Erase All Content
+// and Settings asks for the passcode), then starts over at Create instead of a lock screen for an empty bleib.
 export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   showAlert(view.stage, copy.deleteAll, shell => {
-    const typed = input();
-    typed.autocomplete = 'off';
     const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
     const output = alert();
     const erase = button(copy.deleteButton, async () => {
-      if (typed.value !== copy.deleteWords || !proof.valid()) return;
-      const confirmation = copy.deleteWords as 'DELETE EVERYTHING' | 'ALLES LÖSCHEN';
+      if (!proof.valid()) return;
+      const confirmation = 'DELETE EVERYTHING';
       const message = vault?.passphrase === false ? { action: 'vault-delete-all', confirmation }
         : { action: 'owner', command: { action: 'delete-all', confirmation } };
       erase.disabled = true;
@@ -43,19 +50,18 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
         return;
       }
       endSession();
-      // Nothing imported remains, so the import checklist starts over.
-      clearChecklist(localStorage);
+      await ownerMessage({ action: 'owner', command: { action: 'lock' } }).catch(() => undefined);
+      await ownerMessage({ action: 'vault-start-over', confirmed: true }).catch(() => undefined);
       shell.close();
-      await view.locked(copy.deleted);
+      startOverHere();
     });
     erase.classList.add('destructive');
-    const update = () => { erase.disabled = typed.value !== copy.deleteWords || !proof.ready(); };
+    const update = () => { erase.disabled = !proof.ready(); };
     update();
     shell.addEventListener('input', update);
     shell.addEventListener('change', update);
-    shell.addEventListener('close', () => { typed.value = ''; }, { once: true });
     const cancel = button(copy.cancel, () => requestDialogClose(shell));
-    return { message: copy.deleteExplain, body: [field(copy.deleteType, typed), ...proof.controls, output], cancel, actions: [erase], wide: true };
+    return { message: copy.deleteExplain, body: [...proof.controls, output], cancel, actions: [erase], wide: true };
   });
 }
 

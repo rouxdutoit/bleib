@@ -1482,7 +1482,8 @@ async function dialogFixture(page, locale) {
   const commit = warning.locator('button.destructive-fill');
   assert.ok(await cancel.evaluate(node => node === document.activeElement));
   assert.equal(await warning.getByRole('button').count(), 2);
-  await warning.locator('input[type=text]').fill(t('DELETE EVERYTHING', 'ALLES LÖSCHEN'));
+  // LOOPFIX 8: the passphrase alone confirms it; there is no typed DELETE EVERYTHING.
+  assert.equal(await warning.locator('input[type=text]').count(), 0, 'Delete Everything still asks for typed words');
   assert.equal(await commit.isDisabled(), true);
   await warning.locator('input[type=password]').fill('Not submitted');
   assert.equal(await commit.isEnabled(), true);

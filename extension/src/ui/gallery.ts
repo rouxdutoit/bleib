@@ -272,19 +272,19 @@ function sheetStates() {
       save: text('Save', 'Speichern'),
     }, async () => true);
   });
-  // The same alert with an accessory: typed confirmation at full width under the centred text, the destructive action
-  // on Cancel's bezel in destructive ink, enabled only once the words match.
+  // The same alert with an accessory: the passphrase at full width under the centred text, the destructive action on
+  // Cancel's bezel in destructive ink, enabled only once the field holds text (LOOPFIX 8: no typed words).
   const eraseAll = button(text('Delete Everything…', 'Alles löschen …'), () => {
-    const words = text('DELETE EVERYTHING', 'ALLES LÖSCHEN');
     const shell = showAlert(content, text('Delete everything in your bleib?', 'Alles in deinem bleib löschen?'), dialog => {
       const typed = input();
+      typed.type = 'password';
       const erase = button(text('Delete Everything', 'Alles löschen'), () => { outcome.textContent = text('Deleted.', 'Gelöscht.'); dialog.close(); });
       erase.classList.add('destructive');
       erase.disabled = true;
-      typed.addEventListener('input', () => { erase.disabled = typed.value !== words; });
+      typed.addEventListener('input', () => { erase.disabled = !typed.value; });
       return { message: text('This removes your memories, receipts, rules and connections from this device.',
         'Das entfernt deine Erinnerungen, Belege, Regeln und Verbindungen von diesem Gerät.'),
-      body: [field(text(`Type ${words}`, `Gib ${words} ein`), typed)], cancel: button(cancel, () => requestDialogClose(dialog)),
+      body: [field('Passphrase', typed)], cancel: button(cancel, () => requestDialogClose(dialog)),
       actions: [erase], wide: true };
     });
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });

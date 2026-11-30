@@ -75,6 +75,12 @@ export class BrowserVault {
   private policy?: LockSettings;
   private restoreTried = false;
 
+  // After Erase bleib and Start Over, nothing read from the old bleib's storage is kept in memory.
+  forgetSettings() {
+    this.policy = undefined;
+    this.restoreTried = false;
+  }
+
   async lockSettings() {
     return this.policy ??= await readLockSettings();
   }

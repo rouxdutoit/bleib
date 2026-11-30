@@ -190,6 +190,69 @@ async function a2(session) {
   results.push('LOOPFIX 6 bleib sends its own prompt, reads the answer, switches memory off in view on the AI’s settings page, and gives the tab back');
 }
 
+
+// LOOPFIX 8 P0-2, the real-site steps: an import run, then Lock, Forgot Passphrase?, Erase bleib and Start Over, then Create.
+// Erase leaves nothing of the old bleib anywhere bleib keeps things: the window's localStorage and sessionStorage (the
+// import's checklist and counts), storage.local and storage.session, every IndexedDB database, Chat Access and its
+// registered scripts. The new bleib starts at Bring your memories with no counts, and its Not Now works.
+async function e1(session) {
+  const { owner, context, base } = session;
+  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
+  const opened = context.waitForEvent('page');
+  await byName(owner, 'Continue').click();
+  const ai = await opened;
+  await ai.getByText('Reading ChatGPT’s answer…', { exact: true }).waitFor({ timeout: 8000 });
+  await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+    about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.', 'I have asthma.'] }));
+  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  await reveal.waitFor({ timeout: 10_000 });
+  await byName(reveal, 'Leave ChatGPT’s Memory On').click();
+  const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+  await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor({ timeout: 10_000 });
+  const kept = () => owner.evaluate(async () => {
+    const names = (await indexedDB.databases()).map(item => item.name);
+    const filled = [];
+    for (const name of names) {
+      const db = await new Promise(resolve => { const request = indexedDB.open(name); request.onsuccess = () => resolve(request.result); request.onerror = () => resolve(undefined); });
+      if (!db) continue;
+      for (const store of db.objectStoreNames) {
+        const count = await new Promise(resolve => { const request = db.transaction(store).objectStore(store).count(); request.onsuccess = () => resolve(request.result); });
+        if (count) filled.push(`${name}/${store}`);
+      }
+      db.close();
+    }
+    return { local: Object.keys(localStorage), session: Object.keys(sessionStorage), storageLocal: Object.keys(await chrome.storage.local.get()),
+      storageSession: Object.keys(await chrome.storage.session.get()), databases: filled,
+      scripts: (await chrome.scripting.getRegisteredContentScripts()).map(item => item.id).filter(id => id !== 'bleib-installation-marker') };
+  });
+  const before = await kept();
+  assert.ok(before.local.some(key => /import/iu.test(key)), 'the import left nothing in the window to erase: ' + JSON.stringify(before));
+  assert.ok(before.scripts.length, 'Chat Access registered no scripts to erase');
+  await byName(summary, 'Done').click();
+  await summary.waitFor({ state: 'detached' });
+  await owner.locator('.toolbar-lock').click();
+  await byName(owner.locator('.lock-card'), 'Forgot Passphrase?').click();
+  await byName(owner.getByRole('alertdialog', { name: 'Erase bleib and start over?', exact: true }), 'Erase bleib and Start Over').click();
+  await byName(owner, 'Continue with Passkey').waitFor({ timeout: 15_000 });
+  const after = await kept();
+  assert.deepEqual(after, { local: [], session: [], storageLocal: [], storageSession: [], databases: [], scripts: [] },
+    'Erase bleib and Start Over left something behind: ' + JSON.stringify(after));
+  assert.equal(owner.url(), base + '/owner.html', 'the bleib window did not open again on Create');
+  // A true first start: Bring your memories with no counts from the old run, and Not Now goes on to the empty library.
+  await byName(owner, 'Other Options').click();
+  await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+  await chooseOwnPassphrase(owner);
+  await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await owner.getByLabel('Confirm').fill(phrase);
+  await byName(owner, 'Create Your bleib').click();
+  const bring = owner.getByRole('region', { name: 'Bring your memories' });
+  await bring.waitFor({ timeout: 20_000 });
+  assert.doesNotMatch(await owner.locator('main').innerText(), /kept|Your memories are in your bleib/u, 'the new bleib shows the old run');
+  await byName(bring, 'Not Now').click();
+  await owner.getByText('Your memories will appear here.', { exact: true }).waitFor({ timeout: 10_000 });
+  results.push('LOOPFIX 8 P0-2 Erase bleib and Start Over after an import leaves nothing behind; the new bleib starts fresh');
+}
+
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
 async function b1({ context }) {
   const ai = await chat(context, 'gemini');
@@ -871,6 +934,7 @@ const checks = {
   a8: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: a8 },
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
+  e1: { setup: () => ({ skip: false }), run: e1 },
   a4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: a4 },
   b1: { setup: () => ({}), run: b1 },
   b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },

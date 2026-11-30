@@ -20,7 +20,7 @@ import { type Language, type OwnerView } from './owner-controls';
 import { alert, field, progress } from './ui/forms';
 import { showAlert } from './ui/dialog';
 import { pageReport, reportCopy } from './page-report';
-import { review } from './owner-memories';
+import { review, startOverHere } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
 import { approvalWindow, approvals, reconnectWindow } from './owner-sharing';
 import { receipts } from './owner-files-view';
@@ -299,8 +299,7 @@ function eraseAndStartOver(view: OwnerView) {
     const erase = button(copy.eraseButton, async () => {
       if (!view.report(await ownerMessage({ action: 'vault-start-over', confirmed: true }), output)) return;
       shell.close();
-      location.hash = '';
-      location.reload();
+      startOverHere();
     });
     erase.classList.add('destructive');
     return { message: copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
