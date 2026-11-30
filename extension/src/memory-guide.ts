@@ -23,8 +23,8 @@ const settings = {
   // what Claude remembers (real-site run, 30 Nov 2026): the guide names the safe choice.
   claude: { path: '/new#settings/personalization', steps: [
     ['Open Personalization in Settings.', 'Öffne in den Einstellungen „Personalisierung“.'],
-    ['Switch off Generate memory from chats, and Search and reference chats. Your bleib already has what you brought over.',
-      'Schalte „Erinnerungen aus Chats erstellen“ und „Chats durchsuchen und darauf verweisen“ aus. Was du mitgenommen hast, ist schon in deinem bleib.'],
+    ['Switch off Generate memory from chats, and Search and reference chats.',
+      'Schalte „Erinnerungen aus Chats erstellen“ und „Chats durchsuchen und darauf verweisen“ aus.'],
     [pauseAdvice.en, pauseAdvice.de],
   ] },
   // Gemini's memory settings are at /saved-info today (/personalization-settings redirects there): the switches for
@@ -165,8 +165,12 @@ export function memorySettingsUrl(site: Site) {
   return (FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin) + settings[site].path;
 }
 
-export function memorySteps(site: Site, language: 'en' | 'de') {
-  return settings[site].steps.map(step => step[language === 'de' ? 1 : 0]);
+// Said after the switch-off step only where something was brought over from that AI; it would be untrue otherwise.
+const broughtLine = ['Your bleib already has what you brought over.', 'Was du mitgenommen hast, ist schon in deinem bleib.'] as const;
+
+export function memorySteps(site: Site, language: 'en' | 'de', brought = site === 'claude') {
+  const de = language === 'de' ? 1 : 0;
+  return settings[site].steps.map((step, index) => index === 1 && brought ? `${step[de]} ${broughtLine[de]}` : step[de]);
 }
 
 export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false,

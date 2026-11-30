@@ -106,3 +106,9 @@ export function everyAIImported(store: Pick<Storage, 'getItem'>, sites: readonly
   const checklist = readChecklist({ getItem: key => store.getItem(key), setItem: () => {}, removeItem: () => {} }, sites);
   return sites.every(site => checklist?.done[site] !== undefined || store.getItem(`${importedKey}:${site}`) !== null);
 }
+
+// Something was brought over from this AI: the checklist counted it, or the tour marked it (the mark outlives Done).
+export function broughtFrom(store: Pick<Storage, 'getItem'>, sites: readonly Site[], site: Site) {
+  const checklist = readChecklist({ getItem: key => store.getItem(key), setItem: () => {}, removeItem: () => {} }, sites);
+  return (checklist?.done[site] ?? 0) > 0 || store.getItem(`${importedKey}:${site}`) !== null;
+}

@@ -15,6 +15,8 @@ import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit } from './vault-files';
 import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
+import { broughtFrom, emptyMemoryKey } from './import-checklist';
+import { possessive } from './import-reveal-copy';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { menuButton } from './ui/menu';
 import type { SharingChoice } from '../../wallet/src/memory-assistance';
@@ -198,24 +200,32 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   ];
 }
 
-// One row per provider with one control (rule 3): Check in {AI} opens that AI's Memory setting itself, so the row only
-// says the step left, switching it off, or that its Memory is already off where bleib saw it off or you said Done.
+// One row per provider with one control (rule 3): Check in {AI} opens that AI's Memory setting itself. The row says
+// the AI's memory state as bleib last saw it (off, where bleib saw it off or you said Done; on, where you left it on or
+// the run found it on; or not seen yet), then the step left while it may still be on.
 async function providerMemory(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const found = desktop ? undefined : await ownerMessage({ action: 'tour-memory-choices' });
   const choices = (found?.state === 'owner_ok' ? found.value : {}) as Partial<Record<string, string>>;
+  const stored: Record<string, unknown> = desktop ? {} : await chrome.storage.local.get(emptyMemoryKey).catch(() => ({}));
+  const seen = (stored[emptyMemoryKey] ?? {}) as Partial<Record<string, string>>;
   const rows = listRows();
   for (const site of sites) {
     const { name } = providers[site];
     const label = t(`Check in ${name}`, `In ${name} prüfen`);
     const open = desktop ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); })
       : link(label, memorySettingsUrl(site), true);
-    const off = choices[site] === 'off' || choices[site] === 'done';
+    const off = choices[site] === 'off' || choices[site] === 'done' || seen[site] === 'off';
+    const on = !off && (choices[site] === 'later' || seen[site] === 'on');
+    const state = off ? t(`${name}’s memory is off.`, `Das Gedächtnis von ${name} ist aus.`)
+      : on ? t(`${name}’s memory is on.`, `Das Gedächtnis von ${name} ist an.`)
+        : t(`bleib hasn’t seen ${possessive(name)} memory setting yet.`, `bleib hat die Gedächtnis-Einstellung von ${name} noch nicht gesehen.`);
+    const step = memorySteps(site, view.language, !desktop && broughtFrom(localStorage, sites, site))[1];
     const item = element('li');
     item.dataset.providerMemory = site;
+    item.dataset.memoryState = off ? 'off' : on ? 'on' : 'unknown';
     if (off) item.dataset.memoryOff = '';
-    item.append(rowContent(element('div'), providerIcon(name),
-      textPair(name, off ? t(`${name}’s memory is off`, `Das Gedächtnis von ${name} ist aus`) : memorySteps(site, view.language)[1]), open));
+    item.append(rowContent(element('div'), providerIcon(name), textPair(name, off ? state : `${state} ${step}`), open));
     rows.append(item);
   }
   // System Settings never repeats the pane's title as a group heading.

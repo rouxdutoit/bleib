@@ -517,6 +517,28 @@ async function p12({ owner, base }) {
   assert.deepEqual(said.map(([site, off]) => [site, off]), [['chatgpt', true], ['claude', true], ['gemini', false]], 'loop 4 P2-18: ' + JSON.stringify(said));
   assert.match(said[0][2], /ChatGPT’s memory is off/u);
   assert.match(said[2][2], /Switch off/u);
+  // 0.9.11 P2: each row says its AI's memory state, and Claude's row says "Your bleib already has what you brought
+  // over." only when something was brought over from Claude.
+  assert.match(said[2][2], /Gemini’s memory is on\./u, 'an AI left on does not say so');
+  const brought = await owner.evaluate(() => {
+    const keep = Object.fromEntries(Object.entries(localStorage).filter(([key]) => /^(?:importedProvidersV1|bleib-import-checklist)/u.test(key)));
+    for (const key of Object.keys(keep)) localStorage.removeItem(key);
+    return keep;
+  });
+  await choices({});
+  await owner.reload();
+  await waitFor(async () => await rows.count() === 3, 'the pane has no provider rows');
+  const claude = rows.filter({ hasText: 'Claude' });
+  assert.match(await claude.innerText(), /bleib hasn’t seen Claude’s memory setting yet\./u, 'an AI bleib has not seen says no state');
+  assert.doesNotMatch(await claude.innerText(), /already has what you brought over/u, 'Claude’s row claims what was never brought over');
+  await owner.evaluate(() => localStorage.setItem('importedProvidersV1:claude', 'yes'));
+  await owner.reload();
+  await waitFor(async () => await rows.count() === 3, 'the pane has no provider rows');
+  assert.match(await rows.filter({ hasText: 'Claude' }).innerText(), /Your bleib already has what you brought over\./u);
+  await owner.evaluate(brought => {
+    localStorage.removeItem('importedProvidersV1:claude');
+    for (const [key, value] of Object.entries(brought)) localStorage.setItem(key, value);
+  }, brought);
   await choices(kept);
   results.push('P2-12 each Switch Off Memory row has one control and says the step left, or that Memory is off');
 }
