@@ -234,17 +234,18 @@ async function ownerStep(tour: Tour, message: Record<string, unknown>): Promise<
   const action = message.action;
   const step = tour.steps?.find(item => item.site === tour.site);
   if (action === 'tour-owner') {
-    // The answer read from the page goes to the owner window once; a reload falls back to the paste step.
+    // The answer read from the page stays in the run until the person decides in its reveal (Switch Off or Not Now), so
+    // a redraw or reload of the bleib window shows the same reveal again, never the paste step (real-site P0, 0.9.11).
     const answer = tour.stage === 'review' ? step?.answer : undefined;
-    if (answer) await session.set({ [tourKey]: withStep(tour, { answer: undefined }) });
     return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage, answer } };
   }
   if (action === 'tour-memory' && tour.stage === 'review') {
+    const decided = withStep(tour, { answer: undefined });
     if (message.later === true) {
       await recordMemoryChoice(tour.site, 'later');
-      return nextReveal(tour, true);
+      return nextReveal(decided, true);
     }
-    return switchOff(tour);
+    return switchOff(decided);
   }
   // Switch Off was verified on the AI's page: the bleib window said so, and the run goes on to the next reveal.
   if (action === 'tour-next' && tour.stage === 'settings' && tour.switched?.site === tour.site && tour.switched.outcome === 'off') return nextReveal(tour, true);

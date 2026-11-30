@@ -396,11 +396,16 @@ function switchOutcome(site: Site, shell: HTMLDialogElement) {
   });
 }
 
-export async function importAnswer(view: OwnerView, leave: () => void) {
+// The reveal of the AI whose turn it is. The run keeps its answer until the person decides there, so a window drawn
+// again in the meantime (a save made elsewhere, shown as the window comes forward) or reloaded opens the same reveal:
+// `resume` is that check on every drawing, which leaves the window's route alone when no reveal waits.
+export async function importAnswer(view: OwnerView, leave: () => void, resume = false) {
   const state = await tourMessage('owner');
-  if (state.state !== 'owner_ok') { leave(); return; }
-  const { site, stage, answer } = state.value as { site: Site; stage: string; answer?: string };
-  if (stage !== 'review') { leave(); return; }
+  const value = state.value as { site: Site; stage: string; answer?: string } | undefined;
+  if (state.state !== 'owner_ok' || value?.stage !== 'review') { if (!resume) leave(); return; }
+  // A newer drawing of the window has replaced this one, and opens the reveal itself; one reveal shows at a time.
+  if (!view.stage.isConnected || document.querySelector('dialog.import-review-sheet[open]')) return;
+  const { site, answer } = value;
   // The tour moves between the AIs chosen at Start by itself, so the checklist learns which one is open here.
   const started = readChecklist();
   if (started && started.active !== site) storeChecklist(begin(started, site));

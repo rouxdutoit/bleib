@@ -564,7 +564,7 @@ async function render() {
       if (route === 'import-reply') void importAnswer(view, leave);
       else if (route === 'import-paused') importPaused(view);
       else importPicker(view, undefined, undefined, route === 'next-ai');
-    }
+    } else if (unlocked && !exportSite && route !== 'import-done') void importAnswer(view, () => {}, true);
   }
   // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
   // last, so Tab then Space never locks by surprise; the window toolbar still draws first (loop 4 design P2-6). The
