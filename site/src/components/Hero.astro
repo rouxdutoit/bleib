@@ -41,7 +41,7 @@ const githubHref = GITHUB_URL || routes.developers[lang];
           return (
             <div class="body s1 s2 s3" role="tabpanel" id={`ex-${i}`} aria-labelledby={`ex-tab-${i}`} tabindex="0" hidden={i !== 0} data-steps="3" data-start="600" data-gaps="700,1600" data-step="3" {...(i === 0 ? { 'data-sv': 'hero' } : {})}>
               <p class="sr-only summary" data-typed={x.typed} data-title={pv.title}>{x.typed} {pv.title}: {x.facts.map((f) => f.t).join(', ')}.</p>
-              <BleibCard title={pv.title} sub={pv.sub} facts={x.facts} controls={s.leaveOut} />
+              <BleibCard title={pv.title} sub={pv.sub.replace('{ai}', x.ai)} facts={x.facts} controls={s.leaveOut} />
               <div aria-hidden="true">
                 <Composer typed={x.typed} filled>
                   <AttachChip title={pv.attachment} facts={facts} />

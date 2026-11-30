@@ -76,8 +76,8 @@ const en = {
   },
   preview: {
     examples: 'Examples',
-    title: 'Added automatically',
-    sub: 'From your bleib',
+    title: 'bleib remembered',
+    sub: 'Just what {ai} needs',
     attachment: 'About me',
     tabs: [
       {
@@ -270,8 +270,8 @@ const de: Strings = {
   },
   preview: {
     examples: 'Beispiele',
-    title: 'Automatisch hinzugefügt',
-    sub: 'Aus deinem bleib',
+    title: 'bleib hat’s gemerkt',
+    sub: 'Nur das Nötige für {ai}',
     attachment: 'Über mich',
     tabs: [
       {
