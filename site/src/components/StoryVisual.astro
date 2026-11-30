@@ -147,7 +147,7 @@ const caption = [
       )}
 
       {scene === 5 && (
-        /* Two groups, as in Settings, every row the same memory switch. Your bleib's turns on, in bleib yellow, and pulls
+        /* Two groups, as in Settings, every row the same memory switch. Your bleib's turns on, green like any switch, and pulls
            in all three AIs' memories at once (its line says so); then, in each AI's settings, its switch goes off, one
            after another. */
         <div class="card list-card switch-card">
@@ -210,13 +210,13 @@ const caption = [
   .rtime { flex: none; }
   /* Until the newest receipt arrives, the row below it is the first one and has no line above it. */
   [data-step='0'] .rcpt-card li.at-1 + li .cell::before { opacity: 0; }
-  /* bleib's own switch starts off and turns on in bleib yellow at step 1; its line crossfades through the import. */
+  /* bleib's own switch starts off and turns on, in system green like any switch, at step 1; its line crossfades through the import. */
   .blk.stt { display: grid; justify-items: start; }
   .stt, .stt span { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stt > .crossfade { display: grid; justify-items: start; }
   .toggle.bt { background: var(--fill); }
   .toggle.bt::after { transform: none; }
-  :global(.s1) .toggle.bt { background: #f6e79a; }
+  :global(.s1) .toggle.bt { background: var(--ok); }
   :global(.s1) .toggle.bt::after { transform: translateX(20px); }
   .group > li.imp + li.cell::before { content: ''; position: absolute; top: 0; right: 0; left: 57px; border-top: 1px solid var(--hairline); }
   .btile { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
