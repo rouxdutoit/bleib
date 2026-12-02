@@ -9,18 +9,9 @@ export function initMemoryImport(): void {
     const settings = scene.querySelector<HTMLElement>('[data-provider-settings]');
     if (!settings) continue;
 
-    const switches = [...settings.querySelectorAll<HTMLInputElement>('input[role="switch"]')];
-    const touched = new Set<HTMLInputElement>();
+    const switches = [...settings.querySelectorAll('[data-memory-switch]')];
     const timers: number[] = [];
     let prepared = false;
-
-    for (const control of switches) {
-      control.addEventListener('change', () => touched.add(control), { once: true });
-    }
-
-    function setSwitch(control: HTMLInputElement, checked: boolean): void {
-      if (!touched.has(control)) control.checked = checked;
-    }
 
     const measureSettings = () => scene.style.setProperty('--import-settings-height', `${settings.offsetHeight}px`);
     const layout = new ResizeObserver(measureSettings);
@@ -30,15 +21,15 @@ export function initMemoryImport(): void {
     function followScene(): void {
       if (!scene.classList.contains('motion-ready')) return;
       if (!prepared) {
-        switches.forEach(control => setSwitch(control, true));
+        switches.forEach(indicator => indicator.setAttribute('data-on', ''));
         prepared = true;
       }
       if (!scene.classList.contains('s4')) return;
 
       observer.disconnect();
       layout.disconnect();
-      switches.forEach((control, index) => {
-        timers.push(window.setTimeout(() => setSwitch(control, false), SETTINGS_REVEAL_PAUSE + index * SWITCH_STAGGER));
+      switches.forEach((indicator, index) => {
+        timers.push(window.setTimeout(() => indicator.removeAttribute('data-on'), SETTINGS_REVEAL_PAUSE + index * SWITCH_STAGGER));
       });
     }
 
@@ -51,7 +42,7 @@ export function initMemoryImport(): void {
       observer.disconnect();
       layout.disconnect();
       timers.forEach(timer => window.clearTimeout(timer));
-      switches.forEach(control => setSwitch(control, false));
+      switches.forEach(indicator => indicator.removeAttribute('data-on'));
     });
   }
 }

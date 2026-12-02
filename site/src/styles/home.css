@@ -137,7 +137,7 @@
   inline-size: 100%;
   max-inline-size: 34rem;
   margin: 0;
-  scroll-margin-top: calc(var(--site-header-height) + 1rem);
+  scroll-margin-top: calc(var(--site-header-height) + var(--site-header-offset) + 1rem);
 }
 
 .bleib-editorial .hero .motion-demo .live-hero-chat {

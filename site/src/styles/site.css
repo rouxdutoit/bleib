@@ -3,17 +3,16 @@
 /* Theme */
 :root {
   --site-header-height: 5.25rem;
-  --layout-guide-width: min(1440px, calc(100% - 64px));
+  --site-header-offset: .75rem;
   --editorial-width: 74rem;
   --editorial-inset: clamp(1.375rem, 5.3vw, 4.5rem);
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
   --editorial-body-size: clamp(1.125rem, 1.7vw, 1.375rem);
 
   --site-page-rgb: 242 242 242;
-  --layout-guide-color: rgb(25 25 25 / .14);
-  --layout-guide-joint: rgb(25 25 25 / .32);
   --site-page: rgb(var(--site-page-rgb));
   --site-ink: #191919;
+  --site-section-rule: color-mix(in srgb, var(--site-ink) 14%, transparent);
   --site-muted: #595752;
   --site-focus: #445baa;
   --site-tray: #f0eeea;
@@ -57,8 +56,6 @@
 
 :root[data-theme="dark"] {
   --site-page-rgb: 0 0 0;
-  --layout-guide-color: rgb(244 243 241 / .13);
-  --layout-guide-joint: rgb(244 243 241 / .25);
   --site-ink: #f4f3f1;
   --site-muted: #bdbdbd;
   --site-focus: #ddd;
@@ -66,12 +63,10 @@
 
   --site-card: #272727;
   --site-card-shadow: 0 18px 42px -26px #000b, 0 2px 6px #0004;
-  --site-card-edge: rgb(255 255 255 / .16);
+  --site-card-edge: transparent;
   --site-card-muted: #d8d8d8;
   --glass-card-tint: rgb(255 255 255 / .065);
-  --glass-card-reflection: rgb(255 255 255 / .24);
-  --glass-card-rim: rgb(255 255 255 / .13);
-  --glass-card-edge-shadow: rgb(0 0 0 / .40);
+  --glass-card-frame: 0 0 transparent;
   --glass-header-fill: rgb(255 255 255 / .06);
   --site-mark-tile: #191919;
   --site-mark-color: #fff;
@@ -167,55 +162,6 @@ body.bleib-site {
   block-size: clamp(42rem, 123svh, 70rem);
 }
 
-/* A single pair of page guides shares its width with the rule beneath the navbar. */
-.bleib-site::before,
-.bleib-site .site-header::before,
-.bleib-site .site-header::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inline-size: var(--layout-guide-width);
-  margin-inline: auto;
-  pointer-events: none;
-}
-
-.bleib-site::before {
-  inset-block: 0;
-  z-index: 51;
-  border-inline: 1px solid var(--layout-guide-color);
-}
-
-.bleib-site .site-header::after {
-  inset-block-end: 0;
-  border-block-end: 1px solid var(--layout-guide-color);
-}
-
-/* The short strokes center on the rule and extend inward from each guide. */
-.bleib-site .site-header::before {
-  --guide-stroke: linear-gradient(var(--layout-guide-joint), var(--layout-guide-joint));
-  inset-block-end: -4px;
-  z-index: 1;
-  block-size: 9px;
-  background:
-    var(--guide-stroke) left center / 1px 9px,
-    var(--guide-stroke) right center / 1px 9px,
-    var(--guide-stroke) left center / 5px 1px,
-    var(--guide-stroke) right center / 5px 1px;
-  background-repeat: no-repeat;
-}
-
-.bleib-site .site-header[data-hidden]::before {
-  visibility: hidden;
-}
-
-@media (width <= 767px), (forced-colors: active) {
-  .bleib-site::before,
-  .bleib-site .site-header::before,
-  .bleib-site .site-header::after {
-    display: none;
-  }
-}
-
 .bleib-site :is(.story .more, .doc .sec-c a, .doc .hub a, .site-header .links a, .site-footer a):is(:hover, :focus-visible),
 .bleib-site :is(.story .more, .doc .sec-c a, .doc .hub a, .site-header .links a, .site-footer a):is(:hover, :focus-visible) :is(.lbl, .hub-t) {
   text-decoration: none;
@@ -249,14 +195,17 @@ body.bleib-site {
 
 /* Navigation and footer */
 .bleib-site .site-header .frame {
-  width: var(--editorial-track);
+  width: 100%;
   height: var(--site-header-height);
   gap: clamp(.875rem, 2.1vw, 1.875rem);
-  padding: 0;
+  padding-inline: 1rem;
   border: 0;
 }
 
 .bleib-site .site-header {
+  inline-size: min(calc(var(--editorial-track) + 2rem), calc(100% - 1.5rem));
+  margin-inline: auto;
+  border-radius: var(--glass-card-radius);
   background: var(--page);
 }
 
@@ -343,6 +292,18 @@ body.bleib-site {
   width: var(--editorial-track);
 }
 
+@media (width > 960px) {
+  .bleib-site .site-footer { position: relative; }
+  .bleib-site .site-footer::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    inline-size: var(--editorial-track);
+    margin-inline: auto;
+    border-block-start: 1px solid var(--site-section-rule);
+  }
+}
+
 .bleib-site .site-footer a[aria-current="page"] {
   color: var(--ink);
 }
@@ -361,7 +322,7 @@ body.bleib-site {
   }
 
   .bleib-site .site-header[data-hidden] {
-    transform: translateY(-100%);
+    transform: translateY(calc(-100% - var(--site-header-offset)));
   }
 
   .bleib-site .site-header .header-example,
@@ -422,8 +383,8 @@ body.bleib-site {
     inset-inline-end: 0;
     inset-block-start: calc(100% + .5rem);
     inline-size: min(100%, 22rem);
-    max-block-size: calc(100vh - var(--site-header-height) - 1rem);
-    max-block-size: max(0px, calc(100dvh - var(--site-header-height) - 1rem - env(safe-area-inset-bottom, 0px)));
+    max-block-size: calc(100vh - var(--site-header-height) - var(--site-header-offset) - 1rem);
+    max-block-size: max(0px, calc(100dvh - var(--site-header-height) - var(--site-header-offset) - 1rem - env(safe-area-inset-bottom, 0px)));
     overflow-y: auto;
     overscroll-behavior: contain;
     opacity: 0;
@@ -628,10 +589,6 @@ body.bleib-site {
   box-shadow: none;
 }
 
-.glass-notice > .glass-card-optics::after {
-  background-image: url('../assets/notification-grain.png');
-}
-
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .glass-card-optics {
     background: var(--glass-fallback-fill, transparent);
@@ -730,7 +687,7 @@ body.bleib-site {
 
 /* Supporting pages */
 .bleib-site.bleib-inner :is(.doc, .nf) {
-  --inner-rule: color-mix(in srgb, var(--ink) 14%, transparent);
+  --inner-rule: var(--site-section-rule);
   --inner-wash: color-mix(in srgb, var(--ink) 6%, transparent);
   --inner-surface: var(--site-card);
   --inner-private: #33312e;
@@ -743,6 +700,10 @@ body.bleib-site {
   --on-card-muted: var(--muted);
   --rail: var(--inner-rule);
   color: var(--ink);
+}
+
+:root[data-theme="dark"] .bleib-site.bleib-inner :is(.doc, .nf) {
+  --card-border: 1px solid transparent;
 }
 
 .bleib-site.bleib-inner :is(.hero-in.wrap, .doc-body .sec.wrap, .nf-in.wrap) {

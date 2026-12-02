@@ -51,7 +51,7 @@ const caption = [
 <div class:list={['sv', chat ? 'chat-visual' : finished]} {...(chat ? {} : play)} data-memory-import={scene === 5 || undefined}>
   <div class={tray ? 'tray' : undefined}>
     {caption && <p class="sr-only">{caption}</p>}
-    <div class:list={['stack', 'glass-backdrop', scene === 5 && 'glass-unfold']} aria-hidden={scene === 3 || scene === 5 ? undefined : 'true'}>
+    <div class:list={['stack', 'glass-backdrop', scene === 5 && 'glass-unfold']} aria-hidden={scene === 3 ? undefined : 'true'}>
       {scene === 0 && (
         <div class="card list-card glass-card import-card">
           <GlassOptics />
@@ -175,14 +175,11 @@ const caption = [
             <ul class="group">
               {c.any.providers.map((p) => (
                 <li>
-                  <label class="cell memory-option">
+                  <div class="cell">
                     <img class:list={['app', { mono: !p.color }]} src={p.color || p.icon} alt="" width="42" height="42" />
                     <span class="cell-k"><span class="t-body">{p.name}</span><span class="t-sub c-2 blk">{c.off.setting}</span></span>
-                    <span class="memory-switch">
-                      <input type="checkbox" role="switch" autocomplete="off" {...{ switch: '' }} />
-                      <span class="toggle" aria-hidden="true"></span>
-                    </span>
-                  </label>
+                    <span class="toggle" data-memory-switch aria-hidden="true"></span>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -347,7 +344,7 @@ const caption = [
     background: var(--fill);
   }
   .switch-card .import-toggle,
-  .memory-switch > input:checked + .toggle {
+  .switch-card .toggle[data-on] {
     --thumb-offset: 20px;
     --track-opacity: 1;
   }
@@ -375,11 +372,6 @@ const caption = [
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16);
     transform: translateX(var(--thumb-offset, 0px));
   }
-  .memory-option { cursor: pointer; }
-  .memory-switch { position: relative; display: grid; place-items: center; flex: none; min-height: 44px; }
-  .memory-switch > input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-  .memory-switch .toggle { margin: 0; }
-  .memory-switch > input:focus-visible + .toggle { outline: 2px solid var(--focus); outline-offset: 3px; }
 
   @media (prefers-reduced-motion: no-preference) {
     .switch-card .toggle { --switch-motion: 300ms cubic-bezier(.36, .03, .34, 1); }
@@ -396,7 +388,6 @@ const caption = [
     .switch-card .toggle { outline: 1px solid ButtonText; }
     .switch-card .toggle::before { forced-color-adjust: none; background: Highlight; }
     .switch-card .toggle::after { forced-color-adjust: none; background: ButtonText; }
-    .memory-switch > input:focus-visible + .toggle { outline-color: Highlight; }
   }
   /* Scene 1: each row says which AI the detail came from, under its kind. */
   .import-card .cell { min-height: 56px; }
