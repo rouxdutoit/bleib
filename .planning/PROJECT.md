@@ -68,7 +68,7 @@ Use the same details with ChatGPT, Claude and Gemini, decide what to share and s
 - **Language**: plain words in the interface; German and English written natively
 - **Accessibility**: WCAG 2.2 AA / BITV 2.0 from day one
 - **Hosting**: Bunny.net in the EU (storage in Frankfurt with a Stockholm copy, EU-only delivery; DNS for bleib.dev at Cloudflare since 27 Nov 2026, DNS only), deployed by GitHub Actions like Fazit
-- **Brand**: keep the bleib mark (gold #f6e79a, black tile) and name; trademark still to be checked
+- **Brand**: keep the bleib name, the monochrome mark with transparent cutouts and the neutral-glass visual design across the site and extension. Trademark still to be checked.
 - **Website licensing**: follow Roze's structure and feel, but no copying of its text, images, code or assets
 
 ## Key Decisions

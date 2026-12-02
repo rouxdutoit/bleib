@@ -882,6 +882,21 @@ html:has(> body.popup) { overflow: hidden; }
   --focus: var(--notice-ink);
 }
 .automatic-add-toggle[aria-expanded=true] > .brand-mark { visibility: hidden; }
+/* A two-line receipt centres its tile in the heading, rather than at the card's top inset. */
+@supports not ((anchor-scope: --automatic-add-mark) and (top: anchor(center))) {
+  .automatic-add-notice:has(.chat-title-text > br) > .automatic-add-toggle[aria-expanded=true] {
+    margin-block-start: calc(var(--bleib-card-inset) - var(--toggle-overhang) + (var(--notice-header-tile) - var(--bleib-card-tile)) / 2);
+  }
+}
+/* Tether to the tile itself when available, including headings that wrap to further lines. */
+@supports (anchor-scope: --automatic-add-mark) and (top: anchor(center)) {
+  .automatic-add-notice { position: relative; anchor-scope: --automatic-add-mark; }
+  .automatic-add-details > .bleib-card > .chat-title > .bleib-card-mark { anchor-name: --automatic-add-mark; }
+  .automatic-add-notice > .automatic-add-toggle[aria-expanded=true] {
+    position: absolute; position-anchor: --automatic-add-mark;
+    inset: auto; top: anchor(center); left: anchor(center); margin: 0; translate: -50% -50%;
+  }
+}
 .automatic-add-details {
   grid-area: 1 / 1;
   display: grid;
@@ -1186,6 +1201,9 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .pill-detail-words { display: block; min-inline-size: 0; white-space: normal; }
 .pill-detail:not([popover]) { position: fixed; inset: var(--anchor-block) auto auto var(--anchor-inline); scroll-margin: var(--space-2); }
+/* A backdrop filter captures fixed descendants; the non-native preview needs viewport coordinates. */
+:is(.glass, .surface .card, .bleib-card):has(.pill-detail:not([popover])) { backdrop-filter: none; }
+.bleib-card:not(.save-offer):has(.pill-detail:not([popover])) { background: var(--tell-fill); }
 /* The editable rule pill is as wide as its words and grows as you type, up to its maximum. */
 .bleib-card-pills input.pill[data-ui=pill] {
   field-sizing: content; inline-size: auto; min-inline-size: var(--target-accessory); max-inline-size: min(100%, var(--notice-edit-max));

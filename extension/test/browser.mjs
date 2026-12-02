@@ -32,7 +32,7 @@ let daemon;
 let owner;
 let ownerTab;
 const selected = process.argv[2];
-const suite = ['en-US', 'de-DE', 'firefox'].includes(selected) ? selected : 'fixture';
+const suite = process.env.BLEIB_BROWSER_SUITE ?? (['en-US', 'de-DE', 'firefox'].includes(selected) ? selected : 'fixture');
 let scans = 0;
 let flows = 0;
 let context;
@@ -888,6 +888,22 @@ async function expectPillsAfterRender(page, t, locale) {
 async function automaticAndShortcut(t, locale) {
   const draft = 'Plan a weekend in Lisbon';
   const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
+  const openAutomatic = async chat => {
+    const toggle = chat.locator('.chat-tells .automatic-add-toggle');
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await chat.locator('.automatic-add-details').evaluate(node => node.inert), true);
+    assert.equal(await chat.locator('.automatic-add-details .pill-remove:visible').count(), 0);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    const before = await editor.innerText();
+    await toggle.evaluate(node => node.click());
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'an untrusted click opened the automatic notice');
+    await toggle.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await chat.locator('.automatic-add-details').evaluate(node => node.inert), false);
+    assert.equal(await editor.innerText(), before, 'opening automatic details changed the draft');
+    await chat.locator('.automatic-add-details .receipt-popover > button').waitFor();
+  };
   for (let attempt = 0; attempt < 3; attempt++) {
     const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(first, 360, 'light');
@@ -929,6 +945,7 @@ async function automaticAndShortcut(t, locale) {
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
   // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
+  await openAutomatic(next);
   const chips = next.locator('.chat-tells .pill-remove');
   await chips.first().waitFor();
   assert.match(await box.innerText(), /^(?:About me|Über mich): /u);
@@ -942,6 +959,7 @@ async function automaticAndShortcut(t, locale) {
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
+  await openAutomatic(mixed);
   await mixed.locator('.chat-tells .pill-remove').first().waitFor();
   assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
   const lines = (await mixedDraft.innerText()).split('\n');

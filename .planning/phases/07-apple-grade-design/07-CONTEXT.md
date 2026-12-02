@@ -2,7 +2,7 @@
 
 Apply public macOS 27 guidance to the desktop extension and shared desktop owner renderer. Review at 1280 × 800 and 1440 × 900, with a 360 px accessibility and reflow check. The November 25, 2026 landing-page audit supplies vocabulary and product behavior. The [design system](../../../docs/design/bleib-hig.md) records the sources and component decisions.
 
-- Use floating material for transient controls and stable surfaces for reading. Keep the bleib mark and the yellow completion tick.
+- Use neutral glass for transient controls and stable surfaces for reading. Keep the monochrome bleib mark and a visible tick on completion.
 - Start in the device language and use a menu in Settings to change it.
 - Present separate saves for the encrypted backup and recovery kit. Ask the person to confirm after both downloads finish. Chrome offers passkey-first when its capability check finds a viable route, with a passphrase and restore in Other Options. Firefox opens directly at passphrase setup.
 - Preserve exact previews, all current proof requirements, provider permissions and the receipt-before-release boundary.

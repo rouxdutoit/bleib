@@ -9,7 +9,8 @@ export async function crossInkIssues(page, selector = '.notice-x', label = '') {
   const issues = [];
   await page.mouse.move(0, 0);
   const scale = await page.evaluate(() => devicePixelRatio);
-  const circles = await page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.checkVisibility())
+  const circles = await page.locator(selector).evaluateAll(nodes => nodes.filter(node =>
+    node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !node.closest('[inert]'))
     .map(node => {
       const box = node.getBoundingClientRect();
       return { name: node.getAttribute('aria-label'), x: box.left + scrollX, y: box.top + scrollY, size: box.width, height: box.height };
