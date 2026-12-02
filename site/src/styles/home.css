@@ -146,10 +146,6 @@
   --hairline: var(--hero-composer-line);
 }
 
-.bleib-editorial .motion-demo .live-stage {
-  gap: 14px;
-}
-
 .bleib-editorial .motion-demo .live-notice .fill {
   padding: 13px;
 }
@@ -381,10 +377,6 @@
   .bleib-editorial .hero.has-live-card .eyebrow {
     margin-block-end: 1.5rem;
   }
-
-  .bleib-editorial .motion-demo .live-stage {
-    gap: 9px;
-  }
 }
 
 @media (forced-colors: active) {
@@ -454,17 +446,6 @@
   font-weight: 400;
   letter-spacing: -.006em;
   line-height: 18px;
-}
-
-@media (forced-colors: active) {
-  .bleib-editorial .story #scene-6 .import-toggle {
-    outline: 1px solid CanvasText;
-  }
-
-  .bleib-editorial .story #scene-6 .import-toggle::after {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
 }
 
 /* Vault edit example */

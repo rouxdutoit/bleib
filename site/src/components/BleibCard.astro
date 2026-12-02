@@ -45,7 +45,7 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .drop { position: relative; z-index: 1; opacity: 0; visibility: hidden; transform: translateY(-14px); will-change: transform; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move), visibility 0s linear var(--t-open); }
   :global(.s2) .drop.at-2, :global(.s3) .drop.at-3 { opacity: 1; visibility: visible; transform: translateY(0); transition-delay: 0s; }
   /* Two rows on every screen: the title, then each detail as a pill with its own symbol. */
-  .fill { margin: var(--bleib-card-margin, 0); padding: 10px 10px 10px 12px; border-radius: 14px; color: var(--site-notice-ink); display: grid; gap: 8px; }
+  .fill { padding: 10px 10px 10px 12px; border-radius: 14px; color: var(--site-notice-ink); display: grid; gap: 8px; }
   /* The tile spans both lines of the heading. */
   .fill-head { margin: 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
   .fill-head > :global(.mark-tile) { grid-row: 1 / 3; }

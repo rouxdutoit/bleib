@@ -252,27 +252,6 @@ h3 {
 .s1 .press.at-1, .s2 .press.at-2, .s3 .press.at-3 {
   animation: press 0.3s var(--ease);
 }
-.toggle {
-  position: relative;
-  flex: none;
-  width: 51px;
-  height: 31px;
-  margin-inline-start: auto;
-  border-radius: 999px;
-  background: var(--ok);
-}
-.toggle::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16);
-  transform: translateX(20px);
-}
 .fx-pop { --fx: fx-pop; --fx-ease: var(--spring); }
 @keyframes fx-pop { from { transform: scale(0); } to { transform: none; } }
 @keyframes fx-click { 40% { transform: scaleY(0.9); } }

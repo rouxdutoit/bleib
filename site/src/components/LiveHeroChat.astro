@@ -30,7 +30,7 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
           return (
             <section class="live-panel s3" role="tabpanel" id={`${id}-${i}`} aria-labelledby={`${id}-tab-${i}`} tabindex={i === 0 ? 0 : -1} data-live-panel data-prompt={example.typed} data-notice-sub={noticeSub(example.ai)} hidden={i !== 0}>
               <p class="sr-only" data-example-summary>{example.typed} {demoCopy.title}: {facts.join(', ')}.</p>
-              <div aria-hidden="true">
+              <div class="live-draft" aria-hidden="true">
                 <Composer typed={example.typed} filled>
                   <AttachChip title={demoCopy.attachment} facts={facts.join(' · ')} />
                 </Composer>
@@ -61,9 +61,12 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
 
 <style>
   .live-hero-chat { width: 100%; margin-inline: auto; }
-  .live-stage { position: relative; display: grid; gap: 8px; padding: 16px; }
+  .live-stage { position: relative; display: grid; gap: var(--chat-notice-gap); padding: 16px; }
   .live-panels { display: grid; min-width: 0; }
-  .live-panel { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+  .live-panel { grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; }
+  /* Let every draft fill the reserved panel height so its top edge never moves between tabs. */
+  .live-draft, .live-draft > :global(.composer) { display: flex; flex: 1; flex-direction: column; }
+  .live-draft :global(.input) { flex: 1; }
   .live-panel[hidden] { display: block !important; visibility: hidden; }
   .live-panel:focus-visible { outline-offset: -2px; border-radius: 22px; }
   .live-hero-chat:not([data-enhanced]) :global([role="tablist"]) { display: none; }

@@ -51,7 +51,7 @@ const caption = [
 <div class:list={['sv', chat ? 'chat-visual' : finished]} {...(chat ? {} : play)} data-memory-import={scene === 5 || undefined}>
   <div class={tray ? 'tray' : undefined}>
     {caption && <p class="sr-only">{caption}</p>}
-    <div class="stack glass-backdrop" aria-hidden={scene === 3 || scene === 5 ? undefined : 'true'}>
+    <div class:list={['stack', 'glass-backdrop', scene === 5 && 'glass-unfold']} aria-hidden={scene === 3 || scene === 5 ? undefined : 'true'}>
       {scene === 0 && (
         <div class="card list-card glass-card import-card">
           <GlassOptics />
@@ -299,7 +299,7 @@ const caption = [
   :global(.s2) .vault-type { display: inline-block; }
 
   .privacy-flow { padding: 14px; }
-  .privacy-notice { margin-bottom: 10px; }
+  .privacy-notice { margin-block-end: var(--chat-notice-gap); }
   .privacy-ask {
     padding: 10px 12px; border-radius: 14px;
     color: var(--site-notice-ink, var(--label));
@@ -337,59 +337,65 @@ const caption = [
   }
   .import-status { font-weight: 600; overflow-wrap: anywhere; }
   .import-memory { overflow-wrap: anywhere; }
-  .switch-card .toggle { background: var(--fill); }
+  .switch-card .toggle {
+    position: relative;
+    flex: none;
+    margin-inline-start: auto;
+    inline-size: 51px;
+    block-size: 31px;
+    border-radius: 999px;
+    background: var(--fill);
+  }
+  .switch-card .import-toggle,
+  .memory-switch > input:checked + .toggle {
+    --thumb-offset: 20px;
+    --track-opacity: 1;
+  }
+  .sv:global(.motion-ready:not(.s2)) .import-toggle {
+    --thumb-offset: 0px;
+    --track-opacity: 0;
+  }
   .switch-card .toggle::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background: var(--ok);
-    opacity: 0;
+    opacity: var(--track-opacity, 0);
   }
-  .switch-card .import-toggle::before,
-  .memory-switch > input:checked + .toggle::before { opacity: 1; }
-  .sv:global(.motion-ready:not(.s2)) .import-toggle::before { opacity: 0; }
-  .sv:global(.motion-ready:not(.s2)) .import-toggle::after { transform: none; }
+  .switch-card .toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    inline-size: 27px;
+    block-size: 27px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16);
+    transform: translateX(var(--thumb-offset, 0px));
+  }
   .memory-option { cursor: pointer; }
   .memory-switch { position: relative; display: grid; place-items: center; flex: none; min-height: 44px; }
   .memory-switch > input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
   .memory-switch .toggle { margin: 0; }
-  .memory-switch > input:not(:checked) + .toggle::after { transform: none; }
   .memory-switch > input:focus-visible + .toggle { outline: 2px solid var(--focus); outline-offset: 3px; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .switch-card .toggle::before { transition: opacity 280ms var(--ease); }
-    .switch-card .toggle::after { transition: transform 280ms var(--ease); }
-    /* Open the painted card over its reserved space without resizing the refraction surface. */
-    [data-memory-import]:global(.motion-ready) { --import-closed: inset(0 0 var(--import-settings-height, 0px) round 20px); }
-    [data-memory-import]:global(.motion-ready) .stack { position: relative; }
-    [data-memory-import]:global(.motion-ready.s4) .stack::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 20px;
-      box-shadow: var(--site-card-shadow);
-      pointer-events: none;
-      animation: import-shadow 260ms var(--ease) 340ms backwards;
-    }
-    [data-memory-import]:global(.motion-ready) .switch-card { box-shadow: none; }
-    [data-memory-import]:global(.motion-ready:not(.s4)) .switch-card { clip-path: var(--import-closed); }
+    .switch-card .toggle { --switch-motion: 300ms cubic-bezier(.36, .03, .34, 1); }
+    .switch-card .toggle::before { transition: opacity var(--switch-motion); }
+    .switch-card .toggle::after { will-change: transform; transition: transform var(--switch-motion); }
+    [data-memory-import]:global(.motion-ready:not(.s4)) .stack { --glass-inset: var(--import-settings-height, 0px); }
+    [data-memory-import]:global(.motion-ready.s4) .stack { --glass-open-time: 520ms; }
     [data-memory-import]:global(.motion-ready:not(.s4)) .provider-settings { visibility: hidden; opacity: 0; translate: 0 -8px; }
-    [data-memory-import]:global(.motion-ready.s4) .switch-card {
-      animation: open-import-card 520ms var(--ease-move);
-    }
     [data-memory-import]:global(.motion-ready.s4) .provider-settings {
       transition: opacity 320ms var(--ease) 130ms, translate 390ms var(--ease-move) 130ms;
     }
-    @keyframes open-import-card {
-      from { clip-path: var(--import-closed); }
-      to { clip-path: inset(0 round 20px); }
-    }
-    @keyframes import-shadow { from { opacity: 0; } }
   }
   @media (forced-colors: active) {
-    .memory-switch .toggle { outline: 1px solid ButtonText; }
-    .memory-switch .toggle::after { forced-color-adjust: none; background: ButtonText; }
+    .switch-card .toggle { outline: 1px solid ButtonText; }
+    .switch-card .toggle::before { forced-color-adjust: none; background: Highlight; }
+    .switch-card .toggle::after { forced-color-adjust: none; background: ButtonText; }
     .memory-switch > input:focus-visible + .toggle { outline-color: Highlight; }
   }
   /* Scene 1: each row says which AI the detail came from, under its kind. */
@@ -398,7 +404,8 @@ const caption = [
 
   /* Quiet saving */
   /* Scene 2: a chat window, as in the hero. The message lands just after send is pressed. */
-  .chat { --bleib-card-margin: 0 0 8px; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; }
+  .chat { display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; }
+  .chat > :global(.drop) { margin-block-end: var(--chat-notice-gap); }
   /* Nothing in the window ever shrinks to make room, so the message, bleib's card and the box can never overlap. */
   .chat > :global(*) { flex: none; }
   /* .sv p resets margins, so the bubble names .sv too, or it would sit right on bleib's card. */
