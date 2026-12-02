@@ -38,7 +38,7 @@ const { title, facts, at = 3 } = Astro.props;
   /* Only the opening is animated: going back to the start (as the page loads, or on a replay) is instant, so the box
      never shrinks in front of you. */
   .chip { will-change: transform; position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 8px 30px 8px 8px; border-radius: 14px; background: var(--fill); }
-  .chip-app { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
+  .chip-app { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #0a0a0a; color: #fff; }
   .chip-text { min-width: 0; display: flex; flex-direction: column; }
   .chip-title { font-weight: 600; color: var(--label); }
   .chip-facts { color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

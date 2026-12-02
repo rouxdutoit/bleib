@@ -62,9 +62,9 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 
 Static checks, offline trust-boundary tests, dependency audits and browser fixtures enforce the rules above. Native keyring prompts, OS distribution and store installation also require platform acceptance checks recorded in the phase verification.
 
-## Website and product: bleib notifications are always bleib yellow (founder instruction, 26 Nov 2026)
+## Product notification design (founder instruction, 26 Nov 2026)
 
-Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike, except a private ask, which is its black inverse (below). That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
+Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike, except a private ask, which is its black inverse (below). That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts in the extension. The colours never follow the theme.
 
 | Part | Value |
 | --- | --- |
@@ -80,10 +80,10 @@ Every notification bleib shows is bleib yellow with black ink, in light mode and
 | Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
 | Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |
 
-Marketing site exception (founder, 26 Nov 2026): the site's light theme already has a yellow page and yellow trays, so there the notices and receipts shown as product mock-ups on a tray ("Claude used Travel", "Shared with Claude") are ordinary white cards in light mode and bleib yellow only in dark mode. bleib's card inside a chat window (hero, scene 2) is yellow in both themes, because the window itself is white or dark. In the product itself the rule above has no exception.
+Marketing site design: `site/src/styles/site.css` defines the warm white and charcoal themes, and the website demos use blush notices. The health pill adds emphasis to the approval demo. The site uses Inter, shared navigation, and the same palette on the landing and supporting pages.
 
 Asks are notifications too (founder, 29 Nov 2026): a permission prompt such as sharing health notes is bleib's yellow notice above the message box, like every other, with the question on top ("Share with Claude?"), the detail as a pill and the answer as the button on the right. Each pill's remove × appears only once the detail is added.
 
 Pitfall: never write theme overrides as global selectors that can reach into the notification (for example a dark-mode rule on every `.app` tile). One such rule turned bleib's tile cream on the live site. Give the notification's parts their own class names and keep their colours fixed.
 
-Reference implementation: `site/src/components/BleibCard.astro` (the card in a chat) and the `.note` styles in `site/src/components/StoryVisual.astro` (notices and receipts on a tray, with the site's light-theme exception).
+Website examples: `site/src/components/BleibCard.astro` and `site/src/components/StoryVisual.astro`.

@@ -1,17 +1,5 @@
 ---
-/**
- * Launch-day actions, for the hero and the finale (config/install.ts: `launched`, `connectors`). Rendered hidden until
- * launch; scripts/launch.ts shows the right one for the visitor's device:
- * - a computer with Chrome, Edge or Firefox: one capsule, "Add to {browser}" (or "Open bleib" once installed), and a
- *   the browser's own colour logo just before its name, then a line of information,
- *   "Works with ChatGPT › Claude › Gemini ›", each a link to that AI's site with its own colour logo;
- * - a phone or Safari, where no extension can run: with connectors, two capsules, ChatGPT and Claude,
- *   then "Get it for your computer ›" as text, 20px below (the capsules' logos say where they go, so no label); without them, "Get bleib for your computer" as the one capsule. That link
- *   opens the share sheet with bleib.dev, or copies the link. Gemini has no capsule: its app takes no outside apps.
- * Before launch the live build ships none of it: a store button only exists once its store URL does, and an AI app's
- * capsule once its connector URL does, so no visitor, crawler or reviewer finds a link that goes nowhere. The dev
- * server keeps every part (with '#') for the ?launch=1 preview.
- */
+/** Browser install links and the mobile share action for the launch configuration. */
 import { INSTALL } from '../config/install';
 import { routes, t, type Lang } from '../i18n/strings';
 import { icon } from './icons';
@@ -26,40 +14,34 @@ const works = [
   { name: 'Claude', color: '/providers/claude-color.svg', href: 'https://claude.ai/' },
   { name: 'Gemini', color: '/providers/gemini-color.svg', href: 'https://gemini.google.com/' },
 ];
-const dev = import.meta.env.DEV;
 const storeUrl = INSTALL.chromeStoreUrl || INSTALL.edgeStoreUrl || INSTALL.firefoxStoreUrl;
-const render = INSTALL.launched || dev;
 const allApps = [
   // Claude in colour; ChatGPT's mark is single-colour, so it takes the capsule's ink.
   { name: 'ChatGPT', icon: '/providers/openai.svg', color: '', href: INSTALL.chatgptConnectorUrl },
   { name: 'Claude', icon: '/providers/claude.svg', color: '/providers/claude-color.svg', href: INSTALL.claudeConnectorUrl },
 ];
-const apps = allApps.filter((a) => a.href || dev);
-const connectors = apps.length > 0;
+const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
 ---
-{render && (
-<div class="launch" data-launch hidden={!INSTALL.launched} data-share-url={shareUrl} data-share-text={s.shareText} data-copied={s.copied}>
+<div class="launch" data-launch data-share-url={shareUrl} data-share-text={s.shareText} data-copied={s.copied}>
   <div class="desk" data-l="desktop">
-    {(storeUrl || dev) && <a class="btn btn-primary" data-l-primary href={storeUrl || '#'} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</a>}
+    {storeUrl && <a class="btn btn-primary" data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</a>}
     <p class="works t-sub">
       <span>{s.worksWith}</span>
       {works.map((a) => <a class="ai" href={a.href} rel="noopener">{a.color ? <img class="logo" src={a.color} alt="" width="16" height="16" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.mono})`} />}<span class="lbl">{a.name}</span><span class="chev" aria-hidden="true" set:html={icon('chevron_right')} /></a>)}
     </p>
   </div>
   <div class="phone" data-l="mobile" hidden>
-    {connectors && <div class="with" data-l-connectors hidden={!INSTALL.connectors}>
+    {apps.length > 0 ? <div class="with">
       <div class="caps">
-        {apps.map((a) => <a class="btn btn-primary cap" href={a.href || '#'} rel="noopener">{a.color ? <img class="clogo" src={a.color} alt="" width="18" height="18" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.icon})`} />}{a.name}</a>)}
+        {apps.map((a) => <a class="btn btn-primary cap" href={a.href} rel="noopener">{a.color ? <img class="clogo" src={a.color} alt="" width="18" height="18" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.icon})`} />}{a.name}</a>)}
       </div>
       <button type="button" class="link t-sub" data-share><span class="lbl">{s.share}</span><span class="chev" set:html={icon('chevron_right')} /></button>
-    </div>}
-    <div class="without" data-l-noconnectors hidden={INSTALL.connectors && connectors}>
+    </div> : <div class="without">
       <button type="button" class="btn btn-primary" data-share>{s.shareAlone}</button>
-    </div>
+    </div>}
   </div>
   <p class="sr-only" role="status" data-share-status></p>
 </div>
-)}
 
 <style>
   .launch { display: flex; flex-direction: column; align-items: center; text-align: center; }

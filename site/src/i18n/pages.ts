@@ -49,7 +49,7 @@ export interface PlansBlock {
 export interface Section {
   id?: string;
   /** 'before': until the paid plan exists; 'paid': once it does (config/install.ts `launched` and `connectors`,
-   *  or the ?launch=1&connectors=1 preview). Unset: always. */
+   *  through the launch configuration). Unset: always. */
   when?: 'before' | 'paid';
   h: string;
   blocks: Block[];

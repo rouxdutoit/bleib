@@ -6,10 +6,9 @@ interface Props { lang: Lang; page: RouteKey }
 const { lang, page } = Astro.props;
 const s = t(lang).nav;
 const githubHref = GITHUB_URL || routes.developers[lang];
-// The same page in the other language, as in the footer.
-// The header's main button exists for launch day only (scripts/launch.ts names the browser's store); until then the
-// nav carries the links.
-const earlyHref = routes.how[lang];
+const home = routes.home[lang];
+const exampleHref = Astro.url.pathname === home ? '#sharing' : `${home}#sharing`;
+const exampleLabel = lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example';
 const links: { key: RouteKey; label: string }[] = [
   { key: 'why', label: s.why },
   { key: 'how', label: s.how },
@@ -33,32 +32,23 @@ const links: { key: RouteKey; label: string }[] = [
           ))}
           <li><a href={githubHref}>{s.github}</a></li>
         </ul>
-        {(INSTALL.launched || import.meta.env.DEV) && <a class="btn btn-primary cta" href={earlyHref} hidden={!INSTALL.launched} data-install data-add={t(lang).hero.addTo} data-installed={t(lang).hero.installed} data-open={t(lang).launch.open}>{s.early}</a>}
       </div>
     </nav>
+    {INSTALL.launched
+      ? <a class="btn btn-primary header-example" href={routes.how[lang]} data-install data-add={t(lang).hero.addTo} data-open={t(lang).launch.open}>{s.early}</a>
+      : <a class="btn btn-primary header-example" href={exampleHref}>{exampleLabel}</a>}
   </div>
 </header>
-{/* Shows the menu button before the page first appears. Without JavaScript there is no button and the phone menu stays
-    closed, so it never covers the page; every link is also in the footer. */}
-<script is:inline>
-  (function () {
-    var header = document.querySelector('[data-header]');
-    header.classList.add('js');
-    header.querySelector('.menu-btn').hidden = false;
-  })();
-</script>
 <script>
   // The main button names your browser's store once the store listings exist (config/install.ts).
   // Loaded only when that switch is on, so the header ships without it until then.
-  import { INSTALL } from '../config/install';
-  if (INSTALL.storeButton) void import('../scripts/install').then((m) => m.initInstall());
-  // Launch day (or a ?launch=1 preview on the dev server only): the hero's and the finale's actions change
-  // (scripts/launch.ts). The live site never ships launch buttons before launch, so nothing there links nowhere.
-  if (INSTALL.launched || (import.meta.env.DEV && /[?&]launch=1\b/.test(location.search))) void import('../scripts/launch').then((m) => m.initLaunch());
-  // Mobile menu, as on fazit.dev: closes on a link, Escape, focus leaving the header, or a wider screen.
+  if (import.meta.env.BLEIB_SITE_LAUNCHED) void import('../scripts/launch').then((m) => m.initLaunch());
   const header = document.querySelector<HTMLElement>('[data-header]');
   const button = header?.querySelector<HTMLButtonElement>('.menu-btn');
   if (header && button) {
+    header.classList.add('js');
+    button.hidden = false;
+    const narrow = matchMedia('(max-width: 960px)');
     const setOpen = (open: boolean) => {
       button.setAttribute('aria-expanded', String(open));
       header.toggleAttribute('data-open', open);
@@ -77,13 +67,16 @@ const links: { key: RouteKey; label: string }[] = [
         button.focus();
       }
     });
-    matchMedia('(min-width: 961px)').addEventListener('change', () => setOpen(false));
-
-    // On phones, like Safari's bars: the header slides away as you scroll down and returns as you scroll up.
-    // It stays while the menu is open, near the top, and whenever something in it has keyboard focus.
-    let last = scrollY;
+    let last = Math.max(0, scrollY);
+    narrow.addEventListener('change', () => {
+      setOpen(false);
+      header.removeAttribute('data-hidden');
+      last = Math.max(0, scrollY);
+    });
     addEventListener('scroll', () => {
-      const y = scrollY, delta = y - last;
+      if (!narrow.matches) return;
+      const y = Math.max(0, scrollY);
+      const delta = y - last;
       if (Math.abs(delta) < 6) return;
       header.toggleAttribute('data-hidden', delta > 0 && y > 76 && !header.hasAttribute('data-open') && !header.querySelector(':focus-visible'));
       last = y;
@@ -98,53 +91,26 @@ const links: { key: RouteKey; label: string }[] = [
     z-index: 50;
     background: var(--page);
   }
-  /* The header sits inside the page rails; its bottom edge is a guide line with joiners. */
   .frame {
     position: relative;
-    width: var(--rails-box);
-    height: 76px;
     margin: 0 auto;
-    padding: 0 var(--inset);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    border-left: 1px solid var(--rail);
-    border-right: 1px solid var(--rail);
-    border-bottom: 1px solid var(--rail);
   }
-  .frame::before,
-  .frame::after,
-  .nav::before,
-  .nav::after {
-    content: '';
-    position: absolute;
-    bottom: -5px;
-    width: 9px;
-    height: 9px;
-    background:
-      linear-gradient(var(--joint), var(--joint)) center / 9px 1px no-repeat,
-      linear-gradient(var(--joint), var(--joint)) center / 1px 9px no-repeat;
-  }
-  .frame::before { left: -5px; background-size: 5px 1px, 1px 9px; background-position: right center, center center; }
-  .frame::after { right: -5px; background-size: 5px 1px, 1px 9px; background-position: left center, center center; }
-  .nav::before, .nav::after { display: none; }
 
   .nav-in { display: flex; align-items: center; gap: clamp(12px, 2.2vw, 30px); }
   .links { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: clamp(12px, 2.2vw, 30px); }
   .links a { font-size: 15px; text-decoration: none; color: var(--muted); padding: 10px 0; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .links a:hover { color: var(--ink); }
-  /* The current page: black on yellow, yellow on black, and one weight heavier, so it never depends on colour alone. */
   .links a[aria-current='page'] { color: var(--current); font-weight: 600; }
-  .cta { gap: 10px; white-space: nowrap; }
-  .cta :global(svg) { width: 16px; height: 16px; }
 
   .menu-btn { display: none; }
 
   @media (max-width: 960px) {
     .site-header { transition: transform 0.3s var(--ease); }
     .site-header[data-hidden] { transform: translateY(-100%); }
-    .frame { height: 64px; padding: 0 12px 0 var(--inset); }
     .menu-btn:not([hidden]) {
       display: inline-grid;
       place-items: center;
@@ -173,7 +139,6 @@ const links: { key: RouteKey; label: string }[] = [
     [aria-expanded='true'] > .menu-icon > span { transform: translateY(3.75px) rotate(45deg); }
     [aria-expanded='true'] > .menu-icon > span + span { transform: translateY(-3.75px) rotate(-45deg); }
 
-    /* The menu drops down between the two rails, not across the full screen. */
     .nav {
       position: absolute;
       top: calc(100% + 1px);
@@ -195,7 +160,6 @@ const links: { key: RouteKey; label: string }[] = [
     .links li + li { border-top: 1px solid var(--hairline); }
     .links a { display: flex; min-height: 48px; padding: 0; font-size: 17px; color: var(--ink); }
     .links a[aria-current='page'] { font-weight: 600; }
-    .cta { align-self: flex-start; margin: 20px 0 24px; }
 
     .site-header:not(.js) .nav { display: none; }
     .js .nav {
@@ -210,21 +174,13 @@ const links: { key: RouteKey; label: string }[] = [
       opacity: 1;
       visibility: visible;
       transition-delay: 0s;
-      border-bottom: 1px solid var(--rail);
       box-shadow: 0 24px 32px -16px rgb(0 0 0 / 0.18);
     }
-    /* On a short screen (a phone on its side) the open menu scrolls within itself, down to its last item, without
-       moving the page underneath: it stops at the bottom of the screen (64px header, 1px line above and below). */
     .js[data-open] .nav-in {
-      max-height: calc(100dvh - 66px - env(safe-area-inset-bottom, 0px));
       overflow-y: auto;
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
-    .js[data-open] .nav::before,
-    .js[data-open] .nav::after { display: block; }
-    .nav::before { left: -5px; background-size: 5px 1px, 1px 9px; background-position: right center, center center; }
-    .nav::after { right: -5px; background-size: 5px 1px, 1px 9px; background-position: left center, center center; }
   }
   @media (prefers-reduced-motion: reduce) {
     .site-header { transition: none; }

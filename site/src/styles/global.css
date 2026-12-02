@@ -6,69 +6,37 @@
   font-display: swap;
 }
 
-/* ---------- Tokens ---------- */
+/* ---------- Shared foundation ---------- */
 :root {
   color-scheme: light;
-  --page: #f7f4ef;
-  --tray: #efdc7e;
-  --card: #ffffff;
-  --ink: #0a0a0a;
-  --ink-rgb: 10 10 10;
-  --muted: rgb(var(--ink-rgb) / 0.68);
-  --on-card: #0a0a0a;
-  --on-card-muted: rgb(10 10 10 / 0.6);
-  --btn: #0a0a0a;
-  --btn-ink: #ffffff;
-  --btn2: rgb(255 255 255 / 0.72);
-  --btn2-ink: #0a0a0a;
-  --shadow: 0 30px 80px -30px rgb(10 10 10 / 0.32), 0 2px 6px rgb(10 10 10 / 0.06);
-  --card-border: 1px solid transparent;
-  --focus: #0a0a0a;
-  /* The current page's link follows the light and dark canvases. */
-  --current: #0a0a0a;
-  --radius-card: 22px;
-  --radius-tray: 28px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --inset: clamp(20px, 5vw, 72px);
+  --colw: calc(min(1440px, 100% - 64px) - 2 * var(--inset));
+  --font-ui: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --label: #000;
+  --label-2: #5c5c63;
+  --label-3: rgb(60 60 67 / 0.3);
+  --hairline: rgb(60 60 67 / 0.16);
+  --fill: rgb(118 118 128 / 0.12);
+  --cell: #fff;
+  --ok: #34c759;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #1b1b1b;
-  --tray: #121212;
-  --card: #181818;
-  --ink: #f5f1e6;
-  --ink-rgb: 245 241 230;
-  --on-card: #f5f1e6;
-  --on-card-muted: rgb(245 241 230 / 0.66);
-  --btn: #f6e79a;
-  --btn-ink: #0a0a0a;
-  --btn2: rgb(255 255 255 / 0.12);
-  --btn2-ink: #f5f1e6;
-  --shadow: none;
-  --card-border: 1px solid rgb(255 255 255 / 0.07);
-  --focus: #f6e79a;
-  --current: #f6e79a;
+  --label: #fff;
+  --label-2: rgb(235 235 245 / 0.6);
+  --label-3: rgb(235 235 245 / 0.3);
+  --hairline: rgb(84 84 88 / 0.45);
+  --fill: rgb(118 118 128 / 0.24);
+  --cell: #1c1c1e;
+  --ok: #30d158;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --page: #1b1b1b;
-    --tray: #121212;
-    --card: #181818;
-    --ink: #f5f1e6;
-    --ink-rgb: 245 241 230;
-    --on-card: #f5f1e6;
-    --on-card-muted: rgb(245 241 230 / 0.66);
-    --btn: #f6e79a;
-    --btn-ink: #0a0a0a;
-    --btn2: rgb(255 255 255 / 0.12);
-    --btn2-ink: #f5f1e6;
-    --shadow: none;
-    --card-border: 1px solid rgb(255 255 255 / 0.07);
-    --focus: #f6e79a;
-    --current: #f6e79a;
-  --current: #f6e79a;
+@media (max-width: 767px) {
+  :root {
+    --inset: 16px;
+    --colw: calc(100% - 48px);
   }
 }
 
@@ -88,7 +56,7 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--ink);
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
   font-size: 17px;
   line-height: 1.5;
   font-feature-settings: 'ss01', 'cv11';
@@ -183,16 +151,6 @@ h3 {
   margin: 0;
 }
 
-.h1 {
-  font-size: clamp(36px, 4.8vw, 66px);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-}
-
-.h1 {
-  font-weight: 600;
-}
-
 .h2 {
   font-size: clamp(30px, 3vw, 40px);
   line-height: 1.08;
@@ -223,10 +181,6 @@ h3 {
   cursor: pointer;
   transition: background-color 0.2s var(--ease), opacity 0.1s var(--ease);
 }
-/* As on apple.com: hover only eases the colour; pressing dims, nothing moves. */
-/* Once bleib is installed, the main buttons say so with a tick (scripts/install.ts). */
-.btn.is-installed { cursor: default; gap: 6px; }
-.btn.is-installed svg { width: 18px; height: 18px; }
 .btn:active {
   opacity: 0.8;
 }
@@ -258,11 +212,10 @@ h3 {
    Reveal     .reveal.at-N > .reveal-in   its space opens, then it fades in
    Appear     .appear.at-N                fades in with a small rise, in space it already holds
    Crossfade  .crossfade.at-N > a + b     a gives way to b in place (Add → Added)
-   Draw       .draw (SVG path)            draws itself on as its crossfade (.crossfade.at-N) turns on
    Press      .press.at-N                 dips as if tapped when its step comes
    Land       .land.at-N                  glides into place, no overshoot, as it is revealed
    Toggle     .toggle.at-N                an iOS switch, on in system green, that turns off at step N
-   Symbol     .fx-pop, -spin, -wave (+ fx-knob, fx-unroll, fx-write, fx-shackle, fx-click)   a headline symbol acts out what it means
+   Symbol     .fx-pop and the scene keyframes animate the icons above the headings.
    Scenes differ only in when things happen; --delay staggers a single move. */
 :root {
   --t-open: 0.55s;
@@ -298,11 +251,6 @@ h3 {
 .crossfade > :last-child {
   opacity: 0;
 }
-.draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  transition: stroke-dashoffset var(--t-fade) var(--ease) var(--t-lag);
-}
 .s1 .at-1, .s2 .at-2, .s3 .at-3 {
   grid-template-rows: 1fr;
   opacity: 1;
@@ -313,9 +261,6 @@ h3 {
 }
 .s1 .crossfade.at-1 > :last-child, .s2 .crossfade.at-2 > :last-child, .s3 .crossfade.at-3 > :last-child {
   opacity: 1;
-}
-.s1 .crossfade.at-1 .draw, .s2 .crossfade.at-2 .draw, .s3 .crossfade.at-3 .draw {
-  stroke-dashoffset: 0;
 }
 .s1 .press.at-1, .s2 .press.at-2, .s3 .press.at-3 {
   animation: press 0.3s var(--ease);
@@ -353,12 +298,7 @@ h3 {
   transform: none;
 }
 .fx-pop { --fx: fx-pop; --fx-ease: var(--spring); }
-.fx-spin { --fx: fx-spin; }
-.fx-wave { --fx: fx-wave; }
-.fx-wave svg { transform-origin: 50% 90%; }
 @keyframes fx-pop { from { transform: scale(0); } to { transform: none; } }
-@keyframes fx-spin { to { transform: rotate(-360deg); } }
-@keyframes fx-wave { 20% { transform: rotate(16deg); } 40% { transform: rotate(-6deg); } 60% { transform: rotate(14deg); } 80% { transform: rotate(-3deg); } }
 @keyframes fx-unroll { to { transform: none; } }
 @keyframes fx-write { to { stroke-dashoffset: 0; } }
 @keyframes fx-knob { to { transform: translateX(var(--to)); } }
@@ -366,18 +306,17 @@ h3 {
 @keyframes fx-click { 40% { transform: scaleY(0.9); } }
 @keyframes press { 40% { transform: scale(0.92); } }
 @keyframes land { from { transform: translateY(-8px) scale(0.97); } }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* ---------- Card primitives (shared by story + finale) ---------- */
 .tray {
   background: var(--tray);
-  border-radius: var(--radius-tray);
-  padding: clamp(16px, 2.2vw, 28px);
+  border-radius: 50px;
+  padding: 28px;
 }
 .card {
-  background: var(--card);
-  color: var(--on-card);
-  border-radius: var(--radius-card);
+  background: var(--cell);
+  color: var(--label);
+  border-radius: 22px;
   box-shadow: var(--shadow);
   border: var(--card-border);
 }
@@ -394,145 +333,20 @@ h3 {
 }
 
 
-/* ---------- Margin guides and the content column ----------
-   Two page rails frame every section. A section can draw a top line between them, with a
-   joiner on each rail: a short tick with an arm pointing inward. Content sits in one column,
-   inset from the rails. Percentages resolve against the element, so this works in any
-   full-width parent. */
-:root {
-  --rail: rgb(10 10 10 / 0.24);
-  --joint: rgb(10 10 10 / 0.7);
-  --rail-gap: 32px;
-  --inset: clamp(20px, 5vw, 72px);
-  --rails-box: min(1440px, calc(100% - 2 * var(--rail-gap)));
-  --colw: calc(min(1440px, 100% - 2 * var(--rail-gap)) - 2 * var(--inset));
-}
-:root[data-theme='dark'] {
-  --rail: #242424;
-  --joint: #62625d;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --rail: #242424;
-    --joint: #62625d;
-  }
-}
-/* Phones: content sits 24px from the screen edge, with the rails 8px in, so text never crowds the glass. */
-@media (max-width: 767px) {
-  :root {
-    --rail-gap: 8px;
-    --inset: 16px;
-  }
-}
-.has-rails {
-  position: relative;
-}
-.rails {
-  position: absolute;
-  z-index: 3;
-  pointer-events: none;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: var(--rails-box);
-  transform: translateX(-50%);
-  border: 1px solid var(--rail);
-  border-bottom: 0;
-}
-.rails::before,
-.rails::after {
-  content: '';
-  position: absolute;
-  top: -5px;
-  width: 9px;
-  height: 9px;
-  background:
-    linear-gradient(var(--joint), var(--joint)) right center / 5px 1px no-repeat,
-    linear-gradient(var(--joint), var(--joint)) center / 1px 9px no-repeat;
-}
-.rails::before {
-  left: -5px;
-}
-.rails::after {
-  right: -5px;
-  background-position: left center, center center;
-}
-.rails.no-top {
-  border-top: 0;
-}
-.rails.no-top::before,
-.rails.no-top::after {
-  display: none;
-}
 .wrap {
   width: var(--colw);
-  margin-left: auto;
-  margin-right: auto;
+  margin-inline: auto;
 }
 
-/* ---------- Rule No. 1: Apple HIG tokens ----------
-   iOS type ramp, semantic label colours, separators, fills. Used by every product mock-up. */
-:root {
-  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
-  --label: #000000;
-  /* Opaque, so 13px secondary text passes 4.5:1 on white (6.6:1), the grey fill (5.8:1), the yellow page (5.3:1)
-     and the tray (4.8:1); Apple's translucent secondaryLabel only reached about 3.4:1 on white. */
-  --label-2: #5c5c63;
-  --label-3: rgb(60 60 67 / 0.3);
-  --hairline: rgb(60 60 67 / 0.16);
-  --fill: rgb(118 118 128 / 0.12);
-  --cell: #ffffff;
-  --ok: #34c759;
-}
-:root[data-theme='dark'] {
-  --label: #ffffff;
-  --label-2: rgb(235 235 245 / 0.6);
-  --label-3: rgb(235 235 245 / 0.3);
-  --hairline: rgb(84 84 88 / 0.45);
-  --fill: rgb(118 118 128 / 0.24);
-  --cell: #1c1c1e;
-  --ok: #30d158;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --label: #ffffff;
-    --label-2: rgb(235 235 245 / 0.6);
-    --label-3: rgb(235 235 245 / 0.3);
-  --hairline: rgb(84 84 88 / 0.45);
-    --fill: rgb(118 118 128 / 0.24);
-    --cell: #1c1c1e;
-    --ok: #30d158;
-  }
-}
-body {
-  font-family: var(--font-ui);
-}
-.h1,
-.h2,
-h1,
-h2 {
-  font-family: var(--font-display);
-}
 .t-headline { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.025em; }
 .t-body { font-size: 17px; line-height: 22px; font-weight: 400; letter-spacing: -0.025em; }
 .t-sub { font-size: 15px; line-height: 20px; font-weight: 400; letter-spacing: -0.015em; }
 .t-foot { font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: -0.006em; }
 .c-2 { color: var(--label-2); }
 
-/* Product mock-ups sit in a tray; cards are cells with concentric radii (tray 50 − padding 28 = 22). */
-.tray {
-  border-radius: 50px;
-  padding: 28px;
-}
 @media (max-width: 767px) {
   .tray {
     border-radius: 38px;
     padding: 16px;
   }
-}
-.card {
-  border-radius: 22px;
-  background: var(--cell);
-  color: var(--label);
 }

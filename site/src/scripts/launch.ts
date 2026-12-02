@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/**
- * Launch-day actions (components/LaunchCta.astro). Off until config/install.ts sets `launched`; ?launch=1 (and
- * &connectors=1) previews them on any page load without changing what everyone else sees.
- */
+/** Shows the browser-specific install action when the store listings are available. */
 import { INSTALL } from '../config/install';
 import { browser, installed } from './install';
 
@@ -34,37 +31,23 @@ async function share(root: HTMLElement): Promise<void> {
 }
 
 export async function initLaunch(): Promise<void> {
-  const params = new URLSearchParams(location.search);
-  const preview = params.get('launch') === '1';
-  if (!INSTALL.launched && !preview) return;
-  const connectors = INSTALL.connectors || params.get('connectors') === '1';
+  if (!INSTALL.launched) return;
   const store = browser();
+  const hasStore = Boolean(store?.url);
 
-  document.documentElement.dataset.launched = 'true';
-  document.querySelectorAll<HTMLElement>('[data-eyebrow-launch]').forEach((el) => { el.textContent = el.dataset.eyebrowLaunch ?? el.textContent; });
-  document.querySelectorAll<HTMLElement>('[data-prelaunch]').forEach((el) => { el.hidden = true; });
   const roots = [...document.querySelectorAll<HTMLElement>('[data-launch]')];
   for (const root of roots) {
-    root.hidden = false;
-    root.querySelector<HTMLElement>('[data-l="desktop"]')!.hidden = !store;
-    root.querySelector<HTMLElement>('[data-l="mobile"]')!.hidden = Boolean(store);
-    root.querySelectorAll<HTMLElement>('[data-l-connectors]').forEach((el) => { el.hidden = !connectors; });
-    // The AI app capsules exist only where their connector URLs do; without them, the share capsule stays.
-    const caps = Boolean(root.querySelector('[data-l-connectors]'));
-    root.querySelectorAll<HTMLElement>('[data-l-noconnectors]').forEach((el) => { el.hidden = connectors && caps; });
+    root.querySelector<HTMLElement>('[data-l="desktop"]')!.hidden = !hasStore;
+    root.querySelector<HTMLElement>('[data-l="mobile"]')!.hidden = hasStore;
     root.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void share(root)));
   }
 
-  // Pricing: the plans replace "Coming" once the paid plan exists, which is when the connectors do.
-  document.querySelectorAll<HTMLElement>('[data-when="paid"]').forEach((el) => { el.hidden = !connectors; });
-  document.querySelectorAll<HTMLElement>('[data-when="before"]').forEach((el) => { el.hidden = connectors; });
-
-  // The header's main button follows the hero: the same store button on a computer, gone on a phone or Safari.
   const header = document.querySelector<HTMLAnchorElement>('header a[data-install]');
   const primaries = [...document.querySelectorAll<HTMLAnchorElement>('[data-l-primary]'), ...(header ? [header] : [])];
-  // No store URL yet for this browser: no button at all, rather than one that goes nowhere (the dev server's preview
-  // keeps it, pointing at '#').
-  if (!store || (!store.url && !import.meta.env.DEV)) { primaries.forEach((a) => { a.hidden = true; }); return; }
+  if (!store?.url) {
+    primaries.forEach((a) => { a.hidden = true; });
+    return;
+  }
   if (header) header.hidden = false;
   // The browser's own colour logo beside its name (browser-logos; see CREDITS.md).
   const logo = ({ Chrome: '/browsers/chrome.svg', Edge: '/browsers/edge.svg', Firefox: '/browsers/firefox.svg' } as Record<string, string>)[store.browser];
@@ -80,7 +63,7 @@ export async function initLaunch(): Promise<void> {
     a.append(run);
   };
   for (const a of primaries) {
-    a.href = store.url || '#';
+    a.href = store.url;
     a.rel = 'noopener';
     label(a, a.dataset.add ?? 'Add to {browser}');
   }

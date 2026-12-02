@@ -1,91 +1,53 @@
 ---
-/**
- * bleib's card inside a chat, as in the hero and scene 2: what bleib did, each detail as a pill with its own symbol.
- * With `removable` each pill carries a small ×. On its own that × is a picture of the control (scene 2 sits inside a
- * hidden illustration, where nothing may be focusable). With `controls` (the hero) each × is a real button, named
- * from that text with {detail} filled in; Hero.astro takes the detail out of the example, and when the last one goes,
- * the card goes too.
- * With `ask` (the private ask in "It only asks") it first appears as bleib's question above the message box with its
- * button; one step later the button dips as if tapped and turns into a drawn tick, and the title becomes what bleib did.
- * The button keeps its width, so nothing moves. Without `ask` (the hero) it simply arrives done: "bleib remembered".
- * Every notice reads like an iPhone notification (AGENTS.md): line one says what is happening, line two why or where
- * (`sub`), and bleib's tile is as tall as both; neither line wraps, so the tile always matches them. The details
- * follow as pills, and each pill's × shows only once it's added.
- * At step `at` it glides down and fades in, like an iPhone banner, into space it already holds, so nothing
- * around it moves. Spacing around it comes from --bleib-card-margin on the parent.
- */
 import Mark from './Mark.astro';
-import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
-/** A private detail (health, money, IDs, an address, contacts, sign-in) is a fact with a `secret`. An ask that carries one
- *  is bleib's notice in black: yellow words, the tile inverted, a white button. The private pill shows a lock, its
- *  category and exactly what would be shared, so you know what you're agreeing to; everyday pills in the same ask keep
- *  their own symbol. `ask.done` replaces line two once answered. */
-type Fact = { t: string; icon: string; secret?: string };
-interface Props { title: string; sub: string; facts: Fact[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string; done?: string } }
-const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
-const everyday = facts.filter((f) => !f.secret);
-const privateFacts = facts.filter((f) => f.secret);
-const x = removable || Boolean(controls);
-/* A geometric ×: two strokes crossing at the exact centre of a 12px box, so it sits dead centre in its 18px circle. */
+
+interface Props {
+  title: string;
+  sub: string;
+  facts: readonly { t: string; icon: string }[];
+  controls?: string;
+  at?: 2 | 3;
+}
+const { title, sub, facts, controls, at = 2 } = Astro.props;
 const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 ---
-<div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask, private: privateFacts.length }]}>
+<div class:list={['drop', `at-${at}`, { 'has-controls': controls }]}>
   <div class="fill">
-    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span>{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{ask?.done ? <span class="swap"><span class="q">{sub}</span><span class="a">{ask.done}</span></span> : sub}</span></p>
-    <ul class="facts">{everyday.map((f) => (
-      <li class="t-foot" data-detail={f.t}>
-        <span class="sym" set:html={icon(f.icon as IconName)} />
-        {controls ? <span aria-hidden="true">{f.t}</span> : f.t}
-        {controls
-          ? <button type="button" class="x" aria-label={controls.replace('{detail}', f.t)} set:html={cross} />
-          : x && <span class="x" aria-hidden="true" set:html={cross} />}
-      </li>
-    ))}{privateFacts.map((f) => (
-        <li class="t-foot priv" data-detail={f.t}>
-          <span class="sym" set:html={icon('lock')} />
-          <span class="cat">{f.t}</span>
-          <span class="secret">{f.secret}</span>
-          {x && <span class="x" aria-hidden="true" set:html={cross} />}
+    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}>
+      <span class="tile"><Mark size={18} /></span>
+      <span class="t-foot fill-title">{title}</span>
+      <span class="t-foot sub">{sub}</span>
+    </p>
+    <ul class="facts">
+      {facts.map((fact) => (
+        <li class="t-foot" data-detail={fact.t}>
+          <span class="sym" set:html={icon(fact.icon as IconName)} />
+          <span aria-hidden={controls ? 'true' : undefined}>{fact.t}</span>
+          {controls && <button type="button" class="x" aria-label={controls.replace('{detail}', fact.t)} set:html={cross} />}
         </li>
-    ))}</ul>
+      ))}
+    </ul>
   </div>
 </div>
 
 <style>
   /* One continuous glide, no overshoot and no slow tail (--ease-move), so it never settles. It stays on its own layer before, during and
      after, so the browser never redraws the tile and text when the motion ends (that redraw nudged them by a pixel). */
-  .drop { position: relative; z-index: 1; opacity: 0; transform: translateY(calc(var(--lift, 0px) - 14px)); will-change: transform, opacity; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move); }
-  :global(.s2) .drop.at-2, :global(.s3) .drop.at-3 { opacity: 1; transform: translateY(var(--lift, 0px)); }
-  /* Above a message box that will take bleib's attachment (AttachChip), it waits lower by the attachment's height and
-     rises with the box's outline when the attachment lands, by transform alone, so its tile and text never shift. */
-  :global(:has(.composer > .attach.at-3)) > .drop { --lift: var(--attach-h, 60px); }
-  :global(.s3:has(.composer > .attach.at-3)) > .drop { --lift: 0px; }
+  .drop { position: relative; z-index: 1; opacity: 0; transform: translateY(-14px); will-change: transform, opacity; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move); }
+  :global(.s2) .drop.at-2, :global(.s3) .drop.at-3 { opacity: 1; transform: translateY(0); }
   /* With real buttons, the card can't be reached by keyboard until it has dropped in. */
   .has-controls { visibility: hidden; transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move), visibility 0s linear var(--t-open); }
   :global(.s2) .has-controls.at-2, :global(.s3) .has-controls.at-3 { visibility: visible; transition-delay: 0s; }
   /* Two rows on every screen: the title, then each detail as a pill with its own symbol. */
-  /* bleib's own notifications are always bleib yellow with black ink, in light and dark mode alike. */
-  .fill { margin: var(--bleib-card-margin, 0); padding: 10px 10px 10px 12px; border-radius: 14px; background: #f6e79a; color: #0a0a0a; display: grid; gap: 8px; }
+  .fill { margin: var(--bleib-card-margin, 0); padding: 10px 10px 10px 12px; border-radius: 14px; background: var(--site-notice-base); color: var(--site-notice-ink); display: grid; gap: 8px; }
   /* Tile on the left, as tall as both lines; line one and the button on top, line two below across the full width. */
-  .fill-head { margin: 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
-  /* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
-  .tile { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
+  .fill-head { margin: 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
+  .tile { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: #0a0a0a; color: #fff; }
   .tile :global(svg) { width: 18px; height: auto; }
   .fill-title { grid-column: 2; grid-row: 1; min-width: 0; color: #0a0a0a; font-weight: 600; }
-  .sub { grid-column: 2 / 4; grid-row: 2; min-width: 0; color: rgba(10, 10, 10, .72); }
-  .fill-title, .fill-title span, .sub, .sub span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* The ask: question first, then what bleib did, in the same place; the Add button keeps its space so nothing moves. */
-  .swap { display: grid; }
-  .swap > span { grid-area: 1 / 1; align-self: center; transition: opacity var(--t-fade) var(--ease); }
-  .swap .a { opacity: 0; }
-  :global(.s3) .has-ask .swap .q { opacity: 0; }
-  :global(.s3) .has-ask .swap .a { opacity: 1; }
-  /* Add dips when tapped (Press), then gives way to a drawn tick (Crossfade) as its fill settles to a pill's. */
-  .add { --delay: 0.18s; grid-column: 3; grid-row: 1; justify-self: end; padding: 3px 10px; border-radius: 999px; background: #0a0a0a; color: #f6e79a; font-weight: 600; white-space: nowrap; transition: background-color var(--t-fade) var(--ease) var(--delay), color var(--t-fade) var(--ease) var(--delay); }
-  .add > * { justify-self: center; }
-  .added { display: grid; place-items: center; }
-  :global(.s3) .has-ask .add { background: rgba(255, 255, 255, .85); color: #0a0a0a; }
+  .sub { grid-column: 2; grid-row: 2; min-width: 0; color: var(--site-notice-muted); }
+  .fill-title, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .facts li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .85); color: #0a0a0a; font-weight: 500; white-space: nowrap; }
   .sym { display: grid; color: rgba(10, 10, 10, .62); }
@@ -93,11 +55,6 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   /* A removable pill ends in a small ×, like a token in Mail's To field: tap it to leave that detail out. */
   /* 4px on the right, as above and below, so the circle sits centred in the pill's rounded end. */
   .facts li:has(.x) { padding-right: 4px; }
-  /* An ask's pills get their × once added: nothing can be taken out before it's in. */
-  .has-ask .x { display: none; }
-  :global(.s3) .has-ask .x { display: grid; }
-  .has-ask .facts li:has(.x) { padding-right: 10px; }
-  :global(.s3) .has-ask .facts li:has(.x) { padding-right: 4px; }
   .x { position: relative; display: grid; place-items: center; width: 18px; height: 18px; margin: -1px 0 -1px 1px; padding: 0; border: 0; border-radius: 50%; background: rgba(10, 10, 10, .14); color: rgba(10, 10, 10, .85); font: inherit; }
   .x :global(svg) { width: 12px; height: 12px; display: block; }
   /* The button answers a 44px tap around the 18px circle it shows. */
@@ -107,21 +64,5 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   @media (max-width: 767px) { button.x::before { inset: -15px; } }
   button.x:active { background: rgba(10, 10, 10, .26); }
   @media (hover: hover) { button.x:hover { background: rgba(10, 10, 10, .20); } }
-  /* The card is yellow in both themes, so its focus ring is always black. */
   button.x:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; border-radius: 50%; }
-  /* The private ask: the one notice in black, with bleib yellow words, the tile inverted (yellow tile, black mark) and a
-     white button, so it can't be missed. Its pills mirror the white pills on yellow: a neutral dark grey step up from
-     the black (Apple's dark grey fill), with the notice's yellow ink. */
-  .private .fill { background: #0a0a0a; color: #f6e79a; }
-  .private .tile { background: #f6e79a; color: #0a0a0a; }
-  .private .fill-title { color: #f6e79a; }
-  .private .sub { color: rgba(246, 231, 154, .72); }
-  .private .add, :global(.s3) .private .add { background: #fff; color: #0a0a0a; }
-  .private .facts li { background: #2c2c2e; color: #f6e79a; }
-  .private .sym { color: #f6e79a; }
-  .private .x { background: rgba(255, 255, 255, .14); color: #f6e79a; }
-  .priv { max-width: 100%; min-width: 0; }
-  .priv .sym, .priv .x, .cat { flex: none; }
-  .cat { font-weight: 600; }
-  .secret { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(246, 231, 154, .82); }
 </style>

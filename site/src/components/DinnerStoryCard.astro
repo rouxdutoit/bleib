@@ -1,0 +1,75 @@
+---
+import AttachChip from './AttachChip.astro';
+import Composer from './Composer.astro';
+import Mark from './Mark.astro';
+import Window from './Window.astro';
+import { icon } from './icons';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const copy = lang === 'de' ? {
+  question: 'Ein mexikanisches Rezept, bitte.',
+  preference: 'Vegetarisch',
+  added: 'Für Gemini hinzugefügt',
+  source: 'Aus deinem bleib',
+  thinking: 'Denkt nach …',
+  answer: 'Knusprige Kichererbsen-Tacos',
+  summary: 'Du bittest Gemini um ein mexikanisches Rezept. bleib fügt deine gespeicherte Vorliebe für vegetarisches Essen zum Entwurf hinzu. Du sendest beides zusammen, und Gemini schlägt knusprige Kichererbsen-Tacos vor.',
+} : {
+  question: 'A Mexican dinner recipe, please.',
+  preference: 'Vegetarian',
+  added: 'Added for Gemini',
+  source: 'From your bleib',
+  thinking: 'Thinking…',
+  answer: 'Crispy chickpea tacos',
+  summary: 'In Gemini, you type “A Mexican dinner recipe, please.” Bleib adds the saved vegetarian preference to your draft. You send both together, and Gemini suggests crispy chickpea tacos.',
+};
+---
+<div>
+  <p class="sr-only">{copy.summary}</p>
+  <div class="glass-backdrop" aria-hidden="true">
+    <Window tabs={[{ ai: 'Gemini', icon: 'gemini-color' }]}>
+      <div class="motion-dinner s1 s2 s3 s4 s5 s6 s7" data-sv data-steps="7" data-step="7" data-start="2200" data-gaps="260,620,960,470,510,1250">
+        <div class="dinner-added t-foot">
+          <span class="chip-app"><Mark size={18} /></span>
+          <div>
+            <p><strong>{copy.added}</strong></p>
+            <small>{copy.source}</small>
+          </div>
+          <span class="dinner-vegetarian">
+            <Fragment set:html={icon('eco')} />
+            <span>{copy.preference}</span>
+            <span class="dinner-vegetarian-remove" aria-hidden="true">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <path d="M3 3l6 6M9 3l-6 6" />
+              </svg>
+            </span>
+          </span>
+        </div>
+        <div class="dinner-thread">
+          <div class="dinner-draft">
+            <Composer typed={copy.question} filled>
+              <AttachChip title={t(lang).demo.attachment} facts={copy.preference} />
+            </Composer>
+          </div>
+          <div class="dinner-transcript">
+            <div class="dinner-message">
+              <p class="t-sub dinner-context">{copy.preference}</p>
+              <p class="t-body">{copy.question}</p>
+            </div>
+            <div class="dinner-reply">
+              <div class="dinner-reply-clip">
+                <div class="dinner-answer">
+                  <img class="dinner-sparkle" src="/providers/gemini-color.svg" alt="" width="17" height="17" />
+                  <p class="dinner-thinking">{copy.thinking}</p>
+                  <p class="dinner-recipe">{copy.answer}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Window>
+  </div>
+</div>
