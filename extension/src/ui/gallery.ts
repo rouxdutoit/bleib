@@ -28,6 +28,7 @@ import { sidebarKeys, sidebarRow, sidebarSection, type SidebarItem } from './sid
 import { setupActions, setupPanel, setupStep } from './setup';
 import { checkRow, removableRow } from './settings-rows';
 import { chatTells } from './chat-tells';
+import { automaticAddNotice } from './automatic-add-notice';
 import { heightScale, measure, palette, radiusScale, refreshMeasures, spaceScale, spec, typeScale, useAppearance, watchMeasures,
   type Appearance } from './gallery-sheet';
 
@@ -84,7 +85,7 @@ function tokenSheet() {
     ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
   const colours = ['--page', '--tray', '--card', '--cell', '--owner-sidebar', '--owner-group', '--ink', '--muted', '--label', '--label-2',
     '--label-3', '--hairline', '--fill', '--fill-hover', '--btn', '--btn-ink', '--btn2', '--focus', '--selection-fill', '--sidebar-glyph',
-    '--ok', '--danger', '--bleib'];
+    '--accent-emphasis', '--context-fill', '--context-ink', '--health-fill', '--health-ink', '--ok', '--danger'];
   const notice = ['--tell-fill', '--notice-ink', '--notice-title', '--notice-symbol', '--notice-pill', '--notice-control',
     '--notice-x-fill', '--notice-hairline'];
   const card = () => chatPanel(text('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
@@ -560,13 +561,22 @@ function pillStates() {
   const diet = exactPill(symbolPill(text('Mostly vegetarian', 'Meist vegetarisch'), 'eco'),
     text('I eat fish once a week, otherwise vegetarian.', 'Ich esse einmal pro Woche Fisch, sonst vegetarisch.'));
   const detail = chatPanel(text('A short label keeps the whole meaning', 'Kurze Angabe, ganze Bedeutung'), cardPills(diet));
+  const automaticPill = exactPill(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight'),
+    text('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.'));
+  const automaticCard = chatPanel(text('bleib remembered', 'bleib hat daran gedacht'), cardPills(automaticPill));
+  const automatic = automaticAddNotice(automaticCard, text('bleib remembered', 'bleib hat daran gedacht'));
+  pillRemove(automaticPill, text('Undo Aisle seat', 'Gangplatz rückgängig machen'), () => {
+    automaticPill.closest('li')?.remove();
+    automatic.collapse();
+  });
   const row = actions(selected, counted, plain);
   return [spec(row, measure(() => plain, '--memory-pill-gap', 'gap', text('Gap', 'Abstand')),
     measure(() => counted, '--target', 'height', text('Target', 'Ziel'))),
-  spec(card, measure(() => removable.querySelector('.notice-x'), '--notice-x', 'width', '×')), detail];
+  spec(card, measure(() => removable.querySelector('.notice-x'), '--notice-x', 'width', '×')), detail,
+  automatic.root];
 }
 
-// macOS 27 sidebar: regular rows, the selected row in bleib yellow at the heavier weight, symbols in the accent, and
+// macOS 27 sidebar: regular rows, the selected row at the heavier weight, symbols in the accent, and
 // Your bleib folding out into its counted categories (Passwords' All, Passkeys and Codes).
 function sidebarSample(label: string, your: string, categories: SidebarItem[], group: string, labels: { show: string; hide: string },
   routes: (readonly ['review' | 'receipts' | 'settings', string])[]) {
@@ -607,7 +617,7 @@ function sidebarState() {
     measure(() => sidebar.querySelector('.nav-item'), '--row-height-single', 'height', text('Row', 'Zeile')));
 }
 
-// A tell: the yellow card at the top of a chat, held here so it stays.
+// A tell, held here so it stays available in the component gallery.
 function tellState() {
   const tells = chatTells(text('bleib tells', 'bleib-Hinweise'), new AbortController().signal, () => {}, () => {});
   tells.region.classList.add('gallery-static');

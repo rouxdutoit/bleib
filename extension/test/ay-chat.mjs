@@ -82,10 +82,26 @@ export async function expectDockedTell(page, selector) {
   const frame = await page.locator('.composer-dock :is(form,fieldset,rich-textarea)').boundingBox();
   assert.ok(box && box.y >= 0 && Math.abs(frame.y - box.y - box.height - 8) < 0.5 && Math.abs(frame.x - box.x) < 0.5,
     JSON.stringify({ box, frame }));
-  const fill = await item.evaluate(node => getComputedStyle(
-    node.matches('.bleib-card') ? node : node.querySelector(':scope > .bleib-card'),
-  ).backgroundColor);
-  assert.equal(fill, 'rgb(246, 231, 154)', 'Tells use bleib yellow in both themes');
+  await expectNoticePalette(item);
+}
+
+export async function expectNoticePalette(item) {
+  const { colors, dark, frosted } = await item.evaluate(node => {
+    const card = node.matches('.bleib-card') ? node : node.querySelector('.bleib-card');
+    const style = getComputedStyle(card);
+    const pill = card.querySelector('.pill');
+    const mark = card.querySelector('.bleib-card-mark');
+    return {
+      colors: [style.backgroundColor, getComputedStyle(card.querySelector('.chat-title-text')).color,
+        pill && getComputedStyle(pill).color, getComputedStyle(mark).backgroundColor, getComputedStyle(mark).color],
+      dark: matchMedia('(prefers-color-scheme: dark)').matches,
+      frosted: style.backdropFilter !== 'none',
+    };
+  });
+  const background = frosted ? dark ? 'rgba(226, 226, 226, 0.87)' : 'rgba(222, 222, 222, 0.94)' : 'rgb(222, 222, 222)';
+  assert.deepEqual(colors, [background, 'rgb(30, 30, 30)', colors[2] === null ? null : 'rgb(37, 37, 37)',
+    dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)', dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)'],
+  'Notices use neutral glass, ink text and theme-aware mark tiles');
 }
 
 export async function expectAYBadge(context, ai) {

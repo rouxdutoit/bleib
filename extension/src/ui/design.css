@@ -9,7 +9,7 @@
 :root, :host {
   color-scheme: light dark;
   /* Type */
-  --font-ui: -apple-system, BlinkMacSystemFont, "bleib Inter", system-ui, sans-serif;
+  --font-ui: "bleib Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
   --weight-regular: 400;
   --weight-medium: 500;
@@ -147,6 +147,7 @@
   --form-popup-height: var(--control-height);
   --form-popup-inset: var(--space-2);
   --checkbox-glyph: var(--space-4);
+  --checkbox-tick-shape: polygon(0 53%, 17% 34%, 39% 63%, 83% 0, 100% 20%, 39% 100%);
   --memory-pill-gap: .3125rem;
   --memory-pill-max: 12rem;
   --pill-detail-width: 20rem;
@@ -210,10 +211,8 @@
   --switch-knob: var(--switch-thumb);
   --switch-pad: 2px;
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
-  /* Founder, loop 5: Apple colours where the meaning matters. A switch that is on is systemGreen with a white knob, as
-     macOS draws it, never bleib yellow. */
-  --switch-checked-fill: var(--system-green);
-  --switch-checked-knob: var(--switch-knob-color);
+  --switch-checked-fill: var(--accent-emphasis);
+  --switch-checked-knob: var(--accent-on-emphasis);
   --switch-edge: rgb(0 0 0 / .12);
   --switch-knob-color: #fff;
   --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
@@ -273,17 +272,16 @@
      window it runs the width less 8 px a side. */
   --window-tell-inset: var(--space-3);
   --window-tell-narrow-inset: var(--space-2);
-  --tell-fill: var(--bleib);
-  --tell-ink: var(--brand-ink);
-  /* A yellow surface under the pointer takes this much of its ink. */
+  --tell-fill: #dedede;
+  --notice-glass: rgb(222 222 222 / .94);
+  --notice-fill: var(--tell-fill);
+  --notice-frost: none;
   --hover-ink-mix: 6%;
-  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) var(--hover-ink-mix));
-  /* The yellow-card profile from site/src/components/BleibCard.astro: every notification, ask and tip is bleib yellow
-     with black ink, in light and dark mode alike (founder item 20). */
-  --notice-ink: #0a0a0a;
-  --notice-title: rgb(10 10 10 / .72);
-  --notice-secondary: var(--notice-title);
-  --notice-symbol: rgb(10 10 10 / .62);
+  /* The notice stays readable over either theme of the provider's page. */
+  --notice-ink: #1e1e1e;
+  --notice-title: var(--notice-ink);
+  --notice-secondary: #363636;
+  --notice-symbol: var(--notice-secondary);
   --notice-symbol-size: 14px;
   --notice-tile: 22px;
   --notice-tile-radius: 6px;
@@ -292,48 +290,58 @@
   --notice-header-tile-radius: 9px;
   --notice-header-mark: 18px;
   --notice-header-primary-inline: 10px;
-  /* Pills on yellow: no edge, fully round, 4 / 10 / 4 / 8. */
-  --notice-pill: rgb(255 255 255 / .85);
+  /* Notice detail pills are fully round, 4 / 10 / 4 / 8. */
+  --notice-pill: rgb(255 255 255 / .64);
+  --notice-pill-ink: #252525;
+  --notice-pill-symbol: var(--notice-secondary);
+  --notice-disabled-fill: #eaeaea;
   --notice-pill-block: 4px;
   --notice-pill-start: 8px;
   --notice-pill-end: 10px;
   /* A removable pill ends 4 px after its ×, as above and below, so the circle sits centred in the pill's rounded end. */
   --notice-pill-end-removable: 4px;
-  --notice-control: rgb(10 10 10 / .08);
-  /* Every × on yellow is one family: an 18 px circle with a 12 px geometric cross and a 28 px invisible hit area. */
+  --notice-control: color-mix(in srgb, var(--notice-ink) 12%, transparent);
+  /* Every notice × uses an 18 px circle, a 12 px cross and a 28 px hit area. */
   --notice-x: 18px;
   --notice-x-glyph: 12px;
   --notice-x-fill: rgb(10 10 10 / .14);
   --notice-x-hover: rgb(10 10 10 / .20);
   --notice-x-active: rgb(10 10 10 / .26);
   --notice-x-ink: rgb(10 10 10 / .85);
+  --notice-dismiss-fill: color-mix(in srgb, var(--notice-ink) 14%, transparent);
+  --notice-dismiss-hover: color-mix(in srgb, var(--notice-ink) 20%, transparent);
+  --notice-dismiss-active: color-mix(in srgb, var(--notice-ink) 26%, transparent);
   --notice-x-target: 28px;
-  /* Add and Replace: the black capsule with yellow text. */
   --notice-primary-block: 3px;
   --notice-primary-inline: 12px;
-  /* TipKit TipView on yellow: symmetric 12 px insets, actions as text buttons after a hairline. */
+  --notice-button-edge: var(--notice-secondary);
+  /* TipKit TipView: symmetric 12 px insets, actions as text buttons after a hairline. */
   --notice-action: var(--notice-ink);
-  --notice-hairline: rgb(10 10 10 / .14);
+  --notice-hairline: color-mix(in srgb, var(--notice-ink) 20%, transparent);
+  --import-summary-base: var(--tell-fill);
+  --import-summary-glass: var(--notice-glass);
+  --import-summary-fill: var(--import-summary-base);
+  --import-summary-ink: var(--notice-ink);
+  --import-summary-muted: var(--notice-secondary);
   --tip-inset: var(--space-3);
   --tip-glyph: var(--space-4);
   /* The headline's line height, which the tip's symbol and × centre on. */
   --tip-title-line: var(--space-4);
   /* The editable rule pill grows with its text up to this width. */
   --notice-edit-max: 20rem;
-  /* The private ask (founder, 30 Nov; BleibCard.astro `private`): the one notice in black, with no border, in light and
-     dark alike. Yellow words (line two at .72, the shared words at .82), bleib's tile inverted, a white Share, and pills
-     in Apple's dark grey fill with yellow ink. Never red or orange. */
-  --private-fill: #0a0a0a;
-  --private-ink: #f6e79a;
-  --private-secondary: rgb(246 231 154 / .72);
-  --private-words: rgb(246 231 154 / .82);
-  --private-pill: #2c2c2e;
-  --private-x-fill: rgb(255 255 255 / .14);
-  --private-x-hover: rgb(255 255 255 / .20);
-  --private-x-active: rgb(255 255 255 / .26);
-  --private-button: #ffffff;
-  --private-button-ink: #0a0a0a;
-  --private-button-hover: #ebebeb;
+  /* Private consent keeps its sealed frame and lock/approval wording. The current neutral palette is the same
+     restrained notice material in both themes; category colour never grants consent. */
+  --private-fill: var(--tell-fill);
+  --private-ink: var(--notice-ink);
+  --private-secondary: var(--notice-secondary);
+  --private-words: var(--notice-secondary);
+  --private-pill: var(--notice-pill);
+  --private-x-fill: var(--notice-x-fill);
+  --private-x-hover: var(--notice-x-hover);
+  --private-x-active: var(--notice-x-active);
+  --private-button: var(--btn);
+  --private-button-ink: var(--btn-ink);
+  --private-button-hover: var(--button-primary-hover);
   --private-tile: var(--notice-header-tile);
   --private-tile-radius: var(--notice-header-tile-radius);
   --private-mark: var(--notice-header-mark);
@@ -352,6 +360,7 @@
   --comparison-column: calc(var(--sheet-width) / 2);
   --full-turn: 1turn;
   --composer-bottom: 0px;
+  --composer-right: 0px;
   --composer-width: 100vw;
   /* The composer's leading edge, kept apart from --anchor-inline, which a popover resets to its own anchor. */
   --composer-inline: auto;
@@ -367,7 +376,7 @@
   --chevron-optical-inset: calc(var(--button-icon-size) / 4);
   /* chevron.up.chevron.down (icons.ts popUpChevrons): its ink leaves 7.5 of 24 units empty at each side. */
   --pop-up-chevron-inset: calc(var(--button-icon-size) * 7.5 / 24);
-  --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
+  --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
   --dimmed-opacity: .64;
   /* Approved .btn, .btn-primary and .btn-secondary in site/src/styles/global.css. */
   --button-radius: var(--capsule);
@@ -380,9 +389,7 @@
   --button-font-features: "ss01", "cv11";
   --button-icon-align: calc(.5ex + .04em - var(--button-icon-size) / 2);
   --button-plain-hover: color-mix(in srgb, var(--ink) 7%, transparent);
-  --button-primary-mix: 84%;
-  --button-primary-lift: #fff;
-  --button-primary-hover: color-mix(in srgb, var(--btn) var(--button-primary-mix), var(--button-primary-lift));
+  --button-primary-hover: #373430;
   --button-secondary-hover: color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%);
   --button-colour-time: 200ms;
   --button-opacity-time: 100ms;
@@ -399,21 +406,20 @@
   --fade: 220ms;
   --press: 120ms;
   --glass-filter: blur(22px) saturate(1.25);
-  /* Palette from bleib.dev. Use muted ink for small text on both the page and cards. */
-  --page: #f6e79a;
-  --tray: #efdc7e;
-  --card: #ffffff;
+  /* Neutral surfaces follow the live site's light and dark palettes. */
+  --page: #f7f7f7;
+  --tray: #eeeeee;
+  --card: #f6f6f6;
   --cell: #ffffff;
-  --ink: #0a0a0a;
-  --ink-rgb: 10 10 10;
-  --muted: rgb(var(--ink-rgb) / 0.68);
-  --on-card-muted: rgb(10 10 10 / 0.6);
-  --label: #000000;
-  --label-2: rgb(60 60 67 / 0.6);
-  /* Placeholder text, as macOS's tertiary label. */
-  --label-3: rgb(60 60 67 / 0.3);
-  --hairline: rgb(60 60 67 / 0.16);
-  --fill-rgb: 118 118 128;
+  --ink: #191919;
+  --ink-rgb: 25 25 25;
+  --muted: #575757;
+  --on-card-muted: #575757;
+  --label: var(--ink);
+  --label-2: var(--muted);
+  --label-3: #666666;
+  --hairline: #19191926;
+  --fill-rgb: 112 112 112;
   --fill-weight: 12%;
   --fill: rgb(var(--fill-rgb) / var(--fill-weight));
   /* One step darker for a pointer over a filled control (macOS secondary fill). */
@@ -422,26 +428,36 @@
   /* Pressed takes one more step (macOS system fill), so a pressed pill darkens rather than fades. */
   --fill-pressed-weight: 20%;
   --fill-pressed: rgb(var(--fill-rgb) / var(--fill-pressed-weight));
-  --bleib-card-fill: var(--tell-fill);
+  --bleib-card-fill: var(--notice-fill);
+  --bleib-card-secondary: var(--notice-secondary);
+  --ok: #24723d;
+  --check-ok: var(--ok);
+  --success-fill: #e4efe5;
+  --success-ink: #18492b;
   --system-green: #34c759;
-  --ok: var(--system-green);
-  /* Setup Check's ok and warn symbols: macOS's accessible systemGreen and systemOrange, 3:1 or better on a group. */
-  --check-ok: #248a3d;
   --caution: #c93400;
-  --btn: #0a0a0a;
+  --btn: #191817;
   --btn-ink: #ffffff;
-  --btn2: rgb(0 0 0 / .06);
-  --btn2-ink: #0a0a0a;
-  --selection-fill: var(--bleib);
-  --selection-ink: var(--brand-ink);
+  --btn2: rgb(var(--ink-rgb) / .06);
+  --btn2-ink: var(--ink);
+  --accent-emphasis: #383838;
+  --accent-on-emphasis: #ffffff;
+  --selection-fill: #e8e8e8;
+  --selection-ink: var(--ink);
   --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix));
   --selection-fill-pressed: color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)));
-  /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
-  --sidebar-glyph: #806600;
-  --focus: #0a0a0a;
-  --bleib: #f6e79a;
-  --brand-ink: #0a0a0a;
-  --brand-color: var(--brand-ink);
+  --context-fill: #efefef;
+  --context-ink: #282828;
+  --context-muted: #515151;
+  --context-edge: #2b2b2b26;
+  --health-fill: #dedede;
+  --health-ink: var(--notice-pill-ink);
+  --sidebar-glyph: var(--accent-emphasis);
+  --focus: #445baa;
+  --brand-tile: #ffffff;
+  --brand-mark-ink: #000000;
+  --brand-tile-hover: color-mix(in srgb, var(--brand-tile) 86%, var(--brand-mark-ink));
+  --brand-color: var(--ink);
   --brand-lockup-height: var(--space-6);
   --brand-lockup-width: calc(var(--space-16) + var(--space-3));
   --control: var(--fill);
@@ -456,7 +472,7 @@
   --shadow: 0 8px 32px rgb(10 10 10 / .15);
   /* A push button on a grouped row: the 1-step lift System Settings draws under its row commands. */
   --control-shadow: 0 .5px 1px rgb(10 10 10 / .14);
-  accent-color: var(--btn);
+  accent-color: var(--accent-emphasis);
   color: var(--ink);
 }
 
@@ -466,41 +482,78 @@
   }
 }
 
+:root[data-accent=graphite], :host([data-accent=graphite]) {
+  --accent-emphasis: #575451;
+  --selection-fill: #e3e0dc;
+}
+
+:root[data-accent=slate], :host([data-accent=slate]) {
+  --accent-emphasis: #465e7d;
+  --selection-fill: #dce5ef;
+}
+
 @media (prefers-color-scheme: dark) {
   :root, :host {
-    --page: #0a0a0a;
-    --tray: #121212;
-    --card: #181818;
-    --ink: #f5f1e6;
-    --brand-color: var(--bleib);
-    --ink-rgb: 245 241 230;
-    --on-card-muted: rgb(245 241 230 / 0.66);
-    --cell: #1c1c1e;
-    --label: #ffffff;
-    --label-2: rgb(235 235 245 / 0.6);
-    --label-3: rgb(235 235 245 / 0.3);
-    --hairline: rgb(84 84 88 / 0.45);
+    --page: #1b1b1b;
+    --tray: #232323;
+    --card: #272727;
+    --cell: #242424;
+    --ink: #f4f3f1;
+    --ink-rgb: 244 243 241;
+    --muted: #bdbdbd;
+    --on-card-muted: #bdbdbd;
+    --label-3: #a6a6a6;
+    --hairline: #ffffff2b;
     --fill-weight: 24%;
     --fill-hover-weight: 32%;
     --fill-pressed-weight: 36%;
+    --ok: #81d799;
+    --success-fill: #294435;
+    --success-ink: #c9efcf;
     --system-green: #30d158;
-    --ok: var(--system-green);
-    --check-ok: #30d158;
     --caution: #ff9f0a;
     --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
-    --btn: #f6e79a;
-    --btn-ink: #0a0a0a;
+    --btn: #ffffff;
+    --btn-ink: #141414;
+    --button-primary-hover: #e2e2e2;
     --btn2: rgb(255 255 255 / .12);
-    --btn2-ink: #f5f1e6;
-    --selection-fill: var(--bleib);
-    --sidebar-glyph: var(--bleib);
-    --focus: #f6e79a;
-    --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
+    --accent-emphasis: #dadada;
+    --accent-on-emphasis: #191919;
+    --selection-fill: #3d3d3d;
+    --notice-glass: rgb(226 226 226 / .87);
+    --import-summary-base: #414141;
+    --import-summary-glass: rgb(65 65 65 / .9);
+    --import-summary-ink: #f6f6f6;
+    --import-summary-muted: #ebebeb;
+    --context-fill: #323232;
+    --context-ink: #f7f7f7;
+    --context-muted: #dadada;
+    --context-edge: #ffffff36;
+    --brand-tile: #191919;
+    --brand-mark-ink: #ffffff;
+    --focus: #dddddd;
+    --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f3f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
     --shadow: 0 8px 32px rgb(0 0 0 / .4);
     --control-shadow: 0 .5px 1px rgb(0 0 0 / .4);
+  }
+  :root[data-accent=graphite], :host([data-accent=graphite]) {
+    --accent-emphasis: #c3bfbb;
+    --selection-fill: #454240;
+  }
+  :root[data-accent=slate], :host([data-accent=slate]) {
+    --accent-emphasis: #abc2df;
+    --selection-fill: #37495e;
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  :root, :host {
+    --notice-fill: var(--notice-glass);
+    --notice-frost: blur(14px);
+    --import-summary-fill: var(--import-summary-glass);
   }
 }
 
@@ -510,14 +563,16 @@
     --button-material: none;
     --btn2: var(--cell);
     --glass-filter: none;
+    --notice-fill: var(--tell-fill);
+    --notice-frost: none;
+    --import-summary-fill: var(--import-summary-base);
     --composer-backdrop: none;
     --glass-edge: var(--owner-border);
     --line: var(--owner-border);
   }
 }
 
-/* The window's own colours under a second name, resolved per theme here, so a menu opened from a yellow card can take
-   them back (the card re-themes ink, highlight and ring for its own controls only). */
+/* Preserve window colours for menus opened from a notice. */
 :root, :host {
   --window-ink: var(--ink);
   --window-label: var(--label);
@@ -531,6 +586,8 @@
   --window-selection-ink: var(--selection-ink);
   --window-focus: var(--focus);
   --window-brand-color: var(--brand-color);
+  --window-btn: var(--btn);
+  --window-btn-ink: var(--btn-ink);
   --window-btn2: var(--btn2);
   --window-btn2-ink: var(--btn2-ink);
   --window-on-card-muted: var(--on-card-muted);
@@ -550,6 +607,7 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--page); font: var(--type-body); letter-spacing: var(--track-body); }
+:where(dialog, [popover]) { color: var(--ink); }
 main { inline-size: min(100%, var(--readable)); margin-inline: auto; padding: var(--space-6); }
 h1, h2, h3, p, pre { margin: 0; }
 h1 { font: var(--type-large-title); letter-spacing: var(--track-large-title);  }
@@ -789,22 +847,73 @@ html:has(> body.popup) { overflow: hidden; }
     bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--ask-height) + 2 * var(--chat-anchor-gap));
   }
 }
-/* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
+.automatic-add-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, max-content);
+  inline-size: var(--target);
+  max-inline-size: 100%;
+  max-block-size: inherit;
+  margin-inline-start: auto;
+}
+.automatic-add-notice:has(> [aria-expanded=true]) { inline-size: 100%; }
+.automatic-add-toggle {
+  grid-area: 1 / 1;
+  place-self: end;
+  z-index: var(--z-menu);
+  inline-size: var(--target);
+  min-block-size: var(--target);
+  padding: 0;
+  border-radius: var(--radius-control);
+  background: var(--brand-tile);
+  color: var(--brand-mark-ink);
+  backdrop-filter: none;
+}
+.automatic-add-toggle[aria-expanded=false]:not(:disabled):hover { background: var(--brand-tile-hover); }
+.automatic-add-toggle > .brand-mark { color: inherit; }
+/* In the open state the same button overlays the card's own logo tile. */
+.automatic-add-toggle[aria-expanded=true] {
+  --toggle-overhang: calc((var(--target-accessory) - var(--bleib-card-tile)) / 2);
+  position: relative; place-self: start;
+  margin: calc(var(--bleib-card-inset) - var(--toggle-overhang)) calc(var(--bleib-card-inset) - var(--toggle-overhang)) 0
+    calc(var(--bleib-card-leading) - var(--toggle-overhang));
+  inline-size: var(--target-accessory); min-inline-size: 0; min-block-size: var(--target-accessory);
+  border-radius: var(--bleib-card-tile-radius); background: transparent;
+  --focus: var(--notice-ink);
+}
+.automatic-add-toggle[aria-expanded=true] > .brand-mark { visibility: hidden; }
+.automatic-add-details {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+  min-block-size: 0;
+  max-block-size: inherit;
+  opacity: 0;
+  visibility: hidden;
+  overflow: clip;
+  transition: opacity var(--fade) var(--ease);
+}
+.automatic-add-details:not([inert]) { grid-template-rows: minmax(0, 1fr); opacity: 1; visibility: inherit; }
+.automatic-add-details > .bleib-card { min-block-size: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .automatic-add-notice, .automatic-add-details { transition: none; }
+}
+/* Frosted notices keep a neutral palette across all accent preferences. */
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) {
   --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);
   --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
   --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
-  --btn: var(--notice-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
+  --btn: var(--window-btn); --btn-ink: var(--window-btn-ink); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
   --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
-  --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
-  /* On bleib yellow, systemGreen reaches only 1.8:1 (1.6:1 in dark), so a card's switch keeps black ink with a yellow
-     knob, which reads at 3:1 or better (loop 2 P2-8; founder asked to be told, loop 5). */
+  /* A notice keeps a neutral, contrasting switch independent of the owner accent. */
   --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
-  background: var(--tell-fill); color: var(--notice-ink);
+  background: var(--notice-fill); color: var(--notice-ink); backdrop-filter: var(--notice-frost);
 }
-/* A menu opened from a yellow card is the window's menu, as every other menu: its own ink, highlight and ring. */
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .menu-items {
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .primary:not(.done) {
+  box-shadow: inset 0 0 0 var(--rule) var(--notice-button-edge);
+}
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .menu-items {
   --ink: var(--window-ink); --label: var(--window-label); --label-2: var(--window-label-2); --muted: var(--window-muted);
   --fill: var(--window-fill); --cell: var(--window-cell); --line: var(--window-line); --hairline: var(--window-hairline);
   --selection-fill: var(--window-selection-fill); --selection-ink: var(--window-selection-ink); --focus: var(--window-focus);
@@ -812,14 +921,14 @@ html:has(> body.popup) { overflow: hidden; }
   --on-card-muted: var(--window-on-card-muted);
   color: var(--window-ink);
 }
-/* Pills on yellow: white at 85 %, no edge, black text at weight 500, 4 / 10 / 4 / 8, fully round. */
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill {
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .pill {
   padding: var(--notice-pill-block) var(--notice-pill-end) var(--notice-pill-block) var(--notice-pill-start);
-  border: 0; border-radius: var(--capsule); box-shadow: none; background: var(--notice-pill); color: var(--notice-ink);
+  --focus: var(--notice-pill-ink);
+  border: 0; border-radius: var(--capsule); box-shadow: none; background: var(--notice-pill); color: var(--notice-pill-ink);
   font-weight: var(--weight-medium);
 }
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill .symbol {
-  inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--notice-symbol);
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .pill .symbol {
+  inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--notice-pill-symbol);
 }
 .pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
 /* Every × is one family, as on bleib.dev: an 18 px circle with a geometric 12 px cross centred in it, and an invisible
@@ -834,15 +943,22 @@ html:has(> body.popup) { overflow: hidden; }
 .notice-x > .cross-glyph { display: block; inline-size: var(--notice-x-glyph); block-size: var(--notice-x-glyph); }
 .notice-x:is(:focus-visible, [data-state=focus]) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
 .pill > .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; }
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:not(.pill > *) {
+  --notice-x-ink: var(--notice-ink);
+  --notice-x-fill: var(--notice-dismiss-fill);
+  --notice-x-hover: var(--notice-dismiss-hover);
+  --notice-x-active: var(--notice-dismiss-active);
+}
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 @media (hover: hover) {
   .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
-  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
+  :is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
 }
 /* Pressed comes after hover: a pointer that presses is also hovering, and the approved .26 must win. */
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
-/* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
+/* TipKit's TipView: the symbol and the × sit on the title's first line, the message follows
    directly in the secondary colour, and actions are text buttons in a row after a hairline. Insets are 12 px all round. */
 .guidance-tip {
   --symbol-size: var(--tip-glyph);
@@ -865,7 +981,7 @@ html:has(> body.popup) { overflow: hidden; }
   color: var(--notice-action); font: var(--type-body); letter-spacing: var(--track-body);
 }
 @media (hover: hover) { .tip-actions > .tip-action:not(:disabled):hover { background: transparent; text-decoration: underline; } }
-/* A popover tip is only its yellow card and an arrow at its control: no popover edge, no scroller, its own wrapping. */
+/* A popover tip is its card and an arrow at its control, with its own wrapping. */
 .tip-popover {
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
   overflow: visible; white-space: normal; text-align: start;
@@ -880,9 +996,7 @@ html:has(> body.popup) { overflow: hidden; }
   inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: var(--tip-arrow-angle); border-radius: var(--focus-width); background: inherit;
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
-/* A chat tip folds into the card it explains, TipKit's inline tip as one section of that card: one yellow card, never
-   two stacked. Over an ask it is the card's first section, so the ask's row stays on the composer; in
-   a tell it is the last, under what it explains. A hairline parts the two. */
+/* A chat tip folds into the card it explains. Above an ask it leaves the row on the composer. On a tell it sits last. */
 .surface.quiet:has(> .ask-tip) {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; justify-items: stretch;
   min-inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
@@ -899,13 +1013,15 @@ html:has(> body.popup) { overflow: hidden; }
 .bleib-card > .card-tip {
   margin: 0 calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-leading));
   border-radius: 0 0 var(--bleib-card-radius) var(--bleib-card-radius); background: transparent;
-  border-block-start: var(--rule) solid var(--notice-hairline);
+  border-block-start: var(--rule) solid var(--notice-hairline); backdrop-filter: none;
 }
 .queue-tip:empty { display: none; }
 /* The chat's popover tips hang in the top layer; their layer takes no room on the page. */
 .chat-tip-layer { display: contents; }
 .memory-list-header > .library-tip { padding-inline: var(--space-3); }
 .tour-card .tip-dismiss { margin-inline-start: auto; }
+.tour-card > :is(p, .memory-steps) { color: var(--notice-secondary); }
+.tour-card .primary.soft-disabled:disabled { background: var(--notice-disabled-fill); color: var(--notice-pill-symbol); }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
 .chat-tells > .bleib-card .bleib-card-pills { flex-wrap: wrap; }
 @keyframes chat-tell-enter {
@@ -944,6 +1060,12 @@ html:has(> body.popup) { overflow: hidden; }
   border: 0; border-radius: var(--chat-ask-radius);
   box-shadow: var(--shadow);
 }
+.chat-ask:not(.chat-suggestion), .bleib-card.save-offer {
+  background: var(--card); color: var(--ink);
+  box-shadow: inset 0 0 0 var(--rule) var(--line), var(--shadow);
+}
+.surface > .ask-tip + :is(.chat-ask:not(.chat-suggestion), .bleib-card.save-offer) { box-shadow: inset 0 0 0 var(--rule) var(--line); }
+.save-offer .chat-title-text { color: var(--muted); }
 .chat-ask:has(> .chat-ask-dismiss:last-child) { padding-inline-end: var(--chat-ask-close-inset); }
 .chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
 .chat-ask > .chat-ask-symbol { --symbol-size: var(--chat-ask-mark); color: var(--ink); }
@@ -954,13 +1076,13 @@ html:has(> body.popup) { overflow: hidden; }
   inline-size: var(--composer-send-size); min-inline-size: var(--composer-send-size); min-block-size: var(--composer-send-size);
   padding: 0; border-radius: var(--capsule); background: var(--fill);
 }
-/* Use from bleib at the focused, empty composer: the 28 px yellow app tile with the black mark (AutoFill's key). */
+/* Use from bleib at the focused, empty composer. */
 .composer-use {
   display: grid; place-items: center; inline-size: var(--composer-send-size); block-size: var(--composer-send-size);
   min-block-size: var(--composer-send-size); padding: 0; border-radius: var(--capsule);
-  background: var(--tell-fill); color: var(--tell-ink); box-shadow: var(--shadow); backdrop-filter: none;
+  background: var(--window-btn); color: var(--window-btn-ink); box-shadow: var(--shadow); backdrop-filter: none;
 }
-.composer-use:hover { background: var(--tell-fill-hover); }
+.composer-use:hover { background: var(--button-primary-hover); }
 .composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
 /* With memories to list, the same key is a menu trigger; it keeps the key's centred glyph. */
 .menu-trigger.composer-use { display: grid; place-items: center; gap: 0; padding: 0; }
@@ -1004,7 +1126,6 @@ html:has(> body.popup) { overflow: hidden; }
   flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0; padding-inline: var(--space-2);
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
 }
-/* Add and Replace are the site's Add: the black capsule with yellow text, 3 / 12, weight 600. */
 .chat-ask .chat-ask-button.primary {
   padding: var(--notice-primary-block) var(--notice-primary-inline); font-weight: var(--weight-semibold);
 }
@@ -1038,10 +1159,10 @@ html:has(> body.popup) { overflow: hidden; }
 /* A card title runs the card's full width before it wraps, as a notification's does; balancing left the German working
    rule question on two half-empty lines. Pretty wrapping still avoids a lone last word. */
 .chat-title-text { min-inline-size: 0; color: var(--notice-title); text-wrap: pretty; }
-/* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
+/* The monochrome app tile follows the current website in both appearances. */
 .bleib-card-mark {
   display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile);
-  border-radius: var(--bleib-card-tile-radius); background: var(--notice-ink); color: var(--tell-fill);
+  border-radius: var(--bleib-card-tile-radius); background: var(--brand-tile); color: var(--brand-mark-ink);
 }
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
@@ -1099,6 +1220,17 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
 .bleib-card.chat-card .pill { background: var(--cell); }
+:is(.chat-ask, .bleib-card.chat-card) .context-pill {
+  background: var(--context-fill); color: var(--context-ink);
+  box-shadow: inset 0 0 0 var(--rule) var(--context-edge);
+}
+.context-pill :is(.symbol, .notice-x) { color: var(--context-muted); }
+:is(.context-pill, .approval-kind, .bleib-card .approval-kind)[data-privacy="health"] {
+  background: var(--health-fill); color: var(--health-ink);
+}
+:is(.context-pill, .approval-kind, .bleib-card .approval-kind)[data-privacy="health"] .symbol { color: var(--health-ink); }
+.private-ask .chat-ask-symbol { color: var(--accent-emphasis); }
+.draft-warning .chat-ask-symbol { color: var(--caution); }
 .chat-card .actions:has(> .pill) { gap: var(--chat-facts-gap); }
 .chip { white-space: nowrap; }
 .symbol { flex: none; display: block; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--on-card-muted); }
@@ -1118,7 +1250,7 @@ html:has(> body.popup) { overflow: hidden; }
 .complete-action { display: inline-grid; place-items: center; }
 .complete-action > span { grid-area: 1 / 1; transition: opacity var(--fade) var(--ease); }
 .done-label { opacity: 0; }
-.complete-action.done { background: var(--bleib); color: var(--brand-ink); backdrop-filter: none; cursor: default; }
+.complete-action.done { background: var(--success-fill); color: var(--success-ink); backdrop-filter: none; cursor: default; }
 .complete-action.done .action-label { opacity: 0; }
 .complete-action.done .done-label { opacity: 1; }
 .tick:not(.button-icon) { flex: none; display: block; inline-size: var(--button-icon-size); block-size: var(--button-icon-size); }
@@ -1184,6 +1316,7 @@ textarea.suggested-passphrase {
 .suggested-passphrase-group > .suggested-passphrase-row { align-self: stretch; }
 /* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip. */
 textarea { resize: none; }
+input:is([type=checkbox], [type=radio]) { color: inherit; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .check {
   display: flex;
@@ -1272,15 +1405,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .private-ask > .private-notice[aria-hidden="true"] { visibility: hidden; }
 .private-ask-frame {
   position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; margin: 0; padding: 0;
-  background: transparent; color-scheme: light;
+  background: transparent; color-scheme: light dark;
 }
-html:has(> body.private-ask-page) { color-scheme: light; background: transparent; }
+html:has(> body.private-ask-page) { background: transparent; }
 body.private-ask-page { background: transparent; overflow: hidden; }
 body.private-ask-page.private-window { display: grid; place-items: center; min-block-size: 100dvh; padding: var(--space-3); box-sizing: border-box; background: var(--cell); }
 body.private-window .private-notice { inline-size: min(100%, var(--floating-width)); }
 .private-notice {
   box-sizing: border-box; display: grid; gap: var(--private-gap); min-inline-size: 0; margin: 0;
   padding: var(--private-inset) var(--private-inset) var(--private-inset) var(--private-leading);
+  /* Chrome must be able to verify that Share is visible before a press can count as consent. */
   border: 0; border-radius: var(--radius-chat-card); background: var(--private-fill); color: var(--private-ink);
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
 }
@@ -1290,7 +1424,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--private-gap); margin: 0; min-inline-size: 0; }
 .private-tile {
   grid-row: 1 / 3; display: grid; place-items: center; inline-size: var(--private-tile); block-size: var(--private-tile);
-  border-radius: var(--private-tile-radius); background: var(--private-ink); color: var(--private-fill);
+  border-radius: var(--private-tile-radius); background: var(--brand-tile); color: var(--brand-mark-ink);
 }
 .private-tile .brand-mark { --symbol-size: var(--private-mark); color: inherit; }
 .private-title, .private-sub { min-inline-size: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit; }
@@ -1299,7 +1433,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-share {
   position: relative; grid-column: 3; grid-row: 1; justify-self: end; display: grid; place-items: center;
   min-block-size: 0; padding: var(--notice-primary-block) var(--notice-primary-inline); border: 0; border-radius: var(--capsule);
-  background: var(--private-button); color: var(--private-button-ink); font: inherit; font-weight: var(--weight-semibold);
+  background: var(--private-button); color: var(--private-button-ink); box-shadow: inset 0 0 0 var(--rule) var(--notice-button-edge); font: inherit; font-weight: var(--weight-semibold);
   white-space: nowrap; cursor: pointer; backdrop-filter: none;
 }
 .private-notice .private-share:not(:disabled):is(:hover, [data-state=hover]) { background: var(--private-button-hover); }
@@ -1322,6 +1456,8 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-category { flex: none; font-weight: var(--weight-semibold); }
 .private-words, .private-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--private-words); }
 .private-label { color: var(--private-ink); }
+.private-notice .private-pill[data-privacy="health"] { background: var(--health-fill); color: var(--health-ink); }
+.private-notice .private-pill[data-privacy="health"] :is(.private-words, .private-category, .symbol) { color: var(--health-ink); }
 .private-notice .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; background: var(--private-x-fill); color: var(--private-ink); border: 0; cursor: pointer; }
 @media (hover: hover) { .private-notice .notice-x:not(:disabled):hover { background: var(--private-x-hover); } }
 .private-notice .notice-x:active:not(:disabled) { background: var(--private-x-active); }
@@ -1435,9 +1571,9 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
   content: ""; position: absolute; inset: var(--focus-row-inset); border-radius: var(--radius-control); pointer-events: none;
   box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus);
 }
-/* On a selected row the ring takes the selection ink, so it shows on bleib yellow in both themes. */
+/* On a selected row the ring takes the selection ink. */
 .owner .owner-cell:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus])::after { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
-/* Any other selected control keeps a ring that shows on its yellow: dark mode's focus colour is the selection's own. */
+/* Keep the ring visible on selected controls. */
 :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus]) { outline-color: var(--selection-ink); }
 @media (forced-colors: active) {
   .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after { border: var(--focus-ring-width) solid Highlight; box-shadow: none; }
@@ -1459,9 +1595,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 
 .owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
 @media (prefers-color-scheme: dark) {
-  .owner .provider-icon[data-brand="openai"] { filter: invert(1); }
-  /* A selected row's glyph takes the selection ink: these marks are drawn in black, so they keep it on the yellow fill. */
-  .owner :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]) .provider-icon { filter: none; }
+  :is(.owner, .popup, .options, .fill) .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) { filter: invert(1); }
 }
 .owner .widget-privacy { display: flex; align-items: center; gap: var(--space-2); }
 .owner .widget-privacy .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
@@ -1475,6 +1609,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
   inline-size: var(--target-accessory);
   block-size: var(--target-accessory);
 }
+.owner :is(.request-card, .sharing-dialog, .mcp-approval)[data-privacy] .owner-icon[data-symbol=lock] { color: var(--accent-emphasis); }
 .owner .request-purpose { overflow-wrap: anywhere; }
 .owner .request-reason { display: grid; gap: var(--space-1); }
 
@@ -1503,8 +1638,8 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .filter-pills legend { padding: 0; margin-block-end: var(--space-1); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); color: var(--muted); }
 .filter-pill { display: grid; align-items: center; position: relative; min-inline-size: var(--target); max-inline-size: 100%; }
 .filter-pill input { position: absolute; inset: 0; margin: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
-/* Radio pills share the counted pill's look: the quiet fill, bleib yellow when chosen, never an edge or inset ring. */
-.filter-pill span {
+/* Radio pills share the counted pill's quiet and selected fills. */
+.filter-pill span, .owner .filter-categories > summary {
   display: flex; align-items: center; justify-content: center; min-block-size: var(--target);
   background: var(--fill); color: var(--label); border: 0;
   border-radius: var(--capsule); padding: var(--space-1) var(--space-3); margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
@@ -1784,7 +1919,7 @@ dialog > .card > .sheet-actions { flex: none; }
 }
 .file-selection .tick {
   inline-size: var(--target-accessory); block-size: var(--target-accessory);
-  padding: var(--space-1); border-radius: 50%; color: var(--brand-ink); background: var(--bleib);
+  padding: var(--space-1); border-radius: 50%; color: var(--success-ink); background: var(--success-fill);
 }
 .file-selection:empty, .file-notice:empty { display: block; position: absolute; }
 .file-notice { color: var(--danger); }
@@ -1827,6 +1962,15 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .import-private .pill { justify-self: start; }
 .owner .import-private li p { grid-column: 1; overflow-wrap: anywhere; }
 .owner .import-review-commands { grid-column: 1 / -1; justify-content: end; }
+.owner :is(dialog.import-reveal, .import-summary) {
+  --ink: var(--import-summary-ink); --label: var(--import-summary-ink);
+  --muted: var(--import-summary-muted); --label-2: var(--import-summary-muted);
+  --on-card-muted: var(--import-summary-muted);
+  border: 0; background: var(--import-summary-fill); color: var(--import-summary-ink);
+  backdrop-filter: var(--notice-frost);
+}
+.owner dialog.import-reveal > .card { background: transparent; }
+.owner .import-summary { --notice-title: var(--import-summary-ink); }
 .owner .import-summary:focus { outline: none; }
 
 
@@ -1875,6 +2019,18 @@ dialog > .card > .sheet-actions { flex: none; }
 .import-checklist { display: grid; }
 .import-checklist-row { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
 .import-checklist-row > .checkbox { flex: 1; min-block-size: var(--row-height-single); }
+@media (forced-colors: none) {
+  .import-checklist-row > .checkbox > input[type=checkbox] {
+    appearance: none; display: grid; place-items: center; padding: 0;
+    border: var(--rule) solid var(--muted); border-radius: var(--space-1); cursor: pointer;
+  }
+  .import-checklist-row > .checkbox > input:checked { background: var(--btn); color: var(--btn-ink); }
+  .import-checklist-row > .checkbox > input:checked::before {
+    content: ""; inline-size: var(--space-2); block-size: calc(var(--space-2) * .75);
+    background: currentColor;
+    clip-path: var(--checkbox-tick-shape);
+  }
+}
 /* A started checklist: the AI's name and its count or state, then one trailing action (Import, Turn Off Memory…). */
 .import-checklist-row > .cell-copy { flex: 1; min-inline-size: 0; }
 .import-checklist-row > :is(button, .action) { flex: none; }
@@ -1916,7 +2072,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .import-tile-badge {
   position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2);
   inline-size: var(--import-tile-badge); block-size: var(--import-tile-badge); border-radius: var(--radius-round);
-  display: grid; place-items: center; color: var(--brand-ink); background: var(--bleib);
+  display: grid; place-items: center; color: var(--accent-on-emphasis); background: var(--accent-emphasis);
 }
 .import-tile-badge > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); }
 .import-tile:not(:has(.import-tile-box:checked)) .import-tile-badge { visibility: hidden; }
@@ -1930,7 +2086,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .data-plain > dt { font-weight: var(--weight-semibold); }
 .owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }
 .import-checklist-state { display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
-.import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
+.import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--success-ink); background: var(--success-fill); }
 .owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }
 .dialog-initial-title:focus { outline: none; }
 .library-tip:empty { display: none; }
@@ -1975,15 +2131,17 @@ dialog > .card > .sheet-actions { flex: none; }
   margin: 0; padding-inline-start: var(--space-3); border-inline-start: calc(var(--rule) * 3) solid var(--line);
   color: var(--label); font: var(--type-callout); letter-spacing: var(--track-callout); white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
+.owner .sharing-dialog .sheet-actions > button.done { background: var(--success-fill); color: var(--success-ink); }
 /* A Private detail's approval from a chat is this window alone, as the unlock window is. */
 .owner .unlock-window > .approve-card { justify-items: center; text-align: center; }
 .owner .unlock-window > .approve-card > .approve-glyph { inline-size: var(--space-8); block-size: var(--space-8); }
 .owner .unlock-window > .approve-card > :is(.shared-quote, label, .setup-actions) { justify-self: stretch; text-align: start; }
-.owner .unlock-window > .approve-card .setup-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
+.owner .unlock-window > .approve-card .setup-actions > button.done { background: var(--success-fill); color: var(--success-ink); }
 /* A decision of two, as an alert's: Not Now and Allow Once side by side at one width (macOS 27 NSAlert). */
 .owner .unlock-window > .approve-card > .setup-actions { display: grid; grid-template-columns: 1fr 1fr; }
 .owner .unlock-window > .approve-card > .setup-actions > button { min-inline-size: 0; max-inline-size: none; margin-inline-start: 0; }
+.owner .alert-actions { justify-content: end; }
+.owner .alert-actions > button.done { background: var(--success-fill); color: var(--success-ink); }
 .owner .setting-choice { flex-wrap: wrap; }
 .owner .setting-choice .cell-copy { min-inline-size: max-content; }
 .owner .setting-choice .language-menu { min-inline-size: 0; }
@@ -2038,7 +2196,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   max-inline-size: calc(100vw - 2 * var(--space-3));
 }
 .popover-panel { inline-size: var(--floating-width); }
-/* The panel only positions and shadows the yellow card, so no glass fill or edge shows around it. */
+/* The panel only positions and shadows the neutral card, so no glass fill or edge shows around it. */
 .receipt-popover .popover-panel { padding: 0; border: 0; background: none; backdrop-filter: none; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
 /* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
 .receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
@@ -2209,7 +2367,7 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .checkbox span { margin: 0; }
 .checkbox input {
   inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none;
-  accent-color: var(--bleib);
+  accent-color: var(--accent-emphasis);
 }
 .import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
 .import-review-row > .actions { justify-content: end; }
@@ -2442,8 +2600,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   white-space: nowrap;
 }
 .category-pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
-/* A counted pill is the quiet fill, or bleib yellow with black ink when selected: never an edge, an outline or an
-   inset ring. The button around it only widens the target, so hover, press and the keyboard ring draw on the pill. */
+/* A counted pill uses the quiet or selected fill. The button widens the target so interaction feedback stays on the pill. */
 .category-pill .pill { border: 0; box-shadow: none; outline: 0; }
 .category-pill[aria-pressed="true"] .pill { background: var(--selection-fill); color: var(--selection-ink); }
 .category-pill[aria-pressed="true"] .symbol { color: inherit; }
@@ -2456,7 +2613,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .category-pill:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--fill-pressed); }
 .category-pill[aria-pressed="true"]:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--selection-fill-pressed); }
 .pill-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-.category-pill[aria-pressed="true"] .pill-count { color: var(--notice-secondary); }
+.category-pill[aria-pressed="true"] .pill-count { color: var(--selection-ink); }
 .menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-items .menu-item { grid-template-columns: var(--menu-check-column, 0) minmax(0, 1fr) auto; column-gap: 0; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
@@ -2619,7 +2776,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
 :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
-/* One selection in bleib yellow at a time: as in a macOS window, only the list in use takes the accent.
+/* One active selection at a time: as in a macOS window, only the list in use takes the accent.
    While the content shows a selected row or has a list's focus, the sidebar's selection is the inactive grey unless the
    sidebar itself has focus; while the sidebar has focus, the content's selection is grey. */
 .owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
@@ -2632,7 +2789,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
 .owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.owner-nav .nav-item[aria-current="page"] > .nav-count { color: var(--notice-secondary); }
+.owner-nav .nav-item[aria-current="page"] > .nav-count { color: var(--selection-ink); }
 /* Your bleib folds out into its categories, one level down, and folds back with Mail's and Finder's section chevron. */
 .sidebar-section, .sidebar-children { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 :is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-child { padding-inline-start: calc(var(--space-3) + var(--sidebar-indent)); }
@@ -2781,7 +2938,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* Every sheet shares one leading title style (blueprint 15). */
 .owner dialog:not(.alert-panel) .sheet-title { font: var(--type-title); letter-spacing: var(--track-title); }
 .success-moment { display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-4); text-align: center; }
-.success-moment > .tick { inline-size: var(--space-8); block-size: var(--space-8); padding: var(--space-1); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
+.success-moment > .tick { inline-size: var(--space-8); block-size: var(--space-8); padding: var(--space-1); border-radius: var(--radius-round); color: var(--success-ink); background: var(--success-fill); }
 .owner .success-moment > h3 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 /* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
 .menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
@@ -2808,7 +2965,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .locked-value > .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 /* A command to copy scrolls on one line inside its pill; Copy sits inside, trailing. */
 /* bleib.dev's command pill: the command, then an icon-only Copy at the control height whose glyph turns into the
-   yellow tick for a moment. */
+   confirmation tick for a moment. */
 .copy-pill {
   position: relative; display: flex; align-items: center; gap: var(--action-gap); min-inline-size: 0;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: var(--capsule); background: var(--fill);
@@ -2828,7 +2985,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .copy-command > svg { grid-area: 1 / 1; transition: opacity var(--fade) var(--ease); }
 .copy-command > .copy-tick, .copy-command.done > .copy-glyph { opacity: 0; }
 .copy-command.done > .copy-tick { opacity: 1; }
-.copy-pill > .copy-command.done { background: var(--bleib); color: var(--brand-ink); }
+.copy-pill > .copy-command.done { background: var(--success-fill); color: var(--success-ink); }
 .copy-announce { position: absolute; inset: 0; clip-path: inset(50%); pointer-events: none; }
 .sheet-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
 /* An empty status or confirmation slot under a group takes no room, so every group keeps the same rhythm. */
@@ -2871,9 +3028,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .popup .popup-provider-rows button[aria-pressed=true] * { color: HighlightText !important; }
   :is(button, .action):not(.plain, .owner-cell, .nav-item, .menu-item, .category-pill, .switch-control *),
   .menu-trigger, .search-field input { border: var(--rule) solid ButtonBorder; }
-  /* The approved yellow-card pill has no border; in forced colours it needs one to be seen at all. */
+  /* The approved neutral-card pill has no border; in forced colours it needs one to be seen at all. */
   .pill { border: var(--rule) solid ButtonBorder !important; }
-  :is(.chat-ask, .bleib-card) { border: var(--rule) solid CanvasText; }
+  :is(.chat-ask, .bleib-card, .private-notice) { border: var(--rule) solid CanvasText; backdrop-filter: none; }
 }
 
 /* A wrong passphrase shakes its field, as the macOS login does (founder); no movement with reduced motion. */

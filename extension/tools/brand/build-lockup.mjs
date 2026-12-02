@@ -65,18 +65,24 @@ for (const [name, data, wide] of [['lockup', lockup, width], ['wordmark', word, 
   }
 }
 
-function art(wide, height) {
-  const factor = wide * 0.44 / width;
-  const x = (wide - width * factor) / 2;
-  const y = (height - markHeight * factor) / 2;
-  const markup = svg(wide, height, `<rect width="${wide}" height="${height}" fill="${inks['-yellow']}"/>` +
-    `<g transform="translate(${x} ${y}) scale(${factor})">${lockup}</g>`, inks['']);
+function renderArt(wide, height, content, { background, ink }) {
+  const markup = svg(wide, height, `<rect width="${wide}" height="${height}" fill="${background}"/>${content}`, ink);
   const rendered = new Resvg(markup).render();
   return PNG.sync.write({ width: wide, height, data: rendered.pixels }, { colorType: 2 });
 }
 
-for (const [kind, wide, height] of [['large', 1400, 560], ['small', 440, 280]]) {
-  await save(`extension/store/art/promo-${kind}-${wide}x${height}.png`, art(wide, height));
+function promoArt(wide, height, palette) {
+  const factor = wide * 0.44 / width;
+  const x = (wide - width * factor) / 2;
+  const y = (height - markHeight * factor) / 2;
+  return renderArt(wide, height, `<g transform="translate(${x} ${y}) scale(${factor})">${lockup}</g>`, palette);
 }
-await save('brand/site/og.png', art(1200, 630));
+
+const storePalette = { background: '#191919', ink: '#ffffff' };
+for (const [kind, wide, height] of [['large', 1400, 560], ['small', 440, 280]]) {
+  await save(`extension/store/art/promo-${kind}-${wide}x${height}.png`, promoArt(wide, height, storePalette));
+}
+const edgeMark = `<path fill-rule="evenodd" d="${markData.join('')}" transform="translate(62 51) scale(2.2)"/>`;
+await save('extension/store/edge/logo-300.png', renderArt(300, 300, edgeMark, storePalette));
+await save('brand/site/og.png', promoArt(1200, 630, { background: inks['-yellow'], ink: inks[''] }));
 await save('brand/site/bleib-lockup-current.svg', svg(width, markHeight, lockup, inks['-current']));

@@ -1,5 +1,7 @@
 # bleib website: design spec (Phase 1)
 
+The approved marketing palette uses blue `#4032F5` for bleib notifications in light and dark mode, with white titles and pale blue `#E6E1FF` secondary text. The site pairs warm white and charcoal page gradients with monochrome primary buttons. The current values are defined in [`site/src/styles/site.css`](../site/src/styles/site.css). The rest of this document records the Phase 1 design.
+
 **Rule No. 1:** all styling follows Apple's Human Interface Guidelines: type ramp, hierarchy, spacing, colour semantics and component patterns. See `.claude/CLAUDE.md`.
 
 Covers SITE-01 to SITE-12. It follows roze.ai's structure, pacing and restraint closely, but every word, image, illustration and line of code is bleib's own. Nothing is copied from roze.ai.
@@ -14,7 +16,7 @@ Covers SITE-01 to SITE-12. It follows roze.ai's structure, pacing and restraint 
 - **Finale:** a big headline plus CTA on the left. On the right, a playful interactive pile of small cards the visitor can scatter, with "put it back".
 - **Footer:** one quiet row of links. Body copy is muted ink at about 42–62% opacity. Font: Inter.
 
-## bleib design tokens (updated 24 Nov 2026: founder chose the bleib yellow as the page colour)
+## Phase 1 palette (24 Nov 2026)
 
 - **Light mode (default when the system is light):**
   - page background: bleib yellow `#F6E79A`;

@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+body.share-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: var(--site-wallpaper) var(--page);
+  color: var(--ink);
+  font-family: Inter, sans-serif;
+}
+
+body.share-page::before {
+  display: none;
+}
+
+.share-page .share-card {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  /* The entire panel stays within a centered square crop. */
+  width: 586px;
+  min-height: 345px;
+  padding: 38px 28px;
+  border-radius: 32px;
+  text-align: center;
+}
+
+.share-logo {
+  width: auto;
+  height: 37px;
+}
+
+.share-card .share-heading {
+  margin: 30px 0 24px;
+  font-size: 62px;
+  font-weight: 500;
+  line-height: 1.03;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.share-caption {
+  max-width: 468px;
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: var(--site-notice-base);
+  background: var(--site-notice-tint);
+  backdrop-filter: blur(14px);
+  color: var(--site-notice-ink);
+  font-size: 23px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.share-mark-only .share-logo {
+  height: 106px;
+}

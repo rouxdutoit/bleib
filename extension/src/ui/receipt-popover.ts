@@ -2,12 +2,9 @@ import { bleibCard, cardPills } from './bleib-card';
 import { element, quietButton } from './elements';
 import { popoverButton } from './popover';
 import { duration, placePopover } from './position';
+import { purposeTasks } from '../receipt-purpose';
 
-// The wallet writes a receipt's purpose as "Task → detail, detail · Task → detail". The details repeat the
-// pills, so the meta line names each task once.
-export function purposeTasks(purpose = '') {
-  return [...new Set(purpose.split(' · ').map(part => part.split(' → ')[0]!.trim()).filter(Boolean))];
-}
+export { purposeTasks } from '../receipt-purpose';
 
 // The receipt names what was shared with the same pills as the ask, says what it was for in its meta line and shows
 // the exact text inline, so one look answers "what did this AI get?"
@@ -26,7 +23,7 @@ export function receiptPopover(copy: ReceiptCopy, getMeta: () => Promise<Receipt
   const heading = card.querySelector<HTMLElement>('.chat-title')!;
   heading.tabIndex = -1;
   const root = popoverButton(copy.button, [card], async () => {
-    // Focus lands on the title, not on the yellow container, so no ring outlines the whole popover.
+    // Focus lands on the title so no ring outlines the whole popover.
     heading.focus({ preventScroll: true });
     output.replaceChildren(element('p', copy.loading, 'secondary'));
     place();

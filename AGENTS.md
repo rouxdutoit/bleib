@@ -17,7 +17,7 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 - Keep every design value in [`extension/src/ui/design.css`](extension/src/ui/design.css). Compose shared components and layout patterns, and regenerate `docs/design/tokens.md` when a token changes.
 - Before building a component or screen, look in `extension/src/ui/`, then check browser-native controls, then maintained MIT or Apache-2.0 libraries. Build new only when none fits and record why in `docs/design/apple-spec.md`.
 - Use the public Apple HIG and macOS 27 as the desktop reference with bleib colours. Use installed system typography where available. Keep Apple kits, bundled Apple fonts and Apple symbols out of this cross-platform product.
-- Apple colours where the meaning matters: switch on = systemGreen (`--system-green`: `#34C759` light, `#30D158` dark) with a white knob, never bleib yellow. On a yellow bleib card a switch keeps the card's black ink with a yellow knob, because green reaches only 1.8:1 there (the design check enforces both).
+- Follow the approved Neutral, Graphite or Slate accent for selected controls and switches. Keep success and warning states semantic, with labels or symbols as well as colour. Notification and attachment palettes stay neutral across accents; a health treatment never replaces the lock, exact preview or fresh sharing consent.
 - Every new component belongs in the shared library with a developer gallery entry and automated checks.
 - Keep one trailing primary action, aligned rows and stable feedback. Use native sheets and guarded cancellation, return focus, and keep chat overlays clear of the editor and Send. Verify each surface in Chrome in English and German, light and dark, at both desktop sizes and at 360 px. Check keyboard use, zoom, reduced motion and forced colours.
 - Do as much as possible for the user, on the device: automate, pre-fill and suggest; the person confirms or corrects with one tap and can undo. Everything else follows Apple.
@@ -63,26 +63,14 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 
 Static checks, offline trust-boundary tests, dependency audits and browser fixtures enforce the rules above. Native keyring prompts, OS distribution and store installation also require platform acceptance checks recorded in the phase verification.
 
-## Website and product: bleib notifications are always bleib yellow (founder instruction, 26 Nov 2026)
+## Website and extension design (2 Dec 2026)
 
-Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike. That covers banners, "Saved to bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
+Use the live marketing site as the reference for neutral glass in both themes. Notifications use frosted gray with ink text, and the dark “About me” attachment is darker than the notification. The import summary uses subdued, borderless glass. Keep the existing bleib mark with its transparent cutouts. Its tile is white with a black mark in light mode and `#191919` with a white mark in dark mode. Primary buttons and the wordmark are monochrome. The dark hero reveals a restrained light from the upper left and returns to black as it scrolls away. [Live site](https://bleib.dev/) · [Neutral-glass release](https://github.com/rouxdutoit/bleib/commit/fa9308c18c74e16b836e1effa1fb27f98d5b86fc)
 
-| Part | Value |
-| --- | --- |
-| Card background | `#f6e79a` (bleib yellow), both themes |
-| Primary text | `#0a0a0a` |
-| Secondary text (card title, purpose, time, "Automatic") | `rgb(10 10 10 / 0.72)` for titles, `rgb(10 10 10 / 0.64)` for metadata; both pass 4.5:1 |
-| bleib's app icon | black tile `#0a0a0a`, 22px, radius 6px, with the bleib mark in `#f6e79a` at 12px. Always black tile and yellow mark, never a plain or washed-out mark |
-| Another app's icon (for example Claude in a receipt) | that app's logo on a cream tile `#fffbea`, 42px, radius 10px (50px, radius 12px beside two lines of text) |
-| Detail pills | capsule, `rgb(255 255 255 / 0.85)` background, no border, `#0a0a0a` text at weight 500, Footnote 13/18; leading symbol 14px in `rgb(10 10 10 / 0.62)`. The same in both themes |
-| Remove × on a pill | 18px circle in `rgb(10 10 10 / 0.14)` (hover 0.20, pressed 0.26), geometric close glyph in `rgb(10 10 10 / 0.85)`. Keep circle and glyph sizes an even difference apart so the × lands on whole pixels and sits dead centre |
-| Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
-| Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |
+The extension follows the browser’s light or dark appearance. Neutral is the default accent, with Graphite and Slate available for selections and controls. Notification and attachment colors use the shared neutral palette in every accent. Use the lock and approval copy to identify private sharing. Keep private details inside the extension-owned approval flow.
 
-Marketing site exception (founder, 26 Nov 2026): the site's light theme already has a yellow page and yellow trays, so there the notices and receipts shown as product mock-ups on a tray ("Claude used Travel", "Shared with Claude") are ordinary white cards in light mode and bleib yellow only in dark mode. bleib's card inside a chat window (hero, scene 2) is yellow in both themes, because the window itself is white or dark. In the product itself the rule above has no exception.
+## Current design precedence
 
-Not a notification: alerts that ask a question (permission prompts such as "Share health notes with Claude?") keep the system card colour (white in light mode, `#1c1c1e` in dark mode). Their chosen capsule button turns bleib yellow when pressed.
+The founder approved the neutral-glass pilot released in `736ab7c` on 2 December. That replaces the earlier yellow-only notification, black/yellow Private-ask and systemGreen-only switch directions. Neutral is the default accent; Graphite and Slate remain optional. Follow the operating system's light or dark appearance. The previous colours remain in Git history, not as implementation instructions.
 
-Pitfall: never write theme overrides as global selectors that can reach into the notification (for example a dark-mode rule on every `.app` tile). One such rule turned bleib's tile cream on the live site. Give the notification's parts their own class names and keep their colours fixed.
-
-Reference implementation: `site/src/components/BleibCard.astro` (the card in a chat) and the `.note` styles in `site/src/components/StoryVisual.astro` (notices and receipts on a tray, with the site's light-theme exception).
+Keep the 0.9.11 geometry and behavior while applying that palette: a two-line title/purpose header beside the 36 px tile, offered pills beneath, the same full composer width and exact 8 px gap, readable capped pills with full previews, and a named fallback when the full card cannot fit. Retain the extension-origin sealed Private frame, lock/approval wording, explicit trusted Share consent and click guards. Private and health details never become automatic because their colour changes. The compact automatic mark may expand only inside its existing composer band; manual Add continues to show its full preview.

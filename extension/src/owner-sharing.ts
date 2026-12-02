@@ -52,8 +52,13 @@ export async function approvals(view: OwnerView, selected?: string, vault?: Vaul
 }
 
 function approvalTile(item: Approval) {
-  const kind = item.sensitiveKinds[0] ?? item.needed[0];
+  if (item.sensitiveKinds.length) return ownerIcon('lock');
+  const kind = item.needed[0];
   return kind ? ownerIcon(kindSymbol(kind)) : providerIcon(item.agentName, item.destination.provider);
+}
+
+function markPrivateApproval(node: HTMLElement, item: Approval) {
+  if (item.sensitiveKinds.length) node.dataset.privacy = item.sensitiveKinds.includes('health') ? 'health' : 'private';
 }
 
 function approvalTitle(view: OwnerView, item: Approval) {
@@ -70,6 +75,7 @@ export function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatu
     element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),
     actions(button(copy.show, () => approvalDialog(view, item, vault), true)));
   card.classList.add('request-card');
+  markPrivateApproval(card, item);
   card.prepend(approvalTile(item));
   return card;
 }
@@ -101,7 +107,13 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     deny.autofocus = true;
     proof?.watch(allow);
     const badge = element('div', '', 'actions');
-    badge.append(...item.needed.map(kind => kindPill(view, kind)));
+    badge.append(...item.needed.map(kind => {
+      if (kind !== 'health' || !item.sensitiveKinds.includes(kind)) return kindPill(view, kind);
+      const health = symbolPill(kindLabel(view, kind), 'lock');
+      health.classList.add('approval-kind');
+      health.dataset.privacy = 'health';
+      return health;
+    }));
     const reason = element('div', '', 'request-reason');
     reason.id = 'share-alert-reason';
     modal.setAttribute('aria-describedby', reason.id);
@@ -117,6 +129,7 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
   }, copy.close);
   shell.classList.add('sharing-dialog', 'alert-panel', 'alert-wide');
   shell.classList.toggle('sharing-proof', isPrivate);
+  markPrivateApproval(shell, item);
   shell.querySelector('.sheet-header')?.prepend(approvalTile(item));
   shell.setAttribute('role', 'alertdialog');
   shell.addEventListener('close', () => {

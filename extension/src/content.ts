@@ -8,6 +8,7 @@ import { currentRecipient, matchesChat, observeAccount, rememberAnswer, unanswer
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
+import { automaticAddNotice } from './ui/automatic-add-notice';
 import { appendCardPill, cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
 import { guardHost } from './ui/click-guard';
@@ -16,7 +17,7 @@ import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './c
 import { privateAskFrame } from './private-ask-frame';
 import type { ButtonBox } from './private-ask-view';
 import { announcer, cardSentence } from './ui/announcer';
-import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar } from './ask-toolbar';
+import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar, toolbarControls } from './ask-toolbar';
 import { menuButton, type MenuEntry } from './ui/menu';
 import { composerSearch } from './ui/composer-search';
 import { mark } from './ui/icons';
@@ -97,8 +98,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const keysLabel = focusKeysLabel(language);
   const composerKeys = composerDescription(host);
   composerKeys.node.lang = language;
-  const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card =>
-    live.say([cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' ')));
+  const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card => {
+    positionBanner();
+    live.say(card.matches('.automatic-add-notice') ? `${copy.remembered}. ${copy.keysNotice(keysLabel)}`
+      : [cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' '));
+  });
   tells.region.lang = language;
   const anchor = composerAnchor(controls, tells.region);
   // When the whole ask cannot fit in its fixed band above the composer, keep the existing Open bleib key in the space
@@ -453,7 +457,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     });
   }
 
-  // An ask's tip is folded into the ask as its first section: one yellow card, so two yellow cards never stack and
+  // An ask's tip is folded into the ask as its first section: one notice, so teaching cards never stack and
   // nothing covers the ask. The ask's own row stays next to the composer, where the caret is.
   function askTip(ask: HTMLElement): TipPresentation {
     return { mount: node => {
@@ -488,6 +492,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       node.classList.add('card-tip');
       card.append(node);
       tells.lengthen();
+      positionBanner();
     } }), parameters, actions);
   }
 
@@ -755,7 +760,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
       // The ask, a Save to bleib? card or the settings guide: a tell that comes while one shows stacks above it.
       ? controls.querySelector<HTMLElement>(':scope > .chat-card:not(.tour-card)') ?? undefined : undefined;
+    const stacked = tells.region.hasAttribute('data-above-ask');
     leaveRoomForAsk(tells.region, ask);
+    if (tells.region.querySelector(':scope > .automatic-add-notice') && stacked !== tells.region.hasAttribute('data-above-ask')) anchor.place(frame);
     // Resizing or growing the composer can replace a visible preview with Open bleib without changing its children.
     // Its description and announcement must follow that placement change too.
     describeControls();
@@ -986,19 +993,37 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
         return;
       }
-      // What Always Add added by itself, as the site's hero shows it: "bleib remembered · Just what ChatGPT needs", with no
-      // button; each pill's × takes that detail back out.
-      const added = card(copy.remembered, cardPills(...pills.filter(item => auto.includes(item.index)).map(item => {
+      // Automatic keeps a quiet logo at the composer; opening it reveals the same exact details, receipt and per-pill
+      // Undo as the full notice. Collapsing changes presentation only, never the draft or its committed receipt.
+      const list = cardPills();
+      const added = card(copy.remembered, list, ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
+      let taught = false;
+      const notice = automaticAddNotice(added, copy.remembered, expanded => {
+        positionBanner();
+        if (expanded && tells.region.hasAttribute('data-no-room')) {
+          notice.collapse();
+          void request('wallet');
+          return;
+        }
+        if (expanded && !taught) {
+          taught = true;
+          tellTip('chat-automatic', ['first-automatic'], added, added.querySelector<HTMLElement>('.pill-remove'));
+        }
+      });
+      for (const item of pills.filter(item => auto.includes(item.index))) {
         const node = pill(item.detail ?? '', item.kind);
-        pillRemove(node, copy.undoDetail(item.detail ?? ''), async () => {
-          if (await drop(item.index)) node.closest('li')?.remove();
+        const entry = appendCardPill(list, node);
+        const undo = pillRemove(node, copy.undoDetail(shortLabel(item.detail ?? '', item.kind, language).text), async () => {
+          const focused = shadow.activeElement === undo;
+          if (!await drop(item.index)) return;
+          entry.remove();
+          if (focused && notice.root.isConnected) (toolbarControls(list)[0] ?? notice.toggle).focus({ preventScroll: true });
+          positionBanner();
         });
-        return node;
-      })));
+      }
       added.querySelector('.chat-title-text')?.append(document.createElement('br'), copy.justWhat(providers[site].name));
       added.classList.add('chat-remembered');
-      tells.show(added, undefined, true);
-      tellTip('chat-automatic', ['first-automatic'], added, added.querySelector<HTMLElement>('.pill-remove'));
+      tells.show(notice.root, undefined, true);
       expected = draft(editor);
       pills = pills.filter(item => !auto.includes(item.index));
     }
@@ -1525,7 +1550,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Undo always works or says so: the Added tell keeps its other pills and says to take the line
   // out in the box.
   function removalFailed() {
-    const shown = tells.region.querySelector<HTMLElement>(':scope > .bleib-card');
+    const shown = tells.region.querySelector<HTMLElement>(':scope > .bleib-card, :scope > .automatic-add-notice .bleib-card');
     if (!shown) { tells.show(notification(copy.notRemoved)); return; }
     shown.querySelector(':scope > .removal-failed')?.remove();
     const line = status(copy.notRemoved);
@@ -1690,8 +1715,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const tell = tells.region.firstElementChild;
     const target = card ?? (tell instanceof HTMLElement ? tell : undefined);
     if (!target) return false;
-    const items = [...target.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && !item.closest('.menu-items') &&
-      item.getClientRects().length > 0);
+    const items = toolbarControls(target);
     const first = (card && items.find(item => item.classList.contains('primary'))) ||
       (!card && items.find(item => item.classList.contains('pill-remove'))) || items[0];
     first?.focus({ preventScroll: true });

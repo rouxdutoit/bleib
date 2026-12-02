@@ -27,13 +27,9 @@ export type RouteKey = keyof typeof routes;
 const en = {
   meta: {
     title: 'bleib: your AI memory wallet',
-    /** What a shared link shows (the homepage): the hero's promise, not the category. */
-    share: {
-      title: 'bleib: Own your AI memory.',
-      description: 'Encrypted on your device. Shared only as needed. Switch their memory off. A free browser extension, in development for Chrome, Edge and Firefox.',
-    },
     description:
-      'Own your AI memory. Encrypted on your device, shared only as needed. bleib is your AI memory wallet: a browser extension, in development for Chrome, Edge and Firefox, that keeps your memory encrypted on your device. Bring in what ChatGPT, Claude and Gemini know about you, then switch their memory off. You decide what each AI gets, and every share leaves a receipt. Free and open source.',
+      'Own your AI memory with bleib. Bring your saved memories, keep them encrypted and choose what to share. Free and open source for desktop browsers.',
+    shareDescription: 'Bring your saved memories and share only what’s needed. For Chrome, Edge and Firefox on your computer. Phone support is planned.',
   },
   skip: 'Skip to content',
   nav: {
@@ -57,13 +53,9 @@ const en = {
     /** On launch day (config/install.ts `launched`). */
     eyebrowLaunch: 'Free · Open source · Private',
     status: 'In development',
-    h1: 'Own your AI memory.',
-    sub: ['Encrypted on your device.', 'Shared only as needed.'],
-    primary: 'How it works',
-    secondary: 'GitHub',
+    title: ['Own your', 'AI memory.'],
+    sub: ['Your private memory wallet.', "Share only what's needed."],
     addTo: 'Add to {browser}',
-    installed: 'bleib is installed',
-    stores: 'Get bleib for',
     leaveOut: 'Leave out {detail}',
   },
   launch: {
@@ -74,60 +66,44 @@ const en = {
     copied: 'Link copied',
     shareText: 'bleib: Own your AI memory.',
   },
-  preview: {
+  demo: {
     examples: 'Examples',
-    ask: 'Add to your message?',
-    add: 'Add',
-    title: 'Added just what {ai} needs',
+    title: 'bleib remembered',
+    sub: 'Just what {ai} needs',
     attachment: 'About me',
-    tabs: [
-      {
-        ai: 'Gemini', icon: 'gemini-color', typed: 'How do I get to Hamburg on Friday?',
-        facts: [{ t: 'Train', icon: 'train' }],
-      },
-      {
-        ai: 'Claude', icon: 'claude-color', typed: 'Find a restaurant for tonight.',
-        facts: [{ t: 'Vegetarian', icon: 'eco' }],
-      },
-      {
-        ai: 'ChatGPT', icon: 'openai', typed: 'What should I cook tonight?',
-        facts: [{ t: 'Spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }],
-      },
-    ],
   },
   story: {
     label: 'How bleib works',
     scenes: [
       {
-        h: ['Control what AI', 'knows about you.'],
-        p: 'Everything your AIs are allowed to know, in one place you keep.',
-        more: { to: 'how', hash: '#memory', label: 'How it works' },
+        h: ['It’s yours', 'to change.'],
+        p: 'Edit a detail, delete it or download a copy.',
+        more: { to: 'how', hash: '#memory', label: 'How your memory is stored' },
       },
       {
-        h: ['You chat.', 'bleib takes notes.'],
-        p: 'Mention you like short answers. It’s saved to your bleib.',
-        more: { to: 'how', hash: '#proposals', label: 'Saves as you go' },
+        h: ['Just chat.'],
+        p: 'Your preferences stick.',
+        more: { to: 'how', hash: '#proposals', label: 'How bleib saves preferences' },
       },
       {
-        h: ['Switch anytime.', 'Keep your choices.'],
-        p: 'Tell bleib once. Take it wherever you go.',
+        h: ['Say it once.'],
+        p: "Told ChatGPT you're vegetarian? Now it’s available in Gemini too.",
         more: { to: 'works', hash: '', label: 'Works with your AI' },
       },
       {
-        h: ['It only asks', 'when it matters.'],
-        p: 'Each chat gets just what it needs. Health notes always wait for approval.',
+        h: ['Private by default.'],
+        p: 'Sensitive memories need your OK.',
         more: { to: 'permissions', hash: '', label: 'You decide what’s shared' },
       },
       {
-        h: ['A receipt', 'for every share.'],
-        p: 'See exactly what AIs receive. Stay in control of your data.',
-        more: { to: 'receipts', hash: '', label: 'See what bleib added' },
+        h: ['A receipt', 'for every use.'],
+        p: 'Check exactly what bleib shared and with who.',
+        more: { to: 'receipts', hash: '', label: 'How receipts work' },
       },
       {
-        h: ['Import your memories.', 'Switch theirs off.'],
-        p: 'Your bleib keeps yours. Finally, you own your AI memory.',
-        more: { to: 'how', hash: '#off', label: 'How to switch it off' },
-        dark: true,
+        h: ['Import your', 'AI memories.'],
+        p: 'Keep your own copy. Turn their memory off.',
+        more: { to: 'how', hash: '#off', label: 'How to import your memories' },
       },
     ],
   },
@@ -135,38 +111,34 @@ const en = {
     wallet: {
       title: 'Your bleib',
       rows: [
-        /* bleib's own categories (Activities, Learning, Travel), and the kids as bleib stores them: Private. */
-        { k: 'Activities', v: 'A dog named Bruno', icon: 'pets', from: 'Gemini' },
-        { k: 'Learning', v: 'Learning Spanish', icon: 'translate', from: 'Claude' },
-        { k: 'Travel', v: 'Prefers the train', icon: 'train', from: 'ChatGPT' },
-        { k: 'Private', v: 'Two kids, 4 and 7', icon: 'lock', locked: true, from: 'ChatGPT' },
+        { k: 'Activities', v: 'Sunday runs', icon: 'directions_run', from: 'Gemini' },
+        { k: 'Writing', v: 'Short answers', icon: 'short_text', from: 'Claude' },
+        { k: 'Home city', v: 'London', next: 'Munich', icon: 'language', from: 'ChatGPT' },
+        { k: 'Private', v: 'Private detail hidden', icon: 'lock', from: 'ChatGPT' },
       ],
       fromLabel: 'From',
-      footer: 'Encrypted on this device.',
+      footer: 'Every memory, encrypted.',
     },
     ask: {
-      title: 'Share your health notes with Claude?',
-      message: 'For your running plan. Health is sensitive, so bleib asks first.',
-      action: 'Allow Once',
-      allowed: 'Allowed',
-      later: { ai: 'Claude', title: 'Added for Claude', sub: 'Aisle seat', icon: 'airline_seat', tag: 'Always on' },
-    },
-    need: {
-      rows: [
-        { k: 'Travel', v: 'Aisle seat', icon: 'airline_seat', use: true },
-        { k: 'Travel', v: 'Carry-on only', icon: 'luggage', use: true },
-        { k: 'Work', v: 'Product designer', icon: 'work' },
-        { k: 'Health', v: 'Private', icon: 'favorite', locked: true },
-      ],
-      asks: 'Asks first',
-      draft: 'Plan a weekend in Lisbon for me.',
+      title: 'Share with Claude?',
+      action: 'Share',
+      done: 'Added',
+      sub: 'Needs your OK',
+      once: 'Just this once',
+      fact: 'Health',
+      secret: 'Mild asthma',
+      label: 'Private detail',
+      confirmed: 'Health detail added to this draft only.',
+      draft: 'Plan my running week.',
     },
     receipt: {
-      title: 'Added for Gemini',
-      purpose: 'For your Lisbon trip',
-      time: '21:40',
-      shared: [{ t: 'Aisle seat', icon: 'airline_seat' }, { t: 'Carry-on only', icon: 'luggage' }],
-      notShared: 'Not shared: Work, Health',
+      title: 'Sharing receipts',
+      rows: [
+        { ai: 'Gemini', shared: 'Vegetarian', time: 'Just now' },
+        { ai: 'Claude', shared: 'British English', time: '20:15' },
+        { ai: 'ChatGPT', shared: 'Window seat', time: 'Yesterday' },
+      ],
+      footer: 'Private history',
     },
     any: {
       /** Scene 3: choices about how any AI should answer, which you'd otherwise set again in every new one. */
@@ -184,13 +156,13 @@ const en = {
       caption: 'Different AI. Same memory.',
       added: 'Added from your bleib',
       /** One request per AI, in the providers' order (Claude, Gemini, ChatGPT); each gets the same bleib chip. */
-      drafts: ['Find a dinner spot in Lisbon.', 'Plan a weekend in Lisbon for me.', 'What should I cook tonight?'],
     },
-    off: { setting: 'Memory', note: 'Switched off in each AI’s own settings.', import: 'Import to your bleib', imported: 'Imported to your bleib', from: 'From Claude, Gemini and ChatGPT' },
+    off: { yours: 'Your bleib', import: 'Import from 3 AIs', importing: 'Importing…', imported: '318 memories imported', source: 'From 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
     propose: {
       app: 'Claude',
-      said: 'I prefer short answers.',
-      title: 'Saved to bleib',
+      said: 'I like short answers.',
+      title: 'Saved to your bleib',
+      sub: 'Encrypted memory',
       fact: 'Short answers',
       icon: 'short_text',
     },
@@ -223,17 +195,14 @@ const en = {
   },
 };
 
-export type Strings = typeof en;
+type Strings = typeof en;
 
 const de: Strings = {
   meta: {
     title: 'bleib: dein Wallet für dein KI-Gedächtnis',
-    share: {
-      title: 'bleib: Dein KI-Gedächtnis gehört dir.',
-      description: 'Verschlüsselt auf deinem Gerät. Geteilt wird nur, was nötig ist. Schalte ihr Gedächtnis aus. Eine kostenlose Browser-Erweiterung, in Entwicklung für Chrome, Edge und Firefox.',
-    },
     description:
-      'Dein KI-Gedächtnis gehört dir. Verschlüsselt auf deinem Gerät, geteilt wird nur, was nötig ist. bleib ist dein Wallet für dein KI-Gedächtnis: eine Browser-Erweiterung, in Entwicklung für Chrome, Edge und Firefox, die dein Gedächtnis verschlüsselt auf deinem Gerät bewahrt. Hol dir, was ChatGPT, Claude und Gemini über dich wissen, dann schalte ihr Gedächtnis aus. Du entscheidest, was jede KI bekommt, und jede Weitergabe hinterlässt einen Beleg. Kostenlos und Open Source.',
+      'Dein KI-Gedächtnis gehört dir. Übernimm deine Erinnerungen, bewahre sie verschlüsselt auf und entscheide, was du teilst. Kostenlos und Open Source für Desktop-Browser.',
+    shareDescription: 'Übernimm deine Erinnerungen und teile nur das Nötige. Für Chrome, Edge und Firefox auf deinem Computer. Unterstützung fürs Handy ist geplant.',
   },
   skip: 'Zum Inhalt springen',
   nav: {
@@ -256,13 +225,9 @@ const de: Strings = {
     eyebrow: 'In Entwicklung',
     eyebrowLaunch: 'Kostenlos · Open Source · Privat',
     status: 'In Entwicklung',
-    h1: 'Dein KI-Gedächtnis gehört dir.',
-    sub: ['Verschlüsselt auf deinem Gerät.', 'Geteilt wird nur, was nötig ist.'],
-    primary: 'So funktioniert’s',
-    secondary: 'GitHub',
+    title: ['Dein', 'KI-Gedächtnis', 'gehört dir.'],
+    sub: ['Entscheide, was du behältst.', 'Teile nur, was nötig ist.'],
     addTo: 'Zu {browser} hinzufügen',
-    installed: 'bleib ist installiert',
-    stores: 'bleib gibt es für',
     leaveOut: '{detail} weglassen',
   },
   launch: {
@@ -273,60 +238,44 @@ const de: Strings = {
     copied: 'Link kopiert',
     shareText: 'bleib: Dein KI-Gedächtnis gehört dir.',
   },
-  preview: {
+  demo: {
     examples: 'Beispiele',
-    ask: 'Zum Entwurf hinzufügen?',
-    add: 'Hinzufügen',
-    title: 'Nur das Nötige für {ai}',
+    title: 'bleib hat’s gemerkt',
+    sub: 'Nur das Nötige für {ai}',
     attachment: 'Über mich',
-    tabs: [
-      {
-        ai: 'Gemini', icon: 'gemini-color', typed: 'Wie komme ich am Freitag nach Hamburg?',
-        facts: [{ t: 'Zug', icon: 'train' }],
-      },
-      {
-        ai: 'Claude', icon: 'claude-color', typed: 'Such mir ein Restaurant für heute Abend.',
-        facts: [{ t: 'Vegetarisch', icon: 'eco' }],
-      },
-      {
-        ai: 'ChatGPT', icon: 'openai', typed: 'Was soll ich heute Abend kochen?',
-        facts: [{ t: 'Scharfes Essen', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }],
-      },
-    ],
   },
   story: {
     label: 'So funktioniert bleib',
     scenes: [
       {
-        h: ['Bestimme, was die KI', 'über dich weiß.'],
-        p: 'Alles, was deine KIs wissen dürfen, an einem Ort, der bei dir bleibt.',
-        more: { to: 'how', hash: '#memory', label: 'So funktioniert’s' },
+        h: ['Deine Erinnerungen.', 'Deine Entscheidung.'],
+        p: 'Ändere oder lösche ein Detail, oder lade eine Kopie herunter.',
+        more: { to: 'how', hash: '#memory', label: 'So wird dein Gedächtnis gespeichert' },
       },
       {
-        h: ['Du chattest.', 'bleib merkt es sich.'],
-        p: 'Erwähn, dass du kurze Antworten magst. Es wird in deinem bleib gespeichert.',
-        more: { to: 'how', hash: '#proposals', label: 'Speichert nebenbei' },
+        h: ['Einfach chatten.'],
+        p: 'Deine Vorlieben bleiben bei dir.',
+        more: { to: 'how', hash: '#proposals', label: 'So speichert bleib deine Vorlieben' },
       },
       {
-        h: ['Jederzeit wechseln.', 'Behalte deine Vorlieben.'],
-        p: 'Sag es bleib einmal. Nimm es überall mit.',
+        h: ['Brauchst du eine Idee fürs Abendessen?'],
+        p: 'Du hast ChatGPT gesagt, dass du vegetarisch isst? Jetzt ist das auch in Gemini verfügbar.',
         more: { to: 'works', hash: '', label: 'Funktioniert mit deiner KI' },
       },
       {
-        h: ['bleib fragt,', 'wenn es zählt.'],
-        p: 'Jeder Chat bekommt nur, was er braucht. Gesundheitsnotizen warten immer auf deine Freigabe.',
+        h: ['Privat, bis du', 'Ja sagst.'],
+        p: 'Sensible Erinnerungen brauchen dein OK.',
         more: { to: 'permissions', hash: '', label: 'Du entscheidest, was geteilt wird' },
       },
       {
-        h: ['Ein Beleg', 'für jede Weitergabe.'],
-        p: 'Sieh genau, was KIs bekommen. Behalte die Kontrolle über deine Daten.',
-        more: { to: 'receipts', hash: '', label: 'Sieh, was bleib eingefügt hat' },
+        h: ['Ein Beleg', 'für jede Nutzung.'],
+        p: 'Sieh genau, was bleib geteilt hat und mit wem.',
+        more: { to: 'receipts', hash: '', label: 'So funktionieren Belege' },
       },
       {
-        h: ['Importiere deine Erinnerungen.', 'Schalte ihres aus.'],
-        p: 'Dein bleib behält sie. Endlich gehört dein KI-Gedächtnis dir.',
-        more: { to: 'how', hash: '#off', label: 'So schaltest du es aus' },
-        dark: true,
+        h: ['Importiere deine', 'KI-Erinnerungen.'],
+        p: 'Behalte deine eigene Kopie. Schalte das KI-Gedächtnis aus.',
+        more: { to: 'how', hash: '#off', label: 'So importierst du Erinnerungen' },
       },
     ],
   },
@@ -334,37 +283,34 @@ const de: Strings = {
     wallet: {
       title: 'Dein bleib',
       rows: [
-        { k: 'Aktivitäten', v: 'Hund Bruno', icon: 'pets', from: 'Gemini' },
-        { k: 'Lernen', v: 'Lernt Spanisch', icon: 'translate', from: 'Claude' },
-        { k: 'Reisen', v: 'Fährt gern Zug', icon: 'train', from: 'ChatGPT' },
-        { k: 'Privat', v: 'Zwei Kinder', icon: 'lock', locked: true, from: 'ChatGPT' },
+        { k: 'Aktivitäten', v: 'Läuft sonntags', icon: 'directions_run', from: 'Gemini' },
+        { k: 'Schreiben', v: 'Kurze Antworten', icon: 'short_text', from: 'Claude' },
+        { k: 'Wohnort', v: 'London', next: 'München', icon: 'language', from: 'ChatGPT' },
+        { k: 'Privat', v: 'Private Angabe ausgeblendet', icon: 'lock', from: 'ChatGPT' },
       ],
       fromLabel: 'Von',
-      footer: 'Verschlüsselt auf diesem Gerät.',
+      footer: 'Jede Erinnerung verschlüsselt.',
     },
     ask: {
-      title: 'Gesundheitsnotizen mit Claude teilen?',
-      message: 'Für deinen Laufplan. Gesundheit ist sensibel, darum fragt bleib vorher.',
-      action: 'Einmal erlauben',
-      allowed: 'Erlaubt',
-      later: { ai: 'Claude', title: 'Für Claude hinzugefügt', sub: 'Gangplatz', icon: 'airline_seat', tag: 'Immer an' },
-    },
-    need: {
-      rows: [
-        { k: 'Reisen', v: 'Gangplatz', icon: 'airline_seat', use: true },
-        { k: 'Reisen', v: 'Nur Handgepäck', icon: 'luggage', use: true },
-        { k: 'Arbeit', v: 'Produktdesign', icon: 'work' },
-        { k: 'Gesundheit', v: 'Privat', icon: 'favorite', locked: true },
-      ],
-      asks: 'Fragt zuerst',
-      draft: 'Plane ein Wochenende in Lissabon für mich.',
+      title: 'Mit Claude teilen?',
+      action: 'Teilen',
+      done: 'Hinzugefügt',
+      sub: 'Braucht dein OK',
+      once: 'Nur dieses Mal',
+      fact: 'Gesundheit',
+      secret: 'Leichtes Asthma',
+      label: 'Private Angabe',
+      confirmed: 'Gesundheitsangabe nur diesem Entwurf hinzugefügt.',
+      draft: 'Plane meine Laufwoche.',
     },
     receipt: {
-      title: 'Für Gemini hinzugefügt',
-      purpose: 'Für deine Lissabon-Reise',
-      time: '21:40',
-      shared: [{ t: 'Gangplatz', icon: 'airline_seat' }, { t: 'Nur Handgepäck', icon: 'luggage' }],
-      notShared: 'Nicht geteilt: Arbeit, Gesundheit',
+      title: 'Deine Belege',
+      rows: [
+        { ai: 'Gemini', shared: 'Vegetarisch', time: 'Jetzt' },
+        { ai: 'Claude', shared: 'Auf Deutsch', time: '20:15' },
+        { ai: 'ChatGPT', shared: 'Fensterplatz', time: 'Gestern' },
+      ],
+      footer: 'Privater Verlauf',
     },
     any: {
       rows: [
@@ -380,13 +326,13 @@ const de: Strings = {
       ],
       caption: 'Andere KI. Dasselbe Gedächtnis.',
       added: 'Aus deinem bleib hinzugefügt',
-      drafts: ['Such mir ein Restaurant in Lissabon.', 'Plane ein Wochenende in Lissabon für mich.', 'Was soll ich heute Abend kochen?'],
     },
-    off: { setting: 'Gedächtnis', note: 'In den Einstellungen jeder KI ausgeschaltet.', import: 'In dein bleib importieren', imported: 'In dein bleib importiert', from: 'Von Claude, Gemini und ChatGPT' },
+    off: { yours: 'Dein bleib', import: 'Import aus 3 KIs', importing: 'Wird importiert …', imported: '318 Erinnerungen importiert', source: 'Aus 3 KIs', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
     propose: {
       app: 'Claude',
       said: 'Ich mag kurze Antworten.',
-      title: 'In bleib gespeichert',
+      title: 'In deinem bleib gespeichert',
+      sub: 'Verschlüsselt gespeichert',
       fact: 'Kurze Antworten',
       icon: 'short_text',
     },

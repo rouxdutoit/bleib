@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/**
- * The main install button, in the hero and the header (only when INSTALL.storeButton is on): it names the visitor's browser and links to that
- * browser's store, and says "bleib is installed" once the extension answers. Browsers can't install extensions from a
- * page any more, so the store's own Add button does the installing. Phones and other browsers keep the button as is.
- */
 import { INSTALL } from '../config/install';
-import { icon } from '../components/icons';
 
 type Store = { browser: string; url: string };
 
@@ -23,12 +17,6 @@ export function browser(): Store | null {
   const chromium = brands.some((b) => /Chrom|Opera|Brave/.test(b)) || (/Chrome\//.test(ua) && !/Edg\//.test(ua));
   if (chromium) return { browser: 'Chrome', url: chrome };
   return null;
-}
-
-/** The same, only once that browser's store listing exists. */
-function detect(): Store | null {
-  const store = browser();
-  return store?.url ? store : null;
 }
 
 /** Asks one extension ID {type: 'bleib-installed'}; true when it answers {installed: true} within 300 ms. */
@@ -57,25 +45,4 @@ export async function installed(): Promise<boolean> {
   if (document.documentElement.dataset.bleibInstalled === 'true') return true;
   const answers = await Promise.all([INSTALL.extensionId, INSTALL.edgeExtensionId].filter(Boolean).map(ask));
   return answers.some(Boolean);
-}
-
-/** Turns every [data-install] link (the hero's and the header's main button) into the store button, once. */
-export async function initInstall(): Promise<void> {
-  if (!INSTALL.storeButton) return;
-  const store = detect();
-  if (!store) return;
-  const buttons = [...document.querySelectorAll<HTMLAnchorElement>('a[data-install]')];
-  for (const button of buttons) {
-    button.href = store.url;
-    button.rel = 'noopener';
-    button.textContent = (button.dataset.add ?? 'Add to {browser}').replace('{browser}', store.browser);
-  }
-  if (!(await installed())) return;
-  for (const button of buttons) {
-    button.removeAttribute('href');
-    button.setAttribute('aria-disabled', 'true');
-    button.classList.add('is-installed');
-    button.innerHTML = icon('check');
-    button.append(button.dataset.installed ?? 'bleib is installed');
-  }
 }

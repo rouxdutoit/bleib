@@ -1,11 +1,9 @@
 ---
 /** Not-found page, served by Bunny Storage for missing paths. Bilingual, since it can't know the language. */
 import Base from '../layouts/Base.astro';
-import Rails from '../components/Rails.astro';
 ---
 <Base lang="en" page="home" title="Page not found · bleib" description="This page doesn't exist.">
-  <section class="nf has-rails">
-    <Rails top={false} />
+  <section class="nf">
     <div class="wrap nf-in">
       <h1>This page doesn't exist.</h1>
       <p>It may have moved. Start from the <a href="/">home page</a>.</p>

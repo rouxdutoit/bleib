@@ -1,243 +1,276 @@
 ---
 /**
- * Each card morphs step by step to act out
- * the scene's headline (Rule No. 1: Apple HIG patterns throughout). It plays once when seen.
- * Every card reads top to bottom as cause, then result, so the eye ends on the outcome.
- * Steps are driven by scripts/story.ts: it sets data-step="n" and cumulative classes s1..sn.
- * Moves come from the motion kit in global.css (Reveal, Crossfade, Settle via .at-N and .dim-N);
- *   .pick-at-N  a choice is pressed at step N and turns bleib yellow, done
+ * Cards arrive complete for a static reading. The story script stages their motion once when seen.
  */
-import DrawTick from './DrawTick.astro';
 import Window from './Window.astro';
+import GlassOptics from './GlassOptics.astro';
 import BleibCard from './BleibCard.astro';
+import AttachChip from './AttachChip.astro';
 import Composer from './Composer.astro';
+import DinnerStoryCard from './DinnerStoryCard.astro';
 import ProviderLogo from './ProviderLogo.astro';
-import Mark from './Mark.astro';
+import MarkTile from './MarkTile.astro';
+import { icon, type IconName } from './icons';
 import { t, type Lang } from '../i18n/strings';
-/** `tray` puts scene 6's card on the yellow tray too, as on the subpages (on the homepage it sits on the black band). */
+
 interface Props { lang: Lang; scene: number; tray?: boolean }
 const { lang, scene, tray = false } = Astro.props;
 const c = t(lang).cards;
-const STEPS = [5, 3, c.any.providers.length - 1, 3, 0, 3];
-const INTERVAL = [900, 900, 1250, 900, 900, 1000];
-/** Reading time: before step 1, the card as it first appears; GAPS, what a step reveals (see scripts/story.ts). */
-const START = [900, 1000, 2200, 1500, 1000, 1600];
-const GAPS = [',,,1800', ',900', '', '900,1400', '', ''];
-
-import { icon, type IconName } from './icons';
+const askStatusId = `private-example-status-${lang}`;
+const askFactId = `private-example-fact-${lang}`;
+const timing = [
+  { steps: 3, start: 2600, gaps: '420,760' },
+  { steps: 3, start: 1000, gaps: '720,900' },
+  { steps: 0, start: 0, gaps: '' },
+  { steps: 2, start: 800, gaps: '650' },
+  { steps: 1, start: 1000, gaps: '' },
+  { steps: 4, start: 1600, gaps: '650,850,1200' },
+][scene];
 const svg = (name: string, cls = 'g') => icon(name as IconName, cls);
-const cx = (n: number) => `reveal at-${n}`;
-/** What plays the steps (scripts/story.ts) and holds the finished height (scripts/reserve.js). Scene 2 is a chat window,
- *  so, as in the hero, the window's body plays and holds it, and the message box never moves. */
-const play = { 'data-sv': '', 'data-steps': STEPS[scene], 'data-interval': INTERVAL[scene], 'data-start': START[scene], 'data-gaps': GAPS[scene] || undefined, 'data-step': '0' };
-const chat = scene === 1;
+const play = { 'data-sv': '', 'data-steps': timing.steps, 'data-start': timing.start, 'data-gaps': timing.gaps || undefined, 'data-step': String(timing.steps) };
+const finished = Array.from({ length: timing.steps }, (_, i) => `s${i + 1}`);
+const chat = scene === 1 || scene === 3;
 /** What each finished card shows, in words, for screen readers (the card itself is a hidden picture). */
-const names = c.any.providers.map((p) => p.name).join(', ');
+const walletDetails = c.wallet.rows.map((r) => {
+  const edited = lang === 'de' ? `${r.v} wird ausgewählt, durch ${r.next} ersetzt und gespeichert` : `${r.v} is selected, edited to ${r.next}, and saved`;
+  const detail = r.next ? edited : r.v;
+  return `${r.k}, ${detail}, ${c.wallet.fromLabel} ${r.from}`;
+});
 const caption = [
-  `${c.wallet.title}: ${c.wallet.rows.map((r) => `${r.k}, ${r.v}, ${c.wallet.fromLabel} ${r.from}`).join('; ')}. ${c.wallet.footer}`,
+  `${c.wallet.title}: ${walletDetails.join('; ')}. ${c.wallet.footer}`,
   `${c.propose.app}: “${c.propose.said}” ${c.propose.title}: ${c.propose.fact}.`,
-  `${c.wallet.title}: ${c.any.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.any.usedBy} ${names}. ${c.any.caption}`,
-  `${c.wallet.title}: ${c.need.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.need.draft} ${t(lang).preview.attachment}: ${c.need.rows.filter((r) => r.use).map((r) => r.v).join(', ')}. ${c.need.rows.filter((r) => r.locked).map((r) => r.k).join('')}: ${c.need.asks}.`,
-  `${c.receipt.title}, ${c.receipt.time}. ${c.receipt.purpose}. ${c.receipt.shared.map((x) => x.t).join(', ')}. ${c.receipt.notShared}.`,
-  `${c.off.imported}, ${c.off.from}. ${names}: ${c.off.setting} off. ${c.off.note}`,
+  '',
+  '',
+  `${c.wallet.title}, ${c.receipt.title}: ${c.receipt.rows.map((r) => `${r.ai}, ${r.shared}, ${r.time}`).join('; ')}. ${c.receipt.footer}`,
+  lang === 'de'
+    ? `${c.off.yours}: ${c.off.imported} (${c.off.source}). Das Gedächtnis von Claude, Gemini und ChatGPT ist in den jeweiligen Einstellungen ausgeschaltet.`
+    : `${c.off.yours}: ${c.off.imported} (${c.off.source}). In each AI’s settings, memory is off for Claude, Gemini and ChatGPT.`,
 ][scene];
 ---
-<div class="sv" {...(chat ? {} : play)}>
-  <div class={scene === 5 && !tray ? undefined : 'tray'}>
-    <p class="sr-only">{caption}</p>
-    <div class="stack" aria-hidden="true">
+{scene === 2 ? <DinnerStoryCard lang={lang} /> : (
+<div class:list={['sv', chat ? 'chat-visual' : finished]} {...(chat ? {} : play)} data-memory-import={scene === 5 || undefined}>
+  <div class={tray ? 'tray' : undefined}>
+    {caption && <p class="sr-only">{caption}</p>}
+    <div class="stack glass-backdrop" aria-hidden={scene === 3 || scene === 5 ? undefined : 'true'}>
       {scene === 0 && (
-        /* One list fills up: each detail arrives from the AI that had it, then every value scrambles into password dots,
-           as it's stored: encrypted on this device (scripts/story.ts, after fazit.dev's wordmark). */
-        <div class="card list-card import-card">
-          <p class="head"><span class="t-headline">{c.wallet.title}</span><span class="t-sub c-2 cnt">{[0, 1, 2, 3, 4].map((n) => <span class={`c${n}`}>{n}</span>)}</span></p>
+        <div class="card list-card glass-card import-card">
+          <GlassOptics />
+          <p class="head"><MarkTile size={22} /><span class="t-headline">{c.wallet.title}</span><span class="t-sub c-2">{c.wallet.rows.length}</span></p>
           <ul class="group">
-            {c.wallet.rows.map((r, i) => (
-              <li class={cx(i + 1)}>
-                <div class="reveal-in"><div class="cell">
-                  <span class="ico ico-2" set:html={svg(r.icon)} />
+            {c.wallet.rows.map((r) => (
+              <li>
+                <div class="cell">
+                  <span class="ico" set:html={svg(r.icon)} />
                   <span class="cell-k"><span class="t-body">{r.k}</span><span class="t-sub c-2 from"><span class="from-l">{c.wallet.fromLabel} </span><ProviderLogo name={r.from} lang={lang} /><span class="from-n">{r.from}</span></span></span>
-                  <span class="t-body c-2 cell-v"><span class="seal" data-scramble-at="5" data-dots={Math.min(...c.wallet.rows.map((x) => [...x.v].length))}>{r.v}</span></span>
-                </div></div>
+                  {r.next ? (
+                    <span class="t-body cell-v vault-edit" data-vault-edit>
+                      <span class="vault-before">{r.v}</span>
+                      <span class="vault-after">{r.next}</span>
+                      <span class="vault-editor" style={`--vault-typing-steps: ${r.next.length}`}>
+                        <span class="vault-selection">{r.v}</span>
+                        <span class="vault-type"><span class="vault-letters">{r.next}</span></span>
+                      </span>
+                    </span>
+                  ) : (
+                    <span class:list={['t-body c-2 cell-v', r.icon === 'lock' && 'private-value']}>{r.icon === 'lock' ? '••••••' : r.v}</span>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
-          <p class="t-foot c-2 sec-f"><span class="inline-g" set:html={svg('lock')} />{c.wallet.footer}</p>
+          <p class="t-foot c-2 sec-f"><span class="inline-g vault-lock" set:html={svg('lock')} />{c.wallet.footer}</p>
         </div>
       )}
 
       {scene === 1 && (
         <Window tabs={[{ ai: c.propose.app, icon: 'claude-color' }]}>
-          {/* Like the hero: you type, you send, and bleib's card says it's saved; the pill's × takes it out again (scripts/story.ts). */}
-          <div class="chat" {...play}>
+          {/* The message lands before the saved notice arrives in its own space. */}
+          <div class:list={['chat', finished]} {...play}>
             {/* bleib's card appears above the message, in space the window already holds, so the message never moves. */}
-            <BleibCard title={c.propose.title} facts={[{ t: c.propose.fact, icon: c.propose.icon }]} at={3} removable />
+            <BleibCard title={c.propose.title} sub={c.propose.sub} facts={[{ t: c.propose.fact, icon: c.propose.icon }]} at={3} />
             <p class="t-body bubble appear at-2">{c.propose.said}</p>
-            <Composer typed={c.propose.said} sentAt={2} />
+            <Composer typed={c.propose.said} sentAt={2} filled />
           </div>
         </Window>
       )}
 
-      {scene === 2 && (
-        <>
-          <div class="card list-card">
-            <p class="head"><span class="t-headline">{c.wallet.title}</span><span class="t-sub c-2">3</span></p>
-            <ul class="group">
-              {c.any.rows.map((r) => (
-                <li class="cell"><span class="ico" set:html={svg(r.icon)} /><span class="t-body cell-k">{r.k}</span><span class="t-body c-2 cell-v">{r.v}</span></li>
-              ))}
-            </ul>
-            <p class="t-foot c-2 used">{c.any.usedBy} <span class="swap">{c.any.providers.map((p, i) => <span class={`u${i}`}><ProviderLogo name={p.name} lang={lang} size={12} /> {p.name}</span>)}</span></p>
-          </div>
-          <div class="card strip">
-            <div class="pwin">
-              <div class="ptrack">
-                {c.any.providers.map((p, i) => (
-                  <span class={`pi pi-${i}`}>
-                    <span class="picon">
-                      <img class="pm" src={p.icon} alt="" width="28" height="28" draggable="false" />
-                      {p.color && <img class="pc" src={p.color} alt="" width="28" height="28" draggable="false" />}
-                    </span>
-                    <span class="t-foot pname">{p.name}</span>
+      {scene === 3 && (
+        <Window tabs={[{ ai: 'Claude', icon: 'claude-color' }]}>
+          <div class:list={['privacy-flow', finished]} {...play} data-privacy-flow data-added={c.ask.done} data-once={c.ask.once} data-confirmed={c.ask.confirmed}>
+            <div class="privacy-notice">
+              <div class="privacy-ask glass-notice at-2" role="group" aria-label={c.ask.label}>
+                <GlassOptics />
+                <div class="privacy-summary">
+                  <MarkTile />
+                  <div class="privacy-copy">
+                    <span class="privacy-title t-foot" data-privacy-title>{c.ask.title}</span>
+                    <span class="privacy-pending t-foot" id={askStatusId} data-privacy-subtitle>{c.ask.sub}</span>
+                  </div>
+                  <button type="button" class="privacy-share t-foot" aria-describedby={`${askStatusId} ${askFactId}`} data-privacy-share disabled>{c.ask.action}</button>
+                  <span class="privacy-confirmation" data-privacy-confirmation aria-hidden="true" hidden>
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="m4 8 2.5 2.5L12 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
                   </span>
-                ))}
+                </div>
+                <span class="privacy-pill t-foot" id={askFactId}>
+                  <span class="privacy-lock" set:html={svg('lock')} />
+                  <strong>{c.ask.fact}</strong>
+                  <span class="privacy-detail-text">{c.ask.secret}</span>
+                </span>
               </div>
             </div>
-            <p class="t-foot c-2 strip-cap">{c.any.caption}</p>
+            <Composer typed={c.ask.draft} filled>
+              <div class="s3" data-privacy-attachment hidden><AttachChip title={t(lang).demo.attachment} facts={c.ask.secret} /></div>
+            </Composer>
+            <p class="sr-only" data-privacy-status role="status" tabindex="-1"></p>
           </div>
-        </>
-      )}
-
-      {scene === 3 && (
-        /* Only what it needs: you type your request; for a Lisbon weekend only the seat and the luggage light up, work steps
-           back, health is locked and asks first; then bleib's notification brings just those two into the message. */
-        <>
-          <div class="card list-card need-card">
-            <p class="head"><span class="t-headline">{c.wallet.title}</span></p>
-            <ul class="group">
-              {c.need.rows.map((r) => (
-                <li class:list={['cell', r.use ? 'use' : r.locked ? 'held' : 'dim-2']}>
-                  <span class="ico" set:html={svg(r.icon)} />
-                  <span class="t-body cell-k">{r.k}</span>
-                  <span class="t-body c-2 cell-v">{r.locked ? <span class="crossfade at-2"><span class="lockv"><span class="inline-g" set:html={svg('lock')} />{r.v}</span><span class="asks">{c.need.asks}</span></span> : r.v}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div class="card need-draft">
-            <div class={cx(3)}><div class="reveal-in">
-              <div class="yc"><p class="yc-h"><span class="yc-tile"><Mark size={12} /></span><span class="t-foot yc-t">{t(lang).preview.title.replace('{ai}', 'Gemini')}</span></p><p class="yc-pills">{c.need.rows.filter((r) => r.use).map((r) => <span class="ycp t-foot"><span class="ycs" set:html={svg(r.icon === 'flight' ? 'airline_seat' : r.icon)} />{r.v}</span>)}</p></div>
-            </div></div>
-            <Composer typed={c.need.draft} filled />
-          </div>
-        </>
+        </Window>
       )}
 
       {scene === 4 && (
-        /* One receipt, like a notification: who and what for, the details that went, and what stayed private. A record of
-           something already done, so it doesn't move. */
-        <div class="card note">
-          <div class="note-head">
-            <span class="app ntile"><Mark size={22} /></span>
-            <div class="note-id"><p class="t-headline">{c.receipt.title}</p><p class="t-sub c-2">{c.receipt.purpose}</p></div>
-            <p class="t-foot c-2 time">{c.receipt.time}</p>
-          </div>
-          <p class="receipt-facts">{c.receipt.shared.map((x) => (
-            <span class="pill-fact t-foot"><span class="pill-sym" set:html={svg(x.icon)} />{x.t}</span>
-          ))}</p>
-          <p class="t-foot c-2 not"><span class="inline-g" set:html={svg('lock')} />{c.receipt.notShared}</p>
+        /* A receipt for every share: your bleib, then its Recently shared section, like Wallet's Latest Transactions:
+           each AI, what it was given, and when. The newest arrives on top. */
+        <div class="card list-card glass-card rcpt-card">
+          <GlassOptics />
+          <p class="head"><MarkTile size={22} /><span class="t-headline">{c.wallet.title}</span></p>
+          <p class="t-foot c-2 sec-h">{c.receipt.title}</p>
+          <ul class="group">
+            {c.receipt.rows.map((r, i) => {
+              const p = c.any.providers.find((x) => x.name === r.ai);
+              return (
+                <li class:list={[i === 0 && 'receipt-feature appear at-1']}>
+                  <div class="cell">
+                    <img class:list={['app', { mono: !p?.color }]} src={p?.color || p?.icon} alt="" width="42" height="42" />
+                    <span class="cell-k">
+                      <span class="t-body receipt-fact">{r.shared}</span>
+                      <span class="t-sub c-2 blk">{r.ai}</span>
+                    </span>
+                    <span class="t-sub c-2 receipt-time">{r.time}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p class="t-foot c-2 sec-f"><span class="inline-g" set:html={svg('lock')} />{c.receipt.footer}</p>
         </div>
       )}
 
       {scene === 5 && (
-        /* Import first, then switch off. bleib's row ends in a capsule the size of the switches below, like the App
-           Store's Get button: its download symbol fills with a progress ring and becomes a centred tick; then each AI's
-           own Memory switch goes off. */
-        <div class="card list-card switch-card">
-          <ul class="group">
-            <li class="cell imp">
-              <span class="btile"><Mark size={20} /></span>
-              <span class="cell-k"><span class="t-body crossfade at-2 ttl"><span>{c.off.import}</span><span>{c.off.imported}</span></span><span class="t-sub c-2 blk">{c.off.from}</span></span>
-              <span class="get">
-                <span class="crossfade at-1">
-                  <span class="dl" set:html={svg('download')} />
-                  <span class="crossfade at-2">
-                    <svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="8.5" /><circle class="prog" cx="12" cy="12" r="8.5" pathLength="1" /></svg>
-                    <span class="tk"><DrawTick /></span>
-                  </span>
-                </span>
-              </span>
-            </li>
-            {c.any.providers.map((p, i) => (
-              <li class="cell">
-                <img class:list={['app', { mono: !p.color }]} src={p.color || p.icon} alt="" width="42" height="42" />
-                <span class="cell-k"><span class="t-body">{p.name}</span><span class="t-sub c-2 blk">{c.off.setting}</span></span>
-                <span class="toggle at-3" style={`--delay: ${i * 0.35}s`} />
-              </li>
-            ))}
-          </ul>
-          <p class="t-foot c-2 sec-f"><span class="inline-g" set:html={svg('lock')} />{c.off.note}</p>
+        <div class="card list-card glass-card switch-card">
+          <GlassOptics />
+          <p class="t-foot c-2 sec-h" aria-hidden="true">{c.off.yours}</p>
+          <div class="import-proof" aria-hidden="true">
+            <GlassOptics />
+            <MarkTile />
+            <div class="import-copy">
+              <p class="t-foot import-status crossfade at-2">
+                <span>{c.off.import}</span>
+                <span class="crossfade at-3"><span>{c.off.importing}</span><span>{c.off.imported}</span></span>
+              </p>
+              <p class="t-foot import-memory appear at-3">{c.off.source}</p>
+            </div>
+            <span class="toggle import-toggle" aria-hidden="true"></span>
+          </div>
+          <div class="provider-settings" data-provider-settings>
+            <p class="t-foot c-2 sec-h sec-2">{c.off.theirs}</p>
+            <ul class="group">
+              {c.any.providers.map((p) => (
+                <li>
+                  <label class="cell memory-option">
+                    <img class:list={['app', { mono: !p.color }]} src={p.color || p.icon} alt="" width="42" height="42" />
+                    <span class="cell-k"><span class="t-body">{p.name}</span><span class="t-sub c-2 blk">{c.off.setting}</span></span>
+                    <span class="memory-switch">
+                      <input type="checkbox" role="switch" autocomplete="off" {...{ switch: '' }} />
+                      <span class="toggle" aria-hidden="true"></span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
     </div>
   </div>
 </div>
+)}
+
+<script>
+  import { initMemoryImport } from '../scripts/motion-import';
+
+  initMemoryImport();
+  for (const flow of document.querySelectorAll<HTMLElement>('[data-privacy-flow]')) {
+    const share = flow.querySelector<HTMLButtonElement>('[data-privacy-share]');
+    const title = flow.querySelector<HTMLElement>('[data-privacy-title]');
+    const subtitle = flow.querySelector<HTMLElement>('[data-privacy-subtitle]');
+    const confirmation = flow.querySelector<HTMLElement>('[data-privacy-confirmation]');
+    const attachment = flow.querySelector<HTMLElement>('[data-privacy-attachment]');
+    const status = flow.querySelector<HTMLElement>('[data-privacy-status]');
+    if (!share || !title || !subtitle || !confirmation || !attachment || !status) continue;
+
+    share.disabled = false;
+    share.addEventListener('click', () => {
+      title.textContent = flow.dataset.added ?? '';
+      subtitle.textContent = flow.dataset.once ?? '';
+      confirmation.hidden = false;
+      attachment.hidden = false;
+      status.textContent = flow.dataset.confirmed ?? '';
+      status.focus({ preventScroll: true });
+      share.hidden = true;
+    }, { once: true });
+  }
+</script>
 
 <style>
   .sv { width: 100%; }
-  /* Cards are pictures of the product: on phones and short screens they shrink so the finished card fits in view. */
-  @media (max-width: 767px) { .sv { zoom: 0.86; } }
-  @media (min-width: 768px) and (max-height: 760px) { .sv { zoom: 0.9; } }
+  /* Keep the list previews compact on smaller screens. */
+  @media (max-width: 767px) { .sv:not(.chat-visual) { zoom: 0.86; } }
+  @media (min-width: 768px) and (max-height: 760px) { .sv:not(.chat-visual) { zoom: 0.9; } }
   .sv p { margin: 0; }
   .tray { position: relative; }
   .stack { display: flex; flex-direction: column; gap: 12px; }
 
-  /* Collapsible pieces: height and opacity morph in place, nothing jumps. */
-  /* A reveal in the stack also closes the stack's gap until it opens. */
-  .stack > .reveal { margin-top: -12px; transition-property: grid-template-rows, opacity, margin-top; }
-  .s1 .stack > .at-1, .s2 .stack > .at-2, .s3 .stack > .at-3, .s4 .stack > .at-4, .s5 .stack > .at-5 { margin-top: 0; }
   .card { transform: translateZ(0); backface-visibility: hidden; }
-
-  /* Done steps stay in place and grey out. */
 
   /* Lists (Settings) */
   .list-card { padding: 14px 0 12px; }
-  .head { display: flex; align-items: baseline; gap: 8px; padding: 0 16px 6px; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 0 16px 6px; }
   /* Every memory card has the same heading: the title, then how many groups it holds. */
-  .cnt span { display: none; }
-  [data-step='0'] .cnt .c0, [data-step='1'] .cnt .c1, [data-step='2'] .cnt .c2, [data-step='3'] .cnt .c3, [data-step='4'] .cnt .c4, [data-step='5'] .cnt .c4 { display: inline; }
   .sec-h { padding: 0 16px 6px; font-weight: 600; }
-  .sec-h.inner { padding: 14px 0 6px; }
-  /* Each AI's own memory switch, as it sits in that AI's settings. */
   .switch-card .cell { min-height: 56px; }
-  /* The Get → progress → done capsule: exactly the switch's size, on the same centre line, its symbol centred. */
-  .ttl { display: inline-grid; }
-  .get { flex: none; margin-inline-start: auto; width: 51px; height: 31px; border-radius: 999px; background: var(--fill); color: var(--label); display: grid; place-items: center; }
-  .get .crossfade { place-items: center; }
-  .dl, .tk { display: grid; }
-  .dl :global(svg), .ring, .tk :global(.draw-tick) { width: 18px; height: 18px; display: block; }
-  .group > li.imp + li.cell::before { content: ''; position: absolute; top: 0; right: 0; left: 57px; border-top: 1px solid var(--hairline); }
-  .btile { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
-  .ring { transform: rotate(-90deg); }
-  .ring circle { fill: none; stroke-width: 2.2; }
-  .ring .track { stroke: var(--hairline); }
-  .ring .prog { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.75s var(--ease) calc(var(--delay, 0s) + 0.1s); }
-  :global(.s1) .ring .prog { stroke-dashoffset: 0; }
-  .tk :global(path) { stroke-width: 3; }
+  .sec-2 { padding-top: 14px; }
+  .rcpt-card .cell { min-height: 56px; }
+  .rcpt-card .cell-k .receipt-fact { white-space: normal; overflow-wrap: anywhere; }
+  .receipt-time { flex: none; white-space: nowrap; }
+  .receipt-feature .receipt-time { font-weight: 500; }
+  /* The newest receipt arrives in its own space, so the older rows and the glass stay still. */
+  :global(.motion-ready:not(.s1)) .receipt-feature { transform: translateY(-8px); }
+  :global(.motion-ready:not(.s1)) .receipt-feature + li .cell::before { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.motion-ready:not(.measuring)) .receipt-feature + li .cell::before { transition: opacity var(--t-fade) var(--ease); }
+  }
   .sec-f { padding: 8px 16px 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
-  .group { list-style: none; margin: 0; padding: 0; }
-  /* A border, not a 1px box: phones always draw it, even on the slightly scaled-down cards. */
-  .cell { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 16px; position: relative; }
-  .group > li + li .cell::before, .group > li.cell + li.cell::before, .group > li.cell + li .cell::before { content: ''; position: absolute; top: 0; right: 0; left: 57px; border-top: 1px solid var(--hairline); }
-  .ico { flex: none; width: 29px; height: 29px; border-radius: 7px; display: grid; place-items: center; background: var(--fill); color: var(--label); }
-  .ico :global(.g) { width: 17px; height: 17px; }
-  /* Beside two lines of text (a title and a detail), the icon is as tall as both, as in Apple's lists. */
-  .ico-2 { width: 42px; height: 42px; border-radius: 10px; }
-  .ico-2 :global(.g) { width: 22px; height: 22px; }
+  .group {
+    --cell-inset: 16px;
+    --cell-icon-size: 42px;
+    --cell-gap: 12px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .cell { display: flex; align-items: center; gap: var(--cell-gap); min-height: 44px; padding-inline: var(--cell-inset); position: relative; }
+  .group > li + li .cell::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: calc(var(--cell-inset) + var(--cell-icon-size) + var(--cell-gap)) 0;
+    border-block-start: 1px solid var(--hairline);
+  }
+  .ico, .app { flex: none; inline-size: var(--cell-icon-size); block-size: var(--cell-icon-size); border-radius: 10px; }
+  .ico { display: grid; place-items: center; background: var(--fill); color: var(--label); }
+  .ico :global(.g) { width: 22px; height: 22px; }
+  .app { padding: 7px; background: var(--tile, var(--fill)); }
   .cell-k { flex: 1; min-width: 0; }
   .cell-k > .t-body { display: block; }
-  /* A title that changes (Import → Imported) keeps both words in one place. */
-  .cell-k > .t-body.crossfade { display: grid; justify-items: start; }
   .blk { display: block; }
   .cell-v { flex: none; text-align: right; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
   /* On a narrow phone the value keeps its room; the title and source shorten with an ellipsis instead of overlapping. */
@@ -247,98 +280,121 @@ const caption = [
   @media (max-width: 360px) { .from-l { display: none; } }
   .inline-g { display: inline-flex; }
   .inline-g :global(.g) { width: 13px; height: 13px; }
-  /* Scene 1, as fazit.dev's wordmark: while a character scrambles, its letter keeps its place unseen and a glyph flickers
-     over it in the monospaced face; then it settles on a dot (scripts/story.ts). */
-  .seal { white-space: pre; }
-  .seal :global(.ch) { position: relative; display: inline-block; text-align: center; }
-  .seal :global(.ch.sg) { visibility: hidden; }
-  .seal :global(.ch.sg::after) { position: absolute; inset-block-start: 0; inset-inline-start: 50%; transform: translateX(-50%); visibility: visible; color: var(--label-2); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 400; line-height: normal; letter-spacing: 0; content: attr(data-g); }
-  /* bleib's own notification, as in the hero: yellow in both themes, black tile, each detail a white pill. */
-  .yc { margin-bottom: 8px; padding: 10px 10px 10px 12px; border-radius: 14px; background: #f6e79a; color: #0a0a0a; display: grid; gap: 8px; }
-  .yc-h { display: flex; align-items: center; gap: 8px; }
-  .yc-tile { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
-  .yc-t { color: rgba(10, 10, 10, .72); }
-  .yc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ycp { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .85); color: #0a0a0a; font-weight: 500; white-space: nowrap; }
-  .ycs { display: grid; color: rgba(10, 10, 10, .62); }
-  .ycs :global(svg) { width: 14px; height: 14px; display: block; }
-  /* Scene 4: the rows a request needs light up in bleib yellow; the rest step back (dim-1); health says it asks first. */
-  .need-card .cell.use .ico { background: var(--fill); color: var(--label); transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
-  :global(.s2) .need-card .cell.use .ico { background: #f6e79a; color: #0a0a0a; }
-  .asks { color: var(--label); font-weight: 600; }
-  .lockv { display: inline-flex; align-items: center; gap: 4px; justify-self: end; }
-  .need-draft { padding: 12px 14px 14px; }
-  .used { padding: 8px 16px 0; }
-  /* The provider's name crossfades in step with the strip. */
-  .swap { display: inline-grid; }
-  .swap span { grid-area: 1 / 1; opacity: 0; color: var(--label); font-weight: 600; transition: opacity var(--t-fade) var(--ease); }
-  [data-step='0'] .swap .u0, [data-step='1'] .swap .u1, [data-step='2'] .swap .u2 { opacity: 1; }
+  .private-value { letter-spacing: 0.1em; }
+  .vault-edit { position: relative; display: grid; }
+  .vault-edit > span { grid-area: 1 / 1; align-self: center; justify-self: end; }
+  .vault-before, .vault-after { grid-area: 1 / 1; }
+  .vault-after, :global(.s1) .vault-before { opacity: 0; }
+  :global(.s3) .vault-after { opacity: 1; }
+  .vault-editor {
+    position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%;
+    display: none; align-items: center; padding: 2px 6px;
+    min-height: 1.75rem; min-width: 4.5rem;
+    color: var(--label); background: var(--cell); border: 1px solid var(--label-2); border-radius: 7px;
+    font-size: .9375rem; line-height: 1.2;
+  }
+  .vault-selection { background: var(--fill); }
+  .vault-type, :global(.s2) .vault-selection { display: none; }
+  :global(.s1:not(.s3)) .vault-editor { display: inline-flex; }
+  :global(.s2) .vault-type { display: inline-block; }
 
-  /* Provider strip: models step past; the wallet above never moves. */
-  .strip { padding: 14px 0 12px; }
-  .pwin { width: 330px; max-width: 100%; margin: 0 auto; overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 26%, #000 74%, transparent); mask-image: linear-gradient(to right, transparent, #000 26%, #000 74%, transparent); }
-  .ptrack { display: flex; width: max-content; position: relative; left: calc(50% - 55px); transform: translateX(calc(var(--i, 0) * -110px)); transition: transform var(--t-open) var(--ease); }
-  [data-step='1'] .ptrack { --i: 1; } [data-step='2'] .ptrack { --i: 2; }
-  .pi { flex: 0 0 110px; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 64px; justify-content: center; }
-  .picon { position: relative; width: 28px; height: 28px; }
-  .picon img { position: absolute; inset: 0; width: 28px; height: 28px; object-fit: contain; transition: opacity var(--t-fade) var(--ease); }
-  .pm { opacity: 0.25; }
-  .pc { opacity: 0; }
-  .pname { color: var(--label-3); transition: color var(--t-fade) var(--ease); }
-  [data-step='0'] .pi-0 .pc, [data-step='1'] .pi-1 .pc, [data-step='2'] .pi-2 .pm { opacity: 1; }
-  [data-step='0'] .pi-0 .pm, [data-step='1'] .pi-1 .pm { opacity: 0; }
-  [data-step='0'] .pi-0 .pname, [data-step='1'] .pi-1 .pname, [data-step='2'] .pi-2 .pname { color: var(--label); font-weight: 600; }
-  .strip-cap { padding: 6px 16px 0; text-align: center; }
-  .tag { padding: 2px 8px; border-radius: 999px; background: #f6e79a; color: #0a0a0a; font-weight: 600; }
+  .privacy-flow { padding: 14px; }
+  .privacy-notice { margin-bottom: 10px; }
+  .privacy-ask {
+    padding: 10px 12px; border-radius: 14px;
+    color: var(--site-notice-ink, var(--label));
+    opacity: 0; transform: translateY(-14px); visibility: hidden;
+  }
+  :global(.s2) .privacy-ask { opacity: 1; transform: none; visibility: visible; }
+  .privacy-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+  .privacy-lock { display: grid; place-items: center; }
+  .privacy-lock :global(.g) { width: 14px; height: 14px; }
+  .privacy-copy { display: grid; min-width: 0; }
+  .privacy-title { font-weight: 600; }
+  .privacy-pending { color: var(--site-notice-muted, var(--label-2)); }
+  .privacy-pill {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 8px;
+    padding: 3px 8px; border-radius: 999px; background: rgb(255 255 255 / .75);
+  }
+  .privacy-share, .privacy-confirmation {
+    display: inline-grid; place-items: center; min-width: 56px; min-height: 26px;
+    padding: 3px 12px; border: 0; border-radius: 999px; text-align: center;
+    background: #191817; color: #fff; font-weight: 600;
+  }
+  .privacy-share:not(:disabled) { cursor: pointer; }
+  .privacy-share:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+  .privacy-ask :is(.privacy-share, .privacy-confirmation)[hidden] { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .privacy-flow:not(:global(.measuring)) .privacy-ask {
+      transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move);
+    }
+  }
 
+  .import-proof {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+    margin-inline: 12px; padding: 12px; border-radius: 14px;
+    color: var(--site-notice-ink, var(--label));
+  }
+  .import-status { font-weight: 600; overflow-wrap: anywhere; }
+  .import-memory { overflow-wrap: anywhere; }
+  .switch-card .toggle { background: var(--fill); }
+  .switch-card .toggle::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--ok);
+    opacity: 0;
+  }
+  .switch-card .import-toggle::before,
+  .memory-switch > input:checked + .toggle::before { opacity: 1; }
+  .sv:global(.motion-ready:not(.s2)) .import-toggle::before { opacity: 0; }
+  .sv:global(.motion-ready:not(.s2)) .import-toggle::after { transform: none; }
+  .memory-option { cursor: pointer; }
+  .memory-switch { position: relative; display: grid; place-items: center; flex: none; min-height: 44px; }
+  .memory-switch > input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+  .memory-switch .toggle { margin: 0; }
+  .memory-switch > input:not(:checked) + .toggle::after { transform: none; }
+  .memory-switch > input:focus-visible + .toggle { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .switch-card .toggle::before { transition: opacity 280ms var(--ease); }
+    .switch-card .toggle::after { transition: transform 280ms var(--ease); }
+    /* Open the painted card over its reserved space without resizing the refraction surface. */
+    [data-memory-import]:global(.motion-ready) { --import-closed: inset(0 0 var(--import-settings-height, 0px) round 20px); }
+    [data-memory-import]:global(.motion-ready) .stack { position: relative; }
+    [data-memory-import]:global(.motion-ready.s4) .stack::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      box-shadow: var(--site-card-shadow);
+      pointer-events: none;
+      animation: import-shadow 260ms var(--ease) 340ms backwards;
+    }
+    [data-memory-import]:global(.motion-ready) .switch-card { box-shadow: none; }
+    [data-memory-import]:global(.motion-ready:not(.s4)) .switch-card { clip-path: var(--import-closed); }
+    [data-memory-import]:global(.motion-ready:not(.s4)) .provider-settings { visibility: hidden; opacity: 0; translate: 0 -8px; }
+    [data-memory-import]:global(.motion-ready.s4) .switch-card {
+      animation: open-import-card 520ms var(--ease-move);
+    }
+    [data-memory-import]:global(.motion-ready.s4) .provider-settings {
+      transition: opacity 320ms var(--ease) 130ms, translate 390ms var(--ease-move) 130ms;
+    }
+    @keyframes open-import-card {
+      from { clip-path: var(--import-closed); }
+      to { clip-path: inset(0 round 20px); }
+    }
+    @keyframes import-shadow { from { opacity: 0; } }
+  }
+  @media (forced-colors: active) {
+    .memory-switch .toggle { outline: 1px solid ButtonText; }
+    .memory-switch .toggle::after { forced-color-adjust: none; background: ButtonText; }
+    .memory-switch > input:focus-visible + .toggle { outline-color: Highlight; }
+  }
   /* Scene 1: each row says which AI the detail came from, under its kind. */
   .import-card .cell { min-height: 56px; }
   .from { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-
-  /* Alert */
-  .alert { padding: 22px 16px 16px; text-align: center; }
-  /* Like an Apple alert: the symbol of what it is about above the question; Health is the pink heart. */
-  .alert-sym { display: block; width: 30px; height: 30px; margin: 0 auto 10px; color: #ff2d55; }
-  .alert-sym :global(svg) { width: 100%; height: 100%; display: block; }
-  :root[data-theme='dark'] .alert-sym { color: #ff375f; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .alert-sym { color: #ff375f; } }
-  .msg { margin-top: 4px !important; }
-  .pills { display: grid; gap: 8px; margin-top: 18px; }
-  .pill { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--label); font-weight: 500; transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
-  /* Like Added: the pressed choice crossfades to its done label and turns bleib yellow as a tick draws. */
-  .pill.crossfade { display: grid; place-items: center; }
-  .done { display: inline-flex; align-items: center; gap: 6px; }
-  .tick { display: grid; }
-  .tick :global(.draw-tick) { width: 16px; height: 16px; }
-  .s2 .pick-at-2 { background: #f6e79a; color: #0a0a0a; }
-
-  /* Notification */
-  /* On the marketing site the light theme's page and tray are already yellow, so here a notice is a white card like
-     every other; in dark mode it is bleib yellow with black ink, as bleib's notifications are in the product. */
-  .note { padding: 14px 16px 16px; }
-  :root[data-theme='dark'] .note { --cell: #f6e79a; --label: #0a0a0a; --label-2: rgb(10 10 10 / 0.64); --fill: rgb(255 255 255 / 0.85); --tile: #fffbea; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) .note { --cell: #f6e79a; --label: #0a0a0a; --label-2: rgb(10 10 10 / 0.64); --fill: rgb(255 255 255 / 0.85); --tile: #fffbea; }
-  }
-  .note-head { display: flex; align-items: center; gap: 10px; }
-  .note-id { flex: 1; min-width: 0; }
-  /* A quiet status capsule, as iOS marks a state. */
-  /* A status, not a detail: plain secondary text like Settings' "Automatic", so it never reads as a second pill. */
-  .auto { flex: none; color: var(--label-2); }
-  /* An AI's icon tile is as tall as the two lines of text beside it (title and detail). */
-  .app { width: 42px; height: 42px; border-radius: 10px; padding: 7px; background: var(--tile, var(--fill)); flex: none; }
-  .app-tall { width: 50px; height: 50px; border-radius: 12px; padding: 9px; }
-  /* bleib's notifications carry bleib's own app icon, its black tile with the yellow mark, in both themes. */
-  .ntile { display: grid; place-items: center; padding: 0; background: #0a0a0a; color: #f6e79a; }
-  /* The detail as a pill, with Automatic at the end of the same line, so the title keeps the full width. */
-  .later-fact { margin-top: 4px !important; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
-  .pill-fact { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--fill); color: var(--label); font-weight: 500; }
-  .pill-sym { display: grid; color: var(--label-2); }
-  .pill-sym :global(.g) { width: 14px; height: 14px; }
-  /* Receipt: the shared details line up with the title, the private note sits under them. */
-  .time { align-self: flex-start; }
-  .receipt-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0 52px !important; }
-  .not { padding: 10px 0 0 52px; display: flex; align-items: center; gap: 5px; }
 
   /* Quiet saving */
   /* Scene 2: a chat window, as in the hero. The message lands just after send is pressed. */
@@ -347,18 +403,9 @@ const caption = [
   .chat > :global(*) { flex: none; }
   /* .sv p resets margins, so the bubble names .sv too, or it would sit right on bleib's card. */
   .sv .bubble { --delay: 0.15s; align-self: flex-end; max-width: 80%; margin: 0 0 12px; padding: 8px 14px; border-radius: 18px; background: var(--fill); }
-  /* Like the hero card: a saved detail is a pill with its own symbol. */
-
-
-
 </style>
 <style is:global>
   /* A one-colour logo (ChatGPT's) is black; on the dark theme's grey tiles it turns white, as the brand does on dark. */
-  :root[data-theme='dark'] .sv .app.mono, :root[data-theme='dark'] .sv .rlogo.mono { filter: invert(1); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sv .app.mono, :root:not([data-theme='light']) .sv .rlogo.mono { filter: invert(1); } }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) .sv .pm { filter: invert(1); }
-  }
-  :root[data-theme='dark'] .sv .pm { filter: invert(1); }
-  :root[data-theme='dark'] .sv .w-mark { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); }
+  :root[data-theme='dark'] .sv .app.mono { filter: invert(1); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sv .app.mono { filter: invert(1); } }
 </style>

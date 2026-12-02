@@ -1651,7 +1651,7 @@ test('store builds exclude the browser preview and its shim', async () => {
   }
 });
 
-test('store builds use the yellow bleib app icon at every declared icon size', async () => {
+test('store builds use the monochrome bleib app icon at every declared icon size', async () => {
   const { readFile } = await import('node:fs/promises');
   const sizes = [16, 19, 32, 38, 48, 96, 128];
   for (const name of ['chrome', 'firefox']) {
@@ -1665,7 +1665,9 @@ test('store builds use the yellow bleib app icon at every declared icon size', a
       assert.equal(png.width, size);
       assert.equal(png.height, size);
       const tile = (size >>> 1) * 4;
-      assert.deepEqual([...png.data.subarray(tile, tile + 4)], [246, 231, 154, 255]);
+      assert.deepEqual([...png.data.subarray(tile, tile + 4)], [255, 255, 255, 255]);
+      assert.ok(png.data.some((red, index) => index % 4 === 0 && red === 0 && png.data[index + 1] === 0 &&
+        png.data[index + 2] === 0 && png.data[index + 3] === 255), 'the light tile contains an ink mark');
     }
     assert.equal(manifest.action.theme_icons, undefined);
     for (const file of ['owner', 'popup', 'options', 'fill']) {
@@ -2651,4 +2653,69 @@ test('past questions are their own reveal group, named for the AI, with one line
   assert.equal(pastQuestion('I have asked about hiking routes in the Black Forest.'), true);
   assert.equal(pastQuestion('Ich habe nach Wanderwegen im Schwarzwald gefragt.'), true);
   assert.equal(pastQuestion('I live in Freiburg.'), false);
+});
+
+test('the accent follows local storage across open views and reopening', async t => {
+  const { saveAccent, watchAccent } = await ts('ui/appearance');
+  const previous = globalThis.chrome;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.chrome;
+    else globalThis.chrome = previous;
+  });
+  const key = 'appearanceAccent';
+  const listeners = new Set();
+  const pendingReads = [];
+  let saved;
+  const notify = (area, change) => {
+    for (const listener of listeners) listener({ [key]: change }, area);
+  };
+  globalThis.chrome = { storage: {
+    onChanged: { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener) },
+    local: {
+      get: name => {
+        assert.equal(name, key);
+        return new Promise(resolve => pendingReads.push(resolve));
+      },
+      async set(values) {
+        const oldValue = saved;
+        saved = values[key];
+        notify('local', { oldValue, newValue: saved });
+      },
+    },
+  } };
+  const initial = [];
+  const stopInitial = watchAccent(accent => initial.push(accent));
+  assert.deepEqual(initial, ['neutral']);
+  pendingReads.shift()({ [key]: 'blush' });
+  await Promise.resolve();
+  assert.deepEqual(initial, ['neutral'], 'a saved Blush value resolves to Neutral');
+  notify('local', { newValue: 'blue' });
+  assert.deepEqual(initial, ['neutral'], 'a saved Blue value resolves to Neutral');
+  notify('session', { newValue: 'slate' });
+  await saveAccent('graphite');
+  assert.equal(saved, 'graphite');
+  assert.deepEqual(initial, ['neutral', 'graphite']);
+
+  const reopened = [];
+  const stopReopened = watchAccent(accent => reopened.push(accent));
+  pendingReads.shift()({ [key]: saved });
+  await Promise.resolve();
+  assert.deepEqual(reopened, ['neutral', 'graphite']);
+
+  const opening = [];
+  const stopOpening = watchAccent(accent => opening.push(accent));
+  await saveAccent('slate');
+  pendingReads.shift()({ [key]: 'graphite' });
+  await Promise.resolve();
+  assert.deepEqual(opening, ['neutral', 'slate'], 'a late startup read cannot overwrite a live change');
+  assert.deepEqual(reopened, ['neutral', 'graphite', 'slate']);
+
+  notify('local', { oldValue: 'slate' });
+  assert.deepEqual(opening, ['neutral', 'slate', 'neutral'], 'removing the preference restores Neutral');
+  notify('local', { newValue: 'future-unknown' });
+  assert.equal(opening.at(-1), 'neutral');
+  stopOpening();
+  stopReopened();
+  stopInitial();
+  assert.equal(listeners.size, 0);
 });

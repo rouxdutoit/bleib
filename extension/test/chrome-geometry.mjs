@@ -53,7 +53,7 @@ async function measure(page, name, color) {
       '.memory-detail-toolbar button, .memory-column-toolbar button:not(.form-popup)')].filter(node => node.checkVisibility() &&
       !node.matches(':hover, :active, :disabled, .primary') && !node.closest('.menu-items')).map(node => getComputedStyle(node).backgroundColor))]);
     if (toolbar.length > 1 || toolbar.includes('rgba(0, 0, 0, 0)')) issues.push('toolbar items differ: ' + toolbar.join(', '));
-    // One selection in bleib yellow at a time; the list not in use shows the inactive grey (P2-21).
+    // One accented selection at a time; the list not in use shows the inactive grey (P2-21).
     const accents = await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.style.background = 'var(--selection-fill)';
@@ -63,7 +63,7 @@ async function measure(page, name, color) {
       return [...document.querySelectorAll('.owner-nav .nav-item[aria-current="page"], .workspace .memory-choice[aria-pressed="true"]')]
         .filter(node => node.checkVisibility() && getComputedStyle(node).backgroundColor === accent).map(node => node.textContent.trim().slice(0, 30));
     });
-    if (accents.length > 1) issues.push('two selections in bleib yellow: ' + accents.join(', '));
+    if (accents.length > 1) issues.push('two accented selections: ' + accents.join(', '));
     // Every category glyph in a list takes the same ink; none is coloured on its own (P2-22).
     const inks = await page.evaluate(() => [...new Set([...document.querySelectorAll('.workspace .memory-choice:not([aria-pressed="true"], [aria-checked="true"]) svg.row-symbol, ' +
       'dialog[open] .pill svg.symbol')].filter(node => node.checkVisibility() && !node.closest('.bleib-card')).map(node => node.closest('.pill')
@@ -408,8 +408,7 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
 }
 
 // Every switch in the bleib window confirms itself, as in System Settings: flipping it moves no other row (±0.5 px),
-// adds or removes nothing and changes no description. On is bleib yellow with a black knob that keeps 3:1 (loop 2
-// P2-8). Each switch is put back as it was.
+// adds or removes nothing and changes no description. The checked switch uses the active accent. Each switch is put back as it was.
 function switchSnapshot(scope) {
   const root = document.querySelector(scope);
   const nodes = [...root.querySelectorAll('.grouped-list, .group-rows > *, .owner-cell, .group-footer, .group-heading, .status, .alert, p, h2, h3')]
@@ -426,12 +425,10 @@ function switchInk(input) {
   const track = input.nextElementSibling;
   let cell = track;
   while (cell && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(cell).backgroundColor)) cell = cell.parentElement;
-  // Founder, loop 5: a switch that is on is Apple systemGreen with a white knob; on a yellow card, the card's black ink
-  // with a yellow knob (green reaches only 1.8:1 on the yellow).
   const onCard = input.closest('.bleib-card, .chat-ask, .guidance-tip, .tour-card');
   const probe = document.createElement('span');
-  probe.style.color = onCard ? 'var(--notice-ink)' : 'var(--system-green)';
-  probe.style.backgroundColor = onCard ? 'var(--tell-fill)' : 'var(--switch-knob-color)';
+  probe.style.color = onCard ? 'var(--notice-ink)' : 'var(--accent-emphasis)';
+  probe.style.backgroundColor = onCard ? 'var(--tell-fill)' : 'var(--accent-on-emphasis)';
   track.append(probe);
   const accent = getComputedStyle(probe).color;
   const knobColour = getComputedStyle(probe).backgroundColor;
@@ -462,9 +459,8 @@ async function switchesIn(page, scope, where, key) {
     flipped++;
     const ink = async () => {
       const value = await target.evaluate(switchInk);
-      // On a yellow card the switch keeps 3:1; elsewhere it is Apple's own green and white, as macOS draws it.
-      if (value.fill !== value.accent || value.knob !== value.knobColour || value.onCard && (value.knobOnFill < 3 || value.state < 3))
-        problems.push(`${where} “${name}” on is not ${value.onCard ? 'black ink with a 3:1 knob' : 'systemGreen with a white knob'}: ${JSON.stringify(value)}`);
+      if (value.fill !== value.accent || value.knob !== value.knobColour || (value.knobOnFill < 3 || value.state < 3))
+        problems.push(`${where} “${name}” on is not ${value.onCard ? 'notice ink with a 3:1 knob' : 'the accent with a 3:1 knob'}: ${JSON.stringify(value)}`);
     };
     if (was) await ink();
     const before = await page.evaluate(switchSnapshot, scope);

@@ -55,7 +55,11 @@ export function composerAnchor(...surfaces: HTMLElement[]) {
     // Measure after applying the public composer width: a previous narrow card's extra wrapping must not decide fit.
     for (const surface of surfaces) if (bounds) surface.style.setProperty('--composer-width', bounds.width + 'px');
     const fits = active && bounds && frame ? fitsAbove(bounds, surfaces[0]!, frame) : undefined;
-    for (const surface of surfaces) attach(surface, active ? bounds : undefined, fits);
+    for (const surface of surfaces) {
+      const automatic = surface.querySelector(':scope > .automatic-add-notice');
+      const noticeFits = automatic && active && bounds && frame ? fitsAbove(bounds, surface, frame) : fits;
+      attach(surface, active ? bounds : undefined, noticeFits);
+    }
   }
   return { proxy, place, disconnect: () => observer.disconnect() };
 }
@@ -84,11 +88,19 @@ function fitsAbove(frame: DOMRect, surface: HTMLElement, composer: HTMLElement) 
   // The available viewport can cap the layer before this measurement. Its overflowing content still needs its whole
   // height; reading only the capped box would mistake a clipped preview for a card that fits.
   const bounds = surface.getBoundingClientRect();
-  const height = Math.max(pixels(style.getPropertyValue('--chat-ask-height')), bounds.height, surface.scrollHeight);
-  if (frame.top - gap - height < gap) return false;
+  const automatic = surface.querySelector<HTMLElement>(':scope > .automatic-add-notice');
+  const toggle = automatic?.querySelector<HTMLElement>(':scope > .automatic-add-toggle');
+  const collapsed = toggle?.getAttribute('aria-expanded') === 'false';
+  const content = automatic?.querySelector<HTMLElement>('.automatic-add-details > .bleib-card');
+  const height = collapsed ? toggle.getBoundingClientRect().height
+    : Math.max(pixels(style.getPropertyValue('--chat-ask-height')), bounds.height, surface.scrollHeight, content?.scrollHeight ?? 0);
+  const offset = automatic && surface.hasAttribute('data-above-ask') ? pixels(style.getPropertyValue('--ask-height')) + gap : 0;
+  const bottom = frame.top - gap - offset;
+  if (bottom - height < gap) return false;
   // The explicit fallback is a compact leading key. Controls at the opposite edge still block a full card, not this key.
-  const width = surface.matches('.composer-no-room') ? bounds.width : frame.width;
-  return !providerControlIn({ top: frame.top - gap - height, bottom: frame.top - gap, left: frame.left, right: frame.left + width }, composer);
+  const width = collapsed ? toggle.getBoundingClientRect().width : surface.matches('.composer-no-room') ? bounds.width : frame.width;
+  const left = collapsed ? frame.right - width : frame.left;
+  return !providerControlIn({ top: bottom - height, bottom, left, right: left + width }, composer);
 }
 
 type Area = { top: number; bottom: number; left: number; right: number };

@@ -1,5 +1,7 @@
 # Desktop interface measurements
 
+**Current design precedence (2 December 2026):** the founder-approved `736ab7c` neutral-glass release supplies paint and materials. Neutral is the default accent; Graphite and Slate affect controls, while notices and attachments retain the neutral palette. Browser/OS light or dark appearance selects the scheme. Historical dated yellow/black descriptions below document prior audits; they do not override the current palette or the 0.9.11 geometry and sharing safeguards.
+
 The [dated macOS research](macos-research.md) records the shipped baseline. The contract combines public Apple documentation, browser measurements and derived values for native metrics that Apple does not publish.
 
 Run AK uses macOS 27 and Apple’s desktop web apps as references for bleib. The owner tab is reviewed at 1280 × 800 and 1440 × 900. Review the toolbar at its rendered popup width and the chat controls on each of the three provider fixtures. At 360 px, check reflow and accessibility. Product colours, symbols, wording and workflows are bleib’s.
@@ -93,6 +95,7 @@ Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menu
 | Receipts | `receipt_long` |
 | Settings | `settings` |
 | Language | `language` |
+| Appearance | `contrast` |
 | Suggestions | `lightbulb` |
 | Backup and recovery | `settings_backup_restore` |
 | Export | `ios_share` |
@@ -230,3 +233,8 @@ Memory-card pills use a 12 rem overall cap, with CSS ellipsis on the label alone
 ## 1 December · Composer attachment after Return
 
 A chat card stays anchored to the message field it affects, following the [Popover guidance](https://developer.apple.com/design/human-interface-guidelines/popovers). Its matching composer width and exact 8 px gap are founder design choices, not dimensions prescribed by Apple. The card stays in that one band while a decorative greeting passes behind it; an essential persistent control or insufficient room uses the existing Open bleib route. Historical message actions in scrolling conversation content do not move the card. A lone tell or receipt uses the same composer band; temporary concurrent feedback retains the existing separate stack above its ask. `test/composer-placement.mjs` presses trusted Return, changes each offline fixture from its centred new-chat layout to a bottom conversation composer, and checks the resulting notification, next Add, receipt and sealed ask. It also checks fast next-message provenance, real 200% browser zoom, keyboard access and no-room behavior.
+
+
+## 2 December · Neutral-glass merge on the 0.9.11 journeys
+
+Port the exact approved pilot tokens, solid/translucent material fallbacks, monochrome marks, accent choices and subdued borderless import summary onto the current components. Preserve the two-line header, 36 px tile, wrapping capped pills and full preview, full composer width and exact 8 px gap, native passphrase/recovery field fixes and keyboard cancellation. Compact automatic feedback composes the current full card rather than replacing its receipt/Undo or sharing authority. Private details retain the sealed extension-origin frame, fixed geometry, click guards and explicit fresh Share consent; their neutral health treatment is supplemental to the lock/category and approval wording. New libraries are unnecessary: CSS tokens, the existing card primitives and the approved appearance observer provide this merge. Private approvals use a solid neutral surface so Chrome can verify that the Share button is visible. The frame follows the browser colour scheme for its controls and mark. Generated tokens are refreshed from `design.css`.

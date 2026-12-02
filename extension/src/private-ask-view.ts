@@ -3,7 +3,7 @@ import { kindLabels, kindSymbol } from './owner-copy';
 import { shortLabel } from './short-label';
 import { crossGlyph, drawTick, mark, materialSymbol } from './ui/icons';
 
-// The private ask (founder, 30 Nov; site/src/components/BleibCard.astro, `private`): the one notice in black, drawn in
+// The private ask (founder, 30 Nov; site/src/components/BleibCard.astro, `private`): the approval notice, drawn in
 // bleib's own frame so the AI's page never holds a Private detail's words. The content script draws the same notice
 // with the words left out, unseen, only to give the frame its height: a Private pill always takes a row of its own and
 // never wraps, so that height never depends on the words.
@@ -67,6 +67,8 @@ export function privateNotice(view: FrameView, replica = false): Notice {
   const removes = new Map<number, HTMLButtonElement>();
   for (const item of view.pills) {
     const pill = node('span', item.private ? 'pill private-pill' : 'pill');
+    if (item.kind === 'health' || item.category === 'health') pill.dataset.privacy = 'health';
+    if (!item.private) pill.classList.add('context-pill');
     if (item.private) {
       const symbol = materialSymbol('lock');
       symbol.classList.add('symbol');

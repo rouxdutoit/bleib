@@ -12,6 +12,7 @@ const pilotKey = (await readFile('assets/chrome-pilot-key.txt', 'utf8')).trim();
 const release = process.argv.includes('--release');
 const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]));
 const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32">';
+const colorScheme = '<meta name="color-scheme" content="light dark">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
 // The private ask is bleib's own page in a frame on the AIs' pages; it is the only page they may load (it alone is
@@ -19,7 +20,7 @@ const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe
 const framedBy = origins => policy.replace("frame-ancestors 'none'", `frame-ancestors ${origins.join(' ')}`);
 // Extension pages take their policy from the manifest; only the desktop owner, which has no manifest, carries a meta policy.
 const metaPolicy = policy.replace("; frame-ancestors 'none'", "");
-const ownerPage = meta => `<!doctype html><html lang="en"><head><meta charset="utf-8">${meta ? `<meta http-equiv="Content-Security-Policy" content="${metaPolicy}">` : ''}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`;
+const ownerPage = meta => `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}${meta ? `<meta http-equiv="Content-Security-Policy" content="${metaPolicy}">` : ''}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`;
 const granite = release || process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
   process.env.BLEIB_FIXTURE_SUITE === 'firefox' ? undefined : await graniteBundle();
 const modelDefines = model => ({
@@ -110,11 +111,11 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
     writeFile(`${outdir}/owner.html`, ownerPage(false)),
-    writeFile(`${outdir}/private-ask.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="private-ask.js"></script></head><body class="private-ask-page"></body></html>\n`),
-    ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
+    writeFile(`${outdir}/private-ask.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="private-ask.js"></script></head><body class="private-ask-page"></body></html>\n`),
+    ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
     ...sizes.map(size => cp(`assets/${size}.png`, `${outdir}/icons/${size}.png`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
   ]);
 }
 

@@ -1,0 +1,21 @@
+---
+import Mark from './Mark.astro';
+
+interface Props { size?: 22 | 24 | 32 | 36 }
+const { size = 36 } = Astro.props;
+const markSize = { 22: 12, 24: 14, 32: 14, 36: 18 }[size];
+---
+<span class="mark-tile" style={`--tile-size: ${size}px`}><Mark size={markSize} /></span>
+
+<style>
+  .mark-tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: var(--tile-size);
+    block-size: var(--tile-size);
+    border-radius: calc(var(--tile-size) / 4);
+    background: var(--site-mark-tile);
+    color: var(--site-mark-color);
+  }
+</style>

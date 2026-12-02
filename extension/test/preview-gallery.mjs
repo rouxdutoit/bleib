@@ -21,7 +21,7 @@ try {
   await page.locator('.gallery-title').waitFor();
   await page.waitForFunction(() => document.querySelectorAll('.gallery-measure[data-match=true]').length >= 100);
   assert.deepEqual(await page.locator('.gallery-measure[data-match=false]').allTextContents(), []);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 10, 10)');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(27, 27, 27)');
   // The switcher lists the gallery beside the product states and frames it in German too.
   await page.goto(`${origin}/?state=${encodeURIComponent('Component gallery')}&locale=de-DE`);
   const frame = page.frameLocator('iframe');

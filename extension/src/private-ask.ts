@@ -1,5 +1,6 @@
 import { language, loadLanguage } from './copy';
 import { privateAskPort, privateNotice, privateSettle, type FromFrame, type Notice, type ToFrame } from './private-ask-view';
+import { watchAccent } from './ui/appearance';
 
 // bleib's own frame for the private ask, on the AI's page (or, as a safe fallback, bleib's own small window). Its words
 // come from the worker over extension messaging only: never from the page, never through postMessage. One tap on Share
@@ -13,6 +14,8 @@ import { privateAskPort, privateNotice, privateSettle, type FromFrame, type Noti
 
 const windowed = new URLSearchParams(location.search).has('window');
 document.body.classList.toggle('private-window', windowed);
+const stopWatchingAccent = watchAccent(accent => { document.documentElement.dataset.accent = accent; });
+addEventListener('pagehide', stopWatchingAccent, { once: true });
 // Opened on its own (not in a page, not as bleib's window) it shows nothing and connects to nothing.
 const framed = window.top !== window;
 const send = (message: FromFrame) => { try { port?.postMessage(message); } catch { /* the ask is gone */ } };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,7 +16,7 @@ const root = resolve(process.env.BLEIB_SHOTS_WORKTREE ??
 const output = resolve(process.argv[2] ?? join(root, 'extension', 'store', 'art'));
 const { version } = JSON.parse(await readFile(join(root, 'extension/package.json'), 'utf8'));
 const lockup = await readFile(join(root, 'brand/bleib-lockup.svg'), 'utf8');
-const profileRoot = join(homedir(), '.cache', 'bleib-codex-tmp', 'shots');
+const profileRoot = await mkdtemp(join(tmpdir(), 'bleib-store-art-'));
 const extension = join(root, 'extension');
 const extensionModule = relative => import(pathToFileURL(join(extension, relative)));
 const { brandedChrome } = await extensionModule('test/chrome-session.mjs');
@@ -25,7 +25,7 @@ const { answerItems, chatgptAnswer } = await extensionModule('tools/store-answer
 const viewport = { width: 1080, height: 548 };
 const provider = 'https://chatgpt.com';
 const releaseCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-const localFont = await readFile(join(root, 'site/src/assets/fonts/inter-latin-variable.woff2'));
+const localFont = await readFile(join(extension, 'assets/fonts/inter-latin-variable.woff2'));
 const headlines = {
   en: [
     'Your memories, in one private place.',
@@ -131,66 +131,36 @@ async function library(owner, t, capture) {
     travel: index.items.find(item => item.title === statements[1][0]) };
 }
 
-async function reviewImport(context, owner, lang, t, capture) {
-  await owner.goto(new URL('#bring', owner.url()).href);
-  await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
-  for (const other of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name: other, exact: true }).uncheck();
-  // Start asks for the AIs and paste access in one prompt, which a headless profile can't answer; the site access is
-  // already granted, and these scenes paste by hand.
-  await owner.evaluate(() => {
-    const request = chrome.permissions.request.bind(chrome.permissions);
-    chrome.permissions.request = permissions => request({ origins: permissions.origins });
-  });
-  const [chat] = await Promise.all([
-    context.waitForEvent('page'),
-    byName(owner, t('Continue', 'Weiter')).click(),
-  ]).catch(async error => {
-    await owner.screenshot({ path: join(output, 'start-failed.png') });
-    throw new Error('Start opened no chat: ' + (await owner.locator('dialog[open], .setup-panel').first().innerText().catch(() => '')), { cause: error });
-  });
-  try {
-    await chat.waitForURL(provider + '/');
-    await chat.setViewportSize(viewport);
-    const controls = await closedShadow(chat, context);
-    const editor = chat.locator('[role="textbox"][data-composer-markdown]');
-    await editor.filter({ hasText: 'bleib-import' }).waitFor();
-    await chat.locator('#provider-send').click();
-    await controls.click('aside button:not(:disabled)', t('Review the Answer', 'Antwort prüfen'));
-    await owner.bringToFront();
-    const sheet = owner.getByRole('dialog');
-    await sheet.getByRole('heading', { name: t('From ChatGPT', 'Von ChatGPT'), exact: true }).waitFor();
-    // A rich, everyday answer from ChatGPT (store-answer.mjs), pasted as the person pastes it, so the parser, the review
-    // and the reveal run their real path and the shot shows how much an AI really keeps.
-    const items = answerItems(lang);
-    const total = items.about.length + items.preferences.length + items.memories.length;
-    const health = [t('I have asthma.', 'Ich habe Asthma.'), t('I am allergic to penicillin.', 'Ich bin allergisch gegen Penicillin.')];
-    await sheet.getByRole('textbox', { name: t('ChatGPT’s answer', 'Antwort von ChatGPT'), exact: true }).fill(chatgptAnswer(lang));
-    await byName(sheet, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
-    // The reveal is the review (journey loop 4 P1-1): it opens on the answer with bleib's ticks and saves on the person's choice.
-    await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
-    const rows = sheet.locator('.import-review-row');
-    await rows.nth(total - 1).waitFor();
-    assert.equal(await rows.count(), total);
-    // Everything is kept by default; the health details are kept Private (journey A P0-3), and nothing went unread.
-    assert.equal(await rows.locator('input:checked').count(), total);
-    for (const line of health) assert.match(await rows.filter({ hasText: line }).innerText(), lang === 'de' ? /Privat/u : /Private/u);
-    assert.equal(await sheet.getByRole('button', { name: /Show Lines|Zeilen anzeigen/u }).count(), 0, 'every line of the answer was read');
-    // The shot is the reveal, the moment the import is for: what ChatGPT kept, and one click to switch its memory off.
-    assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), t('18 memories, 5 preferences', '18 Erinnerungen, 5 Vorlieben'));
-    assert.equal(await sheet.locator('.reveal-figure').textContent(), String(total));
-    // The list runs on past the footer: the soft scroll edge shows there is more.
-    await until(async () => await sheet.locator('.sheet-body[data-more-below]').count() === 1, 'the reveal’s list scrolls on under the footer');
-    await capture(owner, 1, 'bleib');
-    // The reveal saves nothing until the person chooses (loop 5 security P1-1); with every row unticked, Not Now (Escape)
-    // keeps the same empty bleib for the next shots.
-    assert.equal(await owner.locator('.memory-row').count(), 0, 'the reveal saved before the person chose');
-    for (const box of await rows.locator('input:checked').all()) await box.uncheck();
-    await owner.keyboard.press('Escape');
-    await until(async () => await owner.locator('dialog[open]').count() === 0 || (await owner.keyboard.press('Escape'), false), 'the import sheet stays open');
-    assert.equal(await owner.locator('.memory-row').count(), 0, 'Not Now saved unticked rows');
-  } finally {
-    await chat.close();
+async function reviewImport(owner, lang, t, capture) {
+  await owner.goto(new URL('#review', owner.url()).href);
+  await byName(owner, 'Import').click();
+  const paste = t('Paste Memories', 'Erinnerungen einfügen');
+  await owner.getByRole('menuitem', { name: paste, exact: true }).click();
+  const sheet = owner.getByRole('dialog');
+  await sheet.locator('textarea').fill(chatgptAnswer(lang));
+  await byName(sheet, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+  await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
+  const items = answerItems(lang);
+  const total = items.about.length + items.preferences.length + items.memories.length;
+  const rows = sheet.locator('.import-reveal-row');
+  await rows.nth(total - 1).waitFor({ state: 'attached' });
+  assert.equal(await rows.count(), total);
+  assert.equal(await rows.locator('input:checked').count(), total);
+  for (const health of [t('I have asthma.', 'Ich habe Asthma.'), t('I am allergic to penicillin.', 'Ich bin allergisch gegen Penicillin.')]) {
+    assert.match(await rows.filter({ hasText: health }).textContent(), lang === 'de' ? /Privat/u : /Private/u);
   }
+  assert.equal(await sheet.locator('.reveal-figure').textContent(), String(total));
+  await until(async () => await sheet.locator('.sheet-body[data-more-below]').count() === 1, 'the reveal’s list scrolls on under the footer');
+  const memoryCount = async () => (await ownerCommand(owner, { action: 'memory-index' })).items.length;
+  assert.equal(await memoryCount(), 0, 'the reveal waits for a decision');
+  await capture(owner, 1, 'bleib');
+  await byName(sheet, t('Leave ChatGPT’s Memory On', 'Gedächtnis von ChatGPT anlassen')).click();
+  await sheet.waitFor({ state: 'detached' });
+  const { items: kept } = await ownerCommand(owner, { action: 'memory-index' });
+  assert.equal(kept.length, total, 'the reviewed memories reach the library');
+  for (const item of kept) await ownerCommand(owner, { action: 'delete', id: item.id, version: item.version });
+  assert.equal(await memoryCount(), 0, 'the other scenes start with an empty wallet');
+  await owner.goto(new URL('#your', owner.url()).href);
 }
 
 async function until(check, label, timeout = 10000) {
@@ -254,7 +224,7 @@ async function expectComposerAsk(page, controls) {
   const box = await page.locator('.composer-dock form').boundingBox();
   const send = await page.locator('#provider-send').boundingBox();
   assert.ok(Math.abs(box.y - ask.bottom - 8) < 0.5, JSON.stringify({ box, ask }));
-  assert.ok(Math.abs(box.x - ask.left) < 0.5 && ask.width <= box.width && ask.bottom < send.y);
+  assert.ok(Math.abs(box.x - ask.left) < 0.5 && Math.abs(ask.width - box.width) < 0.5 && ask.bottom < send.y);
   return ask;
 }
 
@@ -267,7 +237,9 @@ async function addMoment(context, owner, t, capture) {
     await controls.wait('.chat-add h2', t('Add to your message?', 'Zu deiner Nachricht hinzufügen?'));
     assert.equal(await editor.innerText(), draft);
     const ask = await expectComposerAsk(page, controls);
-    assert.ok(ask.bottom - ask.top <= 44);
+    const heading = await controls.wait('.chat-suggestion .chat-ask-head');
+    const details = await controls.wait('.chat-suggestion .chat-ask-info');
+    assert.ok(details.top >= heading.bottom && details.bottom <= ask.bottom, 'the details sit on their own row');
     assert.equal((await controls.locate(`${asks} .receipt-popover, .composer-control`)).length, 0);
     await capture(page, 2, 'ChatGPT');
   } finally {
@@ -301,8 +273,6 @@ async function savedMoment(context, t, capture) {
     const title = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
     const statement = t('I like green tea in the morning.', 'Ich trinke morgens gern grünen Tee.');
     const pills = `${tells} .pill-remove`;
-    // The German tell with its tip is taller; the staged conversation starts lower so the tell covers none of it.
-    await page.addStyleTag({ content: '.history{padding-top:184px}' });
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await typeLocalized(context, page, editor, statement);
@@ -317,8 +287,9 @@ async function savedMoment(context, t, capture) {
     await until(async () => (await controls.locate(pills)).length === 1, 'one saved pill');
     assert.equal((await editor.innerText()).trim(), '');
     const tell = await controls.wait(tells);
-    assert.ok(Math.abs(viewport.width - tell.right - tell.left) < 1 && tell.top <= 12.5, JSON.stringify(tell));
-    for (const message of await page.locator('.user-message').all()) assert.ok(tell.bottom < (await message.boundingBox()).y);
+    const composer = await page.locator('.composer-dock form').boundingBox();
+    assert.ok(Math.abs(composer.y - tell.bottom - 8) < 1 && Math.abs(composer.x - tell.left) < 1, JSON.stringify(tell));
+    for (const message of await page.locator('.user-message').all()) assert.ok((await message.boundingBox()).y < tell.top);
     await controls.hover(tells);
     await capture(page, 3, 'ChatGPT');
   } finally {
@@ -414,7 +385,7 @@ async function compose(art, capture, headline, lang, tab, size) {
   await art.setContent(`<!doctype html><html lang="${lang}"><meta charset="utf-8">
     <style>
       @font-face { font-family: Inter; src: url(data:font/woff2;base64,${localFont.toString('base64')}); font-weight: 100 900; }
-      body { margin: 0; background: #f6e79a; color: #0a0a0a; }
+      body { margin: 0; background: #f2f2f2; color: #191919; }
       main { width: 1280px; height: 800px; box-sizing: border-box; display: grid; grid-template-rows: 66px auto;
         justify-items: center; align-content: start; row-gap: 41px; padding-top: 55px; zoom: ${zoom}; }
       h1 { margin: 0; align-self: center; font: 600 57px/1.04 Inter, system-ui, sans-serif; letter-spacing: -.035em;
@@ -422,13 +393,13 @@ async function compose(art, capture, headline, lang, tab, size) {
       figure { margin: 0; overflow: clip; border-radius: 20px; background: white;
         box-shadow: 0 30px 80px -30px rgb(10 10 10 / .32), 0 2px 6px rgb(10 10 10 / .10); }
       figcaption { height: 42px; display: flex; gap: 12px; align-items: center; padding: 0 14px;
-        background: #f1f1f3; border-bottom: 1px solid #e4e4e7; box-sizing: border-box; }
+        background: #ededed; border-bottom: 1px solid #dfdfdf; box-sizing: border-box; }
       .lights { display: flex; gap: 6px; }
       .lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
       .lights i:nth-child(2) { background: #febc2e; }
       .lights i:nth-child(3) { background: #28c840; }
       .tab { display: grid; place-items: center; height: 27px; padding: 0 13px; border-radius: 8px;
-        background: white; box-shadow: 0 0 0 .5px #dddde0, 0 1px 2px rgb(0 0 0 / .08);
+        background: white; box-shadow: 0 0 0 .5px #dddddd, 0 1px 2px rgb(0 0 0 / .08);
         font: 500 13px/1 Inter, system-ui, sans-serif; }
       .tab svg { display: block; width: 48px; height: 16px; }
       img { display: block; width: ${viewport.width}px; height: ${viewport.height}px; }
@@ -469,9 +440,8 @@ async function shootLanguage(lang, submission) {
       console.log(`Captured ${lang}/${files[index]}`);
     }
     await allowChatGPT(context, owner, id);
-    // The import comes first, into a new bleib, so screenshot 2 shows what a first import really shows: the reveal over
-    // the library that fills in behind it with just what was imported (loop 3 P1-1).
-    await reviewImport(context, owner, lang, t, capture);
+    // Capture the real import review with fictional data, then clear the fictional memories before setting up the other scenes.
+    await reviewImport(owner, lang, t, capture);
     const { diet, travel } = await library(owner, t, capture);
     await ownerCommand(owner, { action: 'delete', id: travel.id, version: travel.version });
     await ownerCommand(owner, { action: 'delete', id: diet.id, version: diet.version });
@@ -501,7 +471,7 @@ function changeLog() {
     files.map((file, i) => `| [${lang}/${file}.png](${lang}/${file}.png) | [${lang}-640/${file}.png](${lang}-640/${file}.png) | ${titles[i]} |`).join('\n'));
   return `# bleib ${version} store screenshots
 
-Captured in Google Chrome 158 using the Chrome Web Store package from release commit \`${releaseCommit}\`. The provider scenes use an offline ChatGPT fixture with fictional data. The yellow backgrounds, headlines and window frames surround screenshots of the running extension.
+Captured in Google Chrome 158 using the Chrome Web Store package from release commit \`${releaseCommit}\`. The provider scenes use an offline ChatGPT fixture with fictional data. The neutral backgrounds, headlines and window frames surround screenshots of the running extension.
 
 ${sections.join('\n\n')}
 
@@ -521,7 +491,7 @@ try {
   assert.equal(manifest.version, version);
   for (const lang of ['en', 'de']) await shootLanguage(lang, submission);
 } finally {
-  await rm(submission, { recursive: true, force: true });
+  await rm(profileRoot, { recursive: true, force: true });
 }
 if (output !== join(extension, 'store', 'art')) {
   await writeFile(join(output, 'README.md'), changeLog());

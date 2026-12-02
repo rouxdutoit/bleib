@@ -1,0 +1,299 @@
+---
+import AttachChip from './AttachChip.astro';
+import BleibCard from './BleibCard.astro';
+import Composer from './Composer.astro';
+import Window from './Window.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props {
+  lang: Lang;
+  tabs: { ai: string; icon: string; typed: string; facts: { t: string; icon: string }[] }[];
+}
+const { lang, tabs } = Astro.props;
+const { hero, demo: demoCopy } = t(lang);
+const initial = tabs[0];
+const id = `live-chat-${lang}`;
+const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
+---
+
+<div class="live-hero-chat glass-backdrop" data-live-hero-chat data-notice-title={demoCopy.title}>
+  <Window tabs={tabs} tablist={demoCopy.examples} {id}>
+    <Fragment slot="fallback-tab"><ProviderLogo name={initial.ai} {lang} />{initial.ai}</Fragment>
+    <div class="live-stage">
+      <div class="live-notice s2" data-live-notice>
+        <BleibCard title={demoCopy.title} sub={noticeSub(initial.ai)} facts={initial.facts} controls={hero.leaveOut} />
+      </div>
+      <div class="live-panels">
+        {tabs.map((example, i) => {
+          const facts = example.facts.map(({ t }) => t);
+          return (
+            <section class="live-panel s3" role="tabpanel" id={`${id}-${i}`} aria-labelledby={`${id}-tab-${i}`} tabindex={i === 0 ? 0 : -1} data-live-panel data-prompt={example.typed} data-notice-sub={noticeSub(example.ai)} hidden={i !== 0}>
+              <p class="sr-only" data-example-summary>{example.typed} {demoCopy.title}: {facts.join(', ')}.</p>
+              <div aria-hidden="true">
+                <Composer typed={example.typed} filled>
+                  <AttachChip title={demoCopy.attachment} facts={facts.join(' · ')} />
+                </Composer>
+              </div>
+              <template data-example-notice>
+                <BleibCard title={demoCopy.title} sub={noticeSub(example.ai)} facts={example.facts} controls={hero.leaveOut} />
+              </template>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  </Window>
+  <p class="sr-only" role="status" aria-atomic="true" data-live-status></p>
+</div>
+
+<script is:inline>
+  {
+    const heroDemo = document.currentScript.previousElementSibling;
+    if (heroDemo?.matches('[data-live-hero-chat]') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      heroDemo.setAttribute('data-intro', 'waiting');
+      setTimeout(() => {
+        if (!heroDemo.hasAttribute('data-enhanced')) heroDemo.removeAttribute('data-intro');
+      }, 1800);
+    }
+  }
+</script>
+
+<style>
+  .live-hero-chat { width: 100%; margin-inline: auto; }
+  .live-stage { position: relative; display: grid; gap: 8px; padding: 16px; }
+  .live-panels { display: grid; min-width: 0; }
+  .live-panel { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+  .live-panel[hidden] { display: block !important; visibility: hidden; }
+  .live-panel:focus-visible { outline-offset: -2px; border-radius: 22px; }
+  .live-hero-chat:not([data-enhanced]) :global([role="tablist"]) { display: none; }
+  .live-hero-chat:not([data-enhanced]) :global(.tab.fallback-tab) { display: flex; }
+  .live-hero-chat:not([data-enhanced]) :global(.live-notice button.x) { visibility: hidden; }
+  .live-hero-chat:not([data-enhanced]) .live-panel[hidden] { display: none !important; }
+  .live-notice[data-empty] :global(.drop) { visibility: hidden; }
+  .live-notice[data-empty] :global(.facts li[hidden]) { display: inline-flex !important; }
+  .live-panel:not(.s3) :global(.attach) { opacity: 0; visibility: hidden; transition: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .live-hero-chat[data-intro='waiting'] .live-panel :global(.typed) { visibility: hidden; }
+    .live-hero-chat:is([data-intro='waiting'], [data-intro='typing']) .live-notice :global(.drop) {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-14px);
+    }
+    /* Hold space for the context and draw the compact outline around the prompt until it lands. */
+    .live-hero-chat[data-intro] :global(.live-panel .composer:has(> .attach)) {
+      --attach-open: 0;
+    }
+    .live-hero-chat[data-intro] .live-panel :global(.attach) { opacity: 0; visibility: hidden; transition: none; }
+    .live-hero-chat[data-intro='typing'] .live-panel :global(.caret) { opacity: 1; }
+  }
+
+  @media (forced-colors: active) {
+    .live-hero-chat :global([role='tab'][aria-selected='true']) { outline: 1px solid ButtonText; outline-offset: -1px; }
+  }
+</style>
+
+<script>
+  import { typeText } from '../scripts/type-text';
+
+  const TYPING_TIME = 650;
+  const NOTICE_PAUSE = 150;
+  const ATTACHMENT_PAUSE = 360;
+  const TAB_ATTACHMENT_PAUSE = 200;
+
+  for (const demo of document.querySelectorAll<HTMLElement>('[data-live-hero-chat]')) {
+    const tabs = [...demo.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = [...demo.querySelectorAll<HTMLElement>('[data-live-panel]')];
+    const tablist = demo.querySelector<HTMLElement>('[role="tablist"]');
+    const status = demo.querySelector<HTMLElement>('[data-live-status]');
+    const notice = demo.querySelector<HTMLElement>('[data-live-notice]');
+    const subtitle = notice?.querySelector<HTMLElement>('.sub');
+    const facts = notice?.querySelector<HTMLUListElement>('.facts');
+    const typed = panels[0]?.querySelector<HTMLElement>('[data-type]');
+    if (!tablist || !status || !notice || !subtitle || !facts || !typed || !tabs.length || tabs.length !== panels.length) continue;
+
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const prompt = typed.dataset.type ?? '';
+    let selected = 0;
+    let stopTyping: (() => void) | undefined;
+    let timer = 0;
+    let attachmentTimer = 0;
+    let observer: IntersectionObserver | undefined;
+    let visibilityFrame = 0;
+    let visibilityListeners: AbortController | undefined;
+    demo.dataset.enhanced = '';
+
+    const tabEdges = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const edge = entry.target === tabs[0] ? 'start' : 'end';
+        tablist.toggleAttribute(`data-more-${edge}`, entry.intersectionRatio < 1);
+      }
+    }, { root: tablist, rootMargin: '1px', threshold: 1 });
+    tabEdges.observe(tabs[0]);
+    tabEdges.observe(tabs[tabs.length - 1]);
+
+    function revealTab(tab: HTMLButtonElement) {
+      if (tablist!.scrollWidth <= tablist!.clientWidth) return;
+      const padding = parseFloat(getComputedStyle(tablist!).scrollPaddingInlineStart) || 0;
+      const left = tab.offsetLeft - padding;
+      const right = tab.offsetLeft + tab.offsetWidth + padding - tablist!.clientWidth;
+      tablist!.scrollLeft = Math.min(left, Math.max(right, tablist!.scrollLeft));
+    }
+
+    function stopWatchingVisibility() {
+      observer?.disconnect();
+      visibilityListeners?.abort();
+      window.cancelAnimationFrame(visibilityFrame);
+    }
+
+    function finishIntro() {
+      if (!demo.hasAttribute('data-intro')) return;
+      stopWatchingVisibility();
+      stopTyping?.();
+      window.clearTimeout(timer);
+      typed!.textContent = prompt;
+      delete demo.dataset.intro;
+    }
+
+    function playIntro() {
+      stopWatchingVisibility();
+      demo.dataset.intro = 'typing';
+      stopTyping = typeText(typed!, prompt, TYPING_TIME, () => {
+        timer = window.setTimeout(() => {
+          demo.dataset.intro = 'notice';
+          timer = window.setTimeout(finishIntro, ATTACHMENT_PAUSE);
+        }, NOTICE_PAUSE);
+      });
+    }
+
+    function syncDraft() {
+      const panel = panels[selected];
+      const details = [...facts!.querySelectorAll<HTMLLIElement>('li:not([hidden])')].map((item) => item.dataset.detail ?? '');
+      const summary = panel.querySelector<HTMLElement>('[data-example-summary]');
+      const attachment = panel.querySelector<HTMLElement>('.chip-facts');
+      const text = details.length
+        ? `${panel.dataset.prompt} ${demo.dataset.noticeTitle}: ${details.join(', ')}.`
+        : panel.dataset.prompt ?? '';
+      if (summary) summary.textContent = text;
+      if (attachment && details.length) attachment.textContent = details.join(' · ');
+      notice!.toggleAttribute('data-empty', !details.length);
+      panel.toggleAttribute('data-empty', !details.length);
+      if (!details.length) {
+        window.clearTimeout(attachmentTimer);
+        panel.classList.remove('s3');
+      }
+      return text;
+    }
+
+    function show(index: number) {
+      finishIntro();
+      revealTab(tabs[index]);
+      if (selected === index) return;
+      const panel = panels[index];
+      const template = panel.querySelector<HTMLTemplateElement>('[data-example-notice]');
+      const nextFacts = template?.content.querySelector('.facts');
+      if (!nextFacts) return;
+      window.clearTimeout(attachmentTimer);
+      panel.classList.toggle('s3', !motion.matches);
+      facts!.replaceChildren(...Array.from(nextFacts.children, (item) => item.cloneNode(true)));
+      subtitle!.textContent = panel.dataset.noticeSub ?? '';
+      tabs.forEach((tab, i) => {
+        const active = i === index;
+        tab.tabIndex = active ? 0 : -1;
+        tab.setAttribute('aria-selected', String(active));
+        panels[i].hidden = !active;
+        panels[i].tabIndex = active ? 0 : -1;
+      });
+      tablist!.style.setProperty('--sel', String(index));
+      selected = index;
+      syncDraft();
+      if (motion.matches) {
+        attachmentTimer = window.setTimeout(() => panel.classList.add('s3'), TAB_ATTACHMENT_PAUSE);
+      }
+    }
+
+    facts.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('button.x')) return;
+      const row = event.target.closest<HTMLLIElement>('li');
+      if (!row || row.hidden) return;
+      const visibleRows = [...facts.querySelectorAll<HTMLLIElement>('li:not([hidden])')];
+      const index = visibleRows.indexOf(row);
+      const next = (visibleRows[index + 1] ?? visibleRows[index - 1])?.querySelector<HTMLButtonElement>('button.x')
+        ?? panels[selected];
+      row.hidden = true;
+      status.textContent = syncDraft();
+      next.focus({ preventScroll: true });
+    });
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => show(i));
+      tab.addEventListener('keydown', (event) => {
+        let next: number;
+        switch (event.key) {
+          case 'ArrowLeft': next = (i - 1 + tabs.length) % tabs.length; break;
+          case 'ArrowRight': next = (i + 1) % tabs.length; break;
+          case 'Home': next = 0; break;
+          case 'End': next = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        show(next);
+        tabs[next].focus({ preventScroll: true });
+      });
+    });
+
+    demo.addEventListener('focusin', finishIntro);
+    motion.addEventListener('change', () => {
+      finishIntro();
+      if (!motion.matches) {
+        window.clearTimeout(attachmentTimer);
+        const panel = panels[selected];
+        panel.classList.toggle('s3', !panel.hasAttribute('data-empty'));
+      }
+    });
+    if (!motion.matches) {
+      finishIntro();
+      continue;
+    }
+    demo.dataset.intro = 'waiting';
+    const observeIntro = () => {
+      if (demo.dataset.intro !== 'waiting') return;
+      const viewport = window.visualViewport;
+      const header = document.querySelector<HTMLElement>('[data-header]');
+      visibilityListeners = new AbortController();
+      const options = { passive: true, signal: visibilityListeners.signal };
+      const checkVisibility = () => {
+        visibilityFrame = 0;
+        const card = demo.getBoundingClientRect();
+        const top = viewport?.offsetTop ?? 0;
+        const left = viewport?.offsetLeft ?? 0;
+        const height = viewport?.height ?? document.documentElement.clientHeight;
+        const width = viewport?.width ?? document.documentElement.clientWidth;
+        const bar = header?.getBoundingClientRect();
+        const visibleTop = bar && bar.top <= top && bar.bottom > top ? bar.bottom : top;
+        if (card.height > height || card.width > width) {
+          // A complete view may be impossible when zoomed in or in a short landscape window.
+          finishIntro();
+        } else if (card.top >= visibleTop && card.bottom <= top + height &&
+          card.left >= left && card.right <= left + width) {
+          playIntro();
+        }
+      };
+      const scheduleCheck = () => {
+        if (!visibilityFrame) visibilityFrame = window.requestAnimationFrame(checkVisibility);
+      };
+      if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(scheduleCheck, { threshold: [0, 1] });
+        observer.observe(demo);
+      }
+      window.addEventListener('scroll', scheduleCheck, options);
+      window.addEventListener('resize', scheduleCheck, options);
+      viewport?.addEventListener('scroll', scheduleCheck, options);
+      viewport?.addEventListener('resize', scheduleCheck, options);
+      header?.addEventListener('transitionend', scheduleCheck, options);
+      scheduleCheck();
+    };
+    observeIntro();
+  }
+</script>

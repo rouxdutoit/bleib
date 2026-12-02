@@ -49,13 +49,13 @@ export interface PlansBlock {
 export interface Section {
   id?: string;
   /** 'before': until the paid plan exists; 'paid': once it does (config/install.ts `launched` and `connectors`,
-   *  or the ?launch=1&connectors=1 preview). Unset: always. */
+   *  through the launch configuration). Unset: always. */
   when?: 'before' | 'paid';
   h: string;
   blocks: Block[];
 }
 
-export interface DocPage {
+interface DocPage {
   title: string;
   description: string;
   intro: string[];
@@ -184,7 +184,7 @@ const en: Docs = {
           { p: 'Mention “I prefer aisle seats” in a chat, and bleib saves it quietly, with a × right there to undo it. A few everyday preferences save this way: your seat, diet, drinks, units, answer length and tone.' },
           { p: 'Some AI memory writes itself from your chats. In bleib, nothing is saved without you seeing it, and you decide what stays.' },
           { p: 'Anything else asks first, in place: “Save to bleib?” That includes health, money, people, places and anything bleib isn’t sure about. What you save this way stays private: bleib asks before it shares it.' },
-          { p: 'You can also bring in what ChatGPT, Claude and Gemini remember about you. bleib opens each one with a question ready. You press Send, copy the answer and paste it into bleib. Or use each one’s own data export (Google Takeout for Gemini) and drop the file into bleib. bleib reads it on your device, and you keep what’s right.' },
+          { p: 'You can also bring in what ChatGPT, Claude and Gemini remember about you. When you start an import, bleib asks each AI you choose what it remembers. You review what comes back. You can also paste an answer into bleib. Or use each one’s own data export (Google Takeout for Gemini) and drop the file into bleib. bleib reads it on your device, and you keep what’s right.' },
         ],
       },
       {
@@ -622,8 +622,8 @@ const en: Docs = {
         blocks: [
           { p: 'bleib reads your drafts only on the AI sites you allow. It asks for chatgpt.com, claude.ai and gemini.google.com one at a time, and you can take access back at any time. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
           { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and spots likely secrets, such as passwords or card numbers, before you send. This check runs on your device and doesn’t store what it finds. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
-          { p: 'When you bring in your memories, bleib reads the export file you choose, or the answer you paste into it. bleib never reads your clipboard and asks for no clipboard permission. Everything is processed on your device, and nothing is uploaded.' },
-          { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this. bleib never reads the AI’s answers on its own.' },
+          { p: 'During an import you start, bleib reads only the finished memory list in the answer to its import question. You can also choose an export file or paste an answer yourself. Importing uses no clipboard permission. Everything is processed on your device, and nothing is uploaded.' },
+          { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this.' },
           { p: 'bleib has access to bleib.dev from install, so your passkey works. It reads nothing there. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. No memory or wallet data goes to bleib.dev. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
         ],
       },
@@ -799,7 +799,7 @@ const de: Docs = {
           { p: 'Schreib im Chat zum Beispiel „Ich buche immer einen Gangplatz“, und bleib speichert es im Hintergrund. Mit dem × daneben machst du es direkt rückgängig. So speichert bleib ein paar alltägliche Vorlieben: Sitzplatz, Ernährung, Getränke, Maßeinheiten, Antwortlänge und Ton.' },
           { p: 'Manches KI-Gedächtnis schreibt sich aus deinen Chats von selbst. In bleib wird nichts gespeichert, ohne dass du es siehst, und du entscheidest, was bleibt.' },
           { p: 'Bei allem anderen fragt bleib vorher, direkt im Chat: „In bleib speichern?“ Das gilt für Gesundheit, Geld, Menschen, Orte und alles, was bleib nicht sicher einordnen kann. Was du so speicherst, bleibt privat: Bevor bleib es teilt, fragt es dich.' },
-          { p: 'Du kannst auch mitnehmen, was ChatGPT, Claude und Gemini über dich wissen. bleib öffnet jede KI mit einer fertigen Frage. Du schickst sie ab, kopierst die Antwort und fügst sie in bleib ein. Oder du nutzt den Datenexport des Anbieters (bei Gemini Google Takeout) und ziehst die Datei in bleib. bleib liest alles auf deinem Gerät, und du behältst, was stimmt.' },
+          { p: 'Du kannst auch mitnehmen, was ChatGPT, Claude und Gemini über dich wissen. Wenn du einen Import startest, fragt bleib die KIs, die du auswählst, was sie gespeichert haben. Du prüfst die Antworten. Du kannst eine Antwort auch selbst in bleib einfügen. Oder du nutzt den Datenexport des Anbieters (bei Gemini Google Takeout) und ziehst die Datei in bleib. bleib liest alles auf deinem Gerät, und du behältst, was stimmt.' },
         ],
       },
       {
@@ -1237,8 +1237,8 @@ const de: Docs = {
         blocks: [
           { p: 'bleib liest deine Entwürfe nur auf den KI-Seiten, die du erlaubst. Es fragt für chatgpt.com, claude.ai und gemini.google.com einzeln, und du kannst den Zugriff jederzeit zurücknehmen. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
           { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und bemerkt vor dem Senden mögliche Geheimnisse wie Passwörter oder Kartennummern. Diese Prüfung läuft auf deinem Gerät und speichert nicht, was sie findet. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
-          { p: 'Wenn du deine Erinnerungen mitnimmst, liest bleib die Exportdatei, die du auswählst, oder die Antwort, die du einfügst. bleib liest nie deine Zwischenablage und fragt nach keiner Berechtigung dafür. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
-          { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet. bleib liest die Antworten der KI nie von sich aus.' },
+          { p: 'Bei einem Import, den du startest, liest bleib nur die fertige Erinnerungsliste in der Antwort auf seine Importfrage. Du kannst auch selbst eine Exportdatei auswählen oder eine Antwort einfügen. Der Import braucht keinen Zugriff auf die Zwischenablage. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
+          { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
           { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Dort liest es nichts. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Keine Daten aus deinem Gedächtnis oder Wallet gehen an bleib.dev. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
         ],
       },

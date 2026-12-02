@@ -1,7 +1,6 @@
 // The private ask (founder, 30 Nov 2026; brief "PRIVATE ASK"), in Google Chrome with the store build:
-// - the look: the one notice in black with no border, yellow words, the inverted tile, a white Share, #2c2c2e pills with
-//   yellow ink, the Private pill as lock · category · the exact words, everyday pills with their own symbol, in EN and
-//   DE, the same in the page's light and dark;
+// - neutral glass with theme-aware controls and a private pill that shows the lock, category and exact words.
+//   Everyday pills keep their own symbol. Check both browser themes in English and German.
 // - one tap on Share is the consent: no window, no passkey; the receipt records the tap and the words shared; the done
 //   notice keeps its size and its pills' ×;
 // - no leak of the words to the page: not in its DOM, open or closed, not in its accessibility tree, not for window.find,
@@ -63,7 +62,7 @@ const look = frame => frame.locator('.private-notice').evaluate(root => {
   };
   const box = node => { const rect = root.querySelector(node).getBoundingClientRect(); return [Math.round(rect.width), Math.round(rect.height)]; };
   return {
-    notice: style('', 'backgroundColor', 'borderTopWidth', 'borderTopStyle', 'outlineStyle', 'boxShadow', 'borderRadius'),
+    notice: style('', 'backgroundColor', 'borderTopWidth', 'borderTopStyle', 'outlineStyle', 'boxShadow', 'borderRadius', 'backdropFilter'),
     title: { text: root.querySelector('.private-title').textContent, ...style('.private-title', 'color', 'fontWeight') },
     sub: { text: root.querySelector('.private-sub').textContent, ...style('.private-sub', 'color') },
     tile: { size: box('.private-tile'), ...style('.private-tile', 'backgroundColor', 'color', 'borderRadius') },
@@ -82,8 +81,6 @@ const look = frame => frame.locator('.private-notice').evaluate(root => {
   };
 });
 
-const yellow = 'rgb(246, 231, 154)';
-
 export async function checkPrivateAskLook(build, locale = 'en-US') {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
@@ -94,23 +91,28 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
     await editor.pressSequentially(hike);
     const frame = await askFrame(page);
     const drawn = await look(frame);
-    assert.deepEqual(drawn.notice, { backgroundColor: 'rgb(10, 10, 10)', borderTopWidth: '0px', borderTopStyle: 'none', outlineStyle: 'none',
-      boxShadow: 'none', borderRadius: '14px' }, 'the private notice is black with no border');
-    assert.deepEqual(drawn.title, { text: t('Share with ChatGPT?', 'Mit ChatGPT teilen?'), color: yellow, fontWeight: '600' });
-    assert.deepEqual(drawn.sub, { text: t('Needs your OK', 'Braucht dein OK'), color: 'rgba(246, 231, 154, 0.72)' });
-    assert.deepEqual(drawn.tile, { size: [36, 36], backgroundColor: yellow, color: 'rgb(10, 10, 10)', borderRadius: '9px' }, 'the tile is inverted');
-    assert.deepEqual(drawn.share, { text: t('Share', 'Teilen'), backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(10, 10, 10)' });
-    const secret = drawn.pills.find(item => item.private);
-    const everyday = drawn.pills.find(item => !item.private);
-    assert.deepEqual({ ...secret }, { private: true, symbol: 'lock', category: t('Health', 'Gesundheit'), categoryWeight: '600', words: asthma,
-      wordsColor: 'rgba(246, 231, 154, 0.82)', background: 'rgb(44, 44, 46)', color: yellow, symbolColor: yellow, x: 'rgba(255, 255, 255, 0.14)' },
-    'the Private pill shows the lock, its category and exactly what would be shared');
-    assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill in a mixed ask keeps its own symbol: ' + JSON.stringify(everyday));
-    assert.equal(everyday.background, 'rgb(44, 44, 46)');
-    // The notice never follows the page's theme.
+    const palette = (rendered, dark) => {
+      const { notice, title, sub, tile, share } = rendered;
+      assert.equal(notice.backgroundColor, 'rgb(222, 222, 222)');
+      assert.equal(notice.backdropFilter, 'none');
+      assert.deepEqual([notice.borderTopWidth, notice.outlineStyle, notice.borderRadius], ['0px', 'none', '14px']);
+      assert.deepEqual(title, { text: t('Share with ChatGPT?', 'Mit ChatGPT teilen?'), color: 'rgb(30, 30, 30)', fontWeight: '600' });
+      assert.deepEqual(sub, { text: t('Needs your OK', 'Braucht dein OK'), color: 'rgb(54, 54, 54)' });
+      assert.deepEqual(tile, { size: [36, 36], backgroundColor: dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)',
+        color: dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)', borderRadius: '9px' });
+      assert.deepEqual(share, { text: t('Share', 'Teilen'), backgroundColor: dark ? 'rgb(255, 255, 255)' : 'rgb(25, 24, 23)',
+        color: dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)' });
+      const { symbol, category, categoryWeight, words } = rendered.pills.find(item => item.private);
+      assert.deepEqual({ symbol, category, categoryWeight, words }, {
+        symbol: 'lock', category: t('Health', 'Gesundheit'), categoryWeight: '600', words: asthma,
+      }, 'the private pill shows a lock, the category and exactly what would be shared');
+      const everyday = rendered.pills.find(item => !item.private);
+      assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill keeps its usual symbol');
+    };
+    palette(drawn, false);
     await page.emulateMedia({ colorScheme: 'dark' });
     await delay(300);
-    assert.deepEqual(await look(frame), drawn, 'the private notice changed with the page’s dark mode');
+    palette(await look(frame), true);
     await page.emulateMedia({ colorScheme: 'light' });
     // The frame is the notice: transparent around it, never an opaque box on the page.
     const element = await frame.frameElement();
@@ -118,6 +120,16 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
     const pixel = async (x, y) => [...PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).data.subarray(0, 3)];
     assert.deepEqual(await pixel(before.x + 1, before.y + 1), await pixel(before.x - 4, before.y + 1),
       'the frame draws a box around the notice’s rounded corner');
+
+    // The browser's visibility check must clear an unobstructed control before a trusted tap is eligible.
+    const visibility = await frame.locator('.private-share').evaluate(button => new Promise(resolve => {
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect();
+        resolve({ inView: entry.intersectionRatio === 1, visible: entry.isVisible });
+      }, { threshold: 1, trackVisibility: true, delay: 100 });
+      observer.observe(button);
+    }));
+    assert.deepEqual(visibility, { inView: true, visible: true }, 'Chrome must verify that the sealed Share button is visible');
 
     // One tap is the consent: the details go in at once, with no window and no passkey.
     await pressShare(page);
@@ -339,7 +351,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'look') {
     await checkPrivateAskLook(build);
     await checkPrivateAskLook(build, 'de-DE');
-    console.log('private ask: the black notice, its words and one tap, EN and DE');
+    console.log('private ask: neutral glass, exact words and one tap, EN and DE');
   }
   if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
   if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }

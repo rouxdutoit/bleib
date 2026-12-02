@@ -1,5 +1,11 @@
 # bleib extension changelog
 
+## 0.9.12 · 2 December 2026
+
+bleib follows your browser’s light or dark appearance. Notifications and import summaries use neutral glass, with monochrome controls and a clear lock and Health label for health details. Settings → Appearance offers Neutral, Graphite and Slate.
+
+The chat card still sits above the message box as the conversation moves. Long details use short pills with the full text available to review. Import normalization, private approvals, and vault recovery carry forward from 0.9.11.
+
 ## 0.9.11 · 30 November 2026
 
 0.9.10 was never released on its own: everything in it below ships in 0.9.11.

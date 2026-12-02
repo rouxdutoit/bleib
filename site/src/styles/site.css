@@ -1,0 +1,918 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Theme */
+:root {
+  --site-header-height: 5.25rem;
+  --layout-guide-width: min(1440px, calc(100% - 64px));
+  --editorial-width: 74rem;
+  --editorial-inset: clamp(1.375rem, 5.3vw, 4.5rem);
+  --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
+  --editorial-body-size: clamp(1.125rem, 1.7vw, 1.375rem);
+
+  --site-page-rgb: 247 247 247;
+  --layout-guide-color: rgb(25 25 25 / .14);
+  --layout-guide-joint: rgb(25 25 25 / .32);
+  --site-page: rgb(var(--site-page-rgb));
+  --site-gradient-stops: #eeeeee, #fafafa 48%, #eeeeee;
+  --site-wallpaper-light: rgb(255 255 255 / .82);
+  --site-wallpaper-shade: rgb(98 98 98 / .20);
+  --site-ink: #191919;
+  --site-muted: #595752;
+  --site-focus: #445baa;
+  --site-tray: #f0eeea;
+
+  --site-card: #f6f4f0;
+  --site-card-shadow: 0 18px 42px -26px #403a344d, 0 2px 6px #34302b12;
+  --site-card-edge: rgb(255 255 255 / .66);
+  --site-card-muted: #454341;
+  --glass-card-tint: rgb(255 255 255 / .17);
+  --glass-card-reflection: rgb(255 255 255 / .85);
+  --glass-card-rim: rgb(255 255 255 / .52);
+  --glass-card-edge-shadow: rgb(0 0 0 / .13);
+  --glass-header-fill: rgb(255 255 255 / .25);
+  --site-mark-tile: #fff;
+  --site-mark-color: #000;
+
+  --site-notice-base: #dedede;
+  --site-notice-tint: rgb(82 82 82 / .15);
+  --site-notice-ink: #1e1e1e;
+  --site-notice-muted: #363636;
+  --site-notice-pill-fill: rgb(255 255 255 / .64);
+  --site-notice-pill-ink: #252525;
+
+  --site-context-fill: #efefef;
+  --site-context-ink: #282828;
+  --site-context-muted: #515151;
+  --site-context-accent: #494949;
+  --site-context-edge: #2b2b2b26;
+  --site-composer-surface: rgb(255 255 255 / .38);
+
+  --editorial-cta-fill: #191817;
+  --editorial-cta-hover: #373430;
+  --editorial-cta-ink: #fff;
+  --editorial-cta-secondary: color-mix(in srgb, var(--site-ink) 6%, transparent);
+}
+
+:root[data-theme="dark"] {
+  --site-page-rgb: 0 0 0;
+  --layout-guide-color: rgb(244 243 241 / .13);
+  --layout-guide-joint: rgb(244 243 241 / .25);
+  --site-ink: #f4f3f1;
+  --site-muted: #bdbdbd;
+  --site-focus: #ddd;
+  --site-tray: #232323;
+
+  --site-card: #272727;
+  --site-card-shadow: 0 18px 42px -26px #000b, 0 2px 6px #0004;
+  --site-card-edge: rgb(255 255 255 / .16);
+  --site-card-muted: #d8d8d8;
+  --glass-card-tint: rgb(255 255 255 / .065);
+  --glass-card-reflection: rgb(255 255 255 / .24);
+  --glass-card-rim: rgb(255 255 255 / .13);
+  --glass-card-edge-shadow: rgb(0 0 0 / .40);
+  --glass-header-fill: rgb(255 255 255 / .06);
+  --site-mark-tile: #191919;
+  --site-mark-color: #fff;
+  --site-notice-tint: rgb(226 226 226 / .87);
+
+  --site-context-fill: #323232;
+  --site-context-ink: #f7f7f7;
+  --site-context-muted: #dadada;
+  --site-context-accent: #d2d2d2;
+  --site-context-edge: #ffffff36;
+  --site-composer-surface: rgb(24 24 24 / .26);
+
+  --editorial-cta-fill: #fff;
+  --editorial-cta-hover: #e2e2e2;
+  --editorial-cta-ink: #141414;
+}
+
+:root,
+:root[data-theme] {
+  --page: var(--site-page);
+  --ink: var(--site-ink);
+  --muted: var(--site-muted);
+  --tray: var(--site-tray);
+  --card: var(--site-card);
+  --on-card: var(--site-ink);
+  --on-card-muted: var(--site-muted);
+  --card-border: 1px solid var(--site-card-edge);
+  --shadow: var(--site-card-shadow);
+  --focus: var(--site-focus);
+  --btn: var(--editorial-cta-fill);
+  --btn-ink: var(--editorial-cta-ink);
+  --btn2: var(--editorial-cta-secondary);
+  --btn2-ink: var(--site-ink);
+  --current: var(--site-ink);
+  background-color: var(--page);
+}
+
+body.bleib-site {
+  --site-wallpaper-gradient:
+    radial-gradient(ellipse 70% 52% at 33% 38%, var(--site-wallpaper-light), transparent),
+    radial-gradient(ellipse 77% 49% at 68% 94%, var(--site-wallpaper-shade), transparent),
+    radial-gradient(ellipse 70% 34% at 62% -5%, var(--site-wallpaper-shade), transparent),
+    linear-gradient(154deg, var(--site-gradient-stops));
+  --site-wallpaper: var(--site-wallpaper-gradient);
+  position: relative;
+  isolation: isolate;
+  background-color: var(--page);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] body.bleib-site {
+  --site-wallpaper: none;
+}
+
+:root[data-theme="dark"] body.bleib-editorial {
+  --site-wallpaper: radial-gradient(
+    ellipse 108% 144% at -12% -21%,
+    #414141 0%,
+    #2f2f2f 29%,
+    rgb(27 27 27 / .8) 53%,
+    rgb(10 10 10 / .7) 75%,
+    transparent 91%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="dark"] .bleib-editorial :is(.site-wallpaper, .glass-card-wallpaper) {
+    animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms backwards;
+  }
+
+  @keyframes hero-light-reveal {
+    from { opacity: 0; }
+  }
+}
+
+.site-wallpaper {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background-color: var(--site-page);
+  background-image: var(--site-wallpaper);
+  pointer-events: none;
+}
+
+@media (width <= 767px) {
+  :root:not([data-theme="dark"]) body.bleib-site {
+    /* Safari extends the canvas color into the browser chrome. Let the gradient meet it smoothly. */
+    --site-wallpaper: linear-gradient(to bottom, transparent 72%, var(--site-page) 90%), var(--site-wallpaper-gradient);
+  }
+}
+
+:root[data-theme="dark"] .site-wallpaper {
+  position: absolute;
+  inset-block-end: auto;
+  block-size: clamp(42rem, 123svh, 70rem);
+}
+
+/* A single pair of page guides shares its width with the rule beneath the navbar. */
+.bleib-site::before,
+.bleib-site .site-header::before,
+.bleib-site .site-header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inline-size: var(--layout-guide-width);
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.bleib-site::before {
+  inset-block: 0;
+  z-index: 51;
+  border-inline: 1px solid var(--layout-guide-color);
+}
+
+.bleib-site .site-header::after {
+  inset-block-end: 0;
+  border-block-end: 1px solid var(--layout-guide-color);
+}
+
+/* The short strokes center on the rule and extend inward from each guide. */
+.bleib-site .site-header::before {
+  --guide-stroke: linear-gradient(var(--layout-guide-joint), var(--layout-guide-joint));
+  inset-block-end: -4px;
+  z-index: 1;
+  block-size: 9px;
+  background:
+    var(--guide-stroke) left center / 1px 9px,
+    var(--guide-stroke) right center / 1px 9px,
+    var(--guide-stroke) left center / 5px 1px,
+    var(--guide-stroke) right center / 5px 1px;
+  background-repeat: no-repeat;
+}
+
+.bleib-site .site-header[data-hidden]::before {
+  visibility: hidden;
+}
+
+@media (width <= 767px), (forced-colors: active) {
+  .bleib-site::before,
+  .bleib-site .site-header::before,
+  .bleib-site .site-header::after {
+    display: none;
+  }
+}
+
+.bleib-site :is(.story .more, .doc .sec-c a, .doc .hub a, .site-header .links a, .site-footer a):is(:hover, :focus-visible),
+.bleib-site :is(.story .more, .doc .sec-c a, .doc .hub a, .site-header .links a, .site-footer a):is(:hover, :focus-visible) :is(.lbl, .hub-t) {
+  text-decoration: none;
+}
+
+:root[data-theme="light"] .bleib-site :is(.story .more, .doc .sec-c a:not(.btn), .doc .hub a):is(:hover, :focus-visible) {
+  font-weight: 600;
+}
+
+:root[data-theme="dark"] .bleib-site :is(.story .more, .doc .sec-c a:not(.btn), .doc .hub a):is(:hover, :focus-visible) {
+  text-shadow: 0 0 .65rem #ffffff45;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bleib-site :is(.story .more, .doc .refs a, .doc .hub a) :is(.chev, .hub-go) {
+    transition: translate .18s ease;
+  }
+
+  .bleib-site :is(.story .more, .doc .refs a, .doc .hub a):is(:hover, :focus-visible) :is(.chev, .hub-go) {
+    translate: 3px 0;
+  }
+}
+
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme],
+  body.bleib-site {
+    background: Canvas;
+  }
+}
+
+/* Navigation and footer */
+.bleib-site .site-header .frame {
+  width: var(--editorial-track);
+  height: var(--site-header-height);
+  gap: clamp(.875rem, 2.1vw, 1.875rem);
+  padding: 0;
+  border: 0;
+}
+
+.bleib-site .site-header {
+  background: var(--page);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .bleib-site .site-header {
+    background: rgb(var(--site-page-rgb) / .78);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .bleib-site .site-header {
+    background: var(--page);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.bleib-site .site-header .logo {
+  flex: none;
+  margin-inline-end: auto;
+}
+
+.bleib-site .site-header .logo-art svg {
+  height: 24px;
+}
+
+:root .bleib-site :is(.site-header, .site-footer .brand) .logo {
+  color: var(--ink);
+}
+
+.bleib-site .site-header .links {
+  gap: clamp(.875rem, 2vw, 1.75rem);
+}
+
+.bleib-site .site-header .links a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 2.75rem;
+  padding-block: .625rem;
+  color: var(--muted);
+  font-size: .9375rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bleib-site .site-header .links a:is(:hover, [aria-current="page"]) {
+  color: var(--ink);
+}
+
+@media (width > 960px) {
+  .bleib-site .site-header .links a[aria-current="page"] {
+    text-shadow: .2px 0 currentColor, -.2px 0 currentColor;
+  }
+}
+
+.bleib-site .site-header .header-example.btn {
+  flex: none;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--editorial-cta-fill);
+  color: var(--editorial-cta-ink);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .bleib-site .site-header .header-example.btn:hover {
+    background: var(--editorial-cta-hover);
+  }
+}
+
+.bleib-site .site-header :where(.logo, .btn, .menu-btn, .links a):focus-visible,
+.bleib-site .site-footer :where(a, .theme-toggle):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.bleib-site .site-footer .in {
+  width: var(--editorial-track);
+}
+
+.bleib-site .site-footer a[aria-current="page"] {
+  color: var(--ink);
+}
+
+@media (width <= 960px) {
+  :root {
+    --site-header-height: 4.25rem;
+  }
+
+  .bleib-site .site-header .frame {
+    gap: .5rem;
+  }
+
+  .bleib-site .site-header {
+    transition: transform .3s var(--ease);
+  }
+
+  .bleib-site .site-header[data-hidden] {
+    transform: translateY(-100%);
+  }
+
+  .bleib-site .site-header .header-example,
+  .bleib-site .site-header:not(.js) .nav {
+    display: none;
+  }
+
+  .bleib-site .site-header .menu-btn:not([hidden]) {
+    display: grid;
+    place-items: center;
+    order: 2;
+    flex: none;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: .875rem;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .bleib-site .site-header .menu-btn:active {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .bleib-site .site-header .menu-icon {
+    position: relative;
+    inline-size: 1.125rem;
+    block-size: .75rem;
+  }
+
+  .bleib-site .site-header .menu-icon > span {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 1.5px;
+    block-size: 1.5px;
+    border-radius: 999px;
+    background: currentColor;
+    transition: transform var(--t-fade) var(--ease);
+  }
+
+  .bleib-site .site-header .menu-icon > span + span {
+    inset-block: auto 1.5px;
+  }
+
+  .bleib-site .site-header [aria-expanded="true"] > .menu-icon > span {
+    transform: translateY(3.75px) rotate(45deg);
+  }
+
+  .bleib-site .site-header [aria-expanded="true"] > .menu-icon > span + span {
+    transform: translateY(-3.75px) rotate(-45deg);
+  }
+
+  .bleib-site .site-header .nav {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + .5rem);
+    inline-size: min(100%, 22rem);
+    max-block-size: calc(100vh - var(--site-header-height) - 1rem);
+    max-block-size: max(0px, calc(100dvh - var(--site-header-height) - 1rem - env(safe-area-inset-bottom, 0px)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-.375rem);
+    transition: transform .18s var(--ease), opacity .18s var(--ease), visibility 0s linear .18s;
+  }
+
+  .bleib-site .site-header[data-open] .nav {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  /* Let the page wallpaper show through while keeping the reading position. */
+  .bleib-site .site-header[data-open] ~ :is(main, .site-footer) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bleib-site .site-header.js ~ :is(main, .site-footer) {
+      transition: opacity .15s var(--ease) .18s;
+    }
+
+    .bleib-site .site-header[data-open] ~ :is(main, .site-footer) {
+      transition-delay: 0s;
+    }
+
+    .bleib-site .site-header[data-open] .nav {
+      transition-delay: .15s, .15s, 0s;
+    }
+  }
+
+  .bleib-site .site-header .nav-in {
+    display: block;
+    padding-block: .375rem;
+  }
+
+  .bleib-site .site-header .links {
+    display: grid;
+    gap: 0;
+  }
+
+  .bleib-site .site-header .links a {
+    display: flex;
+    justify-content: space-between;
+    min-block-size: 3rem;
+    padding-block: .5rem;
+    color: var(--ink);
+    font-size: 1rem;
+    white-space: normal;
+  }
+
+  .bleib-site .site-header .links a::after {
+    content: '';
+    flex: none;
+    inline-size: .375rem;
+    block-size: .375rem;
+    margin-inline-end: .125rem;
+    border: solid currentColor;
+    border-width: 1.5px 1.5px 0 0;
+    color: var(--muted);
+    transform: rotate(45deg);
+  }
+
+  .bleib-site .site-header .links a[aria-current="page"] {
+    font-weight: 600;
+  }
+
+  @media (hover: hover) {
+    .bleib-site .site-header .links a:hover {
+      color: var(--muted);
+    }
+  }
+
+  .bleib-site .site-header .links a:focus-visible {
+    outline-offset: -2px;
+  }
+
+  @media (forced-colors: active) {
+    .bleib-site .site-header .menu-btn:not([hidden]) {
+      border: 1px solid ButtonText;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .bleib-site .site-header .menu-icon > span {
+      background: ButtonText;
+      forced-color-adjust: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bleib-site .site-header,
+  .bleib-site .site-header.js :is(.nav, .menu-icon span),
+  .bleib-site .site-header.js[data-open] .nav {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bleib-site .site-header .links a[aria-current="page"] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .bleib-site .site-header {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .bleib-site .site-header .header-example.btn {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+}
+
+/* A decorative lens below the card content, so labels and controls stay sharp. */
+.bleib-site :is(.glass-card, .glass-notice, .import-proof) {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+}
+
+.bleib-site .glass-card {
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: var(--site-card-shadow);
+}
+
+:root[data-theme="dark"] .import-proof {
+  --site-notice-base: #414141;
+  --site-notice-tint: rgb(230 230 230 / .14);
+  --site-notice-ink: #f6f6f6;
+  --site-notice-muted: #ebebeb;
+}
+
+:is(.glass-notice, .import-proof) > .glass-card-optics {
+  --glass-surface-base: var(--site-notice-base);
+  --glass-surface-tint: var(--site-notice-tint);
+  --glass-surface-frost: 14px;
+  --glass-wallpaper-frost: 2px;
+}
+
+.glass-card-optics {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--glass-surface-base, var(--site-card));
+  pointer-events: none;
+}
+
+.glass-card-optics::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-surface-tint, var(--glass-card-tint));
+  box-shadow: inset 0 0 0 1px var(--glass-card-rim), inset 0 2px 2px -1px var(--glass-card-reflection), inset 0 -3px 4px -2px var(--glass-card-edge-shadow);
+}
+
+/* The glass layer clips the fill at the corners. A second rounded fill can leave a seam. */
+:is(.glass-notice, .import-proof) > .glass-card-optics::after {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass-card-optics {
+    background: transparent;
+    -webkit-backdrop-filter: blur(var(--glass-surface-frost, 7px));
+    backdrop-filter: blur(var(--glass-surface-frost, 7px));
+  }
+}
+
+.glass-card-optics[data-glass-ready] {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.glass-card-wallpaper {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  background-color: var(--site-page);
+  background-image: var(--site-wallpaper);
+  background-position:
+    calc(var(--glass-wallpaper-x) + var(--glass-scroll-x, 0px) / var(--glass-wallpaper-scale, 1))
+    calc(var(--glass-wallpaper-y) + var(--glass-scroll-y, 0px) / var(--glass-wallpaper-scale, 1));
+  background-size: var(--glass-wallpaper-width) var(--glass-wallpaper-height);
+  background-repeat: no-repeat;
+  filter: var(--glass-wallpaper-filter) blur(var(--glass-wallpaper-frost, .7px));
+}
+
+.glass-card-optics[data-glass-ready] > .glass-card-wallpaper {
+  visibility: visible;
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .glass-card-optics,
+  .glass-card-optics[data-glass-ready] {
+    background: var(--glass-surface-base, var(--site-card));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-card-optics[data-glass-ready] > .glass-card-wallpaper,
+  .glass-card-optics::after {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .site-wallpaper { display: none; }
+  .bleib-site .glass-card { outline: 1px solid CanvasText; box-shadow: none; }
+  .bleib-site .glass-notice { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .glass-card-optics, .glass-card-optics[data-glass-ready] { background: Canvas; }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .bleib-site .window .composer {
+    --site-composer-surface: var(--site-card);
+  }
+}
+
+.bleib-site :is(.story .visual, .doc-visual) .privacy-pill {
+  background: var(--site-notice-pill-fill);
+  color: var(--site-notice-pill-ink);
+}
+
+.bleib-site .window .composer:not(:has(> .attach)) {
+  background-color: var(--site-composer-surface);
+}
+
+.bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip {
+  --label: var(--site-context-ink);
+  --label-2: var(--site-context-muted);
+  background: var(--site-context-fill);
+  box-shadow: none;
+  outline: 1px solid var(--site-context-edge);
+  outline-offset: -1px;
+}
+
+.bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip-facts {
+  font-weight: 500;
+}
+
+@media (forced-colors: active) {
+  .bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip {
+    outline-color: CanvasText;
+  }
+}
+
+/* Supporting pages */
+.bleib-site.bleib-inner :is(.doc, .nf) {
+  --inner-rule: color-mix(in srgb, var(--ink) 14%, transparent);
+  --inner-wash: color-mix(in srgb, var(--ink) 6%, transparent);
+  --inner-surface: var(--site-card);
+  --inner-private: #33312e;
+  --inner-private-ink: #fffaf7;
+  --card: var(--inner-surface);
+  --card-border: 1px solid var(--inner-rule);
+  --fill: var(--inner-wash);
+  --hairline: var(--inner-rule);
+  --on-card: var(--ink);
+  --on-card-muted: var(--muted);
+  --rail: var(--inner-rule);
+  color: var(--ink);
+}
+
+.bleib-site.bleib-inner :is(.hero-in.wrap, .doc-body .sec.wrap, .nf-in.wrap) {
+  inline-size: var(--editorial-track);
+  margin-inline: auto;
+}
+
+.bleib-site.bleib-inner .doc .doc-hero {
+  padding-block: clamp(8.5rem, 19svh, 13rem) clamp(4.5rem, 8.5vw, 8rem);
+}
+
+.bleib-site.bleib-inner :is(.doc .doc-h1, .nf .nf-in h1) {
+  max-inline-size: 19ch;
+  margin: 0;
+  font-size: clamp(2.875rem, 5.85vw, 5.125rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.bleib-site.bleib-inner .doc-hero .doc-intro,
+.bleib-site.bleib-inner .nf .nf-in p {
+  max-inline-size: 42rem;
+  margin-block: 1.5rem 0;
+  color: var(--muted);
+  font-size: clamp(1.125rem, 1.75vw, 1.375rem);
+  line-height: 1.48;
+  text-wrap: pretty;
+}
+
+.bleib-site.bleib-inner .doc-hero .doc-intro + .doc-intro {
+  margin-block-start: .625rem;
+}
+
+.bleib-site.bleib-inner .doc .doc-cta {
+  margin-block-start: 1.75rem;
+}
+
+.bleib-site.bleib-inner .doc .hub {
+  gap: .875rem;
+  margin-block-start: clamp(3rem, 6vw, 5rem);
+}
+
+.bleib-site.bleib-inner .hub li > a {
+  border: 0;
+  border-radius: 1.125rem;
+  background: var(--inner-wash);
+  padding: 1.25rem 1.125rem;
+  transition: background-color .18s ease;
+}
+
+.bleib-site.bleib-inner .hub li > a:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+
+.bleib-site.bleib-inner .hub .hub-go {
+  background: transparent;
+  color: var(--muted);
+}
+
+.bleib-site.bleib-inner .doc-body .sec {
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.65fr);
+  gap: clamp(2.25rem, 5.4vw, 5.5rem);
+  border-block-start: 1px solid var(--inner-rule);
+  padding-block: clamp(3.125rem, 7vw, 6.5rem);
+}
+
+.bleib-site.bleib-inner .doc-body .sec-h {
+  margin: 0;
+  font-size: clamp(1.625rem, 3vw, 2.625rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -.028em;
+  text-wrap: balance;
+}
+
+.bleib-site.bleib-inner .doc-body .sec-c {
+  max-inline-size: 45rem;
+  min-inline-size: 0;
+}
+
+.bleib-site.bleib-inner .doc-body .sec-c :is(p, li, address, dt, dd) {
+  font-size: clamp(1.0625rem, 1.45vw, 1.1875rem);
+  line-height: 1.58;
+}
+
+.bleib-site.bleib-inner .doc-body .sec-c > * + * {
+  margin-block-start: 1.125rem;
+}
+
+.bleib-site.bleib-inner .doc-body .sec-c a:not(.btn) {
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.bleib-site.bleib-inner .sec-c :is(.mem, .tile, .plan, .cmd, .cmp) {
+  background: var(--inner-wash);
+  border-color: transparent;
+}
+
+.bleib-site.bleib-inner .sec-c .mem .rows {
+  background: transparent;
+}
+
+.bleib-site.bleib-inner .sec-c :is(.tag, .yes .cmp-sym) {
+  background: var(--inner-rule);
+  color: var(--ink);
+}
+
+.bleib-site.bleib-inner .doc .doc-visual {
+  max-inline-size: 29rem;
+  margin-block-start: clamp(2.75rem, 6vw, 5.25rem);
+  --label: var(--ink);
+  --label-2: var(--muted);
+  --cell: var(--inner-surface);
+}
+
+.bleib-site.bleib-inner .doc-visual .tray {
+  background: transparent;
+}
+
+.bleib-site.bleib-inner .doc-visual .import-status {
+  color: var(--site-notice-muted);
+}
+
+.bleib-site.bleib-inner .doc-visual .import-proof .import-memory {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.bleib-site.bleib-inner .doc-visual .rcpt-card .receipt-feature {
+  color: var(--ink);
+}
+
+.bleib-site.bleib-inner .doc-visual .receipt-feature .receipt-fact {
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.bleib-site.bleib-inner .doc-visual .receipt-feature .receipt-time {
+  font-weight: 500;
+}
+
+.bleib-site.bleib-inner .doc-visual .privacy-pending {
+  color: var(--site-notice-muted);
+}
+
+.bleib-site.bleib-inner .doc-visual :is(.privacy-share, .privacy-confirmation) {
+  background: var(--inner-private-ink);
+  color: var(--inner-private);
+}
+
+:root[data-theme="dark"] .bleib-site.bleib-inner .doc-visual :is(.privacy-share, .privacy-confirmation) {
+  background: #171717;
+  color: #fff;
+}
+
+.bleib-site.bleib-inner .doc-visual .privacy-share:focus-visible {
+  outline-color: var(--site-notice-ink);
+}
+
+.bleib-site.bleib-inner .nf {
+  min-block-size: min(45rem, 85svh);
+  display: grid;
+  place-items: center;
+  padding-block: 8rem 5rem;
+}
+
+.bleib-site.bleib-inner .nf .nf-in {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+@media (width <= 760px) {
+  .bleib-site.bleib-inner .doc-body .sec {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bleib-site.bleib-inner .hub :is(li > a, .hub-go) {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bleib-site.bleib-inner :is(.doc, .nf) {
+    --inner-rule: GrayText;
+  }
+
+  .bleib-site.bleib-inner .hub li > a,
+  .bleib-site.bleib-inner .sec-c :is(.mem, .tile, .plan, .cmd, .cmp),
+  .bleib-site.bleib-inner .doc-visual .privacy-ask {
+    outline: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .bleib-site.bleib-inner .hub li > a:focus-visible,
+  .bleib-site.bleib-inner .doc-visual .privacy-share:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}

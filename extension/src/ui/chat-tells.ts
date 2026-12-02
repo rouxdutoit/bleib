@@ -74,8 +74,9 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
       if (card.parentElement !== region || region.childElementCount !== 1) region.replaceChildren(card);
       focused = false;
       keep = keepUntilEdit;
-      // A tell carrying the next step of a guided flow (Continue Tour) stays until that step is chosen.
-      held = card.querySelector('[data-next-step]') ? 1 : 0;
+      // The compact automatic disclosure keeps its exact details and Undo available for this draft. Send, lock,
+      // withdrawal and route changes still clear the tell through the same lifecycle as a full Added card.
+      held = card.matches('.automatic-add-notice') || card.querySelector('[data-next-step]') ? 1 : 0;
       generation++;
       shownAt = performance.now();
     }

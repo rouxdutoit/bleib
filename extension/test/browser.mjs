@@ -188,9 +188,10 @@ async function actionLayout(control, color, done = false) {
   return control.evaluate((node, { color, done }) => {
     const labels = [...node.children].map(label => [getComputedStyle(label).gridArea, getComputedStyle(label).opacity]);
     const style = getComputedStyle(node);
-    const background = done || color === 'dark' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)';
-    const ink = done || color === 'dark' ? 'rgb(10, 10, 10)' : 'rgb(255, 255, 255)';
-    const focus = color === 'dark' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)';
+    const dark = color === 'dark';
+    const background = done ? (dark ? 'rgb(41, 68, 53)' : 'rgb(228, 239, 229)') : (dark ? 'rgb(255, 255, 255)' : 'rgb(25, 24, 23)');
+    const ink = done ? (dark ? 'rgb(201, 239, 207)' : 'rgb(24, 73, 43)') : (dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)');
+    const focus = dark ? 'rgb(221, 221, 221)' : 'rgb(68, 91, 170)';
     return { labels, colorMatches: style.backgroundColor === background && style.color === ink && style.outlineColor === focus,
       focused: node.getRootNode().activeElement === node };
   }, { color, done });
@@ -555,8 +556,7 @@ async function saveCards(t, locale, color) {
     const style = getComputedStyle(card);
     return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  // Every notification card is opaque bleib yellow in both themes (founder item 20).
-  assert.equal(material.fill, 'rgb(246, 231, 154)');
+  assert.equal(material.fill, color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', 'The save question uses the neutral card');
   assert.equal(material.material, 'none');
   assert.equal(material.filter, 'none');
   assert.equal((await daemon.wallet.entries()).length, before);
@@ -1617,9 +1617,8 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await browserSwitch.check();
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
-    // Founder, loop 5: on is Apple systemGreen with a white knob (#34C759 light, #30D158 dark), never bleib yellow.
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
-      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), [color === 'dark' ? 'rgb(48, 209, 88)' : 'rgb(52, 199, 89)', 'rgb(255, 255, 255)']);
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), color === 'dark' ? ['rgb(218, 218, 218)', 'rgb(25, 25, 25)'] : ['rgb(56, 56, 56)', 'rgb(255, 255, 255)']);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });

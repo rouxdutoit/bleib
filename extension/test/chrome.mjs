@@ -97,9 +97,8 @@ async function workerDescription(context, id) {
   return worker.evaluate(() => chrome.i18n.getMessage('extensionDescription'));
 }
 
-// Founder item 11 / P2-23: the toolbar sizes are hand-hinted, so Chrome draws the yellow tile with the black mark
-// and the mark's stem, bar and eyes stay open. Counts tile-yellow pixels enclosed by ink in all four directions, as
-// Chrome decodes the shipped files (16 and 19 at 1x, 32 for 16 at 2x). The soft downscaled art had 1, 0 and 6.
+// The toolbar sizes are hand-hinted to keep the mark's stem, bar and eyes open. Count charcoal tile pixels
+// enclosed by the white mark in all four directions, as Chrome decodes the shipped files.
 async function checkToolbarIcons(context, base) {
   const page = await context.newPage();
   try {
@@ -115,15 +114,15 @@ async function checkToolbarIcons(context, base) {
       const pixel = (x, y) => [...data.slice((y * size + x) * 4, (y * size + x) * 4 + 4)];
       const light = (x, y) => {
         const [r, g, b, a] = pixel(x, y);
-        return a < 250 ? 1 : (0.2126 * r + 0.7152 * g + 0.0722 * b - 10) / 218.6;
+        return a < 250 ? 0 : (0.2126 * r + 0.7152 * g + 0.0722 * b - 10) / 245;
       };
       const inkToward = (x, y, dx, dy) => {
-        for (let a = x + dx, b = y + dy; a >= 0 && b >= 0 && a < size && b < size; a += dx, b += dy) if (light(a, b) < 0.15) return true;
+        for (let a = x + dx, b = y + dy; a >= 0 && b >= 0 && a < size && b < size; a += dx, b += dy) if (light(a, b) > 0.85) return true;
         return false;
       };
       let open = 0;
       for (let y = 1; y < size - 1; y++) for (let x = 1; x < size - 1; x++) {
-        if (light(x, y) > 0.85 && inkToward(x, y, -1, 0) && inkToward(x, y, 1, 0) && inkToward(x, y, 0, -1) && inkToward(x, y, 0, 1)) open++;
+        if (pixel(x, y)[3] === 255 && light(x, y) < 0.15 && inkToward(x, y, -1, 0) && inkToward(x, y, 1, 0) && inkToward(x, y, 0, -1) && inkToward(x, y, 0, 1)) open++;
       }
       return [size, { width: image.naturalWidth, open, tile: pixel(size >> 1, 0), centre: pixel(1, size >> 1) }];
     }))));
@@ -131,8 +130,8 @@ async function checkToolbarIcons(context, base) {
       const icon = icons[size];
       assert.equal(icon.width, size);
       assert.ok(icon.open >= minimum, `The ${size} px icon keeps the mark's counter open (${icon.open} open pixels)`);
-      assert.deepEqual(icon.tile, [0xf6, 0xe7, 0x9a, 255], `The ${size} px icon is the bleib yellow tile`);
-      assert.deepEqual(icon.centre, [0xf6, 0xe7, 0x9a, 255]);
+      assert.deepEqual(icon.tile, [10, 10, 10, 255], `The ${size} px icon uses the charcoal tile`);
+      assert.deepEqual(icon.centre, [10, 10, 10, 255]);
     }
     return icons;
   } finally { await page.close(); }

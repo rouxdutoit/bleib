@@ -1,0 +1,180 @@
+---
+import AttachChip from './AttachChip.astro';
+import BleibCard from './BleibCard.astro';
+import Composer from './Composer.astro';
+import Window from './Window.astro';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const copy = lang === 'de' ? {
+  question: 'Ein mexikanisches Rezept, bitte.',
+  preference: 'Vegetarisch',
+  added: 'Für Gemini hinzugefügt',
+  source: 'Aus deinem bleib',
+  thinking: 'Denkt nach …',
+  answer: 'Bohnen-Tacos',
+  summary: 'Du bittest Gemini um ein mexikanisches Rezept. bleib fügt deine gespeicherte Vorliebe für vegetarisches Essen zum Entwurf hinzu. Du sendest beides zusammen, und Gemini schlägt Bohnen-Tacos vor.',
+} : {
+  question: 'A Mexican dinner recipe, please.',
+  preference: 'Vegetarian',
+  added: 'Added for Gemini',
+  source: 'From your bleib',
+  thinking: 'Thinking…',
+  answer: 'Crispy chickpea tacos',
+  summary: 'In Gemini, you type “A Mexican dinner recipe, please.” Bleib adds the saved vegetarian preference to your draft. You send both together, and Gemini suggests crispy chickpea tacos.',
+};
+---
+<div>
+  <p class="sr-only">{copy.summary}</p>
+  <div class="glass-backdrop dinner-glass" aria-hidden="true">
+    <Window tabs={[{ ai: 'Gemini', icon: 'gemini-color' }]}>
+      <div class="motion-dinner s1 s2 s3 s4 s5 s6 s7" data-sv data-steps="7" data-step="7" data-start="2200" data-gaps="260,620,960,470,510,1250">
+        <BleibCard title={copy.added} sub={copy.source} facts={[{ t: copy.preference, icon: 'eco' }]} illustrateRemoval />
+        <div class="dinner-thread">
+          <div class="dinner-draft">
+            <Composer typed={copy.question} filled>
+              <AttachChip title={t(lang).demo.attachment} facts={copy.preference} />
+            </Composer>
+          </div>
+          <div class="dinner-transcript">
+            <div class="dinner-message">
+              <p class="t-sub dinner-context">{copy.preference}</p>
+              <p class="t-body">{copy.question}</p>
+            </div>
+            <div class="dinner-answer">
+              <img class="dinner-sparkle" src="/providers/gemini-color.svg" alt="" width="17" height="17" />
+              <p class="dinner-thinking">{copy.thinking}</p>
+              <p class="dinner-recipe">{copy.answer}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Window>
+  </div>
+</div>
+
+<script>
+  if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    for (const stage of document.querySelectorAll<HTMLElement>('.dinner-glass')) {
+      const thread = stage.querySelector<HTMLElement>('.dinner-thread');
+      const draft = stage.querySelector<HTMLElement>('.dinner-draft');
+      const message = stage.querySelector<HTMLElement>('.dinner-message');
+      if (!thread || !draft || !message) continue;
+
+      const measure = () => {
+        const height = thread.getBoundingClientRect().height;
+        const compact = Math.max(draft.getBoundingClientRect().height, message.getBoundingClientRect().height);
+        stage.style.setProperty('--dinner-fold', `${Math.max(0, height - compact)}px`);
+      };
+      const size = new ResizeObserver(measure);
+      size.observe(thread);
+      size.observe(draft);
+      size.observe(message);
+      measure();
+    }
+  }
+</script>
+
+<style>
+  .motion-dinner {
+    --bleib-card-margin: 0 0 8px;
+    --dinner-bubble: #efedea;
+    display: grid;
+    color: var(--label);
+  }
+
+  :global(:root[data-theme="dark"]) .motion-dinner { --dinner-bubble: #33322f; }
+  .motion-dinner p { margin: 0; }
+
+  .dinner-thread, .dinner-transcript { display: grid; }
+
+  .dinner-thread > * {
+    grid-area: 1 / 1;
+    align-self: start;
+    min-inline-size: 0;
+  }
+
+  .motion-dinner:not(.s5) .dinner-transcript,
+  .motion-dinner.s5 .dinner-draft,
+  .motion-dinner:not(.s6) .dinner-answer,
+  .motion-dinner:not(.s7) .dinner-recipe,
+  .motion-dinner.s7 .dinner-thinking { opacity: 0; visibility: hidden; }
+
+  .motion-dinner:not(.s5) .dinner-transcript,
+  .motion-dinner:not(.s6) .dinner-answer { transform: translateY(6px); }
+
+  .dinner-message {
+    width: min(100%, 16.25rem);
+    justify-self: end;
+    padding: 10px 12px;
+    border-radius: 18px;
+    background: var(--dinner-bubble);
+  }
+
+  .motion-dinner .dinner-context { margin-bottom: 5px; color: var(--site-context-accent); }
+
+  .dinner-answer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    min-block-size: 4.125rem;
+    padding-block-start: 12px;
+    font-size: 1.25rem;
+    font-weight: 650;
+  }
+
+  .dinner-answer > p { grid-area: 1 / 2; }
+  .dinner-sparkle { grid-area: 1 / 1; }
+  .dinner-thinking { color: var(--label-2); font-size: .875rem; font-weight: 500; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Reveal the bottom of the glass without resizing the window or its refraction surface. */
+    .dinner-glass:has(.motion-ready) { position: relative; }
+    .dinner-glass:has(.motion-ready) > :global(.window) { box-shadow: none; }
+    .dinner-glass:has(.motion-ready)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      box-shadow: var(--site-card-shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 260ms var(--ease) 340ms;
+    }
+    .dinner-glass:has(.motion-ready:not(.s6)) > :global(.window) {
+      clip-path: inset(0 0 var(--dinner-fold, 0px) round 20px);
+    }
+    .dinner-glass:has(.motion-ready.s6) > :global(.window) {
+      animation: dinner-open var(--t-open) var(--ease-move);
+    }
+    .dinner-glass:has(.motion-ready.s6)::before { opacity: 1; }
+
+    .motion-dinner:not(.measuring) :is(.dinner-draft, .dinner-answer > p) {
+      transition: opacity 180ms ease, visibility 0s linear;
+    }
+    .motion-dinner.s5:not(.measuring) .dinner-draft,
+    .motion-dinner.s7:not(.measuring) .dinner-thinking { transition-delay: 0s, 180ms; }
+    .motion-dinner:not(.measuring) :is(.dinner-transcript, .dinner-answer) {
+      transition: opacity 320ms var(--ease), transform 320ms var(--ease-move);
+    }
+    .motion-dinner.s5:not(.measuring) .dinner-transcript,
+    .motion-dinner.s6:not(.measuring) .dinner-answer,
+    .motion-dinner.s7:not(.measuring) .dinner-recipe { transition-delay: 130ms; }
+
+    .motion-dinner.s4:not(.s5, .measuring) .dinner-draft :global(.send) {
+      animation: dinner-send 340ms var(--ease-move) both;
+    }
+    .motion-dinner.s6:not(.s7, .measuring) .dinner-sparkle {
+      animation: dinner-thinking 900ms ease-in-out 170ms both;
+    }
+
+    @keyframes dinner-open {
+      from { clip-path: inset(0 0 var(--dinner-fold, 0px) round 20px); }
+      to { clip-path: inset(0 round 20px); }
+    }
+    @keyframes dinner-send { 30%, 60% { transform: scale(.8); } }
+    @keyframes dinner-thinking { 45% { transform: rotate(18deg) scale(1.18); } }
+  }
+</style>

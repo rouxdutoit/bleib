@@ -14,6 +14,8 @@ import { keyLabel } from './lock-keys';
 export function pill(fact: string, kind?: string, explicit?: ShortLabel) {
   const detail = explicit ?? shortLabel(fact, kind, language);
   const node = symbolPill(detail.text, detail.symbol);
+  node.classList.add('context-pill');
+  if (kind === 'health') node.dataset.privacy = 'health';
   return fact ? exactPill(node, fact) : node;
 }
 

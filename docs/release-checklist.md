@@ -1,6 +1,6 @@
 # Browser extension release checklist
 
-The release run prepares unsigned packages and copy for 0.9.10. Track acceptance against the exact candidate commit and store package hashes. Keep provider credentials and recovery files outside the repository.
+Track acceptance against the exact candidate commit and store package hashes. Keep provider credentials and recovery files outside the repository.
 
 ## Before distributing the pilot
 

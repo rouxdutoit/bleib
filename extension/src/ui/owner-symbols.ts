@@ -13,6 +13,7 @@ export const ownerSymbols = {
   receipts: 'receipt_long',
   settings: 'settings',
   language: 'language',
+  appearance: 'contrast',
   suggestions: 'lightbulb',
   defaults: 'tune',
   backup: 'settings_backup_restore',

@@ -42,6 +42,7 @@ import { duration } from './ui/position';
 import { showWhatsNew } from './owner-whats-new';
 import { commandKey, isPageLockKey, lockTooltip, pageLockKey, type KeyEquivalent } from './lock-keys';
 import { desktopBuild } from './desktop-build';
+import { watchAccent } from './ui/appearance';
 
 const routes = ['your', 'review', 'approvals', 'receipts', 'settings'] as const;
 const sections = ['your', 'review', 'receipts', 'settings'] as const;
@@ -670,6 +671,11 @@ async function checkLock() {
 }
 
 async function start() {
+  watchAccent(accent => {
+    document.documentElement.dataset.accent = accent;
+    const picker = app.querySelector<HTMLSelectElement>('#appearance-accent');
+    if (picker) picker.value = accent;
+  });
   const waiting = language() === 'de' ? 'bleib wird geöffnet …' : 'Opening bleib…';
   app.append(progress(waiting));
   if (!desktop && FIREFOX) await primeVault().catch(() => {});

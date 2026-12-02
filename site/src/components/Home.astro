@@ -4,11 +4,13 @@ import Hero from './Hero.astro';
 import Story from './Story.astro';
 import Finale from './Finale.astro';
 import type { Lang } from '../i18n/strings';
+import '../styles/home.css';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
+const exampleLabel = lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example';
 ---
 <Base lang={lang} page="home">
-  <Hero lang={lang} />
+  <Hero {lang} {exampleLabel} />
   <Story lang={lang} />
-  <Finale lang={lang} />
+  <Finale {lang} {exampleLabel} />
 </Base>

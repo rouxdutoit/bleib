@@ -31,8 +31,10 @@ import { tellNotes, toldGroup, toldTitle, type TellOutcome, type Told } from './
 import { pill } from './cards';
 import { shortLabel } from './short-label';
 import { cardPills, pillRemove } from './ui/bleib-card';
+import { watchAccent } from './ui/appearance';
 
 document.documentElement.lang = language;
+watchAccent(accent => { document.documentElement.dataset.accent = accent; });
 const app = document.querySelector<HTMLElement>('#app')!;
 
 // A status line that names a place ends in the button that opens it.

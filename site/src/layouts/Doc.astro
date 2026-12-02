@@ -1,13 +1,10 @@
 ---
-/** Subpages, styled like fazit.dev's: big title and intro, then two-column sections (heading left). */
 import Lines from '../components/Lines.astro';
 import Base from './Base.astro';
-import Rails from '../components/Rails.astro';
 import ProviderLogo from '../components/ProviderLogo.astro';
 import StoryVisual from '../components/StoryVisual.astro';
-import Mark from '../components/Mark.astro';
+import MarkTile from '../components/MarkTile.astro';
 import RichText from '../components/RichText.astro';
-import reserveScenes from '../scripts/reserve.js?raw';
 import { icon } from '../components/icons';
 import Plans from '../components/Plans.astro';
 import MemorySample from '../components/MemorySample.astro';
@@ -22,19 +19,13 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
 ---
 <Base lang={lang} page={page} title={d.title} description={d.description}>
   <article class="doc">
-    <header class="doc-hero has-rails">
-      <Rails top={false} />
+    <header class="doc-hero">
       <div class="wrap hero-in">
         <h1 class="doc-h1">{d.title}</h1>
         {d.intro.map((p) => <p class="doc-intro"><Lines text={p} /></p>)}
         {d.cta && <a class="btn btn-secondary doc-cta" href={d.cta.href}>{d.cta.label}</a>}
         {d.visual !== undefined && (
-          <>
-            {/* The page's homepage card: it holds its finished height (scripts/reserve.js) and plays when seen. */}
-            <script is:inline set:html={reserveScenes} />
-            <figure class="doc-visual"><StoryVisual lang={lang} scene={d.visual} tray /></figure>
-            <script is:inline>bleibReserve(document.currentScript.previousElementSibling)</script>
-          </>
+          <figure class="doc-visual"><StoryVisual lang={lang} scene={d.visual} tray /></figure>
         )}
         {d.hub && (
           <ul class="hub">
@@ -53,9 +44,8 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
       </div>
     </header>
     <div class="doc-body">
-        {d.sections.filter((sec) => sec.when !== 'paid' || paid || import.meta.env.DEV).map((sec) => (
-          <section class="band has-rails" id={sec.id} data-when={sec.when} hidden={sec.when === 'paid' ? !paid : sec.when === 'before' ? paid : undefined}>
-            <Rails />
+        {d.sections.filter((sec) => !sec.when || sec.when === (paid ? 'paid' : 'before')).map((sec) => (
+          <section class="band" id={sec.id}>
             <div class="wrap sec">
             <h2 class="sec-h">{sec.h}</h2>
             <div class="sec-c">
@@ -78,7 +68,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
                   <table class="cmp">
                     <thead><tr>
                       <td></td>
-                      <th scope="col" class="us"><span class="cmp-logos"><span class="cmp-mark"><Mark size={14} /></span></span>{b.compare.head}</th>
+                      <th scope="col" class="us"><span class="cmp-logos"><MarkTile size={24} /></span>{b.compare.head}</th>
                     </tr></thead>
                     <tbody>{b.compare.rows.map((r) => (
                       <tr>
@@ -156,10 +146,18 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .sec-c p { margin: 0; }
 
   .never, .bul, .tiles { list-style: none; margin: 0; padding: 0; }
-  .never li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--rail); }
-  .never li:first-child { border-top: 0; padding-top: 0; }
+  .never { --check-icon-size: 20px; --check-gap: 12px; }
+  .never li { display: flex; gap: var(--check-gap); align-items: flex-start; padding-block: 12px; position: relative; }
+  .never li:first-child { padding-block-start: 0; }
+  .never li + li::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: calc(var(--check-icon-size) + var(--check-gap)) 0;
+    border-block-start: 1px solid var(--rail);
+  }
   .ni { flex: none; margin-top: 2px; color: var(--muted); }
-  .ni :global(svg) { width: 20px; height: 20px; display: block; }
+  .ni :global(svg) { inline-size: var(--check-icon-size); block-size: var(--check-icon-size); display: block; }
   .bul { display: grid; gap: 8px; padding-left: 1.1em; list-style: disc; }
 
   .kv { margin: 0; }
@@ -179,9 +177,6 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .cmp thead th { width: 76px; padding: 16px 8px 10px; text-align: center; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--on-card-muted); }
   .cmp thead .us { color: var(--on-card); }
   .cmp-logos { display: flex; justify-content: center; align-items: center; height: 24px; margin-bottom: 4px; }
-  .cmp-mark { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
-  :global(:root[data-theme='dark']) .cmp-mark { background: #f6e79a; color: #0a0a0a; }
-  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .cmp-mark { background: #f6e79a; color: #0a0a0a; } }
   /* Separators start where the text starts and run to the right edge, as in Apple's inset grouped lists. */
   .cmp tbody tr { background: linear-gradient(var(--hairline), var(--hairline)) 16px 0 / calc(100% - 16px) 1px no-repeat; }
   .cmp tbody th { text-align: left; font-size: 17px; line-height: 22px; font-weight: 400; }
@@ -189,7 +184,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .cmp thead td { width: auto; }
   .cmp-sym { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; }
   .cmp-sym :global(svg) { width: 17px; height: 17px; display: block; }
-  .yes .cmp-sym { background: #f6e79a; color: #0a0a0a; }
+  .yes .cmp-sym { background: var(--site-notice-base); color: var(--site-notice-ink); }
   @media (max-width: 560px) {
     .cmp tbody th { padding-right: 4px; font-size: 16px; line-height: 21px; }
     .cmp thead th, .cmp tbody td { width: 72px; }
@@ -220,7 +215,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .tile.has-tag .tile-t { padding-right: 84px; }
   .ti { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--fill); color: var(--label); margin-bottom: 12px; }
   .ti :global(svg) { width: 20px; height: 20px; display: block; }
-  .tag { position: absolute; top: 16px; right: 16px; padding: 2px 9px; border-radius: 999px; background: #f6e79a; color: #0a0a0a; font-size: 12px; line-height: 18px; font-weight: 600; }
+  .tag { position: absolute; top: 16px; right: 16px; padding: 2px 9px; border-radius: 999px; background: var(--site-notice-base); color: var(--site-notice-ink); font-size: 12px; line-height: 18px; font-weight: 600; }
   .tile-t { font-weight: 600; letter-spacing: -0.015em; }
   /* An AI's tile: its logo in a rounded square exactly as tall as the name and address beside it (22 + 20px). */
   .has-ai { display: flex; align-items: center; gap: 14px; }

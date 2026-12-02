@@ -9,12 +9,12 @@ export async function checkOwnerDesign(surface) {
     ...owner ? await surface.page().evaluate(selectedGlyphIssues) : []];
 }
 
-// A selected row's glyph takes the selection ink (blueprint 01). The black brand marks are inverted only for the dark
-// window, so on the yellow selection they must stay black. Runs inside the page, so the real-Chrome gate uses it too.
+// Keep monochrome provider marks legible on the dark and light selection fills.
 export function selectedGlyphIssues() {
   const selected = ':is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"])';
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   return [...document.querySelectorAll(`${selected} .provider-icon:is([data-brand="openai"], [data-brand="gemini"])`)]
-    .filter(glyph => glyph.getClientRects().length && getComputedStyle(glyph).filter.includes('invert'))
+    .filter(glyph => glyph.getClientRects().length && getComputedStyle(glyph).filter.includes('invert') !== dark)
     .map(glyph => `${glyph.dataset.brand} mark in a selected row does not take the selection ink`);
 }
 
@@ -82,7 +82,7 @@ async function ownerIssues(surface) {
 
     for (const item of find('.owner-nav .nav-item[aria-current="page"]')) {
       const style = getComputedStyle(item);
-      // One selection in bleib yellow at a time (loop 1 P2-21): while the content shows a selected row or a list has focus,
+      // One accented selection at a time: while the content shows a selected row or a list has focus,
       // the sidebar's selection takes the inactive grey unless the sidebar itself has focus, as a macOS source list does.
       const window = item.closest('.owner-window');
       const contentInUse = window?.querySelector('.workspace .memory-choice[aria-pressed="true"], .split-view .owner-cell:focus');

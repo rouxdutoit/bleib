@@ -10,7 +10,7 @@ import { ownerCall } from './owner-transport';
 import { bleibCard, cardPills } from './ui/bleib-card';
 import { actions, button, element, setLines } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
-import { groupFooter, listRows, navigationRow, notification, providerIcon, rowList, textPair } from './ui/layout';
+import { groupFooter, listRows, navigationRow, notification, ownerIcon, providerIcon, rowList, textPair } from './ui/layout';
 import type { VaultStatus } from './vault-onboarding';
 import { ruleOfferKey, workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
@@ -234,9 +234,9 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
   const { copy } = view;
   const de = view.language === 'de';
   const title = copy.share(item.agentName);
+  const sensitive = item.sensitiveKinds.length > 0;
   const shell = dialog(view, title, modal => {
     const working = item.workingRules;
-    const sensitive = item.sensitiveKinds.length > 0;
     const canAlways = !sensitive && (!working || working.mode === 'session');
     const proof = sensitive ? ownerVerification(view, vault, undefined, dialogSignal(modal)) : undefined;
     const choice = input('', 'checkbox');
@@ -251,7 +251,12 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
     question?.setAttribute('dir', 'auto');
     const pills = item.content.split('\n').map((line, index) => {
       const kind = item.releasedKinds[index];
-      const pill = symbolPill(line, kind && kindSymbol(kind));
+      const needsApproval = kind !== undefined && item.sensitiveKinds.includes(kind);
+      const pill = symbolPill(line, needsApproval ? 'lock' : kind && kindSymbol(kind));
+      if (needsApproval && kind === 'health') {
+        pill.classList.add('approval-kind');
+        pill.dataset.privacy = 'health';
+      }
       pill.lastElementChild?.classList.add('share-exact');
       pill.lastElementChild?.setAttribute('dir', 'auto');
       return pill;
@@ -281,6 +286,7 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
     return {
       body: [task, ...(working?.project ? [element('p', working.project, 'secondary')] : []),
         ...(question ? [question] : []), ...(working?.mode === 'remove' ? [] : [bleibCard(copy.shareDetails, cardPills(...pills))]),
+        ...(sensitive ? [element('p', copy.sharingPrivacy, 'secondary')] : []),
         ...(proof ? proof.controls : canAlways ? [field(working ? (de ? 'Arbeitsregeln für diese App immer erlauben' :
           'Always allow working rules for this app') : (de ? 'Diese Kategorien immer hinzufügen' : 'Always add these categories'), choice)] : []),
         ...(working && working.mode !== 'session' ? [] : [element('p', copy.providerMayKeep, 'secondary')]), output],
@@ -288,6 +294,10 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
     };
   });
   shell.classList.add('mcp-approval');
+  if (sensitive) {
+    shell.dataset.privacy = item.sensitiveKinds.includes('health') ? 'health' : 'private';
+    shell.querySelector('.sheet-header')?.prepend(ownerIcon('lock'));
+  }
   shell.addEventListener('close', () => {
     if (location.hash === '#approvals/' + item.id) history.replaceState(null, '', '#approvals');
   }, { once: true });

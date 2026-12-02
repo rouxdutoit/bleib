@@ -23,7 +23,7 @@ function availability(lang: Lang, _site: URL) {
 export function renderIndex(site: URL) {
   const sections = languages.map((lang) => {
     const { hero } = t(lang);
-    const title = `${hero.h1}`;
+    const title = `${hero.title.join(' ')}`;
     const description = `${hero.eyebrow}. ${hero.sub.join(' ')} ${availability(lang, site)}`;
     const links = [
       `- ${link(title, routes.home[lang], site)}: ${description}`,
@@ -77,7 +77,7 @@ function renderBlock(block: Block, site: URL) {
 function renderHome(lang: Lang, site: URL) {
   const { hero, story, finale, footer } = t(lang);
   return [
-    `### ${hero.h1}`,
+    `### ${hero.title.join(' ')}`,
     new URL(routes.home[lang], site).href,
     hero.eyebrow,
     ...hero.sub,

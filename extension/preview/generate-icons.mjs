@@ -8,9 +8,9 @@ const source = await readFile(new URL('../../site/src/components/markPath.ts', i
 const { code } = await transform(source, { loader: 'ts', format: 'esm' });
 const { MARK_PATH, MARK_VIEWBOX } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const theme = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
-const ink = /--brand-ink:\s*(#[a-f0-9]{6});/iu.exec(theme)?.[1];
-const yellow = /--bleib:\s*(#[a-f0-9]{6});/iu.exec(theme)?.[1];
-assert.ok(ink && yellow);
+const mark = /--brand-mark-ink:\s*(#[a-f0-9]{6});/iu.exec(theme)?.[1];
+const tile = /--brand-tile:\s*(#[a-f0-9]{6});/iu.exec(theme)?.[1];
+assert.ok(mark && tile);
 
 // Hand-hinted masters for the toolbar sizes (16 and 19 px, and 32 px for 2x screens). Scaled down, the mark's
 // stem, bar and eyes are thinner than a pixel and blur into its body, so the counter closes. Here the mark's own
@@ -29,13 +29,15 @@ function art(size) {
   const master = hinted[size];
   if (master) {
     const scale = master.width / 76;
-    return `<path d="${silhouette}" fill="${ink}" transform="translate(${master.left - 2 * scale} ${master.top - 2.3 * scale}) scale(${scale})"/>
-        <path d="${master.cut}" fill="${yellow}"/>`;
+    return `<mask id="mark-cuts" maskUnits="userSpaceOnUse" x="0" y="0" width="${size}" height="${size}">
+          <rect width="${size}" height="${size}" fill="white"/><path d="${master.cut}" fill="black"/>
+        </mask>
+        <g mask="url(#mark-cuts)"><path d="${silhouette}" fill="${mark}" transform="translate(${master.left - 2 * scale} ${master.top - 2.3 * scale}) scale(${scale})"/></g>`;
   }
   const box = Math.round(size * 0.66);
   const inset = Math.round((size - box) / 2);
   return `<svg x="${inset}" y="${inset}" width="${box}" height="${box}" viewBox="${MARK_VIEWBOX}">
-          <path d="${MARK_PATH}" fill="${ink}" fill-rule="evenodd"/>
+          <path d="${MARK_PATH}" fill="${mark}" fill-rule="evenodd"/>
         </svg>`;
 }
 
@@ -46,7 +48,7 @@ try {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(`<style>html,body {margin:0} svg {display:block}</style>
       <svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
-        <rect width="${size}" height="${size}" rx="${Math.round(size * 0.23)}" fill="${yellow}"/>
+        <rect width="${size}" height="${size}" rx="${Math.round(size * 0.23)}" fill="${tile}"/>
         ${art(size)}
       </svg>`);
     await page.screenshot({ path: resolve('assets', size + '.png'), omitBackground: true });
