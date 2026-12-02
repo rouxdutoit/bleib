@@ -431,6 +431,12 @@
     max-inline-size: 100%;
   }
 
+  .bleib-editorial .story #scene-4:lang(en) .h2 {
+    /* Let the copy set the column width before the privacy heading wraps. */
+    inline-size: 100%;
+    contain: inline-size;
+  }
+
   .bleib-site.bleib-editorial .story .scene[data-side="card-right"] .visual {
     justify-items: start;
   }
