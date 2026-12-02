@@ -134,6 +134,7 @@ function initLiquidGlass(pageWallpaper: HTMLElement): void {
       write(wallpaper, '--glass-wallpaper-width', `${page.width / scale}px`);
       write(wallpaper, '--glass-wallpaper-height', `${page.height / scale}px`);
       write(wallpaper, '--glass-wallpaper-scale', String(scale));
+      if (!optics.hasAttribute('data-glass-aligned')) optics.dataset.glassAligned = '';
 
       const radius = Math.min(corner, width / 2, height / 2);
       const shape = `${Math.round(width)}:${Math.round(height)}:${radius}`;

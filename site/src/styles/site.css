@@ -27,6 +27,10 @@
   --glass-card-reflection: rgb(255 255 255 / .85);
   --glass-card-rim: rgb(255 255 255 / .52);
   --glass-card-edge-shadow: rgb(0 0 0 / .13);
+  --glass-card-frame:
+    inset 0 0 0 1px var(--glass-card-rim),
+    inset 0 2px 2px -1px var(--glass-card-reflection),
+    inset 0 -3px 4px -2px var(--glass-card-edge-shadow);
   --glass-header-fill: rgb(255 255 255 / .25);
   --site-mark-tile: #fff;
   --site-mark-color: #000;
@@ -119,23 +123,32 @@ body.bleib-site {
 }
 
 :root[data-theme="dark"] body.bleib-editorial {
+  --glass-fallback-fill: var(--site-page);
+  --glass-fallback-filter: none;
   --site-wallpaper: radial-gradient(
     ellipse 108% 144% at -12% -21%,
-    #414141 0%,
-    #2f2f2f 29%,
-    rgb(27 27 27 / .8) 53%,
-    rgb(10 10 10 / .7) 75%,
-    transparent 91%
+    #414141,
+    #292929 34%,
+    #111 58%,
+    #050505 74%,
+    #000 84%
   );
+}
+
+:root[data-theme="dark"] .live-hero-chat > .glass-card > .glass-card-optics {
+  /* Vary the tint by one alpha step to break up bands after the reveal is composited. */
+  --glass-surface-tint: url('../assets/dark-glass-dither.png');
+  --glass-wallpaper-frost: 2px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-theme="dark"] .bleib-editorial :is(.site-wallpaper, .glass-card-wallpaper) {
-    animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms backwards;
+    animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms both;
   }
 
   @keyframes hero-light-reveal {
     from { opacity: 0; }
+    to { opacity: 1; }
   }
 }
 
@@ -554,14 +567,15 @@ body.bleib-site {
     --glass-inset: 0px;
   }
 
-  /* The shadow follows the visible edge outside the clip. The lens holds its full size. */
+  /* Draw the full rim and shadow at the visible size. The lens holds its full size. */
   .glass-unfold::before {
     content: '';
     position: absolute;
+    z-index: 1;
     inset: 0;
     inset-block-end: var(--glass-inset);
     border-radius: var(--glass-card-radius);
-    box-shadow: var(--site-card-shadow);
+    box-shadow: var(--site-card-shadow), var(--glass-card-frame);
     pointer-events: none;
     transition: inset-block-end var(--glass-open-time, 0s) var(--ease-move);
   }
@@ -571,6 +585,8 @@ body.bleib-site {
     box-shadow: none;
     transition: clip-path var(--glass-open-time, 0s) var(--ease-move);
   }
+
+  .glass-unfold > .glass-card > .glass-card-optics::after { box-shadow: none; }
 }
 
 :root[data-theme="dark"] .import-proof {
@@ -593,7 +609,7 @@ body.bleib-site {
   inset: 0;
   overflow: hidden;
   border-radius: inherit;
-  background: var(--glass-surface-base, var(--site-card));
+  background: var(--glass-fallback-fill, var(--glass-surface-base, var(--site-card)));
   pointer-events: none;
 }
 
@@ -603,7 +619,7 @@ body.bleib-site {
   inset: 0;
   border-radius: inherit;
   background: var(--glass-surface-tint, var(--glass-card-tint));
-  box-shadow: inset 0 0 0 1px var(--glass-card-rim), inset 0 2px 2px -1px var(--glass-card-reflection), inset 0 -3px 4px -2px var(--glass-card-edge-shadow);
+  box-shadow: var(--glass-card-frame);
 }
 
 /* The glass layer clips the fill at the corners. A second rounded fill can leave a seam. */
@@ -612,16 +628,20 @@ body.bleib-site {
   box-shadow: none;
 }
 
+.glass-notice > .glass-card-optics::after {
+  background-image: url('../assets/notification-grain.png');
+}
+
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .glass-card-optics {
-    background: transparent;
-    -webkit-backdrop-filter: blur(var(--glass-surface-frost, 7px));
-    backdrop-filter: blur(var(--glass-surface-frost, 7px));
+    background: var(--glass-fallback-fill, transparent);
+    -webkit-backdrop-filter: var(--glass-fallback-filter, blur(var(--glass-surface-frost, 7px)));
+    backdrop-filter: var(--glass-fallback-filter, blur(var(--glass-surface-frost, 7px)));
   }
 }
 
 .glass-card-optics[data-glass-ready] {
-  background: transparent;
+  background: var(--glass-fallback-fill, transparent);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -637,14 +657,22 @@ body.bleib-site {
     calc(var(--glass-wallpaper-y) + var(--glass-scroll-y, 0px) / var(--glass-wallpaper-scale, 1));
   background-size: var(--glass-wallpaper-width) var(--glass-wallpaper-height);
   background-repeat: no-repeat;
-  filter: var(--glass-wallpaper-filter) blur(var(--glass-wallpaper-frost, .7px));
+  filter: blur(var(--glass-wallpaper-frost, .7px));
 }
 
 .glass-card-optics[data-glass-ready] > .glass-card-wallpaper {
   visibility: visible;
+  filter: var(--glass-wallpaper-filter) blur(var(--glass-wallpaper-frost, .7px));
+}
+
+/* The dark reveal uses the same aligned light before and after refraction is ready. */
+:where(:root[data-theme="dark"] .bleib-editorial) .glass-card-optics[data-glass-aligned] > .glass-card-wallpaper {
+  visibility: visible;
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .glass-unfold::before { box-shadow: var(--site-card-shadow); }
+
   .glass-card-optics,
   .glass-card-optics[data-glass-ready] {
     background: var(--glass-surface-base, var(--site-card));
@@ -652,7 +680,7 @@ body.bleib-site {
     backdrop-filter: none;
   }
 
-  .glass-card-optics[data-glass-ready] > .glass-card-wallpaper,
+  .glass-card-optics > .glass-card-wallpaper,
   .glass-card-optics::after {
     display: none;
   }
