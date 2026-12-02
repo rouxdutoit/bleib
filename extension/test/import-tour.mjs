@@ -1110,7 +1110,7 @@ async function dailyMoments(owner, locale) {
       await activity.getByText(t('Added to a draft · not sent','Zu einem Entwurf hinzugefügt · nicht gesendet'),{exact:true}).waitFor();
       const exact=activity.locator('.receipt-disclosure').filter({has:activity.locator('.receipt-exact')});
       await exact.locator('summary').click();
-      assert.equal(await exact.locator('.receipt-exact').innerText(),stored.content);
+      assert.equal(await exact.locator('.receipt-exact').textContent(),stored.content);
       const receiptAudit=await new AxeBuilder({page:activity}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
       assert.deepEqual(receiptAudit.violations.map(item=>item.id),[]);
       scans++;
