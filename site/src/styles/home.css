@@ -70,11 +70,16 @@
   max-inline-size: 100%;
   margin: 0;
   color: var(--ink);
-  font-size: clamp(3.35rem, 5.8vw, 5.5rem);
+  --hero-heading-size: clamp(3.2rem, 2.4rem + 3.1vw, 5.5rem);
+  font-size: var(--hero-heading-size);
   font-weight: 500;
   line-height: .99;
   letter-spacing: -.035em;
   text-wrap: balance;
+}
+
+.bleib-editorial .hero .hero-h1:lang(de) {
+  font-size: min(var(--hero-heading-size), max(2.5rem, 13vw));
 }
 
 .bleib-editorial .hero-line {
@@ -440,18 +445,8 @@
     gap: clamp(4.75rem, 9svh, 5.75rem);
   }
 
-  .bleib-editorial .hero .hero-h1 {
-    font-size: clamp(3.2rem, 9.8vw, 5rem);
-  }
-
   .bleib-editorial .hero .motion-demo.live-frame {
     max-inline-size: 37rem;
-  }
-}
-
-@media (width <= 400px) {
-  .bleib-editorial .hero .hero-h1:lang(de) {
-    font-size: clamp(2.5rem, 13vw, 3.2rem);
   }
 }
 

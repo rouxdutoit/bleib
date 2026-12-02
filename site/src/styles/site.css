@@ -96,7 +96,6 @@ body.bleib-site {
   background-color: var(--page);
   background-image: linear-gradient(var(--site-gradient-angle), var(--site-gradient-stops));
   color: var(--ink);
-  font-size-adjust: from-font;
 }
 
 @media (width <= 767px) {
