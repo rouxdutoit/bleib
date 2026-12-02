@@ -625,6 +625,10 @@ body.bleib-site {
   box-shadow: none;
 }
 
+.glass-notice > .glass-card-optics::after {
+  background-image: url('../assets/notification-grain.png');
+}
+
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .glass-card-optics {
     background: transparent;
