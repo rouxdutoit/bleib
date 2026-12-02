@@ -403,6 +403,8 @@ async function render() {
   const result = desktop ? undefined : await ownerMessage({ action: 'vault-status' });
   if (revision !== version) return;
   const vault = result?.value as VaultStatus | undefined;
+  // Another owner window may have erased bleib while this window was not running.
+  if (vault?.phase === 'new' || vault?.phase === 'storage_lost') sessionStorage.removeItem('bleib-selected-memory');
   if (!desktop) unlocked = vault?.unlocked === true;
   if (GRANITE_ENABLED) setModelHostUnlocked(unlocked && vault?.phase === 'ready');
   document.documentElement.lang = view.language;

@@ -230,6 +230,18 @@ async function e1(session) {
   assert.ok(before.scripts.length, 'Chat Access registered no scripts to erase');
   await byName(summary, 'Done').click();
   await summary.waitFor({ state: 'detached' });
+  await owner.locator('.memory-choice').filter({ hasText: 'I am vegetarian.' }).click();
+  const selected = await owner.evaluate(() => sessionStorage.getItem('bleib-selected-memory'));
+  assert.ok(selected, 'the first owner has a selected memory');
+  const secondOpened = context.waitForEvent('page');
+  await owner.evaluate(() => window.open('about:blank', '_blank'));
+  const second = await secondOpened;
+  assert.equal(await second.evaluate(() => sessionStorage.getItem('bleib-selected-memory')), selected, 'a second owner inherits the selection');
+  // A dormant owner misses the live lock event but retains its own sessionStorage when it reloads.
+  const dormant = await context.newCDPSession(second);
+  await dormant.send('Emulation.setScriptExecutionDisabled', { value: true });
+  await second.goto(base + '/owner.html');
+  await owner.bringToFront();
   await owner.locator('.toolbar-lock').click();
   await byName(owner.locator('.lock-card'), 'Forgot Passphrase?').click();
   await byName(owner.getByRole('alertdialog', { name: 'Erase bleib and start over?', exact: true }), 'Erase bleib and Start Over').click();
@@ -238,6 +250,11 @@ async function e1(session) {
   assert.deepEqual(after, { local: [], session: [], storageLocal: [], storageSession: [], databases: [], scripts: [] },
     'Erase bleib and Start Over left something behind: ' + JSON.stringify(after));
   assert.equal(owner.url(), base + '/owner.html', 'the bleib window did not open again on Create');
+  await dormant.send('Emulation.setScriptExecutionDisabled', { value: false });
+  await second.reload();
+  await byName(second, 'Continue with Passkey').waitFor({ timeout: 15_000 });
+  assert.equal(await second.evaluate(() => sessionStorage.getItem('bleib-selected-memory')), null, 'the other owner kept an erased memory ID');
+  await owner.bringToFront();
   // A true first start: Bring your memories with no counts from the old run, and Not Now goes on to the empty library.
   await byName(owner, 'Other Options').click();
   await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
@@ -250,7 +267,85 @@ async function e1(session) {
   assert.doesNotMatch(await owner.locator('main').innerText(), /kept|Your memories are in your bleib/u, 'the new bleib shows the old run');
   await byName(bring, 'Not Now').click();
   await owner.getByText('Your memories will appear here.', { exact: true }).waitFor({ timeout: 10_000 });
+  await second.reload();
+  await second.getByText('Your memories will appear here.', { exact: true }).waitFor({ timeout: 10_000 });
+  assert.equal(await second.evaluate(() => sessionStorage.getItem('bleib-selected-memory')), null, 'recreating bleib revived the other owner’s selection');
+  assert.equal(await second.locator('.memory-choice').count(), 0, 'the other owner revived erased memories');
+  await dormant.detach();
+  await second.close();
   results.push('LOOPFIX 8 P0-2 Erase bleib and Start Over after an import leaves nothing behind; the new bleib starts fresh');
+}
+
+// Close keeps an unanswered run available; Skip stops that AI, and Done ends its checklist so another import can start.
+async function e2({ owner, context, call }) {
+  const ai = await context.newPage();
+  await ai.goto(origin + fixturePaths.chatgpt.chat + '?owned-original');
+  const open = async () => {
+    await owner.bringToFront();
+    await byName(owner, 'Bring Your Memories').click();
+  };
+  await open();
+  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
+  await byName(owner, 'Continue').click();
+  await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
+  const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+  await byName(sheet, 'Close').click();
+  await sheet.waitFor({ state: 'detached' });
+  const run = () => owner.evaluate(async () => (await chrome.storage.session.get('importTourV1')).importTourV1);
+  assert.equal((await run()).stage, 'sent', 'Close cancelled the unanswered run');
+  await open();
+  await byName(sheet, 'Close').waitFor();
+  await ai.bringToFront();
+  await byName(ai, 'Skip This AI').click();
+  await byName(sheet, 'Done').waitFor();
+  await ai.waitForURL(/owned-original/u);
+  await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+    about: [], preferences: ['I prefer short answers.'], memories: [] }));
+  await delay(1200);
+  assert.equal((await run()).stage, 'done', 'a late reply reopened a skipped AI');
+  assert.equal(await owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true }).count(), 0);
+  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a skipped reply saved memories');
+  await byName(sheet, 'Done').click();
+  await sheet.waitFor({ state: 'detached' });
+  await open();
+  await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await run(), undefined, 'Done left the previous run active');
+  for (const name of ['ChatGPT', 'Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
+  await byName(owner, 'Continue').click();
+  await waitFor(async () => (await run())?.stage === 'sent', 'the person could not start another import');
+  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0);
+  results.push('Close preserves an unanswered run; Skip ignores late replies, and Done allows a fresh import');
+}
+
+// The deadline itself emits no storage event: the owner clock must retire the last Reading frame and offer a retry.
+async function e3({ owner, context, base, call }) {
+  await owner.clock.install();
+  await owner.goto(base + '/owner.html#bring');
+  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
+  const opened = context.waitForEvent('page');
+  await byName(owner, 'Continue').click();
+  const ai = await opened;
+  await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
+  const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+  await sheet.getByText('Reading…', { exact: true }).waitFor();
+  const read = () => owner.evaluate(async () => ({ now: Date.now(), run: (await chrome.storage.session.get('importTourV1')).importTourV1 }));
+  const before = await read();
+  await owner.clock.fastForward(before.run.expires - before.now + 2000);
+  const after = await read();
+  assert.equal(after.run.expires, before.run.expires, 'the expiry regression changed storage instead of advancing the owner clock');
+  assert.ok(after.now > after.run.expires);
+  assert.doesNotMatch(await sheet.innerText(), /Reading…|Waiting/u, 'the expired owner sheet kept its running copy');
+  await byName(sheet, 'Continue').waitFor();
+  await byName(sheet, 'Not Now').waitFor();
+  assert.equal(await byName(sheet, 'Close').count(), 0, 'expiry still offers the active-run Close action');
+  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a no-answer expiry saved memories');
+  assert.doesNotMatch(await sheet.innerText(), /Your AIs remember nothing about you\./u, 'no answer became an empty success');
+  const settledCopy = await sheet.locator('.import-checklist-row .cell-copy').first().elementHandle();
+  await byName(sheet, 'Continue').focus();
+  await owner.clock.fastForward(5000);
+  assert.equal(await settledCopy.evaluate(node => node.isConnected), true, 'the expired sheet kept rebuilding its rows');
+  assert.equal(await byName(sheet, 'Continue').evaluate(node => document.activeElement === node), true, 'the expired sheet lost keyboard focus');
+  results.push('An unchanged no-answer deadline retires Reading and Close, offers Continue/Not Now and saves no memories');
 }
 
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
@@ -968,6 +1063,8 @@ const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
   e1: { setup: () => ({ skip: false }), run: e1 },
+  e2: { setup: () => ({}), run: e2 },
+  e3: { setup: () => ({}), run: e3 },
   a4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: a4 },
   b1: { setup: () => ({}), run: b1 },
   b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },

@@ -243,8 +243,11 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   let run: LiveRun | undefined;
   let choices: MemoryChoices = {};
   let empty: Partial<Record<Site, EmptyState>> = {};
+  let finished = false;
+  let paintedRunning = false;
   const practice = () => Boolean(run && ['example', 'practice'].includes(run.stage) && (run.expires ?? Infinity) > Date.now());
   const finish = async () => {
+    finished = true;
     clearChecklist(localStorage);
     await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
     if (run && ['example', 'practice', 'done'].includes(run.stage)) await tourMessage('finish');
@@ -307,6 +310,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   };
   const paint = () => {
     const now = Date.now();
+    paintedRunning = running(run, now);
     for (const [site, cell] of cells) {
       const state = rowState(view.language, site, checklist, run, now, choices, empty);
       cell.state.replaceChildren(...(state.done ? [drawTick()] : []));
@@ -333,6 +337,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     const stored: Record<string, unknown> = await chrome.storage.local.get(emptyMemoryKey).catch(() => ({}));
     empty = (stored[emptyMemoryKey] ?? {}) as Partial<Record<Site, EmptyState>>;
     const result = await tourMessage('memory-choices');
+    // Finishing removes the run and triggers this watcher; its old sheet must not restore the cleared checklist.
+    if (finished) return;
     choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
     checklist = absorbRun(readChecklist() ?? checklist, run?.steps);
     storeChecklist(checklist);
@@ -340,7 +346,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   };
   watchAccounts(rows, () => void refresh(), [tourKey, signedInKey]);
   // The 10 s without a start is a moment, not a change in storage: the sheet looks again each second while bleib asks.
-  const clock = setInterval(() => { if (!rows.isConnected) clearInterval(clock); else if (running(run, Date.now())) paint(); }, 1000);
+  // Expiry changes no storage: repaint once after the last live frame as well, so Reading and Close cannot linger.
+  const clock = setInterval(() => { if (!rows.isConnected) clearInterval(clock); else if (running(run, Date.now()) || paintedRunning) paint(); }, 1000);
   void refresh();
   return { body: [intro, rows, problem, output], primary, after };
 }
