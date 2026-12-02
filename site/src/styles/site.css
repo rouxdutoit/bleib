@@ -104,6 +104,11 @@ body.bleib-site {
     background-size: 100% min(100%, max(80rem, 185svh));
     background-repeat: repeat-y;
   }
+
+  :root:not([data-theme="dark"]) body.bleib-site {
+    --site-gradient-stops: var(--site-page), #fcfbf8 14%, #e8e4de 42%, #f9f7f3 66%, #ebe7e1 85%, var(--site-page);
+    background-image: linear-gradient(180deg in oklab, var(--site-gradient-stops));
+  }
 }
 
 .bleib-site :is(.story .more, .doc .sec-c a, .doc .hub a, .site-header .links a, .site-footer a):is(:hover, :focus-visible),
