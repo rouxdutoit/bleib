@@ -999,8 +999,15 @@ async function automaticAndShortcut(t, locale) {
   flows += 4;
 }
 
-// A locked bleib unlocks from the ask in a small window, returns to the chat and asks again for the same draft.
+// A locked bleib reuses its open owner window or creates a small unlock window, then returns to the same draft.
 async function unlockInChat(t) {
+  // This harness creates the wallet in its own ?harness page. Load the install window's ready owner view before
+  // locking it, so this scenario starts with a real open owner rather than its untouched pre-creation setup screen.
+  const existingOwner = context.pages().find(page => /\/owner\.html(?:#|$)/u.test(page.url()));
+  if (existingOwner) {
+    await existingOwner.reload();
+    await existingOwner.getByRole('button', { name: t.owner.lock, exact: true }).waitFor();
+  }
   await daemon.wallet.lock();
   const chat = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   const draft = 'Plan a weekend in Lisbon';
@@ -1008,14 +1015,21 @@ async function unlockInChat(t) {
   await editor.pressSequentially(draft);
   const unlock = chat.getByRole('button', { name: t.owner.unlock, exact: true });
   await unlock.waitFor();
-  const opened = context.waitForEvent('page');
-  await unlock.click();
-  const sheet = await opened;
-  assert.match(sheet.url(), /\/owner\.html#unlock\/gemini$/u);
+  const known = new Map(context.pages().map(page => [page, page.url()]));
+  const sheet = await clickNew(chat, () => unlock.click());
+  const reused = known.has(sheet);
+  if (reused) {
+    assert.match(sheet.url(), /\/owner\.html(?:#|$)/u);
+    assert.equal(sheet.url(), known.get(sheet), 'reusing the locked owner changed its destination');
+  } else assert.match(sheet.url(), /\/owner\.html#unlock\/gemini$/u);
   await sheet.getByLabel(t.owner.pass, { exact: true }).first().fill(passphrase);
-  const closed = sheet.waitForEvent('close');
+  const closed = reused ? undefined : sheet.waitForEvent('close');
   await sheet.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');
-  await closed;
+  if (closed) await closed;
+  else {
+    assert.equal(sheet.isClosed(), false, 'unlock closed the reused owner');
+    await sheet.getByRole('button', { name: t.owner.unlock, exact: true }).waitFor({ state: 'hidden' });
+  }
   await addAction(chat, t).or(chat.locator('.chat-tells .pill-remove')).first().waitFor();
   assert.ok((await editor.innerText()).endsWith(draft));
   assert.equal((await daemon.wallet.ownerStatus()).unlocked, true);
@@ -1605,15 +1619,19 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');
-  assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'favorite');
+  assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'lock');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
-  const heart = approval.locator('.owner-icon[data-symbol="favorite"]');
-  // The heart takes the same ink as every other category glyph, in both appearances (loop 1 P2-22).
-  const inked = () => heart.evaluate(node => getComputedStyle(node).color === getComputedStyle(node.parentElement).color);
-  assert.equal(await inked(), true);
+  const health = approval.locator('.approval-kind[data-privacy="health"]');
+  assert.equal(await health.locator('svg').getAttribute('data-symbol'), 'lock');
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    assert.deepEqual(await health.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.backgroundColor, style.color];
+    }), ['rgb(222, 222, 222)', 'rgb(37, 37, 37)']);
+  }
   await axe(page, 'owner sharing alert', 360, 'light');
-  assert.equal(await inked(), true);
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
   // Allow is one step: the alert closes by itself, with nothing left to dismiss (journey C P1-14).
