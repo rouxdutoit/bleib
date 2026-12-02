@@ -23,3 +23,9 @@ Run AU uses native horizontal scrolling with edge fades for the category pills. 
 Run AX applies the founder-reviewed desktop blueprints. Use the website’s BleibCard for feedback, with Undo on the affected pill, and the desktop-sized switch in the site’s style. The separate in-chat manual picker and its narrow no-room trigger, a receipt disposition for draft Undo, and a migration from historical short titles remain open. The existing Fill route, committed receipt and stored title stay available. [AX verification](../../../docs/design/ax-verification.md)
 
 Run AZ keeps Granite in the optional Chrome package behind Smarter suggestions. Apply the sealed thresholds after selecting eligible memories and keep Granite scores out of automatic sharing. After the parallel AY work integrates, rerun the combined demo and task-rule checks. [Run AZ verification](07-AZ-VERIFICATION.md).
+
+## Native provider compatibility follow-up — 1 December 2026
+
+The signed-in Gemini check on the unscoped `/app` route remained manual-only: account observation was ineligible at document startup and the route lacked the account hint required for corroboration. Manual Add worked; live Always Add enrollment remains unverified. Investigate provider-native scoped routes and the account-observation lifecycle while preserving stable-identity checks and the manual fallback. Late content reinjection is not identity proof.
+
+ChatGPT's live clickthrough was blocked by a human-verification screen before any message. Its cause is unconfirmed; qualify that native route after normal owner verification, without bypasses or repeated automated retries. The clickthrough report records the screen, build/profile, preceding actions, attempted sends and coverage limits. [Report and evidence](../../../../bleib-codex-next/spike/clickthrough-2026-12-01-report.md).
