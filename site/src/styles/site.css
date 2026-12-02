@@ -385,14 +385,14 @@ body.bleib-site {
     padding: 0;
     border: 0;
     border-radius: .875rem;
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    background: transparent;
     color: var(--ink);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
 
-  .bleib-site .site-header .menu-btn:is(:active, [aria-expanded="true"]) {
-    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  .bleib-site .site-header .menu-btn:active {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
   }
 
   .bleib-site .site-header .menu-icon {
@@ -432,15 +432,11 @@ body.bleib-site {
     max-block-size: max(0px, calc(100dvh - var(--site-header-height) - 1rem - env(safe-area-inset-bottom, 0px)));
     overflow-y: auto;
     overscroll-behavior: contain;
-    border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
-    border-radius: 1.25rem;
-    background: var(--site-card);
-    box-shadow: 0 1.25rem 2.5rem -1rem rgb(0 0 0 / .32);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
     transform: translateY(-.375rem);
-    transition: transform var(--t-fade) var(--ease), opacity var(--t-fade) var(--ease), visibility 0s linear var(--t-fade);
+    transition: transform .18s var(--ease), opacity .18s var(--ease), visibility 0s linear .18s;
   }
 
   .bleib-site .site-header[data-open] .nav {
@@ -451,9 +447,29 @@ body.bleib-site {
     transition-delay: 0s;
   }
 
+  /* Let the page wallpaper show through while keeping the reading position. */
+  .bleib-site .site-header[data-open] ~ :is(main, .site-footer) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bleib-site .site-header.js ~ :is(main, .site-footer) {
+      transition: opacity .15s var(--ease) .18s;
+    }
+
+    .bleib-site .site-header[data-open] ~ :is(main, .site-footer) {
+      transition-delay: 0s;
+    }
+
+    .bleib-site .site-header[data-open] .nav {
+      transition-delay: .15s, .15s, 0s;
+    }
+  }
+
   .bleib-site .site-header .nav-in {
     display: block;
-    padding: .375rem;
+    padding-block: .375rem;
   }
 
   .bleib-site .site-header .links {
@@ -465,8 +481,7 @@ body.bleib-site {
     display: flex;
     justify-content: space-between;
     min-block-size: 3rem;
-    padding: .5rem .875rem;
-    border-radius: .75rem;
+    padding-block: .5rem;
     color: var(--ink);
     font-size: 1rem;
     white-space: normal;
@@ -484,17 +499,13 @@ body.bleib-site {
     transform: rotate(45deg);
   }
 
-  .bleib-site .site-header .links a:is(:active, [aria-current="page"]) {
-    background: color-mix(in srgb, var(--ink) 8%, transparent);
-  }
-
   .bleib-site .site-header .links a[aria-current="page"] {
     font-weight: 600;
   }
 
   @media (hover: hover) {
     .bleib-site .site-header .links a:hover {
-      background: color-mix(in srgb, var(--ink) 6%, transparent);
+      color: var(--muted);
     }
   }
 
@@ -502,38 +513,7 @@ body.bleib-site {
     outline-offset: -2px;
   }
 
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    /* Give the dropdown direct access to the page backdrop when it opens. */
-    .bleib-site .site-header[data-open] {
-      background: var(--page);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-
-    .bleib-site .site-header .nav {
-      background: color-mix(in srgb, var(--site-card) 86%, transparent);
-      -webkit-backdrop-filter: blur(24px) saturate(1.15);
-      backdrop-filter: blur(24px) saturate(1.15);
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .bleib-site .site-header .nav {
-      background: var(--site-card);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-
   @media (forced-colors: active) {
-    .bleib-site .site-header .nav {
-      border-color: CanvasText;
-      background: Canvas;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-
     .bleib-site .site-header .menu-btn:not([hidden]) {
       border: 1px solid ButtonText;
       background: ButtonFace;
