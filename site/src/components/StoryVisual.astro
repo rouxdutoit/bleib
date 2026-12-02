@@ -47,7 +47,7 @@ const caption = [
 ][scene];
 ---
 {scene === 2 ? <DinnerStoryCard lang={lang} /> : (
-<div class:list={['sv', !chat && finished]} {...(chat ? {} : play)} data-memory-import={scene === 5 || undefined}>
+<div class:list={['sv', chat ? 'chat-visual' : finished]} {...(chat ? {} : play)} data-memory-import={scene === 5 || undefined}>
   <div class={tray ? 'tray' : undefined}>
     {caption && <p class="sr-only">{caption}</p>}
     <div class="stack glass-backdrop" aria-hidden={scene === 3 || scene === 5 ? undefined : 'true'}>
@@ -217,9 +217,9 @@ const caption = [
 
 <style>
   .sv { width: 100%; }
-  /* Cards are pictures of the product: on phones and short screens they shrink so the finished card fits in view. */
-  @media (max-width: 767px) { .sv { zoom: 0.86; } }
-  @media (min-width: 768px) and (max-height: 760px) { .sv { zoom: 0.9; } }
+  /* Keep the list previews compact on smaller screens. */
+  @media (max-width: 767px) { .sv:not(.chat-visual) { zoom: 0.86; } }
+  @media (min-width: 768px) and (max-height: 760px) { .sv:not(.chat-visual) { zoom: 0.9; } }
   .sv p { margin: 0; }
   .tray { position: relative; }
   .stack { display: flex; flex-direction: column; gap: 12px; }
