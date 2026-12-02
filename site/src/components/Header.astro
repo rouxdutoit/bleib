@@ -45,21 +45,26 @@ const links: { key: RouteKey; label: string }[] = [
   if (import.meta.env.BLEIB_SITE_LAUNCHED) void import('../scripts/launch').then((m) => m.initLaunch());
   const header = document.querySelector<HTMLElement>('[data-header]');
   const button = header?.querySelector<HTMLButtonElement>('.menu-btn');
-  if (header && button) {
+  const nav = header?.querySelector<HTMLElement>('#site-nav');
+  if (header && button && nav) {
     header.classList.add('js');
     button.hidden = false;
     const narrow = matchMedia('(max-width: 960px)');
     const setOpen = (open: boolean) => {
       button.setAttribute('aria-expanded', String(open));
       header.toggleAttribute('data-open', open);
+      nav.inert = narrow.matches && !open;
     };
+    setOpen(false);
     button.addEventListener('click', () => setOpen(!header.hasAttribute('data-open')));
-    header.querySelector('nav')?.addEventListener('click', (e) => {
-      if ((e.target as Element).closest('a')) setOpen(false);
+    nav.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('a')) setOpen(false);
     });
     header.addEventListener('focusout', (e) => {
-      const next = (e as FocusEvent).relatedTarget as Node | null;
-      if (next && !header.contains(next)) setOpen(false);
+      if (e.relatedTarget instanceof Node && !header.contains(e.relatedTarget)) setOpen(false);
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (header.hasAttribute('data-open') && e.target instanceof Node && !header.contains(e.target)) setOpen(false);
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && header.hasAttribute('data-open')) {
@@ -101,87 +106,6 @@ const links: { key: RouteKey; label: string }[] = [
 
   .nav-in { display: flex; align-items: center; gap: clamp(12px, 2.2vw, 30px); }
   .links { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: clamp(12px, 2.2vw, 30px); }
-  .links a { font-size: 15px; text-decoration: none; color: var(--muted); padding: 10px 0; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-  .links a:hover { color: var(--ink); }
-  .links a[aria-current='page'] { color: var(--current); font-weight: 600; }
 
   .menu-btn { display: none; }
-
-  @media (max-width: 960px) {
-    .site-header { transition: transform 0.3s var(--ease); }
-    .site-header[data-hidden] { transform: translateY(-100%); }
-    .menu-btn:not([hidden]) {
-      display: inline-grid;
-      place-items: center;
-      width: 44px;
-      height: 44px;
-      padding: 0;
-      border: 0;
-      border-radius: 12px;
-      background: transparent;
-      color: var(--ink);
-      cursor: pointer;
-    }
-    .menu-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .menu-icon { position: relative; width: 18px; height: 12px; }
-    .menu-icon > span {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 1.5px;
-      height: 1.5px;
-      border-radius: 999px;
-      background: currentColor;
-      transition: transform var(--t-fade) var(--ease);
-    }
-    .menu-icon > span + span { top: auto; bottom: 1.5px; }
-    [aria-expanded='true'] > .menu-icon > span { transform: translateY(3.75px) rotate(45deg); }
-    [aria-expanded='true'] > .menu-icon > span + span { transform: translateY(-3.75px) rotate(-45deg); }
-
-    .nav {
-      position: absolute;
-      top: calc(100% + 1px);
-      left: 0;
-      right: 0;
-      display: grid;
-      grid-template-rows: 1fr;
-      background: var(--page);
-    }
-    .nav-in {
-      min-height: 0;
-      overflow: hidden;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0;
-      padding: 0 var(--inset);
-    }
-    .links { flex-direction: column; align-items: stretch; gap: 0; padding-top: 8px; }
-    .links li + li { border-top: 1px solid var(--hairline); }
-    .links a { display: flex; min-height: 48px; padding: 0; font-size: 17px; color: var(--ink); }
-    .links a[aria-current='page'] { font-weight: 600; }
-
-    .site-header:not(.js) .nav { display: none; }
-    .js .nav {
-      grid-template-rows: 0fr;
-      opacity: 0;
-      visibility: hidden;
-      /* Opens like a Reveal from the motion kit (global.css). */
-      transition: grid-template-rows var(--t-open) var(--ease), opacity var(--t-fade) var(--ease), visibility 0s linear var(--t-open);
-    }
-    .js[data-open] .nav {
-      grid-template-rows: 1fr;
-      opacity: 1;
-      visibility: visible;
-      transition-delay: 0s;
-      box-shadow: 0 24px 32px -16px rgb(0 0 0 / 0.18);
-    }
-    .js[data-open] .nav-in {
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .site-header { transition: none; }
-  }
 </style>

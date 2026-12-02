@@ -10,10 +10,6 @@
   --hero-composer-line: #d7ddff33;
 }
 
-.bleib-editorial .site-header .logo-art svg {
-  height: 24px;
-}
-
 .bleib-editorial :is(.hero .cta > .btn-primary, .finale .cta.btn-primary) {
   justify-content: center;
   min-width: 0;

@@ -33,7 +33,7 @@ const { title, facts, at = 3 } = Astro.props;
   /* Once bleib's card has been read, the chip lands in the message box, in space the box already holds. */
   .attach { grid-template-rows: 1fr; }
   /* The attachment reserves its full height, so clipping here only risks losing the outline at fractional zoom. */
-  .attach > .reveal-in { overflow: visible; }
+  .attach > .reveal-in { min-inline-size: 0; overflow: visible; }
   :global(.composer.composer:has(> .attach)) { position: relative; isolation: isolate; box-shadow: none; }
   :global(.composer:has(> .attach))::before { content: ''; position: absolute; z-index: -1; inset: var(--attach-h, 60px) 0 0; border-radius: 22px; background: var(--site-composer-surface, transparent); box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
   :global(.s2 .composer:has(> .attach.at-2))::before, :global(.s3 .composer:has(> .attach.at-3))::before { top: 0; transition: top var(--t-open) var(--ease-move); }

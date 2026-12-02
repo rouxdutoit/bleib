@@ -108,11 +108,12 @@
 }
 
 body.bleib-site {
-  --site-wallpaper:
+  --site-wallpaper-gradient:
     radial-gradient(ellipse 70% 52% at 33% 38%, var(--site-wallpaper-light), transparent),
     radial-gradient(ellipse 77% 49% at 68% 94%, var(--site-wallpaper-shade), transparent),
     radial-gradient(ellipse 70% 34% at 62% -5%, var(--site-wallpaper-shade), transparent),
     linear-gradient(154deg, var(--site-gradient-stops));
+  --site-wallpaper: var(--site-wallpaper-gradient);
   position: relative;
   isolation: isolate;
   background-color: var(--page);
@@ -157,6 +158,13 @@ body.bleib-site {
   background-color: var(--site-page);
   background-image: var(--site-wallpaper);
   pointer-events: none;
+}
+
+@media (width <= 767px) {
+  :root:not([data-theme="dark"]) body.bleib-site {
+    /* Safari extends the canvas color into the browser chrome. Let the gradient meet it smoothly. */
+    --site-wallpaper: linear-gradient(to bottom, transparent 72%, var(--site-page) 90%), var(--site-wallpaper-gradient);
+  }
 }
 
 :root[data-theme="dark"] .site-wallpaper {
@@ -279,6 +287,10 @@ body.bleib-site {
   margin-inline-end: auto;
 }
 
+.bleib-site .site-header .logo-art svg {
+  height: 24px;
+}
+
 :root .bleib-site :is(.site-header, .site-footer .brand) .logo {
   color: var(--ink);
 }
@@ -288,13 +300,25 @@ body.bleib-site {
 }
 
 .bleib-site .site-header .links a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
   min-block-size: 2.75rem;
+  padding-block: .625rem;
   color: var(--muted);
   font-size: .9375rem;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
 .bleib-site .site-header .links a:is(:hover, [aria-current="page"]) {
   color: var(--ink);
+}
+
+@media (width > 960px) {
+  .bleib-site .site-header .links a[aria-current="page"] {
+    text-shadow: .2px 0 currentColor, -.2px 0 currentColor;
+  }
 }
 
 .bleib-site .site-header .header-example.btn {
@@ -338,53 +362,188 @@ body.bleib-site {
     gap: .5rem;
   }
 
-  .bleib-site .site-header .header-example {
+  .bleib-site .site-header {
+    transition: transform .3s var(--ease);
+  }
+
+  .bleib-site .site-header[data-hidden] {
+    transform: translateY(-100%);
+  }
+
+  .bleib-site .site-header .header-example,
+  .bleib-site .site-header:not(.js) .nav {
     display: none;
   }
 
-  .bleib-site .site-header .menu-btn {
+  .bleib-site .site-header .menu-btn:not([hidden]) {
+    display: grid;
+    place-items: center;
     order: 2;
     flex: none;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: .875rem;
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  .bleib-site .site-header.js .nav {
-    top: 100%;
-    border-radius: 1.125rem;
-    background: var(--cell);
-    overflow: hidden;
+  .bleib-site .site-header .menu-btn:is(:active, [aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
   }
 
-  .bleib-site .site-header.js[data-open] .nav {
+  .bleib-site .site-header .menu-icon {
+    position: relative;
+    inline-size: 1.125rem;
+    block-size: .75rem;
+  }
+
+  .bleib-site .site-header .menu-icon > span {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 1.5px;
+    block-size: 1.5px;
+    border-radius: 999px;
+    background: currentColor;
+    transition: transform var(--t-fade) var(--ease);
+  }
+
+  .bleib-site .site-header .menu-icon > span + span {
+    inset-block: auto 1.5px;
+  }
+
+  .bleib-site .site-header [aria-expanded="true"] > .menu-icon > span {
+    transform: translateY(3.75px) rotate(45deg);
+  }
+
+  .bleib-site .site-header [aria-expanded="true"] > .menu-icon > span + span {
+    transform: translateY(-3.75px) rotate(-45deg);
+  }
+
+  .bleib-site .site-header .nav {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + .5rem);
+    inline-size: min(100%, 22rem);
+    max-block-size: calc(100vh - var(--site-header-height) - 1rem);
+    max-block-size: max(0px, calc(100dvh - var(--site-header-height) - 1rem - env(safe-area-inset-bottom, 0px)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+    border-radius: 1.25rem;
+    background: var(--site-card);
+    box-shadow: 0 1.25rem 2.5rem -1rem rgb(0 0 0 / .32);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-.375rem);
+    transition: transform var(--t-fade) var(--ease), opacity var(--t-fade) var(--ease), visibility 0s linear var(--t-fade);
+  }
+
+  .bleib-site .site-header[data-open] .nav {
+    opacity: 1;
+    visibility: visible;
     pointer-events: auto;
-    border: 1px solid var(--hairline);
+    transform: none;
+    transition-delay: 0s;
   }
 
   .bleib-site .site-header .nav-in {
-    padding: .25rem 1rem;
-  }
-
-  .bleib-site .site-header.js[data-open] .nav-in {
-    max-height: calc(100dvh - var(--site-header-height) - .5rem - env(safe-area-inset-bottom, 0px));
+    display: block;
+    padding: .375rem;
   }
 
   .bleib-site .site-header .links {
+    display: grid;
     gap: 0;
-    padding-block-start: 0;
   }
 
   .bleib-site .site-header .links a {
+    display: flex;
+    justify-content: space-between;
     min-block-size: 3rem;
-    padding-inline: .25rem;
+    padding: .5rem .875rem;
+    border-radius: .75rem;
     color: var(--ink);
     font-size: 1rem;
+    white-space: normal;
+  }
+
+  .bleib-site .site-header .links a::after {
+    content: '';
+    flex: none;
+    inline-size: .375rem;
+    block-size: .375rem;
+    margin-inline-end: .125rem;
+    border: solid currentColor;
+    border-width: 1.5px 1.5px 0 0;
+    color: var(--muted);
+    transform: rotate(45deg);
+  }
+
+  .bleib-site .site-header .links a:is(:active, [aria-current="page"]) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .bleib-site .site-header .links a[aria-current="page"] {
+    font-weight: 600;
+  }
+
+  @media (hover: hover) {
+    .bleib-site .site-header .links a:hover {
+      background: color-mix(in srgb, var(--ink) 6%, transparent);
+    }
   }
 
   .bleib-site .site-header .links a:focus-visible {
     outline-offset: -2px;
   }
 
-  .bleib-site .site-header .header-example.btn {
-    padding-inline: .75rem;
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    /* Give the dropdown direct access to the page backdrop when it opens. */
+    .bleib-site .site-header[data-open] {
+      background: var(--page);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .bleib-site .site-header .nav {
+      background: color-mix(in srgb, var(--site-card) 86%, transparent);
+      -webkit-backdrop-filter: blur(24px) saturate(1.15);
+      backdrop-filter: blur(24px) saturate(1.15);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .bleib-site .site-header .nav {
+      background: var(--site-card);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .bleib-site .site-header .nav {
+      border-color: CanvasText;
+      background: Canvas;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .bleib-site .site-header .menu-btn:not([hidden]) {
+      border: 1px solid ButtonText;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .bleib-site .site-header .menu-icon > span {
+      background: ButtonText;
+      forced-color-adjust: none;
+    }
   }
 }
 
@@ -397,6 +556,11 @@ body.bleib-site {
 }
 
 @media (forced-colors: active) {
+  .bleib-site .site-header .links a[aria-current="page"] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+
   .bleib-site .site-header {
     background: Canvas;
     -webkit-backdrop-filter: none;
