@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chooseOwnPassphrase } from '../test/setup-helpers.mjs';
@@ -16,7 +16,6 @@ const root = resolve(process.env.BLEIB_SHOTS_WORKTREE ??
 const output = resolve(process.argv[2] ?? join(root, 'extension', 'store', 'art'));
 const { version } = JSON.parse(await readFile(join(root, 'extension/package.json'), 'utf8'));
 const lockup = await readFile(join(root, 'brand/bleib-lockup.svg'), 'utf8');
-const profileRoot = await mkdtemp(join(tmpdir(), 'bleib-store-art-'));
 const extension = join(root, 'extension');
 const extensionModule = relative => import(pathToFileURL(join(extension, relative)));
 const { brandedChrome } = await extensionModule('test/chrome-session.mjs');
@@ -25,6 +24,7 @@ const { answerItems, chatgptAnswer } = await extensionModule('tools/store-answer
 const viewport = { width: 1080, height: 548 };
 const provider = 'https://chatgpt.com';
 const releaseCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+let captureSource;
 const localFont = await readFile(join(extension, 'assets/fonts/inter-latin-variable.woff2'));
 const headlines = {
   en: [
@@ -32,14 +32,14 @@ const headlines = {
     'Bring what ChatGPT already knows.',
     'Each AI gets just what it needs.',
     'Tell an AI once. bleib remembers.',
-    'Your API key stays with you.',
+    'Catch a secret before you send.',
   ],
   de: [
     'Deine Erinnerungen bleiben bei dir.',
     'Nimm mit, was ChatGPT schon weiß.',
     'Deine KI erfährt nur, was sie braucht.',
     'Sag’s einmal. bleib merkt es sich.',
-    'Dein API-Schlüssel bleibt bei dir.',
+    'Ein Hinweis vor dem Senden.',
   ],
 };
 const files = ['01-your-bleib', '02-import', '03-add', '04-saved', '05-before-you-send'];
@@ -48,8 +48,9 @@ const asks = 'aside:not(.chat-tells) > .chat-card';
 const tells = '.chat-tells > .bleib-card';
 
 function prepareBuild() {
-  assert.equal(execFileSync(process.env.BLEIB_CHROME ?? '/opt/google/chrome/chrome', ['--version'], { encoding: 'utf8' })
-    .trim().split(' ')[2].split('.')[0], '158', 'Use Google Chrome 158');
+  const browserVersion = execFileSync(process.env.BLEIB_CHROME ?? '/opt/google/chrome/chrome', ['--version'], { encoding: 'utf8' }).trim();
+  assert.equal(browserVersion.split(' ')[2].split('.')[0], '158', 'Use Google Chrome 158');
+  return browserVersion;
 }
 
 async function setupOwner(context, id, t) {
@@ -187,7 +188,7 @@ async function closedShadow(page, context) {
       functionDeclaration: function (selector, name) {
         return [...this.querySelectorAll(selector)].flatMap(node => {
           const box = node.getBoundingClientRect();
-          const text = (node.getAttribute('aria-label') ?? node.innerText).trim();
+          const text = (node.getAttribute('aria-label') ?? node.innerText).replace(/\s+/gu, ' ').trim();
           if (!box.width || !box.height || getComputedStyle(node).visibility !== 'visible' ||
               name !== null && text !== name) return [];
           return [{ ...box.toJSON(), text }];
@@ -265,13 +266,13 @@ async function typeLocalized(context, page, editor, text) {
   }
 }
 
-async function savedMoment(context, t, capture) {
+async function savedMoment(context, owner, t, capture) {
   const { page, controls, editor } = await openChat(context, 'saved', t);
   try {
     // bleib saves what the person said once the message is sent (loop 1 P1-7), so the scene sends one line and the
     // tell names only what that line said.
     const title = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
-    const statement = t('I like green tea in the morning.', 'Ich trinke morgens gern grünen Tee.');
+    const statement = t('I like coffee', 'Ich mag Kaffee');
     const pills = `${tells} .pill-remove`;
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
@@ -283,13 +284,25 @@ async function savedMoment(context, t, capture) {
       line.textContent = text;
       document.querySelector('.history').append(line);
     }, statement);
-    await controls.wait(`${tells} h2`, title);
+    try {
+      await controls.wait(`${tells} h2`, title);
+    } catch (error) {
+      console.error(JSON.stringify({ scene: 'saved', statement,
+        surfaces: await controls.locate('aside, .chat-tells, .chat-tells h2, .save-offer h2'),
+        editor: await editor.innerText(), events: await page.evaluate(() => window.events) }, null, 2));
+      throw error;
+    }
     await until(async () => (await controls.locate(pills)).length === 1, 'one saved pill');
     assert.equal((await editor.innerText()).trim(), '');
     const tell = await controls.wait(tells);
     const composer = await page.locator('.composer-dock form').boundingBox();
     assert.ok(Math.abs(composer.y - tell.bottom - 8) < 1 && Math.abs(composer.x - tell.left) < 1, JSON.stringify(tell));
-    for (const message of await page.locator('.user-message').all()) assert.ok((await message.boundingBox()).y < tell.top);
+    const kept = (await ownerCommand(owner, { action: 'memory-index' })).items.find(item => item.title === statement);
+    assert.ok(kept && !kept.privateEntry, 'the sent everyday preference is really saved');
+    for (const message of await page.locator('.user-message').all()) {
+      const box = await message.boundingBox();
+      assert.ok(box.y + box.height < tell.top, 'the fictional history stays clear of the real Saved card');
+    }
     await controls.hover(tells);
     await capture(page, 3, 'ChatGPT');
   } finally {
@@ -320,8 +333,8 @@ function chatFixture(scene, lang, t) {
     intro: '',
     add: '',
     saved: t(
-      '<p class="user-message">What goes well with a slice of lemon cake?</p><p class="assistant-message">Try a cup of coffee, an Earl Grey, or a glass of iced tea with mint.</p>',
-      '<p class="user-message">Was passt zu einem Stück Zitronenkuchen?</p><p class="assistant-message">Dazu passen Kaffee, Earl Grey oder ein Glas Eistee mit Minze.</p>'),
+      '<p class="user-message">What goes well with a slice of lemon cake?</p><p class="assistant-message">Coffee or a black tea would go well.</p>',
+      '<p class="user-message">Was passt zu einem Stück Zitronenkuchen?</p><p class="assistant-message">Kaffee oder schwarzer Tee passen gut.</p>'),
     warning: t(
       '<p class="user-message">Can you help me connect my test app to an API?</p><p class="assistant-message">Sure. What are you trying to connect, and where are you stuck?</p>',
       '<p class="user-message">Kannst du mir helfen, meine Test-App mit einer API zu verbinden?</p><p class="assistant-message">Klar. Was willst du verbinden, und wo kommst du gerade nicht weiter?</p>'),
@@ -374,7 +387,7 @@ function chatFixture(scene, lang, t) {
       .composer-dock form { border-radius: 24px; min-height: 55px; padding: 9px 11px 9px 16px;
         box-shadow: 0 2px 10px rgb(0 0 0 / .055); }
       .composer-dock [contenteditable] { min-height: 42px; align-self: center; outline: none; }
-      ${scene === 'saved' ? '.history { padding-top: 146px; } .composer-dock { bottom: 68px; }' : ''}
+      ${scene === 'saved' ? '.history { padding-top: 80px; } .history p { margin-bottom: 16px; } .composer-dock { bottom: 68px; }' : ''}
     </style></head>`);
 }
 
@@ -446,7 +459,7 @@ async function shootLanguage(lang, submission) {
     await ownerCommand(owner, { action: 'delete', id: travel.id, version: travel.version });
     await ownerCommand(owner, { action: 'delete', id: diet.id, version: diet.version });
     await addMoment(context, owner, t, capture);
-    await savedMoment(context, t, capture);
+    await savedMoment(context, owner, t, capture);
     await warningMoment(context, t, capture);
     const art = await context.newPage();
     const sizes = [
@@ -471,30 +484,60 @@ function changeLog() {
     files.map((file, i) => `| [${lang}/${file}.png](${lang}/${file}.png) | [${lang}-640/${file}.png](${lang}-640/${file}.png) | ${titles[i]} |`).join('\n'));
   return `# bleib ${version} store screenshots
 
-Captured in Google Chrome 158 using the Chrome Web Store package from release commit \`${releaseCommit}\`. The provider scenes use an offline ChatGPT fixture with fictional data. The neutral backgrounds, headlines and window frames surround screenshots of the running extension.
+Captured in ${captureSource.browserVersion} using the actual extension surfaces from the verified Chrome Web Store ZIP, loaded unpacked into separate disposable profiles. The provider scenes use an offline ChatGPT fixture with fictional data; all other HTTP(S) requests are blocked. The neutral backgrounds, headlines and window frames surround screenshots of the running extension. This artwork capture is separate from signed-install or live-provider acceptance.
+
+## Exact source
+
+- Version: \`${version}\`; archive: \`${captureSource.archiveName}\`.
+- Archive SHA-256: \`${captureSource.archiveSha256}\`.
+- Capture worktree HEAD: \`${releaseCommit}\` (checkout reference, not a claim that the archive was built from a clean HEAD).
+- Generator SHA-256: \`${captureSource.generatorSha256}\`.
+- Captured: ${captureSource.startedUtc} to ${captureSource.completedUtc}.
+
+| Packaged runtime file | SHA-256 |
+| --- | --- |
+${Object.entries(captureSource.runtimeSha256).map(([name, hash]) => `| \`${name}\` | \`${hash}\` |`).join('\n')}
+
+The library and import scenes show real owner pages. Add is the current full-width, two-row suggestion exactly 8 px above the composer. The Saved scene types and sends a fictional preference, verifies it reached the wallet as an everyday memory, and captures its real confirmation. The warning scene leaves a fictional API key unsent and shows the extension's real warning; a provider can read text already in its composer.
+
+Use the five 1280 × 800 images in order. The 640 × 400 versions are review/fallback variants. Existing promotional tiles are separate assets and were not regenerated by this capture.
 
 ${sections.join('\n\n')}
 
 ## Reproduce
 
-Run \`npm ci\` in \`wallet/\` and \`extension/\` in the release worktree. Run \`node extension/tools/store-screenshots.mjs\` from that worktree, or run the [copied script](store-screenshots.mjs) with \`BLEIB_SHOTS_WORKTREE\` set to its path. The script accepts an optional output directory. Set \`BLEIB_SHOTS_ARCHIVE\` to use a Chrome Web Store ZIP at a different path.
+Run \`npm ci\` in \`wallet/\` and \`extension/\` in the release worktree. Run \`node extension/tools/store-screenshots.mjs\` from that worktree, or run the [generator](${output === join(extension, 'store', 'art') ? '../../tools/store-screenshots.mjs' : 'store-screenshots.mjs'}) with \`BLEIB_SHOTS_WORKTREE\` set to its path. The script accepts an optional output directory. Set \`BLEIB_SHOTS_ARCHIVE\` to use a Chrome Web Store ZIP at a different path and \`BLEIB_SHOTS_ARCHIVE_SHA256\` to require its exact SHA-256. The script does not build production assets.
 `;
 }
 
-prepareBuild();
+const browserVersion = prepareBuild();
+const profileRoot = await mkdtemp(join(tmpdir(), 'bleib-store-art-'));
 await mkdir(profileRoot, { recursive: true });
 const submission = await mkdtemp(join(profileRoot, 'submission-'));
 try {
   const archive = resolve(process.env.BLEIB_SHOTS_ARCHIVE ?? join(extension, 'dist', 'store', `bleib-${version}-chrome-web-store.zip`));
+  const archiveSha256 = createHash('sha256').update(await readFile(archive)).digest('hex');
+  if (process.env.BLEIB_SHOTS_ARCHIVE_SHA256) assert.equal(archiveSha256, process.env.BLEIB_SHOTS_ARCHIVE_SHA256, 'the exact reviewed store archive');
   execFileSync('unzip', ['-q', archive, '-d', submission]);
   const manifest = JSON.parse(await readFile(join(submission, 'manifest.json'), 'utf8'));
   assert.equal(manifest.version, version);
+  const runtimeSha256 = {};
+  for (const name of ['content.js', 'background.js', 'owner.js', 'private-ask.js', 'design.css']) {
+    runtimeSha256[name] = createHash('sha256').update(await readFile(join(submission, name))).digest('hex');
+  }
+  captureSource = { archiveName: basename(archive), archivePath: archive, archiveSha256,
+    version, browserVersion, sourceCheckoutHead: releaseCommit, runtimeSha256,
+    generatorSha256: createHash('sha256').update(await readFile(script)).digest('hex'),
+    startedUtc: new Date().toISOString() };
+  console.log('Source archive SHA-256: ' + archiveSha256);
   for (const lang of ['en', 'de']) await shootLanguage(lang, submission);
+  captureSource.completedUtc = new Date().toISOString();
 } finally {
   await rm(profileRoot, { recursive: true, force: true });
 }
+await writeFile(join(output, 'README.md'), changeLog());
 if (output !== join(extension, 'store', 'art')) {
-  await writeFile(join(output, 'README.md'), changeLog());
+  await writeFile(join(output, 'source-provenance.json'), JSON.stringify(captureSource, null, 2) + '\n');
   const scriptCopy = join(output, 'store-screenshots.mjs');
   if (script !== scriptCopy) await writeFile(scriptCopy, await readFile(script));
 }
