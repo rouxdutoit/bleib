@@ -157,7 +157,7 @@ const en = {
       added: 'Added from your bleib',
       /** One request per AI, in the providers' order (Claude, Gemini, ChatGPT); each gets the same bleib chip. */
     },
-    off: { yours: 'Your bleib', import: 'Import from 3 AIs', importing: 'Importing…', imported: '318 memories safely imported', source: 'From 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
+    off: { yours: 'Your bleib', import: 'Import from 3 AIs', importing: 'Importing…', imported: '318 memories imported', source: 'From 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
     propose: {
       app: 'Claude',
       said: 'I like short answers.',
@@ -327,7 +327,7 @@ const de: Strings = {
       caption: 'Andere KI. Dasselbe Gedächtnis.',
       added: 'Aus deinem bleib hinzugefügt',
     },
-    off: { yours: 'Dein bleib', import: 'Import aus 3 KIs', importing: 'Wird importiert …', imported: '318 Erinnerungen sicher importiert', source: 'Aus 3 KIs', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
+    off: { yours: 'Dein bleib', import: 'Import aus 3 KIs', importing: 'Wird importiert …', imported: '318 Erinnerungen importiert', source: 'Aus 3 KIs', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
     propose: {
       app: 'Claude',
       said: 'Ich mag kurze Antworten.',

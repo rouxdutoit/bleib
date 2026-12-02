@@ -42,8 +42,8 @@ const caption = [
   '',
   `${c.wallet.title}, ${c.receipt.title}: ${c.receipt.rows.map((r) => `${r.ai}, ${r.shared}, ${r.time}`).join('; ')}. ${c.receipt.footer}`,
   lang === 'de'
-    ? `${c.off.yours}: 318 Erinnerungen sicher aus 3 KIs importiert. Das Gedächtnis von Claude, Gemini und ChatGPT ist in den jeweiligen Einstellungen ausgeschaltet.`
-    : `${c.off.yours}: 318 memories safely imported from 3 AIs. In each AI’s settings, memory is off for Claude, Gemini and ChatGPT.`,
+    ? `${c.off.yours}: ${c.off.imported} (${c.off.source}). Das Gedächtnis von Claude, Gemini und ChatGPT ist in den jeweiligen Einstellungen ausgeschaltet.`
+    : `${c.off.yours}: ${c.off.imported} (${c.off.source}). In each AI’s settings, memory is off for Claude, Gemini and ChatGPT.`,
 ][scene];
 ---
 {scene === 2 ? <DinnerStoryCard lang={lang} /> : (
