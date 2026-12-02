@@ -675,6 +675,43 @@ const en: Docs = {
       },
     ],
   },
+  terms: {
+    title: 'Terms of use',
+    description: 'Terms for using the bleib website and free browser extension.',
+    intro: [
+      'These terms cover bleib.dev and the free bleib browser extension, including pilot versions we provide.',
+      'Last updated 2 December 2026.',
+    ],
+    sections: [
+      {
+        h: 'Who provides bleib',
+        blocks: [{ p: 'Ruan “Roux” du Toit operates bleib. Contact hello@bleib.dev or find the postal address in the [Legal notice](/impressum/).' }],
+      },
+      {
+        h: 'Using bleib',
+        blocks: [{ p: 'The browser extension is free to use and works without a bleib account. It needs a compatible desktop browser. AI integrations also depend on the sites you enable. Providers can change their sites, so an integration may stop working.' }],
+      },
+      {
+        h: 'Your content and AI services',
+        blocks: [
+          { p: 'Using bleib does not transfer your rights in your content to us. Only save, import and share information you have the right to use and share.' },
+          { p: 'An AI provider can read a detail as soon as bleib adds it to the draft, even before you press Send. Removing the detail from the draft cannot take back anything the provider has already read. The provider’s terms and privacy policy apply to what it receives.' },
+        ],
+      },
+      {
+        h: 'Your wallet and backups',
+        blocks: [{ p: 'The browser extension keeps your wallet encrypted on your device. Save an encrypted backup and keep your recovery kit somewhere safe before uninstalling or switching browser profiles. Uninstalling removes the wallet from that browser profile. See [App privacy](/privacy/app/) and [Website privacy](/privacy/) for how bleib handles data.' }],
+      },
+      {
+        h: 'Open-source licences',
+        blocks: [{ p: 'The licences shipped with the software govern your rights to use, modify and redistribute it. See [Developers](/developers/) for the applicable open-source licences and third-party notices.' }],
+      },
+      {
+        h: 'Your legal rights',
+        blocks: [{ p: 'Your statutory rights, including any rights you have as a consumer, remain in effect. Liability is governed by applicable law.' }],
+      },
+    ],
+  },
   impressum: {
     title: 'Legal notice',
     description: 'Legal notice for the bleib website.',
@@ -1287,6 +1324,43 @@ const de: Docs = {
       {
         h: 'Kontakt',
         blocks: [{ p: 'Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. Stand 27. November 2026.' }],
+      },
+    ],
+  },
+  terms: {
+    title: 'Nutzungsbedingungen',
+    description: 'Bedingungen für die Nutzung der bleib-Website und der kostenlosen Browser-Erweiterung.',
+    intro: [
+      'Diese Bedingungen gelten für bleib.dev und die kostenlose bleib-Browser-Erweiterung, einschließlich der Testversionen, die wir bereitstellen.',
+      'Stand 2. Dezember 2026.',
+    ],
+    sections: [
+      {
+        h: 'Wer bleib anbietet',
+        blocks: [{ p: 'Ruan „Roux“ du Toit betreibt bleib. Schreib an hello@bleib.dev. Die Postanschrift findest du im [Impressum](/de/impressum/).' }],
+      },
+      {
+        h: 'bleib nutzen',
+        blocks: [{ p: 'Die Browser-Erweiterung ist kostenlos und funktioniert ohne bleib-Konto. Du brauchst einen kompatiblen Browser auf deinem Computer. Die KI-Verbindungen hängen auch von den Websites ab, die du freigibst. Ändert ein Anbieter seine Website, kann die Verbindung ausfallen.' }],
+      },
+      {
+        h: 'Deine Inhalte und KI-Dienste',
+        blocks: [
+          { p: 'Durch die Nutzung von bleib überträgst du uns keine Rechte an deinen Inhalten. Speichere, importiere und teile nur Informationen, die du verwenden und weitergeben darfst.' },
+          { p: 'Sobald bleib ein Detail in deinen Entwurf einfügt, kann der KI-Anbieter es lesen, noch bevor du auf „Senden“ drückst. Wenn du das Detail aus dem Entwurf entfernst, kann der Anbieter es bereits gelesen haben. Für die erhaltenen Informationen gelten die Nutzungsbedingungen und Datenschutzhinweise des Anbieters.' },
+        ],
+      },
+      {
+        h: 'Dein Wallet und deine Sicherungen',
+        blocks: [{ p: 'Die Browser-Erweiterung speichert dein Wallet verschlüsselt auf deinem Gerät. Erstelle eine verschlüsselte Sicherung und bewahre dein Wiederherstellungspaket sicher auf, bevor du die Erweiterung entfernst oder das Browserprofil wechselst. Beim Entfernen der Erweiterung wird das Wallet aus diesem Browserprofil gelöscht. Wie bleib mit Daten umgeht, erfährst du unter [Datenschutz in der App](/de/datenschutz/app/) und [Datenschutz auf der Website](/de/datenschutz/).' }],
+      },
+      {
+        h: 'Open-Source-Lizenzen',
+        blocks: [{ p: 'Die mit der Software bereitgestellten Lizenzen regeln, wie du sie nutzen, ändern und weitergeben darfst. Die geltenden Open-Source-Lizenzen und Hinweise zu Software Dritter findest du auf der Seite [Entwickler](/de/entwickler/).' }],
+      },
+      {
+        h: 'Deine gesetzlichen Rechte',
+        blocks: [{ p: 'Deine gesetzlichen Rechte, insbesondere als Verbraucher, bleiben bestehen. Für die Haftung gelten die gesetzlichen Vorschriften.' }],
       },
     ],
   },
