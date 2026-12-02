@@ -299,7 +299,7 @@ const caption = [
   :global(.s2) .vault-type { display: inline-block; }
 
   .privacy-flow { padding: 14px; }
-  .privacy-notice { margin-bottom: 10px; }
+  .privacy-notice { margin-block-end: var(--chat-notice-gap); }
   .privacy-ask {
     padding: 10px 12px; border-radius: 14px;
     color: var(--site-notice-ink, var(--label));
@@ -398,7 +398,8 @@ const caption = [
 
   /* Quiet saving */
   /* Scene 2: a chat window, as in the hero. The message lands just after send is pressed. */
-  .chat { --bleib-card-margin: 0 0 8px; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; }
+  .chat { display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; }
+  .chat > :global(.drop) { margin-block-end: var(--chat-notice-gap); }
   /* Nothing in the window ever shrinks to make room, so the message, bleib's card and the box can never overlap. */
   .chat > :global(*) { flex: none; }
   /* .sv p resets margins, so the bubble names .sv too, or it would sit right on bleib's card. */

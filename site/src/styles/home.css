@@ -146,10 +146,6 @@
   --hairline: var(--hero-composer-line);
 }
 
-.bleib-editorial .motion-demo .live-stage {
-  gap: 14px;
-}
-
 .bleib-editorial .motion-demo .live-notice .fill {
   padding: 13px;
 }
@@ -380,10 +376,6 @@
 @media (width <= 767px) {
   .bleib-editorial .hero.has-live-card .eyebrow {
     margin-block-end: 1.5rem;
-  }
-
-  .bleib-editorial .motion-demo .live-stage {
-    gap: 9px;
   }
 }
 
