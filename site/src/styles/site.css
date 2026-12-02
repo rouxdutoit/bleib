@@ -125,12 +125,18 @@ body.bleib-site {
 :root[data-theme="dark"] body.bleib-editorial {
   --site-wallpaper: radial-gradient(
     ellipse 108% 144% at -12% -21%,
-    #414141 0%,
-    #2f2f2f 29%,
-    rgb(27 27 27 / .8) 53%,
-    rgb(10 10 10 / .7) 75%,
-    transparent 91%
+    #414141,
+    #292929 34%,
+    #111 58%,
+    #050505 74%,
+    #000 84%
   );
+}
+
+:root[data-theme="dark"] .live-hero-chat > .glass-card > .glass-card-optics {
+  /* Vary the tint by one alpha step to break up bands after the reveal is composited. */
+  --glass-surface-tint: url('../assets/dark-glass-dither.png');
+  --glass-wallpaper-frost: 2px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
