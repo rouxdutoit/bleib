@@ -337,29 +337,54 @@ const caption = [
   }
   .import-status { font-weight: 600; overflow-wrap: anywhere; }
   .import-memory { overflow-wrap: anywhere; }
-  .switch-card .toggle { background: var(--fill); }
+  .switch-card .toggle {
+    position: relative;
+    flex: none;
+    margin-inline-start: auto;
+    inline-size: 51px;
+    block-size: 31px;
+    border-radius: 999px;
+    background: var(--fill);
+  }
+  .switch-card .import-toggle,
+  .memory-switch > input:checked + .toggle {
+    --thumb-offset: 20px;
+    --track-opacity: 1;
+  }
+  .sv:global(.motion-ready:not(.s2)) .import-toggle {
+    --thumb-offset: 0px;
+    --track-opacity: 0;
+  }
   .switch-card .toggle::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background: var(--ok);
-    opacity: 0;
+    opacity: var(--track-opacity, 0);
   }
-  .switch-card .import-toggle::before,
-  .memory-switch > input:checked + .toggle::before { opacity: 1; }
-  .sv:global(.motion-ready:not(.s2)) .import-toggle::before { opacity: 0; }
-  .sv:global(.motion-ready:not(.s2)) .import-toggle::after { transform: none; }
+  .switch-card .toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    inline-size: 27px;
+    block-size: 27px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16);
+    transform: translateX(var(--thumb-offset, 0px));
+  }
   .memory-option { cursor: pointer; }
   .memory-switch { position: relative; display: grid; place-items: center; flex: none; min-height: 44px; }
   .memory-switch > input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
   .memory-switch .toggle { margin: 0; }
-  .memory-switch > input:not(:checked) + .toggle::after { transform: none; }
   .memory-switch > input:focus-visible + .toggle { outline: 2px solid var(--focus); outline-offset: 3px; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .switch-card .toggle::before { transition: opacity 280ms var(--ease); }
-    .switch-card .toggle::after { transition: transform 280ms var(--ease); }
+    .switch-card .toggle { --switch-motion: 300ms cubic-bezier(.36, .03, .34, 1); }
+    .switch-card .toggle::before { transition: opacity var(--switch-motion); }
+    .switch-card .toggle::after { will-change: transform; transition: transform var(--switch-motion); }
     /* Open the painted card over its reserved space without resizing the refraction surface. */
     [data-memory-import]:global(.motion-ready) { --import-closed: inset(0 0 var(--import-settings-height, 0px) round 20px); }
     [data-memory-import]:global(.motion-ready) .stack { position: relative; }
@@ -388,8 +413,9 @@ const caption = [
     @keyframes import-shadow { from { opacity: 0; } }
   }
   @media (forced-colors: active) {
-    .memory-switch .toggle { outline: 1px solid ButtonText; }
-    .memory-switch .toggle::after { forced-color-adjust: none; background: ButtonText; }
+    .switch-card .toggle { outline: 1px solid ButtonText; }
+    .switch-card .toggle::before { forced-color-adjust: none; background: Highlight; }
+    .switch-card .toggle::after { forced-color-adjust: none; background: ButtonText; }
     .memory-switch > input:focus-visible + .toggle { outline-color: Highlight; }
   }
   /* Scene 1: each row says which AI the detail came from, under its kind. */

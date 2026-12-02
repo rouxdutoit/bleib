@@ -1,3 +1,6 @@
+const SETTINGS_REVEAL_PAUSE = 680;
+const SWITCH_STAGGER = 400;
+
 export function initMemoryImport(): void {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (motion.matches || !('IntersectionObserver' in window)) return;
@@ -35,7 +38,7 @@ export function initMemoryImport(): void {
       observer.disconnect();
       layout.disconnect();
       switches.forEach((control, index) => {
-        timers.push(window.setTimeout(() => setSwitch(control, false), 610 + index * 330));
+        timers.push(window.setTimeout(() => setSwitch(control, false), SETTINGS_REVEAL_PAUSE + index * SWITCH_STAGGER));
       });
     }
 

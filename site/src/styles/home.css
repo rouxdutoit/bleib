@@ -448,17 +448,6 @@
   line-height: 18px;
 }
 
-@media (forced-colors: active) {
-  .bleib-editorial .story #scene-6 .import-toggle {
-    outline: 1px solid CanvasText;
-  }
-
-  .bleib-editorial .story #scene-6 .import-toggle::after {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
-}
-
 /* Vault edit example */
 :root[lang="de"] .bleib-editorial .story #scene-1 .vault-edit {
   --vault-typing-steps: 7;
