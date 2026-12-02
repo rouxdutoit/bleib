@@ -97,7 +97,7 @@ const en = {
       },
       {
         h: ['A receipt', 'for every use.'],
-        p: 'Check what was shared and with you.',
+        p: 'What was shared with who?',
         more: { to: 'receipts', hash: '', label: 'How receipts work' },
       },
       {
