@@ -27,7 +27,7 @@ const copy = lang === 'de' ? {
 ---
 <div>
   <p class="sr-only">{copy.summary}</p>
-  <div class="glass-backdrop dinner-glass" aria-hidden="true">
+  <div class="glass-backdrop glass-unfold dinner-glass" aria-hidden="true">
     <Window tabs={[{ ai: 'Gemini', icon: 'gemini-color' }]}>
       <div class="motion-dinner s1 s2 s3 s4 s5 s6 s7" data-sv data-steps="7" data-step="7" data-start="2200" data-gaps="260,620,960,470,510,1250">
         <BleibCard title={copy.added} sub={copy.source} facts={[{ t: copy.preference, icon: 'eco' }]} illustrateRemoval />
@@ -130,26 +130,8 @@ const copy = lang === 'de' ? {
   .dinner-thinking { color: var(--label-2); font-size: .875rem; font-weight: 500; }
 
   @media (prefers-reduced-motion: no-preference) {
-    /* Reveal the bottom of the glass without resizing the window or its refraction surface. */
-    .dinner-glass:has(.motion-ready) { position: relative; }
-    .dinner-glass:has(.motion-ready) > :global(.window) { box-shadow: none; }
-    .dinner-glass:has(.motion-ready)::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 20px;
-      box-shadow: var(--site-card-shadow);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 260ms var(--ease) 340ms;
-    }
-    .dinner-glass:has(.motion-ready:not(.s6)) > :global(.window) {
-      clip-path: inset(0 0 var(--dinner-fold, 0px) round 20px);
-    }
-    .dinner-glass:has(.motion-ready.s6) > :global(.window) {
-      animation: dinner-open var(--t-open) var(--ease-move);
-    }
-    .dinner-glass:has(.motion-ready.s6)::before { opacity: 1; }
+    .dinner-glass:has(.motion-ready:not(.s6)) { --glass-inset: var(--dinner-fold, 0px); }
+    .dinner-glass:has(.motion-ready.s6) { --glass-open-time: var(--t-open); }
 
     .motion-dinner:not(.measuring) :is(.dinner-draft, .dinner-answer > p) {
       transition: opacity 180ms ease, visibility 0s linear;
@@ -170,10 +152,6 @@ const copy = lang === 'de' ? {
       animation: dinner-thinking 900ms ease-in-out 170ms both;
     }
 
-    @keyframes dinner-open {
-      from { clip-path: inset(0 0 var(--dinner-fold, 0px) round 20px); }
-      to { clip-path: inset(0 round 20px); }
-    }
     @keyframes dinner-send { 30%, 60% { transform: scale(.8); } }
     @keyframes dinner-thinking { 45% { transform: rotate(18deg) scale(1.18); } }
   }

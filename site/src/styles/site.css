@@ -20,6 +20,7 @@
 
   --site-card: #f6f4f0;
   --site-card-shadow: 0 18px 42px -26px #403a344d, 0 2px 6px #34302b12;
+  --glass-card-radius: 20px;
   --site-card-edge: rgb(255 255 255 / .66);
   --site-card-muted: #454341;
   --glass-card-tint: rgb(255 255 255 / .17);
@@ -542,9 +543,34 @@ body.bleib-site {
 }
 
 .bleib-site .glass-card {
-  border-radius: 20px;
+  border-radius: var(--glass-card-radius);
   background: transparent;
   box-shadow: var(--site-card-shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glass-unfold {
+    position: relative;
+    --glass-inset: 0px;
+  }
+
+  /* The shadow follows the visible edge outside the clip. The lens holds its full size. */
+  .glass-unfold::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    inset-block-end: var(--glass-inset);
+    border-radius: var(--glass-card-radius);
+    box-shadow: var(--site-card-shadow);
+    pointer-events: none;
+    transition: inset-block-end var(--glass-open-time, 0s) var(--ease-move);
+  }
+
+  .bleib-site .glass-unfold > .glass-card {
+    clip-path: inset(0 0 var(--glass-inset) round var(--glass-card-radius));
+    box-shadow: none;
+    transition: clip-path var(--glass-open-time, 0s) var(--ease-move);
+  }
 }
 
 :root[data-theme="dark"] .import-proof {
@@ -637,6 +663,7 @@ body.bleib-site {
   .bleib-site .glass-card { outline: 1px solid CanvasText; box-shadow: none; }
   .bleib-site .glass-notice { outline: 1px solid CanvasText; outline-offset: -1px; }
   .glass-card-optics, .glass-card-optics[data-glass-ready] { background: Canvas; }
+  .glass-unfold::before { outline: 1px solid CanvasText; box-shadow: none; }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
