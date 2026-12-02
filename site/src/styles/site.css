@@ -109,10 +109,10 @@
 
 body.bleib-site {
   --site-wallpaper-gradient:
-    radial-gradient(ellipse 70% 52% at 33% 38%, var(--site-wallpaper-light), transparent),
-    radial-gradient(ellipse 77% 49% at 68% 94%, var(--site-wallpaper-shade), transparent),
-    radial-gradient(ellipse 70% 34% at 62% -5%, var(--site-wallpaper-shade), transparent),
-    linear-gradient(154deg, var(--site-gradient-stops));
+    radial-gradient(ellipse 70% 52% at 67% 38%, var(--site-wallpaper-light), transparent),
+    radial-gradient(ellipse 77% 49% at 32% 94%, var(--site-wallpaper-shade), transparent),
+    radial-gradient(ellipse 70% 34% at 38% -5%, var(--site-wallpaper-shade), transparent),
+    linear-gradient(206deg, var(--site-gradient-stops));
   --site-wallpaper: var(--site-wallpaper-gradient);
   position: relative;
   isolation: isolate;
