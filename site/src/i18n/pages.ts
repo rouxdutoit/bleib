@@ -677,9 +677,9 @@ const en: Docs = {
   },
   terms: {
     title: 'Terms of use',
-    description: 'Terms for using the bleib website and free browser extension.',
+    description: 'Terms for the bleib website, browser extension, hosted wallet and ChatGPT plugin.',
     intro: [
-      'These terms cover bleib.dev and the free bleib browser extension, including pilot versions we provide.',
+      'These terms cover bleib.dev, the free bleib browser extension and its pilot versions, the hosted bleib wallet at my.bleib.dev, and the bleib plugin in the ChatGPT directory.',
       'Last updated 2 December 2026.',
     ],
     sections: [
@@ -690,6 +690,15 @@ const en: Docs = {
       {
         h: 'Using bleib',
         blocks: [{ p: 'The browser extension is free to use and works without a bleib account. It needs a compatible desktop browser. AI integrations also depend on the sites you enable. Providers can change their sites, so an integration may stop working.' }],
+      },
+      {
+        h: 'Using hosted bleib and the ChatGPT plugin',
+        blocks: [
+          { p: 'You sign in to the hosted bleib wallet with a passkey. The bleib plugin in the ChatGPT directory connects to your hosted wallet. It can use the supported writing and meal preferences you choose to share. You can see what was shared in Activity and end the connection from the AIs screen.' },
+          { p: 'When ChatGPT uses the plugin, OpenAI receives the shared preferences. OpenAI’s terms and your settings in ChatGPT apply to what it receives.' },
+          { refs: [{ name: 'Hosted privacy notice', href: 'https://my.bleib.dev/privacy', v: 'What bleib stores, why it is stored, and how to disconnect the plugin or delete your bleib account.' }] },
+          { p: 'You can export an encrypted backup from the hosted wallet under Settings. Keep your recovery kit somewhere you can access if you lose access to your passkey or passphrase.' },
+        ],
       },
       {
         h: 'Your content and AI services',
@@ -1329,9 +1338,9 @@ const de: Docs = {
   },
   terms: {
     title: 'Nutzungsbedingungen',
-    description: 'Bedingungen für die Nutzung der bleib-Website und der kostenlosen Browser-Erweiterung.',
+    description: 'Bedingungen für die bleib-Website, Browser-Erweiterung, das Online-Wallet und ChatGPT-Plugin.',
     intro: [
-      'Diese Bedingungen gelten für bleib.dev und die kostenlose bleib-Browser-Erweiterung, einschließlich der Testversionen, die wir bereitstellen.',
+      'Diese Nutzungsbedingungen gelten für bleib.dev, die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen, das Online-Wallet unter my.bleib.dev und das bleib-Plugin im ChatGPT-Verzeichnis.',
       'Stand 2. Dezember 2026.',
     ],
     sections: [
@@ -1342,6 +1351,15 @@ const de: Docs = {
       {
         h: 'bleib nutzen',
         blocks: [{ p: 'Die Browser-Erweiterung ist kostenlos und funktioniert ohne bleib-Konto. Du brauchst einen kompatiblen Browser auf deinem Computer. Die KI-Verbindungen hängen auch von den Websites ab, die du freigibst. Ändert ein Anbieter seine Website, kann die Verbindung ausfallen.' }],
+      },
+      {
+        h: 'Online-Wallet und ChatGPT-Plugin nutzen',
+        blocks: [
+          { p: 'Du meldest dich mit einem Passkey im Online-Wallet von bleib an. Das bleib-Plugin aus dem ChatGPT-Verzeichnis verbindet sich mit diesem Wallet. Es kann unterstützte Vorlieben fürs Schreiben und Essen verwenden, die du freigibst. Unter „Aktivität“ siehst du, was geteilt wurde. Unter „KIs“ kannst du die Verbindung trennen.' },
+          { p: 'Wenn ChatGPT das Plugin nutzt, erhält OpenAI die freigegebenen Vorlieben. Für diese Daten gelten die Bedingungen von OpenAI und deine Einstellungen in ChatGPT.' },
+          { refs: [{ name: 'Datenschutzhinweise für das Online-Wallet', href: 'https://my.bleib.dev/privacy', v: 'Was bleib speichert, wofür und wie du das Plugin trennst oder dein bleib-Konto löschst.' }] },
+          { p: 'Unter „Einstellungen“ kannst du ein verschlüsseltes Backup aus dem Online-Wallet exportieren. Bewahre dein Wiederherstellungspaket so auf, dass du es auch findest, wenn du keinen Zugriff mehr auf deinen Passkey oder deine Passphrase hast.' },
+        ],
       },
       {
         h: 'Deine Inhalte und KI-Dienste',
