@@ -30,6 +30,21 @@ export class TypedDraft {
     this.announced = personal.includes(kind) && payload !== null ? { kind, payload, text: current } : undefined;
   }
 
+  // Some editors apply a trusted beforeinput themselves without emitting input. Only its exact announced edit counts.
+  settleBeforeInput(current: string, now: number) {
+    current = current.replaceAll('\u00a0', ' ');
+    const announced = this.announced;
+    this.announced = undefined;
+    if (!this.valid || !announced || announced.text !== this.value || !replacedRange(this.value, current, announced.payload)) {
+      this.valid = false;
+      return false;
+    }
+    this.value = current;
+    this.expected = undefined;
+    this.keyAt = now;
+    return true;
+  }
+
   input(current: string, data: string | null, kind: string, now: number) {
     current = current.replaceAll('\u00a0', ' ');
     const announced = this.announced;

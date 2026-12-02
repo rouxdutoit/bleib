@@ -1,5 +1,5 @@
 import type { Reply } from './messages';
-import { destination, signedIn, type Site } from './providers';
+import { chatSessionPresent, destination, type Site } from './providers';
 
 // L3: what bleib is doing on one AI tab, for the quiet status mark at the composer and for the popup.
 export const tabStatuses = ['active', 'paused-on-site', 'needs-access', 'disconnected', 'page-changed', 'locked'] as const;
@@ -71,7 +71,7 @@ export function watchTabStatus(signal: AbortSignal, request: (action: string, va
     changed(value);
   };
   // Whether the page shows its own account control goes with each report, for Bring your memories' Signed In.
-  const account = () => { const site = destination(location.href)?.site; return Boolean(site && signedIn(site)); };
+  const account = () => { const site = destination(location.href)?.site; return Boolean(site && chatSessionPresent(site)); };
   const reporter = pageReporter(recognised => { void request('page-state', { recognised, account: account() }).then(result => take(result.value)); });
   const refresh = () => request('tab-status').then(result => take(result.value));
   // A push without a status asks the tab to look again with its own account, which only the tab knows.

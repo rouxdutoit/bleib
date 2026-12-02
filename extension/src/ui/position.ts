@@ -52,83 +52,80 @@ export function composerAnchor(...surfaces: HTMLElement[]) {
     const active = Boolean(bounds?.width && bounds.height);
     proxy.hidden = !active;
     if (active && bounds) setPoint(proxy, bounds.top, bounds.left);
-    const dock = active && bounds ? freeDock(bounds, surfaces[0]!) : undefined;
-    for (const surface of surfaces) attach(surface, active ? bounds : undefined, dock);
+    // Measure after applying the public composer width: a previous narrow card's extra wrapping must not decide fit.
+    for (const surface of surfaces) if (bounds) surface.style.setProperty('--composer-width', bounds.width + 'px');
+    const fits = active && bounds && frame ? fitsAbove(bounds, surfaces[0]!, frame) : undefined;
+    for (const surface of surfaces) attach(surface, active ? bounds : undefined, fits);
   }
   return { proxy, place, disconnect: () => observer.disconnect() };
 }
 
-type Dock = { side: 'below'; top: number } | { side: 'above'; bottom: number };
-
-function attach(surface: HTMLElement, bounds: DOMRect | undefined, dock: Dock | undefined) {
+function attach(surface: HTMLElement, bounds: DOMRect | undefined, fits: boolean | undefined) {
   surface.toggleAttribute('data-composer-attached', Boolean(bounds));
   surface.removeAttribute('data-no-room');
-  if (dock) surface.dataset.dock = dock.side;
-  else surface.removeAttribute('data-dock');
+  surface.removeAttribute('data-dock');
   if (!bounds) {
-    for (const property of ['--anchor-block', '--anchor-inline', '--composer-inline', '--dock-top']) surface.style.removeProperty(property);
+    for (const property of ['--anchor-block', '--anchor-inline', '--composer-inline']) surface.style.removeProperty(property);
     return;
   }
   const gap = parseFloat(getComputedStyle(surface).scrollMargin);
-  surface.toggleAttribute('data-no-room', bounds.top <= gap || bounds.top >= innerHeight);
-  surface.style.setProperty('--composer-bottom', (dock?.side === 'above' ? dock.bottom : innerHeight - bounds.top + gap) + 'px');
-  surface.style.setProperty('--dock-top', (dock?.side === 'below' ? dock.top : 0) + 'px');
+  surface.toggleAttribute('data-no-room', fits === false || bounds.top <= gap || bounds.top >= innerHeight);
+  surface.style.setProperty('--composer-bottom', (innerHeight - bounds.top + gap) + 'px');
   surface.style.setProperty('--composer-width', bounds.width + 'px');
   surface.style.setProperty('--anchor-inline', bounds.left + 'px');
   surface.style.setProperty('--composer-inline', bounds.left + 'px');
 }
 
-// The AI's greeting, and the line under it, often fill the band just above an empty composer ("Ready when you are.",
-// ChatGPT's "This chat can reference memory…"). The ask never covers that text and never hides
-// what Add adds, so it docks in free room instead: below the composer, then above the greeting. Every line
-// of the page's own text counts, not only headings; a conversation that scrolls under the composer doesn't.
-function freeDock(frame: DOMRect, surface: HTMLElement): Dock | undefined {
+// Every attached card stays directly above its composer. A decorative greeting may pass behind this transient layer;
+// a provider control may not. If this one band cannot hold the full preview, the existing Open bleib route takes over.
+function fitsAbove(frame: DOMRect, surface: HTMLElement, composer: HTMLElement) {
   const style = getComputedStyle(surface);
   const gap = parseFloat(style.scrollMargin);
-  const height = Math.max(pixels(style.getPropertyValue('--chat-ask-height')), surface.getBoundingClientRect().height);
-  const lines = (top: number, bottom: number) => pageText({ top, bottom, left: frame.left, right: frame.right });
-  let taken = lines(frame.top - gap - height, frame.top - gap);
-  if (!taken.length) return undefined;
-  // Free room keeps a full gap from the page's own lines on both sides, never touching one (re-test of 0.9.11: on Claude's
-  // incognito chat the ask docked below sat flush on "Incognito sessions stay out of your history…").
-  const below = frame.bottom + gap;
-  if (below + height + gap <= innerHeight && !lines(frame.bottom, below + height + gap).length) return { side: 'below', top: below };
-  // Above the greeting: the top of the text block over the composer, climbed line by line until free room shows.
-  for (let step = 0; step < 6 && taken.length; step++) {
-    const top = Math.min(...taken.map(line => line.top));
-    if (top - gap - height < gap) return undefined;
-    taken = lines(top - 2 * gap - height, top - gap);
-    if (!taken.length) return { side: 'above', bottom: innerHeight - top + gap };
-  }
-  return undefined;
+  // The available viewport can cap the layer before this measurement. Its overflowing content still needs its whole
+  // height; reading only the capped box would mistake a clipped preview for a card that fits.
+  const bounds = surface.getBoundingClientRect();
+  const height = Math.max(pixels(style.getPropertyValue('--chat-ask-height')), bounds.height, surface.scrollHeight);
+  if (frame.top - gap - height < gap) return false;
+  // The explicit fallback is a compact leading key. Controls at the opposite edge still block a full card, not this key.
+  const width = surface.matches('.composer-no-room') ? bounds.width : frame.width;
+  return !providerControlIn({ top: frame.top - gap - height, bottom: frame.top - gap, left: frame.left, right: frame.left + width }, composer);
 }
 
 type Area = { top: number; bottom: number; left: number; right: number };
 const meets = (box: DOMRect | Area, area: Area) => box.bottom > area.top && box.top < area.bottom && box.right > area.left && box.left < area.right;
 
-// The lines of the page's own visible text in an area. A container that scrolls (the conversation, a sidebar's list)
-// and the page's open popovers and dialogs are passed over: neither is the page's greeting. Fixed and positioned parts
-// of the page can sit outside their parents' boxes, so every other element is entered.
-function pageText(area: Area) {
-  const found: DOMRect[] = [];
-  const range = document.createRange();
-  const visit = (node: Element) => {
-    for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        if (!child.textContent?.trim() || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-        range.selectNodeContents(child);
-        for (const line of range.getClientRects()) if (line.width && line.height && meets(line, area)) found.push(line);
-      } else if (child instanceof Element && !(child instanceof HTMLScriptElement || child instanceof HTMLStyleElement)) {
-        // A popover or dialog the page opens over everything is passing, not its greeting: it never moves the ask (a
-        // page could otherwise shift Add under a cover, loop 5 security P2-1).
-        if (child.matches(':popover-open, dialog[open]')) continue;
-        if (child.scrollHeight > child.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(child).overflowY)) continue;
-        visit(child);
-      }
+// Observed new-chat help copy, not an app action: these exact external documents may sit behind the transient card.
+// Keep the exception provider-bound and semantic; navigation, button roles and other links still reserve their space.
+const introHelpDocuments: Record<string, readonly string[]> = {
+  'https://gemini.google.com': [
+    'https://support.google.com/gemini/answer/13275745?p=temp_chats#temp_chats',
+    'https://support.google.com/gemini/answer/13666746',
+  ],
+};
+
+function helpCopyLink(control: HTMLElement) {
+  return control instanceof HTMLAnchorElement && control.target === '_blank' &&
+    control.parentElement?.matches('p:not([role])') && (control.getAttribute('role') ?? 'link') === 'link' && !control.hasAttribute('aria-haspopup') &&
+    !control.closest('nav, header, footer, [role=navigation], [role=toolbar], [role=menu], button, label') &&
+    Boolean(introHelpDocuments[location.origin]?.includes(control.href));
+}
+
+function providerControlIn(area: Area, composer: HTMLElement) {
+  const controls = 'button, a[href], input:not([type=hidden]), textarea, select, summary, ' +
+    '[role=button], [role=link], [role=menuitem], [role=combobox], [role=textbox], [contenteditable=true]';
+  return [...document.querySelectorAll<HTMLElement>(controls)].some(control => {
+    // A passing page popover must not reposition Add underneath a cover; click guarding handles those layers.
+    if (control.closest(':popover-open, dialog[open]') || !control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const box = control.getBoundingClientRect();
+    if (!box.width || !box.height || !meets(box, area)) return false;
+    if (helpCopyLink(control)) return false;
+    // Historical Copy/Retry actions scroll with the conversation behind this transient layer. They are not persistent
+    // composer controls; treating their entire scroll panel as a collision would suppress ordinary suggestions.
+    for (let parent = control.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (!parent.contains(composer) && parent.scrollHeight > parent.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(parent).overflowY)) return false;
     }
-  };
-  if (document.body) visit(document.body);
-  return found;
+    return true;
+  });
 }
 
 // A length token as the browser reads it on a custom property ("2.5rem", "192px"), in pixels.
@@ -155,7 +152,7 @@ export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement) {
   tells.toggleAttribute('data-ask-has-priority', Boolean(obstructed));
 }
 
-export function duration(node: HTMLElement, token: '--notification-time' | '--notification-tip-time' | '--typeahead-time' | '--busy-delay') {
+export function duration(node: HTMLElement, token: '--notification-time' | '--notification-tip-time' | '--typeahead-time' | '--busy-delay' | '--pill-preview-delay' | '--pill-preview-leave') {
   const value = getComputedStyle(node).getPropertyValue(token).trim();
   return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
 }

@@ -8,7 +8,9 @@ export const providers = {
     composer: ['[role="textbox"].tiptap.ProseMirror[contenteditable="true"]', '.tiptap.ProseMirror[contenteditable="true"], .ProseMirror[contenteditable="true"][data-placeholder]'],
     route: /^(?:\/|\/new\/?|\/chat\/[\w-]+\/?)$/ },
   gemini: { name: 'Gemini', origin: 'https://gemini.google.com', chat: '/app',
-    composer: ['rich-textarea [role="textbox"][contenteditable="true"]', 'rich-textarea .ql-editor[contenteditable="true"]'],
+    // Observed 1 December: the signed-in page also uses a labelled editable div inside main's form, with no rich-textarea.
+    composer: ['rich-textarea [role="textbox"][contenteditable="true"]', 'rich-textarea .ql-editor[contenteditable="true"]',
+      'main form [role="textbox"][contenteditable="true"][aria-label="Ask Gemini"]'],
     route: /^\/app(?:\/[\w-]+)?\/?$/ },
 } as const;
 
@@ -63,6 +65,14 @@ const accounts: Record<Site, string> = {
   gemini: 'a[aria-label^="Google Account"], a[aria-label^="Google-Konto"]',
 };
 export const signedIn = (site: Site, root: Document = document) => Boolean(root.querySelector(accounts[site]));
+
+export function chatSessionPresent(site: Site, root: Document = document) {
+  if (signedIn(site, root)) return true;
+  if (site !== 'claude') return false;
+  // Claude hides its profile control in incognito. This exact control informs chat status, never identity or import.
+  const exits = visibleMatches(root, 'button[aria-label="Exit incognito"]');
+  return exits.length === 1 && !exits[0]!.matches(':disabled, [aria-disabled="true"]');
+}
 
 export function surface(route: ReturnType<typeof destination>, root: Document = document) {
   if (!route) return { state: 'paused' } as const;

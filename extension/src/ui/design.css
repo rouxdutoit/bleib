@@ -148,6 +148,11 @@
   --form-popup-inset: var(--space-2);
   --checkbox-glyph: var(--space-4);
   --memory-pill-gap: .3125rem;
+  --memory-pill-max: 12rem;
+  --pill-detail-width: 20rem;
+  --pill-detail-max-height: 15rem;
+  --pill-preview-delay: 200ms;
+  --pill-preview-leave: 120ms;
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
   --memory-toolbar-icon-target: var(--control-height);
@@ -282,6 +287,11 @@
   --notice-symbol-size: 14px;
   --notice-tile: 22px;
   --notice-tile-radius: 6px;
+  /* The current site's two-line notification header; the tile spans its title and purpose. */
+  --notice-header-tile: 36px;
+  --notice-header-tile-radius: 9px;
+  --notice-header-mark: 18px;
+  --notice-header-primary-inline: 10px;
   /* Pills on yellow: no edge, fully round, 4 / 10 / 4 / 8. */
   --notice-pill: rgb(255 255 255 / .85);
   --notice-pill-block: 4px;
@@ -324,9 +334,9 @@
   --private-button: #ffffff;
   --private-button-ink: #0a0a0a;
   --private-button-hover: #ebebeb;
-  --private-tile: 36px;
-  --private-tile-radius: 9px;
-  --private-mark: 18px;
+  --private-tile: var(--notice-header-tile);
+  --private-tile-radius: var(--notice-header-tile-radius);
+  --private-mark: var(--notice-header-mark);
   --private-inset: 10px;
   --private-leading: 12px;
   --private-gap: 8px;
@@ -345,9 +355,7 @@
   --composer-width: 100vw;
   /* The composer's leading edge, kept apart from --anchor-inline, which a popover resets to its own anchor. */
   --composer-inline: auto;
-  /* Set by bleib at a chat (ui/position.ts): where the ask docks when the AI's own text fills the band above the
-     composer (--dock-top below it, --composer-bottom above the greeting), and the height of an ask a tell stacks by. */
-  --dock-top: 0px;
+  /* The height of an ask a tell stacks above, always on the upper side of the composer. */
   --ask-height: 0px;
   --held-height: 0px; /* and the height bleib's private frame drew its notice at (ui/position.ts holdHeight) */
   --anchor-block: auto;
@@ -739,7 +747,7 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .surface[data-composer-attached] {
   inset: auto auto var(--composer-bottom) var(--anchor-inline);
-  inline-size: min(var(--floating-width), var(--composer-width));
+  inline-size: var(--composer-width);
   max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
 }
 @supports (bottom: anchor(top)) {
@@ -764,7 +772,7 @@ html:has(> body.popup) { overflow: hidden; }
 .surface.chat-tells[data-composer-attached], .chat-tells[data-composer-attached] .popover-panel.chat-receipt-tell {
   inset: auto auto var(--composer-bottom) var(--composer-inline);
   margin-inline: 0;
-  inline-size: min(var(--floating-width), var(--composer-width));
+  inline-size: var(--composer-width);
   max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
 }
 @supports (bottom: anchor(top)) {
@@ -780,22 +788,6 @@ html:has(> body.popup) { overflow: hidden; }
   .surface.chat-tells[data-composer-attached][data-above-ask] {
     bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--ask-height) + 2 * var(--chat-anchor-gap));
   }
-}
-/* When the AI's own text fills the band above the composer (a new chat's greeting and the line under it), the ask and
-   its tells dock in free room instead, whole and never covering that text: below the
-   composer, or above the greeting. Add never shows without what it adds. */
-.surface[data-composer-attached][data-dock] { left: var(--anchor-inline); }
-.surface[data-composer-attached][data-dock="above"] { top: auto; bottom: var(--composer-bottom); }
-.surface[data-composer-attached][data-dock="below"] {
-  top: var(--dock-top); bottom: auto;
-  max-block-size: calc(100dvh - var(--dock-top) - var(--chat-anchor-gap));
-}
-.surface.chat-tells[data-composer-attached][data-dock="above"][data-above-ask] { bottom: calc(var(--composer-bottom) + var(--ask-height) + var(--chat-anchor-gap)); }
-.surface.chat-tells[data-composer-attached][data-dock="below"][data-above-ask] { top: calc(var(--dock-top) + var(--ask-height) + var(--chat-anchor-gap)); }
-/* A receipt opened from a tell docked below the composer opens there too, never over the page's greeting (0.9.11 P2). */
-.chat-tells[data-composer-attached][data-dock="below"] .popover-panel.chat-receipt-tell {
-  inset: var(--dock-top) auto auto var(--composer-inline);
-  max-block-size: calc(100dvh - var(--dock-top) - var(--chat-anchor-gap));
 }
 /* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
@@ -921,7 +913,7 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .surface[data-composer-attached] { scroll-margin: var(--chat-anchor-gap); }
 .surface:empty { display: none; }
-.surface.quiet:not(:has(.card, .bleib-card)) { inline-size: max-content; max-inline-size: calc(100vw - 2 * var(--space-3)); }
+.surface.quiet:not(:has(.card, .bleib-card, .chat-card)) { inline-size: max-content; max-inline-size: calc(100vw - 2 * var(--space-3)); }
 .surface:not([data-composer-attached]):has(.card, .bleib-card) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
 .surface > .status { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--cell); }
 .surface :is(.card, .bleib-card) { max-block-size: inherit; overflow: auto; overscroll-behavior: contain; }
@@ -939,10 +931,11 @@ html:has(> body.popup) { overflow: hidden; }
   font: var(--type-control); letter-spacing: var(--track-control);
 }
 .chat-ask .quiet-action { margin-inline: 0; }
-.surface.quiet:has(> .chat-ask) {
+.surface.quiet:not([data-composer-attached]):has(> .chat-ask) {
   inline-size: max-content;
   max-inline-size: min(var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
 }
+.surface.composer-no-room { --chat-ask-height: var(--composer-send-size); inline-size: max-content; }
 .chat-ask {
   box-sizing: border-box;
   display: flex; align-items: center; position: relative;
@@ -1006,7 +999,7 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-ask-info .bleib-card-pills { flex: 0 1 auto; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
 .chat-ask-info .bleib-card-pills > li { display: flex; min-inline-size: 0; }
 .chat-ask-info .pill { white-space: nowrap; min-inline-size: 0; }
-.chat-ask-info .pill > .page-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-ask-info .pill > span:not(.chat-ask-label-hidden) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-ask .chat-ask-button {
   flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0; padding-inline: var(--space-2);
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
@@ -1015,6 +1008,32 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-ask .chat-ask-button.primary {
   padding: var(--notice-primary-block) var(--notice-primary-inline); font-weight: var(--weight-semibold);
 }
+/* The everyday ask matches the current BleibCard on bleib.dev: title and purpose next to the app tile, actions at
+   the trailing edge, and the details beneath. The header never shares a row with the pills. */
+.chat-ask.chat-suggestion {
+  --bleib-card-tile: var(--notice-header-tile);
+  --bleib-card-tile-radius: var(--notice-header-tile-radius);
+  --bleib-card-mark: var(--notice-header-mark);
+  display: grid; align-items: start; gap: var(--bleib-card-gap); min-block-size: 0; max-block-size: none; overflow: visible;
+  padding: var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-leading);
+  border-radius: var(--radius-chat-card);
+}
+.chat-ask-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  column-gap: var(--bleib-card-gap); min-inline-size: 0;
+}
+.chat-ask-head > .bleib-card-mark { grid-row: 1 / 3; }
+.chat-ask-head > .chat-title { grid-column: 2; grid-row: 1; }
+.chat-ask-head .chat-title-text { color: var(--notice-ink); font-weight: var(--weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-ask-actions { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: var(--chat-ask-gap); }
+.chat-ask-sub {
+  grid-column: 2 / 4; grid-row: 2; min-inline-size: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--notice-title); font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
+}
+.chat-suggestion > .chat-ask-info { display: grid; min-inline-size: 0; padding: 0; gap: var(--bleib-card-gap); }
+.chat-suggestion .chat-ask-info > .share-always { justify-self: start; }
+.chat-suggestion .chat-ask-button.primary { padding-inline: var(--notice-header-primary-inline); }
+.chat-suggestion > .private-waiting { justify-self: start; min-inline-size: 0; max-inline-size: 100%; white-space: normal; text-align: start; }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 /* A card title runs the card's full width before it wraps, as a notification's does; balancing left the German working
    rule question on two half-empty lines. Pretty wrapping still avoids a lone last word. */
@@ -1027,6 +1046,25 @@ html:has(> body.popup) { overflow: hidden; }
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
+.bleib-card-pills > li > .pill[data-ui=pill] { box-sizing: border-box; max-inline-size: min(var(--memory-pill-max), 100%); }
+.pill-preview-trigger {
+  display: flex; flex: 1 1 auto; align-items: center; gap: var(--memory-pill-gap); min-inline-size: 0; min-block-size: var(--target-accessory);
+  margin: calc(-1 * var(--notice-pill-block)) 0; padding: var(--notice-pill-block) 0; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit;
+  box-shadow: none; backdrop-filter: none; font: inherit; letter-spacing: inherit; text-align: start; cursor: help;
+}
+.pill-preview-trigger > .symbol { flex: none; }
+.pill-preview-label { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pill-preview-trigger:not(:disabled):is(:hover, :active, [aria-busy=true]) { background: transparent; color: inherit; opacity: 1; }
+/* A fact's preview is a separate native hint, never a stretched pill; the × keeps its place and its full hit area. */
+.pill-detail {
+  box-sizing: border-box; inline-size: min(var(--pill-detail-width), calc(100vw - 2 * var(--space-3)));
+  max-block-size: min(var(--pill-detail-max-height), calc(100dvh - 2 * var(--space-3)));
+  overflow: auto; overflow-wrap: anywhere; white-space: normal; padding: var(--space-3); border-radius: var(--radius-group);
+  border: var(--rule) solid var(--window-line); background: var(--window-cell); color: var(--window-ink);
+  font: var(--type-site-foot); letter-spacing: var(--track-site-foot); text-align: start; box-shadow: var(--shadow);
+}
+.pill-detail-words { display: block; min-inline-size: 0; white-space: normal; }
+.pill-detail:not([popover]) { position: fixed; inset: var(--anchor-block) auto auto var(--anchor-inline); scroll-margin: var(--space-2); }
 /* The editable rule pill is as wide as its words and grows as you type, up to its maximum. */
 .bleib-card-pills input.pill[data-ui=pill] {
   field-sizing: content; inline-size: auto; min-inline-size: var(--target-accessory); max-inline-size: min(100%, var(--notice-edit-max));
@@ -1229,7 +1267,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
 /* The private ask: bleib's own frame at the composer, over an unseen stand-in that gives it its height. */
-.surface.quiet:has(> .private-ask) { inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3))); }
+.surface.quiet:has(> .private-ask):not([data-composer-attached]) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
 .private-ask { position: relative; display: block; inline-size: 100%; min-block-size: var(--held-height); background: none; box-shadow: none; padding: 0; }
 .private-ask > .private-notice[aria-hidden="true"] { visibility: hidden; }
 .private-ask-frame {
@@ -2036,6 +2074,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
 }
 .menu-items:focus { outline: none; }
 @supports (position-area: block-end) {
+  .pill-detail[popover] { position-area: block-start; position-try-fallbacks: block-start span-inline-end, block-start span-inline-start; margin-block-end: var(--space-2); }
   .menu-items[popover] { position-area: block-end span-inline-end; }
   /* On a row that sits on the composer a menu opens upward and keeps the draft and Send in view. */
   .menu-items.opens-up[popover] { position-area: block-start span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
@@ -2851,6 +2890,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* LOOPFIX 8: the passphrase rule sits once, under the field it is about, with bleib's suggestion one tap away. */
 .passphrase-hint { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-2); }
 .passphrase-hint > .passphrase-rule { flex: 1 1 0; min-inline-size: 0; margin: 0; }
-.passphrase-hint > button { flex: none; }
+/* A quiet action normally gives its text's inset back with negative margins. In this full-width flex row that put
+   Suggest One 4 px beyond the sheet's padded scroll edge. Keep its whole button and focus ring inside the row. */
+.passphrase-hint > button { flex: none; margin-inline: 0; }
 .automatic-setting { display: grid; gap: var(--space-1); }
 .automatic-footnote { margin: 0; }

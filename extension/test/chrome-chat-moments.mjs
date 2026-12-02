@@ -1,7 +1,7 @@
 // Real-Chrome captures and checks of every in-page moment on the provider fixtures (blueprints 10–14, decisions 6, 8–10):
 // the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
 // the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
-// Asks float 8 px above the composer on its leading edge, never wider, and never move the composer, the draft or Send;
+// Asks float 8 px above the composer on its leading edge and with its full width, and never move the composer, the draft or Send;
 // tells take the ask's place there, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -55,14 +55,8 @@ function placement(root, state) {
     const surface = ask.parentElement;
     const shownCards = [...surface.children].filter(node => node.checkVisibility()).map(rect);
     const lowest = Math.max(...shownCards.map(card => card.bottom));
-    // Over a greeting the ask docks in free room (0.9.11 P0): 8 px below the composer, or 8 px above the greeting.
-    if (surface.dataset.dock === 'below') {
-      const highest = Math.min(...shownCards.map(card => card.top));
-      if (Math.abs(highest - frame.bottom - 8) > 0.5) issues.push(`the ask docked below sits ${highest - frame.bottom} px under the composer, not 8`);
-      if (lowest > innerHeight) issues.push('the ask docked below leaves the window');
-    } else if (surface.dataset.dock === 'above') {
-      if (lowest > frame.top - 8) issues.push('the ask docked above the greeting reaches the composer');
-    } else if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
+    if (surface.dataset.dock) issues.push('the ask left its fixed composer band');
+    if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
     // Add never stands alone: what it adds shows with it (0.9.11 P0, the Add tap is the consent).
     const add = ask.querySelector('.share-confirm');
     const info = ask.querySelector('.chat-ask-info');
@@ -71,7 +65,7 @@ function placement(root, state) {
       if (!info?.checkVisibility() || !rect(info).width || !pills.length) issues.push('Add shows without what it adds');
     }
     if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the ask starts ${box.left - frame.left} px from the composer's leading edge`);
-    if (box.width > frame.width + 0.5) issues.push('the ask is wider than the composer');
+    if (ask.matches('.chat-card') && Math.abs(box.width - frame.width) > 0.5) issues.push('the ask does not match the composer width');
     if (overlaps(box, frame) || overlaps(box, send)) issues.push('the ask covers the composer or Send');
   }
   for (const tip of root.querySelectorAll('.tip-popover:popover-open')) {
@@ -100,20 +94,13 @@ function placement(root, state) {
     }
     if (card && overlaps(box, card)) issues.push('the tell covers the card at the composer');
     if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the tell starts ${box.left - frame.left} px from the composer's leading edge`);
+    if (Math.abs(box.width - frame.width) > 0.5) issues.push('the tell does not match the composer width');
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
   }
-  // bleib never covers the AI's own top bar or, with an ask, its greeting (real-site findings 4 and 22).
-  const page = [...document.querySelectorAll('.conversation > h1, .account-bar, .greeting, .greeting-note')].filter(node => node.checkVisibility());
-  const words = node => { const text = document.createRange(); text.selectNodeContents(node); return text.getBoundingClientRect(); };
+  // Decorative greetings can sit behind the transient card. The account bar remains an essential control.
+  const page = [...document.querySelectorAll('.account-bar')].filter(node => node.checkVisibility());
   for (const node of [ask, tell].filter(item => item?.checkVisibility())) {
-    for (const own of page) {
-      if (overlaps(rect(node), own.matches('.greeting, .greeting-note') ? words(own) : rect(own))) issues.push(`bleib covers the page's ${own.className || own.tagName}`);
-      // A full gap (8 px) from the page's own lines, never touching them (re-test of 0.9.11, N15 residue).
-      const line = own.matches('.greeting, .greeting-note') ? words(own) : undefined;
-      const box = rect(node);
-      const apart = line && Math.max(line.top - box.bottom, box.top - line.bottom);
-      if (line && line.left < box.right && line.right > box.left && apart >= 0 && apart < 7.5) issues.push(`bleib sits ${apart.toFixed(1)} px from the page's ${own.className}`);
-    }
+    for (const own of page) if (overlaps(rect(node), rect(own))) issues.push('bleib covers the account controls');
   }
   if (state === 'receipt') {
     const panel = root.querySelector('.chat-receipt-tell:popover-open');
@@ -154,7 +141,7 @@ function placement(root, state) {
   }
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
-    if (offer.querySelector('.save-exact') || !offer.querySelector('.pill[title]')) issues.push('Save to bleib? shows the fact twice');
+    if (offer.querySelector('.save-exact') || !offer.querySelector('.pill .pill-preview-trigger[aria-controls]')) issues.push('Save to bleib? has no full-detail preview');
   }
   // The warning's … menu opens upward from the row on the composer and covers neither the draft nor Send (loop 1 P2-6).
   if (state === 'warning-menu') {
@@ -342,7 +329,7 @@ export async function chatMoments({ color, locale, output, found }) {
         await clickShadow('.chat-tells .receipt-popover > button');
         await waitShadow('.chat-receipt-tell .save-exact');
         // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
-        const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => node.textContent.trim()); }');
+        const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()); }');
         if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
           (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
         await capture('receipt');
@@ -770,7 +757,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await enter();
           try {
             await waitShadow('.chat-ask.chat-add');
-            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill")].map(node => node.textContent.trim()); }');
+            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()); }');
             if (JSON.stringify(pills) !== JSON.stringify(say.receiptPills)) problems.push(`the ${how} ask offers ${JSON.stringify(pills)}`);
           } catch { problems.push(`a ${how} draft got no ask: ${await editor.innerText()}`); }
           if (!problems.length) delete found[`${color} ${locale} ${site} ask-${how}`];
@@ -907,40 +894,40 @@ export async function chatMoments({ color, locale, output, found }) {
       if (!back) problems.push('the chat is not brought back after unlocking');
       await owner.goto(`chrome-extension://${id}/owner.html`);
       if (!problems.length) delete found[key];
-      // Real-site finding 22 and the 0.9.11 P0: a new chat's greeting fills the band above the composer. The ask docks
-      // whole in free room, with its pills beside Add, and covers neither the greeting, the line under it nor the top
-      // bar: above the greeting when the composer sits at the bottom, below the composer when it sits mid-window.
+      // Founder correction: decorative greetings stay behind a card anchored directly to its composer, including
+      // a centred new-chat composer. The card never climbs above the greeting or jumps to the top of the page.
       const dockOf = () => inShadow('function (root) { return root.querySelector("aside.surface:not(.chat-tells)")?.dataset.dock ?? "none"; }');
-      // Re-test of 0.9.11 (N15 residue): with the page's own line just under the composer, as Claude's incognito chat
-      // shows it, the ask keeps a full gap from it and docks above the greeting instead of touching it.
-      for (const [shape, side] of [['1', 'above'], ['centred', 'below'], ['incognito', 'above']]) {
+      // The same fixed band applies with the fixture's secondary incognito line.
+      for (const [shape, side] of [['1', 'none'], ['centred', 'none'], ['incognito', 'none']]) {
         await chat.goto(sites[site] + (sites[site].includes('?') ? '&' : '?') + 'greeting=' + shape);
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
         const greeted = await typeAsk(say.query, '.chat-ask.chat-add');
         const docked = await dockOf();
         await capture({ 1: 'ask-greeting', centred: 'ask-greeting-centred', incognito: 'ask-greeting-incognito' }[shape], docked === side ? greeted : [...greeted, `the ask over the greeting docked ${docked}, not ${side}`]);
-        if (shape === 'centred' && docked === 'below') {
-          // 0.9.11 P2: the ask's … menu opens away from the composer, here below the ask docked under it, never over the draft.
+        if (shape === 'centred' && docked === 'none') {
+          // The ask's … menu opens away from the composer, above its trigger, never over the draft.
           await clickShadow('.chat-add .share-more .menu-trigger');
           await waitShadow('.menu-items:popover-open');
           const away = await inShadow(`function (root) {
             const trigger = root.querySelector('.chat-add .share-more .menu-trigger')?.getBoundingClientRect();
             const menu = root.querySelector('.share-more .menu-items:popover-open')?.getBoundingClientRect();
-            return trigger && menu ? menu.top >= trigger.bottom - 1 : null; }`);
+            return trigger && menu ? menu.bottom <= trigger.top + 1 : null; }`);
           await capture('ask-greeting-centred-menu', away ? [] : ['the ask’s … menu opened over the composer']);
           await chat.keyboard.press('Escape');
-          // 0.9.11 P2: Add, then View Receipt: the receipt opens where the tell is, below the composer, never over the greeting.
+          // Add, then View Receipt: the receipt stays on the upper side of the composer too.
           await waitShadow('.menu-items:popover-open', true);
           await clickShadow('.chat-add .share-confirm');
           await waitShadow('.chat-tells .receipt-popover > button');
           await clickShadow('.chat-tells .receipt-popover > button');
           await waitShadow('.chat-receipt-tell .save-exact');
-          const below = await inShadow(`function (root) {
+          const above = await inShadow(`function (root) {
             const tells = root.querySelector('.chat-tells');
             const panel = root.querySelector('.chat-receipt-tell:popover-open')?.getBoundingClientRect();
-            if (!tells || !panel || tells.dataset.dock !== 'below') return null;
-            return panel.top >= parseFloat(getComputedStyle(tells).getPropertyValue('--dock-top')) - 1; }`);
-          await capture('ask-greeting-centred-receipt', below !== true ? ['the receipt opened over the greeting, above the composer'] : []);
+            if (!tells || !panel || tells.dataset.dock === 'below') return null;
+            const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
+            const composer = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor;
+            return panel.bottom <= composer.getBoundingClientRect().top - 8 + 1; }`);
+          await capture('ask-greeting-centred-receipt', above !== true ? ['the receipt opened below the composer'] : []);
           await chat.keyboard.press('Escape');
         }
       }
@@ -1029,7 +1016,7 @@ export async function siteDemo({ locale, found }) {
     };
     const offered = async () => {
       for (let i = 0; i < 100; i++) {
-        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill")].map(node => node.textContent.trim()) : null; }');
+        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()) : null; }');
         if (pills) return pills;
         await delay(50);
       }

@@ -46,6 +46,8 @@ const trip = /^(?:i(?: am|['’]m) (?:currently |now )?(?:planning|going on|taki
 const answers = /^(?:i (?:prefer|like|want)|ich (?:bevorzuge|mag|möchte)) (short|brief|concise|long|detailed|kurze|knappe|lange|ausführliche) (?:answers|replies|antworten)(?: (?:with|in) (?:bullet points|bullets|lists)| (?:mit|in) (?:stichpunkten|aufzählungen|listen))?$/iu;
 const answerLabels = { short: [['Short answers', 'Kurze Antworten'], ['Short bulleted answers', 'Kurze Stichpunkte']],
   long: [['Long answers', 'Lange Antworten'], ['Long bulleted answers', 'Lange Stichpunkte']] } as const;
+// Only these explicit weekly exceptions have this meaning; another fish, frequency or qualification keeps its words.
+const mostlyVegetarian = /^(?:i eat fish once a week, otherwise vegetarian|i am mostly vegetarian; i eat fish once a week|ich esse einmal pro woche fisch, (?:sonst|ansonsten) vegetarisch|ich esse überwiegend vegetarisch; einmal pro woche esse ich fisch)$/iu;
 const isKind = (kind: string | undefined): kind is Kind => (kinds as readonly string[]).includes(kind ?? '');
 // The same symbols the wallet's closed facts use: a cup for a drink, the Preferences slider for how answers read.
 const slotSymbols: Partial<Record<string, SymbolName>> = { 'food.drink': 'local_cafe', 'format.length': 'tune', 'format.language': 'tune' };
@@ -90,6 +92,9 @@ function sentenceLabel(statement: string, kind: string | undefined, language: La
 
 export function shortLabel(memory: string, kind: string | undefined, language: Language): ShortLabel {
   const statement = memory.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[.!]+$/u, '');
+  if (kind === 'preferences' && mostlyVegetarian.test(statement)) {
+    return { text: language === 'de' ? 'Meist vegetarisch' : 'Mostly vegetarian', symbol: 'eco' };
+  }
   const known = knownFactLabel(statement, kind, language, true) ?? everydayLabel(statement, language) ?? sentenceLabel(statement, kind, language);
   if (known) return known;
   if (!statement) return kindDetailLabel(kind, language);

@@ -208,7 +208,9 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await alert.waitFor({ state: 'detached' });
     await waitFor(async () => await liveCount(s) === 0, 'finding 31: one Delete did not take out the selection');
     const banner = owner.locator('.status-banner');
-    await banner.getByText(t(`${total} memories`, `${total} Erinnerungen`), { exact: true }).waitFor();
+    const countLabel = banner.locator('.pill .pill-preview-label');
+    await countLabel.waitFor();
+    assert.equal(await countLabel.innerText(), t(`${total} memories`, `${total} Erinnerungen`));
     // The tell stays while the pointer rests on it, as a macOS banner does; a slow run would otherwise outlast it.
     await banner.hover();
     await picture(owner, `${locale}-library-deleted-undo`);

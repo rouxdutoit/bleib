@@ -68,9 +68,12 @@ try {
       const oversized = await page.addStyleTag({ content: '.search-field .owner-icon { inline-size: 300px; block-size: 300px; }' });
       await assert.rejects(checkDesktopDesign(page, 'oversized search glyph'), /component bounds/u);
       await oversized.evaluate(node => node.remove());
-      const tallAsk = await page.addStyleTag({ content: '.chat-ask { block-size: 45px; }' });
+      const tallAsk = await page.addStyleTag({ content: '.chat-ask:not(.chat-suggestion) { block-size: 45px; }' });
       await assert.rejects(checkDesktopDesign(page, 'oversized chat ask'), /compact chat ask/u);
       await tallAsk.evaluate(node => node.remove());
+      const inlineDetails = await page.addStyleTag({ content: '.chat-suggestion .chat-ask-info { transform: translateY(-32px); }' });
+      await assert.rejects(checkDesktopDesign(page, 'details overlapping header'), /chat suggestion/u);
+      await inlineDetails.evaluate(node => node.remove());
       const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
       await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
       await backing.evaluate(node => node.remove());

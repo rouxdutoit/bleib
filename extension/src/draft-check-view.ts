@@ -71,13 +71,14 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
     showing = dismissKind = undefined;
   }
 
-  function reset() {
+  // Only an exact, already-proven typed draft may keep its owned spans across a carried route; transient UI always ends.
+  function reset(keepOwned = false) {
     revision++;
     before = undefined;
     pasted = null;
     clearTimeout(eraseClipboard);
     clearTimeout(expireUndo);
-    provenance.clear();
+    if (keepOwned !== true) provenance.clear();
     discardNotice();
   }
 
@@ -193,7 +194,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
     return true;
   }
 
-  signal.addEventListener('abort', reset, { once: true });
+  signal.addEventListener('abort', () => reset(), { once: true });
   return { reset, check, capturePaste, input, mutating: () => mutating,
     visible: () => showing?.isConnected === true,
     dismiss: () => showing?.isConnected && dismissKind?.() === true,

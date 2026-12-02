@@ -210,6 +210,32 @@ test('one short label per memory, in English and German', () => {
   assert.deepEqual(shortLabel('', undefined, 'de'), { text: 'Private Angabe', symbol: 'lock' });
 });
 
+test('a mostly vegetarian pill retains the weekly fish exception in the shared fact', () => {
+  const memories = ['I eat fish once a week, otherwise vegetarian.', 'I am mostly vegetarian; I eat fish once a week.',
+    'Ich esse einmal pro Woche Fisch, ansonsten vegetarisch.', 'Ich esse überwiegend vegetarisch; einmal pro Woche esse ich Fisch.'];
+  for (const memory of memories) for (const language of ['en', 'de']) {
+    assert.deepEqual(shortLabel(memory, 'preferences', language), {
+      text: language === 'de' ? 'Meist vegetarisch' : 'Mostly vegetarian', symbol: 'eco',
+    }, memory);
+    const projection = draftProjection({ content: memory, entries: [{ id: 'diet', version: 1 }],
+      releasedKinds: ['preferences'], sensitiveKinds: [] }, language, undefined, new Set(), new Map(), new Set(['diet']));
+    assert.equal(projection.content, `${language === 'de' ? 'Über mich' : 'About me'}: ${memory}`, memory);
+  }
+});
+
+test('other diet qualifications keep their precise wording instead of a broader label', () => {
+  for (const memory of ['I eat fish twice a week, otherwise vegetarian.', 'I eat fish daily, otherwise vegetarian.',
+    'I eat salmon once a week, otherwise vegetarian.', 'I do not eat fish once a week, otherwise vegetarian.',
+    'I am mostly vegetarian; I eat fish twice a week.', 'I am not mostly vegetarian; I eat fish once a week.',
+    'I am mostly vegetarian; I eat fish once a week; I also eat chicken.',
+    'I eat fish once a week, otherwise vegetarian when travelling.', 'I am mostly vegetarian.',
+    'Ich esse zweimal pro Woche Fisch, ansonsten vegetarisch.', 'Ich esse täglich Fisch, ansonsten vegetarisch.',
+    'Ich esse einmal pro Woche Lachs, ansonsten vegetarisch.', 'Ich esse nicht einmal pro Woche Fisch, ansonsten vegetarisch.',
+    'Ich esse nicht überwiegend vegetarisch; einmal pro Woche esse ich Fisch.']) {
+    for (const language of ['en', 'de']) assert.equal(shortLabel(memory, 'preferences', language).text, memory, memory);
+  }
+});
+
 test('the always-ask promise names exactly the kinds the wallet asks about each time (review P1-9)', async () => {
   const { sensitiveKind, kinds } = await bundle('../../wallet/src/domain');
   const { english, deutsch } = await bundle('owner-copy');
@@ -1006,6 +1032,30 @@ test('quiet capture follows composed, dictated and replaced text the browser ann
   const pasted = new TypedDraft();
   pasted.beforeInput('insertFromPaste', 'I prefer tea', '');
   assert.equal(pasted.input('I prefer tea', 'I prefer tea', 'insertFromPaste', 1000), false);
+});
+
+test('a provider-handled beforeinput keeps only its exact trusted announcement in the typed draft', () => {
+  const typed = new TypedDraft();
+  typed.key('P', '', 1000, false);
+  typed.beforeInput('insertText', 'P', '');
+  // Gemini inserts P itself and emits no input. The following native edit must still be attributable to the person.
+  assert.equal(typed.settleBeforeInput('P', 1010), true);
+  typed.key('l', 'P', 1020, false);
+  typed.beforeInput('insertText', 'l', 'P');
+  assert.equal(typed.input('Pl', 'l', 'insertText', 1030), true);
+  assert.equal(typed.read('Pl'), 'Pl');
+  assert.equal(typed.settleBeforeInput('Plan dinner', 1040), false, 'a consumed announcement cannot authorize a later page edit');
+
+  for (const [kind, payload, before, after] of [
+    ['insertText', 'P', '', 'Page text'], ['insertText', 'P', '', 'P extra'], ['insertText', 'P', '', ''],
+    ['insertText', 'l', 'P', 'Pl'], ['insertFromPaste', 'Plan dinner', '', 'Plan dinner'],
+  ]) {
+    const rejected = new TypedDraft();
+    rejected.beforeInput(kind, payload, before);
+    assert.equal(rejected.settleBeforeInput(after, 1000), false, JSON.stringify({ kind, before, after }));
+    assert.equal(rejected.read(after), undefined);
+  }
+  assert.equal(new TypedDraft().settleBeforeInput('Plan dinner', 1000), false, 'unannounced text stays untrusted');
 });
 
 

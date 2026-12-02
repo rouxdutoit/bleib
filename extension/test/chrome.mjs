@@ -22,6 +22,10 @@ import { checkPrivateTap, checkDeclinePrivate, checkPasskeyVaultTap, checkGerman
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { checkComposerSearch, checkLibrarySelect } from './chrome-library-select.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { checkGeminiComposer } from './gemini-composer.mjs';
+import { checkClaudeIncognito } from './claude-incognito.mjs';
+import { checkPillPreviews } from './pill-preview.mjs';
+import { checkComposerPlacement } from './composer-placement.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
@@ -357,6 +361,10 @@ async function libraryRepairs(owner, locale, prefix) {
 
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
+await checkGeminiComposer(resolve(dir, 'dist/chrome'));
+await checkClaudeIncognito(resolve(dir, 'dist/chrome'));
+await checkPillPreviews(resolve(dir, 'dist/chrome'));
+await checkComposerPlacement(resolve(dir, 'dist/chrome'));
 await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 // Promise audit P46/X07: backup and kit restore everything in a brand-new profile, passkey and passphrase, both files.
 await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));

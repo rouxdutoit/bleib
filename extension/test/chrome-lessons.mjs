@@ -291,7 +291,23 @@ async function askAccess({ send }, context) {
   await chat.keyboard.press('Escape');
   await waitFor(() => focused('aside .chat-add .share-more .menu-trigger'), 'Escape returns to the menu button');
   await chat.keyboard.press('Home');
-  await waitFor(() => focused('aside .chat-add .pill-remove'), 'Home reaches the first pill');
+  await waitFor(() => focused('aside .chat-add .share-more .menu-trigger'), 'Home reaches the first header control');
+  await chat.keyboard.press('ArrowRight');
+  await waitFor(() => focused('aside .chat-add .share-confirm'), 'ArrowRight reaches Add');
+  await chat.keyboard.press('ArrowRight');
+  await waitFor(() => focused('aside .chat-add .pill-preview-trigger'), 'ArrowRight reaches the first pill preview');
+  const preview = ask.locator('.pill-detail').first();
+  const trigger = ask.locator('.pill-preview-trigger').first();
+  await preview.waitFor({ state: 'visible' });
+  assert.equal(await trigger.getAttribute('aria-label'), 'Aisle seat');
+  assert.equal(await trigger.getAttribute('aria-describedby'), await preview.getAttribute('id'));
+  assert.equal(await preview.locator('.pill-detail-words').getAttribute('data-label'), exact.slice('Adds: '.length));
+  const offered = await ask.locator('.pill-remove').count();
+  await chat.keyboard.press('Enter');
+  assert.equal(await draft(chat), query, 'Enter on a preview adds nothing');
+  assert.equal(await ask.locator('.pill-remove').count(), offered, 'Enter on a preview removes nothing');
+  await chat.keyboard.press('ArrowRight');
+  await waitFor(() => focused('aside .chat-add .pill-remove'), 'ArrowRight reaches the separate remove control');
   await chat.keyboard.press('Tab');
   await waitFor(inEditor, 'Tab goes back to the draft');
   // Not on This Site from the keyboard: the ask goes, a tell says so, and the tell's × undoes it.

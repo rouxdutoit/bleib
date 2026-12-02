@@ -185,6 +185,16 @@ export async function checkPrivateAskLeaks(build) {
       await view.click('button', 'Use from bleib');
       await view.click('menuitem', 'Health · Private');
       const frame = await askFrame(view.page);
+      // The frame reports its drawn height through the worker after it loads. Compare the same settled state for
+      // both details, while still requiring each frame to fit its own notice exactly.
+      await Promise.all([frame.evaluate(async () => { await document.fonts.ready; }),
+        view.page.evaluate(async () => { await document.fonts.ready; })]);
+      await waitFor(async () => {
+        const notice = await frame.locator('.private-notice').boundingBox();
+        const box = await (await frame.frameElement()).boundingBox();
+        return notice && box && box.width === notice.width && box.height === Math.ceil(notice.height);
+      }, 'the private frame did not settle to its drawn notice');
+      await view.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       return { view, frame, box: await (await frame.frameElement()).boundingBox(), host: await view.page.locator('html > div[popover]').boundingBox() };
     };
     const short = await picked(s, '?pick-short');

@@ -846,7 +846,7 @@ async function relevance(locale, { context, owner }) {
     const row = await rows(owner).filter({ hasText: fact }).innerText();
     assert.equal(/Privat/u.test(row), /asthma/iu.test(fact), `P1-2: "${fact}" in the library reads ${JSON.stringify(row)}`);
   }
-  const pillTexts = row => row.locator('.pill').evaluateAll(pills => pills.map(pill => pill.querySelector(':scope > span:not(.symbol)')?.textContent));
+  const pillTexts = row => row.locator('.pill').evaluateAll(pills => pills.map(pill => pill.querySelector('.pill-preview-label, :scope > span:not(.symbol)')?.textContent));
   for (const site of ['chatgpt', 'claude', 'gemini']) {
     for (const [question, expected] of reviewDrafts[locale]) {
       const ai = await chat(context, site);

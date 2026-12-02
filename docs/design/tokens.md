@@ -124,6 +124,11 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--form-popup-inset` | `var(--space-2)` |
 | `--checkbox-glyph` | `var(--space-4)` |
 | `--memory-pill-gap` | `.3125rem` |
+| `--memory-pill-max` | `12rem` |
+| `--pill-detail-width` | `20rem` |
+| `--pill-detail-max-height` | `15rem` |
+| `--pill-preview-delay` | `200ms` |
+| `--pill-preview-leave` | `120ms` |
 | `--memory-pill-inline-end` | `.625rem` |
 | `--memory-pill-icon` | `var(--button-icon-size)` |
 | `--memory-toolbar-icon-target` | `var(--control-height)` |
@@ -203,9 +208,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--bleib-card-inset` | `var(--divider-inset)` |
 | `--bleib-card-leading` | `var(--space-3)` |
 | `--bleib-card-radius` | `var(--button-icon-size)` |
-| `--bleib-card-tile` | `var(--notice-tile)` |
-| `--bleib-card-tile-radius` | `var(--notice-tile-radius)` |
-| `--bleib-card-mark` | `var(--space-3)` |
+| `--bleib-card-tile` | `var(--notice-tile)`, `var(--notice-header-tile)` |
+| `--bleib-card-tile-radius` | `var(--notice-tile-radius)`, `var(--notice-header-tile-radius)` |
+| `--bleib-card-mark` | `var(--space-3)`, `var(--notice-header-mark)` |
 | `--bleib-card-remove-gap` | `var(--rule)` |
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
@@ -234,6 +239,10 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--notice-symbol-size` | `14px` |
 | `--notice-tile` | `22px` |
 | `--notice-tile-radius` | `6px` |
+| `--notice-header-tile` | `36px` |
+| `--notice-header-tile-radius` | `9px` |
+| `--notice-header-mark` | `18px` |
+| `--notice-header-primary-inline` | `10px` |
 | `--notice-pill` | `rgb(255 255 255 / .85)` |
 | `--notice-pill-block` | `4px` |
 | `--notice-pill-start` | `8px` |
@@ -266,9 +275,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--private-button` | `#ffffff` |
 | `--private-button-ink` | `#0a0a0a` |
 | `--private-button-hover` | `#ebebeb` |
-| `--private-tile` | `36px` |
-| `--private-tile-radius` | `9px` |
-| `--private-mark` | `18px` |
+| `--private-tile` | `var(--notice-header-tile)` |
+| `--private-tile-radius` | `var(--notice-header-tile-radius)` |
+| `--private-mark` | `var(--notice-header-mark)` |
 | `--private-inset` | `10px` |
 | `--private-leading` | `12px` |
 | `--private-gap` | `8px` |
@@ -285,7 +294,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--composer-bottom` | `0px` |
 | `--composer-width` | `100vw` |
 | `--composer-inline` | `auto` |
-| `--dock-top` | `0px` |
 | `--ask-height` | `0px` |
 | `--held-height` | `0px` |
 | `--anchor-block` | `auto` |

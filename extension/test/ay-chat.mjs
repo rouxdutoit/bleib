@@ -10,13 +10,54 @@ export async function expectComposerAsk(page, selector) {
     const box = document.querySelector('.composer-dock :is(form,fieldset,rich-textarea)').getBoundingClientRect();
     const send = document.querySelector('#provider-send').getBoundingClientRect();
     const ask = card.getBoundingClientRect();
+    const visible = node => node.checkVisibility({ visibilityProperty: true });
+    const pills = [...card.querySelectorAll('.chat-ask-info .pill')];
+    const header = card.querySelector('.chat-ask-head');
+    const title = header?.querySelector('.chat-title');
+    const subtitle = header?.querySelector('.chat-ask-sub');
+    const actions = header?.querySelector('.chat-ask-actions');
+    const info = card.querySelector('.chat-ask-info');
+    const inside = (node, outer) => {
+      const rect = node.getBoundingClientRect();
+      return rect.left >= outer.left && rect.right <= outer.right && rect.top >= outer.top && rect.bottom <= outer.bottom;
+    };
     return { gap: box.top - ask.bottom, alignment: box.left - ask.left, width: ask.width - box.width,
-      sendClear: ask.bottom <= send.top, height: ask.height, compact: card.matches('.chat-ask') };
+      sendClear: ask.bottom <= send.top, height: ask.height, compact: card.matches('.chat-ask:not(.chat-suggestion)'),
+      suggestion: card.matches('.chat-suggestion'), needsSuggestion: card.matches('.chat-add.chat-ask'),
+      separateRows: Boolean(header && title && subtitle && actions && info && visible(title) && visible(subtitle) &&
+        title.textContent.trim() && subtitle.textContent.trim() && inside(header, ask) && inside(info, ask) &&
+        inside(actions, header.getBoundingClientRect()) && info.getBoundingClientRect().top >= header.getBoundingClientRect().bottom &&
+        subtitle.getBoundingClientRect().top >= title.getBoundingClientRect().bottom),
+      pillRows: new Set(pills.map(node => Math.round(node.getBoundingClientRect().top))).size,
+      labelsReadable: pills.every(node => {
+        const label = node.querySelector('.pill-preview-label, .page-label');
+        if (!label || label.scrollWidth <= label.clientWidth) return true;
+        const style = getComputedStyle(label);
+        const trigger = node.querySelector(':scope > button.pill-preview-trigger');
+        const detail = node.querySelector(':scope > .pill-detail[role=tooltip]');
+        const exact = detail?.querySelector('.pill-detail-words')?.textContent?.trim();
+        const name = trigger?.getAttribute('aria-label')?.trim();
+        return style.overflowX === 'hidden' && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap' &&
+          trigger && detail && exact && name && trigger.getAttribute('aria-controls') === detail.id &&
+          ['true', 'false'].includes(trigger.getAttribute('aria-expanded')) &&
+          (exact === name || trigger.getAttribute('aria-describedby')?.split(/\s/u).includes(detail.id));
+      }),
+      pillsCapped: pills.every(node => node.getBoundingClientRect().width <= 12 * parseFloat(getComputedStyle(document.documentElement).fontSize) + 0.5),
+      controlsInside: [...card.querySelectorAll('.pill, button')].filter(visible).every(node => inside(node, ask)),
+      scrolling: [card, ...card.querySelectorAll('*')].filter(node => visible(node) && !node.closest('.pill-detail')).some(node => {
+        const style = getComputedStyle(node);
+        return ['auto', 'scroll'].includes(style.overflowX) && node.scrollWidth > node.clientWidth + 1 ||
+          ['auto', 'scroll'].includes(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+      }) };
   });
   assert.equal(round(bounds.gap), 8, JSON.stringify(bounds));
   assert.equal(Math.abs(round(bounds.alignment)), 0);
-  assert.ok(bounds.sendClear && bounds.width <= 0, JSON.stringify(bounds));
+  assert.equal(round(bounds.width), 0, JSON.stringify(bounds));
+  assert.ok(bounds.sendClear, JSON.stringify(bounds));
+  if (bounds.needsSuggestion) assert.ok(bounds.suggestion, 'Suggestions use the two-row card: ' + JSON.stringify(bounds));
+  if (bounds.suggestion) assert.ok(bounds.separateRows && bounds.pillRows <= 2, JSON.stringify(bounds));
   if (bounds.compact) assert.ok(bounds.height >= 36 && bounds.height <= 44, JSON.stringify(bounds));
+  assert.ok(bounds.labelsReadable && bounds.pillsCapped && bounds.controlsInside && !bounds.scrolling, JSON.stringify(bounds));
 }
 
 export async function expectSeparateChatOverlays(page) {

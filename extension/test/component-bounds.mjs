@@ -18,6 +18,7 @@ export function componentBounds(surface = document.body) {
     const box = icon.getBoundingClientRect();
     const token = icon.matches('.brand-lockup') ? '--brand-lockup-width' :
       icon.matches('.chat-ask > .brand-mark, .chat-ask > .chat-ask-symbol, .composer-use > .brand-mark') ? '--chat-ask-mark' :
+      icon.matches('.chat-suggestion .bleib-card-mark .brand-mark') ? '--notice-header-mark' :
       icon.matches(':is(.more-menu, .add-menu) .button-icon') ? '--compact-glyph' :
       icon.matches('.notice-x .cross-glyph') ? '--notice-x-glyph' :
       icon.matches('.button-icon, .caps-lock-symbol') ? '--button-icon-size' :
@@ -58,6 +59,26 @@ export function componentBounds(surface = document.body) {
     const frame = row.getBoundingClientRect();
     const anchored = row.closest('[data-composer-attached]');
     const limit = anchored && parseFloat(getComputedStyle(anchored).getPropertyValue('--composer-width'));
+    // Everyday suggestions use the site's two-line header and separate details, at every width. Warnings have no
+    // details and keep the compact row with its leading symbol.
+    if (row.matches('.chat-suggestion')) {
+      const head = row.querySelector(':scope > .chat-ask-head');
+      const tile = head?.querySelector(':scope > .bleib-card-mark');
+      const title = head?.querySelector(':scope > .chat-title');
+      const sub = head?.querySelector(':scope > .chat-ask-sub');
+      const info = row.querySelector(':scope > .chat-ask-info');
+      const commands = head?.querySelector(':scope > .chat-ask-actions');
+      const pills = [...(info?.querySelectorAll('.pill') ?? [])].filter(live);
+      if (!head || !tile || !title || !sub?.textContent.trim() || !commands || !info || !live(title) || !live(sub) ||
+          tile.getBoundingClientRect().width !== cap(tile, '--notice-header-tile') ||
+          tile.getBoundingClientRect().height !== cap(tile, '--notice-header-tile') ||
+          pills.some(pill => pill.getBoundingClientRect().top < head.getBoundingClientRect().bottom + cap(row, '--bleib-card-gap') - 0.5) ||
+          [...row.querySelectorAll('button')].filter(live).some(control => !control.closest('.menu-items') && outside(control.getBoundingClientRect(), frame)) ||
+          limit && Math.abs(frame.width - limit) > 0.5 || row.querySelector('.receipt-popover, .composer-control, .menu-trigger:not(.more-menu)')) {
+        issues.push('chat suggestion must show the website header above its details, with every action inside the composer width');
+      }
+      continue;
+    }
     // A warning leads with its symbol instead of the mark (P2-18); either is 16 px.
     const mark = row.querySelector(':scope > svg.brand-mark, :scope > svg.chat-ask-symbol');
     if (frame.height > 44 || (limit && frame.width > limit + 0.5) ||

@@ -177,7 +177,7 @@ async function assertCompactControls(page) {
 
 async function expectPills(page, texts, symbols) {
   // The visible label only; the exact sentence is spoken text (decision 2: never shown twice).
-  assert.deepEqual(await page.locator('aside .pill > span:not(.chat-ask-label-hidden)').allTextContents(), texts);
+  assert.deepEqual(await page.locator('aside .pill .pill-preview-label, aside .pill > span:not(.chat-ask-label-hidden)').allTextContents(), texts);
   assert.deepEqual(await page.locator('aside .pill svg[data-symbol]').evaluateAll(images => images.map(image => [
     image.dataset.symbol, image.getAttribute('aria-hidden'), image.getAttribute('focusable'),
     image.getAttribute('viewBox'), image.querySelectorAll('path').length,
@@ -415,7 +415,7 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
   await sendDraft(page);
   await page.getByText(t.savedTo, { exact: true }).or(page.getByText(t.alreadySaved, { exact: true })).waitFor();
   // On an AI's page the pill's label is generated content (loop 4 security P2-2), kept as its data-label.
-  await page.locator(`.pill .page-label[data-label=${JSON.stringify(label)}]`).waitFor();
+  await page.locator(`.pill .pill-preview-label.page-label[data-label=${JSON.stringify(label)}]`).waitFor();
   await axe(page, 'quiet saved note', width, color, 'aside');
   if (save) {
     assert.ok((await daemon.wallet.entries()).some(entry => entry.automaticCapture));
@@ -599,12 +599,17 @@ async function shareOffer(t, locale, color) {
   assert.equal(await card.getAttribute('role'), 'toolbar');
   assert.equal(await card.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
   assert.equal(await card.locator('.more-menu').count(), 1, 'the ask keeps its … menu (L4)');
-  assert.ok(await card.locator('.pill[title]').count());
-  // At 360 px two pills, … and Add can't share one 44 px row: the pills wrap to a second row and the ask grows, never
-  // scrolls (LOOPFIX 8 P1-5); at desktop widths the compact one-row ask is held by the design check.
-  const askHeight = (await card.boundingBox()).height;
-  const rows = await card.locator('.chat-ask-info .pill').evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().top))).size);
-  assert.ok(askHeight <= 44 || rows === 2 && askHeight <= 76, `the ask is ${askHeight} px tall with its pills on ${rows} rows`);
+  assert.ok(await card.locator('.pill .pill-preview-trigger[aria-controls]').count());
+  // The site card keeps its visible title and purpose above the details, at phone and desktop widths alike. Narrow
+  // pills wrap within that second section; they never share the heading's row or hide its Add action.
+  const anatomy = await card.evaluate(node => {
+    const header = node.querySelector('.chat-ask-head').getBoundingClientRect();
+    const pills = [...node.querySelectorAll('.chat-ask-info .pill')].map(pill => pill.getBoundingClientRect());
+    return { title: node.querySelector('.chat-title').textContent, purpose: node.querySelector('.chat-ask-sub').textContent,
+      tile: node.querySelector('.bleib-card-mark').getBoundingClientRect().width,
+      separate: pills.every(pill => pill.top >= header.bottom + 8 - 0.5) };
+  });
+  assert.ok(anatomy.title && anatomy.purpose && anatomy.tile === 36 && anatomy.separate, JSON.stringify(anatomy));
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
@@ -709,7 +714,10 @@ async function inPageAsk(t, locale) {
   const receipt = chat.locator('.chat-receipt-tell');
   await receipt.locator('.save-exact').waitFor();
   // On an AI's page a pill's label is generated content, kept as its data-label (loop 4 security P2-2).
-  assert.deepEqual(await receipt.locator('.pill .page-label').evaluateAll(nodes => nodes.map(node => node.dataset.label)), [say('Vegetarian', 'Vegan')]);
+  assert.deepEqual(await receipt.locator('.pill .pill-preview-label.page-label').evaluateAll(nodes => nodes.map(node => ({
+    text: node.dataset.label, visible: node.checkVisibility({ visibilityProperty: true }),
+  }))), [{ text: say('Vegetarian', 'Vegan'), visible: true }]);
+  assert.deepEqual(await receipt.locator('.pill .pill-detail-words.page-label').evaluateAll(nodes => nodes.map(node => node.dataset.label)), [say('Vegetarian', 'Vegan')]);
   assert.equal(await receipt.locator('.save-exact').innerText(), kept.split('\n')[0]);
   await chat.keyboard.press('Escape');
   await pillRemove(say('Vegetarian', 'Vegan')).click();
@@ -857,9 +865,9 @@ async function expectPillsAfterRender(page, t, locale) {
   // pills wrap to another row instead of scrolling (LOOPFIX 8 P1-5: no scrollbar in a notice, ever).
   assert.equal(await pills.evaluateAll(nodes => nodes.every(node => {
     const box = node.getBoundingClientRect();
-    const label = node.querySelector(':scope > span:not(.chat-ask-label-hidden)');
+    const label = node.querySelector('.pill-preview-label, :scope > span:not(.chat-ask-label-hidden)');
     const spoken = node.querySelector(':scope > .chat-ask-label-hidden');
-    const inside = [...node.children].filter(child => child !== spoken).every(child => {
+    const inside = [...node.children].filter(child => child !== spoken && child.checkVisibility()).every(child => {
       const part = child.getBoundingClientRect();
       return part.left >= box.left - 0.5 && part.right <= box.right + 0.5 && part.top >= box.top - 0.5 && part.bottom <= box.bottom + 0.5;
     });
@@ -867,7 +875,9 @@ async function expectPillsAfterRender(page, t, locale) {
     spoken?.remove();
     const silent = node.scrollWidth;
     if (spoken) node.append(spoken);
-    return label.scrollWidth <= label.clientWidth && inside && width === silent;
+    const reveal = node.querySelector('.pill-preview-trigger[aria-controls]');
+    const shortened = label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === 'ellipsis' && reveal;
+    return shortened && inside && width === silent && box.width <= 192.5;
   })), true);
   assert.deepEqual(await page.locator('aside .chat-ask').first().evaluate(ask => [ask, ...ask.querySelectorAll('*')]
     .filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1)

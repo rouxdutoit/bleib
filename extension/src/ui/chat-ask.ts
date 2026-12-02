@@ -1,12 +1,28 @@
-import { noticeClose } from './bleib-card';
+import { bleibCard, noticeClose } from './bleib-card';
 import { button, element, quietButton } from './elements';
 import { mark } from './icons';
 
 type Action = () => void | Promise<void>;
 
-// The row leads with the bleib mark, or with another symbol where the ask is a warning. An ask made of
-// removable pills has no trailing × (`dismissLabel` undefined): each pill has its own, and Escape dismisses the ask.
-export function chatAsk(label: string, dismissLabel: string | undefined, dismiss: Action, visibleLabel = false, leading: SVGSVGElement = mark()) {
+// Suggestions use the site's card: a two-line notification header, then the removable details. Warnings and locked
+// states have no details to preview, so they keep their compact row and its own dismissal.
+export function chatAsk(label: string, dismissLabel: string | undefined, dismiss: Action, visibleLabel = false, leading: SVGSVGElement = mark(), subtitle = '') {
+  if (dismissLabel === undefined) {
+    const row = bleibCard(label);
+    row.classList.add('chat-ask', 'chat-suggestion');
+    row.dataset.ui = 'chat-ask';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    const heading = row.querySelector<HTMLHeadingElement>('.chat-title')!;
+    const tile = heading.querySelector<HTMLElement>('.bleib-card-mark')!;
+    const header = element('div', '', 'chat-ask-head');
+    const commands = element('div', '', 'chat-ask-actions');
+    const sub = element('p', subtitle, 'chat-ask-sub');
+    header.append(tile, heading, commands, sub);
+    const info = element('div', '', 'chat-ask-info');
+    row.append(header, info);
+    return { row, heading, info, close: undefined, addAction(control: HTMLElement) { commands.append(control); } };
+  }
   const row = element('div', '', 'chat-ask chat-card');
   row.dataset.ui = 'chat-ask';
   row.setAttribute('role', 'group');

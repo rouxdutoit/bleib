@@ -1,5 +1,6 @@
 import { element, iconButton, setLines } from './elements';
 import { crossGlyph, mark } from './icons';
+import { pillPreview } from './pill-preview';
 
 const removal = new WeakMap<HTMLButtonElement, () => Promise<void>>();
 
@@ -24,20 +25,20 @@ export function cardPills(...pills: HTMLElement[]) {
 }
 
 export function appendCardPill(list: HTMLElement, pill: HTMLElement) {
+  if (pill.matches('span.pill[data-ui=pill]') && !pill.querySelector(':scope > .pill-preview-trigger')) {
+    const text = pill.title || pill.querySelector(':scope > span')?.textContent;
+    if (text) exactPill(pill, text);
+  }
   const row = element('li');
   row.append(pill);
   list.append(row);
   return row;
 }
 
-// Decision 2: a fact shows once. The pill carries the short label; the exact sentence is its tooltip and accessible name.
+// A pill keeps its short label; hover, focus and a tap reveal the exact fact without touching its separate ×.
 export function exactPill(pill: HTMLElement, exact: string) {
   if (!exact) return pill;
-  pill.title = exact;
-  for (const child of pill.children) child.setAttribute('aria-hidden', 'true');
-  const spoken = element('span', exact, 'chat-ask-label-hidden');
-  spoken.dir = 'auto';
-  pill.append(spoken);
+  pillPreview(pill, exact);
   return pill;
 }
 

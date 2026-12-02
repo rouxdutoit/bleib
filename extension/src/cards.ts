@@ -2,7 +2,7 @@ import { symbolPill } from './ui/forms';
 import { chatPanel as card } from './ui/layout';
 import { copy, language } from './copy';
 import { actions, element } from './ui/elements';
-import { appendCardPill, cardPills, pillRemove } from './ui/bleib-card';
+import { appendCardPill, cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { askButton, chatAsk } from './ui/chat-ask';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
@@ -13,13 +13,14 @@ import { keyLabel } from './lock-keys';
 
 export function pill(fact: string, kind?: string, explicit?: ShortLabel) {
   const detail = explicit ?? shortLabel(fact, kind, language);
-  return symbolPill(detail.text, detail.symbol);
+  const node = symbolPill(detail.text, detail.symbol);
+  return fact ? exactPill(node, fact) : node;
 }
 
 export function savedCard(text: string, kind: string | undefined,
   undo?: () => Promise<void>) {
   const memory = pill(text, kind);
-  if (undo) pillRemove(memory, copy.undoDetail(memory.textContent ?? text), undo);
+  if (undo) pillRemove(memory, copy.undoDetail(shortLabel(text, kind, language).text), undo);
   const shell = card(undo ? copy.savedTo : copy.alreadySaved, cardPills(memory));
   shell.classList.add('chat-saved');
   return shell;
@@ -27,7 +28,7 @@ export function savedCard(text: string, kind: string | undefined,
 
 // An ask holding a Private detail is bleib's own frame (private-ask-view.ts), never this card.
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string; continued?: HTMLElement; extra?: HTMLElement };
+type AddedDetail = { remove: (index: number) => boolean | Promise<boolean>; receipt?: HTMLElement; firstMessage?: string; continued?: HTMLElement; extra?: HTMLElement };
 type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
 export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
 
@@ -51,8 +52,9 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void,
   dismiss: () => void, notify: (card: HTMLElement, keyboard: boolean) => void, exclude: (change: AskExclusion) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
-  // Safari AutoFill: no trailing ×. Each pill's × leaves a detail out, the last one dismisses the ask, and so does Escape.
-  const { row, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss);
+  // The site's two-section card shows the question and purpose above what Add will put in the message. Each pill's ×
+  // leaves a detail out; the last one dismisses the ask, and so does Escape.
+  const { row, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss, true, undefined, copy.exactFor(provider));
   row.classList.add('chat-add');
   row.toggleAttribute('data-first-share', first);
   let privacyNote = '';
@@ -84,12 +86,13 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     for (const item of selected.values()) {
       // Details under owner approval are not echoed into the chat overlay.
       const detail = shortLabel(item.detail ?? '', item.kind, language);
-      const node = pill('', item.kind, detail);
+      const node = exactPill(pill('', item.kind, detail), item.detail ?? '');
       const entry = appendCardPill(added, node);
-      pillRemove(node, copy.undoDetail(detail.text), () => {
-        if (!remove(item.index)) return;
+      pillRemove(node, copy.undoDetail(detail.text), async () => {
+        const keyboard = node.querySelector('.pill-remove')?.matches(':focus-visible');
+        if (!await remove(item.index)) return;
         entry.remove();
-        added.querySelector('button')?.focus({ preventScroll: true });
+        if (keyboard) added.querySelector<HTMLButtonElement>('.pill-remove')?.focus({ preventScroll: true });
       });
     }
     const summary = winner === always ? copy.alwaysOn : firstMessage;
@@ -102,7 +105,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   }
 
   function focusResult() {
-    completion?.querySelector('button')?.focus({ preventScroll: true });
+    (completion?.querySelector<HTMLButtonElement>('.pill-remove') ?? completion?.querySelector('button'))?.focus({ preventScroll: true });
   }
 
   async function activate(choice: Choice, winner: HTMLButtonElement) {
@@ -130,7 +133,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     const detail = shortLabel(item.detail ?? '', item.kind, language);
     const node = pill('', item.kind, detail);
     const exact = item.detail ?? (item.slot && isSlot(item.slot) ? slotLabels[item.slot][language] : '');
-    if (exact) node.title = exact;
+    if (exact) exactPill(node, exact);
     const entry = appendCardPill(pills, node);
     const leave = pillRemove(node, copy.removeSuggestion(detail.text), () => {
       // Leaving out the last detail is "Not Now": the ask goes, and this draft is not asked about again.

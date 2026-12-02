@@ -126,6 +126,15 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       'minBlockSize', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'columnGap'];
     const checkButton = (control, style) => {
       reference = control.matches(footer) ? footerReference : controlReference;
+      if (control.matches('.pill-preview-trigger')) {
+        if (!control.getAttribute('aria-label') || !control.getAttribute('aria-controls') ||
+            !control.hasAttribute('aria-expanded') || style.fontSize !== '13px' || style.lineHeight !== '18px' ||
+            style.fontWeight !== expected['weight-medium'] || parseFloat(style.paddingBlockStart) !== pixels('notice-pill-block') ||
+            style.paddingInlineStart !== '0px' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+          found(control, 'pill preview must keep the pill label and expose a separate full-detail action');
+        }
+        return;
+      }
       if (control.matches('.composer-send')) {
         const icon = control.querySelector('svg');
         if (control.offsetHeight !== pixels('composer-send') || control.offsetWidth !== control.offsetHeight ||
@@ -322,6 +331,23 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         if ([...node.querySelectorAll('button')].some(control => !control.matches('.pill-remove') &&
             /^(Undo|Rückgängig)(?:$|:)/u.test(control.getAttribute('aria-label') || control.textContent))) {
           found(node, 'Undo belongs on its pill');
+        }
+      }
+      if (node.matches('.chat-suggestion')) {
+        const head = node.querySelector(':scope > .chat-ask-head');
+        const title = head?.querySelector('.chat-title-text');
+        const sub = head?.querySelector('.chat-ask-sub');
+        const tile = head?.querySelector('.bleib-card-mark');
+        const primary = head?.querySelector('.chat-ask-button.primary');
+        if (!head || !title || !sub || !tile || !primary ||
+            parseFloat(computed.paddingTop) !== pixels('bleib-card-inset') ||
+            parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
+            parseFloat(computed.borderBottomLeftRadius) !== pixels('radius-chat-card') ||
+            getComputedStyle(title).fontWeight !== expected['weight-semibold'] ||
+            getComputedStyle(sub).lineHeight !== '18px' ||
+            parseFloat(getComputedStyle(tile).borderRadius) !== pixels('notice-header-tile-radius') ||
+            parseFloat(getComputedStyle(primary).paddingInlineStart) !== pixels('notice-header-primary-inline')) {
+          found(node, 'chat suggestion must match the current website two-line header and card insets');
         }
       }
       if (node.matches('.site-composer') && (parseFloat(computed.minHeight) !== pixels('target-large') ||

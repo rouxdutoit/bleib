@@ -154,7 +154,7 @@ export function geometryIssues(root = document) {
     const pill = close.parentElement;
     if (!pill.matches('.pill')) continue;
     const outer = box(pill);
-    const label = [...pill.children].find(child => child !== close && child.tagName === 'SPAN' && !child.matches('.chat-ask-label-hidden') && live(child));
+    const label = pill.querySelector('.pill-preview-label') ?? [...pill.children].find(child => child !== close && child.tagName === 'SPAN' && !child.matches('.chat-ask-label-hidden') && live(child));
     const line = label && textBox(label);
     const middle = centre(circle.top, circle.bottom);
     if (Math.abs(middle - centre(outer.top, outer.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(outer.top, outer.bottom)).toFixed(2)} px off its pill's centre`);

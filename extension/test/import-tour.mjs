@@ -1175,9 +1175,16 @@ async function dailyMoments(owner, locale) {
       await ai.locator('#provider-send').click();
       const offer = ai.locator('.save-offer');
       await offer.waitFor();
-      // The fact shows once: the exact sentence is the pill's tooltip and accessible name (decision 2, P2-18).
+      // The fact shows once: its separate full-detail hint remains linked to the short label (decision 2, P2-18).
       assert.equal(await offer.locator('.save-exact').count(), 0);
-      assert.equal(await offer.locator('.pill').getAttribute('title'), note);
+      const detail = await offer.locator('.pill').evaluate(pill => {
+        const trigger = pill.querySelector(':scope > .pill-preview-trigger');
+        const preview = pill.querySelector(':scope > .pill-detail');
+        return { text: preview?.querySelector('.pill-detail-words')?.dataset.label, name: preview?.getAttribute('aria-label'),
+          controlled: !!preview?.id && trigger?.getAttribute('aria-controls') === preview.id,
+          described: !!preview?.id && trigger?.getAttribute('aria-describedby') === preview.id };
+      });
+      assert.deepEqual(detail, { text: note, name: note, controlled: true, described: true });
       await expectComposerAsk(ai, '.save-offer');
       assert.equal(await contains(), false);
       await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });

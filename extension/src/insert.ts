@@ -1,9 +1,34 @@
 export function draft(editor: HTMLElement) {
-  return editor instanceof HTMLTextAreaElement ? editor.value : editor.textContent === '' ? '' : editor.innerText;
+  if (editor instanceof HTMLTextAreaElement) return editor.value;
+  if (modelEditor(editor)) return modelDraft(editor) ?? editor.innerText;
+  if (editor.textContent === '') return '';
+  return editor.innerText;
+}
+
+// Lexical's paragraphs add visual spacing in innerText. Serialize their actual boundaries, preserving empty paragraphs,
+// explicit breaks and literal text; do not collapse whitespace or guess about an unfamiliar rich structure.
+function modelDraft(editor: HTMLElement) {
+  const inline = (node: Node): string | undefined => {
+    if (node.nodeType === 3) return node.textContent ?? '';
+    if (!(node instanceof Element)) return undefined;
+    if (node.tagName === 'BR') return '\n';
+    if (node.tagName !== 'SPAN') return undefined;
+    const parts = [...node.childNodes].map(inline);
+    return parts.every(part => part !== undefined) ? parts.join('') : undefined;
+  };
+  const paragraphs = [...editor.childNodes];
+  if (!paragraphs.length || !paragraphs.every(node => node instanceof Element && node.tagName === 'P')) return;
+  const lines = paragraphs.map(node => {
+    if (node.childNodes.length === 1 && node.firstChild instanceof Element && node.firstChild.tagName === 'BR') return '';
+    const parts = [...node.childNodes].map(inline);
+    return parts.every(part => part !== undefined) ? parts.join('') : undefined;
+  });
+  return lines.every(line => line !== undefined) ? lines.join('\n') : undefined;
 }
 
 export function emptyDraft(editor: HTMLElement) {
-  const plainPlaceholder = editor instanceof HTMLTextAreaElement ? editor.value === '' : editor.textContent === '';
+  const plainPlaceholder = editor instanceof HTMLTextAreaElement ? editor.value === ''
+    : modelEditor(editor) ? draft(editor) === '' : editor.textContent === '';
   return editor.isConnected && plainPlaceholder && !editor.querySelector('img, [contenteditable="false"], [data-mention]');
 }
 
@@ -129,4 +154,79 @@ export function replaceDraftRange(editor: HTMLElement, expected: string, start: 
     if (!document.execCommand('insertText', false, replacement)) return false;
   }
   return draft(editor) === expected.slice(0, start) + replacement + expected.slice(end);
+}
+
+const modelEditor = (editor: HTMLElement) => !(editor instanceof HTMLTextAreaElement) && editor.getAttribute?.('data-lexical-editor') === 'true';
+
+async function settleEditor(root: Document) {
+  await new Promise<void>(resolve => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(timeout); resolve(); } };
+    const timeout = setTimeout(finish, 50);
+    root.defaultView?.requestAnimationFrame(() => setTimeout(finish, 0));
+  });
+}
+
+// A model-backed editor owns its document: native execCommand can change its DOM and then be reverted by its model.
+// Use its plain-text edit handler only after its selection has settled, and verify the exact requested result.
+async function modelEdit(editor: HTMLElement, expected: string, start: number, end: number, replacement: string,
+  clipboardText: string, root: Document, authorized: () => boolean) {
+  const intact = () => editor.isConnected && editor.isContentEditable && root.visibilityState === 'visible' &&
+    modelDraft(editor) !== undefined && draft(editor) === expected &&
+    !editor.querySelector('img, [contenteditable="false"], [data-mention]') && authorized();
+  if (!intact() || start < 0 || end < start || end > expected.length) return false;
+  editor.focus({ preventScroll: true });
+  if (!intact() || root.activeElement !== editor) return false;
+  const range = start === end && start === 0 ? root.createRange() : draftRange(editor, expected, start, end, root);
+  if (!range) return false;
+  if (start === end) {
+    range.selectNodeContents(editor);
+    const first = root.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode();
+    if (first) range.setStart(first, 0);
+    range.collapse(true);
+  }
+  const selection = root.getSelection();
+  if (!selection) return false;
+  const boundary = { start: range.startContainer, startOffset: range.startOffset, end: range.endContainer, endOffset: range.endOffset };
+  selection.removeAllRanges();
+  selection.addRange(range);
+  await settleEditor(root);
+  if (!intact() || root.activeElement !== editor || selection.rangeCount !== 1) return false;
+  const chosen = selection.getRangeAt(0);
+  if (chosen.startContainer !== boundary.start || chosen.startOffset !== boundary.startOffset ||
+      chosen.endContainer !== boundary.end || chosen.endOffset !== boundary.endOffset) return false;
+  if (replacement) {
+    const data = new DataTransfer();
+    data.setData('text/plain', clipboardText);
+    editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  } else editor.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'deleteContentBackward' }));
+  const target = expected.slice(0, start) + replacement + expected.slice(end);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await settleEditor(root);
+    if (!editor.isConnected || modelDraft(editor) === undefined || !authorized()) return false;
+    const current = draft(editor);
+    if (current === target) return true;
+    if (current !== expected) return false;
+  }
+  return false;
+}
+
+export async function prependDraftSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,
+  authorized = () => true) {
+  if (!modelEditor(editor)) return prependDraft(editor, expected, prefix, root, authorized);
+  if (/\r/u.test(prefix)) return false;
+  return modelEdit(editor, expected, 0, 0, prefix, prefix, root, authorized);
+}
+
+export async function undoPrefixSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,
+  authorized = () => true) {
+  if (!modelEditor(editor)) return undoPrefix(editor, expected, prefix, root);
+  return modelEdit(editor, prefix + expected, 0, prefix.length, '', '', root, authorized);
+}
+
+export async function replaceDraftRangeSettled(editor: HTMLElement, expected: string, start: number, end: number, replacement: string,
+  root: Document = document, authorized = () => true) {
+  if (!modelEditor(editor)) return replaceDraftRange(editor, expected, start, end, replacement);
+  if (/[\r\n]/u.test(replacement)) return false;
+  return modelEdit(editor, expected, start, end, replacement, replacement, root, authorized);
 }

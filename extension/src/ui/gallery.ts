@@ -1,6 +1,6 @@
 import { emptyTipState, resetTips, showTip, useTipStore, type TipRule } from './tips';
 import { copyPill } from './copy-pill';
-import { cardPills, pillRemove } from './bleib-card';
+import { cardPills, exactPill, pillRemove } from './bleib-card';
 import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
@@ -348,8 +348,9 @@ function displayStates() {
   pillRemove(detail, text('Undo', 'Rückgängig'), () => { detail.closest('li')?.remove(); });
   const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), cardPills(detail));
   banner.classList.add('notification');
-  // The compact add ask (Safari AutoFill): no trailing ×; the last pill's × dismisses it, as Escape does.
-  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), undefined, () => { ask.row.hidden = true; });
+  // The site's notification header sits above the offered pills; the last pill's × dismisses it, as Escape does.
+  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), undefined, () => { ask.row.hidden = true; }, true, undefined,
+    text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
   ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
@@ -435,10 +436,12 @@ function displayStates() {
     rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge,
     spec(banner, measure(() => banner, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')),
       measure(() => banner.querySelector('.bleib-card-mark'), '--bleib-card-tile', 'width', text('Tile', 'Kachel'))), learned,
-    spec(ask.row, measure(() => ask.row, '--chat-ask-height', 'height', height),
+    spec(ask.row, measure(() => ask.row, '--radius-chat-card', 'radius', text('Corner', 'Ecke')),
+      measure(() => ask.row.querySelector('.bleib-card-mark'), '--notice-header-tile', 'width', text('Tile', 'Kachel')),
       measure(() => ask.row.querySelector('.chat-ask-button'), '--chat-ask-button-height', 'height', text('Button', 'Taste')),
       measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
-    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root,
+    spec(guard.row, measure(() => guard.row, '--chat-ask-height', 'height', height)),
+    spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root,
     spec(searchRoot, measure(() => searchSheet.panel, '--composer-search-width', 'width', width)), receipt, pair,
     spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
@@ -554,10 +557,13 @@ function pillStates() {
   const removable = symbolPill(text('Window seat', 'Fensterplatz'), 'flight');
   pillRemove(removable, text('Undo', 'Rückgängig'), () => {});
   const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(removable));
+  const diet = exactPill(symbolPill(text('Mostly vegetarian', 'Meist vegetarisch'), 'eco'),
+    text('I eat fish once a week, otherwise vegetarian.', 'Ich esse einmal pro Woche Fisch, sonst vegetarisch.'));
+  const detail = chatPanel(text('A short label keeps the whole meaning', 'Kurze Angabe, ganze Bedeutung'), cardPills(diet));
   const row = actions(selected, counted, plain);
   return [spec(row, measure(() => plain, '--memory-pill-gap', 'gap', text('Gap', 'Abstand')),
     measure(() => counted, '--target', 'height', text('Target', 'Ziel'))),
-  spec(card, measure(() => removable.querySelector('.notice-x'), '--notice-x', 'width', '×'))];
+  spec(card, measure(() => removable.querySelector('.notice-x'), '--notice-x', 'width', '×')), detail];
 }
 
 // macOS 27 sidebar: regular rows, the selected row in bleib yellow at the heavier weight, symbols in the accent, and
@@ -681,7 +687,8 @@ function variantStates() {
     item.append(rowContent(element('div'), ownerIcon(symbol), textPair(name, detail)));
     rtlRows.append(item);
   }
-  const ask = chatAsk(text('Add to your message?', 'Zu deiner Nachricht hinzufügen?'), undefined, () => {});
+  const ask = chatAsk(text('Add to your message?', 'Zu deiner Nachricht hinzufügen?'), undefined, () => {}, true, undefined,
+    text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
   ask.info.append(cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => {}, true));
   const rtlSelect = select([['system', text('System Language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
@@ -700,8 +707,10 @@ function variantStates() {
     { key: 'health', label: 'Gesundheitsinformationen', count: 4, symbol: 'favorite' },
     { key: 'working-rules', label: 'Arbeitsregeln', count: 3, symbol: 'checklist' }], 'Kategorien',
     { show: 'Kategorien einblenden', hide: 'Kategorien ausblenden' }, []);
-  const germanAsk = chatAsk('Zu deiner Nachricht hinzufügen?', undefined, () => {});
+  const germanAsk = chatAsk('Zu deiner Nachricht hinzufügen?', undefined, () => {}, true, undefined,
+    'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.');
   const germanPill = symbolPill('Gangplatz bei Langstreckenflügen', 'flight');
+  exactPill(germanPill, 'Ich bevorzuge bei Langstreckenflügen einen Gangplatz, damit ich zwischendurch aufstehen kann.');
   pillRemove(germanPill, 'Gangplatz bei Langstreckenflügen weglassen', () => {});
   germanAsk.info.append(cardPills(germanPill));
   germanAsk.addAction(askButton('Hinzufügen', () => {}, true));

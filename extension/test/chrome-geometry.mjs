@@ -804,8 +804,20 @@ async function run(color) {
     // Telling bleib is saving: no Save to bleib? card in between (journey loop 4 P1-6).
     const saved = tell.locator('.chat-saved .pill');
     await saved.waitFor();
-    const pill = await saved.evaluate(node => ({ text: node.textContent.trim(), symbol: node.querySelector('.symbol')?.dataset.symbol }));
-    if (pill.text !== 'Anchovies' || pill.symbol !== 'restaurant') (found[`${color} tell-bleib-saved`] ??= []).push('the saved pill reads ' + JSON.stringify(pill));
+    const pill = await saved.evaluate(node => {
+      const trigger = node.querySelector(':scope > .pill-preview-trigger');
+      const label = trigger?.querySelector('.pill-preview-label');
+      const preview = node.querySelector(':scope > .pill-detail');
+      return { text: label?.textContent.trim(), visible: label?.checkVisibility({ visibilityProperty: true }),
+        symbol: trigger?.querySelector('.symbol')?.dataset.symbol,
+        exact: preview?.querySelector('.pill-detail-words')?.textContent.trim(),
+        described: !!preview?.id && trigger?.getAttribute('aria-describedby') === preview.id };
+    });
+    // The full fact also lives in the tooltip and announcer metadata; only the short label is drawn on the pill.
+    if (pill.text !== 'Anchovies' || !pill.visible || pill.symbol !== 'restaurant')
+      (found[`${color} tell-bleib-saved`] ??= []).push('the saved pill reads ' + JSON.stringify(pill));
+    if (pill.exact !== 'I love anchovies' || !pill.described)
+      (found[`${color} tell-bleib-saved`] ??= []).push('the saved pill full preview reads ' + JSON.stringify(pill));
     await measure(page, 'tell-bleib-saved', color);
     await page.keyboard.press('Escape');
     const kitPath = await protect(page, color);

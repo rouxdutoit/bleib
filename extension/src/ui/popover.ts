@@ -3,13 +3,17 @@ import { placePopover } from './position';
 
 type OpenOptions = { source?: HTMLElement };
 
-export function anchoredPopover(className: string, role: 'menu' | 'dialog', label: string) {
+export function anchoredPopover(className: string, role: 'menu' | 'dialog' | 'tooltip', label: string, kind: 'auto' | 'hint' = 'auto') {
   const panel = element('div', '', 'anchored-popover glass ' + className);
   panel.id = `popover-${crypto.randomUUID()}`;
   panel.setAttribute('role', role);
   panel.setAttribute('aria-label', label);
   const native = typeof panel.showPopover === 'function';
-  if (native) panel.setAttribute('popover', 'auto');
+  if (native) {
+    panel.setAttribute('popover', kind);
+    // Older native Popover implementations treat an unknown hint as manual, which would never light-dismiss.
+    if (kind === 'hint' && panel.popover !== 'hint') panel.setAttribute('popover', 'auto');
+  }
   else panel.hidden = true;
   const isOpen = () => native ? panel.matches(':popover-open') : !panel.hidden;
   function show(source: HTMLElement) {
