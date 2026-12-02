@@ -1,6 +1,6 @@
 const en = {
   undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not Now',
-  add: 'Add', added: 'Added', aboutMe: 'About me',
+  add: 'Add', added: 'Added', remembered: 'bleib remembered', aboutMe: 'About me',
   shareTitle: 'Add to your message?', alwaysAdd: 'Always Add', alwaysOn: 'Always add is on',
   ordinaryScope: (name: string) => `Allow bleib to add details from these categories in this ${name} account. It still asks about private details.`,
   exactFor: (name: string) => `Only these details go into this ${name} draft.`,
@@ -9,12 +9,11 @@ const en = {
   asksFirst: (label: string) => `${label} · Ask each time`,
   privateInBleib: 'Private details need your approval.',
   sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
-  reviewNeeded: 'Review sharing',
+  reviewNeeded: 'Review sharing', needsApproval: 'Needs your OK',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Some of it was sensitive.'}`,
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,
   receipts: 'Receipts', bring: 'Bring Your Memories',
-  firstAdded: (name: string) => `${name} knows just enough. Nothing more.`,
   undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft.',
 
   review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
@@ -55,13 +54,10 @@ const en = {
   moreOptions: 'More Options', notOnSite: 'Not on This Site', dontSuggest: (kind: string) => `Don’t Suggest ${kind}`,
   notHere: 'bleib won’t suggest here anymore.', notKind: (kind: string) => `bleib won’t suggest ${kind} anymore.`,
   pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
-  receipt: (provider: string) => ({ button: 'View Receipt', title: 'Added for ' + provider, loading: 'Opening receipt…',
-    unavailable: 'Open Activity to see this receipt.', state: 'Added to a draft · not sent', sent: 'Sent with your message',
-    activity: 'Open Activity' }),
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
-  add: 'Hinzufügen', added: 'Hinzugefügt', aboutMe: 'Über mich',
+  add: 'Hinzufügen', added: 'Hinzugefügt', remembered: 'bleib hat’s gemerkt', aboutMe: 'Über mich',
   shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an',
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
   exactFor: (name: string) => `Nur diese Angaben kommen in deinen Entwurf bei ${name}.`,
@@ -70,12 +66,11 @@ const de: typeof en = {
   asksFirst: (label: string) => `${label} · Jedes Mal fragen`,
   privateInBleib: 'Bei privaten Angaben fragt bleib jedes Mal.',
   sharingRules: 'Bei Kontaktdaten, Angaben zu deiner Identität, Anmeldedaten und anderen sensiblen Angaben fragt bleib jedes Mal. „Immer hinzufügen“ schaltet sich nach 90 Tagen ohne Nutzung von selbst aus.',
-  reviewNeeded: 'Freigabe prüfen',
+  reviewNeeded: 'Freigabe prüfen', needsApproval: 'Braucht dein OK',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
     : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Darunter war Sensibles.'}`,
   weekly: (count: number) => count === 1 ? 'In deinem bleib wartet eine Erinnerung auf dich.' : `In deinem bleib warten ${count} Erinnerungen auf dich.`,
   receipts: 'Belege', bring: 'Erinnerungen mitnehmen',
-  firstAdded: (name: string) => `${name} weiß genau so viel wie nötig. Mehr nicht.`,
   undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt.',
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
@@ -116,10 +111,6 @@ const de: typeof en = {
   moreOptions: 'Weitere Optionen', notOnSite: 'Nicht auf dieser Website', dontSuggest: (kind: string) => `${kind} nicht vorschlagen`,
   notHere: 'bleib schlägt hier nichts mehr vor.', notKind: (kind: string) => `bleib schlägt ${kind} nicht mehr vor.`,
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
-  // A link names where it goes, as Apple's "Show in Finder": no quoted destination (loop 1 P2-7).
-  receipt: (provider: string) => ({ button: 'Beleg ansehen', title: 'Für ' + provider + ' hinzugefügt', loading: 'Beleg wird geöffnet …',
-    unavailable: 'Öffne „Aktivität“, um den Beleg zu sehen.', state: 'Zu einem Entwurf hinzugefügt · nicht gesendet',
-    sent: 'Mit deiner Nachricht gesendet', activity: 'In Aktivität öffnen' }),
 };
 export const german = /^de\b/i.test(navigator.language);
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;

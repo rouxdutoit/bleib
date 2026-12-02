@@ -52,13 +52,13 @@ try {
     if (language === 'en' && colorScheme === 'light' && width === 1280) {
       // Light and dark come from design.css's own blocks: the dark palette shows the dark tokens on a light page,
       // and choosing Dark themes the whole sheet, which still passes the computed-value check.
-      assert.equal(await page.locator('.gallery-theme[data-appearance=dark] .gallery-chip').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(10, 10, 10)');
+      assert.equal(await page.locator('.gallery-theme[data-appearance=dark] .gallery-chip').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(27, 27, 27)');
       await page.locator('.gallery-appearance').getByRole('radio', { name: 'Dark', exact: true }).check();
-      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 10, 10)');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(27, 27, 27)');
       await checkDesktopDesign(page, 'gallery forced dark');
       await page.screenshot({ path: file.replace(/\.png$/u, '-forced-dark.png'), fullPage: true });
       await page.locator('.gallery-appearance').getByRole('radio', { name: 'System', exact: true }).check();
-      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(246, 231, 154)');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(247, 247, 247)');
       const oneOff = await page.addStyleTag({ content: '#states .gallery-state > .primary[data-state=hover] { background-color: rgb(1, 2, 3); }' });
       await assert.rejects(checkDesktopDesign(page, 'one-off state colour'), /one-off state colour/u);
       await oneOff.evaluate(node => node.remove());
@@ -71,7 +71,7 @@ try {
       const tallAsk = await page.addStyleTag({ content: '.chat-ask { block-size: 45px; }' });
       await assert.rejects(checkDesktopDesign(page, 'oversized chat ask'), /compact chat ask/u);
       await tallAsk.evaluate(node => node.remove());
-      const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
+      const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--selection-fill); }' });
       await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
       await backing.evaluate(node => node.remove());
       const subtitle = page.locator('#display .grouped-list .cell-copy .secondary');
@@ -109,7 +109,7 @@ try {
       assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
       assert.deepEqual(await primary.boundingBox(), before);
       await page.mouse.up();
-      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      // The command pill's Copy glyph becomes a tick, then comes back.
       const copy = page.getByRole('button', { name: 'Copy', exact: true });
       assert.equal(await copy.getAttribute('title'), 'Copy');
       assert.equal((await copy.boundingBox()).height, 32);

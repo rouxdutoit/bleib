@@ -14,6 +14,7 @@ import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-c
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { expectComposerNotice, expectNoticePalette } from './ay-chat.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic wallet test passphrase';
@@ -182,9 +183,10 @@ async function actionLayout(control, color, done = false) {
   return control.evaluate((node, { color, done }) => {
     const labels = [...node.children].map(label => [getComputedStyle(label).gridArea, getComputedStyle(label).opacity]);
     const style = getComputedStyle(node);
-    const background = done || color === 'dark' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)';
-    const ink = done || color === 'dark' ? 'rgb(10, 10, 10)' : 'rgb(255, 255, 255)';
-    const focus = color === 'dark' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)';
+    const dark = color === 'dark';
+    const background = done ? (dark ? 'rgb(41, 68, 53)' : 'rgb(228, 239, 229)') : (dark ? 'rgb(255, 255, 255)' : 'rgb(25, 24, 23)');
+    const ink = done ? (dark ? 'rgb(201, 239, 207)' : 'rgb(24, 73, 43)') : (dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)');
+    const focus = dark ? 'rgb(221, 221, 221)' : 'rgb(68, 91, 170)';
     return { labels, colorMatches: style.backgroundColor === background && style.color === ink && style.outlineColor === focus,
       focused: node.getRootNode().activeElement === node };
   }, { color, done });
@@ -459,6 +461,7 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
     await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
     const [receipt] = await daemon.wallet.timeline().then(result => result.receipts);
     assert.equal(receipt.content, exact.split('\n')[0]);
+    await expectComposerNotice(chat, { expectedStack: false });
     await chat.getByRole('button', { name: t.remove, exact: true }).click();
     assert.equal(await chat.getByRole('textbox', { name: 'Message' }).evaluate(el => el.value ?? el.innerText.trim()), 'Plan a flight');
     assert.equal(receipt.provider.toLowerCase(), site);
@@ -528,8 +531,7 @@ async function saveCards(t, locale, color) {
     const style = getComputedStyle(card);
     return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  // Every notification card is opaque bleib yellow in both themes (founder item 20).
-  assert.equal(material.fill, 'rgb(246, 231, 154)');
+  assert.equal(material.fill, color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', 'The save question uses the neutral card');
   assert.equal(material.material, 'none');
   assert.equal(material.filter, 'none');
   assert.equal((await daemon.wallet.entries()).length, before);
@@ -699,7 +701,7 @@ async function automaticAndShortcut(t, locale) {
     await done.waitFor();
     if (attempt === 2) {
       await first.getByText(t.alwaysOn, { exact: true }).waitFor();
-      assert.ok((await first.locator('.chat-tells > .chat-card').boundingBox()).y < 20);
+      await expectComposerNotice(first, { expectedStack: false });
       await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
       assert.ok(await first.locator('.chat-tells .pill-remove:visible').count());
       for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
@@ -716,23 +718,77 @@ async function automaticAndShortcut(t, locale) {
     item.getAttribute('aria-label') === label && item.checked && !item.disabled),
     locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await sized(next, 360, 'light');
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
-  // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
-  const chips = next.locator('.chat-tells .pill-remove');
-  await chips.first().waitFor();
+  const automaticToggle = '.chat-tells .automatic-add-toggle';
+  const automaticNotice = '.chat-tells .automatic-add-notice';
+  const rememberButton = next.locator(automaticToggle);
+  await rememberButton.waitFor();
+  await expectComposerNotice(next, { selector: automaticToggle, edge: 'right', expectedStack: false });
+  const compact = await rememberButton.boundingBox();
+  assert.ok(compact.width <= 40 && compact.height <= 40, 'Automatic addition starts with only a small control');
+  assert.equal(await rememberButton.innerText(), '');
+  assert.equal(await rememberButton.locator('svg.brand-mark').count(), 1);
+  assert.ok(await rememberButton.getAttribute('aria-label'));
+  assert.equal(await rememberButton.getAttribute('aria-expanded'), 'false');
+  const autoDetails = next.locator('.chat-tells .automatic-add-details');
+  assert.equal(await rememberButton.getAttribute('aria-controls'), await autoDetails.getAttribute('id'));
+  const remembered = next.getByRole('heading', { name: locale === 'en-US' ? 'bleib remembered' : 'bleib hat’s gemerkt', exact: true });
+  const chips = next.locator(`${automaticNotice} .pill-remove`);
+  assert.equal(await remembered.count(), 0);
   assert.match(await box.innerText(), /^(?:About me|Über mich): /u);
   assert.equal((await daemon.wallet.receipts())[0].decisions[0].mode, 'automatic');
   assert.equal(await addAction(next, t).count(), 0);
+  await screenshot(next, locale, 'light', 'automatic-collapsed', 'body', '.chat-tells');
+  await next.emulateMedia({ reducedMotion: 'no-preference' });
+  const transition = await autoDetails.evaluate(node => getComputedStyle(node).transitionDuration);
+  assert.ok(transition.split(',').some(duration => parseFloat(duration) > 0), 'Automatic details transition when motion is enabled');
+  await box.press('Alt+Shift+ArrowDown');
+  assert.equal(await rememberButton.evaluate(node => node.getRootNode().activeElement === node), true);
+  await next.keyboard.press('Enter');
+  await remembered.waitFor();
+  assert.equal(await rememberButton.getAttribute('aria-expanded'), 'true');
+  assert.equal(await rememberButton.evaluate(node => node.getRootNode().activeElement === node), true);
+  await expectComposerNotice(next, { selector: automaticNotice, edge: 'right', expectedStack: false });
+  const standardMark = remembered.locator('.bleib-card-mark');
+  await standardMark.waitFor();
+  const markBounds = await standardMark.boundingBox();
+  const expandedToggle = await rememberButton.boundingBox();
+  assert.ok(Math.abs(markBounds.x + markBounds.width / 2 - expandedToggle.x - expandedToggle.width / 2) < 0.5,
+    'The expanded toggle shares the standard top-left logo’s horizontal center');
+  assert.ok(Math.abs(markBounds.y + markBounds.height / 2 - expandedToggle.y - expandedToggle.height / 2) < 0.5,
+    'The expanded toggle shares the standard top-left logo’s vertical center');
+  await next.keyboard.press('Tab');
+  assert.equal(await chips.first().evaluate(node => node.getRootNode().activeElement === node), true);
+  await next.keyboard.press('Escape');
+  await remembered.waitFor({ state: 'hidden' });
+  assert.equal(await rememberButton.evaluate(node => node.getRootNode().activeElement === node), true);
+  await next.keyboard.press('Enter');
+  await remembered.waitFor();
   await axe(next, 'automatic tell', 360, 'light', '.chat-tells');
-  for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-tell', 'body', '.chat-tells');
+  for (const color of ['light', 'dark']) {
+    await screenshot(next, locale, color, 'automatic-tell', 'body', '.chat-tells');
+    await expectNoticePalette(next.locator(automaticNotice));
+  }
+  await rememberButton.press('Space');
+  await remembered.waitFor({ state: 'hidden' });
+  assert.equal(await rememberButton.getAttribute('aria-expanded'), 'false');
+  await box.focus();
+  await setTimeout(6200);
+  assert.equal(await rememberButton.isVisible(), true, 'Keep the toggle while its draft details remain');
+  await rememberButton.press('Enter');
+  await remembered.waitFor();
   for (let left = await chips.count(); left > 0; left--) await chips.first().press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
+  await rememberButton.waitFor({ state: 'hidden' });
   await next.close();
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
+  await sized(mixed, 1280, 'dark');
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
-  await mixed.locator('.chat-tells .pill-remove').first().waitFor();
+  const mixedToggle = mixed.locator(automaticToggle);
+  await mixedToggle.waitFor();
   assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
@@ -740,6 +796,17 @@ async function automaticAndShortcut(t, locale) {
   assert.equal(lines[1], draft);
   const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');
+  // A real composer prompt stays attached when the automatic notice expands above it.
+  await mixedDraft.press('End');
+  await mixed.keyboard.insertText(' ghp_0123456789abcdefghijklmnopqrstuvwxyz');
+  await mixed.locator('.draft-warning.chat-ask').waitFor();
+  await expectComposerNotice(mixed, { selector: automaticToggle, edge: 'right', expectedStack: true });
+  await mixedToggle.press('Enter');
+  await expectComposerNotice(mixed, { selector: automaticNotice, edge: 'right', expectedStack: true });
+  await mixed.screenshot({ path: join(artifacts, `${locale}-dark-automatic-and-prompt-1280.png`) });
+  await mixedDraft.press('ControlOrMeta+a');
+  await mixedDraft.press('Backspace');
+  await mixedToggle.waitFor({ state: 'hidden' });
   await mixed.close();
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
@@ -1333,15 +1400,19 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');
-  assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'favorite');
+  assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'lock');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
-  const heart = approval.locator('.owner-icon[data-symbol="favorite"]');
-  // The heart takes the same ink as every other category glyph, in both appearances (loop 1 P2-22).
-  const inked = () => heart.evaluate(node => getComputedStyle(node).color === getComputedStyle(node.parentElement).color);
-  assert.equal(await inked(), true);
+  const health = approval.locator('.approval-kind[data-privacy="health"]');
+  assert.equal(await health.locator('svg').getAttribute('data-symbol'), 'lock');
+  for (const color of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: color });
+    assert.deepEqual(await health.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.backgroundColor, style.color];
+    }), ['rgb(222, 222, 222)', 'rgb(37, 37, 37)']);
+  }
   await axe(page, 'owner sharing alert', 360, 'light');
-  assert.equal(await inked(), true);
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
   // Allow is one step: the alert closes by itself, with nothing left to dismiss (journey C P1-14).
@@ -1363,9 +1434,9 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await browserSwitch.check();
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
-    // Loop 2 P2-8: on is bleib yellow with a black knob in both appearances (macOS's accent switch), never iOS green.
+    const on = color === 'light' ? ['rgb(56, 56, 56)', 'rgb(255, 255, 255)'] : ['rgb(218, 218, 218)', 'rgb(25, 25, 25)'];
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
-      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(246, 231, 154)', 'rgb(10, 10, 10)']);
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), on);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });

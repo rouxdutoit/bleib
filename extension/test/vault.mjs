@@ -121,7 +121,7 @@ async function picture(page, locale, name) {
         assert.ok(await copy.count(), name);
         assert.deepEqual(await copy.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).fontSize))]), ['15px'], name);
         assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
-          colorScheme === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
+          colorScheme === 'light' ? 'rgb(247, 247, 247)' : 'rgb(27, 27, 27)');
       }
       const recoverySheet = name.startsWith('recovery-unlock') || name === 'settings-recovery-kit';
       if (width !== 360 && (name.includes('passkey') || recoverySheet)) {

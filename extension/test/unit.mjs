@@ -1378,7 +1378,7 @@ test('store builds exclude the browser preview and its shim', async () => {
   }
 });
 
-test('store builds use the yellow bleib app icon at every declared icon size', async () => {
+test('store builds use the monochrome bleib app icon at every declared icon size', async () => {
   const { readFile } = await import('node:fs/promises');
   const sizes = [16, 19, 32, 38, 48, 96, 128];
   for (const name of ['chrome', 'firefox']) {
@@ -1392,7 +1392,9 @@ test('store builds use the yellow bleib app icon at every declared icon size', a
       assert.equal(png.width, size);
       assert.equal(png.height, size);
       const tile = (size >>> 1) * 4;
-      assert.deepEqual([...png.data.subarray(tile, tile + 4)], [246, 231, 154, 255]);
+      assert.deepEqual([...png.data.subarray(tile, tile + 4)], [255, 255, 255, 255]);
+      assert.ok(png.data.some((red, index) => index % 4 === 0 && red === 0 && png.data[index + 1] === 0 &&
+        png.data[index + 2] === 0 && png.data[index + 3] === 255), 'the light tile contains an ink mark');
     }
     assert.equal(manifest.action.theme_icons, undefined);
     for (const file of ['owner', 'popup', 'options', 'fill']) {
@@ -1580,7 +1582,7 @@ test('tips follow their rules: events, counts, invalidation, one display and a p
 });
 
 test('a receipt shows each purpose task once, as a pill, and leaves the details to the kind pills', async () => {
-  const { purposeTasks } = await bundle('ui/receipt-popover');
+  const { purposeTasks } = await bundle('receipt-purpose');
   assert.deepEqual(purposeTasks('Trip planning → seat on a plane, diet · Dinner → diet · Trip planning → seat'), ['Trip planning', 'Dinner']);
   assert.deepEqual(purposeTasks(''), []);
   assert.deepEqual(purposeTasks(undefined), []);
@@ -1617,9 +1619,8 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['always-add-chosen'] = 1;
   state.events['chat-added'] = 1;
   assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
-  assert.equal(chat('first-added'), 'first-added', 'the first add teaches the receipt and ×');
-  state.events['receipt-opened'] = 1;
-  assert.equal(chat('first-added'), undefined);
+  state.events['chat-automatic'] = 1;
+  assert.equal(chat('first-added', 'first-automatic'), undefined, 'adding to a draft does not display a follow-up tip');
   state.events['chat-saved'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: true }).id, 'protect',
@@ -1854,12 +1855,11 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   current.stop();
 });
 
-test('every pop-up draws the same chevron.up.chevron.down', async () => {
+test('enhanced pop-ups use centred chevrons and the fallback keeps the native arrow', async () => {
   const { popUpChevronPath } = await ts('ui/icons');
   const css = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
-  const images = [...css.matchAll(/--pop-up-chevron-image: url\("data:image\/svg\+xml,(.*?)"\);/gu)].map(([, data]) => decodeURIComponent(data));
-  assert.equal(images.length, 2, 'a light and a dark select fallback');
-  for (const image of images) assert.ok(image.includes(`d='${popUpChevronPath}'`), 'the select fallback draws the menu pop-up\'s path');
+  assert.match(css, /^select \{\s*appearance: auto;/mu);
+  assert.match(css, /select, ::picker\(select\) \{ appearance: base-select; \}/u);
   // The path is symmetric about the box's centre, so it sits on a control's centre line; its ink leaves the inset token's 7.5 units.
   const points = popUpChevronPath.match(/[\d.]+ [\d.]+/gu).map(pair => pair.split(' ').map(Number));
   const xs = points.map(([x]) => x);
@@ -1957,4 +1957,69 @@ test('shortcut keys have one spelling in English and German', async () => {
   assert.equal(keyLabel('⌥⇧U', 'de'), '⌥⇧U');
   assert.deepEqual(keyEquivalent('Alt+Umschalttaste+U', 'de'), { label: 'Alt+Umschalttaste+U', keys: 'Alt+Shift+U' });
   assert.deepEqual(keyEquivalent('Strg+Umschalttaste+L', 'en'), { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' });
+});
+
+test('the accent follows local storage across open views and reopening', async t => {
+  const { saveAccent, watchAccent } = await ts('ui/appearance');
+  const previous = globalThis.chrome;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.chrome;
+    else globalThis.chrome = previous;
+  });
+  const key = 'appearanceAccent';
+  const listeners = new Set();
+  const pendingReads = [];
+  let saved;
+  const notify = (area, change) => {
+    for (const listener of listeners) listener({ [key]: change }, area);
+  };
+  globalThis.chrome = { storage: {
+    onChanged: { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener) },
+    local: {
+      get: name => {
+        assert.equal(name, key);
+        return new Promise(resolve => pendingReads.push(resolve));
+      },
+      async set(values) {
+        const oldValue = saved;
+        saved = values[key];
+        notify('local', { oldValue, newValue: saved });
+      },
+    },
+  } };
+  const initial = [];
+  const stopInitial = watchAccent(accent => initial.push(accent));
+  assert.deepEqual(initial, ['neutral']);
+  pendingReads.shift()({ [key]: 'blush' });
+  await Promise.resolve();
+  assert.deepEqual(initial, ['neutral'], 'a saved Blush value resolves to Neutral');
+  notify('local', { newValue: 'blue' });
+  assert.deepEqual(initial, ['neutral'], 'a saved Blue value resolves to Neutral');
+  notify('session', { newValue: 'slate' });
+  await saveAccent('graphite');
+  assert.equal(saved, 'graphite');
+  assert.deepEqual(initial, ['neutral', 'graphite']);
+
+  const reopened = [];
+  const stopReopened = watchAccent(accent => reopened.push(accent));
+  pendingReads.shift()({ [key]: saved });
+  await Promise.resolve();
+  assert.deepEqual(reopened, ['neutral', 'graphite']);
+
+  const opening = [];
+  const stopOpening = watchAccent(accent => opening.push(accent));
+  await saveAccent('slate');
+  pendingReads.shift()({ [key]: 'graphite' });
+  await Promise.resolve();
+  assert.deepEqual(opening, ['neutral', 'slate'], 'a late startup read cannot overwrite a live change');
+  assert.deepEqual(reopened, ['neutral', 'graphite', 'slate']);
+
+  notify('local', { oldValue: 'slate' });
+  assert.deepEqual(opening, ['neutral', 'slate', 'neutral'], 'removing the preference restores Neutral');
+  notify('local', { newValue: 'future-unknown' });
+  assert.equal(opening.at(-1), 'neutral');
+  stopOpening();
+  stopReopened();
+  stopInitial();
+  assert.equal(listeners.size, 0);
 });

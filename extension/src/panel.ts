@@ -24,8 +24,10 @@ import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 import { progress, readChecklist } from './import-checklist';
+import { watchAccent } from './ui/appearance';
 
 document.documentElement.lang = language;
+watchAccent(accent => { document.documentElement.dataset.accent = accent; });
 const app = document.querySelector<HTMLElement>('#app')!;
 
 // A status line that names a place ends in the button that opens it.

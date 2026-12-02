@@ -1,5 +1,6 @@
 import styles from './design.css';
 import font from '../../assets/fonts/inter-latin-variable.woff2';
+import { watchAccent } from './appearance';
 import { element } from './elements';
 
 const definition = /@font-face\s*\{[^}]*\}/u.exec(styles)?.[0] ?? '';
@@ -13,6 +14,8 @@ export function chatShadow(signal: AbortSignal) {
   signal.addEventListener('abort', () => document.fonts.delete(face), { once: true });
   const host = element('div');
   host.setAttribute('popover', 'manual');
+  const stopWatchingAccent = watchAccent(accent => { host.dataset.accent = accent; });
+  signal.addEventListener('abort', stopWatchingAccent, { once: true });
   const shadow = host.attachShadow({ mode: FIXTURE_ORIGIN ? 'open' : 'closed' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(styles.replace(definition, ''));

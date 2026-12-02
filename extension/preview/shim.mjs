@@ -4,6 +4,16 @@ const state = window.parent.bleibPreviewState ?? { phase: 'ready', theme: 'light
 const wallet = state.wallet ??= makeDemo(state, url => { location.href = url; });
 const generic = { addListener() {}, removeListener() {} };
 const box = state.storage ??= {};
+const storageListeners = state.storageListeners ??= new Set();
+const frameListeners = new Set();
+function localChange(changes) {
+  if (!Object.keys(changes).length) return;
+  for (const listener of storageListeners) listener(changes, 'local');
+}
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  for (const listener of frameListeners) storageListeners.delete(listener);
+});
 const media = matchMedia.bind(window);
 Object.defineProperty(navigator, 'language', { get: () => state.locale });
 window.matchMedia = query => query.includes('prefers-color-scheme') ? {
@@ -32,14 +42,30 @@ Object.assign(window.chrome ??= {}, {
     onMessage: generic,
   },
   storage: {
-    onChanged: generic,
+    onChanged: {
+      addListener(listener) { frameListeners.add(listener); storageListeners.add(listener); },
+      removeListener(listener) { frameListeners.delete(listener); storageListeners.delete(listener); },
+    },
     local: {
       async get(keys) {
         if (typeof keys === 'string') return { [keys]: box[keys] ?? (keys === 'providerTextConsentV1' && state.phase !== 'consent') };
         return { ...box, providerTextConsentV1: state.phase !== 'consent' };
       },
-      async set(values) { Object.assign(box, values); },
-      async remove(key) { delete box[key]; },
+      async set(values) {
+        const changes = {};
+        for (const [key, newValue] of Object.entries(values)) {
+          if (box[key] === newValue) continue;
+          changes[key] = { oldValue: box[key], newValue };
+          box[key] = newValue;
+        }
+        localChange(changes);
+      },
+      async remove(key) {
+        if (!Object.hasOwn(box, key)) return;
+        const oldValue = box[key];
+        delete box[key];
+        localChange({ [key]: { oldValue } });
+      },
     },
   },
   action: { getUserSettings: async () => ({ isOnToolbar: true }) },

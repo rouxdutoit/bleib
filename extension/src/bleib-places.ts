@@ -1,7 +1,7 @@
 // The places another surface can open in the bleib window in one click: a Settings pane, Working Rules in Your bleib,
 // Review or Activity. A tip, a status line or a row never only says where something is; it takes the person there.
 export const settingsPanes = ['suggestions', 'backup', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais',
-  'setupCheck', 'whatsNew', 'keyboard'] as const;
+  'setupCheck', 'whatsNew', 'keyboard', 'appearance'] as const;
 export type SettingsPane = typeof settingsPanes[number];
 const windowPlaces = { 'working-rules': 'your/working-rules', review: 'review', activity: 'receipts' } as const;
 export type BleibPlace = SettingsPane | keyof typeof windowPlaces;

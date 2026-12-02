@@ -10,7 +10,7 @@ mkdir -p "$(dirname "$out")"
 git archive --format=zip --output="$out" \
   --add-virtual-file="README.md:Firefox build and review instructions are in extension/store/AMO-SOURCE.md. Source commit: $candidate" \
   "$candidate" LICENSE LICENSE-APACHE brand/bleib-lockup-current.svg docs/brand/wordmark.md \
-  site/public/fonts/inter-latin-variable.woff2 site/public/fonts/OFL.txt site/src/components/markPath.ts \
+  site/src/assets/fonts/inter-latin-variable.woff2 site/public/fonts/OFL.txt site/src/components/markPath.ts \
   extension/README.md extension/CHANGELOG.md extension/THIRD-PARTY-NOTICES.txt extension/assets extension/picker extension/src \
   extension/build.mjs extension/granite-build.mjs extension/package.mjs extension/package.json extension/package-lock.json extension/tsconfig.json \
   extension/tools/store-archives.py extension/tools/third-party.mjs extension/tools/brand/build-lockup.mjs \

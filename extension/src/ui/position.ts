@@ -20,26 +20,29 @@ export function composerFrame(editor: HTMLElement) {
   return editor.closest<HTMLElement>('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor;
 }
 
-export function composerAnchor(banner: HTMLElement) {
+export function composerAnchor(banner: HTMLElement, placeNotice: (bounds?: DOMRect) => void) {
   // A local proxy keeps both sides of the CSS anchor in the same shadow tree.
   const proxy = element('div', '', 'composer-anchor');
   proxy.setAttribute('aria-hidden', 'true');
   let anchor: HTMLElement | undefined;
-  const observer = new ResizeObserver(() => place(anchor));
-  function place(frame?: HTMLElement) {
+  let attachBanner = false;
+  const observer = new ResizeObserver(() => place(anchor, attachBanner));
+  function place(frame: HTMLElement | undefined, attach: boolean) {
     if (anchor !== frame) {
       observer.disconnect();
       if (frame) observer.observe(frame);
       anchor = frame;
     }
     const bounds = frame?.getBoundingClientRect();
-    const active = Boolean(bounds?.width && bounds.height);
+    attachBanner = attach;
+    const active = attach && Boolean(bounds?.width && bounds.height);
     banner.toggleAttribute('data-composer-attached', active);
     proxy.hidden = !active;
     banner.removeAttribute('data-no-room');
     if (!active || !bounds) {
       banner.style.removeProperty('--anchor-block');
       banner.style.removeProperty('--anchor-inline');
+      placeNotice(bounds);
       return;
     }
     const gap = parseFloat(getComputedStyle(banner).scrollMargin);
@@ -49,8 +52,27 @@ export function composerAnchor(banner: HTMLElement) {
     banner.style.setProperty('--composer-bottom', bottom + 'px');
     banner.style.setProperty('--composer-width', bounds.width + 'px');
     banner.style.setProperty('--anchor-inline', bounds.left + 'px');
+    placeNotice(bounds);
   }
   return { proxy, place, disconnect: () => observer.disconnect() };
+}
+
+export function placeDraftNotice(region: HTMLElement, frame?: DOMRect, prompt?: HTMLElement) {
+  const gap = parseFloat(getComputedStyle(region).scrollMargin) || 0;
+  const above = Math.min(frame?.top ?? 0, prompt?.getBoundingClientRect().top ?? innerHeight);
+  const available = above - 2 * gap;
+  const left = Math.max(0, frame?.left ?? 0);
+  const right = Math.min(innerWidth, frame?.right ?? 0);
+  const toggle = region.querySelector<HTMLElement>('.automatic-add-toggle');
+  const minTarget = toggle?.offsetHeight ?? 0;
+  const noRoom = !frame?.height || frame.top >= innerHeight || available <= 0 || available < minTarget || right - left <= 0;
+  region.toggleAttribute('data-no-room', noRoom);
+  region.removeAttribute('data-ask-has-priority');
+  if (noRoom) return;
+  region.style.setProperty('--composer-bottom', innerHeight - above + gap + 'px');
+  region.style.setProperty('--composer-width', right - left + 'px');
+  region.style.setProperty('--composer-right', innerWidth - right + 'px');
+  region.style.setProperty('--anchor-inline', left + 'px');
 }
 
 export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement) {

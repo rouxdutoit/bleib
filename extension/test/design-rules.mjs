@@ -8,7 +8,8 @@ import { readDesign } from './design-tokens.mjs';
 // itself, one share of the free grid space, and visually hidden text (`clip-path: inset(50%)`).
 const allowed = new Set(['100%', '50%', '-50%', '100vw', '100dvh', '1fr']);
 const literal = /#[0-9a-f]{3,8}(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|(?<![\w.-])-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|ex|ch|cap|lh|vh|vw|dvh|svh|lvh|vmin|vmax|cm|mm|in|pt|pc|ms|s|deg|rad|grad|turn|fr|%)(?![\w-])|\b(?:white|black|gr[ae]y|silver|red|green|blue|yellow|orange|purple|pink)\b/giu;
-const tokenBlock = selector => /^(?::root|:host)(?:\s*,\s*(?::root|:host))*$/u.test(selector);
+const tokenBlock = selector => selector.split(',').every(part =>
+  /^(?::root(?:\[data-accent=(?:graphite|slate)\])?|:host(?:\(\[data-accent=(?:graphite|slate)\]\))?)$/u.test(part.trim()));
 
 // Walks the stylesheet's blocks, skipping comments and strings, and yields each declaration with its line and selector.
 function* declarations(css) {

@@ -62,7 +62,15 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 
 Static checks, offline trust-boundary tests, dependency audits and browser fixtures enforce the rules above. Native keyring prompts, OS distribution and store installation also require platform acceptance checks recorded in the phase verification.
 
-## Product notification design (founder instruction, 26 Nov 2026)
+## Website and extension design (2 Dec 2026)
+
+Use the live marketing site as the reference for neutral glass in both themes. Notifications use frosted gray with ink text, and the dark “About me” attachment is darker than the notification. The import summary uses subdued, borderless glass. Keep the existing bleib mark with its transparent cutouts. Its tile is white with a black mark in light mode and `#191919` with a white mark in dark mode. Primary buttons and the wordmark are monochrome. The dark hero reveals a restrained light from the upper left and returns to black as it scrolls away. [Live site](https://bleib.dev/) · [Neutral-glass release](https://github.com/rouxdutoit/bleib/commit/fa9308c18c74e16b836e1effa1fb27f98d5b86fc)
+
+The extension follows the browser’s light or dark appearance. Neutral is the default accent, with Graphite and Slate available for selections and controls. Notification and attachment colors use the shared neutral palette in every accent. Use the lock and approval copy to identify private sharing. Keep private details inside the extension-owned approval flow.
+
+## Historical notification direction (26–29 Nov 2026)
+
+This section records the earlier design. Use the live website reference above for design changes on both surfaces.
 
 In the extension, bleib uses yellow with black ink for notifications and the black inverse for private asks. That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts. These colours apply in both themes.
 
@@ -79,8 +87,6 @@ In the extension, bleib uses yellow with black ink for notifications and the bla
 | Remove × on a pill | 18px circle in `rgb(10 10 10 / 0.14)` (hover 0.20, pressed 0.26), geometric close glyph in `rgb(10 10 10 / 0.85)`. Keep circle and glyph sizes an even difference apart so the × lands on whole pixels and sits dead centre |
 | Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
 | Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |
-
-The marketing site uses neutral glass surfaces in both themes. Notifications use a frosted gray fill and ink text. In dark mode the notification is lighter than the charcoal context attachment. Only the dark homepage hero has a top-left light reveal, which scrolls away into a black page. Bleib's icon tile is white with a black mark in light mode and ink with a white mark in dark mode. Main buttons and the wordmark are monochrome. The site themes are defined in `site/src/styles/site.css` and shared across the landing and supporting pages.
 
 Asks are notifications too (founder, 29 Nov 2026): a permission prompt such as sharing health notes is bleib's yellow notice above the message box, like every other, with the question on top ("Share with Claude?"), the detail as a pill and the answer as the button on the right. Each pill's remove × appears only once the detail is added.
 

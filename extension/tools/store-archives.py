@@ -95,13 +95,15 @@ def check_source_archive():
     # The AMO source ZIP is git-archived from a commit, so it carries the checked-in copy of the notices.
     assert Path(NOTICES).read_bytes() == (DIST / 'firefox' / NOTICES).read_bytes(), f'Run npm run package to refresh extension/{NOTICES}'
     script = Path('tools/amo-source.sh').read_text()
-    for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets', 'site/public/fonts/OFL.txt'):
+    for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets', 'site/public/fonts/OFL.txt',
+                 'site/src/assets/fonts/inter-latin-variable.woff2'):
         assert name in script, f'amo-source.sh does not include {name}'
     path = DIST / 'store' / f'bleib-{VERSION}-firefox-source.zip'
     if path.exists():
         with ZipFile(path) as archive:
             for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets/fonts/OFL.txt',
-                         'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt'):
+                         'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt',
+                         'site/src/assets/fonts/inter-latin-variable.woff2'):
                 assert name in archive.namelist(), f'{path} is missing {name}'
         print(f'Checked source archive: {path}')
 

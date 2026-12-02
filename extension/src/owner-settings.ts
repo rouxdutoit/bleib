@@ -19,7 +19,8 @@ import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls'
 import { menuButton } from './ui/menu';
 import type { SharingChoice } from '../../wallet/src/memory-assistance';
 import { sharingLabel } from './memory-library-copy';
-import { alert, input, switchField } from './ui/forms';
+import { alert, fieldError, input, select, switchField } from './ui/forms';
+import { accents, accentValue, saveAccent, type Accent } from './ui/appearance';
 import { formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
@@ -51,6 +52,7 @@ function labels(view: OwnerView) {
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
     ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'), whatsNew: words(language, 'What’s New', 'Neuigkeiten'),
     keyboard: words(language, 'Keyboard Shortcuts', 'Tastaturkurzbefehle'),
+    appearance: words(language, 'Appearance', 'Erscheinungsbild'),
   };
 }
 
@@ -224,6 +226,30 @@ function smarterSuggestionsRow(view: OwnerView) {
   return [description, switchField(label, toggle, false, 'regular')] as const;
 }
 
+function appearancePane(language: OwnerView['language']) {
+  const t = (en: string, de: string) => words(language, en, de);
+  const label = t('Accent', 'Akzentfarbe');
+  const names: Record<Accent, string> = { neutral: 'Neutral', graphite: t('Graphite', 'Graphit'), slate: t('Slate', 'Schiefer') };
+  const savedAccent = () => accentValue(document.documentElement.dataset.accent);
+  const picker = select(accents.map(accent => [accent, names[accent]]), savedAccent());
+  picker.id = 'appearance-accent';
+  picker.setAttribute('aria-label', label);
+  const error = fieldError(picker);
+  picker.addEventListener('change', async () => {
+    error.clear();
+    const accent = accentValue(picker.value);
+    try { await saveAccent(accent); }
+    catch {
+      if (picker.value !== accent) return;
+      picker.value = savedAccent();
+      error.show(t('Couldn’t save the accent. Try again.', 'Die Akzentfarbe konnte nicht gespeichert werden. Versuche es erneut.'));
+    }
+  });
+  const group = formGroup('', [[textPair(label), picker]]);
+  group.append(error.root);
+  return [group];
+}
+
 // A What's New entry names an owner route; a Settings pane opens in place, with Back to Settings.
 function openRoute(navigation: Navigation, route: string) {
   const pane = route.startsWith('settings/') ? settingsPane(route.slice('settings/'.length)) : undefined;
@@ -234,6 +260,7 @@ function openRoute(navigation: Navigation, route: string) {
 async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigation, vault?: VaultStatus): Promise<HTMLElement[]> {
   const { copy, language } = view;
   switch (pane) {
+    case 'appearance': return appearancePane(language);
     case 'suggestions': {
       const reset = button(copy.resetLearning, () => {
         dialog(view, words(language, 'Reset what bleib learned?', 'Gelernte Vorschläge zurücksetzen?'), sheet => {
@@ -296,7 +323,8 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;
   const general = element('div', '', 'group-rows');
   general.append(rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker),
-    row('suggestions'), row('ais'), ...(desktop ? [] : [row('keyboard'), detailRow(names.setupCheck, 'setupCheck', navigation.open, setupCheckValue(language, checks), checkRowSymbol())]));
+    row('appearance'), row('suggestions'), row('ais'),
+    ...(desktop ? [] : [row('keyboard'), detailRow(names.setupCheck, 'setupCheck', navigation.open, setupCheckValue(language, checks), checkRowSymbol())]));
   const files = element('div', '', 'group-rows');
   files.append(row('backup'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
   const privacy = element('div', '', 'group-rows');

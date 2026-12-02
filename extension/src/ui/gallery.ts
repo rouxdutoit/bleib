@@ -18,8 +18,6 @@ import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows,
   notification, providerIcon, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
-import { receiptPopover } from './receipt-popover';
-import { providerCopy } from '../copy';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -83,7 +81,7 @@ function tokenSheet() {
     ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
   const colours = ['--page', '--tray', '--card', '--cell', '--owner-sidebar', '--owner-group', '--ink', '--muted', '--label', '--label-2',
     '--label-3', '--hairline', '--fill', '--fill-hover', '--btn', '--btn-ink', '--btn2', '--focus', '--selection-fill', '--sidebar-glyph',
-    '--ok', '--danger', '--bleib'];
+    '--accent-emphasis', '--context-fill', '--context-ink', '--health-fill', '--health-ink', '--ok', '--danger'];
   const notice = ['--tell-fill', '--notice-ink', '--notice-title', '--notice-symbol', '--notice-pill', '--notice-control',
     '--notice-x-fill', '--notice-hairline'];
   const card = () => chatPanel(text('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
@@ -351,9 +349,6 @@ function displayStates() {
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);
-  const receipt = receiptPopover(providerCopy(german ? 'de' : 'en').receipt('ChatGPT'), async () => ({ date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
-    pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'airline_seat')],
-    exact: text('About me: I prefer aisle seats.', 'Über mich: Ich bevorzuge einen Gangplatz.') }), async () => {});
   const backDemo = detailHeading(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
@@ -408,7 +403,7 @@ function displayStates() {
     spec(ask.row, measure(() => ask.row, '--chat-ask-height', 'height', height),
       measure(() => ask.row.querySelector('.chat-ask-button'), '--chat-ask-button-height', 'height', text('Button', 'Taste')),
       measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
-    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root, receipt, pair,
+    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root, pair,
     spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

@@ -11,6 +11,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
+import { expectChatUndoOnly, newestActivityReceipt } from './ay-chat.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -691,6 +692,7 @@ async function a8({ context, base, call }) {
     await ai.keyboard.type(question, { delay: 15 });
     await byName(ai, 'Add').click();
     await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+    await expectChatUndoOnly(ai);
     return ai;
   };
   const popupLine = async () => {
@@ -703,9 +705,11 @@ async function a8({ context, base, call }) {
     return text;
   };
   const sent = await add('chatgpt', 'What should I cook tonight?');
-  await byName(sent, 'View Receipt').click();
-  await sent.getByText('Added to a draft · not sent', { exact: true }).waitFor();
-  await sent.keyboard.press('Escape');
+  const owner = await context.newPage();
+  await owner.goto(base + '/owner.html');
+  const firstReceipt = await newestActivityReceipt(owner);
+  await firstReceipt.getByText('Added to a draft · not sent', { exact: true }).waitFor();
+  await sent.bringToFront();
   await sent.locator('#provider-send').click();
   await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'sent', 'P1-8: Send is never recorded');
   await sent.close();
@@ -721,9 +725,9 @@ async function a8({ context, base, call }) {
   assert.match(await popupLine(), /^1 AI saw 1 detail\. Nothing sensitive\./u, 'P1-8: the popup counts an add whose message was never sent');
   const items = receiptList(await call({ action: 'receipts' }));
   assert.deepEqual(items.map(item => item.insertion), ['unsent', 'unsent', 'sent'], 'P1-8: receipts by sent state');
-  const owner = await context.newPage();
-  await owner.goto(base + '/owner.html#receipts');
-  await owner.getByText('Not sent', { exact: false }).first().waitFor();
+  await owner.goto(base + '/owner.html');
+  const finalReceipt = await newestActivityReceipt(owner);
+  await finalReceipt.getByText('Added to a draft · not sent', { exact: true }).waitFor();
   await owner.close();
   results.push('Loop 1 P1-8 the popup counts only adds whose message was sent; an unsent or undone add reads not sent');
 }

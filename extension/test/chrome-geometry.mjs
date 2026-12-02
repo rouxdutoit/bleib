@@ -51,7 +51,7 @@ async function measure(page, name, color) {
       '.memory-detail-toolbar button, .memory-column-toolbar button:not(.form-popup)')].filter(node => node.checkVisibility() &&
       !node.matches(':hover, :active, :disabled, .primary') && !node.closest('.menu-items')).map(node => getComputedStyle(node).backgroundColor))]);
     if (toolbar.length > 1 || toolbar.includes('rgba(0, 0, 0, 0)')) issues.push('toolbar items differ: ' + toolbar.join(', '));
-    // One selection in bleib yellow at a time; the list not in use shows the inactive grey (P2-21).
+    // The accent highlights one active selection at a time.
     const accents = await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.style.background = 'var(--selection-fill)';
@@ -61,7 +61,7 @@ async function measure(page, name, color) {
       return [...document.querySelectorAll('.owner-nav .nav-item[aria-current="page"], .workspace .memory-choice[aria-pressed="true"]')]
         .filter(node => node.checkVisibility() && getComputedStyle(node).backgroundColor === accent).map(node => node.textContent.trim().slice(0, 30));
     });
-    if (accents.length > 1) issues.push('two selections in bleib yellow: ' + accents.join(', '));
+    if (accents.length > 1) issues.push('two selections use the active accent: ' + accents.join(', '));
     // Every category glyph in a list takes the same ink; none is coloured on its own (P2-22).
     const inks = await page.evaluate(() => [...new Set([...document.querySelectorAll('.workspace .memory-choice:not([aria-pressed="true"]) svg.row-symbol, ' +
       'dialog[open] .pill svg.symbol')].filter(node => node.checkVisibility() && !node.closest('.bleib-card')).map(node => node.closest('.pill')
@@ -412,8 +412,7 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
 }
 
 // Every switch in the bleib window confirms itself, as in System Settings: flipping it moves no other row (±0.5 px),
-// adds or removes nothing and changes no description. On is bleib yellow with a black knob that keeps 3:1 (loop 2
-// P2-8). Each switch is put back as it was.
+// adds or removes nothing and changes no description. The checked track uses the accent and keeps 3:1 contrast.
 function switchSnapshot(scope) {
   const root = document.querySelector(scope);
   const nodes = [...root.querySelectorAll('.grouped-list, .group-rows > *, .owner-cell, .group-footer, .group-heading, .status, .alert, p, h2, h3')]
@@ -431,7 +430,7 @@ function switchInk(input) {
   let cell = track;
   while (cell && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(cell).backgroundColor)) cell = cell.parentElement;
   const probe = document.createElement('span');
-  probe.style.color = 'var(--bleib)';
+  probe.style.color = 'var(--accent-emphasis)';
   track.append(probe);
   const accent = getComputedStyle(probe).color;
   probe.remove();
@@ -462,7 +461,7 @@ async function switchesIn(page, scope, where, key) {
     const ink = async () => {
       const value = await target.evaluate(switchInk);
       if (value.fill !== value.accent || value.knobOnFill < 3 || value.state < 3)
-        problems.push(`${where} “${name}” on is not bleib yellow with a 3:1 knob: ${JSON.stringify(value)}`);
+        problems.push(`${where} “${name}” on must use the accent with a 3:1 knob: ${JSON.stringify(value)}`);
     };
     if (was) await ink();
     const before = await page.evaluate(switchSnapshot, scope);

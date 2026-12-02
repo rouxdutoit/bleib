@@ -60,8 +60,8 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
       if (merge) card.dataset.merge = merge;
       region.replaceChildren(card);
       focused = false;
-      // A tell carrying the next step of a guided flow (Continue Tour) stays until that step is chosen.
-      held = card.querySelector('[data-next-step]') ? 1 : 0;
+      // Keep the guided step or the compact automatic disclosure available for its draft.
+      held = card.matches('.automatic-add-notice') || card.querySelector('[data-next-step]') ? 1 : 0;
       generation++;
       shownAt = performance.now();
     }

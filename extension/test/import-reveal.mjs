@@ -144,6 +144,15 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   assert.equal(await page.locator('dialog[open]').count(), 1, 'the reveal is the import sheet itself, not a second sheet');
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
+    const material = await sheet.evaluate(node => {
+      const style = getComputedStyle(node);
+      return { fill: style.backgroundColor, ink: style.color, border: style.borderTopWidth, frosted: style.backdropFilter !== 'none' };
+    });
+    const dark = colorScheme === 'dark';
+    const fill = material.frosted ? (dark ? 'rgba(65, 65, 65, 0.9)' : 'rgba(222, 222, 222, 0.94)') :
+      (dark ? 'rgb(65, 65, 65)' : 'rgb(222, 222, 222)');
+    assert.deepEqual([material.fill, material.ink, material.border], [fill, dark ? 'rgb(246, 246, 246)' : 'rgb(30, 30, 30)', '0px'],
+      'the reveal uses borderless glass with readable text');
     const issues = [...await page.evaluate(`(${geometryIssues.toString()})(document.querySelector('dialog[open]'))`), ...await page.evaluate(revealIssues)];
     assert.deepEqual(issues, [], `the reveal's measured geometry (${locale} ${colorScheme} ${provider})`);
   }

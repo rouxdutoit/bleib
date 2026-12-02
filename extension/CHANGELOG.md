@@ -1,5 +1,11 @@
 # bleib extension changelog
 
+## 0.9.9 · 2 December 2026
+
+bleib follows your browser’s light or dark appearance. Notifications and the import summary use neutral glass, and buttons stay monochrome. Health approvals show a lock and a highlighted Health label.
+
+Added details show briefly just above the message box, with Undo for each one. Automatic additions start as a small bleib logo on the right. Open it to see the details and Undo. Find receipts under Activity in the extension.
+
 ## 0.9.8 · 29 November 2026
 
 After an import, your library fills in behind the reveal at once and is full when you come back from the AI's settings. The reveal is now one moment: the AI's mark and "This is what ChatGPT kept about you." on one line, how much it kept as one large figure with the count spelled out under it, then the founder's line as the headline, one sentence per line, and the list fading out under the buttons where there is more. It lists everything that AI kept, including what was already in your bleib and anything you left unticked (both marked quietly); when a line couldn't be read or you left one out, it says "Now you own what you kept." and Show Unread Lines lists what's missing. Lines about how AIs should answer count as preferences, and everyday lines such as the language you write in, your devices and your routines are no longer Private.

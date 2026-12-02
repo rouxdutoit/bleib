@@ -24,7 +24,7 @@ const { answerItems, chatgptAnswer } = await extensionModule('tools/store-answer
 const viewport = { width: 1080, height: 548 };
 const provider = 'https://chatgpt.com';
 const releaseCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-const localFont = await readFile(join(root, 'site/public/fonts/inter-latin-variable.woff2'));
+const localFont = await readFile(join(extension, 'assets/fonts/inter-latin-variable.woff2'));
 const headlines = {
   en: [
     'Your memories, in one private place.',
@@ -414,7 +414,7 @@ async function compose(art, capture, headline, lang, tab, size) {
   await art.setContent(`<!doctype html><html lang="${lang}"><meta charset="utf-8">
     <style>
       @font-face { font-family: Inter; src: url(data:font/woff2;base64,${localFont.toString('base64')}); font-weight: 100 900; }
-      body { margin: 0; background: #f6e79a; color: #0a0a0a; }
+      body { margin: 0; background: #f2f2f2; color: #191919; }
       main { width: 1280px; height: 800px; box-sizing: border-box; display: grid; grid-template-rows: 66px auto;
         justify-items: center; align-content: start; row-gap: 41px; padding-top: 55px; zoom: ${zoom}; }
       h1 { margin: 0; align-self: center; font: 600 57px/1.04 Inter, system-ui, sans-serif; letter-spacing: -.035em;
@@ -422,13 +422,13 @@ async function compose(art, capture, headline, lang, tab, size) {
       figure { margin: 0; overflow: clip; border-radius: 20px; background: white;
         box-shadow: 0 30px 80px -30px rgb(10 10 10 / .32), 0 2px 6px rgb(10 10 10 / .10); }
       figcaption { height: 42px; display: flex; gap: 12px; align-items: center; padding: 0 14px;
-        background: #f1f1f3; border-bottom: 1px solid #e4e4e7; box-sizing: border-box; }
+        background: #ededed; border-bottom: 1px solid #dfdfdf; box-sizing: border-box; }
       .lights { display: flex; gap: 6px; }
       .lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
       .lights i:nth-child(2) { background: #febc2e; }
       .lights i:nth-child(3) { background: #28c840; }
       .tab { display: grid; place-items: center; height: 27px; padding: 0 13px; border-radius: 8px;
-        background: white; box-shadow: 0 0 0 .5px #dddde0, 0 1px 2px rgb(0 0 0 / .08);
+        background: white; box-shadow: 0 0 0 .5px #dddddd, 0 1px 2px rgb(0 0 0 / .08);
         font: 500 13px/1 Inter, system-ui, sans-serif; }
       .tab svg { display: block; width: 48px; height: 16px; }
       img { display: block; width: ${viewport.width}px; height: ${viewport.height}px; }
@@ -501,7 +501,7 @@ function changeLog() {
     files.map((file, i) => `| [${lang}/${file}.png](${lang}/${file}.png) | [${lang}-640/${file}.png](${lang}-640/${file}.png) | ${titles[i]} |`).join('\n'));
   return `# bleib ${version} store screenshots
 
-Captured in Google Chrome 158 using the Chrome Web Store package from release commit \`${releaseCommit}\`. The provider scenes use an offline ChatGPT fixture with fictional data. The yellow backgrounds, headlines and window frames surround screenshots of the running extension.
+Captured in Google Chrome 158 using the Chrome Web Store package from release commit \`${releaseCommit}\`. The provider scenes use an offline ChatGPT fixture with fictional data. The neutral backgrounds, headlines and window frames surround screenshots of the running extension.
 
 ${sections.join('\n\n')}
 

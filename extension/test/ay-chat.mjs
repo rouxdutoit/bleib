@@ -22,7 +22,7 @@ export async function expectComposerAsk(page, selector) {
 export async function expectSeparateChatOverlays(page) {
   const issues = await page.locator('aside.surface:not(.chat-tells)').evaluate(controls => {
     const root = controls.getRootNode();
-    const boxes = [...root.querySelectorAll('aside.surface > .chat-card, .chat-receipt-tell:popover-open')]
+    const boxes = [...root.querySelectorAll('aside.surface > .chat-card')]
       .filter(node => node.checkVisibility({ visibilityProperty: true }));
     return boxes.flatMap((node, i) => boxes.slice(i + 1).flatMap(other => {
       const a = node.getBoundingClientRect(), b = other.getBoundingClientRect();
@@ -33,15 +33,82 @@ export async function expectSeparateChatOverlays(page) {
   assert.deepEqual(issues, []);
 }
 
+// Runs against both the open fixture and production's closed shadow root.
+export function composerNoticeIssues(notice, { expectedStack = null, edge = 'left' } = {}) {
+  const issues = [];
+  const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
+  const frame = (editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor).getBoundingClientRect();
+  const send = document.querySelector('#provider-send').getBoundingClientRect();
+  const root = notice.getRootNode();
+  const ask = root.querySelector('aside.surface:not(.chat-tells) > .chat-card');
+  const stacked = Boolean(ask?.checkVisibility({ visibilityProperty: true }));
+  const askBoxes = stacked ? [...ask.parentElement.children].filter(node => node.checkVisibility({ visibilityProperty: true }))
+    .map(node => node.getBoundingClientRect()) : [];
+  const targetTop = stacked ? Math.min(...askBoxes.map(box => box.top)) : frame.top;
+  const box = notice.getBoundingClientRect();
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  if (expectedStack !== null && stacked !== expectedStack) issues.push(`the composer prompt is ${stacked ? 'visible' : 'hidden'}`);
+  if (Math.abs(targetTop - box.bottom - 8) > 0.5) issues.push(`the notice sits ${targetTop - box.bottom} px above the ${stacked ? 'prompt' : 'composer'}, not 8`);
+  if (Math.abs(box[edge] - frame[edge]) > 0.5) issues.push(`the notice is ${box[edge] - frame[edge]} px from the composer's ${edge} edge`);
+  if (box.width > frame.width + 0.5) issues.push('the notice is wider than the composer');
+  if (box.top < 0 || box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) issues.push('the notice leaves the viewport');
+  if (overlaps(box, frame) || overlaps(box, send) || askBoxes.some(askBox => overlaps(box, askBox))) issues.push('the notice covers the prompt, composer, or Send');
+  if (stacked && Math.abs(frame.top - Math.max(...askBoxes.map(box => box.bottom)) - 8) > 0.5) issues.push('the notice displaces the composer prompt');
+  return issues;
+}
+
+export async function expectComposerNotice(page, { selector = '.chat-tells > .bleib-card', ...placement } = {}) {
+  const notice = page.locator(selector);
+  await notice.waitFor();
+  await notice.evaluate(async node => {
+    await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.deepEqual(await notice.evaluate(composerNoticeIssues, placement), []);
+}
+
+export async function newestActivityReceipt(owner, viewport) {
+  await owner.locator('[data-owner-route="receipts"]').click();
+  if (viewport) await owner.setViewportSize(viewport);
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  const receipt = owner.locator('.receipt-card');
+  await receipt.waitFor();
+  return receipt;
+}
+
+export async function expectChatUndoOnly(page) {
+  const notice = page.locator('.chat-tells > .bleib-card');
+  const undos = notice.locator('button.pill-remove');
+  await undos.first().waitFor();
+  assert.equal(await notice.locator('a, button').count(), await undos.count(), 'The chat notice offers Undo only');
+  assert.equal(await notice.locator('.secondary, .guidance-tip').count(), 0, 'An ordinary Add stays concise');
+}
+
 export async function expectTopCentre(page, selector, width) {
   const item = page.locator(selector);
   const box = await item.boundingBox();
   assert.ok(box && box.y >= 0 && box.y <= 12.5 && box.y + box.height <= page.viewportSize().height &&
     Math.abs(width - 2 * box.x - box.width) < 1, JSON.stringify(box));
-  const fill = await item.evaluate(node => getComputedStyle(
-    node.matches('.bleib-card') ? node : node.querySelector(':scope > .bleib-card'),
-  ).backgroundColor);
-  assert.equal(fill, 'rgb(246, 231, 154)', 'Tells use bleib yellow in both themes');
+  await expectNoticePalette(item);
+}
+
+export async function expectNoticePalette(item) {
+  const { colors, dark, frosted } = await item.evaluate(node => {
+    const card = node.matches('.bleib-card') ? node : node.querySelector('.bleib-card');
+    const style = getComputedStyle(card);
+    const pill = card.querySelector('.pill');
+    const mark = card.querySelector('.bleib-card-mark');
+    return {
+      colors: [style.backgroundColor, getComputedStyle(card.querySelector('.chat-title-text')).color,
+        pill && getComputedStyle(pill).color, getComputedStyle(mark).backgroundColor, getComputedStyle(mark).color],
+      dark: matchMedia('(prefers-color-scheme: dark)').matches,
+      frosted: style.backdropFilter !== 'none',
+    };
+  });
+  const background = frosted ? dark ? 'rgba(226, 226, 226, 0.87)' : 'rgba(222, 222, 222, 0.94)' : 'rgb(222, 222, 222)';
+  assert.deepEqual(colors, [background, 'rgb(30, 30, 30)', colors[2] === null ? null : 'rgb(37, 37, 37)',
+    dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)', dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)'],
+  'Notices use neutral glass, ink text and theme-aware mark tiles');
 }
 
 export async function expectAYBadge(context, ai) {

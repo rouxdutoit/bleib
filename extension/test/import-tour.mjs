@@ -10,7 +10,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopCentre } from './ay-chat.mjs';
+import { checkAYRules, checkAYTells, expectAYBadge, expectChatUndoOnly, expectComposerAsk, expectComposerNotice, expectSeparateChatOverlays, newestActivityReceipt } from './ay-chat.mjs';
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { checkAnswerShapes, checkPasteStep, checkReturnFocus, pasteAnswer, returnFrom } from './import-paste.mjs';
 import { checkReveal, revealWords } from './import-reveal.mjs';
@@ -224,7 +224,7 @@ async function firstAdd(owner, ai, locale) {
   await ask.waitFor();
   assert.equal(await byName(ai, t('Always Add', 'Immer hinzufügen')).count(), 0);
   // The ask's only menu is its … (Not on This Site, Don't Suggest), as every add ask has since APPLY 3 (L4).
-  assert.equal(await ask.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
+  assert.equal(await ask.locator('.menu-trigger:not(.more-menu)').count(), 0);
   await expectComposerAsk(ai, 'aside > [data-first-share]');
   await capture(ai, locale, 'ap-first-add', 'aside > .chat-card', 'providers');
   assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
@@ -1000,7 +1000,7 @@ async function dailyMoments(owner, locale) {
     const id = `${locale}-${color}-${site}-${width}`;
     await expectComposerAsk(ai, 'aside:not(.chat-tells) > .chat-card');
     assert.equal(await sendControl.isEnabled(), true);
-    assert.equal(await card.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
+    assert.equal(await card.locator('.menu-trigger:not(.more-menu)').count(), 0);
     if (width !== 360) await checkDesktopDesign(ai, id + ' compact chat ask', '.chat-add');
     await expectSeparateChatOverlays(ai);
     if (width === 1280 && !axDaily) {
@@ -1016,8 +1016,7 @@ async function dailyMoments(owner, locale) {
     if (width === 360) await ai.keyboard.press('Tab');
     else await add.click();
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
-    const tell = await ai.locator('.chat-tells > .chat-card').boundingBox();
-    assert.ok(tell.y < composition.y && Math.abs(width - (2 * tell.x + tell.width)) < 1, 'Confirmation appears at the top centre');
+    await expectComposerNotice(ai, { expectedStack: false });
     await expectSeparateChatOverlays(ai);
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before + 1);
     const stat = await ai.evaluate(() => window.aq);
@@ -1031,40 +1030,9 @@ async function dailyMoments(owner, locale) {
     assert.deepEqual(audit.violations.map(item => item.id), []);
     scans++;
     if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
+    await expectChatUndoOnly(ai);
     await ai.screenshot({ path: join(output, 'moments', id + '-added.png') });
-    if (axDaily === '14' || !axDaily && width === 1280) {
-      const view = byName(ai, t('View Receipt', 'Beleg ansehen'));
-      await view.press('Enter');
-      const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
-      await peek.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
-      await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
-      if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
-      await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      // What was added shows inline, with no disclosure to open (loop 1 P1-5).
-      const disclosed = await editor.innerText();
-      await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
-      if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
-      const receiptAudit = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-      assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
-      scans++;
-      await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await ai.keyboard.press('Escape');
-      assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
-      await view.click();
-      const chip = peek;
-      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'In Aktivität öffnen') }).click());
-      const activity = opened.page;
-      await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
-      await activity.emulateMedia({ colorScheme: color });
-      await activity.setViewportSize({ width, height });
-      await activity.locator('.receipt-card').waitFor();
-      assert.equal(await activity.locator('.receipt-card').count(), 1);
-      await activity.screenshot({ path: join(output, 'moments', id + '-activity.png') });
-      await leaveOwner(opened);
-      await ai.bringToFront();
-      if (axDaily === '14') { await ai.close(); continue; }
-    }
-    if (!axDaily) {
+    if (!axDaily || axDaily === '10') {
       const original = await editor.innerText();
       const sample = 'ghp_' + createHash('sha256').update(id + ' overlap fixture').digest('hex').slice(0, 36);
       await editor.press('End');
@@ -1072,12 +1040,14 @@ async function dailyMoments(owner, locale) {
       const warning = ai.locator('.draft-warning.chat-ask');
       await warning.waitFor();
       await expectComposerAsk(ai, '.draft-warning.chat-ask');
+      await expectComposerNotice(ai, { expectedStack: true });
       await expectSeparateChatOverlays(ai);
-      assert.equal(await ai.locator('.composer-control, .chat-ask .receipt-popover, .chat-ask .menu-trigger:not(.more-menu)').count(), 0);
+      assert.equal(await ai.locator('.composer-control, .chat-ask .menu-trigger:not(.more-menu)').count(), 0);
       await ai.screenshot({ path: join(output, 'moments', id + '-insert-and-ask.png') });
       for (let step = 0; step <= sample.length; step++) await editor.press('Backspace');
       await warning.waitFor({ state: 'detached' });
       assert.equal(await editor.innerText(), original);
+      await expectComposerNotice(ai, { expectedStack: false });
     }
     const addedPills = ai.locator('.chat-tells .pill-remove');
     const originalText = await editor.innerText();
@@ -1089,6 +1059,28 @@ async function dailyMoments(owner, locale) {
     assert.ok(remaining.endsWith(question));
     await addedPills.first().click();
     assert.equal(await editor.innerText(), question);
+    await ai.getByRole('heading', { name: t('Removed from your draft.', 'Aus deinem Entwurf entfernt.'), exact: true }).waitFor();
+    await expectComposerNotice(ai, { expectedStack: false });
+    if (axDaily === '14' || !axDaily && width === 1280) {
+      const exact = originalText.split('\n')[0];
+      const activity = await context.newPage();
+      try {
+        await activity.goto(base + '/owner.html');
+        await activity.emulateMedia({ colorScheme: color });
+        const receipt = await newestActivityReceipt(activity, { width, height });
+        await receipt.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
+        await receipt.locator('details:has(.receipt-exact) > summary').click();
+        await receipt.getByText(exact, { exact: true }).waitFor();
+        const receiptAudit = await new AxeBuilder({ page: activity }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+        assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
+        scans++;
+        await activity.screenshot({ path: join(output, 'moments', id + '-activity.png') });
+      } finally {
+        await activity.close();
+        await ai.bringToFront();
+      }
+      if (axDaily === '14') { await ai.close(); continue; }
+    }
     // The saved tell's undo names its detail ("Undo: Cold tea", accessibility P2-9).
     const undo = ai.getByRole('button', { name: new RegExp(`^${t('Undo', 'Rückgängig')}: `, 'u') }).first();
     if (axDaily === '10') {

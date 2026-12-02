@@ -131,6 +131,21 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
+      if (control.matches('.automatic-add-toggle')) {
+        const expanded = control.getAttribute('aria-expanded') === 'true';
+        const mark = expanded ? control.parentElement.querySelector('.bleib-card-mark') : control;
+        const icon = mark?.querySelector('svg.brand-mark')?.getBoundingClientRect();
+        const target = control.getBoundingClientRect();
+        const size = pixels(expanded ? 'target-accessory' : 'target');
+        const radius = pixels(expanded ? 'bleib-card-tile-radius' : 'radius-control');
+        if (target.width !== size || target.height !== size || parseFloat(style.borderTopLeftRadius) !== radius ||
+            !control.getAttribute('aria-label') || !icon ||
+            Math.abs(icon.left + icon.width / 2 - target.left - target.width / 2) > 0.5 ||
+            Math.abs(icon.top + icon.height / 2 - target.top - target.height / 2) > 0.5) {
+          found(control, 'automatic toggle needs a centred, named mark in its target');
+        }
+        return;
+      }
       // bleib's round icon accessories: Use from bleib at the composer and the composer's + are 28 px (the site's send size),
       // the ask row's … is 24 px; each carries one centred glyph and a name.
       if (control.matches('.composer-use, .add-menu, .more-menu')) {
@@ -276,9 +291,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const headline = title && getComputedStyle(title);
         const pills = [...node.querySelectorAll('.bleib-card-pills')];
         const expectedInset = pixels('bleib-card-inset') + 'px';
+        const tileFits = tile?.offsetWidth === pixels('bleib-card-tile') && tile.offsetHeight === pixels('bleib-card-tile');
         if (node.dataset.ui !== 'bleib-card' || !tile || !tile.querySelector('svg.brand-mark') ||
-            tile.offsetWidth !== pixels('bleib-card-tile') || tile.offsetHeight !== pixels('bleib-card-tile') ||
-            computed.paddingTop !== expectedInset || computed.paddingRight !== expectedInset || computed.paddingBottom !== expectedInset ||
+            !tileFits || computed.paddingTop !== expectedInset || computed.paddingRight !== expectedInset || computed.paddingBottom !== expectedInset ||
             parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
             // A tip folded over the card takes its top corners (loop-1 P2-1), so the card's own corner is a lower one.
             parseFloat(computed.borderBottomLeftRadius) !== pixels('bleib-card-radius') || parseFloat(computed.gap) !== pixels('bleib-card-gap') ||

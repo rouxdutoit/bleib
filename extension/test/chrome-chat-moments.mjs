@@ -1,8 +1,8 @@
 // Real-Chrome captures and checks of every in-page moment on the provider fixtures (blueprints 10–14, decisions 6, 8–10):
-// the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
+// the composer's Use from bleib, the compact ask and first share, Added and the receipt in Activity, a quiet save, Save to bleib?,
 // the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
 // Asks float 8 px above the composer on its leading edge, never wider, and never move the composer, the draft or Send;
-// tells sit top centre, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
+// insertion notices sit above the composer and other tells sit top centre. Set BLEIB_ARTIFACTS for captures.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -16,6 +16,7 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { composerNoticeIssues, newestActivityReceipt } from './ay-chat.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
@@ -39,7 +40,7 @@ const words = {
 };
 
 // Runs in the page against bleib's shadow root: where the ask, tell and tips sit relative to the provider's composer.
-function placement(root, state) {
+function placement(root, state, checkComposerNotice) {
   const issues = [];
   const rect = node => node.getBoundingClientRect();
   const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
@@ -65,33 +66,22 @@ function placement(root, state) {
   const tells = root.querySelector('.chat-tells');
   const shown = [...tells.children].filter(node => node.checkVisibility());
   if (shown.filter(node => node.matches('.bleib-card')).length > 1) issues.push('more than one tell shows');
-  const tell = root.querySelector('.chat-receipt-tell:popover-open') ?? (tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined);
+  const tell = tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined;
   if (tell) {
     const box = rect(tell);
-    if (Math.abs(box.top - 12) > 0.5) issues.push(`the tell's top is ${box.top}, not 12`);
-    if (Math.abs(box.left + box.width / 2 - innerWidth / 2) > 0.5) issues.push('the tell is not centred');
+    const title = tell.querySelector('.chat-title-text')?.textContent;
+    if (['Added', 'Hinzugefügt', 'Removed from your draft.', 'Aus deinem Entwurf entfernt.'].includes(title)) {
+      issues.push(...checkComposerNotice(tell));
+    } else {
+      if (Math.abs(box.top - 12) > 0.5) issues.push(`the tell's top is ${box.top}, not 12`);
+      if (Math.abs(box.left + box.width / 2 - innerWidth / 2) > 0.5) issues.push('the tell is not centred');
+    }
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
   }
-  if (state === 'receipt') {
-    const panel = root.querySelector('.chat-receipt-tell:popover-open');
-    if (!panel) issues.push('the receipt did not open');
-    else {
-      const focused = root.activeElement;
-      if (getComputedStyle(panel).outlineStyle !== 'none' || focused && getComputedStyle(focused).outlineStyle !== 'none' && focused.matches('.chat-title')) {
-        issues.push('the receipt outlines its container');
-      }
-      if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
-      if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
-      // One yellow card: the exact text is plain secondary text on it, never a bordered field, and no panel shows
-      // around the card (loop-2 P2-3).
-      const exact = getComputedStyle(panel.querySelector('.save-exact'));
-      if (exact.borderTopStyle !== 'none' || exact.backgroundColor !== 'rgba(0, 0, 0, 0)') issues.push(`the receipt draws its text in a box (${exact.borderTopStyle}, ${exact.backgroundColor})`);
-      const behind = getComputedStyle(panel);
-      if (behind.backgroundColor !== 'rgba(0, 0, 0, 0)' || behind.borderTopStyle !== 'none' || behind.backdropFilter !== 'none') issues.push('the receipt panel shows a second edge around its card');
-      if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
-      // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
-      if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
-    }
+  if (state === 'added') {
+    const undos = tell?.querySelectorAll('button.pill-remove');
+    if (!undos?.length || tell.querySelectorAll('a, button').length !== undos.length) issues.push('the Added notice does not offer Undo alone');
+    if (tell?.querySelector('.secondary, .guidance-tip')) issues.push('the Added notice shows extra explanation');
   }
   if (state === 'use-tip') {
     // TipKit's popover tip points at the key it teaches and never takes it away (loop-1 P0-1).
@@ -238,7 +228,7 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.screenshot({ path: join(output, name + '.png'), animations: 'disabled' });
         const issues = [...extra, ...await inShadow(`function (root) { return (${geometryIssues.toString()})(root); }`),
           ...await inShadow(`function (root) { return (${titleCaseIssues.toString()})(root); }`),
-          ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
+          ...await inShadow(`function (root, state) { return (${placement})(root, state, ${composerNoticeIssues}); }`, [state])];
         if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
       };
       // Founder item 19: each chat moment teaches once, the first time it comes, whatever other asks were used before
@@ -297,16 +287,6 @@ export async function chatMoments({ color, locale, output, found }) {
       await watch;
       await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
-      const receipt = async () => {
-        await clickShadow('.chat-tells .receipt-popover > button');
-        await waitShadow('.chat-receipt-tell .save-exact');
-        // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
-        const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => node.textContent.trim()); }');
-        if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
-          (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
-        await capture('receipt');
-        await chat.keyboard.press('Escape');
-      };
       if (site === 'chatgpt') {
         // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
         // the click (loop-1 P2-5).
@@ -328,13 +308,25 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
           (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
-        // The first Added tell reads its tip inside its own time: 8 s in all from when it appeared, not 6 s plus a
-        // 12 s hold (loop-1 P2-2). Its receipt is opened on the next add.
-        await expectTip('added', 'first-added');
         await waitShadow('.chat-tells > .bleib-card', true);
         const stayed = performance.now() - addedAt;
-        if (stayed < 7500 || stayed > 8800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 8 s`);
-      } else await receipt();
+        if (stayed < 5500 || stayed > 6800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 6 s`);
+      }
+      const activity = await browser.context.newPage();
+      try {
+        await activity.goto(`chrome-extension://${id}/owner.html`);
+        const receipt = await newestActivityReceipt(activity);
+        await receipt.getByText(locale === 'de-DE' ? 'Zu einem Entwurf hinzugefügt · nicht gesendet' : 'Added to a draft · not sent', { exact: true }).waitFor();
+        const receiptPills = await receipt.locator(':scope > .shared-values .pill').allTextContents();
+        assert.deepEqual(receiptPills, say.receiptPills);
+        await receipt.locator('details:has(.receipt-exact) > summary').click();
+        assert.equal(await receipt.locator('.receipt-exact').innerText(), say.aboutLine);
+        await activity.screenshot({ path: join(output, `owner-${locale}-${color}-${site}-activity.png`) });
+        captures++;
+      } finally {
+        await activity.close();
+        await chat.bringToFront();
+      }
 
       if (site === 'chatgpt') {
         // Always add is offered after two confirmed one-time adds of a kind (decision 9), and taught there.
@@ -345,7 +337,6 @@ export async function chatMoments({ color, locale, output, found }) {
             await typeAsk(say.query, '.chat-ask.chat-add');
             await clickShadow('.chat-add .share-confirm');
             await waitShadow('.chat-tells > .bleib-card');
-            await receipt();
           } else {
             await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
             await capture('always-add');
@@ -918,7 +909,11 @@ export async function siteDemo({ locale, found }) {
       : ['Help me plan a hike in the Alps', 'Make me a running plan for next month']) {
       const pills = await ask(text);
       if (!pills?.includes(privatePill)) { problems.push(`${text} does not offer the health note asking first: ${JSON.stringify(pills)}`); continue; }
+      const lockedChip = await inShadow(`function (root) { return Boolean(root.querySelector('.context-pill[data-privacy="private"] [data-symbol="lock"]')); }`);
+      if (!lockedChip) problems.push(`${text}: the private suggestion has no lock`);
       await add();
+      const approval = await inShadow(`function (root) { const row = root.querySelector('.private-ask'); return row?.querySelector('[data-symbol="lock"]') && row.querySelector('h2')?.textContent; }`);
+      if (approval !== (de ? 'Braucht dein OK' : 'Needs your OK')) problems.push(`${text}: the private approval is not identified with a lock and the approval title`);
       if (/asthma/iu.test(await editor.innerText())) problems.push(`${text}: Add put the health note in the draft without asking`);
       const pending = JSON.stringify((await command({ action: 'approvals' })).value ?? '');
       if (!pending.includes('"ownerTask"')) problems.push(`${text}: Add did not ask in bleib: ${pending.slice(0, 200)}`);

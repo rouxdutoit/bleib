@@ -100,7 +100,7 @@ export function password() {
 // macOS's pop-up button over a native select, so the system keeps its keys, type-ahead and form value. Where the
 // browser draws a customizable select, the face shows the current value and the same up/down chevrons as
 // menuButton's pop-ups, and it is as wide as the longest choice, as NSPopUpButton is, so choosing never moves the row.
-// Any other browser ignores the face and draws its own select with the chevrons from design.css.
+// Other browsers draw their native select and arrow.
 export function select(choices: [string, string][], value: string) {
   const control = element('select', '', 'pop-up');
   const face = element('button', '', 'pop-up-face');

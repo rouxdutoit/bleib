@@ -10,7 +10,6 @@ import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
 import { UserError } from '../../wallet/src/domain';
 import { relevance } from '../../wallet/src/local-memory';
-import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
@@ -99,7 +98,7 @@ async function ownerTab() {
 }
 
 async function openWallet(section = '', id?: string) {
-  if (id && (!identifier.test(id) || !['approvals', 'receipt'].includes(section))) return reply('invalid');
+  if (id && (!identifier.test(id) || section !== 'approvals')) return reply('invalid');
   const url = chrome.runtime.getURL('owner.html' + (section ? `#${section}${id ? '/' + id : ''}` : ''));
   const open = await ownerTab();
   if (!open) {
@@ -251,28 +250,11 @@ function scopedTicket(value: unknown, target: Target) {
   if (item?.expires && item.expires > Date.now() && item.key === targetKey(target)) return item;
 }
 
-// A receipt stays reachable from its chat for as long as a draft may wait before it is sent.
+// Keep the receipt scoped to this draft so a later Send can update its status in Activity.
 function rememberReceipt(id: string | undefined, target: Target) {
   if (!id || !identifier.test(id)) return;
   remember(id, target);
   Object.assign(tickets.get(id)!, { receipt: true, expires: Date.now() + receiptLife });
-}
-
-async function chatReceipt(target: Target, id: unknown, action: unknown) {
-  if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt || !await activeChat(target, 'chat-check')) return reply('stale');
-  if (action === 'receipt-open') return openWallet('receipt', id);
-  const generation = releaseGeneration;
-  const wallet = await vault.ready();
-  if (!wallet) return reply('locked');
-  const allowed = () => generation === releaseGeneration && vault.activeNow();
-  const [receipt] = await wallet.activityReceipts(id, allowed);
-  if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
-  // Each detail as the ask named it; a detail that asked first is named by its kind only, as in the ask.
-  const facts = aboutFacts(receipt.content, receipt.entries.length);
-  const details = receipt.kinds.map((kind, index) => ({ kind,
-    ...(facts?.[index] && !receipt.sensitive_kinds?.includes(kind) && { detail: aboutDetail(facts[index]) }) }));
-  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details,
-    sent: receipt.insertion === 'sent' } };
 }
 
 function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
@@ -439,8 +421,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await wallet.acknowledgeBrowserWrite(id, () => generation === releaseGeneration && vault.activeNow());
       return reply('ready');
     }
-    case 'receipt-meta':
-    case 'receipt-open': return chatReceipt(target, message.id, message.action);
     case 'approval': {
       if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
         return reply('invalid');
@@ -455,7 +435,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
     case 'vault-activity': return reply(await vault.touch() ? 'ready' : 'locked');
     case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');
-    case 'activity': return openWallet('receipts');
     case 'suggestions': return openWallet('review');
     case 'fill':
       return typeof message.target === 'string' && identifier.test(message.target) && await activeChat(target, 'chat-check')

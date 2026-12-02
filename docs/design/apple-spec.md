@@ -93,6 +93,7 @@ Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menu
 | Receipts | `receipt_long` |
 | Settings | `settings` |
 | Language | `language` |
+| Appearance | `contrast` |
 | Suggestions | `lightbulb` |
 | Backup and recovery | `settings_backup_restore` |
 | Export | `ios_share` |

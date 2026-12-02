@@ -30,8 +30,6 @@ export const tipRules: TipRule[] = [
   { id: 'always-add', surface: 'chat', after: { 'always-add-offered': 1 }, invalidatedBy: ['always-add-chosen', 'always-used'], cooldown: 0 },
   // The first ask's tip goes on first use of the ask: Add, a pill's × or Escape.
   { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },
-  { id: 'first-automatic', surface: 'chat', after: { 'chat-automatic': 1 }, cooldown: 0 },
-  { id: 'first-added', surface: 'chat', after: { 'chat-added': 1 }, invalidatedBy: ['receipt-opened'], cooldown: 0 },
   { id: 'first-save-ask', surface: 'chat', after: { 'save-ask-shown': 1 }, invalidatedBy: ['save-ask-used'], cooldown: 0 },
   { id: 'first-saved', surface: 'chat', after: { 'chat-saved': 1 }, cooldown: 0 },
   { id: 'working-rule', surface: 'chat', after: { 'rule-offered': 1 }, invalidatedBy: ['rule-saved', 'rule-ask-used'], cooldown: 0 },
@@ -100,9 +98,6 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       // Promise audit X05: the site can read its own composer, so a tip never says nothing leaves before Send.
       message: t('Remove any detail you don’t want. Once it’s in the box, the site can read it, even before you press Send.',
         'Nimm raus, was nicht mit soll. Sobald es im Feld steht, kann die Seite es lesen, auch vor dem Senden.') },
-    'first-automatic': { title: t('Added for you', 'Für dich hinzugefügt'),
-      message: t('You chose Always add for these, in this account only. Remove any you don’t want here.',
-        'Für diese hast du Immer hinzufügen gewählt, nur in diesem Konto. Nimm raus, was hier nicht mit soll.') },
     'first-saved': { title: t('Saved means yours', 'Gespeichert heißt: deins'),
       message: t('Remove a detail to take it back out of your bleib.', 'Nimmst du eine Angabe raus, ist sie wieder aus deinem bleib.') },
     'first-warning': { title: t('bleib checks before you send', 'bleib prüft vor dem Senden'),
@@ -112,9 +107,6 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       message: t('bleib then adds these for you in this account, without asking. You can switch it off any time.',
         'Dann fügt bleib sie in diesem Konto ohne Nachfrage für dich hinzu. Du kannst das jederzeit ausschalten.'),
       action: action('sharing-defaults', t('Sharing Defaults', 'Voreinstellungen zum Teilen')) },
-    'first-added': { title: t('Every add has a receipt', 'Jedes Hinzufügen hat einen Beleg'),
-      message: t('View receipt shows what went into this draft. Remove a detail to take it back out.',
-        '„Beleg ansehen“ zeigt, was in diesen Entwurf kam. Nimmst du eine Angabe raus, ist sie wieder draußen.') },
     'first-save-ask': { title: t('Private things ask first', 'Privates fragt zuerst'),
       message: t('Save keeps it in your bleib, where only you can open it.', 'Speichern legt es in dein bleib. Nur du kannst es öffnen.') },
     'working-rule': { title: t('Say it once', 'Einmal sagen reicht'),

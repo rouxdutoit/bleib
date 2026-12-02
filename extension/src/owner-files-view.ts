@@ -14,7 +14,7 @@ import { formatDate, formatDateTime } from './memory-library-copy';
 import { menuButton } from './ui/menu';
 import { reviewQueue } from './ui/review-queue';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { purposeTasks } from './ui/receipt-popover';
+import { purposeTasks } from './receipt-purpose';
 import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';

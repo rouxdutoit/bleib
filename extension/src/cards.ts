@@ -26,7 +26,7 @@ export function savedCard(text: string, kind: string | undefined,
 }
 
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string; continued?: HTMLElement };
+type AddedDetail = { remove: (index: number) => boolean; continued?: HTMLElement };
 type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
 export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
 
@@ -77,7 +77,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   let completion: HTMLElement | undefined;
   let busy = false;
 
-  function done({ remove, firstMessage, receipt, continued }: AddedDetail, winner: HTMLButtonElement) {
+  function done({ remove, continued }: AddedDetail, winner: HTMLButtonElement) {
     const keyboard = winner.matches(':focus-visible');
     const added = cardPills();
     for (const item of selected.values()) {
@@ -91,9 +91,8 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
         added.querySelector('button')?.focus({ preventScroll: true });
       });
     }
-    const summary = winner === always ? copy.alwaysOn : firstMessage;
-    completion = card(copy.added, added, ...(summary ? [element('p', summary, 'secondary')] : []),
-      ...(receipt ? [receipt] : []), ...(continued ? [actions(continued)] : []));
+    completion = card(copy.added, added, ...(winner === always ? [element('p', copy.alwaysOn, 'secondary')] : []),
+      ...(continued ? [actions(continued)] : []));
     completion.querySelector('h2')?.classList.add('done');
     // AutoFill returns focus to the field after a choice (P1-5): the caret goes back to the draft, and the tell's
     // undo stays one Alt+Shift+↓ away.
@@ -127,8 +126,13 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
 
   for (const item of suggestions) {
     const detail = shortLabel(item.detail ?? '', item.kind, language);
-    if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
+    if (item.privateDetail) {
+      detail.text = copy.asksFirst(detail.text);
+      detail.symbol = 'lock';
+    }
     const node = pill('', item.kind, detail);
+    node.classList.add('context-pill');
+    if (item.privateDetail) node.dataset.privacy = 'private';
     const exact = item.detail ?? (item.slot && isSlot(item.slot) ? slotLabels[item.slot][language] : '');
     if (exact) node.title = exact;
     const entry = appendCardPill(pills, node);
