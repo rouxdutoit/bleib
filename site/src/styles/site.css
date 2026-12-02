@@ -27,6 +27,10 @@
   --glass-card-reflection: rgb(255 255 255 / .85);
   --glass-card-rim: rgb(255 255 255 / .52);
   --glass-card-edge-shadow: rgb(0 0 0 / .13);
+  --glass-card-frame:
+    inset 0 0 0 1px var(--glass-card-rim),
+    inset 0 2px 2px -1px var(--glass-card-reflection),
+    inset 0 -3px 4px -2px var(--glass-card-edge-shadow);
   --glass-header-fill: rgb(255 255 255 / .25);
   --site-mark-tile: #fff;
   --site-mark-color: #000;
@@ -554,14 +558,15 @@ body.bleib-site {
     --glass-inset: 0px;
   }
 
-  /* The shadow follows the visible edge outside the clip. The lens holds its full size. */
+  /* Draw the full rim and shadow at the visible size. The lens holds its full size. */
   .glass-unfold::before {
     content: '';
     position: absolute;
+    z-index: 1;
     inset: 0;
     inset-block-end: var(--glass-inset);
     border-radius: var(--glass-card-radius);
-    box-shadow: var(--site-card-shadow);
+    box-shadow: var(--site-card-shadow), var(--glass-card-frame);
     pointer-events: none;
     transition: inset-block-end var(--glass-open-time, 0s) var(--ease-move);
   }
@@ -571,6 +576,8 @@ body.bleib-site {
     box-shadow: none;
     transition: clip-path var(--glass-open-time, 0s) var(--ease-move);
   }
+
+  .glass-unfold > .glass-card > .glass-card-optics::after { box-shadow: none; }
 }
 
 :root[data-theme="dark"] .import-proof {
@@ -603,7 +610,7 @@ body.bleib-site {
   inset: 0;
   border-radius: inherit;
   background: var(--glass-surface-tint, var(--glass-card-tint));
-  box-shadow: inset 0 0 0 1px var(--glass-card-rim), inset 0 2px 2px -1px var(--glass-card-reflection), inset 0 -3px 4px -2px var(--glass-card-edge-shadow);
+  box-shadow: var(--glass-card-frame);
 }
 
 /* The glass layer clips the fill at the corners. A second rounded fill can leave a seam. */
@@ -645,6 +652,8 @@ body.bleib-site {
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .glass-unfold::before { box-shadow: var(--site-card-shadow); }
+
   .glass-card-optics,
   .glass-card-optics[data-glass-ready] {
     background: var(--glass-surface-base, var(--site-card));
