@@ -302,10 +302,6 @@
   outline-offset: 2px;
 }
 
-.bleib-site.bleib-editorial .story .receipt-feature .receipt-time {
-  font-weight: 500;
-}
-
 .bleib-editorial .finale {
   margin: 0;
   padding-block: clamp(6.5rem, 14svh, 10rem);
@@ -452,167 +448,12 @@
   }
 }
 
-/* Gemini dinner example */
-.motion-dinner {
-  --bleib-card-margin: 0 0 8px;
-  --dinner-bubble: #efedea;
-  display: grid;
-  color: var(--label);
-}
-
-:root[data-theme="dark"] .motion-dinner {
-  --dinner-bubble: #33322f;
-}
-
-.motion-dinner p {
-  margin: 0;
-}
-
-.dinner-thread {
-  display: grid;
-  position: relative;
-}
-
-.dinner-thread > * {
-  grid-area: 1 / 1;
-  align-self: start;
-  min-inline-size: 0;
-}
-
-.dinner-transcript {
-  display: grid;
-}
-
-.motion-dinner:not(.s5) .dinner-transcript,
-.motion-dinner.s5 .dinner-draft,
-.motion-dinner:not(.s6) .dinner-reply,
-.motion-dinner:not(.s7) .dinner-recipe,
-.motion-dinner.s7 .dinner-thinking {
-  opacity: 0;
-  visibility: hidden;
-}
-
-.motion-dinner:not(.s5) .dinner-transcript {
-  position: absolute;
-  inset: 0 0 auto;
-  transform: translateY(6px);
-}
-
-.motion-dinner .dinner-message {
-  width: min(100%, 16.25rem);
-  justify-self: end;
-  padding: 10px 12px;
-  border-radius: 18px;
-  background: var(--dinner-bubble);
-}
-
-.motion-dinner .dinner-context {
-  margin-bottom: 5px;
-  color: var(--site-context-accent);
-}
-
-.dinner-reply {
-  display: grid;
-  grid-template-rows: 0fr;
-}
-
-.motion-dinner.s6 .dinner-reply {
-  grid-template-rows: 1fr;
-}
-
-.dinner-reply-clip {
-  min-block-size: 0;
-  overflow: hidden;
-}
-
-.motion-dinner .dinner-answer {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 9px;
-  min-block-size: 4.125rem;
-  padding-block-start: 12px;
-  font-size: 1.25rem;
-  font-weight: 650;
-}
-
-.motion-dinner .dinner-answer > p {
-  grid-area: 1 / 2;
-}
-
-.motion-dinner .dinner-sparkle {
-  grid-area: 1 / 1;
-}
-
-.motion-dinner .dinner-thinking {
-  color: var(--label-2);
-  font-size: .875rem;
-  font-weight: 500;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .motion-dinner:not(.measuring) .dinner-draft,
-  .motion-dinner:not(.measuring) .dinner-answer > p {
-    transition: opacity 180ms ease, visibility 0s linear;
-  }
-
-  .motion-dinner.s5:not(.measuring) .dinner-draft,
-  .motion-dinner.s7:not(.measuring) .dinner-thinking {
-    transition-delay: 0s, 180ms;
-  }
-
-  .motion-dinner:not(.measuring) .dinner-transcript {
-    transition: opacity 320ms var(--ease), transform 320ms var(--ease-move);
-  }
-
-  .motion-dinner.s5:not(.measuring) .dinner-transcript,
-  .motion-dinner.s7:not(.measuring) .dinner-recipe {
-    transition-delay: 130ms;
-  }
-
-  .motion-dinner:not(.measuring) .dinner-reply {
-    transition: grid-template-rows var(--t-open) var(--ease-move), opacity var(--t-fade) var(--ease);
-  }
-
-  .motion-dinner.s4:not(.s5, .measuring) .dinner-draft .send {
-    animation: dinner-send 340ms var(--ease-move) both;
-  }
-
-  .motion-dinner.s6:not(.s7, .measuring) .dinner-sparkle {
-    animation: dinner-thinking 900ms ease-in-out 170ms both;
-  }
-
-  @keyframes dinner-send {
-    30%, 60% { transform: scale(.8); }
-  }
-
-  @keyframes dinner-thinking {
-    45% { transform: rotate(18deg) scale(1.18); }
-  }
-}
-
 /* Memory import example */
 .bleib-editorial .story #scene-6 .import-proof .import-memory {
   font-size: 13px;
   font-weight: 400;
   letter-spacing: -.006em;
   line-height: 18px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .bleib-editorial .story #scene-6 .motion-ready .provider-settings {
-    transition: grid-template-rows 440ms cubic-bezier(.2, .75, .2, 1), opacity 260ms ease-out;
-  }
-
-  .bleib-editorial .story #scene-6 .import-toggle,
-  .bleib-editorial .story #scene-6 .memory-switch .toggle {
-    transition: background-color 280ms ease-out;
-  }
-
-  .bleib-editorial .story #scene-6 .import-toggle::after,
-  .bleib-editorial .story #scene-6 .memory-switch .toggle::after {
-    transition: transform 280ms cubic-bezier(.2, .75, .2, 1);
-  }
 }
 
 @media (forced-colors: active) {

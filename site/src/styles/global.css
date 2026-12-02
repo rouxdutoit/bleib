@@ -113,6 +113,7 @@ input {
 /* scripts/story.ts measures a scene's finished state instantly, then puts it back. */
 .measuring,
 .measuring *,
+.measuring *::before,
 .measuring *::after {
   transition: none !important;
 }
@@ -210,32 +211,18 @@ h3 {
 
 /* ---------- Motion: one set of moves for every scene (hero, story, closer) ----------
    scripts/story.ts adds s1…s3 to a scene as it plays; .at-N marks what changes at step N.
-   Reveal     .reveal.at-N > .reveal-in   its space opens, then it fades in
    Appear     .appear.at-N                fades in with a small rise, in space it already holds
    Crossfade  .crossfade.at-N > a + b     a gives way to b in place (Add → Added)
    Press      .press.at-N                 dips as if tapped when its step comes
-   Land       .land.at-N                  glides into place, no overshoot, as it is revealed
-   Toggle     .toggle.at-N                an iOS switch, on in system green, that turns off at step N
    Symbol     .fx-pop and the scene keyframes animate the icons above the headings.
    Scenes differ only in when things happen; --delay staggers a single move. */
 :root {
   --t-open: 0.55s;
   --t-fade: 0.4s;
-  --t-lag: 0.12s;
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* For things that travel (bleib's notice, the attachment): eases in and out evenly, with no long slow tail, so the
      move reads as one motion that simply stops, never as a move and then a settle. */
   --ease-move: cubic-bezier(0.45, 0, 0.25, 1);
-}
-.reveal {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows var(--t-open) var(--ease) var(--delay, 0s), opacity var(--t-fade) var(--ease) calc(var(--delay, 0s) + var(--t-lag));
-}
-.reveal-in {
-  min-height: 0;
-  overflow: hidden;
 }
 .appear {
   opacity: 0;
@@ -253,7 +240,6 @@ h3 {
   opacity: 0;
 }
 .s1 .at-1, .s2 .at-2, .s3 .at-3 {
-  grid-template-rows: 1fr;
   opacity: 1;
   transform: none;
 }
@@ -266,9 +252,6 @@ h3 {
 .s1 .press.at-1, .s2 .press.at-2, .s3 .press.at-3 {
   animation: press 0.3s var(--ease);
 }
-.s1 .land.at-1, .s2 .land.at-2, .s3 .land.at-3 {
-  animation: land 0.6s var(--ease-move) calc(var(--delay, 0s) + var(--t-lag)) both;
-}
 .toggle {
   position: relative;
   flex: none;
@@ -277,7 +260,6 @@ h3 {
   margin-inline-start: auto;
   border-radius: 999px;
   background: var(--ok);
-  transition: background-color 0.7s var(--ease) var(--delay, 0s);
 }
 .toggle::after {
   content: '';
@@ -290,23 +272,11 @@ h3 {
   background: #fff;
   box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16);
   transform: translateX(20px);
-  transition: transform 0.7s var(--ease) var(--delay, 0s);
-}
-.s1 .toggle.at-1, .s2 .toggle.at-2, .s3 .toggle.at-3 {
-  background: var(--fill);
-}
-.s1 .toggle.at-1::after, .s2 .toggle.at-2::after, .s3 .toggle.at-3::after {
-  transform: none;
 }
 .fx-pop { --fx: fx-pop; --fx-ease: var(--spring); }
 @keyframes fx-pop { from { transform: scale(0); } to { transform: none; } }
-@keyframes fx-unroll { to { transform: none; } }
-@keyframes fx-write { to { stroke-dashoffset: 0; } }
-@keyframes fx-knob { to { transform: translateX(var(--to)); } }
-@keyframes fx-shackle { to { transform: none; } }
 @keyframes fx-click { 40% { transform: scaleY(0.9); } }
 @keyframes press { 40% { transform: scale(0.92); } }
-@keyframes land { from { transform: translateY(-8px) scale(0.97); } }
 
 /* ---------- Card primitives (shared by story + finale) ---------- */
 .tray {

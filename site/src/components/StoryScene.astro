@@ -56,10 +56,9 @@ const symbol = ['edit', 'chat', 'handoff', 'lock', 'receipt', 'import'][i];
       <p class="lead"><Lines text={x.p} /></p>
       <a class="more" href={`${routes[x.more.to as keyof typeof routes][lang]}${x.more.hash}`}><span class="lbl">{x.more.label}</span><span class="chev" set:html={icon('chevron_right')} /></a>
     </div>
-    <div class="visual" data-reserve-frame={i === 2 ? '' : undefined}><StoryVisual lang={lang} scene={i} /></div>
+    <div class="visual"><StoryVisual lang={lang} scene={i} /></div>
   </div>
 </article>
-<script is:inline>window.bleibReserve?.(document.currentScript.previousElementSibling)</script>
 
 <style>
   /* Calm, like a printed spread: each scene stays put; only the card inside it changes. */

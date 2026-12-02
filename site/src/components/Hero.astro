@@ -3,7 +3,6 @@ import LiveHeroChat from './LiveHeroChat.astro';
 import LaunchCta from './LaunchCta.astro';
 import { INSTALL } from '../config/install';
 import { t, type Lang } from '../i18n/strings';
-import reserveScenes from '../scripts/reserve.js?raw';
 
 interface Props { lang: Lang; exampleLabel: string }
 const { lang, exampleLabel } = Astro.props;
@@ -34,7 +33,6 @@ const tabs = providers.map(({ ai, icon, factIcons }, index) => {
 });
 ---
 
-<script is:inline set:html={reserveScenes} />
 <section class="hero has-live-card" aria-labelledby="hero-title">
   <div class="wrap hero-inner">
     <div class="editorial-hero-copy">

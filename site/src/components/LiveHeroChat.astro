@@ -28,7 +28,7 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
         {tabs.map((example, i) => {
           const facts = example.facts.map(({ t }) => t);
           return (
-            <section class="live-panel s3" role="tabpanel" id={`${id}-${i}`} aria-labelledby={`${id}-tab-${i}`} tabindex={i === 0 ? 0 : -1} data-live-panel data-attachment-layout data-prompt={example.typed} data-notice-sub={noticeSub(example.ai)} hidden={i !== 0}>
+            <section class="live-panel s3" role="tabpanel" id={`${id}-${i}`} aria-labelledby={`${id}-tab-${i}`} tabindex={i === 0 ? 0 : -1} data-live-panel data-prompt={example.typed} data-notice-sub={noticeSub(example.ai)} hidden={i !== 0}>
               <p class="sr-only" data-example-summary>{example.typed} {demoCopy.title}: {facts.join(', ')}.</p>
               <div aria-hidden="true">
                 <Composer typed={example.typed} filled>
@@ -82,13 +82,10 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
       transform: translateY(-14px);
     }
     /* Hold space for the context and draw the compact outline around the prompt until it lands. */
-    .live-hero-chat[data-intro] :global(.live-panel .composer:has(> .attach))::before {
-      top: var(--attach-h, 60px);
-      transition: none;
+    .live-hero-chat[data-intro] :global(.live-panel .composer:has(> .attach)) {
+      --attach-open: 0;
     }
     .live-hero-chat[data-intro] .live-panel :global(.attach) { opacity: 0; visibility: hidden; transition: none; }
-    .live-hero-chat[data-intro] .live-panel :global(.chip) { animation: none; }
-    .live-panel[data-empty] :global(.composer:has(> .attach))::before { transition: top var(--t-open) var(--ease-move); }
     .live-hero-chat[data-intro='typing'] .live-panel :global(.caret) { opacity: 1; }
   }
 
@@ -98,6 +95,8 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
 </style>
 
 <script>
+  import { typeText } from '../scripts/type-text';
+
   const TYPING_TIME = 650;
   const NOTICE_PAUSE = 150;
   const ATTACHMENT_PAUSE = 360;
@@ -117,7 +116,7 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
     const prompt = typed.dataset.type ?? '';
     let selected = 0;
-    let frame = 0;
+    let stopTyping: (() => void) | undefined;
     let timer = 0;
     let attachmentTimer = 0;
     let observer: IntersectionObserver | undefined;
@@ -142,17 +141,6 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
       tablist!.scrollLeft = Math.min(left, Math.max(right, tablist!.scrollLeft));
     }
 
-    const attachmentSizes = new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const panel = target.closest<HTMLElement>('[data-attachment-layout]');
-        if (target instanceof HTMLElement) panel?.style.setProperty('--attach-h', `${target.offsetHeight}px`);
-      }
-    });
-    for (const panel of panels) {
-      const attachment = panel.querySelector('.attach');
-      if (attachment) attachmentSizes.observe(attachment);
-    }
-
     function stopWatchingVisibility() {
       observer?.disconnect();
       visibilityListeners?.abort();
@@ -162,7 +150,7 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
     function finishIntro() {
       if (!demo.hasAttribute('data-intro')) return;
       stopWatchingVisibility();
-      window.cancelAnimationFrame(frame);
+      stopTyping?.();
       window.clearTimeout(timer);
       typed!.textContent = prompt;
       delete demo.dataset.intro;
@@ -170,22 +158,13 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
 
     function playIntro() {
       stopWatchingVisibility();
-      const letters = Array.from(prompt);
-      const started = performance.now();
       demo.dataset.intro = 'typing';
-      function type(now: number) {
-        const length = Math.min(letters.length, 1 + Math.floor(((now - started) / TYPING_TIME) * letters.length));
-        typed!.textContent = letters.slice(0, length).join('');
-        if (length < letters.length) {
-          frame = window.requestAnimationFrame(type);
-          return;
-        }
+      stopTyping = typeText(typed!, prompt, TYPING_TIME, () => {
         timer = window.setTimeout(() => {
           demo.dataset.intro = 'notice';
           timer = window.setTimeout(finishIntro, ATTACHMENT_PAUSE);
         }, NOTICE_PAUSE);
-      }
-      frame = window.requestAnimationFrame(type);
+      });
     }
 
     function syncDraft() {

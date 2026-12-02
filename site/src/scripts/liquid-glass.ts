@@ -63,7 +63,7 @@ function initLiquidGlass(pageWallpaper: HTMLElement): void {
     if (!wallpaper) return [];
     const { filter, image } = createLens(index);
     wallpaper.style.setProperty('--glass-wallpaper-filter', `url(#${filter.id})`);
-    return [{ optics, filter, image, shape: '', ready: false }];
+    return [{ optics, wallpaper, filter, image, shape: '', ready: false }];
   });
   if (!lenses.length) return;
 
@@ -78,56 +78,78 @@ function initLiquidGlass(pageWallpaper: HTMLElement): void {
   body.append(definitions);
 
   const flat = window.matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
+  const active = new Set<typeof lenses[number]>();
+  const pending = new Map<typeof lenses[number], { width: number; height: number; radius: number; shape: string }>();
   let frame = 0;
+  let mapTimer = 0;
   let needsLayout = true;
   let fixedWallpaper = false;
-  let lastScrollX = NaN;
-  let lastScrollY = NaN;
+
+  function write(wallpaper: HTMLElement, property: string, value: string): void {
+    if (wallpaper.style.getPropertyValue(property) !== value) wallpaper.style.setProperty(property, value);
+  }
+
+  function renderMaps(): void {
+    mapTimer = 0;
+    for (const [lens, { width, height, radius, shape }] of pending) {
+      lens.shape = shape;
+      const map = displacementMap(width, height, radius);
+      if (!map) continue;
+      const decoded = new Image();
+      decoded.onload = () => {
+        if (lens.shape !== shape) return;
+        lens.image.setAttribute('href', map);
+        lens.ready = true;
+        if (!flat.matches) lens.optics.dataset.glassReady = '';
+      };
+      decoded.src = map;
+    }
+    pending.clear();
+  }
+
   function measure(scrollX: number, scrollY: number): void {
     const page = pageWallpaper.getBoundingClientRect();
     fixedWallpaper = getComputedStyle(pageWallpaper).position === 'fixed';
     const originX = page.left - (fixedWallpaper ? scrollX : 0);
     const originY = page.top - (fixedWallpaper ? scrollY : 0);
-    const placements = lenses.map(({ optics }) => {
+    const placements = [...active].map((lens) => {
+      const { optics } = lens;
       const style = getComputedStyle(optics);
       return {
+        lens,
         rect: optics.getBoundingClientRect(),
         width: Number.parseFloat(style.width),
         height: Number.parseFloat(style.height),
         corner: Number.parseFloat(style.borderTopLeftRadius) || 0,
       };
     });
-    lenses.forEach((lens, index) => {
-      const { rect, width, height, corner } = placements[index];
+    let shapeChanged = false;
+    for (const { lens, rect, width, height, corner } of placements) {
       const scale = rect.width / width;
-      if (!(width > 0 && height > 0 && scale > 0)) return;
+      if (!(width > 0 && height > 0 && scale > 0)) continue;
 
-      const { optics } = lens;
-      optics.style.setProperty('--glass-wallpaper-x', `${(originX - rect.left) / scale}px`);
-      optics.style.setProperty('--glass-wallpaper-y', `${(originY - rect.top) / scale}px`);
-      optics.style.setProperty('--glass-wallpaper-width', `${page.width / scale}px`);
-      optics.style.setProperty('--glass-wallpaper-height', `${page.height / scale}px`);
-      optics.style.setProperty('--glass-wallpaper-scale', String(scale));
+      const { optics, wallpaper } = lens;
+      write(wallpaper, '--glass-wallpaper-x', `${(originX - rect.left) / scale}px`);
+      write(wallpaper, '--glass-wallpaper-y', `${(originY - rect.top) / scale}px`);
+      write(wallpaper, '--glass-wallpaper-width', `${page.width / scale}px`);
+      write(wallpaper, '--glass-wallpaper-height', `${page.height / scale}px`);
+      write(wallpaper, '--glass-wallpaper-scale', String(scale));
 
       const radius = Math.min(corner, width / 2, height / 2);
       const shape = `${Math.round(width)}:${Math.round(height)}:${radius}`;
+      if (lens.ready && !optics.hasAttribute('data-glass-ready')) optics.dataset.glassReady = '';
       if (shape === lens.shape) {
-        if (lens.ready) optics.dataset.glassReady = '';
-        return;
+        pending.delete(lens);
+      } else if (pending.get(lens)?.shape !== shape) {
+        pending.set(lens, { width, height, radius, shape });
+        shapeChanged = true;
       }
-
-      lens.shape = shape;
-      const map = displacementMap(width, height, radius);
-      if (!map) return;
-      const decoded = new Image();
-      decoded.onload = () => {
-        if (lens.shape !== shape) return;
-        lens.image.setAttribute('href', map);
-        lens.ready = true;
-        if (!flat.matches) optics.dataset.glassReady = '';
-      };
-      decoded.src = map;
-    });
+    }
+    // Keep the previous lens during a resize and rebuild only when dimensions settle.
+    if (shapeChanged) {
+      clearTimeout(mapTimer);
+      mapTimer = window.setTimeout(renderMaps, 90);
+    }
   }
 
   function update(): void {
@@ -137,14 +159,9 @@ function initLiquidGlass(pageWallpaper: HTMLElement): void {
       needsLayout = false;
       measure(scrollX, scrollY);
     }
-    if (!fixedWallpaper) return;
-    if (scrollX !== lastScrollX) {
-      body.style.setProperty('--glass-scroll-x', `${scrollX}px`);
-      lastScrollX = scrollX;
-    }
-    if (scrollY !== lastScrollY) {
-      body.style.setProperty('--glass-scroll-y', `${scrollY}px`);
-      lastScrollY = scrollY;
+    for (const { wallpaper } of active) {
+      write(wallpaper, '--glass-scroll-x', fixedWallpaper ? `${scrollX}px` : '0px');
+      write(wallpaper, '--glass-scroll-y', fixedWallpaper ? `${scrollY}px` : '0px');
     }
   }
 
@@ -160,6 +177,8 @@ function initLiquidGlass(pageWallpaper: HTMLElement): void {
   flat.addEventListener('change', () => {
     if (flat.matches) {
       cancelAnimationFrame(frame);
+      clearTimeout(mapTimer);
+      pending.clear();
       frame = 0;
       for (const { optics } of lenses) delete optics.dataset.glassReady;
     } else {
@@ -169,16 +188,32 @@ function initLiquidGlass(pageWallpaper: HTMLElement): void {
   const resize = new ResizeObserver(scheduleLayout);
   resize.observe(body);
   resize.observe(pageWallpaper);
-  for (const { optics } of lenses) resize.observe(optics);
+  const byElement = new Map(lenses.map((lens) => [lens.optics as Element, lens]));
+  const visibility = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      const lens = byElement.get(target);
+      if (!lens) continue;
+      if (isIntersecting) {
+        active.add(lens);
+        resize.observe(lens.optics);
+      } else {
+        active.delete(lens);
+        pending.delete(lens);
+        resize.unobserve(lens.optics);
+      }
+    }
+    scheduleLayout();
+  }, { rootMargin: '220px' });
+  lenses.forEach(({ optics }) => visibility.observe(optics));
   new MutationObserver(scheduleLayout).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   window.addEventListener('resize', scheduleLayout);
   window.addEventListener('scroll', () => {
-    if (fixedWallpaper) scheduleUpdate();
+    if (fixedWallpaper && active.size) scheduleUpdate();
   }, { passive: true });
   // A notification can move as it settles without changing its layout box.
   function settle(event: TransitionEvent): void {
     const target = event.target;
-    if (event.propertyName === 'transform' && target instanceof Element && lenses.some(({ optics }) => target.contains(optics))) {
+    if (event.propertyName === 'transform' && target instanceof Element && [...active].some(({ optics }) => target.contains(optics))) {
       scheduleLayout();
     }
   }

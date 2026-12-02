@@ -1,45 +1,49 @@
 ---
 /**
  * What bleib adds to a message, as an attachment in the message box (inside Composer's slot): bleib's tile, "About
- * me" and the details it carries, with the provider's own × in the corner. At step `at` its space opens and it lands,
- * once bleib's notice above has been answered. Hero.astro and the story's ask card both use it.
+ * me" and the details it carries, with the provider's own × in the corner. It lands in reserved space at step `at`.
  */
 import MarkTile from './MarkTile.astro';
 import { icon } from './icons';
 interface Props { title: string; facts: string; at?: 2 | 3 }
 const { title, facts, at = 3 } = Astro.props;
 ---
-<div class={`attach reveal at-${at}`}><div class="reveal-in">
-  <div class={`chip land at-${at}`}>
+<div class={`attach at-${at}`}>
+  <div class="chip">
     <MarkTile size={32} />
     <span class="chip-text"><span class="t-foot chip-title">{title}</span><span class="t-foot chip-facts">{facts}</span></span>
     <span class="chip-x" set:html={icon('close')} />
   </div>
-</div></div>
+</div>
 
 <script>
-  /* (Until it's measured, CSS assumes the chip's usual 60px, so the box is the right size from the first frame.)
-     The box keeps the chip's space from the start, so nothing is laid out again when it lands. Its height goes to the
-     chat around it, where bleib's notice waits that much lower and the box's outline starts that much lower, until
-     both rise together at the chip's step. The notice rises by transform, so it moves as one rigid piece. */
+  const sizes = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (!(target instanceof HTMLElement)) continue;
+      const composer = target.parentElement;
+      composer?.style.setProperty('--attach-h', `${target.offsetHeight}px`);
+    }
+  });
   for (const attach of document.querySelectorAll<HTMLElement>('.attach')) {
-    const chat = attach.closest<HTMLElement>('[data-steps]');
-    if (!chat) continue;
-    new ResizeObserver(() => chat.style.setProperty('--attach-h', `${attach.offsetHeight}px`)).observe(attach);
+    if (attach.parentElement?.matches('.composer')) sizes.observe(attach);
   }
 </script>
 
 <style>
-  /* Once bleib's card has been read, the chip lands in the message box, in space the box already holds. */
-  .attach { grid-template-rows: 1fr; }
-  /* The attachment reserves its full height, so clipping here only risks losing the outline at fractional zoom. */
-  .attach > .reveal-in { min-inline-size: 0; overflow: visible; }
+  .attach { display: flow-root; opacity: 0; transform: translateY(-8px); }
   :global(.composer.composer:has(> .attach)) { position: relative; isolation: isolate; box-shadow: none; }
-  :global(.composer:has(> .attach))::before { content: ''; position: absolute; z-index: -1; inset: var(--attach-h, 60px) 0 0; border-radius: 22px; background: var(--site-composer-surface, transparent); box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
-  :global(.s2 .composer:has(> .attach.at-2))::before, :global(.s3 .composer:has(> .attach.at-3))::before { top: 0; transition: top var(--t-open) var(--ease-move); }
-  /* Only the opening is animated: going back to the start (as the page loads, or on a replay) is instant, so the box
-     never shrinks in front of you. */
-  .chip { will-change: transform; position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 8px 30px 8px 8px; border-radius: 14px; background: var(--fill); }
+  :global(.composer:has(> .attach))::before,
+  :global(.composer:has(> .attach))::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 22px; background: var(--site-composer-surface, transparent); box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
+  :global(.composer:has(> .attach))::before { inset-block-start: var(--attach-h, 60px); opacity: calc(1 - var(--attach-open, 0)); }
+  :global(.composer:has(> .attach))::after { opacity: var(--attach-open, 0); }
+  :global(.s2 .composer:has(> .attach.at-2)), :global(.s3 .composer:has(> .attach.at-3)) { --attach-open: 1; }
+  :global(.s2) .attach.at-2, :global(.s3) .attach.at-3 { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .attach { transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move); }
+    :global(.composer:has(> .attach))::before,
+    :global(.composer:has(> .attach))::after { transition: opacity var(--t-fade) var(--ease-move); }
+  }
+  .chip { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 8px 30px 8px 8px; border-radius: 14px; background: var(--fill); }
   .chip-text { min-width: 0; display: flex; flex-direction: column; }
   .chip-title { font-weight: 600; color: var(--label); }
   .chip-facts { color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

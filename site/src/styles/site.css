@@ -121,33 +121,27 @@ body.bleib-site {
 }
 
 :root[data-theme="dark"] body.bleib-site {
-  --glass-wallpaper-fixed: 0;
   --site-wallpaper: none;
-}
-
-/* The glass and the backdrop share a single light level during the entrance. */
-@property --hero-light-level {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 1;
 }
 
 :root[data-theme="dark"] body.bleib-editorial {
   --site-wallpaper: radial-gradient(
-    ellipse calc(91% + 17% * var(--hero-light-level)) calc(125% + 19% * var(--hero-light-level)) at -12% -21%,
-    rgb(65 65 65 / var(--hero-light-level)) 0%,
-    rgb(47 47 47 / var(--hero-light-level)) 29%,
-    rgb(27 27 27 / calc(.8 * var(--hero-light-level))) 53%,
-    rgb(10 10 10 / calc(.7 * var(--hero-light-level))) 75%,
+    ellipse 108% 144% at -12% -21%,
+    #414141 0%,
+    #2f2f2f 29%,
+    rgb(27 27 27 / .8) 53%,
+    rgb(10 10 10 / .7) 75%,
     transparent 91%
   );
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-theme="dark"] body.bleib-editorial { animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms backwards; }
+  :root[data-theme="dark"] .bleib-editorial :is(.site-wallpaper, .glass-card-wallpaper) {
+    animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms backwards;
+  }
+
   @keyframes hero-light-reveal {
-    from { --hero-light-level: 0; }
-    to { --hero-light-level: 1; }
+    from { opacity: 0; }
   }
 }
 
@@ -623,19 +617,19 @@ body.bleib-site {
 .glass-card-wallpaper {
   position: absolute;
   inset: 0;
-  display: none;
+  visibility: hidden;
   background-color: var(--site-page);
   background-image: var(--site-wallpaper);
   background-position:
-    calc(var(--glass-wallpaper-x) + var(--glass-scroll-x, 0px) * var(--glass-wallpaper-fixed, 1) / var(--glass-wallpaper-scale, 1))
-    calc(var(--glass-wallpaper-y) + var(--glass-scroll-y, 0px) * var(--glass-wallpaper-fixed, 1) / var(--glass-wallpaper-scale, 1));
+    calc(var(--glass-wallpaper-x) + var(--glass-scroll-x, 0px) / var(--glass-wallpaper-scale, 1))
+    calc(var(--glass-wallpaper-y) + var(--glass-scroll-y, 0px) / var(--glass-wallpaper-scale, 1));
   background-size: var(--glass-wallpaper-width) var(--glass-wallpaper-height);
   background-repeat: no-repeat;
   filter: var(--glass-wallpaper-filter) blur(var(--glass-wallpaper-frost, .7px));
 }
 
 .glass-card-optics[data-glass-ready] > .glass-card-wallpaper {
-  display: block;
+  visibility: visible;
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
