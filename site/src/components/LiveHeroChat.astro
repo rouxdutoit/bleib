@@ -3,6 +3,7 @@ import AttachChip from './AttachChip.astro';
 import BleibCard from './BleibCard.astro';
 import Composer from './Composer.astro';
 import Window from './Window.astro';
+import ProviderLogo from './ProviderLogo.astro';
 import { t, type Lang } from '../i18n/strings';
 
 interface Props {
@@ -18,8 +19,8 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
 
 <div class="live-hero-chat glass-backdrop" data-live-hero-chat data-notice-title={demoCopy.title}>
   <Window tabs={tabs} tablist={demoCopy.examples} {id}>
+    <Fragment slot="fallback-tab"><ProviderLogo name={initial.ai} {lang} />{initial.ai}</Fragment>
     <div class="live-stage">
-      <p class="static-provider t-foot">{initial.ai}</p>
       <div class="live-notice s2" data-live-notice>
         <BleibCard title={demoCopy.title} sub={noticeSub(initial.ai)} facts={initial.facts} controls={hero.leaveOut} />
       </div>
@@ -65,11 +66,10 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
   .live-panel { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
   .live-panel[hidden] { display: block !important; visibility: hidden; }
   .live-panel:focus-visible { outline-offset: -2px; border-radius: 22px; }
-  .live-hero-chat:not([data-enhanced]) :global(.tabs),
+  .live-hero-chat:not([data-enhanced]) :global([role="tablist"]) { display: none; }
+  .live-hero-chat:not([data-enhanced]) :global(.tab.fallback-tab) { display: flex; }
   .live-hero-chat:not([data-enhanced]) :global(.live-notice button.x) { visibility: hidden; }
   .live-hero-chat:not([data-enhanced]) .live-panel[hidden] { display: none !important; }
-  .static-provider { position: absolute; inset-block-end: 100%; inset-inline: 56px 10px; height: 42px; display: none; align-items: center; margin: 0; color: var(--label-2); }
-  .live-hero-chat:not([data-enhanced]) .static-provider { display: flex; }
   .live-notice[data-empty] :global(.drop) { visibility: hidden; }
   .live-notice[data-empty] :global(.facts li[hidden]) { display: inline-flex !important; }
   .live-panel:not(.s3) :global(.attach) { opacity: 0; visibility: hidden; transition: none; }
@@ -128,6 +128,23 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
     let visibilityFrame = 0;
     let visibilityListeners: AbortController | undefined;
     demo.dataset.enhanced = '';
+
+    const tabEdges = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const edge = entry.target === tabs[0] ? 'start' : 'end';
+        tablist.toggleAttribute(`data-more-${edge}`, entry.intersectionRatio < 1);
+      }
+    }, { root: tablist, rootMargin: '1px', threshold: 1 });
+    tabEdges.observe(tabs[0]);
+    tabEdges.observe(tabs[tabs.length - 1]);
+
+    function revealTab(tab: HTMLButtonElement) {
+      if (tablist!.scrollWidth <= tablist!.clientWidth) return;
+      const padding = parseFloat(getComputedStyle(tablist!).scrollPaddingInlineStart) || 0;
+      const left = tab.offsetLeft - padding;
+      const right = tab.offsetLeft + tab.offsetWidth + padding - tablist!.clientWidth;
+      tablist!.scrollLeft = Math.min(left, Math.max(right, tablist!.scrollLeft));
+    }
 
     const attachmentSizes = new ResizeObserver((entries) => {
       for (const { target } of entries) {
@@ -196,6 +213,7 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
 
     function show(index: number) {
       finishIntro();
+      revealTab(tabs[index]);
       if (selected === index) return;
       const panel = panels[index];
       const template = panel.querySelector<HTMLTemplateElement>('[data-example-notice]');
@@ -246,7 +264,7 @@ const noticeSub = (ai: string) => demoCopy.sub.replace('{ai}', ai);
         }
         event.preventDefault();
         show(next);
-        tabs[next].focus();
+        tabs[next].focus({ preventScroll: true });
       });
     });
 

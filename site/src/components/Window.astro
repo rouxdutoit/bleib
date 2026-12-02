@@ -1,16 +1,12 @@
 ---
-/**
- * A Safari window, as in the hero and the closer: traffic lights, then equal tabs (on phones, just the tabs). The open tab is a raised
- * tile; others sit flat on the bar in the secondary colour, with hairlines between them. With `tablist`
- * the tabs are buttons that switch panels (Hero.astro does the switching); otherwise it's one open tab.
- * The window's contents go in the slot.
- */
+/** Shared Safari-style frame for the hero, story demos, and supporting pages. */
 interface Props { tabs: { ai: string; icon: string }[]; tablist?: string; id?: string }
 const { tabs, tablist, id = 'tab' } = Astro.props;
 ---
 <div class="window">
   <div class="bar" aria-hidden={tablist ? undefined : 'true'}>
     <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    {tablist && <span class="tab t-foot on fallback-tab"><slot name="fallback-tab" /></span>}
     <div class="tabs" role={tablist ? 'tablist' : undefined} aria-label={tablist}>
       {tabs.map((x, i) => {
         const fav = x.icon.endsWith('-color')
@@ -36,14 +32,15 @@ const { tabs, tablist, id = 'tab' } = Astro.props;
   .lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
   .lights i:nth-child(2) { background: #febc2e; }
   .lights i:nth-child(3) { background: #28c840; }
-  .tabs { --tab-w: 33.333%; position: relative; flex: 1; min-width: 0; display: flex; }
-  /* Switchable tabs share one raised tile that slides to the chosen tab, like a segmented control (Hero.astro sets --sel). */
-  .tabs[role='tablist']::before { content: ''; position: absolute; top: 0; left: 0; width: var(--tab-w); height: 28px; border-radius: 8px; background: var(--cell); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.08); transform: translateX(calc(var(--sel, 0) * 100%)); transition: transform var(--t-open) var(--ease); }
+  .tabs { --tab-w: 33.333%; position: relative; flex: 0 1 330px; min-width: 0; display: flex; }
+  /* LiveHeroChat moves the shared selection tile as the active tab changes. */
+  .tabs[role='tablist']::before { content: ''; position: absolute; top: 0; left: 0; width: var(--tab-w); height: 28px; border-radius: 8px; background: var(--cell); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); transform: translateX(calc(var(--sel, 0) * 100%)); transition: transform var(--t-open) var(--ease); }
   .tab { position: relative; flex: 0 0 var(--tab-w); min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--label-2); font-family: inherit; cursor: pointer; }
   .tab + .tab::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: var(--hairline); transition: opacity var(--t-fade) var(--ease); }
   /* A window with one open tab sizes it to its name, so it never cuts "Claude" short on a narrow phone. */
-  .tab.on:only-child { flex: 0 0 auto; padding: 0 12px; }
-  .tab.on { background: var(--cell); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.08); }
+  .tab.on { flex: 0 0 min(110px, 100%); }
+  .tab.fallback-tab { display: none; }
+  .tab.on { background: var(--cell); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
   .tab.on, .tab[aria-selected='true'] { color: var(--label); cursor: default; }
   .tab[aria-selected='true']::before, .tab[aria-selected='true'] + .tab::before { opacity: 0; }
   @media (hover: hover) {
@@ -58,18 +55,31 @@ const { tabs, tablist, id = 'tab' } = Astro.props;
      itself stays 28px. The focus ring is drawn inside the tab, so nothing around it can clip it. */
   button.tab::after { content: ''; position: absolute; left: 0; right: 0; top: -7px; bottom: -9px; }
   button.tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 8px; }
-  /* Below 768px the hero draws the preview at 92% (Hero.astro), so the area grows to 48px to stay 44px on screen. */
-  @media (max-width: 767px) { button.tab::after { bottom: -13px; } }
-  /* On phones the window keeps its controls, a little smaller, and the three tabs share the rest of the bar as
-     equal segments, all in full view. */
   @media (max-width: 480px) {
-    .bar:has([role='tablist']) { padding: 0 7px 0 10px; gap: 8px; }
+    .bar:has([role='tablist']) { height: 44px; padding-inline: 10px 0; gap: 8px; }
     .bar:has([role='tablist']) .lights { gap: 5px; }
     .bar:has([role='tablist']) .lights i { width: 8px; height: 8px; }
-    .tabs[role='tablist'] .tab { gap: 4px; padding: 0 3px; }
+    .tabs[role='tablist'] {
+      --tab-w: max(33.333%, clamp(5.5rem, 27vw, 6.5rem));
+      --tab-fade: .875rem;
+      --fade-start: 0px;
+      --fade-end: 0px;
+      height: 44px;
+      padding-block: 8px;
+      overflow: auto hidden;
+      overscroll-behavior-x: none;
+      scrollbar-width: none;
+      scroll-padding-inline: var(--tab-fade);
+      mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    }
+    .tabs[role='tablist'][data-more-start] { --fade-start: var(--tab-fade); }
+    .tabs[role='tablist'][data-more-end] { --fade-end: var(--tab-fade); }
+    .tabs[role='tablist']::before { top: 8px; }
+    .tabs[role='tablist'] .tab { gap: 4px; padding-inline: 4px; }
+    .tabs[role='tablist'] button.tab::after { inset-block: -8px; }
   }
-  /* The narrowest phones: the tabs drop their icons, so every name fits in full, ChatGPT's too. */
-  @media (max-width: 360px) {
-    .tabs[role='tablist'] .tab .fav { display: none; }
+
+  @media (max-width: 480px) and (forced-colors: active) {
+    .tabs[role='tablist'] { mask-image: none; scrollbar-width: thin; }
   }
 </style>
