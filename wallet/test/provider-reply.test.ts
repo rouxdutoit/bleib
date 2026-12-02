@@ -119,6 +119,51 @@ describe('parseImportFile', () => {
   });
 });
 
+describe('normalized import facts retain their meaning', () => {
+  const cases: { language: ImportLanguage; about: string[]; preferences: string[]; memories: string[] }[] = [
+    { language: 'en', about: ['I lived in Berlin until June 2025.', 'I live in Lisbon as of July 2025.'],
+      preferences: ['I do not take calls on Fridays.', 'I may prefer window seats on overnight flights.',
+        'I usually prefer short answers, except when I ask for a detailed explanation.'],
+      memories: ['I am mostly vegetarian; I eat fish once a week.',
+        'I have a weekly grocery budget of €80 until 31 December 2026.', 'I am training for a half marathon on 14 May 2027.'] },
+    { language: 'de', about: ['Ich habe bis Juni 2025 in Berlin gewohnt.', 'Ich wohne seit Juli 2025 in Lissabon.'],
+      preferences: ['Ich nehme freitags keine Anrufe an.', 'Ich bevorzuge auf Nachtflügen vielleicht einen Fensterplatz.',
+        'Ich bevorzuge meist kurze Antworten, außer wenn ich um eine ausführliche Erklärung bitte.'],
+      memories: ['Ich esse überwiegend vegetarisch; einmal pro Woche esse ich Fisch.',
+        'Mein wöchentliches Einkaufsbudget beträgt bis zum 31. Dezember 2026 80 €.', 'Ich trainiere für einen Halbmarathon am 14. Mai 2027.'] },
+  ];
+
+  for (const { language, ...groups } of cases) for (const source of ['chatgpt', 'claude', 'gemini'] as const) {
+    it(`preserves qualifiers and time scope in the ${source} ${language} version-1 contract`, () => {
+      const envelope = { format: 'bleib-import', version: 1, source, language, ...groups };
+      const facts = Object.entries(groups).flatMap(([group, entries]) => entries.map(content => ({ content, group })));
+      const json = JSON.stringify(envelope);
+      expect(parseImportFile(json, source)).toEqual({ site: source, language, facts, unread: [] });
+      expect(parseProviderReply(`\x60\x60\x60json\n${json}\n\x60\x60\x60`, language)).toEqual({ facts, unread: [] });
+    });
+  }
+
+  it.each([
+    { language: 'en' as const, facts: ['I prefer aisle seats on daytime flights (stated in March 2025).',
+      'I prefer window seats on daytime flights (stated in April 2025).', 'I eat fish once a week.',
+      'I eat fish twice a week during Lent.'] },
+    { language: 'de' as const, facts: ['Ich bevorzuge auf Tagesflügen einen Gangplatz (Angabe vom März 2025).',
+      'Ich bevorzuge auf Tagesflügen einen Fensterplatz (Angabe vom April 2025).', 'Ich esse einmal pro Woche Fisch.',
+      'Ich esse während der Fastenzeit zweimal pro Woche Fisch.'] },
+  ])('keeps conflicting and differently qualified $language facts while removing exact repeats', ({ language, facts }) => {
+    const reply = parseProviderReply(JSON.stringify({ memories: [...facts, facts[2]] }), language);
+    expect(reply).toEqual({ facts: facts.map(content => ({ content, group: 'memories' })), unread: [] });
+  });
+
+  it.each([
+    { language: 'en' as const, fact: 'Mostly vegetarian; fish once a week.' },
+    { language: 'de' as const, fact: 'Überwiegend vegetarisch; einmal pro Woche Fisch.' },
+  ])('retains both parts when the $language provider returns a concise diet phrase', ({ language, fact }) => {
+    expect(parseProviderReply(JSON.stringify({ memories: [fact] }), language))
+      .toEqual({ facts: [{ content: fact, group: 'memories' }], unread: [] });
+  });
+});
+
 it('keeps one fact to the same rules as the parser', () => {
   expect(importFact('  I like   tea. ')).toBe('I like tea.');
   for (const bad of ['x', 'x'.repeat(501), 'Visit https://example.com', '<b>tea</b>']) expect(importFact(bad)).toBeUndefined();
