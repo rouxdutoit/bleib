@@ -1,6 +1,6 @@
 # Microsoft Edge Add-ons submission
 
-Upload [bleib-0.9.12-chrome-web-store.zip](../../dist/store/bleib-0.9.12-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
+Upload [bleib-0.9.13-chrome-web-store.zip](../../dist/store/bleib-0.9.13-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
 
 ## 1. Availability
 
@@ -78,10 +78,10 @@ Add English and German. Use the descriptions and search terms in [EDGE-EN.md](ED
 
 | Upload | File |
 | --- | --- |
-| Logo · 300 × 300 PNG | [logo-300.png](logo-300.png). The site's bleib mark in ink on bleib yellow. Duplicate for both languages. |
+| Logo · 300 × 300 PNG | [logo-300.png](logo-300.png). The site's white bleib mark on a charcoal tile. Use for both languages. |
 | Small tile · 440 × 280 PNG | [promo-small-440x280.png](../art/promo-small-440x280.png). Duplicate for both languages. |
 | Large tile · 1400 × 560 PNG | [promo-large-1400x560.png](../art/promo-large-1400x560.png). Duplicate for both languages. |
-| Screenshots · 1280 × 800 PNG | Upload numbers 01–05 in order from [English artwork](../art/en/) and [German artwork](../art/de/). All show the product or a fictional local chat fixture. |
+| Screenshots · 1280 × 800 PNG | Upload numbers 01–04 in order from [English artwork](../art/en/) and [German artwork](../art/de/). The chat views were captured in a signed-in ChatGPT Temporary Chat. |
 
 ## 5. Notes for certification
 
