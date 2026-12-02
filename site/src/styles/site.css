@@ -3,12 +3,16 @@
 /* Theme */
 :root {
   --site-header-height: 5.25rem;
+  --layout-guide-inset: 32px;
+  --layout-guide-width: min(1440px, calc(100% - 2 * var(--layout-guide-inset)));
   --editorial-width: 74rem;
   --editorial-inset: clamp(1.375rem, 5.3vw, 4.5rem);
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
   --editorial-body-size: clamp(1.125rem, 1.7vw, 1.375rem);
 
   --site-page-rgb: 247 244 239;
+  --layout-guide-color: rgb(25 25 25 / .14);
+  --layout-guide-joint: rgb(25 25 25 / .32);
   --site-page: rgb(var(--site-page-rgb));
   --site-gradient-angle: 160deg;
   --site-gradient-stops: var(--site-page), #faf9f6 8%, #f0eeea 31%, #faf9f6 59%, #f3f1ed 81%, var(--site-page);
@@ -45,6 +49,8 @@
 
 :root[data-theme="dark"] {
   --site-page-rgb: 27 27 27;
+  --layout-guide-color: rgb(244 243 241 / .13);
+  --layout-guide-joint: rgb(244 243 241 / .25);
   --site-gradient-angle: 172deg;
   --site-gradient-stops: var(--site-page), #232323 27%, #151515 52%, #1d1d1d 78%, var(--site-page);
   --site-ink: #f4f3f1;
@@ -94,12 +100,58 @@
 }
 
 body.bleib-site {
+  position: relative;
   background-color: var(--page);
   background-image: linear-gradient(var(--site-gradient-angle), var(--site-gradient-stops));
   color: var(--ink);
 }
 
+/* A single pair of page guides shares its width with the rule beneath the navbar. */
+.bleib-site::before,
+.bleib-site .site-header::before,
+.bleib-site .site-header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inline-size: var(--layout-guide-width);
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.bleib-site::before {
+  inset-block: 0;
+  z-index: 51;
+  border-inline: 1px solid var(--layout-guide-color);
+}
+
+.bleib-site .site-header::after {
+  inset-block-end: 0;
+  border-block-end: 1px solid var(--layout-guide-color);
+}
+
+/* The short strokes center on the rule and extend inward from each guide. */
+.bleib-site .site-header::before {
+  --guide-stroke: linear-gradient(var(--layout-guide-joint), var(--layout-guide-joint));
+  inset-block-end: -4px;
+  z-index: 1;
+  block-size: 9px;
+  background:
+    var(--guide-stroke) left center / 1px 9px,
+    var(--guide-stroke) right center / 1px 9px,
+    var(--guide-stroke) left center / 5px 1px,
+    var(--guide-stroke) right center / 5px 1px;
+  background-repeat: no-repeat;
+}
+
+.bleib-site .site-header[data-hidden]::before {
+  visibility: hidden;
+}
+
 @media (width <= 767px) {
+  :root {
+    --layout-guide-inset: 8px;
+  }
+
   body.bleib-site {
     /* On a tall single-column page, keep the full palette within a few screens. */
     --site-gradient-angle: 180deg;
@@ -141,6 +193,12 @@ body.bleib-site {
   :root[data-theme],
   body.bleib-site {
     background: Canvas;
+  }
+
+  .bleib-site::before,
+  .bleib-site .site-header::before,
+  .bleib-site .site-header::after {
+    display: none;
   }
 }
 
