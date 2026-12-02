@@ -87,7 +87,7 @@ const en = {
       },
       {
         h: ['Say it once.'],
-        p: "Told ChatGPT you're vegetarian? Now, Gemini can know it too.",
+        p: "Told ChatGPT you're vegetarian? Now it’s available in Gemini too.",
         more: { to: 'works', hash: '', label: 'Works with your AI' },
       },
       {
@@ -259,7 +259,7 @@ const de: Strings = {
       },
       {
         h: ['Brauchst du eine Idee fürs Abendessen?'],
-        p: 'bleib merkt sich, was du magst.',
+        p: 'Du hast ChatGPT gesagt, dass du vegetarisch isst? Jetzt ist das auch in Gemini verfügbar.',
         more: { to: 'works', hash: '', label: 'Funktioniert mit deiner KI' },
       },
       {
