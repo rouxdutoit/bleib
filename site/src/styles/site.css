@@ -3,8 +3,7 @@
 /* Theme */
 :root {
   --site-header-height: 5.25rem;
-  --layout-guide-inset: 32px;
-  --layout-guide-width: min(1440px, calc(100% - 2 * var(--layout-guide-inset)));
+  --layout-guide-width: min(1440px, calc(100% - 64px));
   --editorial-width: 74rem;
   --editorial-inset: clamp(1.375rem, 5.3vw, 4.5rem);
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
@@ -147,11 +146,15 @@ body.bleib-site {
   visibility: hidden;
 }
 
-@media (width <= 767px) {
-  :root {
-    --layout-guide-inset: 8px;
+@media (width <= 767px), (forced-colors: active) {
+  .bleib-site::before,
+  .bleib-site .site-header::before,
+  .bleib-site .site-header::after {
+    display: none;
   }
+}
 
+@media (width <= 767px) {
   body.bleib-site {
     /* On a tall single-column page, keep the full palette within a few screens. */
     --site-gradient-angle: 180deg;
@@ -193,12 +196,6 @@ body.bleib-site {
   :root[data-theme],
   body.bleib-site {
     background: Canvas;
-  }
-
-  .bleib-site::before,
-  .bleib-site .site-header::before,
-  .bleib-site .site-header::after {
-    display: none;
   }
 }
 
