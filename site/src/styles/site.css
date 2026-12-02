@@ -9,13 +9,10 @@
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
   --editorial-body-size: clamp(1.125rem, 1.7vw, 1.375rem);
 
-  --site-page-rgb: 247 247 247;
+  --site-page-rgb: 242 242 242;
   --layout-guide-color: rgb(25 25 25 / .14);
   --layout-guide-joint: rgb(25 25 25 / .32);
   --site-page: rgb(var(--site-page-rgb));
-  --site-gradient-stops: #eeeeee, #fafafa 48%, #eeeeee;
-  --site-wallpaper-light: rgb(255 255 255 / .82);
-  --site-wallpaper-shade: rgb(98 98 98 / .20);
   --site-ink: #191919;
   --site-muted: #595752;
   --site-focus: #445baa;
@@ -108,12 +105,8 @@
 }
 
 body.bleib-site {
-  --site-wallpaper-gradient:
-    radial-gradient(ellipse 70% 52% at 67% 38%, var(--site-wallpaper-light), transparent),
-    radial-gradient(ellipse 77% 49% at 32% 94%, var(--site-wallpaper-shade), transparent),
-    radial-gradient(ellipse 70% 34% at 38% -5%, var(--site-wallpaper-shade), transparent),
-    linear-gradient(206deg, var(--site-gradient-stops));
-  --site-wallpaper: var(--site-wallpaper-gradient);
+  /* Match the browser canvas at the bottom of the viewport. */
+  --site-wallpaper: linear-gradient(#fbf9f5, var(--site-page) 90%);
   position: relative;
   isolation: isolate;
   background-color: var(--page);
@@ -152,13 +145,6 @@ body.bleib-site {
   background-color: var(--site-page);
   background-image: var(--site-wallpaper);
   pointer-events: none;
-}
-
-@media (width <= 767px) {
-  :root:not([data-theme="dark"]) body.bleib-site {
-    /* Safari extends the canvas color into the browser chrome. Let the gradient meet it smoothly. */
-    --site-wallpaper: linear-gradient(to bottom, transparent 72%, var(--site-page) 90%), var(--site-wallpaper-gradient);
-  }
 }
 
 :root[data-theme="dark"] .site-wallpaper {
