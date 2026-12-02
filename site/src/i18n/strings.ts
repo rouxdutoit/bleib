@@ -92,12 +92,12 @@ const en = {
       },
       {
         h: ['Private by default.'],
-        p: 'Sensitive details need your OK.',
+        p: 'Sensitive memories need your OK.',
         more: { to: 'permissions', hash: '', label: 'You decide what’s shared' },
       },
       {
         h: ['A receipt', 'for every use.'],
-        p: 'Check exactly what bleib added to a draft.',
+        p: 'Check exactly what bleib shared and with who.',
         more: { to: 'receipts', hash: '', label: 'How receipts work' },
       },
       {
@@ -264,12 +264,12 @@ const de: Strings = {
       },
       {
         h: ['Privat, bis du', 'Ja sagst.'],
-        p: 'Dazu gehören Gesundheitsdetails, Geld und deine Wohnadresse.',
+        p: 'Sensible Erinnerungen brauchen dein OK.',
         more: { to: 'permissions', hash: '', label: 'Du entscheidest, was geteilt wird' },
       },
       {
         h: ['Ein Beleg', 'für jede Nutzung.'],
-        p: 'Sieh genau, was bleib zu einem Entwurf hinzugefügt hat.',
+        p: 'Sieh genau, was bleib geteilt hat und mit wem.',
         more: { to: 'receipts', hash: '', label: 'So funktionieren Belege' },
       },
       {
