@@ -358,6 +358,13 @@
     contain: inline-size;
   }
 
+  .bleib-site.bleib-editorial .story #scene-5 .lead {
+    /* Let the receipt heading set the width of its right-aligned copy block. */
+    inline-size: 100%;
+    contain: inline-size;
+    text-wrap: balance;
+  }
+
   .bleib-site.bleib-editorial .story .scene[data-side="card-right"] .visual {
     justify-items: start;
   }

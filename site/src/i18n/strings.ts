@@ -54,7 +54,7 @@ const en = {
     eyebrowLaunch: 'Free · Open source · Private',
     status: 'In development',
     title: ['Own your', 'AI memory.'],
-    sub: ['Your private memory wallet.', "Share only what's needed."],
+    sub: ['Your private memory wallet.'],
     addTo: 'Add to {browser}',
     leaveOut: 'Leave out {detail}',
   },
@@ -87,7 +87,7 @@ const en = {
       },
       {
         h: ['Say it once.'],
-        p: "Told ChatGPT you're vegetarian? Now it’s available in Gemini too.",
+        p: 'From ChatGPT to Gemini.',
         more: { to: 'works', hash: '', label: 'Works with your AI' },
       },
       {
@@ -97,12 +97,12 @@ const en = {
       },
       {
         h: ['A receipt', 'for every use.'],
-        p: 'Check exactly what bleib shared and with who.',
+        p: 'Check what was shared and with you.',
         more: { to: 'receipts', hash: '', label: 'How receipts work' },
       },
       {
         h: ['Import your', 'AI memories.'],
-        p: 'Keep your own copy. Turn their memory off.',
+        p: 'Own your copy, turn their memory off.',
         more: { to: 'how', hash: '#off', label: 'How to import your memories' },
       },
     ],
