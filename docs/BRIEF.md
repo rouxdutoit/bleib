@@ -75,7 +75,7 @@ Organisations: a work part (on the organisation's own server, recoverable by an 
   - a minimal footer.
 - Keep bleib's own logo mark, name, copy and imagery. Use no Roze text, images, code or brand assets.
 - Simple single page that links off to subpages (How it works, Developers, Pricing, Privacy).
-- Warm, light, paper-like palette with Inter. The bleib gold (#f6e79a) is used as a highlight, and the mark sits on the dark tile from the favicon.
+- Warm white and charcoal page gradients with Inter. Bleib notifications use blue `#4032F5`. Primary buttons and the mark are monochrome.
 - Must say "Open source" near the top, and show receipts ("what your AI saw") as a hero scene.
 - Hosting: Cloudflare Pages project `bleib` (bleib.pages.dev).
 

@@ -28,16 +28,17 @@
   --site-card-edge: rgb(255 255 255 / .66);
   --site-card-muted: #454341;
 
-  --site-notice-base: #f5e1e8;
-  --site-notice-tint: rgb(249 220 230 / .84);
+  --site-notice-base: #eff0fb;
+  --site-notice-tint: rgb(236 238 251 / .88);
+  --site-notice-emphasis: #dce2ff;
   --site-notice-glint: rgb(255 255 255 / .44);
   --site-notice-ink: #272521;
   --site-notice-muted: #494640;
 
-  --site-context-fill: #fff2f7;
+  --site-context-fill: #f0f1fc;
   --site-context-ink: #282520;
   --site-context-muted: #524b43;
-  --site-context-accent: #82435f;
+  --site-context-accent: #383eb0;
   --site-context-edge: #322b2326;
 
   --editorial-cta-fill: #191817;
@@ -64,13 +65,15 @@
   --site-card-shadow: 0 18px 42px -26px #000b, 0 2px 6px #0004;
   --site-card-edge: rgb(255 255 255 / .16);
   --site-card-muted: #d8d8d8;
-  --site-notice-tint: rgb(249 220 230 / .89);
+  --site-notice-base: #dce0f4;
+  --site-notice-tint: rgb(226 231 255 / .92);
+  --site-notice-emphasis: #bec9ff;
   --site-notice-glint: rgb(255 251 245 / .24);
 
-  --site-context-fill: #3a3035;
+  --site-context-fill: #2b2d42;
   --site-context-ink: #fffcf6;
   --site-context-muted: #e1d9cf;
-  --site-context-accent: #f3cbdc;
+  --site-context-accent: #c6cdff;
   --site-context-edge: #ffffff36;
 
   --editorial-cta-fill: #fff;
@@ -365,6 +368,16 @@ body.bleib-site {
 }
 
 /* Product windows */
+.bleib-editorial,
+.bleib-inner .doc-visual {
+  --site-notice-base: #4032f5;
+  --site-notice-tint: rgb(64 50 245 / .96);
+  --site-notice-glint: rgb(137 126 255 / .19);
+  --site-notice-ink: #fff;
+  --site-notice-muted: #e6e1ff;
+  --site-notice-emphasis-ink: #272521;
+}
+
 .bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip {
   --label: var(--site-context-ink);
   --label-2: var(--site-context-muted);
@@ -402,10 +415,10 @@ body.bleib-site {
   color: var(--ink);
 }
 
-:root[data-theme="dark"] .bleib-site.bleib-inner .doc {
-  --inner-private: #e5a7bd;
-  --inner-private-ink: #291a21;
-  --inner-private-muted: #4a2d3b;
+:root[data-theme="dark"] .bleib-site.bleib-inner .doc-visual {
+  --inner-private: var(--site-notice-base);
+  --inner-private-ink: var(--site-notice-ink);
+  --inner-private-muted: var(--site-notice-muted);
 }
 
 .bleib-site.bleib-inner :is(.hero-in.wrap, .doc-body .sec.wrap, .nf-in.wrap) {
@@ -620,6 +633,11 @@ body.bleib-site {
 .bleib-site.bleib-inner .doc-visual :is(.privacy-share, .privacy-confirmation) {
   background: var(--inner-private-ink);
   color: var(--inner-private);
+}
+
+:root[data-theme="dark"] .bleib-site.bleib-inner .doc-visual :is(.privacy-share, .privacy-confirmation) {
+  background: #171717;
+  color: #fff;
 }
 
 .bleib-site.bleib-inner .doc-visual .privacy-share:focus-visible {

@@ -64,7 +64,7 @@ Static checks, offline trust-boundary tests, dependency audits and browser fixtu
 
 ## Product notification design (founder instruction, 26 Nov 2026)
 
-Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike, except a private ask, which is its black inverse (below). That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts in the extension. The colours never follow the theme.
+In the extension, bleib uses yellow with black ink for notifications and the black inverse for private asks. That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts. These colours apply in both themes.
 
 | Part | Value |
 | --- | --- |
@@ -80,7 +80,7 @@ Every notification bleib shows is bleib yellow with black ink, in light mode and
 | Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
 | Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |
 
-Marketing site design: `site/src/styles/site.css` defines the warm white and charcoal themes, and the website demos use blush notices. The health pill adds emphasis to the approval demo. The site uses Inter, shared navigation, and the same palette on the landing and supporting pages.
+The marketing site uses `#4032F5` as the bleib notification accent in both themes, with `#FFFFFF` titles and `#E6E1FF` secondary text. The Health pill uses a pale blue tint. Main buttons and the wordmark are monochrome. The warm white and charcoal themes are defined in `site/src/styles/site.css` and shared across the landing and supporting pages.
 
 Asks are notifications too (founder, 29 Nov 2026): a permission prompt such as sharing health notes is bleib's yellow notice above the message box, like every other, with the question on top ("Share with Claude?"), the detail as a pill and the answer as the button on the right. Each pill's remove × appears only once the detail is added.
 

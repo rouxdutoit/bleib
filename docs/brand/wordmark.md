@@ -4,7 +4,7 @@ The mark and five outlined letters form one fixed lockup. In the master’s 74.8
 
 Allow clear space of at least eight master units on every side, scaled with the artwork. Use the full lockup at a minimum of 16 CSS pixels high or 48 pixels wide. Where there is less room, use the mark by itself. UI headers use the shared brand size in `design.css`. Product names in normal sentences, accessibility labels and system listing metadata remain readable text.
 
-The dark artwork uses `#0a0a0a`. The light variant uses bleib yellow `#f6e79a`. The `currentColor` version takes its colour from the surface. Use ink on light or yellow backgrounds and yellow on dark backgrounds. Both promotional tiles centre the same lockup at 44% of the canvas width. Keep the tiling logo mark-only.
+The extension artwork set uses ink `#0a0a0a` and yellow `#f6e79a`, with ink on light or yellow backgrounds and yellow on dark backgrounds. The marketing site uses the `currentColor` lockup in ink on light backgrounds and near-white on dark backgrounds. Both extension promotional tiles centre the same lockup at 44% of the canvas width. Keep the tiling logo mark-only.
 
 ## Reproduce
 
