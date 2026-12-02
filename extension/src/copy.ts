@@ -72,9 +72,7 @@ const en = {
   pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
   updated: 'bleib was updated.', reload: 'Reload',
   offFor: (name: string) => `bleib is off for ${name}`, turnOn: 'Turn On', onFor: (name: string) => `bleib is on for ${name}.`,
-  receipt: (provider: string) => ({ button: 'View Receipt', title: 'Added for ' + provider, loading: 'Opening receipt…',
-    unavailable: 'Open Activity to see this receipt.', state: 'Added to a draft · not sent', sent: 'Sent with your message',
-    activity: 'Open Activity' }),
+
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
@@ -147,10 +145,7 @@ const de: typeof en = {
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
   updated: 'bleib wurde aktualisiert.', reload: 'Neu laden',
   offFor: (name: string) => `bleib ist für ${name} ausgeschaltet`, turnOn: 'Einschalten', onFor: (name: string) => `bleib ist für ${name} eingeschaltet.`,
-  // A link names where it goes, as Apple's "Show in Finder": no quoted destination.
-  receipt: (provider: string) => ({ button: 'Beleg ansehen', title: 'Für ' + provider + ' hinzugefügt', loading: 'Beleg wird geöffnet …',
-    unavailable: 'Öffne „Aktivität“, um den Beleg zu sehen.', state: 'Zu einem Entwurf hinzugefügt · nicht gesendet',
-    sent: 'Mit deiner Nachricht gesendet', activity: 'In Aktivität öffnen' }),
+
 };
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
 

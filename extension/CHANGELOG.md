@@ -1,5 +1,9 @@
 # bleib extension changelog
 
+## 0.9.13 · 2 December 2026
+
+Chat notifications keep the focus on your draft. Find sharing receipts in Activity in the bleib extension.
+
 ## 0.9.12 · 2 December 2026
 
 bleib follows your browser’s light or dark appearance. Notifications and import summaries use neutral glass, with monochrome controls and a clear lock and Health label for health details. Settings → Appearance offers Neutral, Graphite and Slate.

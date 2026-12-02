@@ -63,7 +63,7 @@ export async function expectComposerAsk(page, selector) {
 export async function expectSeparateChatOverlays(page) {
   const issues = await page.locator('aside.surface:not(.chat-tells)').evaluate(controls => {
     const root = controls.getRootNode();
-    const boxes = [...root.querySelectorAll('aside.surface > .chat-card, .chat-receipt-tell:popover-open')]
+    const boxes = [...root.querySelectorAll('aside.surface > .chat-card')]
       .filter(node => node.checkVisibility({ visibilityProperty: true }));
     return boxes.flatMap((node, i) => boxes.slice(i + 1).flatMap(other => {
       const a = node.getBoundingClientRect(), b = other.getBoundingClientRect();

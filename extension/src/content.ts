@@ -10,7 +10,6 @@ import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './
 import { chatTells } from './ui/chat-tells';
 import { automaticAddNotice } from './ui/automatic-add-notice';
 import { appendCardPill, cardPills, exactPill, pillRemove } from './ui/bleib-card';
-import { receiptPopover } from './ui/receipt-popover';
 import { guardHost } from './ui/click-guard';
 import { shortLabel } from './short-label';
 import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
@@ -993,10 +992,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
         return;
       }
-      // Automatic keeps a quiet logo at the composer; opening it reveals the same exact details, receipt and per-pill
+      // Automatic keeps a quiet logo at the composer; opening it reveals the same exact details and per-pill
       // Undo as the full notice. Collapsing changes presentation only, never the draft or its committed receipt.
       const list = cardPills();
-      const added = card(copy.remembered, list, ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
+      const added = card(copy.remembered, list);
       let taught = false;
       const notice = automaticAddNotice(added, copy.remembered, expanded => {
         positionBanner();
@@ -1052,7 +1051,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (!remove) return;
           const fromRow = controls.contains(shadow.activeElement);
           offer.done({ remove, firstMessage,
-            receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined,
             continued: tour.practice() ? tour.continued() : undefined });
           if (fromRow) offer.focusResult();
           return true;
@@ -1071,7 +1069,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!remove) return;
       if (mode === 'introduce') void tipActionPerformed('always-add-chosen');
       void tipActionPerformed('chat-added');
-      return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined,
+      return { remove, firstMessage,
         continued: tour.practice() ? tour.continued() : undefined, extra: afterAdd(site, outcome, recipient) };
     }, index => {
       const removed = pills.find(item => item.index === index);
@@ -1468,37 +1466,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     };
   }
 
-  function receiptAction(id: string, site: keyof typeof providers) {
-    const provider = providers[site].name;
-    const words = copy.receipt(provider);
-    return receiptPopover(words, async () => {
-      const result = await request('receipt-meta', { id });
-      if (result.state !== 'ready') return;
-      badge();
-      void tipActionPerformed('receipt-opened');
-      const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[]; sent: boolean };
-      const { details, exact } = meta.sent ? meta : unsentReceipt(id, meta);
-      // The same labels as the ask's pills: "Gangplatz", not the kind "Vorlieben".
-      // Until the message goes, the receipt says the AI has not received it.
-      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
-        state: meta.sent ? words.sent : words.state,
-        exact, pills: details.map(({ kind, detail }) => pill('', kind, shortLabel(detail ?? '', kind, language))) };
-    }, async () => {
-      if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
-    }, true);
-  }
-
-  // Before Send, a receipt shows what the draft still holds: a detail taken out with its × or edited away leaves its pill
-  // and its sentence, as the sent receipt does.
-  function unsentReceipt(id: string, meta: { exact: string; details: { kind: string; detail?: string }[] }) {
-    const receipt = insertion?.receipts.find(item => item.id === id);
-    if (!receipt?.facts || receipt.facts.length !== meta.details.length || page.state !== 'chat' || insertion?.editor !== page.editor) return meta;
-    const kept = keptFacts(receipt, draft(page.editor));
-    if (kept.length === receipt.facts.length) return meta;
-    return { details: meta.details.filter((_, index) => kept.includes(index)),
-      exact: kept.length ? aboutLine(language, kept.map(index => receipt.facts![index]!)) : '' };
-  }
-
   function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts: InsertedPart[] | undefined, receipts: InsertedReceipt[]) {
     const added: Insertion = { editor, prefix, tickets, parts, receipts };
     insertion = added;
@@ -1695,9 +1662,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const added = trackInsertion(editor, prefix, [], undefined, write.receipt_id ? [{ id: write.receipt_id, line: line.slice(line.indexOf(': ') + 2) }] : []);
       const detail = pill('', undefined, { text: copy.aboutMe, symbol: 'badge' });
       pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
-      const site = destination(href)?.site;
       controls.replaceChildren();
-      const tell = card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : []));
+      const tell = card(copy.added, cardPills(detail));
       tells.show(tell, undefined, true);
       void recordTipEvent('chat-added');
     }

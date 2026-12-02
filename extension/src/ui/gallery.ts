@@ -18,8 +18,6 @@ import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows,
   notification, providerIcon, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
-import { receiptPopover } from './receipt-popover';
-import { providerCopy } from '../copy';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -364,9 +362,6 @@ function displayStates() {
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);
-  const receipt = receiptPopover(providerCopy(german ? 'de' : 'en').receipt('ChatGPT'), async () => ({ date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
-    pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'airline_seat')],
-    exact: text('About me: I prefer aisle seats.', 'Über mich: Ich bevorzuge einen Gangplatz.') }), async () => {});
   const backDemo = detailHeading(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
@@ -443,7 +438,7 @@ function displayStates() {
       measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
     spec(guard.row, measure(() => guard.row, '--chat-ask-height', 'height', height)),
     spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root,
-    spec(searchRoot, measure(() => searchSheet.panel, '--composer-search-width', 'width', width)), receipt, pair,
+    spec(searchRoot, measure(() => searchSheet.panel, '--composer-search-width', 'width', width)), pair,
     spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

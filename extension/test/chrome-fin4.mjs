@@ -140,7 +140,8 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       await click('button', 'bleib remembered');
       await waitFor(() => control('heading', /bleib remembered/u), 'Missing expanded automatic details');
       assert.ok(await control('button', /^Undo: /u), 'automatic details lost Undo');
-      assert.ok(await control('button', 'View Receipt'), 'automatic details lost the committed receipt');
+      assert.equal(await control('button', 'View Receipt'), undefined, 'automatic details still expose a receipt action');
+      assert.equal((await latest()).receipt_id, added.receipt_id, 'opening details changed the committed receipt');
       assert.equal(await editor.innerText(), beforeOpen, 'opening automatic details changed the draft');
       await chat.screenshot({ path: join(output, `fin4-${site}-automatic.png`) });
       cases += 2;

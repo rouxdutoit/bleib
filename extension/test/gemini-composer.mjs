@@ -148,10 +148,10 @@ export async function checkGeminiComposer(dist = resolve(dir, 'dist/chrome')) {
     assert.equal(inserted.endsWith('\n\n' + task), true, 'Add did not preserve the separate original task');
     assert.equal((await s.call({ action: 'verify-receipts' })).value.count, before + 1);
     const buttons = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored && node.role?.value === 'button');
-    const click = async node => { const {model:{border}}=await cdp.send('DOM.getBoxModel',{backendNodeId:node.backendDOMNodeId});await page.mouse.click((border[0]+border[4])/2,(border[1]+border[5])/2); };
-    const receipt=(await buttons()).find(node=>node.name?.value==='View Receipt');assert(receipt,'Added has no receipt');await click(receipt);
-    await waitFor(async()=>{const {nodes}=await cdp.send('Accessibility.getFullAXTree');return facts.every(fact=>nodes.some(node=>node.name?.value?.includes(fact)));},'the receipt omitted an exact fact');
-    await page.keyboard.press('Escape');
+    assert.equal((await buttons()).some(node=>node.name?.value==='View Receipt'),false,'Added still exposes a receipt action');
+    const storedReceipt=(await s.call({action:'receipts',offset:0})).value.items[0];
+    assert.equal(storedReceipt.insertion,'unsent');
+    for(const fact of facts) assert.ok(storedReceipt.content.includes(fact),'the stored receipt omitted an exact fact');
     const undoControls = () => s.owner.evaluate(async href => {
       const tab=(await chrome.tabs.query({})).find(tab=>tab.url===href);
       const [read]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'ISOLATED',func:()=>{

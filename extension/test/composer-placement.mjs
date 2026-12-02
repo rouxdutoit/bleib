@@ -245,11 +245,11 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           const added = await wait(() => tools.read(measure, '.chat-tells > .bleib-card'), key + ' Added');
           anchored(added, key + ' Added');
           assert.match(await editor.innerText(), /I like spicy food\./u);
-          await tools.click('.chat-tells .receipt-popover > button');
-          const receipt = await wait(() => tools.read(measure, '.chat-receipt-tell:popover-open'), key + ' receipt');
-          anchored(receipt, key + ' receipt');
-          await shot('bottom-receipt');
-          await page.keyboard.press('Escape');
+          assert.equal(await tools.read(`root=>root.querySelectorAll('.receipt-popover').length`),0,'Added still exposes a receipt action');
+          const storedReceipt=(await s.call({action:'receipts',offset:0})).value.items[0];
+          assert.equal(storedReceipt.insertion,'unsent');
+          assert.match(storedReceipt.content,/I like spicy food\./u);
+          await shot('bottom-added');
           await editor.focus();
           await editor.press('Enter');
           await wait(() => page.evaluate(() => window.enterSubmissions.length === 2), key + ' second Enter');

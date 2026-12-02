@@ -1095,34 +1095,27 @@ async function dailyMoments(owner, locale) {
     if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
     await ai.screenshot({ path: join(output, 'moments', id + '-added.png') });
     if (axDaily === '14' || !axDaily && width === 1280) {
-      const view = byName(ai, t('View Receipt', 'Beleg ansehen'));
-      await view.press('Enter');
-      const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
-      await peek.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
-      await expectDockedTell(ai, '.chat-receipt-tell:popover-open');
-      if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
-      await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      // What was added shows inline, with no disclosure to open (loop 1 P1-5).
-      const disclosed = await editor.innerText();
-      await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
-      if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
-      const receiptAudit = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-      assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
-      scans++;
-      await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await ai.keyboard.press('Escape');
-      assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
-      await view.click();
-      const chip = peek;
-      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'In Aktivität öffnen') }).click());
-      const activity = opened.page;
-      await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
+      assert.equal(await byName(ai,t('View Receipt','Beleg ansehen')).count(),0);
+      assert.equal(await ai.locator('.receipt-popover').count(),0);
+      const stored=(await command(owner,{action:'receipts',offset:0})).value.items[0];
+      assert.equal(stored.insertion,'unsent');
+      assert.equal(stored.content,(await editor.innerText()).split('\n')[0]);
+      // Activity remains the owner route for the exact committed receipt.
+      const activity=await context.newPage();
+      await activity.goto(new URL('#receipt/'+stored.receipt_id,owner.url()).href);
       await activity.emulateMedia({ colorScheme: color });
       await activity.setViewportSize({ width, height });
       await activity.locator('.receipt-card').waitFor();
       assert.equal(await activity.locator('.receipt-card').count(), 1);
+      await activity.getByText(t('Added to a draft · not sent','Zu einem Entwurf hinzugefügt · nicht gesendet'),{exact:true}).waitFor();
+      const exact=activity.locator('.receipt-disclosure').filter({has:activity.locator('.receipt-exact')});
+      await exact.locator('summary').click();
+      assert.equal(await exact.locator('.receipt-exact').innerText(),stored.content);
+      const receiptAudit=await new AxeBuilder({page:activity}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+      assert.deepEqual(receiptAudit.violations.map(item=>item.id),[]);
+      scans++;
       await activity.screenshot({ path: join(output, 'moments', id + '-activity.png') });
-      await leaveOwner(opened);
+      await activity.close();
       await ai.bringToFront();
       if (axDaily === '14') { await ai.close(); continue; }
     }

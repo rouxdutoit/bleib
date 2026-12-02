@@ -77,7 +77,7 @@ function placement(root, state) {
   const tells = root.querySelector('.chat-tells');
   const shown = [...tells.children].filter(node => node.checkVisibility());
   if (shown.filter(node => node.matches('.bleib-card')).length > 1) issues.push('more than one tell shows');
-  const tell = root.querySelector('.chat-receipt-tell:popover-open') ?? (tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined);
+  const tell = tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined;
   if (tell) {
     // A tell takes the ask's place, 8 px above the composer on its leading edge, never the top of the window (real-site
     // finding 23). One that comes while a card still shows there (a tip beside Save to bleib?, a warning's tip) sits 8 px
@@ -102,27 +102,7 @@ function placement(root, state) {
   for (const node of [ask, tell].filter(item => item?.checkVisibility())) {
     for (const own of page) if (overlaps(rect(node), rect(own))) issues.push('bleib covers the account controls');
   }
-  if (state === 'receipt') {
-    const panel = root.querySelector('.chat-receipt-tell:popover-open');
-    if (!panel) issues.push('the receipt did not open');
-    else {
-      const focused = root.activeElement;
-      if (getComputedStyle(panel).outlineStyle !== 'none' || focused && getComputedStyle(focused).outlineStyle !== 'none' && focused.matches('.chat-title')) {
-        issues.push('the receipt outlines its container');
-      }
-      if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
-      if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
-      // One yellow card: the exact text is plain secondary text on it, never a bordered field, and no panel shows
-      // around the card (loop-2 P2-3).
-      const exact = getComputedStyle(panel.querySelector('.save-exact'));
-      if (exact.borderTopStyle !== 'none' || exact.backgroundColor !== 'rgba(0, 0, 0, 0)') issues.push(`the receipt draws its text in a box (${exact.borderTopStyle}, ${exact.backgroundColor})`);
-      const behind = getComputedStyle(panel);
-      if (behind.backgroundColor !== 'rgba(0, 0, 0, 0)' || behind.borderTopStyle !== 'none' || behind.backdropFilter !== 'none') issues.push('the receipt panel shows a second edge around its card');
-      if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
-      // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
-      if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
-    }
-  }
+  if (root.querySelector('.receipt-popover')) issues.push('the chat exposes a receipt action');
   if (state === 'use-tip') {
     // TipKit's popover tip points at the key it teaches and never takes it away (loop-1 P0-1).
     const tip = root.querySelector('.tip-popover:popover-open');
@@ -326,14 +306,12 @@ export async function chatMoments({ color, locale, output, found }) {
       await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
       const receipt = async () => {
-        await clickShadow('.chat-tells .receipt-popover > button');
-        await waitShadow('.chat-receipt-tell .save-exact');
-        // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
-        const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()); }');
-        if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
-          (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
-        await capture('receipt');
-        await chat.keyboard.press('Escape');
+        const actions=await inShadow('function(root){return root.querySelectorAll(".receipt-popover").length;}');
+        if(actions) (found[`${color} ${locale} ${site} receipt`]??=[]).push('the chat still exposes a receipt action');
+        const stored=(await command({action:'receipts',offset:0})).items[0];
+        if(!stored||stored.insertion!=='unsent'||stored.content!==say.aboutLine)
+          (found[`${color} ${locale} ${site} receipt`]??=[]).push('the exact unsent receipt was not stored');
+        await capture('receipt-stored');
       };
       if (site === 'chatgpt') {
         // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
@@ -356,9 +334,9 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
           (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
-        // The Added card carries View Receipt and the pill's × itself, so no tip repeats it (design loop 4 P2-8). It
+        // The Added card carries the pill's × itself, so no tip repeats it (design loop 4 P2-8). It
         // keeps its Undo until Send or the next edit, and always 8 s first (real-site findings 17 and 23): typing at once
-        // leaves it for those 8 s, and it goes then. Its receipt is opened on the next add.
+        // leaves it for those 8 s, and it goes then. Its stored receipt is checked on the next add.
         await delay(600);
         const tipOnAdded = await inShadow('function (root) { return root.querySelector(".chat-tells .guidance-tip")?.dataset.tip ?? null; }');
         if (tipOnAdded) (found[`${color} ${locale} ${site} added`] ??= []).push(`the Added tell carries the ${tipOnAdded} tip`);
@@ -914,21 +892,18 @@ export async function chatMoments({ color, locale, output, found }) {
             return trigger && menu ? menu.bottom <= trigger.top + 1 : null; }`);
           await capture('ask-greeting-centred-menu', away ? [] : ['the ask’s … menu opened over the composer']);
           await chat.keyboard.press('Escape');
-          // Add, then View Receipt: the receipt stays on the upper side of the composer too.
+          // Added remains above the composer without an in-chat receipt action.
           await waitShadow('.menu-items:popover-open', true);
           await clickShadow('.chat-add .share-confirm');
-          await waitShadow('.chat-tells .receipt-popover > button');
-          await clickShadow('.chat-tells .receipt-popover > button');
-          await waitShadow('.chat-receipt-tell .save-exact');
-          const above = await inShadow(`function (root) {
-            const tells = root.querySelector('.chat-tells');
-            const panel = root.querySelector('.chat-receipt-tell:popover-open')?.getBoundingClientRect();
-            if (!tells || !panel || tells.dataset.dock === 'below') return null;
-            const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
-            const composer = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor;
-            return panel.bottom <= composer.getBoundingClientRect().top - 8 + 1; }`);
-          await capture('ask-greeting-centred-receipt', above !== true ? ['the receipt opened below the composer'] : []);
-          await chat.keyboard.press('Escape');
+          await waitShadow('.chat-tells > .bleib-card');
+          await receipt();
+          const above=await inShadow(`function(root){
+            const tell=root.querySelector('.chat-tells > .bleib-card')?.getBoundingClientRect();
+            const editor=document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
+            const composer=editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea')??editor;
+            return tell&&tell.bottom<=composer.getBoundingClientRect().top-8+1;}`);
+          await capture('ask-greeting-centred-added',above!==true?['the Added tell is below the composer']:[]);
+
         }
       }
       if (site === 'chatgpt') {

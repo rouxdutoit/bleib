@@ -132,7 +132,8 @@ export async function checkChatGptScope(dist) {
     const said = await automatic.text();
     assert.match(said, /Just what ChatGPT needs/u, 'the automatic notice does not say Just what ChatGPT needs: ' + said);
     assert.equal(await automatic.control('button', /Always Add|^Add$/u), undefined, 'the automatic notice offers to share again');
-    assert.ok(await automatic.control('button', 'View Receipt'), 'the automatic notice lost its committed receipt');
+    assert.equal(await automatic.control('button', 'View Receipt'), undefined, 'the automatic notice still exposes a receipt action');
+    assert.ok((await receipts()).length, 'the automatic notice lost its committed receipt');
     assert.ok(await automatic.control('button', /^Undo: /u), 'the automatic notice lost its pill ×');
     await automatic.close();
     // Sam, the same name but another address, never gets Mika's Always Add: Add asks, with no offer to add by itself.

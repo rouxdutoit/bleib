@@ -30,7 +30,7 @@ export function savedCard(text: string, kind: string | undefined,
 
 // An ask holding a Private detail is bleib's own frame (private-ask-view.ts), never this card.
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: (index: number) => boolean | Promise<boolean>; receipt?: HTMLElement; firstMessage?: string; continued?: HTMLElement; extra?: HTMLElement };
+type AddedDetail = { remove: (index: number) => boolean | Promise<boolean>; firstMessage?: string; continued?: HTMLElement; extra?: HTMLElement };
 type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
 export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
 
@@ -82,7 +82,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   let completion: HTMLElement | undefined;
   let busy = false;
 
-  function done({ remove, firstMessage, receipt, continued, extra }: AddedDetail, winner: HTMLButtonElement) {
+  function done({ remove, firstMessage, continued, extra }: AddedDetail, winner: HTMLButtonElement) {
     const keyboard = winner.matches(':focus-visible');
     const added = cardPills();
     for (const item of selected.values()) {
@@ -99,7 +99,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     }
     const summary = winner === always ? copy.alwaysOn : firstMessage;
     completion = card(copy.added, added, ...(summary ? [element('p', summary, 'secondary')] : []),
-      ...(receipt ? [receipt] : []), ...(continued ? [actions(continued)] : []), ...(extra ? [extra] : []));
+      ...(continued ? [actions(continued)] : []), ...(extra ? [extra] : []));
     completion.querySelector('h2')?.classList.add('done');
     // AutoFill returns focus to the field after a choice: the caret goes back to the draft, and the tell's
     // undo stays one Alt+Shift+↓ away.

@@ -709,17 +709,10 @@ async function inPageAsk(t, locale) {
   assert.match(kept, new RegExp(`^${say('About me', 'Über mich')}: [^\n]+\n${task}$`, 'u'));
   assert.notEqual(kept.split('\n')[0], line);
   assert.doesNotMatch(kept, /aisle|Gang/iu);
-  // Finding 18: the receipt before Send shows what the draft still holds.
-  await chat.locator('.chat-tells').getByRole('button', { name: t.receipt, exact: true }).click();
-  const receipt = chat.locator('.chat-receipt-tell');
-  await receipt.locator('.save-exact').waitFor();
-  // On an AI's page a pill's label is generated content, kept as its data-label (loop 4 security P2-2).
-  assert.deepEqual(await receipt.locator('.pill .pill-preview-label.page-label').evaluateAll(nodes => nodes.map(node => ({
-    text: node.dataset.label, visible: node.checkVisibility({ visibilityProperty: true }),
-  }))), [{ text: say('Vegetarian', 'Vegan'), visible: true }]);
-  assert.deepEqual(await receipt.locator('.pill .pill-detail-words.page-label').evaluateAll(nodes => nodes.map(node => node.dataset.label)), [say('Vegetarian', 'Vegan')]);
-  assert.equal(await receipt.locator('.save-exact').innerText(), kept.split('\n')[0]);
-  await chat.keyboard.press('Escape');
+  assert.equal(await chat.locator('.chat-tells').getByRole('button',{name:t.receipt,exact:true}).count(),0);
+  assert.equal(await chat.locator('.receipt-popover').count(),0,'Added still exposes a receipt preview');
+  // The committed record stays available through Activity; per-pill Undo still edits the draft.
+  assert.ok((await daemon.wallet.receipts()).some(receipt=>receipt.content===line),'the committed receipt was lost');
   await pillRemove(say('Vegetarian', 'Vegan')).click();
   assert.equal(await editor.innerText(), task);
 
@@ -902,7 +895,8 @@ async function automaticAndShortcut(t, locale) {
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await chat.locator('.automatic-add-details').evaluate(node => node.inert), false);
     assert.equal(await editor.innerText(), before, 'opening automatic details changed the draft');
-    await chat.locator('.automatic-add-details .receipt-popover > button').waitFor();
+    assert.equal(await chat.locator('.automatic-add-details .receipt-popover').count(),0);
+    assert.ok((await daemon.wallet.receipts()).length,'the automatic notice lost its committed receipt');
   };
   for (let attempt = 0; attempt < 3; attempt++) {
     const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));

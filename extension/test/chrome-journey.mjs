@@ -906,9 +906,8 @@ async function a8({ context, base, call }) {
     return text;
   };
   const sent = await add('chatgpt', 'What should I cook tonight?');
-  await byName(sent, 'View Receipt').click();
-  await sent.getByText('Added to a draft · not sent', { exact: true }).waitFor();
-  await sent.keyboard.press('Escape');
+  assert.equal(await byName(sent, 'View Receipt').count(),0,'Added still exposes a receipt action');
+  assert.equal(receiptList(await call({action:'receipts'}))[0]?.insertion,'unsent');
   await sent.locator('#provider-send').click();
   await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'sent', 'P1-8: Send is never recorded');
   await sent.close();

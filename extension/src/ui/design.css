@@ -825,7 +825,7 @@ html:has(> body.popup) { overflow: hidden; }
   inset-block-start: max(var(--tour-card-inset), env(safe-area-inset-top));
   max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
-/* At a chat, a tell docks where the ask was, 8 px above the composer, and so does its receipt: the Added and Saved tells
+/* At a chat, a tell docks where the ask was, 8 px above the composer, for both Added and Saved tells
    never jump to the top of the window. */
 .surface.chat-tells[data-composer-attached], .chat-tells[data-composer-attached] .popover-panel.chat-receipt-tell {
   inset: auto auto var(--composer-bottom) var(--composer-inline);
@@ -2214,26 +2214,9 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   max-inline-size: calc(100vw - 2 * var(--space-3));
 }
 .popover-panel { inline-size: var(--floating-width); }
-/* The panel only positions and shadows the neutral card, so no glass fill or edge shows around it. */
-.receipt-popover .popover-panel { padding: 0; border: 0; background: none; backdrop-filter: none; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
-/* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
-.receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
-.receipt-popover .popover-panel[popover] { position-area: none; }
-.receipt-popover .popover-panel.chat-receipt-tell {
-  position: fixed;
-  visibility: visible;
-}
-.chat-tells:has(.chat-receipt-tell:popover-open) { visibility: hidden; }
-.receipt-peek { display: grid; gap: var(--bleib-card-gap); }
-.receipt-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); margin: 0; }
-.receipt-line > .secondary { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .receipt-disclosure { justify-self: start; justify-content: start; gap: var(--space-2); }
 .receipt-disclosure .chevron { margin: 0; transition: transform var(--fade) var(--ease); }
 .receipt-disclosure[aria-expanded="true"] .chevron { transform: rotate(var(--disclosure-open-angle)); }
-.receipt-peek > .save-exact { margin: 0; }
-/* The title takes focus when the popover opens, so the ring never outlines the whole card. */
-.receipt-popover .popover-panel:focus, .receipt-popover .chat-title:focus { outline: none; }
-.receipt-popover .bleib-card > .quiet-action { justify-self: start; }
 /* A popover inside a chat surface must not inherit the surface's composer point; only the fallback sets its own. */
 .anchored-popover { --anchor-block: auto; --anchor-inline: auto; }
 .anchored-popover[popover] {

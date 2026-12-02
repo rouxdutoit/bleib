@@ -1892,7 +1892,7 @@ test('tips follow their rules: events, counts, invalidation, one display and a p
 });
 
 test('a receipt shows each purpose task once, as a pill, and leaves the details to the kind pills', async () => {
-  const { purposeTasks } = await bundle('ui/receipt-popover');
+  const { purposeTasks } = await bundle('receipt-purpose');
   assert.deepEqual(purposeTasks('Trip planning → seat on a plane, diet · Dinner → diet · Trip planning → seat'), ['Trip planning', 'Dinner']);
   assert.deepEqual(purposeTasks(''), []);
   assert.deepEqual(purposeTasks(undefined), []);
@@ -1951,7 +1951,7 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['always-add-chosen'] = 1;
   state.events['chat-added'] = 1;
   assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
-  // The Added card already carries View Receipt and the pill's ×, so no tip repeats it (design loop 4 P2-8).
+  // The Added card already carries the pill's ×, so no tip repeats it (design loop 4 P2-8).
   assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
