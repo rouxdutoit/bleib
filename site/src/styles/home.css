@@ -154,10 +154,6 @@
   padding: 13px;
 }
 
-.bleib-editorial .motion-demo .live-notice .facts li {
-  background: #fff;
-}
-
 .bleib-editorial .story {
   --editorial-story-width: 61rem;
   --scene-ink: var(--ink);
@@ -280,17 +276,13 @@
   box-shadow: none;
 }
 
-.bleib-editorial :is(.live-notice .fill, .story .visual .fill, .dinner-added, .story .privacy-ask, .import-proof) {
+.bleib-editorial :is(.live-notice .fill, .story .visual .fill, .story .privacy-ask, .import-proof) {
   border: 0;
   background: var(--site-notice-base);
   color: var(--site-notice-ink);
 }
 
-.bleib-editorial :is(.live-notice .fill-title, .story .visual .fill-title) {
-  color: var(--site-notice-ink);
-}
-
-.bleib-editorial :is(.live-notice .fill-head > .sub, .story .visual .fill-head > .sub, .dinner-added small, .import-memory) {
+.bleib-editorial .import-memory {
   color: var(--site-notice-muted);
 }
 
@@ -301,7 +293,7 @@
     backdrop-filter: blur(16px) saturate(1.18);
   }
 
-  .bleib-editorial :is(.live-notice .fill, .story .visual .fill, .dinner-added, .story .privacy-ask, .import-proof) {
+  .bleib-editorial :is(.live-notice .fill, .story .visual .fill, .story .privacy-ask, .import-proof) {
     background: linear-gradient(145deg, var(--site-notice-glint), transparent 58%), var(--site-notice-tint);
     -webkit-backdrop-filter: blur(11px) saturate(1.12);
     backdrop-filter: blur(11px) saturate(1.12);
@@ -315,7 +307,7 @@
     backdrop-filter: none;
   }
 
-  .bleib-editorial :is(.live-notice .fill, .story .visual .fill, .dinner-added, .story .privacy-ask, .import-proof) {
+  .bleib-editorial :is(.live-notice .fill, .story .visual .fill, .story .privacy-ask, .import-proof) {
     background: var(--site-notice-base);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -531,6 +523,7 @@
 
 /* Gemini dinner example */
 .motion-dinner {
+  --bleib-card-margin: 0 0 8px;
   --dinner-bubble: #efedea;
   display: grid;
   padding: 16px;
@@ -543,80 +536,6 @@
 
 .motion-dinner p {
   margin: 0;
-}
-
-.motion-dinner .dinner-added {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-}
-
-.motion-dinner:not(.s2) .dinner-added {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-14px);
-}
-
-.motion-dinner .dinner-added strong {
-  font-weight: 600;
-}
-
-.motion-dinner .dinner-added .chip-app {
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  border-radius: 9px;
-  color: var(--demo-mark);
-  background: #191817;
-}
-
-.motion-dinner .dinner-added .chip-app svg {
-  width: 18px;
-  height: auto;
-}
-
-.motion-dinner .dinner-added small {
-  display: block;
-  font: inherit;
-}
-
-.motion-dinner .dinner-vegetarian {
-  display: inline-flex;
-  grid-column: 1 / -1;
-  justify-self: start;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 8px;
-  border-radius: 999px;
-  background: #fff;
-  color: #0a0a0a;
-  font-weight: 500;
-}
-
-.motion-dinner .dinner-vegetarian > .g {
-  width: 14px;
-  height: 14px;
-  color: #5c5c63;
-}
-
-.motion-dinner .dinner-vegetarian-remove {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #0a0a0a24;
-  color: #0a0a0ad9;
-}
-
-.motion-dinner .dinner-vegetarian-remove svg {
-  display: block;
-  width: 12px;
-  height: 12px;
 }
 
 .dinner-thread {
@@ -707,10 +626,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .motion-dinner:not(.measuring) .dinner-added {
-    transition: opacity var(--t-fade) var(--ease), transform var(--t-open) var(--ease-move);
-  }
-
   .motion-dinner:not(.measuring) .dinner-draft,
   .motion-dinner:not(.measuring) .dinner-answer > p {
     transition: opacity 180ms ease, visibility 0s linear;
