@@ -37,7 +37,7 @@ try {
   await page.route('**/*', async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     const isAsset = /^\/_astro\/[\w.-]+\.(?:css|woff2)$/.test(pathname);
-    if (host !== origin || (!isAsset && pathname !== '/favicon.svg' && !pagePaths.has(pathname))) {
+    if (host !== origin || (!isAsset && pathname !== '/favicon-dark.svg' && !pagePaths.has(pathname))) {
       await route.abort();
       return;
     }
@@ -112,9 +112,10 @@ try {
   await open('/');
   await page.evaluate(async () => {
     const icon = new Image(180, 180);
-    icon.src = '/favicon.svg';
+    icon.src = '/favicon-dark.svg';
     await icon.decode();
-    document.body.style.backgroundColor = '#0a0a0a';
+    document.body.classList.remove('bleib-site');
+    document.body.style.backgroundColor = '#000';
     document.body.replaceChildren(icon);
   });
   await writeFile(new URL('apple-touch-icon.png', output), await page.screenshot());
