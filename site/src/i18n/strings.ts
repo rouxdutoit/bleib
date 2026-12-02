@@ -27,13 +27,9 @@ export type RouteKey = keyof typeof routes;
 const en = {
   meta: {
     title: 'bleib: your AI memory wallet',
-    /** What a shared link shows (the homepage): the hero's promise, not the category. */
-    share: {
-      title: 'bleib: Own your AI memory.',
-      description: 'Encrypted on your device. Shared only as needed. Switch their memory off. A free browser extension, in development for Chrome, Edge and Firefox.',
-    },
     description:
-      'Own your AI memory. Encrypted on your device, shared only as needed. bleib is your AI memory wallet: a browser extension, in development for Chrome, Edge and Firefox, that keeps your memory encrypted on your device. Bring in what ChatGPT, Claude and Gemini know about you, then switch their memory off. You decide what each AI gets, and every share leaves a receipt. Free and open source.',
+      'Own your AI memory with bleib. Bring your saved memories, keep them encrypted and choose what to share. Free and open source for desktop browsers.',
+    shareDescription: 'Bring your saved memories and share only what’s needed. For Chrome, Edge and Firefox on your computer. Phone support is planned.',
   },
   skip: 'Skip to content',
   nav: {
@@ -223,12 +219,9 @@ type Strings = typeof en;
 const de: Strings = {
   meta: {
     title: 'bleib: dein Wallet für dein KI-Gedächtnis',
-    share: {
-      title: 'bleib: Dein KI-Gedächtnis gehört dir.',
-      description: 'Verschlüsselt auf deinem Gerät. Geteilt wird nur, was nötig ist. Schalte ihr Gedächtnis aus. Eine kostenlose Browser-Erweiterung, in Entwicklung für Chrome, Edge und Firefox.',
-    },
     description:
-      'Dein KI-Gedächtnis gehört dir. Verschlüsselt auf deinem Gerät, geteilt wird nur, was nötig ist. bleib ist dein Wallet für dein KI-Gedächtnis: eine Browser-Erweiterung, in Entwicklung für Chrome, Edge und Firefox, die dein Gedächtnis verschlüsselt auf deinem Gerät bewahrt. Hol dir, was ChatGPT, Claude und Gemini über dich wissen, dann schalte ihr Gedächtnis aus. Du entscheidest, was jede KI bekommt, und jede Weitergabe hinterlässt einen Beleg. Kostenlos und Open Source.',
+      'Dein KI-Gedächtnis gehört dir. Übernimm deine Erinnerungen, bewahre sie verschlüsselt auf und entscheide, was du teilst. Kostenlos und Open Source für Desktop-Browser.',
+    shareDescription: 'Übernimm deine Erinnerungen und teile nur das Nötige. Für Chrome, Edge und Firefox auf deinem Computer. Unterstützung fürs Handy ist geplant.',
   },
   skip: 'Zum Inhalt springen',
   nav: {

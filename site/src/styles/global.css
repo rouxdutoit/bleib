@@ -9,7 +9,7 @@
 /* ---------- Tokens ---------- */
 :root {
   color-scheme: light;
-  --page: #f6e79a;
+  --page: #f7f4ef;
   --tray: #efdc7e;
   --card: #ffffff;
   --ink: #0a0a0a;
@@ -24,7 +24,7 @@
   --shadow: 0 30px 80px -30px rgb(10 10 10 / 0.32), 0 2px 6px rgb(10 10 10 / 0.06);
   --card-border: 1px solid transparent;
   --focus: #0a0a0a;
-  /* The current page's link: black on the yellow page, bleib yellow on black. */
+  /* The current page's link follows the light and dark canvases. */
   --current: #0a0a0a;
   --radius-card: 22px;
   --radius-tray: 28px;
@@ -33,7 +33,7 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #0a0a0a;
+  --page: #1b1b1b;
   --tray: #121212;
   --card: #181818;
   --ink: #f5f1e6;
@@ -53,7 +53,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --page: #0a0a0a;
+    --page: #1b1b1b;
     --tray: #121212;
     --card: #181818;
     --ink: #f5f1e6;

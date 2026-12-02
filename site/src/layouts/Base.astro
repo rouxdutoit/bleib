@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import { INSTALL } from '../config/install';
 import { routes, t, type Lang, type RouteKey } from '../i18n/strings';
 import interUrl from '../assets/fonts/inter-latin-variable.woff2?url';
 interface Props { lang: Lang; page: RouteKey; title?: string; description?: string }
@@ -10,28 +11,47 @@ const s = t(lang);
 const site = Astro.site ?? new URL('https://bleib.dev');
 const pageTitle = title ? `${title} · bleib` : s.meta.title;
 const desc = description ?? s.meta.description;
-// A shared homepage link shows the hero's promise; subpages share their own title and description.
-const shareTitle = title ? pageTitle : s.meta.share.title;
-const shareDesc = description ?? s.meta.share.description;
-// Share cards (scripts/generate-og.mjs): the lockup above the page's own title, per language. Pages without their own
-// card use the "site" card, which carries the tagline.
+const shareTitle = title ? pageTitle : s.launch.shareText;
+const shareDesc = description ?? s.meta.shareDescription;
+// Dedicated cards show the visible heading. Other pages use the localized site card.
 const cards: Partial<Record<RouteKey, string>> = { home: 'home', privacy: 'privacy', appPrivacy: 'app-privacy', receipts: 'receipts' };
 const card = cards[page] ?? 'site';
 const tagline = s.meta.title.replace(/^bleib:\s*/, '');
 const cardText = page === 'home' ? s.hero.h1
   : card !== 'site' && title ? title
   : tagline.charAt(0).toLocaleUpperCase(lang) + tagline.slice(1);
+const cardCaption = card !== 'home' && card !== 'site' && description ? description : s.hero.sub[0];
 const shareImage = new URL(`/og/${card}-${lang}.png`, site).href;
-const shareAlt = lang === 'de' ? `bleib-Logo über „${cardText}“` : `The bleib logo above “${cardText}”`;
+const shareAlt = lang === 'de' ? `bleib-Logo mit „${cardText}“ und „${cardCaption}“` : `The bleib logo with “${cardText}” and “${cardCaption}”`;
+const shareWidth = 1200;
+const shareHeight = 630;
 const canonical = new URL(routes[page][lang], site).href;
 const enHref = new URL(routes[page].en, site).href;
 const deHref = new URL(routes[page].de, site).href;
+const pageSchema = {
+  '@type': 'WebPage',
+  '@id': canonical,
+  url: canonical,
+  name: pageTitle,
+  description: desc,
+  inLanguage: lang,
+  isPartOf: { '@id': new URL('/#website', site).href },
+  primaryImageOfPage: {
+    '@type': 'ImageObject',
+    contentUrl: shareImage,
+    width: shareWidth,
+    height: shareHeight,
+    description: shareAlt,
+    inLanguage: lang,
+  },
+};
 ---
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} prefix="og: https://ogp.me/ns#">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content={desc} />
     {/^\/404(?:\.html|\/)?$/.test(Astro.url.pathname) ? (
       <>
@@ -55,8 +75,9 @@ const deHref = new URL(routes[page].de, site).href;
         <meta property="og:locale" content={lang === 'de' ? 'de_DE' : 'en_GB'} />
         <meta property="og:locale:alternate" content={lang === 'de' ? 'en_GB' : 'de_DE'} />
         <meta property="og:image" content={shareImage} />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content={String(shareWidth)} />
+        <meta property="og:image:height" content={String(shareHeight)} />
         <meta property="og:image:alt" content={shareAlt} />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={shareTitle} />
@@ -84,60 +105,44 @@ const deHref = new URL(routes[page].de, site).href;
                 mainEntity: { '@id': new URL('/#software', site).href },
               },
               {
-                // One software entity for both languages; each language's page carries its own URL and language.
-                // In development: no installUrl and no offers until the store listings exist.
                 '@type': 'SoftwareApplication',
                 '@id': new URL('/#software', site).href,
                 name: 'bleib',
                 url: new URL('/', site).href,
                 description: desc,
+                inLanguage: ['en', 'de'],
                 isAccessibleForFree: true,
                 license: 'https://spdx.org/licenses/AGPL-3.0-or-later.html',
                 applicationCategory: 'BrowserApplication',
+                applicationSubCategory: lang === 'de' ? 'Browser-Erweiterung' : 'Browser extension',
                 runtimePlatform: 'Chrome 116+, Edge 116+, Firefox 140+',
                 softwareRequirements: lang === 'de'
-                  ? 'Chrome oder Edge ab Version 116, Firefox ab Version 140, auf einem Computer'
-                  : 'Chrome or Edge 116 or later, or Firefox 140 or later, on a computer',
-                creativeWorkStatus: s.hero.status,
+                  ? 'Chrome oder Edge ab Version 116 oder Firefox ab Version 140 auf einem Computer. Für Passkeys in Firefox brauchst du Version 150 oder neuer.'
+                  : 'Chrome or Edge 116 or later, or Firefox 140 or later, on a computer. Using passkeys in Firefox requires version 150 or later.',
+                ...(!INSTALL.launched && { creativeWorkStatus: s.hero.status }),
                 publisher: { '@id': new URL('/#organization', site).href },
               },
               {
-                '@type': 'WebPage',
-                '@id': canonical,
-                url: canonical,
-                name: pageTitle,
-                description: desc,
-                inLanguage: lang,
-                isPartOf: { '@id': new URL('/#website', site).href },
+                ...pageSchema,
                 about: { '@id': new URL('/#software', site).href },
               },
             ],
-          } : {
-            '@type': 'WebPage',
-            '@id': canonical,
-            url: canonical,
-            name: title ?? pageTitle,
-            description: desc,
-            inLanguage: lang,
-            isPartOf: { '@id': new URL('/#website', site).href },
-          }),
+          } : pageSchema),
         }).replaceAll('<', '\\u003c')} />
       </>
     )}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-    {/* Inter is the face everyone off Apple sees; preloading it starts the download with the stylesheet, so text swaps
-        earlier. Apple devices use the system font first and fetch it once, cached with its hashed name. */}
     <link rel="preload" href={interUrl} as="font" type="font/woff2" crossorigin />
-    <meta name="theme-color" content="#f6e79a" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" data-color-scheme="light" content="#f7f4ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" data-color-scheme="dark" content="#1b1b1b" media="(prefers-color-scheme: dark)" />
     <script is:inline>
       (function () {
         try {
           var v = localStorage.getItem('bleib-theme');
           if (v === 'dark' || v === 'light') {
             document.documentElement.setAttribute('data-theme', v);
-            document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.content = v === 'dark' ? '#0a0a0a' : '#f6e79a'; });
+            document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.media = m.dataset.colorScheme === v ? 'all' : 'not all'; });
           }
         } catch (e) {}
       })();
