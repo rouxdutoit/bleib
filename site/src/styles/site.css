@@ -33,6 +33,7 @@
   --site-context-fill: #fff2f7;
   --site-context-ink: #282520;
   --site-context-muted: #524b43;
+  --site-context-accent: #82435f;
   --site-context-edge: #322b2326;
 
   --editorial-cta-fill: #191817;
@@ -63,6 +64,7 @@
   --site-context-fill: #3a3035;
   --site-context-ink: #fffcf6;
   --site-context-muted: #e1d9cf;
+  --site-context-accent: #f3cbdc;
   --site-context-edge: #ffffff36;
 
   --editorial-cta-fill: #fff;

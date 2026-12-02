@@ -39,7 +39,9 @@ const tabs = providers.map(({ ai, icon, factIcons }, index) => {
   <div class="wrap hero-inner">
     <div class="editorial-hero-copy">
       <p class="eyebrow">{hero.eyebrowLaunch}</p>
-      <h1 id="hero-title" class="hero-h1"><span class="hero-line">{hero.title[0]}</span>{' '}<span class="hero-line">{hero.title[1]}</span></h1>
+      <h1 id="hero-title" class="hero-h1">{hero.title.map((line, index) => (
+        <Fragment>{index > 0 && ' '}<span class="hero-line">{line}</span></Fragment>
+      ))}</h1>
       <p class="sub"><span>{hero.sub[0]}</span>{' '}<span>{hero.sub[1]}</span></p>
       {INSTALL.launched ? (
         <div class="cta-launch"><LaunchCta lang={lang} /></div>

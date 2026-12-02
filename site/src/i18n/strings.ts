@@ -225,7 +225,7 @@ const de: Strings = {
     eyebrow: 'In Entwicklung',
     eyebrowLaunch: 'Kostenlos · Open Source · Privat',
     status: 'In Entwicklung',
-    title: ['Dein KI-Gedächtnis', 'gehört dir.'],
+    title: ['Dein', 'KI-Gedächtnis', 'gehört dir.'],
     sub: ['Entscheide, was du behältst.', 'Teile nur, was nötig ist.'],
     addTo: 'Zu {browser} hinzufügen',
     leaveOut: '{detail} weglassen',

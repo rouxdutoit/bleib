@@ -81,6 +81,10 @@
   display: block;
 }
 
+.bleib-editorial .hero-line:lang(de) {
+  white-space: nowrap;
+}
+
 .bleib-site.bleib-editorial :is(.editorial-hero-copy > .sub, .story .text .lead, .finale .sub) {
   color: var(--muted);
   font-size: var(--editorial-body-size);
@@ -445,6 +449,12 @@
   }
 }
 
+@media (width <= 400px) {
+  .bleib-editorial .hero .hero-h1:lang(de) {
+    font-size: clamp(2.5rem, 13vw, 3.2rem);
+  }
+}
+
 @media (width <= 767px) {
   .bleib-editorial .hero.has-live-card .eyebrow {
     margin-block-end: 1.5rem;
@@ -583,7 +593,7 @@
 
 .motion-dinner .dinner-context {
   margin-bottom: 5px;
-  color: var(--label-2);
+  color: var(--site-context-accent);
 }
 
 .dinner-reply {
