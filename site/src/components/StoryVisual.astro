@@ -58,7 +58,7 @@ const caption = [
             {c.wallet.rows.map((r) => (
               <li>
                 <div class="cell">
-                  <span class="ico ico-2" set:html={svg(r.icon)} />
+                  <span class="ico" set:html={svg(r.icon)} />
                   <span class="cell-k"><span class="t-body">{r.k}</span><span class="t-sub c-2 from"><span class="from-l">{c.wallet.fromLabel} </span><ProviderLogo name={r.from} lang={lang} /><span class="from-n">{r.from}</span></span></span>
                   {r.next ? (
                     <span class="t-body cell-v vault-edit" data-vault-edit>
@@ -242,15 +242,26 @@ const caption = [
   /* Until the newest receipt arrives, the row below it is the first one and has no line above it. */
   [data-step='0'] .rcpt-card li.at-1 + li .cell::before { opacity: 0; }
   .sec-f { padding: 8px 16px 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
-  .group { list-style: none; margin: 0; padding: 0; }
-  /* A border, not a 1px box: phones always draw it, even on the slightly scaled-down cards. */
-  .cell { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 16px; position: relative; }
-  .group > li + li .cell::before, .group > li.cell + li.cell::before, .group > li.cell + li .cell::before { content: ''; position: absolute; top: 0; right: 0; left: 57px; border-top: 1px solid var(--hairline); }
-  .ico { flex: none; width: 29px; height: 29px; border-radius: 7px; display: grid; place-items: center; background: var(--fill); color: var(--label); }
-  .ico :global(.g) { width: 17px; height: 17px; }
-  /* Beside two lines of text (a title and a detail), the icon is as tall as both, as in Apple's lists. */
-  .ico-2 { width: 42px; height: 42px; border-radius: 10px; }
-  .ico-2 :global(.g) { width: 22px; height: 22px; }
+  .group {
+    --cell-inset: 16px;
+    --cell-icon-size: 42px;
+    --cell-gap: 12px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .cell { display: flex; align-items: center; gap: var(--cell-gap); min-height: 44px; padding-inline: var(--cell-inset); position: relative; }
+  .group > li + li .cell::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: calc(var(--cell-inset) + var(--cell-icon-size) + var(--cell-gap)) 0;
+    border-block-start: 1px solid var(--hairline);
+  }
+  .ico, .app { flex: none; inline-size: var(--cell-icon-size); block-size: var(--cell-icon-size); border-radius: 10px; }
+  .ico { display: grid; place-items: center; background: var(--fill); color: var(--label); }
+  .ico :global(.g) { width: 22px; height: 22px; }
+  .app { padding: 7px; background: var(--tile, var(--fill)); }
   .cell-k { flex: 1; min-width: 0; }
   .cell-k > .t-body { display: block; }
   .blk { display: block; }
@@ -346,9 +357,6 @@ const caption = [
   /* Scene 1: each row says which AI the detail came from, under its kind. */
   .import-card .cell { min-height: 56px; }
   .from { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-
-  /* An AI's icon tile is as tall as the two lines of text beside it (title and detail). */
-  .app { width: 42px; height: 42px; border-radius: 10px; padding: 7px; background: var(--tile, var(--fill)); flex: none; }
 
   /* Quiet saving */
   /* Scene 2: a chat window, as in the hero. The message lands just after send is pressed. */

@@ -152,10 +152,18 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .sec-c p { margin: 0; }
 
   .never, .bul, .tiles { list-style: none; margin: 0; padding: 0; }
-  .never li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--rail); }
-  .never li:first-child { border-top: 0; padding-top: 0; }
+  .never { --check-icon-size: 20px; --check-gap: 12px; }
+  .never li { display: flex; gap: var(--check-gap); align-items: flex-start; padding-block: 12px; position: relative; }
+  .never li:first-child { padding-block-start: 0; }
+  .never li + li::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: calc(var(--check-icon-size) + var(--check-gap)) 0;
+    border-block-start: 1px solid var(--rail);
+  }
   .ni { flex: none; margin-top: 2px; color: var(--muted); }
-  .ni :global(svg) { width: 20px; height: 20px; display: block; }
+  .ni :global(svg) { inline-size: var(--check-icon-size); block-size: var(--check-icon-size); display: block; }
   .bul { display: grid; gap: 8px; padding-left: 1.1em; list-style: disc; }
 
   .kv { margin: 0; }
