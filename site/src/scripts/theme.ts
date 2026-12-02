@@ -5,11 +5,6 @@ function sync(): void {
   const preference = root.dataset.themePreference;
   const theme = preference ?? (media.matches ? 'dark' : 'light');
   root.dataset.theme = theme;
-  if (preference) {
-    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
-      meta.media = meta.dataset.colorScheme === preference ? 'all' : 'not all';
-    });
-  }
   document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
     btn.setAttribute('aria-label', (theme === 'dark' ? btn.dataset.labelLight : btn.dataset.labelDark) ?? '');
   });
