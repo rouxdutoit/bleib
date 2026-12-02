@@ -1,7 +1,7 @@
 ---
-import { MARK_PATH, MARK_VIEWBOX } from './markPath';
-interface Props { size?: number }
-const { size = 24 } = Astro.props;
+import { MARK_BODY, MARK_PATH, MARK_VIEWBOX } from './markPath';
+interface Props { size?: number; blink?: boolean }
+const { size = 24, blink = false } = Astro.props;
 ---
 <svg
   width={size}
@@ -11,5 +11,25 @@ const { size = 24 } = Astro.props;
   aria-hidden="true"
   focusable="false"
 >
-  <path fill="currentColor" fill-rule="evenodd" d={MARK_PATH} />
+  <path class={blink ? 'eyes-open' : undefined} fill="currentColor" fill-rule="evenodd" d={MARK_PATH} />
+  {blink && <path class="eyes-closed" fill="currentColor" fill-rule="evenodd" d={MARK_BODY} />}
 </svg>
+
+<style>
+  .eyes-closed { opacity: 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .eyes-open { --eye-opacity-rest: 1; --eye-opacity-blink: 0; }
+    .eyes-closed { --eye-opacity-rest: 0; --eye-opacity-blink: 1; }
+
+    /* Swap complete paths to keep the silhouette independent of SVG masking. */
+    :global([data-fx].on) :is(.eyes-open, .eyes-closed) {
+      animation: mark-blink .3s steps(1, end) .4s;
+    }
+
+    @keyframes mark-blink {
+      0%, 62% { opacity: var(--eye-opacity-rest); }
+      30% { opacity: var(--eye-opacity-blink); }
+    }
+  }
+</style>

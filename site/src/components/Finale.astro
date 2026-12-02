@@ -1,7 +1,7 @@
 ---
-import { MARK_BODY, MARK_EYES, MARK_VIEWBOX } from './markPath';
 import { INSTALL } from '../config/install';
 import LaunchCta from './LaunchCta.astro';
+import Mark from './Mark.astro';
 import type { Lang } from '../i18n/strings';
 
 interface Props { lang: Lang; exampleLabel: string }
@@ -18,13 +18,7 @@ const copy = lang === 'de' ? {
 <section class="finale" id="early-access" tabindex="-1" aria-labelledby="finale-title">
   <div class="wrap inner">
     <span class="logo" data-fx aria-hidden="true">
-      <svg viewBox={MARK_VIEWBOX} width="56" height="63" fill="none" focusable="false">
-        <mask id="bleib-finale-eyes" maskUnits="userSpaceOnUse" mask-type="luminance" width="80" height="90">
-          <rect width="80" height="90" fill="#fff" />
-          {MARK_EYES.map((d) => <path class="eye" fill="#000" d={d} />)}
-        </mask>
-        <path fill="currentColor" fill-rule="evenodd" d={MARK_BODY} mask="url(#bleib-finale-eyes)" />
-      </svg>
+      <Mark size={56} blink />
     </span>
     <h2 id="finale-title" class="title">{copy.title[0]}<br />{copy.title[1]}</h2>
     <p class="sub">{copy.description}</p>
@@ -35,13 +29,7 @@ const copy = lang === 'de' ? {
 <style>
   .inner { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
   .logo { display: block; width: clamp(48px, 5vw, 56px); margin-block-end: clamp(24px, 3vw, 32px); }
-  .logo svg { display: block; width: 100%; height: auto; }
-  .eye { transform-box: fill-box; transform-origin: center; }
+  .logo :global(svg) { display: block; width: 100%; height: auto; }
   .title { margin: 0; max-width: 22ch; font-weight: 600; text-wrap: balance; }
   .sub { margin: 18px 0 0; text-wrap: balance; }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .logo:global(.on) .eye { animation: blink .3s var(--ease) .4s 1; }
-    @keyframes blink { 50% { transform: scaleY(.1); } }
-  }
 </style>
