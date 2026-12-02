@@ -8,7 +8,8 @@
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
   --editorial-body-size: clamp(1.125rem, 1.7vw, 1.375rem);
 
-  --site-page: #f7f4ef;
+  --site-page-rgb: 247 244 239;
+  --site-page: rgb(var(--site-page-rgb));
   --site-gradient-angle: 160deg;
   --site-gradient-stops: var(--site-page), #faf9f6 8%, #f0eeea 31%, #faf9f6 59%, #f3f1ed 81%, var(--site-page);
   --site-ink: #191919;
@@ -43,7 +44,7 @@
 }
 
 :root[data-theme="dark"] {
-  --site-page: #1b1b1b;
+  --site-page-rgb: 27 27 27;
   --site-gradient-angle: 172deg;
   --site-gradient-stops: var(--site-page), #232323 27%, #151515 52%, #1d1d1d 78%, var(--site-page);
   --site-ink: #f4f3f1;
@@ -152,9 +153,13 @@ body.bleib-site {
   border: 0;
 }
 
+.bleib-site .site-header {
+  background: var(--page);
+}
+
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .bleib-site .site-header {
-    background: color-mix(in srgb, var(--page) 78%, transparent);
+    background: rgb(var(--site-page-rgb) / .78);
     -webkit-backdrop-filter: blur(18px);
     backdrop-filter: blur(18px);
   }
