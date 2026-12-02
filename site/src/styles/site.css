@@ -9,37 +9,43 @@
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
   --editorial-body-size: clamp(1.125rem, 1.7vw, 1.375rem);
 
-  --site-page-rgb: 247 244 239;
+  --site-page-rgb: 247 247 247;
   --layout-guide-color: rgb(25 25 25 / .14);
   --layout-guide-joint: rgb(25 25 25 / .32);
   --site-page: rgb(var(--site-page-rgb));
-  --site-gradient-angle: 160deg;
-  --site-gradient-stops: var(--site-page), #faf9f6 8%, #f0eeea 31%, #faf9f6 59%, #f3f1ed 81%, var(--site-page);
+  --site-gradient-stops: #eeeeee, #fafafa 48%, #eeeeee;
+  --site-wallpaper-light: rgb(255 255 255 / .82);
+  --site-wallpaper-shade: rgb(98 98 98 / .20);
   --site-ink: #191919;
   --site-muted: #595752;
   --site-focus: #445baa;
   --site-tray: #f0eeea;
 
   --site-card: #f6f4f0;
-  --site-card-tint: rgb(255 253 250 / .32);
-  --site-card-bar: rgb(245 243 239 / .44);
-  --site-card-glint: rgb(255 255 255 / .54);
   --site-card-shadow: 0 18px 42px -26px #403a344d, 0 2px 6px #34302b12;
   --site-card-edge: rgb(255 255 255 / .66);
   --site-card-muted: #454341;
+  --glass-card-tint: rgb(255 255 255 / .17);
+  --glass-card-reflection: rgb(255 255 255 / .85);
+  --glass-card-rim: rgb(255 255 255 / .52);
+  --glass-card-edge-shadow: rgb(0 0 0 / .13);
+  --glass-header-fill: rgb(255 255 255 / .25);
+  --site-mark-tile: #fff;
+  --site-mark-color: #000;
 
-  --site-notice-base: #eff0fb;
-  --site-notice-tint: rgb(236 238 251 / .88);
-  --site-notice-emphasis: #dce2ff;
-  --site-notice-glint: rgb(255 255 255 / .44);
-  --site-notice-ink: #272521;
-  --site-notice-muted: #494640;
+  --site-notice-base: #dedede;
+  --site-notice-tint: rgb(82 82 82 / .15);
+  --site-notice-ink: #1e1e1e;
+  --site-notice-muted: #363636;
+  --site-notice-pill-fill: rgb(255 255 255 / .64);
+  --site-notice-pill-ink: #252525;
 
-  --site-context-fill: #f0f1fc;
-  --site-context-ink: #282520;
-  --site-context-muted: #524b43;
-  --site-context-accent: #383eb0;
-  --site-context-edge: #322b2326;
+  --site-context-fill: #efefef;
+  --site-context-ink: #282828;
+  --site-context-muted: #515151;
+  --site-context-accent: #494949;
+  --site-context-edge: #2b2b2b26;
+  --site-composer-surface: rgb(255 255 255 / .38);
 
   --editorial-cta-fill: #191817;
   --editorial-cta-hover: #373430;
@@ -48,33 +54,33 @@
 }
 
 :root[data-theme="dark"] {
-  --site-page-rgb: 27 27 27;
+  --site-page-rgb: 0 0 0;
   --layout-guide-color: rgb(244 243 241 / .13);
   --layout-guide-joint: rgb(244 243 241 / .25);
-  --site-gradient-angle: 172deg;
-  --site-gradient-stops: var(--site-page), #232323 27%, #151515 52%, #1d1d1d 78%, var(--site-page);
   --site-ink: #f4f3f1;
   --site-muted: #bdbdbd;
   --site-focus: #ddd;
   --site-tray: #232323;
 
   --site-card: #272727;
-  --site-card-tint: rgb(29 29 29 / .58);
-  --site-card-bar: rgb(255 255 255 / .07);
-  --site-card-glint: rgb(255 255 255 / .06);
   --site-card-shadow: 0 18px 42px -26px #000b, 0 2px 6px #0004;
   --site-card-edge: rgb(255 255 255 / .16);
   --site-card-muted: #d8d8d8;
-  --site-notice-base: #dce0f4;
-  --site-notice-tint: rgb(226 231 255 / .92);
-  --site-notice-emphasis: #bec9ff;
-  --site-notice-glint: rgb(255 251 245 / .24);
+  --glass-card-tint: rgb(255 255 255 / .065);
+  --glass-card-reflection: rgb(255 255 255 / .24);
+  --glass-card-rim: rgb(255 255 255 / .13);
+  --glass-card-edge-shadow: rgb(0 0 0 / .40);
+  --glass-header-fill: rgb(255 255 255 / .06);
+  --site-mark-tile: #191919;
+  --site-mark-color: #fff;
+  --site-notice-tint: rgb(226 226 226 / .87);
 
-  --site-context-fill: #2b2d42;
-  --site-context-ink: #fffcf6;
-  --site-context-muted: #e1d9cf;
-  --site-context-accent: #c6cdff;
+  --site-context-fill: #323232;
+  --site-context-ink: #f7f7f7;
+  --site-context-muted: #dadada;
+  --site-context-accent: #d2d2d2;
   --site-context-edge: #ffffff36;
+  --site-composer-surface: rgb(24 24 24 / .26);
 
   --editorial-cta-fill: #fff;
   --editorial-cta-hover: #e2e2e2;
@@ -102,10 +108,61 @@
 }
 
 body.bleib-site {
+  --site-wallpaper:
+    radial-gradient(ellipse 70% 52% at 33% 38%, var(--site-wallpaper-light), transparent),
+    radial-gradient(ellipse 77% 49% at 68% 94%, var(--site-wallpaper-shade), transparent),
+    radial-gradient(ellipse 70% 34% at 62% -5%, var(--site-wallpaper-shade), transparent),
+    linear-gradient(154deg, var(--site-gradient-stops));
   position: relative;
+  isolation: isolate;
   background-color: var(--page);
-  background-image: linear-gradient(var(--site-gradient-angle), var(--site-gradient-stops));
   color: var(--ink);
+}
+
+:root[data-theme="dark"] body.bleib-site {
+  --glass-wallpaper-fixed: 0;
+  --site-wallpaper: none;
+}
+
+/* The glass and the backdrop share a single light level during the entrance. */
+@property --hero-light-level {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+:root[data-theme="dark"] body.bleib-editorial {
+  --site-wallpaper: radial-gradient(
+    ellipse calc(91% + 17% * var(--hero-light-level)) calc(125% + 19% * var(--hero-light-level)) at -12% -21%,
+    rgb(65 65 65 / var(--hero-light-level)) 0%,
+    rgb(47 47 47 / var(--hero-light-level)) 29%,
+    rgb(27 27 27 / calc(.8 * var(--hero-light-level))) 53%,
+    rgb(10 10 10 / calc(.7 * var(--hero-light-level))) 75%,
+    transparent 91%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="dark"] body.bleib-editorial { animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms backwards; }
+  @keyframes hero-light-reveal {
+    from { --hero-light-level: 0; }
+    to { --hero-light-level: 1; }
+  }
+}
+
+.site-wallpaper {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background-color: var(--site-page);
+  background-image: var(--site-wallpaper);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .site-wallpaper {
+  position: absolute;
+  inset-block-end: auto;
+  block-size: clamp(42rem, 123svh, 70rem);
 }
 
 /* A single pair of page guides shares its width with the rule beneath the navbar. */
@@ -154,20 +211,6 @@ body.bleib-site {
   .bleib-site .site-header::before,
   .bleib-site .site-header::after {
     display: none;
-  }
-}
-
-@media (width <= 767px) {
-  body.bleib-site {
-    /* On a tall single-column page, keep the full palette within a few screens. */
-    --site-gradient-angle: 180deg;
-    background-size: 100% min(100%, max(80rem, 185svh));
-    background-repeat: repeat-y;
-  }
-
-  :root:not([data-theme="dark"]) body.bleib-site {
-    --site-gradient-stops: var(--site-page), #fcfbf8 14%, #e8e4de 42%, #f9f7f3 66%, #ebe7e1 85%, var(--site-page);
-    background-image: linear-gradient(180deg in oklab, var(--site-gradient-stops));
   }
 }
 
@@ -367,15 +410,124 @@ body.bleib-site {
   }
 }
 
-/* Product windows */
-.bleib-editorial,
-.bleib-inner .doc-visual {
-  --site-notice-base: #4032f5;
-  --site-notice-tint: rgb(64 50 245 / .96);
-  --site-notice-glint: rgb(137 126 255 / .19);
-  --site-notice-ink: #fff;
-  --site-notice-muted: #e6e1ff;
-  --site-notice-emphasis-ink: #272521;
+/* A decorative lens below the card content, so labels and controls stay sharp. */
+.bleib-site :is(.glass-card, .glass-notice, .import-proof) {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+}
+
+.bleib-site .glass-card {
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: var(--site-card-shadow);
+}
+
+:root[data-theme="dark"] .import-proof {
+  --site-notice-base: #414141;
+  --site-notice-tint: rgb(230 230 230 / .14);
+  --site-notice-ink: #f6f6f6;
+  --site-notice-muted: #ebebeb;
+}
+
+:is(.glass-notice, .import-proof) > .glass-card-optics {
+  --glass-surface-base: var(--site-notice-base);
+  --glass-surface-tint: var(--site-notice-tint);
+  --glass-surface-frost: 14px;
+  --glass-wallpaper-frost: 2px;
+}
+
+.glass-card-optics {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--glass-surface-base, var(--site-card));
+  pointer-events: none;
+}
+
+.glass-card-optics::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-surface-tint, var(--glass-card-tint));
+  box-shadow: inset 0 0 0 1px var(--glass-card-rim), inset 0 2px 2px -1px var(--glass-card-reflection), inset 0 -3px 4px -2px var(--glass-card-edge-shadow);
+}
+
+/* The glass layer clips the fill at the corners. A second rounded fill can leave a seam. */
+:is(.glass-notice, .import-proof) > .glass-card-optics::after {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass-card-optics {
+    background: transparent;
+    -webkit-backdrop-filter: blur(var(--glass-surface-frost, 7px));
+    backdrop-filter: blur(var(--glass-surface-frost, 7px));
+  }
+}
+
+.glass-card-optics[data-glass-ready] {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.glass-card-wallpaper {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background-color: var(--site-page);
+  background-image: var(--site-wallpaper);
+  background-position:
+    calc(var(--glass-wallpaper-x) + var(--glass-scroll-x, 0px) * var(--glass-wallpaper-fixed, 1) / var(--glass-wallpaper-scale, 1))
+    calc(var(--glass-wallpaper-y) + var(--glass-scroll-y, 0px) * var(--glass-wallpaper-fixed, 1) / var(--glass-wallpaper-scale, 1));
+  background-size: var(--glass-wallpaper-width) var(--glass-wallpaper-height);
+  background-repeat: no-repeat;
+  filter: var(--glass-wallpaper-filter) blur(var(--glass-wallpaper-frost, .7px));
+}
+
+.glass-card-optics[data-glass-ready] > .glass-card-wallpaper {
+  display: block;
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .glass-card-optics,
+  .glass-card-optics[data-glass-ready] {
+    background: var(--glass-surface-base, var(--site-card));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-card-optics[data-glass-ready] > .glass-card-wallpaper,
+  .glass-card-optics::after {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .site-wallpaper { display: none; }
+  .bleib-site .glass-card { outline: 1px solid CanvasText; box-shadow: none; }
+  .bleib-site .glass-notice { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .glass-card-optics, .glass-card-optics[data-glass-ready] { background: Canvas; }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .bleib-site .window .composer {
+    --site-composer-surface: var(--site-card);
+  }
+}
+
+.bleib-site :is(.story .visual, .doc-visual) .privacy-pill {
+  background: var(--site-notice-pill-fill);
+  color: var(--site-notice-pill-ink);
+}
+
+.bleib-site .window .composer:not(:has(> .attach)) {
+  background-color: var(--site-composer-surface);
 }
 
 .bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip {
@@ -404,7 +556,6 @@ body.bleib-site {
   --inner-surface: var(--site-card);
   --inner-private: #33312e;
   --inner-private-ink: #fffaf7;
-  --inner-private-muted: #e2d9d4;
   --card: var(--inner-surface);
   --card-border: 1px solid var(--inner-rule);
   --fill: var(--inner-wash);
@@ -413,12 +564,6 @@ body.bleib-site {
   --on-card-muted: var(--muted);
   --rail: var(--inner-rule);
   color: var(--ink);
-}
-
-:root[data-theme="dark"] .bleib-site.bleib-inner .doc-visual {
-  --inner-private: var(--site-notice-base);
-  --inner-private-ink: var(--site-notice-ink);
-  --inner-private-muted: var(--site-notice-muted);
 }
 
 .bleib-site.bleib-inner :is(.hero-in.wrap, .doc-body .sec.wrap, .nf-in.wrap) {
@@ -532,11 +677,6 @@ body.bleib-site {
   color: var(--ink);
 }
 
-.bleib-site.bleib-inner .sec-c .cmp-mark {
-  background: var(--ink);
-  color: var(--page);
-}
-
 .bleib-site.bleib-inner .doc .doc-visual {
   max-inline-size: 29rem;
   margin-block-start: clamp(2.75rem, 6vw, 5.25rem);
@@ -549,39 +689,6 @@ body.bleib-site {
   background: transparent;
 }
 
-.bleib-site.bleib-inner .doc-visual :is(.window, .list-card) {
-  background: var(--inner-surface);
-  border: 0;
-  border-radius: 1.25rem;
-  box-shadow: inset 0 1px 0 var(--site-card-edge), var(--site-card-shadow);
-}
-
-@supports (backdrop-filter: blur(1rem)) or (-webkit-backdrop-filter: blur(1rem)) {
-  .bleib-site.bleib-inner .doc-visual :is(.window, .list-card) {
-    background: linear-gradient(145deg, var(--site-card-glint), transparent 58%), var(--site-card-tint);
-    -webkit-backdrop-filter: blur(1rem);
-    backdrop-filter: blur(1rem);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .bleib-site.bleib-inner .doc-visual :is(.window, .list-card) {
-    background: var(--inner-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-.bleib-site.bleib-inner .doc-visual .window .bar {
-  background: var(--site-card-bar);
-}
-
-.bleib-site.bleib-inner .doc-visual .import-proof {
-  background: var(--site-notice-base);
-  background: linear-gradient(130deg, var(--site-notice-glint), transparent 64%), var(--site-notice-tint);
-  color: var(--site-notice-ink);
-}
-
 .bleib-site.bleib-inner .doc-visual .import-status {
   color: var(--site-notice-muted);
 }
@@ -590,16 +697,6 @@ body.bleib-site {
   font-size: 1rem;
   font-weight: 500;
   letter-spacing: normal;
-}
-
-.bleib-site.bleib-inner .doc-visual .htile {
-  background: var(--ink);
-  color: var(--page);
-}
-
-.bleib-site.bleib-inner .doc-visual :is(.import-mark, .chip-app) {
-  background: #191817;
-  color: #efede8;
 }
 
 .bleib-site.bleib-inner .doc-visual .rcpt-card .receipt-feature {
@@ -616,18 +713,8 @@ body.bleib-site {
   font-weight: 500;
 }
 
-.bleib-site.bleib-inner .doc-visual .privacy-ask {
-  background: var(--inner-private);
-  color: var(--inner-private-ink);
-}
-
-.bleib-site.bleib-inner .doc-visual .privacy-pill {
-  background: color-mix(in srgb, var(--inner-private-ink) 13%, var(--inner-private));
-  color: var(--inner-private-ink);
-}
-
 .bleib-site.bleib-inner .doc-visual .privacy-pending {
-  color: var(--inner-private-muted);
+  color: var(--site-notice-muted);
 }
 
 .bleib-site.bleib-inner .doc-visual :is(.privacy-share, .privacy-confirmation) {
@@ -641,7 +728,7 @@ body.bleib-site {
 }
 
 .bleib-site.bleib-inner .doc-visual .privacy-share:focus-visible {
-  outline-color: var(--inner-private-ink);
+  outline-color: var(--site-notice-ink);
 }
 
 .bleib-site.bleib-inner .nf {
@@ -677,7 +764,7 @@ body.bleib-site {
 
   .bleib-site.bleib-inner .hub li > a,
   .bleib-site.bleib-inner .sec-c :is(.mem, .tile, .plan, .cmd, .cmp),
-  .bleib-site.bleib-inner .doc-visual :is(.window, .list-card, .privacy-ask) {
+  .bleib-site.bleib-inner .doc-visual .privacy-ask {
     outline: 1px solid CanvasText;
     background: Canvas;
     box-shadow: none;

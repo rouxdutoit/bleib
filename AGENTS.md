@@ -80,7 +80,7 @@ In the extension, bleib uses yellow with black ink for notifications and the bla
 | Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
 | Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |
 
-The marketing site uses `#4032F5` as the bleib notification accent in both themes, with `#FFFFFF` titles and `#E6E1FF` secondary text. The Health pill uses a pale blue tint. Main buttons and the wordmark are monochrome. The warm white and charcoal themes are defined in `site/src/styles/site.css` and shared across the landing and supporting pages.
+The marketing site uses neutral glass surfaces in both themes. Notifications use a frosted gray fill and ink text. In dark mode the notification is lighter than the charcoal context attachment. Only the dark homepage hero has a top-left light reveal, which scrolls away into a black page. Bleib's icon tile is white with a black mark in light mode and ink with a white mark in dark mode. Main buttons and the wordmark are monochrome. The site themes are defined in `site/src/styles/site.css` and shared across the landing and supporting pages.
 
 Asks are notifications too (founder, 29 Nov 2026): a permission prompt such as sharing health notes is bleib's yellow notice above the message box, like every other, with the question on top ("Share with Claude?"), the detail as a pill and the answer as the button on the right. Each pill's remove × appears only once the detail is added.
 

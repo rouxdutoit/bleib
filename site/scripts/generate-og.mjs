@@ -32,12 +32,12 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 
 try {
   const page = await browser.newPage({
-    viewport, colorScheme: 'light', deviceScaleFactor: 1, javaScriptEnabled: false,
+    viewport, colorScheme: 'dark', reducedMotion: 'reduce', deviceScaleFactor: 1, javaScriptEnabled: false,
   });
   await page.route('**/*', async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     const isAsset = /^\/_astro\/[\w.-]+\.(?:css|woff2)$/.test(pathname);
-    if (host !== origin || (!isAsset && pathname !== '/favicon-dark.svg' && !pagePaths.has(pathname))) {
+    if (host !== origin || (!isAsset && pathname !== '/favicon.svg' && !pagePaths.has(pathname))) {
       await route.abort();
       return;
     }
@@ -62,9 +62,12 @@ try {
       if (!logo) throw new Error(`The header logo is missing on ${location.pathname}.`);
 
       const card = document.createElement('article');
-      card.className = from ? 'share-card bleib-editorial' : 'share-card';
+      card.className = from ? 'share-card glass-card' : 'share-card glass-card share-mark-only';
+      const glass = document.createElement('div');
+      glass.className = 'glass-card-optics';
+      glass.setAttribute('aria-hidden', 'true');
       logo.classList.add('share-logo');
-      card.append(logo);
+      card.append(glass, logo);
 
       if (from) {
         const text = (selector) => document.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
@@ -83,7 +86,8 @@ try {
         card.append(heading, caption);
       }
 
-      document.body.className = from ? 'share-page' : 'share-page share-dark';
+      document.documentElement.dataset.theme = 'dark';
+      document.body.className = 'bleib-site bleib-editorial share-page';
       document.body.replaceChildren(card);
       const style = document.createElement('style');
       style.textContent = css;
@@ -112,10 +116,11 @@ try {
   await open('/');
   await page.evaluate(async () => {
     const icon = new Image(180, 180);
-    icon.src = '/favicon-dark.svg';
+    icon.src = '/favicon.svg';
     await icon.decode();
-    document.body.classList.remove('bleib-site');
-    document.body.style.backgroundColor = '#000';
+    document.documentElement.dataset.theme = 'light';
+    document.body.className = '';
+    document.body.style.backgroundColor = '#fff';
     document.body.replaceChildren(icon);
   });
   await writeFile(new URL('apple-touch-icon.png', output), await page.screenshot());

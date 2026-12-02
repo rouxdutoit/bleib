@@ -3,12 +3,13 @@
  * Cards arrive complete for a static reading. The story script stages their motion once when seen.
  */
 import Window from './Window.astro';
+import GlassOptics from './GlassOptics.astro';
 import BleibCard from './BleibCard.astro';
 import AttachChip from './AttachChip.astro';
 import Composer from './Composer.astro';
 import DinnerStoryCard from './DinnerStoryCard.astro';
 import ProviderLogo from './ProviderLogo.astro';
-import Mark from './Mark.astro';
+import MarkTile from './MarkTile.astro';
 import { icon, type IconName } from './icons';
 import { t, type Lang } from '../i18n/strings';
 
@@ -52,8 +53,9 @@ const caption = [
     {caption && <p class="sr-only">{caption}</p>}
     <div class="stack glass-backdrop" aria-hidden={scene === 3 || scene === 5 ? undefined : 'true'}>
       {scene === 0 && (
-        <div class="card list-card import-card">
-          <p class="head"><span class="htile"><Mark size={12} /></span><span class="t-headline">{c.wallet.title}</span><span class="t-sub c-2">{c.wallet.rows.length}</span></p>
+        <div class="card list-card glass-card import-card">
+          <GlassOptics />
+          <p class="head"><MarkTile size={22} /><span class="t-headline">{c.wallet.title}</span><span class="t-sub c-2">{c.wallet.rows.length}</span></p>
           <ul class="group">
             {c.wallet.rows.map((r) => (
               <li>
@@ -96,9 +98,10 @@ const caption = [
         <Window tabs={[{ ai: 'Claude', icon: 'claude-color' }]}>
           <div class:list={['privacy-flow', finished]} {...play} data-privacy-flow data-added={c.ask.done} data-once={c.ask.once} data-confirmed={c.ask.confirmed}>
             <div class="privacy-notice">
-              <div class="privacy-ask at-2" role="group" aria-label={c.ask.label}>
+              <div class="privacy-ask glass-notice at-2" role="group" aria-label={c.ask.label}>
+                <GlassOptics />
                 <div class="privacy-summary">
-                  <span class="privacy-mark"><Mark size={18} /></span>
+                  <MarkTile />
                   <div class="privacy-copy">
                     <span class="privacy-title t-foot" data-privacy-title>{c.ask.title}</span>
                     <span class="privacy-pending t-foot" id={askStatusId} data-privacy-subtitle>{c.ask.sub}</span>
@@ -126,8 +129,9 @@ const caption = [
       {scene === 4 && (
         /* A receipt for every share: your bleib, then its Recently shared section, like Wallet's Latest Transactions:
            each AI, what it was given, and when. The newest arrives on top. */
-        <div class="card list-card rcpt-card">
-          <p class="head"><span class="htile"><Mark size={12} /></span><span class="t-headline">{c.wallet.title}</span></p>
+        <div class="card list-card glass-card rcpt-card">
+          <GlassOptics />
+          <p class="head"><MarkTile size={22} /><span class="t-headline">{c.wallet.title}</span></p>
           <p class="t-foot c-2 sec-h">{c.receipt.title}</p>
           <ul class="group">
             {c.receipt.rows.map((r, i) => {
@@ -150,10 +154,12 @@ const caption = [
       )}
 
       {scene === 5 && (
-        <div class="card list-card switch-card">
+        <div class="card list-card glass-card switch-card">
+          <GlassOptics />
           <p class="t-foot c-2 sec-h" aria-hidden="true">{c.off.yours}</p>
           <div class="import-proof" aria-hidden="true">
-            <span class="import-mark"><Mark size={20} /></span>
+            <GlassOptics />
+            <MarkTile />
             <div class="import-copy">
               <p class="t-foot import-status crossfade at-2">
                 <span>{c.off.import}</span>
@@ -229,8 +235,6 @@ const caption = [
   /* Lists (Settings) */
   .list-card { padding: 14px 0 12px; }
   .head { display: flex; align-items: center; gap: 8px; padding: 0 16px 6px; }
-  /* "Your bleib" carries bleib's own icon beside it, as Apple shows an app's icon beside its name. */
-  .htile { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: #0a0a0a; color: #fff; }
   /* Every memory card has the same heading: the title, then how many groups it holds. */
   .sec-h { padding: 0 16px 6px; font-weight: 600; }
   .switch-card .cell { min-height: 56px; }
@@ -295,14 +299,12 @@ const caption = [
   .privacy-notice { margin-bottom: 10px; }
   .privacy-ask {
     padding: 10px 12px; border-radius: 14px;
-    background: var(--site-notice-base, var(--fill)); color: var(--site-notice-ink, var(--label));
+    color: var(--site-notice-ink, var(--label));
     opacity: 0; transform: translateY(-14px); visibility: hidden;
   }
   :global(.s2) .privacy-ask { opacity: 1; transform: none; visibility: visible; }
   .privacy-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px; }
-  .privacy-mark, .privacy-lock { display: grid; place-items: center; }
-  .privacy-mark { width: 36px; height: 36px; border-radius: 9px; background: #191817; color: #efede8; }
-  .privacy-mark :global(svg) { width: 18px; height: auto; }
+  .privacy-lock { display: grid; place-items: center; }
   .privacy-lock :global(.g) { width: 14px; height: 14px; }
   .privacy-copy { display: grid; min-width: 0; }
   .privacy-title { font-weight: 600; }
@@ -328,10 +330,8 @@ const caption = [
   .import-proof {
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
     margin-inline: 12px; padding: 12px; border-radius: 14px;
-    background: var(--site-notice-base, var(--fill)); color: var(--site-notice-ink, var(--label));
+    color: var(--site-notice-ink, var(--label));
   }
-  .import-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #0a0a0a; color: #efede8; }
-  .import-mark :global(svg) { width: 18px; height: auto; }
   .import-status { font-weight: 600; overflow-wrap: anywhere; }
   .import-memory { overflow-wrap: anywhere; }
   .provider-settings { display: grid; grid-template-rows: 1fr; }
@@ -370,6 +370,4 @@ const caption = [
   /* A one-colour logo (ChatGPT's) is black; on the dark theme's grey tiles it turns white, as the brand does on dark. */
   :root[data-theme='dark'] .sv .app.mono { filter: invert(1); }
   @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sv .app.mono { filter: invert(1); } }
-  :root[data-theme='dark'] .sv .htile { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sv .htile { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); } }
 </style>

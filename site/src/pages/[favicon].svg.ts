@@ -4,7 +4,7 @@ import { MARK_PATH } from '../components/markPath';
 
 export const getStaticPaths = (() => [
   { params: { favicon: 'favicon' }, props: { background: '#fff', foreground: '#000' } },
-  { params: { favicon: 'favicon-dark' }, props: { background: '#000', foreground: '#fff' } },
+  { params: { favicon: 'favicon-dark' }, props: { background: '#191919', foreground: '#fff' } },
 ]) satisfies GetStaticPaths;
 
 export const GET: APIRoute = ({ props: { background, foreground } }) => new Response(

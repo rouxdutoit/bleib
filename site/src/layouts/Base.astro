@@ -24,7 +24,7 @@ const cardText = page === 'home' ? s.hero.title.join(' ')
   : card !== 'site' && title ? title
   : tagline.charAt(0).toLocaleUpperCase(lang) + tagline.slice(1);
 const cardCaption = card !== 'home' && card !== 'site' && description ? description : s.hero.sub[0];
-const shareImage = new URL(`/og/${card}-${lang}.png?v=2`, site).href;
+const shareImage = new URL(`/og/${card}-${lang}.png?v=3`, site).href;
 const shareAlt = lang === 'de' ? `bleib-Logo mit „${cardText}“ und „${cardCaption}“` : `The bleib logo with “${cardText}” and “${cardCaption}”`;
 const shareWidth = 1200;
 const shareHeight = 630;
@@ -134,13 +134,13 @@ const pageSchema = {
         }).replaceAll('<', '\\u003c')} />
       </>
     )}
-    <link rel="icon" href="/apple-touch-icon.png" type="image/png" />
-    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: light)" />
-    <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: dark)" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="icon" href="/apple-touch-icon.png?v=3" type="image/png" sizes="180x180" />
+    <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/favicon-dark.svg?v=3" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" sizes="180x180" />
     <link rel="preload" href={interUrl} as="font" type="font/woff2" crossorigin />
-    <meta name="theme-color" data-color-scheme="light" content="#f7f4ef" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" data-color-scheme="dark" content="#1b1b1b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" data-color-scheme="light" content="#f7f7f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" data-color-scheme="dark" content="#151515" media="(prefers-color-scheme: dark)" />
     <script is:inline>
       {
         const root = document.documentElement;
@@ -161,6 +161,7 @@ const pageSchema = {
     </script>
   </head>
   <body class={isHome ? 'bleib-site bleib-motion bleib-editorial' : 'bleib-site bleib-inner'}>
+    <div class="site-wallpaper" aria-hidden="true"></div>
     <a class="skip" href="#main">{s.skip}</a>
     <Header lang={lang} page={page} />
     <main id="main">
@@ -168,6 +169,7 @@ const pageSchema = {
     </main>
     <Footer lang={lang} page={page} />
     <script>
+      import '../scripts/liquid-glass';
       import '../scripts/theme';
     </script>
   </body>
