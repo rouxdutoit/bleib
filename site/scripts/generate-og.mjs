@@ -62,7 +62,7 @@ try {
       if (!logo) throw new Error(`The header logo is missing on ${location.pathname}.`);
 
       const card = document.createElement('article');
-      card.className = 'share-card';
+      card.className = from ? 'share-card bleib-editorial' : 'share-card';
       logo.classList.add('share-logo');
       card.append(logo);
 

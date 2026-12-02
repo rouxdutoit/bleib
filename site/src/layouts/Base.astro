@@ -24,7 +24,7 @@ const cardText = page === 'home' ? s.hero.title.join(' ')
   : card !== 'site' && title ? title
   : tagline.charAt(0).toLocaleUpperCase(lang) + tagline.slice(1);
 const cardCaption = card !== 'home' && card !== 'site' && description ? description : s.hero.sub[0];
-const shareImage = new URL(`/og/${card}-${lang}.png`, site).href;
+const shareImage = new URL(`/og/${card}-${lang}.png?v=2`, site).href;
 const shareAlt = lang === 'de' ? `bleib-Logo mit „${cardText}“ und „${cardCaption}“` : `The bleib logo with “${cardText}” and “${cardCaption}”`;
 const shareWidth = 1200;
 const shareHeight = 630;
