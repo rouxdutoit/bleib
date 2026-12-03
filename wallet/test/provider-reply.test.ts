@@ -169,12 +169,19 @@ it('keeps one fact to the same rules as the parser', () => {
   for (const bad of ['x', 'x'.repeat(501), 'Visit https://example.com', '<b>tea</b>']) expect(importFact(bad)).toBeUndefined();
 });
 
-it('asks each AI for the bleib JSON in the person’s language', () => {
+it('asks each AI to curate grounded portable memories in the person’s language', () => {
   for (const site of ['chatgpt', 'claude', 'gemini'] as const) for (const language of ['en', 'de'] as const) {
     const prompt = importPrompt(site, language);
-    expect(prompt).toContain(`"source":"${site}"`);
-    expect(prompt).toContain(`"language":"${language}"`);
-    expect(prompt).toMatch(language === 'de' ? /Erfinde nichts/u : /Invent nothing/u);
+    expect(JSON.parse(prompt.slice(prompt.lastIndexOf('{')))).toEqual({
+      format: 'bleib-import', version: 1, source: site, language, about: [], preferences: [], memories: [],
+    });
+    const de = language === 'de';
+    expect(prompt).toMatch(de ? /Erfinde nichts/u : /Invent nothing/u);
+    expect(prompt).toMatch(de ? /sinngleiche zusammen/u : /combine statements with the same meaning/u);
+    expect(prompt).toContain(de ? 'Ich esse überwiegend vegetarisch und einmal pro Woche Fisch.'
+      : 'I eat mostly vegetarian meals and have fish once a week.');
+    expect(prompt).toMatch(de ? /einmalige Fragen.*Passwörter oder API-Schlüssel/u : /one-off questions.*passwords or API keys/u);
+    expect(prompt).toMatch(de ? /durch deine Erinnerungen belegt/u : /independently supported by your memories/u);
   }
 });
 
