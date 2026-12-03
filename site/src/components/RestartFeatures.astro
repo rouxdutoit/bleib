@@ -1,6 +1,6 @@
 ---
 import ProductDemo from './ProductDemo.astro';
-import { icon } from './icons';
+import RichText from './RichText.astro';
 import { routes, t, type Lang } from '../i18n/strings';
 
 interface Props { lang: Lang }
@@ -10,23 +10,23 @@ const { story } = t(lang);
 const copy = lang === 'de' ? {
   chat: ['Schreib einfach los.', 'bleib ergänzt automatisch nur freigegebene Angaben, die zur Anfrage passen.'],
   wallet: ['Deine Erinnerungen an einem Ort.', 'Verschlüsselt auf deinem Gerät.'],
-  receipt: ['Deine Freigaben im Blick.', 'Belege zeigen, was bleib wann für welche KI vorbereitet hat.'],
-  private: ['Privat, bis du Ja sagst.', 'Sensible Angaben brauchen deine Freigabe für jeden Entwurf.'],
+  receipt: ['Deine Freigaben im Blick.', `[Belege](${routes.receipts[lang]}) zeigen, was bleib wann für welche KI vorbereitet hat.`],
+  private: ['Privat, bis du Ja sagst.', `Sensible Angaben [brauchen deine Freigabe](${routes.permissions[lang]}) für jeden Entwurf.`],
   portability: ['Deine Erinnerungen für jede KI.', 'Du entscheidest, was du mit welcher KI teilst.'],
   memoryOff: ['Behalte deine eigene Kopie.', 'Importiere deine Erinnerungen. Schalte dann das KI-Gedächtnis aus.'],
 } : {
   chat: ['Just chat.', 'bleib automatically adds only the approved details your prompt needs.'],
   wallet: ['Your memories in one place.', 'Encrypted on your device.'],
-  receipt: ['Your sharing history.', 'Receipts show what bleib prepared, where and when.'],
-  private: ['Private until you say yes.', 'Sensitive details need your OK for each draft.'],
+  receipt: ['Your sharing history.', `[Receipts](${routes.receipts[lang]}) show what bleib prepared, where and when.`],
+  private: ['Private until you say yes.', `Sensitive details [need your OK](${routes.permissions[lang]}) for each draft.`],
   portability: ['Your memories, every AI.', 'You choose what to share and where.'],
   memoryOff: ['Keep your own copy.', 'Import your memories, then turn built-in memory off.'],
 };
 const features = [
   { kind: 'chat', title: copy.chat[0], detail: copy.chat[1] },
   { kind: 'wallet', title: copy.wallet[0], detail: copy.wallet[1] },
-  { kind: 'private', title: copy.private[0], detail: copy.private[1], to: 'permissions' },
-  { kind: 'receipt', title: copy.receipt[0], detail: copy.receipt[1], to: 'receipts' },
+  { kind: 'private', title: copy.private[0], detail: copy.private[1] },
+  { kind: 'receipt', title: copy.receipt[0], detail: copy.receipt[1] },
   { kind: 'portability', title: copy.portability[0], detail: copy.portability[1] },
   { kind: 'memory-off', title: copy.memoryOff[0], detail: copy.memoryOff[1] },
 ] as const;
@@ -34,29 +34,16 @@ const features = [
 
 <section class="restart-features" id="features" tabindex="-1" aria-labelledby="restart-features-title">
   <h2 class="sr-only" id="restart-features-title">{story.label}</h2>
-  {features.map((feature) => {
-    const { kind, title, detail } = feature;
-    const to = 'to' in feature ? feature.to : undefined;
-    const link = to && story.scenes.find(({ more }) => more.to === to)?.more;
-    return (
-      <article class="restart-feature" aria-labelledby={`restart-${kind}-title`} id={kind === 'chat' ? 'sharing' : undefined} tabindex={kind === 'chat' ? -1 : undefined}>
-        <header class="feature-header">
-          <div class="feature-caption">
-            <h3 id={`restart-${kind}-title`}>{title}</h3>{' '}<p>{detail}</p>
-          </div>
-          {to && link && (
-            <a class="feature-link" href={`${routes[to][lang]}${link.hash}`}>
-              <span>{link.label}</span>
-              <span class="feature-chevron" aria-hidden="true" set:html={icon('chevron_right')} />
-            </a>
-          )}
-        </header>
-        <div class="feature-stage">
-          <ProductDemo {lang} {kind} />
-        </div>
-      </article>
-    );
-  })}
+  {features.map(({ kind, title, detail }) => (
+    <article class="restart-feature" aria-labelledby={`restart-${kind}-title`} id={kind === 'chat' ? 'sharing' : undefined} tabindex={kind === 'chat' ? -1 : undefined}>
+      <header class="feature-caption">
+        <h3 id={`restart-${kind}-title`}>{title}</h3>{' '}<p><RichText text={detail} /></p>
+      </header>
+      <div class="feature-stage">
+        <ProductDemo {lang} {kind} />
+      </div>
+    </article>
+  ))}
 </section>
 
 <style>
@@ -74,13 +61,6 @@ const features = [
     display: grid;
     gap: clamp(1.75rem, 2.4vw, 2rem);
     min-inline-size: 0;
-  }
-
-  .feature-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: .375rem 1.5rem;
   }
 
   .feature-caption {
@@ -102,24 +82,16 @@ const features = [
     font-weight: 550;
   }
 
-  .feature-link {
-    display: inline-flex;
-    align-items: center;
-    gap: .25rem;
-    min-block-size: 2rem;
-    flex: none;
-    color: var(--ink);
-    font-size: .9375rem;
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .feature-link:is(:hover, :focus-visible) span:first-child {
+  .feature-caption :global(.inline-link) {
+    font-weight: inherit;
     text-decoration: underline;
-    text-underline-offset: .18em;
+    text-decoration-thickness: .06em;
+    text-underline-offset: .17em;
   }
 
-  .feature-chevron :global(svg) { display: block; inline-size: .875rem; block-size: .875rem; }
+  .feature-caption :global(.inline-link:hover) {
+    color: var(--ink);
+  }
 
   .feature-stage {
     display: grid;
@@ -132,10 +104,8 @@ const features = [
   }
 
   @media (width < 54rem) {
-    .feature-header { flex-direction: column; }
     .feature-caption { text-wrap: wrap; }
     .feature-caption:has(#restart-portability-title) { text-wrap: pretty; }
-    .feature-link { align-self: flex-end; min-block-size: 2.75rem; }
   }
 
   @media (width < 48rem) {

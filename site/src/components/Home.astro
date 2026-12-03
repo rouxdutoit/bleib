@@ -18,12 +18,14 @@ const copy = lang === 'de' ? {
   wallet: 'Dein privates Wallet für Erinnerungen',
   closing: 'Hol dir dein KI-Gedächtnis zurück.',
   closingNote: 'Kostenlos. Quelloffen. Privat.',
+  closingAction: 'Wo funktioniert bleib?',
 } : {
   opening: 'Do you own your AI memories?',
   ownership: 'With bleib, you do.',
   wallet: 'Your private memory wallet',
   closing: 'Own your AI memory.',
   closingNote: 'Free. Open source. Private.',
+  closingAction: 'See where bleib works',
 };
 ---
 
@@ -50,7 +52,9 @@ const copy = lang === 'de' ? {
     <div class="restart-frame">
       <h2 id="closing-title">{copy.closing}</h2>
       <p class="t-sub restart-closing-note">{copy.closingNote}</p>
-      {INSTALL.launched && <LaunchCta {lang} />}
+      {INSTALL.launched
+        ? <LaunchCta {lang} />
+        : <a class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</a>}
     </div>
   </section>
 </Base>

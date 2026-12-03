@@ -177,7 +177,7 @@ body.bleib-site.bleib-docs {
   letter-spacing: normal;
 }
 
-.restart-hero-product a {
+:is(.restart-hero-product a, .restart-closing-action) {
   display: inline-flex;
   align-items: center;
   min-block-size: 2.75rem;
@@ -193,16 +193,17 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-hero-product a:hover { background-color: rgb(255 255 255 / .23); }
-.restart-hero-with-answer .restart-hero-product a {
+:is(.restart-hero-with-answer .restart-hero-product a, .restart-closing-action) {
   background-color: color-mix(in srgb, currentColor 14%, transparent);
   color: inherit;
 }
-.restart-hero-with-answer .restart-hero-product a:hover {
+:is(.restart-hero-with-answer .restart-hero-product a, .restart-closing-action):hover {
   background-color: color-mix(in srgb, currentColor 22%, transparent);
 }
-.restart-hero-product a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+:is(.restart-hero-product a, .restart-closing-action):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (prefers-reduced-transparency: reduce) {
   .restart-hero-product a { background-color: #3a3a3a; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .restart-closing-action { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 .restart-hero h1,
@@ -305,7 +306,7 @@ body.bleib-site.bleib-docs {
 
 .restart-closing h2 { font-size: clamp(2.5rem, 1.55rem + 4.3vw, 4.75rem); }
 .restart-closing-note { margin: 1rem 0 0; color: var(--muted); }
-.restart-closing :is(.launch, .cta) { margin-block-start: 1.6rem; }
+.restart-closing :is(.launch, .cta, .restart-closing-action) { margin-block-start: 1.6rem; }
 .bleib-site.bleib-restart :is(.restart-closing .btn, .flow-header-example, .hero .cta > .btn-primary) {
   border-radius: var(--restart-action-radius);
 }
@@ -348,5 +349,5 @@ body.bleib-site.bleib-docs {
 
 @media (forced-colors: active) {
   .restart-hero-image, .restart-hero-with-photo::before { display: none; }
-  .restart-hero-product a { background: ButtonFace; color: ButtonText; outline: 1px solid ButtonText; }
+  :is(.restart-hero-product a, .restart-closing-action) { background: ButtonFace; color: ButtonText; outline: 1px solid ButtonText; }
 }
