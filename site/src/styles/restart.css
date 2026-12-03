@@ -71,14 +71,11 @@ body.bleib-site.bleib-docs {
   display: grid;
   min-block-size: 100vh;
   min-block-size: 100svh;
-  background: #121212;
-  color: #fff;
 }
 
 .restart-hero-main {
   display: grid;
   align-content: center;
-  padding-block: max(6rem, 11svh) 2rem;
 }
 
 .restart-hero-with-answer {
@@ -103,8 +100,6 @@ body.bleib-site.bleib-docs {
 .restart-hero-product {
   display: grid;
   justify-items: start;
-  gap: 1.25rem;
-  margin-block-start: clamp(1rem, 2vw, 1.5rem);
 }
 
 .restart-hero-with-answer .restart-hero-product {
@@ -114,8 +109,6 @@ body.bleib-site.bleib-docs {
 
 .restart-hero-product p {
   margin: 0;
-  color: rgb(255 255 255 / .9);
-  font-size: clamp(1.125rem, 1rem + .55vw, 1.375rem);
 }
 
 .restart-hero-with-answer .restart-hero-product p {
@@ -130,28 +123,15 @@ body.bleib-site.bleib-docs {
   font-weight: 400;
 }
 
-.restart-hero h1,
-.restart-closing h2 {
-  margin: 0;
-  font-weight: var(--restart-heading-weight);
-  letter-spacing: var(--restart-heading-tracking);
-  line-height: var(--restart-heading-leading);
-  text-wrap: balance;
-}
-
-.restart-hero h1 {
-  max-inline-size: 14.5ch;
-  font-size: var(--restart-heading-size);
-}
-
 .restart-hero-with-answer h1,
 .restart-closing h2 {
+  margin: 0;
   font-size: var(--restart-display-size);
+  font-weight: var(--restart-heading-weight);
   letter-spacing: -.03em;
   line-height: 1.16;
+  text-wrap: balance;
 }
-
-.restart-hero-with-answer h1 { max-inline-size: none; }
 
 .restart-hero h1:lang(de) { overflow-wrap: anywhere; }
 .bleib-restart main [tabindex='-1'] { scroll-margin-block-start: 5.25rem; }
@@ -213,10 +193,6 @@ body.bleib-site.bleib-docs {
   align-items: center;
   gap: .25rem;
   color: var(--ink);
-}
-
-@media (width < 48rem) {
-  .restart-hero-main { padding-block-start: 7rem; }
 }
 
 @media (width < 54rem) {
