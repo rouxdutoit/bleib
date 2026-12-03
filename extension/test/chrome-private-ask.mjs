@@ -222,6 +222,24 @@ export async function checkPrivateAskLeaks(build) {
   } finally { await s.close(); }
 }
 
+export async function checkPrivateAskLock(build) {
+  for (const end of ['lock', 'session']) {
+    const s = await session(build);
+    try {
+      await memories(s);
+      const { page, editor } = await chat(s, '?private-lock');
+      await editor.pressSequentially(hike);
+      const frame = await askFrame(page);
+      assert.match(await frame.locator('.private-notice').innerText(), /asthma/u);
+      if (end === 'lock') assert.equal((await s.call({ action: 'lock' })).state, 'owner_ok');
+      else await s.owner.evaluate(() => chrome.storage.session.remove('vaultUnlock'));
+      await waitFor(async () => frame.isDetached() || !(await frame.locator('body').textContent())?.includes('asthma'),
+        'the private words are still visible after ' + end);
+      assert.doesNotMatch(await editor.innerText(), /asthma/u);
+    } finally { await s.close(); }
+  }
+}
+
 // LOOPFIX 8 P0-1, as the real-site run met it: a fresh install, then Create, then Paste Memories with a Private line and
 // Leave On, then Chat Access, then a private task in a chat on the same session, with no reload and no restart. The ask
 // shows in bleib's frame, and Share puts the words in.
@@ -355,6 +373,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
   if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }
   if (!only || only === 'first-session') { await checkPrivateFirstSession(build); console.log('private ask: shows in the session the bleib was made in'); }
+  if (!only || only === 'lock') { await checkPrivateAskLock(build); console.log('private ask: cleared after lock and session loss'); }
   if (!only || only === 'fit') { await checkPrivateAskFit(build); console.log('private ask: the frame holds its whole notice'); }
   if (!only || only === 'language') { await checkChatLanguage(build); console.log('private ask: the chat follows bleib’s language'); }
   if (!only || only === 'unpaired') { await checkPrivateUnpaired(build); console.log('private ask: a frame that never pairs keeps the everyday ask'); }

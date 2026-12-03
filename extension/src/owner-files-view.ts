@@ -65,7 +65,8 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
   stage.classList.add('split-workspace');
   // The summary heads the receipts, as in Screen Time, and only when there is something true to sum up.
   const summary = result.value as Summary;
-  await receiptList(view, memory, summary.facts > 0 ? weeklyWidget(view, summary) : undefined);
+  const hasActivity = summary.facts > 0 || summary.browserInsertions > 0 || summary.unconfirmedInsertions > 0;
+  await receiptList(view, memory, hasActivity ? weeklyWidget(view, summary) : undefined);
 }
 
 async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
@@ -90,16 +91,18 @@ function weeklyWidget({ copy }: OwnerView, summary: Summary) {
   const card = element('section', '', 'card weekly-widget');
   const heading = element('h2', copy.weekly, 'widget-heading');
   const total = element('p', '', 'weekly-total');
-  const { facts, agents, hostedHealth, healthKnown, hasBrowserDrafts } = summary;
-  // Browser details count here only after an observed send. Receipts below record draft insertion separately.
-  const count = copy.facts(facts, agents);
-  total.append(element('strong', String(facts)), document.createTextNode(' ' + count));
-  card.append(heading, total);
+  const { facts, agents, hostedHealth, healthKnown, browserInsertions, unconfirmedInsertions } = summary;
+  card.append(heading);
+  if (facts) {
+    total.append(element('strong', String(facts)), document.createTextNode(' ' + copy.facts(facts, agents)));
+    card.append(total);
+  }
+  if (browserInsertions) card.append(element('p', copy.browserInsertions(browserInsertions), 'secondary'));
+  if (unconfirmedInsertions) card.append(element('p', copy.unconfirmedInsertions(unconfirmedInsertions), 'secondary'));
   if (hostedHealth || !healthKnown) {
-    const confirmedHealth = hostedHealth && !hasBrowserDrafts;
     const privacy = element('p', '', 'widget-privacy secondary');
-    privacy.append(ownerIcon(confirmedHealth ? 'favorite' : 'receipt_long'), document.createTextNode(
-      confirmedHealth ? copy.healthShared : copy.healthReview));
+    privacy.append(ownerIcon(hostedHealth ? 'favorite' : 'receipt_long'),
+      document.createTextNode(hostedHealth ? copy.healthShared : copy.healthReview));
     card.append(privacy);
   }
   return card;

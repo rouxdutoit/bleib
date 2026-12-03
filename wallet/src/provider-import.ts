@@ -1,6 +1,6 @@
 import { randomUUID, sha256 } from './primitives.js';
 import { canonical, UserError, type Entry, type Kind, type Proposal } from './domain.js';
-import { memoryDefaults, pastQuestion } from './memory-assistance.js';
+import { memoryDefaults, pastQuestion, placedMemory } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { secretLine, steeringLine } from './draft-secrets.js';
@@ -25,7 +25,7 @@ const durableChat = /^(?:I (?:prefer|like|always|usually|am|live in|moved to|hav
 
 function classify(store: Store, content: string) {
   const { kind, sensitive } = memoryDefaults(content);
-  return { kind, sensitive: sensitive || store.privateKinds.has(kind) };
+  return { kind, sensitive: sensitive || !placedMemory(content) || store.privateKinds.has(kind) };
 }
 
 function newest(a: ProviderDetail, b: ProviderDetail) {
@@ -44,7 +44,7 @@ async function writeDetails(store: Store, app: MemoryApp | 'bleib', group: Group
     const markdown = formatMemory(detail.content, metadata, { id, title, kind: group.kind,
       sensitive: group.sensitive, updated: time, created: time });
     next = await store.putEntry({ id, title, kind: group.kind, sensitive: group.sensitive, addedAt: now, version: 1,
-      ...(group.sensitive ? { ownerOnly: true } : {}), ...(providerScope ? { providerScope } : {}), ...(next ? { supersededBy: next.id } : {}),
+      ...(providerScope ? { providerScope } : {}), ...(next ? { supersededBy: next.id } : {}),
       slot: await classifySlot(detail.content) }, markdown);
     entries.push(next);
   }

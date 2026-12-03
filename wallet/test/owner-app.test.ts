@@ -501,7 +501,7 @@ it('keeps guided imports selective, private and reversible across AI providers',
   const items = await entries();
   expect(items.some(entry => entry.title === original[0])).toBe(false);
   expect(items.some(entry => entry.title === next[1])).toBe(true);
-  expect(items.find(entry => entry.kind === 'health')).toMatchObject({ sensitive: true, ownerOnly: true });
+  expect(items.find(entry => entry.kind === 'health')).toMatchObject({ sensitive: true });
   await expect(daemon.wallet.saveGuidedImport('Claude', next, [{ index: 1 }], plan.revision)).rejects.toThrow('review_changed');
   await daemon.wallet.undoProviderImport(saved.id);
   expect((await entries()).some(entry => entry.title === original[0])).toBe(true);

@@ -17,8 +17,8 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 it('maps each coding tool to its user and project skill folder', () => {
   expect(skillFolderPath('claude-code', '/h')).toBe('/h/.claude/skills/bleib-rules');
-  expect(skillFolderPath('codex', '/h')).toBe('/h/.agents/skills/bleib-rules');
-  expect(skillFolderPath('gemini', '/h', '/repo')).toBe('/repo/.agents/skills/bleib-rules');
+  expect(skillFolderPath('codex', '/h')).toBeUndefined();
+  expect(skillFolderPath('gemini', '/h', '/repo')).toBe('/repo/.gemini/skills/bleib-rules');
   expect(skillFolderPath('cursor', '/h')).toBeUndefined();
 });
 
@@ -39,8 +39,8 @@ it('writes, updates and removes only the bleib-rules folder, never other skills'
   expect(await readFile(other, 'utf8')).toBe(skillText('release-notes'));
   expect(await syncClientSkill('claude-code', root, '')).toBe('unchanged');
   expect(await syncClientSkill('cursor', root, '- Use plain words.')).toBe('unchanged');
-  expect(await syncClientSkill('codex', root, '- Use plain words.')).toBe('written');
-  expect(await syncClientSkill('gemini', root, '- Use plain words.')).toBe('unchanged');
+  expect(await syncClientSkill('codex', root, '- Use plain words.')).toBe('unchanged');
+  expect(await syncClientSkill('gemini', root, '- Use plain words.')).toBe('written');
 });
 
 it('leaves a bleib-rules skill it did not write and refuses symlinks', async () => {

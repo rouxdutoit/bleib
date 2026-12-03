@@ -107,7 +107,12 @@ port?.onMessage.addListener((message: ToFrame) => {
     notice.share.focus();
   }
 });
-port?.onDisconnect.addListener(() => { document.body.replaceChildren(); });
+port?.onDisconnect.addListener(() => {
+  notice = undefined;
+  observer.disconnect();
+  sized.disconnect();
+  document.body.replaceChildren();
+});
 
 document.addEventListener('keydown', event => {
   if (!event.isTrusted) return;

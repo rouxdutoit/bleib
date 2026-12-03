@@ -1,10 +1,11 @@
+import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { recordTipEvent, showTip, tipActionPerformed, type TipPresentation } from './ui/tips';
 import { chatSessionTips, countsTowardSessionCap, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl, sendSelector } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
-import { currentRecipient, matchesChat, observeAccount, rememberAnswer, unansweredProfile, type AccountWatch, type ChatGptAnswer, type ChatScope } from './chat-scope';
+import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
@@ -60,11 +61,7 @@ type SentReceipt = { id: string; kept?: number[] };
 // receipts whose text it still held.
 type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; facts?: string[]; receipts?: SentReceipt[] };
 
-// The one question for a ChatGPT account bleib can't name: the profile it is about, and the answer that scopes it.
-type AccountQuestion = { unanswered: () => string | undefined; answer: (fingerprint: string, answer: ChatGptAnswer) => Promise<boolean> };
-
-function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean,
-  accountQuestion: AccountQuestion) {
+function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
   const mutedKey = `muted:${initialRoute.site}`;
   const label = (en: string, de: string) => language === 'de' ? de : en;
@@ -377,7 +374,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, node => {
     if (node.parentElement === tells.region) tells.clear();
     else resting();
-  }, () => scopeOf(href), request);
+  }, request);
 
   // A locked bleib offers Unlock in place, in the compact ask row, and runs the same draft again once it opens,
   // so nothing is retyped.
@@ -1328,26 +1325,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return true;
   }
 
-  // After an Add, the Added tell may ask one more thing: for a ChatGPT account bleib can't name, once per page, whether it
-  // is personal or work; after the third Add of a category in a known account, once ever, whether bleib may add that
-  // category by itself from now on.
-  let accountAsked = false;
+  // After repeated adds of a category, a reliably identified account can offer Always Add.
   function afterAdd(site: Site, outcome: Reply, recipient: string | undefined) {
-    const fingerprint = site === 'chatgpt' && !accountAsked ? accountQuestion.unanswered() : undefined;
-    if (fingerprint) {
-      accountAsked = true;
-      const choose = (answer: ChatGptAnswer) => async () => {
-        for (const control of section.querySelectorAll('button')) control.disabled = true;
-        await accountQuestion.answer(fingerprint, answer);
-        if (!closePermissionQuestion(section)) section.remove();
-      };
-      const personal = button(copy.personal, choose('personal'));
-      const work = button(copy.work, choose('work'));
-      const section = element('div', '', 'added-question');
-      section.dataset.question = 'account';
-      section.append(element('p', copy.accountQuestion(providers[site].name), 'secondary'), actions(personal, work));
-      return section;
-    }
     const offer = outcome.alwaysOffer;
     if (!offer || !stableAccount(recipient)) return;
     const answer = (accept: boolean) => async () => {
@@ -1448,6 +1427,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const earlier = previous?.parts?.map(part => part.text);
     const prefix = (previous ? earlier && facts ? aboutLine(language, [...earlier, ...facts])
       : previous.prefix.trimEnd() + ' ' + result.content.slice(result.content.indexOf(': ') + 2) : result.content) + '\n';
+    if (!canHandOffContext(prefix)) {
+      show(label('bleib kept a possible credential out of this draft.', 'bleib hat mögliche Zugangsdaten aus diesem Entwurf herausgehalten.'));
+      return;
+    }
     const focusedControl = shadow.activeElement;
     editing = true;
     let inserted = false;
@@ -1666,7 +1649,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     let ok = false;
     editing = true;
     try {
-      ok = prefix.endsWith('\n') && content.length <= 4096 && await prependDraftSettled(editor, '', content, document, authorized);
+      ok = prefix.endsWith('\n') && canHandOffContext(content) && content.length <= 4096 && await prependDraftSettled(editor, '', content, document, authorized);
     } finally { editing = false; }
     filled = ok;
     if (ok) {
@@ -2030,7 +2013,7 @@ async function startControls() {
     accountState = 'ask_account';
     if (snapshotSent && !active.signal.aborted) void accountMessage('account-changed');
   };
-  // A ChatGPT profile that appears after the load, or that the person's answer scopes, settles the account for this page.
+  // A ChatGPT profile that appears after load can settle the account for this page.
   const accountSettled = async () => {
     settled = true;
     if (!snapshotSent || active.signal.aborted || changed) return false;
@@ -2038,8 +2021,6 @@ async function startControls() {
     if (result.state === 'stable_account' && !changed) accountState = 'stable_account';
     return accountState === 'stable_account';
   };
-  // The answers to "Is this your personal or work ChatGPT?" given in this browser session, fetched before the page is read.
-  const answered = route.site === 'chatgpt' ? send({ action: 'account-answers', href: location.href, document: documentKey }) : undefined;
   const languageLoaded = loadLanguage();
   let watch: AccountWatch = { stable: () => false, watching: () => false };
   const stopWatching = onConsentWithdrawn(() => active.abort(), route.site);
@@ -2047,13 +2028,9 @@ async function startControls() {
   try {
     // The registered script starts before the page loads. A late permission grant can only offer manual sharing.
     if (document.readyState === 'loading') watch = await new Promise<AccountWatch>(resolve => {
-      const loaded = async (event: Event) => {
+      const loaded = (event: Event) => {
         if (!event.isTrusted) return;
         document.removeEventListener('DOMContentLoaded', loaded);
-        const remembered = (await answered?.catch(() => undefined))?.value as Record<string, unknown> | undefined;
-        for (const [fingerprint, answer] of Object.entries(remembered ?? {})) {
-          if (answer === 'personal' || answer === 'work') rememberAnswer(fingerprint, answer);
-        }
         resolve(active.signal.aborted ? watch : observeAccount(active.signal, accountChanged, () => { void accountSettled(); }));
       };
       document.addEventListener('DOMContentLoaded', loaded);
@@ -2077,15 +2054,7 @@ async function startControls() {
     chrome.storage.onChanged.addListener(languageChanged);
     active.signal.addEventListener('abort', () => chrome.storage.onChanged.removeListener(languageChanged), { once: true });
     if (!active.signal.aborted) initialize(active.signal, access.state === 'quiet', documentKey,
-      recipient => accountState === 'stable_account' && watch.stable(recipient), {
-        unanswered: () => accountState === 'pending_account' ? unansweredProfile() : undefined,
-        async answer(fingerprint, answer) {
-          if (unansweredProfile() !== fingerprint) return false;
-          await send({ action: 'account-answer', href: location.href, document: documentKey, fingerprint, answer });
-          rememberAnswer(fingerprint, answer);
-          return accountSettled();
-        },
-      });
+      recipient => accountState === 'stable_account' && watch.stable(recipient));
   } catch { active.abort(); }
 }
 // One instance per extension version: a second injection of this version does nothing, and an

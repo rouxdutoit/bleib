@@ -1,8 +1,7 @@
 import { words } from './memory-library-copy';
 import { dialog, type OwnerView } from './owner-controls';
 import { isBackup, isKit, readKit } from './owner-proof-view';
-import { ownerMessage } from './owner-transport';
-import { showGuidedReview } from './guided-import-view';
+import { ownerCall, ownerMessage } from './owner-transport';
 import { button, element, setLines } from './ui/elements';
 import { filePicker } from './ui/file-picker';
 import { alert } from './ui/forms';
@@ -10,9 +9,6 @@ import { textPair } from './ui/layout';
 import { vaultCopy } from './vault-copy';
 import { fileBase64 } from './vault-files';
 
-// Restore starts here (journey C P1-7, Migration Assistant): choose the encrypted backup and its recovery kit, bleib
-// opens and checks them on this device, then the same review as an import shows what the backup adds, with Replace on
-// any memory that differs. Nothing here is removed, and the save keeps its Undo.
 function restoreSheet(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const copy = vaultCopy(view.language);
@@ -40,24 +36,35 @@ function restoreSheet(view: OwnerView) {
       const reply = backup && text ? await ownerMessage({ action: 'vault-backup-read', backup, kit: text }) : { state: 'restore_failed' };
       open.disabled = false;
       if (!shell.open || !view.report(reply, output)) return;
-      const { facts, private: kept } = reply.value as { facts: string[]; private: number[] };
+      const { titles, omitted, revision } = reply.value as { titles: string[]; omitted: number; revision: string };
       const footer = shell.querySelector('.sheet-actions');
       const cancel = footer?.firstElementChild;
       const done = button(t('Done', 'Fertig'), () => shell.close(), true);
-      if (!facts.length) {
-        step.replaceChildren(element('p', t('This backup has no memories to add.', 'Diese Sicherung enthält keine Erinnerungen zum Hinzufügen.')));
+      const skipped = omitted ? element('p', t(`${omitted} backup entries will be skipped.`,
+        `${omitted} Einträge aus der Sicherung werden übersprungen.`)) : undefined;
+      if (!titles.length) {
+        step.replaceChildren(element('p', t('This backup has no memories to add.', 'Diese Sicherung enthält keine Erinnerungen zum Hinzufügen.')),
+          ...(skipped ? [skipped] : []));
         footer?.replaceChildren(done);
         return;
       }
-      // The sheet's body becomes the review in place: one sheet at a time.
-      await showGuidedReview(view, step, 'bleib', facts, {
-        private: kept,
-        primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
-        saved() {
-          footer?.replaceChildren(done);
-          shell.addEventListener('close', () => void view.reload(), { once: true });
-        },
-      });
+      const list = element('ul', '');
+      for (const title of titles) list.append(element('li', title));
+      const save = button(t('Add Memories', 'Erinnerungen hinzufügen'), async () => {
+        save.disabled = true;
+        const result = await ownerMessage({ action: 'vault-backup-merge', backup, kit: text, revision });
+        save.disabled = false;
+        if (!shell.open || !view.report(result, output)) return;
+        const { id, count } = result.value as { id: string; count: number };
+        const undo = button(t('Undo', 'Rückgängig'), async () => {
+          if (view.report(await ownerCall({ action: 'undo-import', id }), output)) shell.close();
+        });
+        step.replaceChildren(element('p', t(`Added ${count} memories.`, `${count} Erinnerungen hinzugefügt.`)), output);
+        footer?.replaceChildren(undo, done);
+        shell.addEventListener('close', () => void view.reload(), { once: true });
+      }, true);
+      step.replaceChildren(list, ...(skipped ? [skipped] : []), output);
+      footer?.replaceChildren(...(cancel ? [cancel] : []), save);
     }, true);
     open.disabled = true;
     return { subtitle: t('Choose an encrypted backup and its recovery kit. bleib checks them on this device and adds what isn’t here yet.',

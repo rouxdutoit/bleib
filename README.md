@@ -6,7 +6,7 @@ bleib is a free, open source wallet for what your AIs know about you. Your notes
 
 "bleib" is German for "stay". Your memory stays with you when you change AI.
 
-> In development. It works, it is tested, and it has not yet had an independent security review. Don't trust it with anything you can't afford to lose yet.
+> In development. The security and privacy review identified release blockers. Local changes still need signed-package and production acceptance.
 
 ## What's here
 
@@ -22,7 +22,7 @@ bleib is a free, open source wallet for what your AIs know about you. Your notes
 
 ```sh
 npm install --global @bleib/wallet
-bleib init
+bleib init --recovery-kit /path/to/private-storage/bleib-recovery.txt
 ```
 
 Then follow [`wallet/README.md`](wallet/README.md) and the [client setup guide](wallet/docs/setup.md) for Claude Desktop, Claude Code, OpenClaw, Hermes and Cursor.
@@ -41,3 +41,9 @@ Third-party assets on the website are listed in [`site/CREDITS.md`](site/CREDITS
 ## Contact
 
 hello@rouxdutoit.com · Security issues: please email rather than opening a public issue.
+
+### Building these sources
+
+The browser extension uses Node 24.22.2 for the release build. Install the pinned dependencies with `npm ci` in `wallet/` and `extension/`. Run `npm run package` from `extension/` to build Chromium and Firefox packages and regenerate the third-party notices. Run `npm run test:package` there to check the archives. From the repository root, `extension/tools/amo-source.sh HEAD` creates the Firefox source archive from the selected commit. Its build instructions and source revision are included.
+
+Run `npm pack` from `wallet/` to build the local connector package. See the wallet README for native build requirements. The AGPL licence, dependency notices and any applicable third-party asset terms travel with the respective source or package. The optional model has its own files and terms.

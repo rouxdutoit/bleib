@@ -1,3 +1,4 @@
+import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
 import { answerBaseline, answerWatcher, extendBaseline, importAnswerText, newReply, stillWriting, type AnswerBaseline } from './import-answer';
@@ -398,5 +399,6 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
 }
 
 export function insertTourDraft(editor: HTMLElement, text: string) {
+  if (!canHandOffContext(text)) return false;
   return document.visibilityState === 'visible' && insertDraft(editor, text);
 }

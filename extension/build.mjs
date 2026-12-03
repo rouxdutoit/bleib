@@ -127,14 +127,15 @@ if (release) {
   await Promise.all(['design.css', 'fonts', 'owner-icons', 'icons'].map(name =>
     cp(`dist/chrome/${name}`, `${owner}/${name}`, { recursive: true })));
   await writeFile(`${owner}/owner.html`, ownerPage(true));
-  await build({
-    entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
+  const { metafile } = await build({
+    entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022', metafile: true,
     loader: { '.svg': 'text' },
     outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', DESKTOP_OWNER: 'true', ...modelDefines() },
     plugins: [{ name: 'desktop-owner-bridge', setup(plugin) {
       plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
     } }],
   });
+  await writeNotices(owner, 'desktop-owner', [metafile], undefined);
 } else if (process.env.BLEIB_PREVIEW === '1') {
   await browser('firefox', 'preview', process.env.BLEIB_PREVIEW_ORIGIN ?? 'http://localhost:4400');
   await build({ entryPoints: ['preview/shim.mjs', 'preview/switcher.mjs'], bundle: true, format: 'iife',

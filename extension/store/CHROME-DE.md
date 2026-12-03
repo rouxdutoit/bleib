@@ -22,7 +22,7 @@ Schalte ihr Gedächtnis aus. Sind deine Erinnerungen in deinem bleib, tippst du 
 
 Nur das Nötige, mit Beleg. In jedem Chat schlägt bleib passende Angaben vor, etwa deinen Gangplatz für eine Reise. Du wählst aus, was hinzukommt: Dein Tipp auf „Hinzufügen“ ist die Zustimmung, und Privates fragt immer. Im leeren Nachrichtenfeld zeigt die bleib-Taste deine Erinnerungen, und ein Klick fügt die gewählte ein. Hast du dieselbe Art von Angabe zweimal im selben Konto und Arbeitsbereich hinzugefügt, bietet bleib „Immer hinzufügen“ für diese Alltagsangaben an. Ab dann fügt bleib sie für dich ein, wenn ein Chat sie braucht, und du kannst das an der Erinnerung wieder ausschalten. Bei privaten Angaben wie Gesundheitsnotizen fragt bleib jedes Mal, in seiner eigenen Freigabe, die die Seite nicht lesen kann; ein Tipp auf „Teilen“ ist dein Ja. Jede Weitergabe hinterlässt unter „Aktivität“ einen Beleg, damit du genau siehst, was jede KI bekommen hat. Die Chatseite kann die Angaben lesen, sobald sie in deiner Nachricht stehen, also schon vor dem Abschicken.
 
-Ein Hinweis vor dem Abschicken. Sieht dein Entwurf nach einem Geheimnis aus, etwa einem API-Schlüssel, sagt bleib dir Bescheid und bietet dir stattdessen einen Platzhalter an.
+bleib prüft den Anfang deines Entwurfs auf deinem Gerät auf mögliche Geheimnisse und kann einen erkannten Wert durch einen Platzhalter ersetzen. Die KI-Website kann ihr Eingabefeld lesen, sobald du Text eingibst oder einfügst.
 
 Neutral ist voreingestellt. Unter Einstellungen → Erscheinungsbild kannst du auch Graphit oder Schiefer wählen.
 
