@@ -1,62 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
-import LaunchCta from './LaunchCta.astro';
-import OpeningNav from './OpeningNav.astro';
-import ProviderLogo from './ProviderLogo.astro';
-import RestartFeatures from './RestartFeatures.astro';
-import { INSTALL } from '../config/install';
-import { t, type Lang } from '../i18n/strings';
-import '../styles/restart.css';
-
+import Hero from './Hero.astro';
+import Story from './Story.astro';
+import Finale from './Finale.astro';
+import type { Lang } from '../i18n/strings';
+import '../styles/home.css';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const { worksWith } = t(lang).launch;
-const providers = ['ChatGPT', 'Claude', 'Gemini'];
-const copy = lang === 'de' ? {
-  opening: 'Gehören dir deine KI-Erinnerungen?',
-  photo: 'Eine Frau steht in einem dunklen Büro und blickt in die Kamera. Alle anderen schauen auf ihre Bildschirme.',
-  ownership: 'Mit bleib gehören sie dir.',
-  description: 'Dein persönliches Wallet für Erinnerungen.',
-  closing: 'Hol dir dein KI-Gedächtnis zurück.',
-} : {
-  opening: 'Do you own your AI memories?',
-  photo: 'One woman looks toward the camera in a dim office while everyone else looks at their screens.',
-  ownership: 'With bleib, you do.',
-  description: 'Your personal memory wallet.',
-  closing: 'Own your AI memory.',
-};
+const exampleLabel = lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example';
 ---
-
-<Base {lang} page="home">
-  <section class="restart-hero" id="hero" tabindex="-1" aria-labelledby="hero-title">
-    <div class="restart-hero-image">
-      <img class="restart-hero-photo" src="/images/office-memory.webp" width="1672" height="941" alt={copy.photo} fetchpriority="high" />
-    </div>
-    <OpeningNav {lang} />
-    <div class="restart-hero-main restart-frame">
-      <h1 id="hero-title" tabindex="-1">{copy.opening}</h1>
-    </div>
-  </section>
-
-  <section class="restart-ownership" id="ownership" tabindex="-1" aria-labelledby="ownership-title">
-    <div class="restart-frame">
-      <h2 id="ownership-title">{copy.ownership}</h2>
-      <p>{copy.description}</p>
-      <div class="restart-ownership-works">
-        <span>{worksWith}</span>
-        <ul role="list" aria-label={worksWith}>
-          {providers.map((name) => <li><ProviderLogo {name} {lang} size={14} /> {name}</li>)}
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <RestartFeatures {lang} />
-
-  <section class="restart-closing" id="early-access" aria-labelledby="closing-title">
-    <div class="restart-frame">
-      <h2 id="closing-title">{copy.closing}</h2>
-      {INSTALL.launched && <LaunchCta {lang} />}
-    </div>
-  </section>
+<Base lang={lang} page="home">
+  <Hero {lang} {exampleLabel} />
+  <Story lang={lang} />
+  <Finale {lang} {exampleLabel} />
 </Base>

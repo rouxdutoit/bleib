@@ -153,14 +153,14 @@ const pageSchema = {
       }
     </script>
   </head>
-  <body class={isHome ? 'bleib-site bleib-restart' : 'bleib-site bleib-inner'}>
-    {!isHome && <div class="site-wallpaper" aria-hidden="true"></div>}
-    <a class="skip" href={isHome ? '#hero-title' : '#main'}>{s.skip}</a>
-    {!isHome && <Header {lang} {page} />}
+  <body class={isHome ? 'bleib-site bleib-motion bleib-editorial' : 'bleib-site bleib-inner'}>
+    <div class="site-wallpaper" aria-hidden="true"></div>
+    <a class="skip" href="#main">{s.skip}</a>
+    <Header lang={lang} page={page} />
     <main id="main">
       <slot />
     </main>
-    <Footer {lang} {page} home={isHome} />
+    <Footer lang={lang} page={page} />
     <script>
       import '../scripts/liquid-glass';
       import '../scripts/theme';
