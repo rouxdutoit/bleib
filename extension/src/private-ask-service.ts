@@ -12,12 +12,13 @@ import { privateAskPage, privateAskPort, type ButtonBox, type FramePill, type Fr
 
 export type AskTarget = { tab: number; href: string; document: string; recipient?: string; documentId?: string; site: string };
 type Ask = {
-  id: string; target: AskTarget; ticket: string; draft: string; provider: string; pills: FramePill[]; state: 'ask' | 'sharing' | 'done';
+  id: string; generation: string; target: AskTarget; ticket: string; draft: string; provider: string; pills: FramePill[]; state: 'ask' | 'sharing' | 'done';
   expectFrame: boolean; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
 };
 export type AskWords = { index: number; kind: string; slot?: string; text: string; private?: true }[];
 export type Check = { ok: boolean; steady?: boolean; clear?: boolean; drawn?: boolean; draft?: string };
 type Deps = {
+  generation: () => string | undefined;
   // The wallet's words for a ticket this tab holds.
   words: (target: AskTarget, ticket: string, draft: string) => Promise<AskWords | undefined>;
   // The one way a Private detail is released in a chat: the 'private' choice, run in the worker's queue.
@@ -37,8 +38,10 @@ export function privateAsks(deps: Deps) {
   const asks = new Map<number, Ask>();
 
   const post = (port: chrome.runtime.Port | undefined, message: ToFrame) => { try { port?.postMessage(message); } catch { /* gone */ } };
+  const current = (ask: Ask) => asks.get(ask.target.tab) === ask && deps.generation() === ask.generation;
   const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills });
   const showAll = (ask: Ask) => {
+    if (!current(ask)) return;
     for (const port of [ask.frame, ask.window?.port]) post(port, { type: 'view', view: view(ask) });
   };
 
@@ -47,6 +50,7 @@ export function privateAsks(deps: Deps) {
     const ask = asks.get(tab);
     if (!ask || id !== undefined && id !== ask.id) return;
     asks.delete(tab);
+    ask.pills = [];
     for (const port of [ask.frame, ask.window?.port]) { try { port?.disconnect(); } catch { /* gone */ } }
     if (ask.window?.id !== undefined) void chrome.windows.remove(ask.window.id).catch(() => {});
   }
@@ -54,14 +58,16 @@ export function privateAsks(deps: Deps) {
   async function open(target: AskTarget, message: Record<string, unknown>, provider: string): Promise<Reply> {
     const { ticket, draft } = message;
     if (typeof ticket !== 'string' || typeof draft !== 'string') return { state: 'invalid' };
+    const generation = deps.generation();
+    if (!generation) return { state: 'stale' };
     const words = await deps.words(target, ticket, draft);
-    if (!words?.some(item => item.private)) return { state: 'stale' };
+    if (generation !== deps.generation() || !words?.some(item => item.private)) return { state: 'stale' };
     close(target.tab);
     const pills: FramePill[] = words.map(({ index, kind, slot, text, private: secret }) => secret
       ? { index, kind, text, private: true, category: isKind(kind) ? memoryCategory({ kind, title: text, slot: slot as never }) : 'private' }
       : { index, kind, text });
     const id = crypto.randomUUID();
-    asks.set(target.tab, { id, target, ticket, draft, provider, pills, state: 'ask', expectFrame: true });
+    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: true });
     // In Chrome the worker knows the frame's per-session address (use_dynamic_url); a content script only the fixed one.
     return { state: 'ready', value: { url: page(), id } };
   }
@@ -85,7 +91,7 @@ export function privateAsks(deps: Deps) {
     ask.state = 'sharing';
     try {
       const check = await deps.tell(ask.target, 'private-ask-check', { button, window: viaWindow }) as Check | undefined;
-      if (asks.get(ask.target.tab) !== ask) return;
+      if (!current(ask)) return;
       if (!check?.ok || typeof check.draft !== 'string') { ask.state = 'ask'; return; }
       if (!viaWindow && !check.steady) { ask.state = 'ask'; post(from, { type: 'reask' }); return; }
       if (!viaWindow && (!check.clear || !check.drawn)) {
@@ -98,9 +104,9 @@ export function privateAsks(deps: Deps) {
       }
       const include = ask.pills.map(item => item.index);
       const outcome = await deps.release(ask.target, ask.ticket, include, check.draft);
-      if (asks.get(ask.target.tab) !== ask) return;
+      if (!current(ask)) return;
       const inserted = await deps.tell(ask.target, 'private-ask-released', { outcome, include });
-      if (asks.get(ask.target.tab) !== ask) return;
+      if (!current(ask)) return;
       if (inserted?.ok !== true) { close(ask.target.tab); return; }
       ask.state = 'done';
       if (ask.window?.id !== undefined) void chrome.windows.remove(ask.window.id).catch(() => {});
@@ -118,7 +124,7 @@ export function privateAsks(deps: Deps) {
     }
     ask.window = {};
     const created = await chrome.windows.create({ url: windowPage(), type: 'popup', width: 420, height: 220, focused: true }).catch(() => undefined);
-    if (!created || asks.get(ask.target.tab) !== ask) {
+    if (!created || !current(ask)) {
       if (created?.id !== undefined) void chrome.windows.remove(created.id).catch(() => {});
       return;
     }
@@ -128,7 +134,7 @@ export function privateAsks(deps: Deps) {
   async function remove(ask: Ask, index: number) {
     if (!ask.pills.some(item => item.index === index) || ask.state === 'sharing') return;
     const result = await deps.tell(ask.target, 'private-ask-remove', { index, done: ask.state === 'done' });
-    if (asks.get(ask.target.tab) !== ask || result?.ok !== true) return;
+    if (!current(ask) || result?.ok !== true) return;
     ask.pills = ask.pills.filter(item => item.index !== index);
     // An ask left without a Private detail, or with nothing at all, is the content script's to answer now.
     if (!ask.pills.length || ask.state === 'ask' && !ask.pills.some(item => item.private)) { close(ask.target.tab); return; }
@@ -147,7 +153,7 @@ export function privateAsks(deps: Deps) {
     const ask = windowed ? [...asks.values()].find(item => item.window && !item.window.port && (item.window.tab ?? tab) === tab)
       : !url.search && sender.frameId !== 0 ? asks.get(tab) : undefined;
     // Only the frame the content script just placed, the first one to connect, is the ask's; any other is refused.
-    if (!ask || !windowed && !ask.expectFrame) { port.disconnect(); return true; }
+    if (!ask || !current(ask) || !windowed && !ask.expectFrame) { port.disconnect(); return true; }
     if (windowed) ask.window!.port = port;
     else {
       ask.expectFrame = false;
@@ -155,7 +161,7 @@ export function privateAsks(deps: Deps) {
       ask.frame = port;
     }
     port.onMessage.addListener((message: FromFrame) => {
-      if (asks.get(ask.target.tab) !== ask) return;
+      if (!current(ask)) return;
       if (message?.type === 'ready') {
         post(port, { type: 'view', view: view(ask) });
         // The content script waits for this before it counts on the frame: a frame that never pairs gives way to the

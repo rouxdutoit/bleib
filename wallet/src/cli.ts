@@ -24,7 +24,7 @@ const help = `bleib — a local wallet for what you share with your AI
 
 Usage: bleib [--home <directory>] <command>
 
-  init [--recovery-kit <file>]            Set up a wallet and save a recovery kit
+  init --recovery-kit <file>            Set up a wallet and save a recovery kit
   serve [--idle-minutes <minutes>]       Run the wallet locally (default 15 minutes)
   unlock                                Unlock with a passphrase
   lock                                  Lock now
@@ -101,7 +101,8 @@ async function main(argv: string[]) {
   const home = await realpath(directory).catch(() => directory);
   switch (command) {
     case 'init': {
-      const kit = resolve(values['recovery-kit'] ?? join(homedir(), `bleib-recovery-${Date.now()}.txt`));
+      if (!values['recovery-kit']) throw new UserError('Choose a separate recovery file with --recovery-kit.');
+      const kit = resolve(values['recovery-kit']);
       const setup = await prepareKit(home, kit);
       console.log(`Recovery kit saved to ${kit}. Save a separate copy now.`);
       await prompt(async ask => {

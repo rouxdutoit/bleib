@@ -323,18 +323,13 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     assert.equal(await sheet.getByRole('button', { name: 'Open Backup', exact: true }).isDisabled(), true);
     await chooseFiles(owner, sheet, files.download, files.kit);
     await sheet.getByRole('button', { name: 'Open Backup', exact: true }).click();
-    // The review shows each memory as its text; only the edited one has a title of its own.
-    const text = title => title === 'Editor' ? 'I work as a senior editor.' : title;
-    const current = before.entries.filter(entry => !entry.supersededBy && !entry.workingRule).map(entry => text(entry.title));
-    const kept = Object.entries(before.privacy).filter(([title, hidden]) => hidden && current.includes(text(title))).map(([title]) => text(title));
-    assert.ok(kept.includes('I prefer quiet hotels.'), 'the backup holds an everyday detail kept Private');
-    // Answers that differ wait for a choice, as in an import; keep them all.
-    const boxes = sheet.getByRole('checkbox');
-    await boxes.first().waitFor({ timeout: 15_000 });
-    assert.deepEqual((await boxes.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label') ?? node.labels?.[0]?.textContent))).sort(),
-      [...current].sort(), label + ': the review lists every current memory');
-    for (const box of await boxes.all()) if (!await box.isChecked()) await box.check();
-    await sheet.getByRole('button', { name: `Save ${current.length} Memories`, exact: true }).click();
+    const current = before.entries.filter(entry => !entry.supersededBy && !entry.workingRule).map(entry => entry.title);
+    const kept = Object.entries(before.privacy).filter(([title, hidden]) => hidden && current.includes(title)).map(([title]) => title);
+    assert.ok(kept.includes('I prefer quiet hotels.'));
+    const add = sheet.getByRole('button', { name: 'Add Memories', exact: true });
+    await add.waitFor({ timeout: 15_000 });
+    assert.deepEqual((await sheet.locator('ul > li').allTextContents()).sort(), [...current].sort());
+    await add.click();
     await sheet.getByRole('button', { name: 'Done', exact: true }).click();
     await sheet.waitFor({ state: 'detached' });
     const index = (await command({ action: 'memory-index', offset: 0 })).items;
@@ -345,7 +340,7 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     const again = owner.getByRole('dialog', { name: 'Restore a Backup' });
     await chooseFiles(owner, again, files.folder, files.kit);
     await again.getByRole('button', { name: 'Open Backup', exact: true }).click();
-    await again.getByText('These memories are already in your bleib.', { exact: true }).waitFor();
+    await again.getByText('This backup has no memories to add.', { exact: true }).waitFor();
   } finally { await browser.close(); }
 }
 
@@ -385,8 +380,30 @@ export async function checkRestoreRoundTrip(dist) {
   } finally { await rm(work, { recursive: true, force: true }); }
 }
 
+async function checkEraseRetry(path) {
+  const { browser, owner, command } = await profile(path);
+  try {
+    await createVault(browser, owner, 'passphrase');
+    await command({ action: 'new-memory', body: 'I prefer pears.', kind: 'preferences', sensitive: false });
+    await command({ action: 'lock' });
+    await owner.evaluate(() => new Promise(resolve => {
+      const open = indexedDB.open('bleib-vault');
+      open.onsuccess = () => { window.fixtureDatabase = open.result; resolve(); };
+    }));
+    const reset = () => owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-start-over', confirmed: true }));
+    assert.equal((await reset()).state, 'erase_pending');
+    assert.equal(await owner.evaluate(async () => (await chrome.storage.local.get('vaultErasePending')).vaultErasePending), true);
+    assert.equal((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }))).value.phase, 'erasing');
+    await owner.evaluate(() => window.fixtureDatabase.close());
+    assert.equal((await reset()).state, 'owner_ok');
+    assert.equal((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }))).value.phase, 'new');
+  } finally { await browser.close(); }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
-  await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));
+  const build = resolve(dir, 'dist/chrome');
+  if (process.argv[2] === 'erase') { await checkEraseRetry(build); console.log('Start Over: blocked storage reported and verified retry passed'); }
+  else await checkRestoreRoundTrip(build);
 }

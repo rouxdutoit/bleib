@@ -51,7 +51,12 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
       }
       endSession();
       await ownerMessage({ action: 'owner', command: { action: 'lock' } }).catch(() => undefined);
-      await ownerMessage({ action: 'vault-start-over', confirmed: true }).catch(() => undefined);
+      const reset = await ownerMessage({ action: 'vault-start-over', confirmed: true });
+      if (!view.report(reset, output)) {
+        shell.close();
+        await view.reload();
+        return;
+      }
       shell.close();
       startOverHere();
     });

@@ -106,7 +106,7 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
       server.listen(path, resolve);
     });
     await publishEndpoint(root, id);
-    process.stdout.write(encodeNativeFrame({ type: 'working-rule-skills-ready' }));
+    process.stdout.write(encodeNativeFrame({ type: 'working-rule-private-skills-ready' }));
     process.stdout.write(encodeNativeFrame({ type: 'working-rule-file-ready' }));
   } catch (error) {
     close();

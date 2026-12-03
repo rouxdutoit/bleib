@@ -693,22 +693,16 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
   globalThis.getComputedStyle = () => ({ visibility: 'visible' });
   try {
     const chatgpt = 'accounts-profile-button';
-    const one = profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_123' });
-    assert.ok(scope('chatgpt', '/', [one]));
-    assert.equal(scope('chatgpt', '/c/thread-a', [one]), scope('chatgpt', '/c/thread-b', [one]));
-    assert.notEqual(scope('chatgpt', '/', [one]), scope('chatgpt', '/', [
-      profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_456' }),
-    ]));
-    assert.equal(scope('chatgpt', '/', [one, one]), undefined);
-    assert.equal(scope('chatgpt', '/g/custom-gpt', [profile(chatgpt, { accountId: 'account_123' })]), undefined);
     const active = { email: 'owner@example.test' };
-    const personal = scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/u/owner')]);
-    const team = scope('chatgpt', '/', [profile(chatgpt, active, '/w/team/owner')]);
-    assert.ok(personal && team);
-    assert.notEqual(personal, team);
-    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, '/u/owner')]), undefined);
-    assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/w/team/owner')]), undefined);
-    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, 'https://example.test/u/owner')]), undefined);
+    const canonical = { accountId: 'owner-1234', workspaceId: 'workspace_123' };
+    const ownLink = profile(chatgpt, canonical, '/w/workspace_123/owner-1234');
+    assert.ok(scope('chatgpt', '/', [ownLink]));
+    assert.equal(scope('chatgpt', '/c/thread-a', [ownLink]), scope('chatgpt', '/c/thread-b', [ownLink]));
+    assert.equal(scope('chatgpt', '/', [ownLink, ownLink]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, canonical, '/w/workspace_456/owner-1234')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, canonical, 'https://example.test/w/workspace_123/owner-1234')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/u/owner')]), undefined);
+    assert.ok(scope('chatgpt', '/', [profile(chatgpt, { accountId: 'owner-1234', workspaceType: 'personal' }, '/u/owner-1234')]));
 
     const claude = 'user-menu-button';
     assert.equal(scope('claude', '/new', [profile(claude, active)]), undefined);
@@ -731,63 +725,30 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
   } finally { globalThis.getComputedStyle = previous; }
 });
 
-// 30 Nov 2026: real ChatGPT carries no account id on its profile button, so bleib reads what the page already draws:
-// the address in the profile control or the account menu it controls, and the workspace switcher's name. An account it
-// still can't name has no recipient (the one question or plain Add), and the answer scopes it to that profile's look.
-test('ChatGPT accounts are told apart by their drawn address, workspace name or the person\'s answer', async () => {
+test('ChatGPT grants require corroborated canonical identity even when workspace names match', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/chat-scope.ts', import.meta.url).pathname],
     bundle: true, format: 'esm', target: 'es2022', define: { FIXTURE_ORIGIN: '""' }, write: false });
-  const { providerRecipient, singleEmail, workspaceName, rememberAnswer } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
-  const node = (selector, { text = '', label = null, controls = null, avatar = null, items = [] } = {}) => ({
-    selector, dataset: {}, tagName: 'BUTTON', isConnected: true, getClientRects: () => [{}], closest: () => null, textContent: text,
-    getAttribute: name => name === 'aria-label' ? label : name === 'aria-controls' ? controls : null,
-    querySelector: () => avatar && { getAttribute: () => avatar },
-    querySelectorAll: () => items,
+  const { providerRecipient } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const control = (id, dataset) => ({
+    id, dataset, tagName: 'BUTTON', isConnected: true, getClientRects: () => [{}], closest: () => null,
+    textContent: 'Same workspace', contains: () => false,
+    getAttribute: name => name === 'data-testid' ? id : name === 'aria-label' ? 'mika@example.test' : null,
   });
-  const scope = (nodes, menus = {}) => providerRecipient('chatgpt', new URL('https://chatgpt.com/'),
-    { querySelectorAll: selector => nodes.filter(item => selector.includes(item.selector)), getElementById: id => menus[id] });
+  const scope = nodes => providerRecipient('chatgpt', new URL('https://chatgpt.com/'),
+    { querySelectorAll: selector => nodes.filter(item => selector.includes(item.id)) });
+  const primary = 'profile-button', secondary = 'accounts-profile-button';
   const previous = globalThis.getComputedStyle;
   globalThis.getComputedStyle = () => ({ visibility: 'visible' });
   try {
-    assert.equal(singleEmail(['Mika Example', 'mika@example.test', 'MIKA@example.test']), 'mika@example.test');
-    assert.equal(singleEmail(['mika@example.test', 'sam@example.test']), undefined, 'two addresses name no account');
-    assert.equal(singleEmail(['Mika Example', null]), undefined);
-    assert.equal(workspaceName('  Acme   Corp '), 'acme corp');
-    assert.equal(workspaceName('x'.repeat(81)), undefined);
-    const button = 'accounts-profile-button';
-    const mika = scope([node(button, { text: 'Mika Example', controls: 'menu-1' })], { 'menu-1': node('', { text: 'mika@example.test Settings Log out' }) });
-    const sam = scope([node(button, { text: 'Mika Example', controls: 'menu-1' })], { 'menu-1': node('', { text: 'sam@example.test Settings' }) });
-    assert.ok(mika && sam, 'an address in the controlled account menu names the account');
-    assert.notEqual(mika, sam, 'two accounts share a scope');
-    assert.equal(scope([node(button, { label: 'Open profile menu for mika@example.test' })]),
-      scope([node(button, { text: 'mika@example.test' })]), 'the same address read from the label or the text is one account');
-    const acme = scope([node(button, { text: 'mika@example.test' }), node('workspace-switcher', { text: 'Acme Corp' })]);
-    assert.ok(acme);
-    assert.notEqual(acme, scope([node(button, { text: 'mika@example.test' })]), 'work and personal share a scope');
-    assert.notEqual(acme, scope([node(button, { text: 'mika@example.test' }), node('workspace-switcher', { text: 'Other Co' })]));
-    // The workspace named in the account menu's checked item counts as the switcher does.
-    assert.equal(scope([node(button, { text: 'mika@example.test', controls: 'menu-2' })],
-      { 'menu-2': node('', { text: '', items: [{ textContent: 'Acme Corp' }] }) }), acme);
-    // No address: a named workspace scopes by the profile's look; with neither, no account until the person answers.
-    const look = { text: 'Mika Example Plus', avatar: 'https://cdn.example.test/a.png?sig=1' };
-    assert.ok(scope([node(button, look), node('workspace-switcher', { text: 'Acme Corp' })]));
-    assert.equal(scope([node(button, look)]), undefined, 'an unnamed account got a scope without an answer');
-    assert.equal(scope([node(button, look), node(button, look)]), undefined);
-  } finally { globalThis.getComputedStyle = previous; }
-  // The answer is bound to the profile's look: it scopes that look only, and personal and work stay apart.
-  globalThis.getComputedStyle = () => ({ visibility: 'visible' });
-  try {
-    const look = node => ({ selector: 'accounts-profile-button', dataset: {}, tagName: 'BUTTON', isConnected: true, getClientRects: () => [{}],
-      closest: () => null, textContent: node, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] });
-    const root = nodes => ({ querySelectorAll: selector => nodes.filter(item => selector.includes(item.selector)), getElementById: () => undefined });
-    const { createHash } = await import('node:crypto');
-    const fingerprint = text => createHash('sha256').update('chatgpt-profile\0' + text + '\0').digest('hex');
-    rememberAnswer(fingerprint('Mika Example'), 'personal');
-    const personal = providerRecipient('chatgpt', new URL('https://chatgpt.com/'), root([look('Mika Example')]));
-    assert.ok(personal, 'the answer did not scope the account');
-    assert.equal(providerRecipient('chatgpt', new URL('https://chatgpt.com/'), root([look('Sam Other')])), undefined, 'the answer scoped another account');
-    rememberAnswer(fingerprint('Mika Example'), 'work');
-    assert.notEqual(providerRecipient('chatgpt', new URL('https://chatgpt.com/'), root([look('Mika Example')])), personal, 'personal and work share a scope');
+    assert.equal(scope([control(primary, {}), control(secondary, {})]), undefined);
+    assert.equal(scope([control(primary, { email: 'mika@example.test', workspaceId: 'workspace-A' })]), undefined);
+    const first = { accountId: 'mika-account', workspaceId: 'workspace-A' };
+    const second = { ...first, workspaceId: 'workspace-B' };
+    const bound = value => scope([control(primary, value), control(secondary, value)]);
+    assert.ok(bound(first));
+    assert.ok(bound(second));
+    assert.notEqual(bound(first), bound(second));
+    assert.equal(scope([control(primary, first), control(secondary, second)]), undefined);
   } finally { globalThis.getComputedStyle = previous; }
 });
 
@@ -2163,7 +2124,7 @@ test('the popup drops Bring Your Memories once every AI is in, even after Done c
   assert.equal(checklist.everyAIImported(store, sites), true);
 });
 
-test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
+test('the MCP bridge forwards Gemini skill text only to a host that announced private skill paths', async t => {
   const previousChrome = globalThis.chrome;
   const previousDB = globalThis.indexedDB;
   t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
@@ -2189,7 +2150,7 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
     },
   };
   const { McpBridge } = await bundle('mcp-bridge', { FIREFOX: 'false', FIXTURE_ORIGIN: '""', GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]' });
-  const file = { client: 'codex', id: 'codex-agent', name: 'Codex CLI', digest: 'one', content: '- Rule.', skill: '- Rule.' };
+  const file = { client: 'gemini', id: 'gemini-agent', name: 'Gemini CLI', digest: 'one', content: '- Rule.', skill: '- Rule.' };
   const wallet = { workingRuleFiles: async seen => seen[file.id] === file.digest ? [] : [file] };
   const vault = { ready: async () => wallet, activeNow: () => true };
   const tasks = [];
@@ -2202,17 +2163,18 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   };
 
   const legacy = await connect();
+  await from(legacy, { type: 'working-rule-skills-ready' });
   await from(legacy, { type: 'working-rule-file-ready' });
-  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame), [{ type: 'working-rule-file', client: 'codex', content: '- Rule.' }]);
+  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame), [{ type: 'working-rule-file', client: 'gemini', content: '- Rule.' }]);
   legacy.stop();
 
   const current = await connect();
-  await from(current, { type: 'working-rule-skills-ready' });
+  await from(current, { type: 'working-rule-private-skills-ready' });
   await from(current, { type: 'working-rule-file-ready' });
   assert.deepEqual(host.sent.map(({ id, ...frame }) => frame),
-    [{ type: 'working-rule-files', client: 'codex', content: '- Rule.', skill: '- Rule.' }]);
+    [{ type: 'working-rule-files', client: 'gemini', content: '- Rule.', skill: '- Rule.' }]);
   await from(current, { type: 'working-rule-file-done', id: host.sent[0].id, outcome: 'written' });
-  assert.deepEqual(session['working-rule-files-updated'].names, ['Codex CLI']);
+  assert.deepEqual(session['working-rule-files-updated'].names, ['Gemini CLI']);
   file.digest = 'two';
   await current.syncRules();
   assert.equal(host.sent.at(-1).type, 'working-rule-files');

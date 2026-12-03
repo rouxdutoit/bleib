@@ -407,8 +407,8 @@ it('queues changes to owner-protected captured slots and retains their privacy t
   await daemon.wallet.keepAllProposals();
   const [replacement] = await daemon.wallet.entries();
   expect(replacement).toMatchObject({ sensitive: true, ownerOnly: true });
-  // Still Private: offered only with an ask, never added by itself.
-  expect((await quiet('Plan a flight')).state).toBe('approval_required');
+  // The explicit owner-only flag excludes the note from all AI offers.
+  expect((await quiet('Plan a flight')).state).toBe('no_match');
 });
 
 it('binds manual approval to its exact browser tab scope and drops pending decisions on lock', async () => {

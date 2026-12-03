@@ -108,7 +108,8 @@ export class BrowserStore extends JournalStore {
     const copy = new BrowserStore(this.identity, history.root!);
     try {
       await copy.replay(history);
-      if (this.lastReceipt !== copy.lastReceipt || this.receipts.size !== copy.receipts.size) throw new Error('Vault receipts changed');
+      if (this.lastReceipt !== copy.lastReceipt || this.receipts.size !== copy.receipts.size ||
+          this.lastServerReceipt !== copy.lastServerReceipt || this.serverReceipts.size !== copy.serverReceipts.size) throw new Error('Vault receipts changed');
       return { count: copy.receipts.size, head: copy.lastReceipt };
     } finally {
       copy.close();

@@ -14,14 +14,7 @@ const fixtureProfile = '[data-fixture-recipient]';
 const workspaceSwitcher = '[data-testid="workspace-switcher"], [data-testid="workspace-switcher-button"]';
 const identifier = /^[A-Za-z0-9_-]{8,100}$/u;
 const email = /^[\w.+-]{1,64}@[\w.-]{1,190}\.[a-z]{2,}$/iu;
-const emailInText = /[\w.+-]{1,64}@[\w.-]{1,190}\.[a-z]{2,}/giu;
-// `identity` is what must stay the same for the account to count as unchanged: the recipient, or for a ChatGPT
-// account bleib can't name, the profile control's own look, which the person's answer is bound to.
-type Evidence = { recipient?: string; identity: string; nodes: HTMLElement[]; corroboration?: string; fingerprint?: string };
-export type ChatGptAnswer = 'personal' | 'work';
-// The person's answer to "Is this your personal or work ChatGPT?", per profile look, for this browser session.
-const answers = new Map<string, ChatGptAnswer>();
-export function rememberAnswer(fingerprint: string, answer: ChatGptAnswer) { answers.set(fingerprint, answer); }
+type Evidence = { recipient: string; identity: string; nodes: HTMLElement[]; corroboration?: string };
 
 function unique(root: Document, selector: string) {
   const candidates = [...root.querySelectorAll<HTMLElement>(selector)]
@@ -43,7 +36,7 @@ function ownChatGptProfileLink(profile: HTMLElement, url: URL) {
 function readProfile(site: 'chatgpt' | 'claude', url: URL, profile: HTMLElement) {
   const { accountId, email: address, workspaceId, workspaceType, organizationId, organizationType } = profile.dataset;
   if (accountId !== undefined && !identifier.test(accountId)) return;
-  const account = accountId ?? (address && email.test(address) ? address.toLowerCase() : undefined);
+  const account = accountId ?? (site === 'claude' && address && email.test(address) ? address.toLowerCase() : undefined);
   if (!account) return;
   const workspace = site === 'chatgpt' ? workspaceId : organizationId;
   const kind = site === 'chatgpt' ? workspaceType : organizationType;
@@ -71,51 +64,9 @@ function workspaceScope(site: 'chatgpt' | 'claude', url: URL, root: Document): E
   const paired = nodes.length === 2 && !nodes[0]!.contains(nodes[1]!) && !nodes[1]!.contains(nodes[0]!) &&
     nodes[0]!.getAttribute('data-testid') !== nodes[1]!.getAttribute('data-testid');
   if (nodes.length > 1 && !paired) return;
-  return { recipient: primary.key, identity: primary.key, nodes, corroboration: paired ? 'matched-controls' : primary.link ? 'matched-profile-link' : undefined };
-}
-
-// The one email address among the texts, or none: two different addresses mean bleib can't tell which is signed in.
-export function singleEmail(texts: (string | null | undefined)[]) {
-  const found = new Set(texts.flatMap(text => text?.match(emailInText) ?? []).map(item => item.toLowerCase()).filter(item => email.test(item)));
-  return found.size === 1 ? [...found][0] : undefined;
-}
-
-// What the page has already drawn about the signed-in ChatGPT account, read without opening anything: the profile
-// control's own text and labels, the account menu it controls if that is in the DOM, and the workspace switcher's name.
-// bleib never asks ChatGPT's own API (Chrome's 2026 policy and least intrusion).
-function renderedChatGpt(root: Document): Evidence | undefined {
-  const profile = unique(root, profileSelectors.chatgpt);
-  if (!profile) return;
-  const controlled = profile.getAttribute('aria-controls');
-  const menu = controlled && /^[\w:-]{1,100}$/u.test(controlled) ? root.getElementById?.(controlled) : undefined;
-  const address = singleEmail([profile.getAttribute('aria-label'), profile.getAttribute('title'), profile.textContent, menu?.textContent]);
-  const switcher = unique(root, workspaceSwitcher);
-  const checked = menu?.querySelectorAll?.('[role="menuitemradio"][aria-checked="true"]');
-  const workspace = workspaceName(switcher?.textContent ?? (checked?.length === 1 ? checked[0]!.textContent : undefined));
-  const nodes = [profile, ...switcher ? [switcher] : []];
-  if (address) {
-    const recipient = sha256(address + '\0chatgpt-rendered\0' + (workspace ? 'workspace\0' + workspace : 'one-workspace'));
-    return { recipient, identity: recipient, nodes, corroboration: 'rendered-account' };
-  }
-  const fingerprint = profileFingerprint(profile);
-  if (!fingerprint) return;
-  // A named workspace keeps personal and work apart without asking; otherwise the person's answer does.
-  const scope = workspace ? 'workspace\0' + workspace : answers.get(fingerprint);
-  return { recipient: scope && sha256(fingerprint + '\0chatgpt-profile\0' + scope), identity: fingerprint + '\0' + (workspace ?? ''),
-    nodes, corroboration: workspace ? 'workspace-name' : scope ? 'answered' : 'unanswered', fingerprint };
-}
-
-export function workspaceName(text: string | null | undefined) {
-  const name = text?.replace(/\s+/gu, ' ').trim();
-  return name && name.length <= 80 ? name.toLocaleLowerCase() : undefined;
-}
-
-// The profile control as drawn: its name and the avatar's address without its query. A different account in the same
-// browser session normally looks different, so its answer is asked again.
-function profileFingerprint(profile: HTMLElement) {
-  const text = profile.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
-  const image = profile.querySelector?.('img')?.getAttribute('src')?.split(/[?#]/u)[0] ?? '';
-  return text || image ? sha256('chatgpt-profile\0' + text + '\0' + image) : undefined;
+  const corroboration = paired ? 'matched-controls' : primary.link ? 'matched-profile-link' : undefined;
+  if (site === 'chatgpt' && !corroboration) return;
+  return { recipient: primary.key, identity: primary.key, nodes, corroboration };
 }
 
 function googleAccount(url: URL, root: Document): Evidence | undefined {
@@ -137,7 +88,7 @@ function googleAccount(url: URL, root: Document): Evidence | undefined {
 function evidence(site: Site, url: URL, root: Document) {
   try {
     if (site === 'gemini') return googleAccount(url, root);
-    return workspaceScope(site, url, root) ?? (site === 'chatgpt' ? renderedChatGpt(root) : undefined);
+    return workspaceScope(site, url, root);
   } catch { return undefined; }
 }
 
@@ -159,13 +110,6 @@ function currentEvidence(): Evidence | undefined {
 // The hostname is insufficient to bind Automatic. Unknown or ambiguous accounts always ask.
 export function currentRecipient() {
   return currentEvidence()?.recipient;
-}
-
-// A ChatGPT account bleib can't name, whose profile control it has watched since the page loaded: the one question,
-// "Is this your personal or work ChatGPT?", can scope it.
-export function unansweredProfile() {
-  const current = currentEvidence();
-  return current?.corroboration === 'unanswered' ? current.fingerprint : undefined;
 }
 
 const identityAttributes = ['data-testid', 'data-account-id', 'data-email', 'data-workspace-id', 'data-workspace-type',
@@ -209,8 +153,6 @@ export function observeAccount(signal: AbortSignal, onChanged: () => void, onSet
 function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | undefined, signal: AbortSignal, onChanged: () => void) {
   const selector = initial.corroboration === 'fixture' ? fixtureProfile : site === 'gemini' ? googleProfile
     : site === 'chatgpt' ? `${profileSelectors.chatgpt}, ${workspaceSwitcher}` : profileSelectors[site];
-  // What bleib read from a control's text (an address, a name, a workspace) is watched inside that control too.
-  const rendered = site === 'chatgpt' && initial.corroboration !== 'fixture' && !initial.corroboration?.startsWith('matched');
   let changed = false;
   function stop() { changed = true; observer.disconnect(); }
   function accountChanged() {
@@ -218,18 +160,15 @@ function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | u
     stop();
     onChanged();
   }
-  // The person's answer may scope an unnamed account later; the account itself must stay the one first seen.
   function sameObservation() {
     const current = currentEvidence();
     return current?.identity === initial.identity &&
-      (current.corroboration === initial.corroboration || initial.corroboration === 'unanswered' && current.corroboration === 'answered') &&
+      current.corroboration === initial.corroboration &&
       current.nodes.length === initial.nodes.length && current.nodes.every((node, index) => node === initial.nodes[index]);
   }
   function inspect(records: MutationRecord[]) {
     let checkVisibility = false;
     for (const record of records) {
-      if (rendered && (record.type === 'characterData' || record.type === 'childList' || record.type === 'attributes') &&
-          initial.nodes.some(node => node.contains(record.target))) checkVisibility = true;
       if (record.type === 'attributes' && record.target instanceof Element) {
         const target = record.target;
         const attribute = record.attributeName!;
@@ -253,7 +192,6 @@ function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | u
   }
   for (const node of ancestors) observer.observe(node, { attributeOldValue: true,
     attributeFilter: [...visibilityAttributes, ...identityAttributes] });
-  if (rendered) for (const node of initial.nodes) observer.observe(node, { subtree: true, childList: true, characterData: true, attributes: true });
   function stable(recipient = currentEvidence()?.recipient) {
     inspect(observer.takeRecords());
     if (changed) return false;

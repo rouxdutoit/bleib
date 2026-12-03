@@ -10,11 +10,13 @@ Use `npm pack` to build the local pilot package and follow the guide below. When
 
 Run these from the repository root on Linux or macOS with Node 20 or newer.
 
-1. Install bleib from npm. Then run `bleib init`, save a separate copy of the private recovery kit, and type its confirmation word.
+1. Install bleib from npm. Then run `bleib init --recovery-kit /path/to/private-storage/bleib-recovery.txt` and type the confirmation word. Keep the kit outside your wallet and its backups.
+
+   If an older setup saved a kit in your home folder, move the kit to separate private storage. Replace the recovery key if an older copy may be accessible to someone else.
 
    ```sh
    npm install --global @bleib/wallet
-   bleib init
+   bleib init --recovery-kit /path/to/private-storage/bleib-recovery.txt
    ```
 
    To build from source instead: `cd wallet && npm ci && npm pack && npm install --global ./bleib-wallet-*.tgz`.
@@ -81,3 +83,11 @@ npm run test:browser
 The private socket serves the desktop app and CLI. The extension opens its owner tab through its allowlisted native host and keeps its authorized session in memory. The daemon requires fresh confirmation for sensitive approvals, exports, backups, installed-tool connections and deleting everything. Linux keeps unlock and recovery secrets out of the login keyring. The agent socket is separate from the owner socket and checks directory ownership and socket permissions before sending a credential. Programmatic loopback HTTP needs an independently authenticated transport before use outside local development. Replace old HTTP configurations with stdio and revoke any credentials that might have been sent to another local process.
 
 The private Unix owner socket trusts all programs running under your OS account. While your wallet is unlocked, those programs can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. The socket requires the passphrase for unlock and the recovery identity for passphrase reset. Run agents that can execute arbitrary local commands under a separate OS account or in a sandbox that blocks the wallet and its socket.
+
+### Backups and authorization
+
+New encrypted backups include a format version and preserve browser insertion and observed-send records and hosted receipt chains. Keep the original encrypted backup and its recovery kit until you have opened it in the reader you plan to use. Older releases require the compatible reader from this source.
+
+The local wallet authenticates its most recent authorization state as well as its receipt head. A complete rollback of the wallet and its checkpoints requires an independent record of the latest state to detect.
+
+Codex CLI receives its local managed rules block. Gemini CLI and Claude Code use app-specific skill folders. An older copy of `~/.agents/skills/bleib-rules` or a project’s `.agents/skills/bleib-rules` can still be read by both Codex and Gemini. Review and remove that old copy if you used an earlier build.

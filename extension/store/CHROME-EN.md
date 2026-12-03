@@ -22,7 +22,7 @@ Switch their memory off. Once your memories are in your bleib, one tap on Switch
 
 Just enough, with a receipt. In any chat, bleib suggests the details that fit, like your aisle seat for a trip. You choose what to add: your tap on Add is the consent, and anything private always asks. In an empty message box, the bleib key lists your memories, and one click adds the one you pick. After you’ve added the same kind of detail twice in the same account and workspace, bleib offers Always add for those everyday details. From then on it adds them for you whenever a chat needs them, and you can switch that off on the memory. Private details, like health notes, ask every time, in bleib’s own approval card that the site can’t read; one tap on Share is your yes. Every share leaves a receipt in Activity, so you see exactly what each AI got. The AI site can read what bleib adds as soon as it’s in your message, before you press Send.
 
-A warning before you send. If your draft looks like it holds a secret, such as an API key, bleib tells you and offers a placeholder instead.
+bleib checks the start of your draft on your device for likely secrets and can replace a detected value with a placeholder. The AI website can read its own editor as soon as you type or paste.
 
 Choose Neutral, Graphite or Slate in Settings → Appearance. Neutral is the default.
 

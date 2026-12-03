@@ -35,7 +35,7 @@ The manifest’s `browser_specific_settings.gecko.data_collection_permissions.re
 | `websiteContent`, `personalCommunications` | User-authored drafts on enabled sites, explicitly selected files and copied text, and approved draft additions. |
 | `browsingActivity` | Checks the supported AI origin and chat context and records the origin of imports and shares. |
 | `personallyIdentifyingInfo`, `locationInfo`, `healthInfo`, `financialAndPaymentInfo` | Details in drafts, imports or memories. Sensitive details require explicit approval each time they are shared. |
-| `authenticationInfo` | Unlock handling and local likely-secret detection. The draft check offers replacement and does not transmit detected values. |
+| `authenticationInfo` | Unlock handling and local likely-secret detection. The AI website can read its editor as soon as a person types or pastes. The extension’s bounded check can replace detected text in the draft. |
 
 bleib does not collect telemetry, crash reports, site-wide browsing history or a copy of a wallet. It performs its own processing locally. Each supported AI needs site access and draft access. The first share asks separately. Always add is offered only after two confirmed one-time additions of the same category in the same account and workspace. If authorised, the site can see the exact approved details as soon as they enter its composer. bleib does not send the message. [Mozilla data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 

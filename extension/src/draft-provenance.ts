@@ -46,7 +46,10 @@ export class DraftProvenance {
   private owned: Span[] = [];
 
   observe(before: string, after: string, payload: string | null, deletion: boolean, selection?: Span) {
-    if (before.length > inspectionLimit || after.length > inspectionLimit) { this.clear(); return; }
+    if (before.length > inspectionLimit || after.length > inspectionLimit) {
+      this.observePrefix(before.slice(0, inspectionLimit), after.slice(0, inspectionLimit), payload, selection);
+      return;
+    }
     // Editors swap a trailing space for a no-break space and back as typing goes on; that is not a page change.
     if (spaces(before) !== spaces(this.known)) this.rebase(before);
     else this.known = before;
@@ -72,6 +75,19 @@ export class DraftProvenance {
     this.replaceRange(before, after, start, oldEnd, inserted, verified);
   }
 
+  private observePrefix(before: string, after: string, payload: string | null, selection?: Span) {
+    if (spaces(before) !== spaces(this.known)) this.rebase(before);
+    if (!selection || payload === null || selection.start >= inspectionLimit || selection.end > before.length) {
+      this.rebase(after);
+      return;
+    }
+    const { start, end } = selection;
+    const insert = payload.replace(/\r\n/gu, '\n').slice(0, inspectionLimit - start);
+    const expected = (before.slice(0, start) + insert + before.slice(end)).slice(0, inspectionLimit);
+    if (spaces(after.slice(0, expected.length)) === spaces(expected)) this.replaceRange(before, after, start, end, insert, true);
+    else this.rebase(after);
+  }
+
   // A change made between trusted edits (the page's own) is excluded; the person's earlier text stays theirs.
   private rebase(current: string) {
     const { start, oldEnd, inserted } = difference(this.known, current);
@@ -79,8 +95,9 @@ export class DraftProvenance {
   }
 
   replaceRange(before: string, after: string, start: number, oldEnd: number, inserted: string, owned: boolean) {
+    before = before.slice(0, inspectionLimit);
+    after = after.slice(0, inspectionLimit);
     if (spaces(before) !== spaces(this.known)) this.owned = [];
-    if (after.length > inspectionLimit) { this.clear(); return; }
     this.known = after;
     const newEnd = start + inserted.length;
     const delta = newEnd - oldEnd;
@@ -92,6 +109,8 @@ export class DraftProvenance {
     if (inserted && owned) next.push({ start, end: newEnd });
     this.owned = [];
     for (const span of next.sort((a, b) => a.start - b.start)) {
+      span.end = Math.min(span.end, after.length);
+      if (span.start >= span.end) continue;
       const previous = this.owned.at(-1);
       if (previous && span.start <= previous.end) previous.end = Math.max(span.end, previous.end);
       else this.owned.push(span);
@@ -99,13 +118,11 @@ export class DraftProvenance {
   }
 
   owns(value: string, span: Span) {
-    return spaces(value) === spaces(this.known) && this.owned.some(range => range.start <= span.start && range.end >= span.end);
+    return span.end <= inspectionLimit && spaces(value.slice(0, inspectionLimit)) === spaces(this.known) && this.owned.some(range => range.start <= span.start && range.end >= span.end);
   }
 
   shiftPrefix(before: string, prefix: string) {
-    if (before !== this.known || before.length + prefix.length > inspectionLimit) { this.clear(); return; }
-    this.known = prefix + before;
-    this.owned = this.owned.map(span => ({ start: span.start + prefix.length, end: span.end + prefix.length }));
+    this.replaceRange(before, prefix + before.slice(0, inspectionLimit), 0, 0, prefix, false);
   }
 
   clear() { this.known = ''; this.owned = []; }

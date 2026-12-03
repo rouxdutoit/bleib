@@ -1,3 +1,4 @@
+import { sha256 } from './primitives.js';
 import type { ChoiceHistory, MemoryCategory, SharingChoice } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import type { RuleMeta } from './working-rules.js';
@@ -140,6 +141,7 @@ export interface Proposal extends Proposed {
 }
 export interface Receipt {
   receipt_id: string;
+  chain?: 'device' | 'server';
   time: string;
   agent: string;
   agent_id: string;
@@ -169,6 +171,25 @@ export interface Receipt {
   prev_hash: string | null;
   hash: string;
 }
+export type ReceiptChain = 'legacy' | 'device' | 'server';
+
+export function receiptChain(receipt: Receipt): ReceiptChain {
+  return receipt.chain ?? 'legacy';
+}
+
+export function validReceiptChain(receipts: readonly Receipt[], chain: NonNullable<Receipt['chain']>,
+  previous: string | null = null, known?: ReadonlyMap<string, Receipt>) {
+  const seen = new Set<string>();
+  for (const { hash, ...body } of receipts) {
+    const matchesChain = body.chain === chain || (chain === 'device' && body.chain === undefined);
+    if (!matchesChain || known?.has(body.receipt_id) || seen.has(body.receipt_id) || body.prev_hash !== previous ||
+        sha256(canonical(body)) !== hash || sha256(body.content) !== body.content_digest) return false;
+    seen.add(body.receipt_id);
+    previous = hash;
+  }
+  return true;
+}
+
 // A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go;
 // `sent_entries` lists the entries still in a message from which some were removed.
 export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[] };

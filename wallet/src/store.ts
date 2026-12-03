@@ -181,7 +181,7 @@ export class Store extends JournalStore {
     const store = new Store(data, identity, envelope.recipient, beforeCommit);
     try {
       const checkpoint = await store.replay();
-      if (checkpoint?.count !== store.receipts.size) await store.writeReceiptHead();
+      if (checkpoint?.count !== store.receipts.size || checkpoint.authorization !== store.authorizationHead()) await store.writeReceiptHead();
       // Finish any interrupted file cleanup before publishing another replacement journal.
       await store.cleanRetiredJournal(await store.readJournalState());
       // Undo is kept only for the unlocked session that made the deletion.
@@ -277,8 +277,17 @@ export class Store extends JournalStore {
     return head;
   }
 
+  private authorizationHead() {
+    const ordered = <T>(records: ReadonlyMap<string, T>) => [...records.entries()].sort(([a], [b]) => a.localeCompare(b, 'en'));
+    return sha256(canonical({
+      agents: ordered(this.agents), grants: ordered(this.grants), rules: ordered(this.rules),
+      pairings: ordered(this.pairings), destinationBlocks: ordered(this.destinationBlocks),
+      privateKinds: [...this.privateKinds].sort(),
+    }));
+  }
+
   private async writeReceiptHead() {
-    const head = { count: this.receipts.size, hash: this.lastReceipt };
+    const head = { count: this.receipts.size, hash: this.lastReceipt, authorization: this.authorizationHead() };
     const bytes = await seal(this.recipient, JSON.stringify({ head, mac: this.headMac(head) }));
     await publish(this.receiptHeadPath, bytes, true);
   }
@@ -305,19 +314,23 @@ export class Store extends JournalStore {
   private async replay(onChange?: (change: Change) => Promise<void>) {
     this.#journal = (await this.readJournalState())?.directory ?? 'journal';
     const checkpoint = await this.readReceiptHead();
-    let checkpointMatched = !checkpoint || checkpoint.count === 0;
+    let checkpointMatched = !checkpoint || checkpoint.count === 0 && !checkpoint.hash;
+    let authorizationMatched = !checkpoint?.authorization || checkpoint.authorization === this.authorizationHead();
     const dir = join(this.home, this.#journal);
     const files = (await readdir(dir)).filter(name => !name.startsWith('.')).sort();
     for (const file of files) {
       if (file !== this.segment(this.sequence + 1)) throw new Error('Journal gap');
       const raw = await unseal(this.identity, await readFile(join(dir, file)));
       const { transaction, mac } = JSON.parse(raw) as { transaction: Transaction; mac: string };
+      if (!checkpoint?.authorization && transaction.authorizationCheckpoint) throw new Error('Authorization checkpoint is missing');
       if (!checkpoint && transaction.receiptCheckpoint) throw new Error('Receipt checkpoint is missing');
       this.accept(transaction, mac);
+      if (!authorizationMatched && checkpoint?.authorization === this.authorizationHead()) authorizationMatched = true;
       await onChange?.(transaction.change);
       if (checkpoint?.count === this.receipts.size && checkpoint.hash === this.lastReceipt) checkpointMatched = true;
     }
     if (!checkpointMatched) throw new Error('Receipt history differs from its checkpoint');
+    if (!authorizationMatched) throw new Error('Authorization history differs from its checkpoint');
     return checkpoint;
   }
 
@@ -326,7 +339,8 @@ export class Store extends JournalStore {
     try {
       const checkpoint = await copy.replay();
       if (!checkpoint || checkpoint.count !== this.receipts.size || checkpoint.hash !== this.lastReceipt ||
-          copy.receipts.size !== this.receipts.size || copy.lastReceipt !== this.lastReceipt) {
+          copy.receipts.size !== this.receipts.size || copy.lastReceipt !== this.lastReceipt ||
+          copy.authorizationHead() !== this.authorizationHead()) {
         throw new Error('Receipt history changed on disk');
       }
       return { count: copy.receipts.size, head: copy.lastReceipt };
@@ -340,14 +354,17 @@ export class Store extends JournalStore {
   }
 
   async commit(change: Change, updateReceiptHead = true) {
-    const hasReceipts = Boolean(change.receipts?.length);
+    const changesAuthorization = Boolean(change.agents?.length || change.grants?.length || change.rules?.length ||
+      change.removedRules?.length || change.destinationBlocks?.length || change.clearedDestinationBlocks?.length ||
+      change.pairings?.length || change.privateKinds !== undefined);
     const transaction = this.transaction(change);
+    if (changesAuthorization) transaction.authorizationCheckpoint = true;
     const mac = this.mac(transaction);
     const ciphertext = await seal(this.recipient, JSON.stringify({ transaction, mac }) + '\n');
     await publish(join(this.home, this.#journal, this.segment(transaction.sequence)), ciphertext, false,
       () => this.beforeCommit?.(change));
     this.apply(transaction, mac);
-    if (hasReceipts && updateReceiptHead) await this.writeReceiptHead();
+    if (updateReceiptHead && (changesAuthorization || change.receipts?.length)) await this.writeReceiptHead();
   }
 
   private journalStateMac(state: z.infer<typeof journalStateSchema>) {

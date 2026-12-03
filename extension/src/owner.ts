@@ -313,7 +313,10 @@ function eraseAndStartOver(view: OwnerView, first?: string) {
   showAlert(document.body, copy.eraseTitle, shell => {
     const output = alert();
     const erase = button(copy.eraseButton, async () => {
-      if (!view.report(await ownerMessage({ action: 'vault-start-over', confirmed: true }), output)) return;
+      erase.disabled = true;
+      const result = await ownerMessage({ action: 'vault-start-over', confirmed: true });
+      erase.disabled = false;
+      if (!view.report(result, output)) return;
       shell.close();
       startOverHere();
     });
@@ -435,6 +438,15 @@ async function render() {
     return;
   }
   if (!unlocked) {
+    if (vault?.phase === 'erasing') {
+      app.classList.add('lock-screen');
+      const retry = button(copy.eraseRetry, () => eraseAndStartOver(view), true);
+      const panel = element('section', '', 'card lock-card');
+      panel.append(element('p', copy.erase_pending), retry);
+      app.replaceChildren(info, flash, panel);
+      retry.focus();
+      return;
+    }
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
     const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
     if (revision !== version) return;

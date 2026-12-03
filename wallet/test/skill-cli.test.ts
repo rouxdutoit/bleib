@@ -61,22 +61,20 @@ function run(args: string[], input = '') {
   });
 }
 
-it('syncs the block and the bleib-rules skill after one confirmation and removes both', async () => {
+it('syncs and removes the Codex block without writing a shared skill', async () => {
   reply = request => request.action === 'status' ? { state: 'ready' } : request.action === 'working-rules'
     ? { state: 'released', receipt_id: 'r', content: request.mode === 'remove' ? '' : '- Use plain words.\n- Codex only.',
       skill: request.mode === 'remove' ? '' : '- Use plain words.' } : { state: 'denied' };
   const first = await run(['sync', 'codex'], 'y\n');
   expect(first).toMatchObject({ code: 0 });
-  expect(first.stdout).toContain('Skill: ' + join(home, '.agents/skills/bleib-rules/SKILL.md'));
+  expect(first.stdout).not.toContain('Skill: ');
   expect(first.stdout).toContain('+ - Use plain words.');
-  expect(first.stdout).toContain('Updated the bleib block and the bleib-rules skill.');
-  const skill = await readFile(join(home, '.agents/skills/bleib-rules/SKILL.md'), 'utf8');
-  expect(skill).toContain('- Use plain words.');
-  expect(skill).not.toContain('Codex only');
+  expect(first.stdout).toContain('Updated the bleib block.');
+  await expect(stat(join(home, '.agents/skills/bleib-rules'))).rejects.toThrow();
   expect(await readFile(join(home, '.codex/AGENTS.md'), 'utf8')).toContain('- Codex only.');
   expect((await run(['sync', 'codex'], 'y\n')).stdout).toContain('up to date');
   const removed = await run(['sync', 'codex', '--remove'], 'y\n');
-  expect(removed.stdout).toContain('Removed the bleib block and the bleib-rules skill.');
+  expect(removed.stdout).toContain('Removed the bleib block.');
   await expect(stat(join(home, '.agents/skills/bleib-rules'))).rejects.toThrow();
   expect((await run(['sync', 'codex', '--remove'])).stdout).toContain('no bleib block');
 });
@@ -90,7 +88,7 @@ it('writes project skill folders on request and gives Claude Code its block rule
   expect(result.stdout).toContain('can be committed');
   expect(await readFile(join(project, '.claude/skills/bleib-rules/SKILL.md'), 'utf8')).toContain('- Use plain words.');
   const older = await run(['sync', 'gemini'], 'y\n');
-  expect(older.stdout).toContain('Update bleib in your browser');
+  expect(older.stdout).toContain('.gemini/skills/bleib-rules');
   await expect(stat(join(home, '.agents/skills/bleib-rules'))).rejects.toThrow();
 });
 
@@ -119,7 +117,7 @@ it('stages skills from the skill folders and from a zip as one review, skipping 
 
 it('names the skill folder bleib keeps current when connecting a coding tool', async () => {
   // Codex connects through its own CLI, so these runs use the tools whose settings bleib writes in the test home.
-  expect((await run(['connect', 'gemini'])).stdout).toContain('keeps the skill in ~/.agents/skills/bleib-rules current');
+  expect((await run(['connect', 'gemini'])).stdout).toContain('keeps the skill in ~/.gemini/skills/bleib-rules current');
   expect((await run(['connect', 'claude-code'])).stdout).toContain('~/.claude/skills/bleib-rules');
   expect((await run(['connect', 'cursor'])).stdout).not.toContain('skill');
 });

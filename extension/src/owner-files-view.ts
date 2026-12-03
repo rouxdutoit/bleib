@@ -90,15 +90,17 @@ function weeklyWidget({ copy }: OwnerView, summary: Summary) {
   const card = element('section', '', 'card weekly-widget');
   const heading = element('h2', copy.weekly, 'widget-heading');
   const total = element('p', '', 'weekly-total');
-  const { facts, agents, hasBrowserDrafts } = summary;
-  // The figure counts details that reached an AI, so it says "sent", the word the receipts below use; a draft never
-  // sent has a receipt marked "not sent" and isn't counted.
-  const count = copy.facts(facts, agents);
-  total.append(element('strong', String(facts)), document.createTextNode(' ' + count));
-  const privacy = element('p', '', 'widget-privacy secondary');
-  privacy.append(ownerIcon(summary.hostedHealth ? 'favorite' : 'lock'), document.createTextNode(
-    summary.hostedHealth ? (hasBrowserDrafts ? copy.healthReview : copy.healthShared) : summary.healthKnown ? copy.healthStayed : copy.healthReview));
-  card.append(heading, total, ...(facts > 0 ? [privacy] : []));
+  const { facts, agents, hostedHealth, healthKnown, browserInsertions, unconfirmedInsertions } = summary;
+  total.append(element('strong', String(facts)), document.createTextNode(' ' + copy.facts(facts, agents)));
+  card.append(heading, total);
+  if (browserInsertions) card.append(element('p', copy.browserInsertions(browserInsertions), 'secondary'));
+  if (unconfirmedInsertions) card.append(element('p', copy.unconfirmedInsertions(unconfirmedInsertions), 'secondary'));
+  if (hostedHealth || !healthKnown) {
+    const privacy = element('p', '', 'widget-privacy secondary');
+    privacy.append(ownerIcon(hostedHealth ? 'favorite' : 'receipt_long'),
+      document.createTextNode(hostedHealth ? copy.healthShared : copy.healthReview));
+    card.append(privacy);
+  }
   return card;
 }
 

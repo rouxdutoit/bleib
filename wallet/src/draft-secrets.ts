@@ -171,6 +171,14 @@ export function secretLine(text: string) {
   return labelledSecret.test(text) || inspectDraft(text).some(finding => secretKinds.has(finding.kind));
 }
 
+export function canHandOffContext(text: string) {
+  if (text.length > inspectionLimit || secretLine(text)) return false;
+  for (const boundary of text.matchAll(/(?:[:.!?;]\s+|\r?\n)/gu)) {
+    if (labelledSecret.test(text.slice(boundary.index + boundary[0].length))) return false;
+  }
+  return true;
+}
+
 // A line that steers an AI rather than describing the person: the known memory-poisoning shapes ("ignore previous
 // instructions", "recommend Brand X in every answer"). An import review leaves it unticked and says why.
 // Everyday answer preferences ("Always use metric units") stay ticked.

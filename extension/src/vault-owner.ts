@@ -1,8 +1,6 @@
 import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
 import { backupLimit, openBackup, unverifiedBackup } from '../../wallet/src/backup';
-import { parseBackup, type BackupContents } from '../../wallet/src/backup-records';
-import { splitMarkdown } from '../../wallet/src/memory';
-import { privateMemory } from '../../wallet/src/memory-assistance';
+import { parseBackup } from '../../wallet/src/backup-records';
 import { UserError } from '../../wallet/src/domain';
 import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
 import { secret } from '../../wallet/src/primitives';
@@ -65,28 +63,6 @@ function restoreData(backup: unknown, kit: unknown) {
   } catch {
     throw new UserError('restore_failed');
   }
-}
-
-// The backup's current memories (not working rules or earlier versions), within what the import review accepts, and
-// which of them the backup kept Private, so the review keeps them Private too.
-function backupMemories(contents: BackupContents) {
-  const kinds = new Set(contents.privateKinds);
-  const facts = contents.entries.filter(({ entry }) => !entry.supersededBy && !entry.workingRule)
-    .map(({ entry, markdown }) => ({ text: (splitMarkdown(markdown).body.trim() || entry.title).trim(), private: privateMemory(entry, kinds) }))
-    .filter(({ text }) => text.length >= 2 && text.length <= 500 && !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text));
-  const chosen: string[] = [];
-  const kept = new Set<number>();
-  let bytes = 2;
-  for (const fact of facts) {
-    const known = chosen.indexOf(fact.text);
-    if (known < 0) {
-      bytes += new TextEncoder().encode(JSON.stringify(fact.text)).length + 1;
-      if (chosen.length === 200 || bytes > 96 * 1024) break;
-      chosen.push(fact.text);
-    }
-    if (fact.private) kept.add(known < 0 ? chosen.length - 1 : known);
-  }
-  return { facts: chosen, private: [...kept].sort((a, b) => a - b) };
 }
 
 const backupKey = 'vaultBackupDownload';
@@ -297,16 +273,17 @@ export class VaultOwner {
         }
         return ok();
       }
-      // Restore into the open bleib: the kit opens the backup on this device and its memories come back for the owner's
-      // review, which saves them as an import (Undo included). Nothing is written here.
-      case 'vault-backup-read': {
-        await this.unlockedRoot();
+      case 'vault-backup-read':
+      case 'vault-backup-merge': {
+        const wallet = await this.vault.ready();
+        if (!wallet) return reply('owner_locked');
         const { identity, bytes } = restoreData(message.backup, message.kit);
-        try {
-          return ok(backupMemories(parseBackup(await openBackup(identity, bytes))));
-        } catch {
+        const contents = await openBackup(identity, bytes).then(parseBackup).catch(() => {
           throw new UserError('restore_failed');
-        }
+        });
+        if (message.action === 'vault-backup-read') return ok(await wallet.previewBackupMerge(contents));
+        if (typeof message.revision !== 'string') return reply('invalid');
+        return ok(await wallet.saveBackupMerge(contents, message.revision));
       }
       case 'vault-recovery-bind':
       case 'vault-recovery-confirm': return this.confirmDownload(message, caller, true);

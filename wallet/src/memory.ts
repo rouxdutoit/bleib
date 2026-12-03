@@ -1,3 +1,4 @@
+import { placedMemory } from './memory-assistance.js';
 import { relevance, safeExcerpt } from './local-memory.js';
 import { parse, stringify } from 'yaml';
 import * as z from 'zod';
@@ -92,14 +93,16 @@ const dateExpired = (input: unknown, now: number, endOfDay = false) => {
   return !Number.isFinite(parsed) || parsed < now;
 };
 
-// An everyday memory kept out of every AI (an export the person chose not to share). A Private memory is never kept
-// out this way: it is offered and asks each time, as "Save to bleib?" promises, even
-// one an earlier version stored as owner-only.
-export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true && !entry.sensitive;
+// Keep explicit owner-only entries outside every AI release, including private approvals.
+export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true;
 
 export async function activeMemory(store: Store, entry: Entry, now: number) {
   if (keptFromAIs(entry) || entry.supersededBy) return;
   const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+  const imported = object(metadata.x_import);
+  // Earlier importers could mark an unplaced fact ordinary. Keep those notes in the library until the owner reviews them.
+  if (!entry.sensitive && metadata.x_classification_confirmed !== true &&
+      ['ChatGPT', 'Claude', 'Gemini', 'bleib'].includes(String(imported.format)) && !placedMemory(body.trim())) return;
   if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
       dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
       (metadata.valid_from !== undefined &&

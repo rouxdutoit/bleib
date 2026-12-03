@@ -1,3 +1,4 @@
+import { erasePending } from './erase-state';
 import { identityToRecipient, recoveryKeyLine, recoveryText } from '../../wallet/src/age';
 import { closeModels } from './model-client';
 import { canonical, UserError } from '../../wallet/src/domain';
@@ -61,6 +62,8 @@ export async function renewProviderScope(site: Site) {
 }
 
 export class BrowserVault {
+  constructor(private readonly onLocked: () => void = () => {}) {}
+
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
   private readonly picker = new LocalPicker(openPicker);
@@ -74,6 +77,7 @@ export class BrowserVault {
     closeModels();
     this.picker.release();
     this.active = undefined;
+    this.onLocked();
     void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()]).catch(() => {});
   } });
   private policy?: LockSettings;
@@ -185,15 +189,20 @@ export class BrowserVault {
 
   async ready() {
     await trusted;
-    if (this.active?.expires && this.active.expires > Date.now() && (await this.wallet.ownerStatus()).unlocked) {
+    if (await erasePending()) return;
+    const stored = await memoryStorage.get([sessionKey, idleKey]);
+    const session = stored[sessionKey] as Session | undefined;
+    if (!session) {
+      if (this.active) await this.lock();
+      return this.restoreKept();
+    }
+    if (this.active?.generation === session.generation && this.active.expires > Date.now() &&
+        (await this.wallet.ownerStatus()).unlocked) {
       const root = await readRoot();
       if (root?.id === this.active?.id) return this.wallet;
       await this.lock();
       throw new UserError('storage_lost');
     }
-    const stored = await memoryStorage.get([sessionKey, idleKey]);
-    const session = stored[sessionKey] as Session | undefined;
-    if (!session) return this.restoreKept();
     const idle = stored[idleKey] as IdleDeadline | undefined;
     const saved = idle?.generation === session.generation ? { ...session, expires: Math.max(session.expires, idle.expires) } : session;
     if (saved.expires <= Date.now()) {
@@ -227,6 +236,7 @@ export class BrowserVault {
   }
 
   private async closeSession() {
+    if (this.active) this.onLocked();
     this.active = undefined;
     closeModels();
     this.picker.release();
