@@ -7,6 +7,7 @@
 - Implementer
 - Independent reviewer
 - Base and latest candidate commits
+- Tested PR merge commit and CI run
 - Next action or blocker
 
 ## Checks and review

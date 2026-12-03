@@ -64,11 +64,8 @@ jobs:
         working-directory: extension
       - run: npx --no-install playwright install --with-deps chromium firefox
         working-directory: extension
-      - name: Offline Chromium fixture
+      - name: Offline Chromium and Firefox fixtures
         run: npm run test:browser
-        working-directory: extension
-      - name: Offline Firefox fixture
-        run: npm run test:firefox
         working-directory: extension
 
   website:
