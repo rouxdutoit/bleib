@@ -115,6 +115,10 @@ const sources = [
     content: '';
   }
 
+  @media (width >= 54rem) {
+    .memory-stream { inline-size: min(100%, 28.5rem); }
+  }
+
   @media (width < 54rem) {
     .memory-stream {
       --memory-fade-top: 2.75rem;

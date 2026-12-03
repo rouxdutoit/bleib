@@ -84,7 +84,7 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-hero-with-answer .restart-hero-main {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   column-gap: clamp(2.5rem, 6vw, 6rem);
   padding-block: 5rem;
