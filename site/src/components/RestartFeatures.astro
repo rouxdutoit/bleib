@@ -64,10 +64,12 @@ const features = [
     stage.addEventListener('bleib:replay-ready', () => {
       button.hidden = false;
       button.removeAttribute('aria-disabled');
+      button.removeAttribute('tabindex');
     });
     button.addEventListener('click', () => {
       if (button.hasAttribute('aria-disabled')) return;
       button.setAttribute('aria-disabled', 'true');
+      button.tabIndex = -1;
       example.dispatchEvent(new Event('bleib:replay'));
     });
   }
@@ -164,7 +166,7 @@ const features = [
 
   .demo-replay:not([hidden]) { display: grid; }
   .demo-replay :global(svg) { inline-size: 1rem; block-size: 1rem; }
-  .demo-replay[aria-disabled='true'] { opacity: .5; cursor: default; }
+  .demo-replay[aria-disabled='true'] { opacity: 0; pointer-events: none; }
   .demo-replay:not([aria-disabled]):hover { color: var(--ink); }
 
   @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
