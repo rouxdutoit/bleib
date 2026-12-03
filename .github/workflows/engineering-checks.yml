@@ -37,7 +37,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test -- --maxWorkers=4
+      - name: Wallet tests
+        run: npm test -- --maxWorkers=4 --exclude test/provider-import.test.ts
+      # The large bilingual import test uses ONNX and timed out alongside the full suite.
+      - name: Provider import tests in isolation
+        run: npx --no-install vitest run test/provider-import.test.ts
 
   extension:
     name: Browser extension baseline
