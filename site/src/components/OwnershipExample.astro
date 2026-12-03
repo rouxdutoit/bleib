@@ -269,6 +269,12 @@ const summary = {
   .portable-destinations li:first-child { --portable-selected: 1; }
   .portable-destinations li :global(.logo) { filter: grayscale(calc(1 - var(--portable-selected))); }
 
+  @media (width < 23rem) {
+    .portable-example { padding-inline: .625rem; }
+    .portable-destinations { gap: .125rem; }
+    .portable-destinations li { padding-inline: .25rem; }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     [data-example-play] .portable-destinations li {
       animation-duration: 5.5s;
