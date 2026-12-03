@@ -282,6 +282,11 @@ const summary = {
     white-space: nowrap;
   }
 
+  .portable-destinations li :global(.logo) {
+    position: relative;
+    inset-block-start: -.5px;
+  }
+
   @media (width < 22rem) {
     .portable-example { --portable-chip-size: 4.5rem; }
   }

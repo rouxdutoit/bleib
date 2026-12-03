@@ -42,11 +42,13 @@ const features = [
         <h3 id={`restart-${kind}-title`}>{title}</h3>{' '}<p><RichText text={detail} /></p>
       </header>
       <div class="feature-stage" data-feature-replay>
-        <ProductDemo {lang} {kind} />
-        <div class="demo-replay-slot">
-          <button type="button" class="demo-replay" hidden
-            aria-label={replayLabel} aria-describedby={`restart-${kind}-title`} title={replayLabel}
-            set:html={icon('replay')} />
+        <div class="feature-demo">
+          <ProductDemo {lang} {kind} />
+          <div class="demo-replay-slot">
+            <button type="button" class="demo-replay" hidden
+              aria-label={replayLabel} aria-describedby={`restart-${kind}-title`} title={replayLabel}
+              set:html={icon('replay')} />
+          </div>
         </div>
       </div>
     </article>
@@ -122,9 +124,7 @@ const features = [
 
   .feature-stage {
     display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: .25rem;
+    place-items: center;
     min-inline-size: 0;
     min-block-size: clamp(23.75rem, 42vw, 30rem);
     padding: clamp(1rem, 3vw, 2.5rem);
@@ -132,10 +132,21 @@ const features = [
     background: var(--restart-panel);
   }
 
-  .demo-replay-slot {
+  .feature-demo {
+    position: relative;
     display: grid;
     justify-items: center;
-    min-block-size: 1.75rem;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .demo-replay-slot {
+    position: absolute;
+    inset-block-start: calc(100% + .5rem);
+    inset-inline: 0;
+    display: grid;
+    justify-items: center;
+    pointer-events: none;
   }
 
   .demo-replay {
@@ -148,12 +159,17 @@ const features = [
     background: transparent;
     color: var(--muted);
     cursor: pointer;
+    pointer-events: auto;
   }
 
   .demo-replay:not([hidden]) { display: grid; }
   .demo-replay :global(svg) { inline-size: 1rem; block-size: 1rem; }
   .demo-replay[aria-disabled='true'] { opacity: .5; cursor: default; }
   .demo-replay:not([aria-disabled]):hover { color: var(--ink); }
+
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    .feature-stage { padding-block: 2.5rem; }
+  }
 
   @media (prefers-reduced-motion: reduce), (scripting: none) {
     .demo-replay-slot { display: none; }
