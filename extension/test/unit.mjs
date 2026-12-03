@@ -624,7 +624,7 @@ test('Edge listings and artwork meet Partner Center upload limits', async () => 
     ['edge/logo-300.png', 300, 300], ['art/promo-small-440x280.png', 440, 280], ['art/promo-large-1400x560.png', 1400, 560],
   ];
   for (const locale of ['en', 'de']) {
-    for (const screenshot of ['01-your-bleib', '02-import', '03-add', '04-saved', '05-before-you-send']) {
+    for (const screenshot of ['01-your-bleib', '02-import', '03-add', '04-added']) {
       images.push([`art/${locale}/${screenshot}.png`, 1280, 800]);
     }
   }

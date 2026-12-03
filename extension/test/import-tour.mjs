@@ -19,6 +19,7 @@ import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-
 import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { chooseChatFeedback } from './first-import.mjs';
 
 const places = ['chatgpt', 'claude', 'gemini'];
 const brands = ['ChatGPT', 'Claude', 'Gemini'];
@@ -212,6 +213,7 @@ async function openOwner(locale) {
   // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
   await page.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
+  if (axOwner !== '7') await chooseChatFeedback(page, 'full');
   return page;
 }
 

@@ -13,6 +13,7 @@ import { rowState, running, stalled, type EmptyState, type LiveRun } from './imp
 import { memoryOffLine, pauseAdvice } from './memory-guide';
 import { practiceTask } from './practice-task';
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
+import { setupFeedback } from './owner-chat-feedback';
 import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton, setLines } from './ui/elements';
 import { alert, fieldError, input } from './ui/forms';
@@ -53,7 +54,8 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     // In Setup Assistant the privacy line sits with the buttons, so the list keeps the step's room.
     const footer = element('div', '', 'setup-footer-stack');
     footer.append(...(picker.notice ? [picker.notice] : []), setupActions(picker.primary, picker.after));
-    setupStep(mount, title, picker.body, footer);
+    const setupBody = existing ? picker.body : [setupFeedback(view.language), ...picker.body];
+    setupStep(mount, title, setupBody, footer);
   } else dialog(view, title, shell => {
     shell.classList.add('import-checklist-dialog');
     const picker = body(() => shell.close());
@@ -124,8 +126,9 @@ function choiceSheet(view: OwnerView, close: () => void, mount?: HTMLElement, sk
   const rows = listRows();
   rows.classList.add('import-checklist', 'import-tiles');
   const output = alert();
-  const intro = element('p', t('Choose the AIs you use. bleib asks each one what it remembers about you.',
-    'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'));
+  const intro = element('p', mount ? t('Choose the AIs you use.', 'Wähle die KIs, die du nutzt.') :
+    t('Choose the AIs you use. bleib asks each one what it remembers about you.',
+      'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'));
   const selection = new Map<Site, HTMLInputElement>();
   const signedIn: Partial<Record<Site, boolean>> = {};
   const statuses = new Map<Site, HTMLElement>();

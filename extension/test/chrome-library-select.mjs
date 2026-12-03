@@ -14,6 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chatPage, session } from './chrome-loop5.mjs';
 import { checkDesktopDesign } from './design-check.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
+import { invokeAddDetails } from './chrome-session.mjs';
 
 const shots = process.env.BLEIB_SBS_DIR;
 
@@ -64,10 +65,7 @@ export async function checkComposerSearch(build, locale = 'en-US') {
       document.addEventListener('keydown', event => window.seenKeys.push(event.key));
     });
     await chat.editor.click();
-    // The key opens its menu once it knows its picks.
-    await waitFor(async () => (await named(chat.page, 'button', new RegExp(`^${t('Use from bleib', 'Aus bleib einfügen')}$`, 'u')))
-      .some(node => node.properties?.some(item => item.name === 'hasPopup' && item.value.value === 'menu')), 'the key has no picks');
-    await chat.click('button', t('Use from bleib', 'Aus bleib einfügen'));
+    await invokeAddDetails(s.owner, chat.page);
     const tabs = s.context.pages().length;
     await picture(chat.page, `${locale}-composer-menu`);
     assert.equal((await named(chat.page, 'searchbox', /./u)).length, 0, 'the closed search sheet is on screen');

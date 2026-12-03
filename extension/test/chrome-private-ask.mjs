@@ -18,6 +18,7 @@ import { chatPage, session } from './chrome-loop5.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { askFrame, pressFrameButton, pressShare, probe } from './private-ask-helpers.mjs';
 import { checkPrivateClickjack } from './chrome-clickjack.mjs';
+import { invokeAddDetails } from './chrome-session.mjs';
 
 async function waitFor(read, message, timeout = 15_000) {
   const expires = performance.now() + timeout;
@@ -192,9 +193,7 @@ export async function checkPrivateAskLeaks(build) {
       const view = await chatPage(t.context, 'https://chatgpt.com/' + query);
       await view.page.setViewportSize({ width: 360, height: 760 });
       await view.editor.click();
-      await waitFor(async () => (await view.nodes()).some(node => node.name?.value === 'Use from bleib' &&
-        node.properties?.some(item => item.name === 'hasPopup' && item.value.value === 'menu')), 'the key has no picks');
-      await view.click('button', 'Use from bleib');
+      await invokeAddDetails(t.owner, view.page);
       await view.click('menuitem', 'Health · Private');
       const frame = await askFrame(view.page);
       // The frame reports its drawn height through the worker after it loads. Compare the same settled state for

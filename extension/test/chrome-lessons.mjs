@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
-import { attachPopup, brandedChrome, developerMode } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, developerMode, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
@@ -84,7 +84,7 @@ async function setUp(browser) {
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
-  await skipFirstImport(owner);
+  await skipFirstImport(owner, { feedback: 'full' });
   const call = message => owner.evaluate(message => window.bleibFixtureOwner(message), message);
   const send = message => owner.evaluate(message => chrome.runtime.sendMessage(message), message);
   for (const [body, kind, category] of memories) {
@@ -210,10 +210,7 @@ async function keys({ send, worker }, context) {
   assert.equal(await editor.evaluate(node => node.contains(document.activeElement)), true, 'focus stays in the composer');
   const line = text => text.split('\n')[0];
   const seen = [line(first)];
-  const shortcut = () => worker.evaluate(async href => {
-    const tab = (await chrome.tabs.query({})).find(item => item.url === href);
-    await chrome.tabs.sendMessage(tab.id, { action: 'add-shortcut', href }, { frameId: 0 });
-  }, chat.url());
+  const shortcut = () => invokeAddDetails(worker, chat);
   for (let press = 0; press < (details > 1 ? details + 1 : 1); press++) {
     const before = await draft(chat);
     await shortcut();
@@ -254,7 +251,7 @@ async function keys({ send, worker }, context) {
 // The ask is a WAI-ARIA toolbar every control of which the keyboard and a screen reader reach (APPLY 3): the composer
 // describes the key path, a mounted status speaks the ask, Alt+Shift+↓ moves in, arrows move, Tab goes back, and the
 // … menu's Not on This Site and Don't Suggest {Kind} stick and undo from their tell.
-async function askAccess({ send }, context) {
+async function askAccess({ send, worker }, context) {
   const chat = await chatPage(context, 'claude');
   await bleibReady(chat);
   const editor = chat.getByRole('textbox', { name: 'Message' });
@@ -329,15 +326,16 @@ async function askAccess({ send }, context) {
   await waitFor(async () => !(await send({ action: 'ask-preferences' })).value.exclusions.length, 'undone');
   await waitFor(inEditor, 'undo returns to the draft');
   await chat.keyboard.press('Escape');
-  // Paused on this site, the composer's key is grey and says so; Resume brings bleib back.
+  // The keyboard command opens the paused status on request. Resume brings bleib back.
   await send({ action: 'ask-preference-change', change: { type: 'not-on-site', site: 'claude' } });
   await chat.reload();
   await bleibReady(chat);
   await editor.click();
   const mark = chat.locator('aside .composer-status');
+  assert.equal(await mark.count(), 0);
+  await invokeAddDetails(worker, chat);
   await mark.waitFor();
   assert.equal(await mark.getAttribute('aria-label'), 'bleib is paused on this site');
-  await mark.click();
   await chat.locator('aside [role=menuitem]', { hasText: 'Resume on This Site' }).click();
   await waitFor(async () => await status(chat) === 'active', 'resumed');
   // A keyboard Add returns the caret to the draft and speaks what was added.
@@ -355,7 +353,7 @@ async function askAccess({ send }, context) {
   await waitFor(async () => (await chat.locator('p.visually-hidden[role=status]').first().textContent()) === '', 'the spoken Added stays in the live region', 12_000);
   assert.equal(await chat.evaluate(() => window.find('Alt+Shift+Down Arrow to undo')), false, 'the page can still find the spoken Added');
   await chat.close();
-  results.push('Ask access: described on the composer, spoken once, a toolbar reached by Alt+Shift+Down, menu and tell by keyboard, paused key resumes');
+  results.push('Ask access: described on the composer, spoken once, a toolbar reached by Alt+Shift+Down, menu and tell by keyboard, resuming through the requested status menu');
 }
 
 async function exclusions({ send }, context) {
@@ -536,7 +534,7 @@ async function setupCheckView({ owner, id }) {
 
 // Journey loop 4 P0-1: Disconnect asks first, leaves an Undo and a Reconnect, and every place tells the truth: the
 // chat says bleib is off and turns it back on, Setup Check and Chat Access read Disconnected, and Chat Access on reconnects.
-async function disconnectJourney({ owner, id, send, call }, context) {
+async function disconnectJourney({ owner, id, send, call, worker }, context) {
   const chat = await chatPage(context, 'chatgpt');
   await bleibReady(chat);
   const editor = chat.getByRole('textbox', { name: 'Message' });
@@ -580,15 +578,14 @@ async function disconnectJourney({ owner, id, send, call }, context) {
   await button(sheet, 'Done').click();
   await away.getByText('Disconnected', { exact: true }).waitFor();
 
-  // The chat says so at the composer and when a task is typed, and turns back on from there.
+  // The chat says so when a task is typed and can turn back on from there.
   await waitFor(async () => await status(chat) === 'disconnected', 'the open chat hears it is off');
   await chat.reload();
   await bleibReady(chat);
   await waitFor(async () => await status(chat) === 'disconnected', 'disconnected after a reload');
   await editor.click();
   const mark = chat.locator('aside .composer-status');
-  await mark.waitFor();
-  assert.equal(await mark.getAttribute('aria-label'), 'bleib is off for ChatGPT');
+  assert.equal(await mark.count(), 0);
   await editor.pressSequentially(query);
   const notice = chat.locator('aside .notification').filter({ hasText: 'bleib is off for ChatGPT' });
   await notice.waitFor();
@@ -618,16 +615,18 @@ async function disconnectJourney({ owner, id, send, call }, context) {
   await waitFor(() => askShowing(chat), 'the ask is back for the same task');
   assert.equal((await send({ action: 'setup-check' })).value.find(item => item.id === 'ai:chatgpt').state, 'ok');
 
-  // From the composer's mark, and then from Chat Access and the AIs row.
+  // From the on-demand composer menu, and then from Chat Access and the AIs row.
   const agent = (await call({ action: 'owner', command: { action: 'grants' } })).value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
   assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
   await waitFor(async () => await status(chat) === 'disconnected', 'disconnected again');
   await chat.reload();
   await bleibReady(chat);
   await editor.click();
-  await mark.click();
+  await invokeAddDetails(worker, chat);
+  await mark.waitFor();
+  assert.equal(await mark.getAttribute('aria-label'), 'bleib is off for ChatGPT');
   await confirmIn(() => chat.locator('aside [role=menuitem]', { hasText: 'Turn On' }).click());
-  await waitFor(async () => await status(chat) === 'active', 'the mark turns it on');
+  await waitFor(async () => await status(chat) === 'active', 'the requested menu turns it on');
   assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
   await owner.reload();
   await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).waitFor();
@@ -641,7 +640,7 @@ async function disconnectJourney({ owner, id, send, call }, context) {
   await owner.locator('.ai-settings-row:not([data-disconnected])').filter({ hasText: 'ChatGPT' }).first().waitFor();
   await waitFor(async () => await status(chat) === 'active', 'Reconnect in the list reaches the chat');
   await chat.close();
-  results.push('P0-1 Disconnect asks, undoes and reconnects; the chat, Setup Check and Chat Access say Disconnected; Turn On, the mark, Chat Access and Reconnect bring it back');
+  results.push('P0-1 Disconnect asks, undoes and reconnects; the chat, Setup Check and Chat Access say Disconnected; Turn On, the requested menu, Chat Access and Reconnect bring it back');
 }
 
 // L10: the one-time tell at the top centre on open, retired as it shows, with Settings opening the place it names.

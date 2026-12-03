@@ -7,9 +7,9 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome } from './chrome-session.mjs';
+import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
@@ -24,6 +24,7 @@ const results = [];
 const shots = process.env.BLEIB_JOURNEY_SHOTS;
 const shot = (page, name) => shots ? page.screenshot({ path: `${shots}/${name}.png` }) : undefined;
 const byName = (scope, name) => scope.getByRole('button', { name, exact: true });
+const feedbackStep = page => page.locator('[data-chat-feedback]');
 
 async function waitFor(read, message, timeout = 8000) {
   const expires = performance.now() + timeout;
@@ -68,13 +69,26 @@ function serve() {
   };
   refresh();
   addEventListener('hashchange', refresh);
+  if (new URL(location.href).searchParams.has('feedbackDock')) {
+    document.addEventListener('keydown', event => {
+      const editor = event.target;
+      if (!event.isTrusted || event.key !== 'Enter' || event.shiftKey || !editor.matches('.composer-dock [contenteditable]')) return;
+      event.preventDefault();
+      window.events.push({ type: 'user-enter', value: editor.innerText });
+      editor.replaceChildren();
+      editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      document.querySelectorAll('.greeting, .greeting-note').forEach(node => node.remove());
+      document.querySelector('.composer-dock').classList.remove('centred');
+      history.pushState({}, '', '/chatgpt/c/feedback-dock');
+    });
+  }
 </script></main>`));
   });
   server.listen(port, '127.0.0.1');
   return server;
 }
 
-async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light' } = {}) {
+async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light', beforeImport } = {}) {
   const de = locale === 'de-DE';
   const browser = await brandedChrome(locale, color, true);
   await browser.context.route(/^https?:\/\//u, route =>
@@ -88,6 +102,8 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await byName(owner, de ? 'Dein bleib erstellen' : 'Create Your bleib').click();
+  if (beforeImport) await beforeImport(owner);
+  else await chooseChatFeedback(owner, 'full');
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring your memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
@@ -99,12 +115,170 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   return { browser, context: browser.context, owner, base, call };
 }
 
-async function chat(context, site = 'chatgpt') {
+async function chat(context, site = 'chatgpt', query = '') {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(origin + fixturePaths[site].chat);
+  await page.goto(origin + fixturePaths[site].chat + query);
   await page.locator('html > div[popover]').waitFor({ state: 'attached' });
   return page;
+}
+
+const feedbackChoices = [
+  ['quiet', 'Only when needed', 'Nur wenn nötig'],
+  ['logo', 'Small icon', 'Kleines Symbol'],
+  ['full', 'Show what bleib added', 'Zeigen, was bleib hinzugefügt hat'],
+];
+
+function chooseOnboardingFeedback(mode, locale) {
+  return async owner => {
+    const feedback = feedbackStep(owner);
+    const de = locale === 'de-DE';
+    const step = owner.getByRole('region', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories', exact: true });
+    await step.locator('[data-chat-feedback]').waitFor();
+    assert.equal(await feedback.getByRole('radio').count(), 3);
+    assert.equal(await feedback.getByRole('radio', { name: feedbackChoices[0][de ? 2 : 1] }).isChecked(), true);
+    assert.equal(await feedback.getByRole('button').count(), 0, 'notification choice adds a separate setup action');
+    if (mode === 'logo') {
+      await feedback.locator('input[value="quiet"]').focus();
+      await owner.keyboard.press('ArrowDown');
+    }
+    if (mode === 'full') await feedback.getByRole('radio', { name: feedbackChoices[2][de ? 2 : 1] }).check();
+    assert.equal(await feedback.locator(`input[value="${mode}"]`).isChecked(), true);
+    await shot(owner, `feedback-onboarding-${locale}-${mode}`);
+  };
+}
+
+async function openFeedbackSettings({ owner, base }, mode) {
+  await owner.goto(base + '/owner.html#settings/appearance');
+  const control = owner.locator('#chat-feedback');
+  await control.waitFor();
+  await waitFor(async () => await control.inputValue() === mode, `Appearance does not show ${mode}`);
+  return control;
+}
+
+async function checkFeedbackChoice(session, mode) {
+  await openFeedbackSettings(session, mode);
+  const { owner } = session;
+  await owner.getByRole('button', { name: /^(?:Back to Settings|Zurück zu den Einstellungen)$/u }).click();
+  await owner.locator('[data-settings-pane="overview"] [data-settings-link="appearance"]').click();
+  await waitFor(async () => await owner.locator('#chat-feedback').inputValue() === mode, `reopening Appearance forgot ${mode}`);
+  await session.owner.reload();
+  await openFeedbackSettings(session, mode);
+  results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
+}
+
+async function checkChatFeedback(session) {
+  const { owner, context, call } = session;
+  const editorFor = page => page.getByRole('textbox', { name: 'Message', exact: true });
+  const feedback = await openFeedbackSettings(session, 'quiet');
+  const setFeedback = async mode => {
+    await feedback.selectOption(mode);
+    await waitFor(async () => await owner.evaluate(() => chrome.storage.local.get('chatFeedback').then(value => value.chatFeedback)) === mode,
+      `Appearance did not save ${mode}`);
+  };
+  await owner.reload();
+  await openFeedbackSettings(session, 'quiet');
+  assert.deepEqual(await feedback.locator('option').evaluateAll(options => options.map(option => [option.value, option.textContent])),
+    feedbackChoices.map(([value, name]) => [value, name]));
+
+  // Follow the existing authorization path so the automatic draft and its receipt exercise the real policy.
+  const plans = ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May', 'Plan a weekend in Copenhagen'];
+  for (const [index, plan] of plans.entries()) {
+    const ai = await chat(context);
+    const editor = editorFor(ai);
+    await editor.click();
+    await ai.keyboard.type(plan, { delay: 15 });
+    const add = byName(ai, index === 2 ? 'Always Add' : 'Add');
+    await add.click({ timeout: 8000 }).catch(async error => {
+      throw new Error(`Missing authorization for ${plan}: ${await ai.locator('aside.surface').allInnerTexts()}`, { cause: error });
+    });
+    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), 'the approved travel context stayed out of the draft');
+    await ai.close();
+  }
+  assert.equal((await call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
+
+  for (const mode of ['quiet', 'logo', 'full']) {
+    if (mode !== 'quiet') {
+      await setFeedback(mode);
+      await owner.reload();
+      await openFeedbackSettings(session, mode);
+    }
+
+    const ai = await chat(context, 'chatgpt', '?feedbackDock=1&greeting=centred');
+    const editor = editorFor(ai);
+    const notice = ai.locator('.automatic-add-notice');
+    const toggle = notice.locator('.automatic-add-toggle');
+    const details = notice.locator('.automatic-add-details');
+    const composer = ai.locator('form[data-type="unified-composer"]');
+    await editor.focus();
+    assert.equal(await ai.locator('.composer-use:visible').count(), 0, `${mode} has a resting icon`);
+    const checkNotice = async () => {
+      if (mode === 'quiet') {
+        assert.equal(await notice.count(), 0, 'quiet renders automatic feedback');
+        assert.equal(await ai.locator('.composer-use:visible').count(), 0, 'quiet renders a logo');
+        return;
+      }
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'), String(mode === 'full'));
+      if (mode === 'logo') {
+        assert.equal(await details.evaluate(node => node.inert), true);
+        await toggle.click();
+      }
+      const card = details.locator('.bleib-card');
+      await card.waitFor();
+      const [shown, input] = await Promise.all([card.boundingBox(), composer.boundingBox()]);
+      assert.ok(Math.abs(input.y - shown.y - shown.height - 8) < 1, `${mode} feedback is not 8px above the composer`);
+      assert.ok(Math.abs(input.x - shown.x) < 1 && Math.abs(input.width - shown.width) < 1, `${mode} feedback does not align with the composer`);
+      assert.equal(await card.getByRole('button', { name: 'View Receipt', exact: true }).count(), 0);
+      if (mode === 'logo') await toggle.press('Escape');
+    };
+    await editor.pressSequentially('Plan a long weekend in Amsterdam.');
+    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), `${mode} did not add opted-in context`);
+    await checkNotice();
+    await shot(ai, `feedback-${mode}-centred`);
+    const before = await composer.boundingBox();
+    await editor.press('Enter');
+    await ai.waitForURL(/\/chatgpt\/c\/feedback-dock$/u);
+    assert.ok((await composer.boundingBox()).y > before.y + 100, 'pressing Enter did not dock the composer');
+    assert.equal(await editor.innerText(), '');
+    assert.deepEqual(await ai.evaluate(() => window.events.filter(event => event.type === 'user-enter' || event.type === 'script-send').map(event => event.type)), ['user-enter']);
+    await waitFor(async () => receiptList(await call({ action: 'receipts', offset: 0 }))[0]?.insertion === 'sent', 'the trusted Enter did not mark the receipt sent');
+    await editor.pressSequentially('Plan a weekend in Vienna.');
+    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), `${mode} lost automatic context after Enter`);
+    await checkNotice();
+    await shot(ai, `feedback-${mode}-docked`);
+    if (mode === 'full') {
+      const draft = await editor.innerText();
+      const latest = async () => receiptList(await call({ action: 'receipts', offset: 0 }))[0];
+      const { receipt_id: receipt } = await latest();
+      await setFeedback('logo');
+      await waitFor(async () => await toggle.getAttribute('aria-expanded') === 'false', 'changing to Small icon did not collapse the open notice');
+      assert.equal(await details.evaluate(node => node.inert), true);
+      await setFeedback('quiet');
+      await notice.waitFor({ state: 'detached' });
+      await setFeedback('full');
+      assert.equal(await notice.count(), 0, 'returning to Full revived old feedback');
+      assert.equal(await editor.innerText(), draft, 'changing notifications altered the open draft');
+      assert.equal((await latest()).receipt_id, receipt, 'changing notifications altered the Activity receipt');
+      results.push('An open notification collapses or disappears immediately; changing modes keeps the draft and Activity receipt');
+    }
+    await ai.close();
+
+    const privateChat = await chat(context);
+    const privateDraft = editorFor(privateChat);
+    await privateDraft.pressSequentially('Plan a hike for this weekend.');
+    const frame = await askFrame(privateChat);
+    await frame.getByRole('button', { name: 'Share', exact: true }).waitFor();
+    assert.doesNotMatch(await privateDraft.innerText(), /asthma/u, `${mode} touched private content before consent`);
+    await shot(privateChat, `feedback-${mode}-private`);
+    await privateDraft.fill('');
+    await waitFor(() => frame.isDetached(), `${mode} did not cancel its private ask after clearing the composer`);
+    await privateDraft.pressSequentially('My key is ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');
+    await privateChat.getByRole('heading', { name: 'Possible API key', exact: true }).waitFor();
+    assert.doesNotMatch(await privateDraft.innerText(), /^(?:About me|I have asthma)/u, `${mode} mixed saved context into a credential draft`);
+    await privateChat.close();
+    results.push(`${mode}: automatic sharing before and after trusted Enter, private cancellation, and API-key warning`);
+  }
 }
 
 const rows = owner => owner.locator('.memory-row');
@@ -774,7 +948,7 @@ async function c16({ owner, base }) {
 }
 
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
-async function a4({ context, call }) {
+async function a4({ context, owner, call }) {
   const first = await chat(context, 'chatgpt');
   await first.getByRole('textbox', { name: 'Message' }).click();
   await first.keyboard.type('What should I cook tonight?', { delay: 15 });
@@ -786,11 +960,8 @@ async function a4({ context, call }) {
   context.on('page', page => opened.push(page));
   const editor = ai.getByRole('textbox', { name: 'Message' });
   await editor.click();
-  const key = ai.locator('aside .composer-use');
-  await key.waitFor();
-  await waitFor(async () => (await key.getAttribute('aria-haspopup')) !== null || await ai.locator('aside .composer-status-anchor .composer-use').count(),
-    'A P0-4: Use from bleib has nothing to list in place');
-  await key.click();
+  assert.equal(await ai.locator('aside .composer-use:visible').count(), 0);
+  await invokeAddDetails(owner, ai);
   const menu = ai.getByRole('menu');
   await menu.getByText('From Your bleib', { exact: true }).waitFor();
   await shot(ai, 'a4-menu');
@@ -1055,6 +1226,11 @@ async function f16({ context }) {
 }
 
 const checks = {
+  'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
+    memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
+  'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }), run: session => checkFeedbackChoice(session, 'logo') },
+  'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
+    run: session => checkFeedbackChoice(session, 'full') },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },

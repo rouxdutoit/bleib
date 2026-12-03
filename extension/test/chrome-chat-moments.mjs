@@ -103,22 +103,6 @@ function placement(root, state) {
     for (const own of page) if (overlaps(rect(node), rect(own))) issues.push('bleib covers the account controls');
   }
   if (root.querySelector('.receipt-popover')) issues.push('the chat exposes a receipt action');
-  if (state === 'use-tip') {
-    // TipKit's popover tip points at the key it teaches and never takes it away (loop-1 P0-1).
-    const tip = root.querySelector('.tip-popover:popover-open');
-    const key = [...root.querySelectorAll('.composer-use')].find(node => node.checkVisibility());
-    if (!tip) issues.push('the Use from bleib tip did not show');
-    else if (!key) issues.push('the tip took the Use from bleib key away');
-    else {
-      if (tip.closest('aside.surface')) issues.push('the tip sits inside the composer surface');
-      const box = rect(tip);
-      const target = rect(key);
-      const centre = target.left + target.width / 2;
-      if (box.bottom > target.top || target.top - box.bottom > 16) issues.push(`the tip is ${target.top - box.bottom} px above its key, not beside it`);
-      if (centre < box.left || centre > box.right) issues.push('the tip is not over its key');
-      if (Math.abs(box.left + parseFloat(tip.style.getPropertyValue('--tip-arrow')) - centre) > 1) issues.push('the tip’s arrow does not point at its key');
-    }
-  }
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
     if (offer.querySelector('.save-exact') || !offer.querySelector('.pill .pill-preview-trigger[aria-controls]')) issues.push('Save to bleib? has no full-detail preview');
@@ -185,7 +169,7 @@ export async function chatMoments({ color, locale, output, found }) {
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
-    await skipFirstImport(owner);
+    await skipFirstImport(owner, { feedback: 'full' });
     const command = async value => {
       const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
       assert.equal(reply.state, 'owner_ok', value.action);
@@ -278,10 +262,10 @@ export async function chatMoments({ color, locale, output, found }) {
 
       await chat.goto(sites[site]);
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-      // Use from bleib rests at the composer only while it is focused and empty.
+      // Focusing the empty composer leaves it visually unchanged, even in Full mode.
       await editor.focus();
-      await waitShadow('.composer-use');
-      await capture('composer-use');
+      await waitShadow('.composer-use', true);
+      await capture('composer-idle');
       await editor.pressSequentially('P');
       await waitShadow('.composer-use', true);
 
@@ -790,28 +774,6 @@ export async function chatMoments({ color, locale, output, found }) {
         } else await delay(800);
       }
 
-      if (site === 'gemini') {
-        // From the third chat visit, the first focused empty composer of a later day teaches Use from bleib once: a
-        // popover tip beside the key, in its own layer, that keeps the key and leaves when the key does (loop-1 P0-1).
-        // Moving the clock back is a new generation of the record, so no open tab merges its later times back in.
-        await owner.evaluate(async () => {
-          const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
-          for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
-          await chrome.storage.local.set({ bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
-        });
-        await chat.reload();
-        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-        await editor.focus();
-        await waitShadow('.tip-popover:popover-open [data-tip="use-from-bleib"]');
-        await delay(600);
-        // One shortcut, one name: the tip calls it what Keyboard Shortcuts and the browser call it (loop 2 P2-11).
-        const useTitle = await inShadow('function (root) { return root.querySelector(\'.tip-popover:popover-open [data-tip="use-from-bleib"] h2\')?.textContent.trim() ?? ""; }');
-        const useName = locale === 'de-DE' ? 'Aus bleib einfügen' : 'Add from bleib';
-        await capture('use-tip', useTitle === useName ? [] : [`the Use from bleib tip is titled ${JSON.stringify(useTitle)}, not ${useName}`]);
-        await editor.pressSequentially('P');
-        await waitShadow('.tip-popover:popover-open', true);
-      }
-
       // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.
       await chat.reload();
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
@@ -958,7 +920,7 @@ export async function siteDemo({ locale, found }) {
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
-    await skipFirstImport(owner);
+    await skipFirstImport(owner, { feedback: 'full' });
     const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
     // Told to bleib, as Tell bleib sends it: everything saves at once, the health note Private.
     const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];

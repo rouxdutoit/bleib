@@ -27,6 +27,7 @@
     await scan();
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
+    await chrome.storage.local.set({ chatFeedback: 'full' });
     const created = await send({ action: 'vault-status' });
     check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
     const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });

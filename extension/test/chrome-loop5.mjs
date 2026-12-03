@@ -107,7 +107,7 @@ export async function session(build, { passkey = false, locale = 'en-US', memory
     await owner.getByLabel(de ? 'Bestätigen' : 'Confirm').fill(phrase);
     await owner.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create Your bleib', exact: true }).click();
   }
-  await skipFirstImport(owner);
+  await skipFirstImport(owner, { feedback: 'full' });
   const call = command => owner.evaluate(value => chrome.runtime.sendMessage({ action: 'owner', command: value }), command);
   const titles = async () => {
     const all = [];
@@ -787,8 +787,15 @@ export async function checkPageChange(build) {
     await giveChatAccess(s.owner);
     const challenge = await s.context.newPage();
     await challenge.goto('https://chatgpt.com/?challenge');
+    await challenge.getByRole('heading', { name: 'Verify you are human', exact: true }).waitFor();
     await delay(5000);
     assert.doesNotMatch(await chatCardText(challenge), /paused here|page changed/u, 'a Cloudflare check page reads as a page change');
+    assert.equal(await challenge.getByRole('textbox').count(), 0, 'a composer appeared on the verification page');
+    // The test runner supplies the post-verification page. bleib leaves the verification itself alone.
+    await challenge.goto('https://chatgpt.com/');
+    await challenge.locator('html > div[popover]').waitFor({ state: 'attached' });
+    assert.equal((await challenge.getByRole('textbox', { name: 'Message', exact: true }).innerText()).trim(), '');
+    console.log('ChatGPT human-check fixture: bleib stayed clear of the verification page and attached to the empty composer after it cleared');
     await challenge.close();
     const changed = await s.context.newPage();
     await changed.setViewportSize({ width: 1280, height: 800 });

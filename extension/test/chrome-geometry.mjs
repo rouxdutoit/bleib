@@ -14,7 +14,7 @@ import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
@@ -76,7 +76,7 @@ async function measure(page, name, color) {
   if (issues.length) found[`${color} ${name}`] = issues;
 }
 
-// Every Setup Assistant page is one fixed panel with the trailing primary in the same place.
+// Setup Assistant keeps one panel width and the trailing primary in the same place.
 const setupFrame = { width: 448, height: 496 };
 let setupPrimary;
 const setupLeading = {};
@@ -86,7 +86,8 @@ async function setupStep(page, name, color, loaded = false) {
     const box = panel.getBoundingClientRect();
     const primary = panel.querySelector('.setup-actions > .primary')?.getBoundingClientRect();
     const focused = document.activeElement;
-    return { width: box.width, height: box.height, primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
+    return { width: box.width, height: box.height, inView: box.top >= 0 && box.bottom <= document.documentElement.clientHeight,
+      primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
       width: primary.width, height: primary.height }, focus: focused === document.body ? 'document' : focused.outerHTML.slice(0, 80),
       field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility() && !input.closest('.visually-hidden')).length,
       // Setup Assistant: the mark and title centred (P2-9), and one bordered secondary leading every footer (P2-10).
@@ -103,10 +104,10 @@ async function setupStep(page, name, color, loaded = false) {
       scroll: (() => { const body = panel.querySelector('.setup-body'); return body ? body.scrollHeight - body.clientHeight : 0; })() };
   });
   const issues = [];
-  // Create with a passkey has one line to say, so its panel is sized to it (0.9.11 P2: it was mostly empty); every other
-  // step keeps the one fixed panel.
-  const fitted = name === 'setup-passkey';
-  if (step.width !== setupFrame.width || (fitted ? step.height >= setupFrame.height : step.height !== setupFrame.height))
+  // The import picker fits the notification choices and provider controls without scrolling at this viewport.
+  const heightFits = name === 'import-picker' ? step.inView :
+    name === 'setup-passkey' ? step.height < setupFrame.height : step.height === setupFrame.height;
+  if (step.width !== setupFrame.width || !heightFits)
     issues.push(`the setup panel is ${step.width} × ${step.height}`);
   if (!step.primary) issues.push('the setup panel has no trailing primary');
   else if (setupPrimary && JSON.stringify(step.primary) !== JSON.stringify(setupPrimary)) issues.push(`the primary moved to ${JSON.stringify(step.primary)}`);
@@ -115,11 +116,12 @@ async function setupStep(page, name, color, loaded = false) {
   // Only the steps that set a passphrase ask for one.
   if (step.field && !['setup-passphrase', 'setup-restore'].includes(name)) issues.push('a passphrase field appears on ' + name);
   if (!step.centred) issues.push('the setup mark and title are not centred');
-  if (name !== 'setup-restore' && step.mark !== 64) issues.push(`the setup mark is ${step.mark} px`);
+  const expectedMark = name === 'import-picker' ? 32 : 64;
+  if (name !== 'setup-restore' && step.mark !== expectedMark) issues.push(`the setup mark is ${step.mark} px, expected ${expectedMark}`);
   if (step.leading !== undefined && (step.leading === 'rgba(0, 0, 0, 0)' || setupLeading[color] && step.leading !== setupLeading[color]))
     issues.push(`the leading footer button is ${step.leading}`);
   else setupLeading[color] ??= step.leading;
-  // The fixed panel holds the picker and the passkey page without scrolling.
+  // Both panels show all of their content at this viewport.
   if (['setup-passkey', 'import-picker'].includes(name) && step.scroll > 0) issues.push(`the setup body scrolls by ${step.scroll} px`);
   if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
 }
@@ -535,7 +537,7 @@ async function windowLocale(color, locale) {
     await page.getByLabel('Passphrase', { exact: true }).first().fill('offline geometry fixture passphrase');
     await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('offline geometry fixture passphrase');
     await page.getByRole('button', { name: say.create, exact: true }).click();
-    await skipFirstImport(page);
+    await skipFirstImport(page, { feedback: 'full' });
     for (const [body, kind, category] of say.memories) await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     await owner({ action: 'working-rule-save', text: say.rule, fields: { target: 'all' } }, page);
     await giveChatAccess(page);
@@ -645,6 +647,7 @@ async function run(color) {
     await page.reload();
     await picker.waitFor();
     await setupStep(page, 'import-picker', color, true);
+    await chooseChatFeedback(page, 'full');
     await picker.getByRole('button', { name: 'Not Now', exact: true }).click();
     await page.locator('.owner-nav').waitFor();
     // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,

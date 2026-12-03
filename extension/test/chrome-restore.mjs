@@ -68,7 +68,7 @@ async function createVault(browser, owner, method) {
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
   }
-  await skipFirstImport(owner);
+  await skipFirstImport(owner, { feedback: 'full' });
 }
 
 // Every memory, as the vault keeps it, without the file it lives in and the sharing choices that name this profile's apps.

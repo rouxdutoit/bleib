@@ -29,7 +29,7 @@ async function setup(owner) {
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
-  await skipFirstImport(owner);
+  await skipFirstImport(owner, { feedback: 'full' });
 }
 
 export async function checkStableAutomatic(dist, output, waitFor) {
@@ -99,6 +99,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       return items[0]?.insertion === insertion && items[0];
     }, 'No matching insertion receipt');
     const optIn = async (href, text = query) => {
+      await owner.evaluate(() => chrome.storage.local.set({ chatFeedback: 'full' }));
       let previous;
       for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt) {
@@ -124,6 +125,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       const first = await optIn(href);
       assert.equal(first.browser_site, site);
       assert.equal(first.decisions[0].mode, 'once');
+      await owner.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
       await chat.reload();
       await type();
       await chat.waitForFunction(() => document.querySelector('[role="textbox"]').innerText.startsWith('About me: '));

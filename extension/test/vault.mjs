@@ -656,7 +656,10 @@ async function sensitivePasskeyApproval(page) {
   await chat.goto(origin + fixturePaths.claude.chat);
   await chat.bringToFront();
   await chat.getByRole('textbox', { name: 'Message' }).focus();
-  const [panel] = await Promise.all([browser.waitForEvent('page'), chat.getByRole('button', { name: 'Use from bleib' }).click()]);
+  const [panel] = await Promise.all([browser.waitForEvent('page'), page.evaluate(async href => {
+    const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+    return chrome.tabs.sendMessage(tab.id, { action: 'manual-fill', href }, { frameId: 0 });
+  }, chat.url())]);
   await panel.getByLabel('What are you asking your AI?').fill('Asthma');
   await panel.getByRole('button', { name: 'Preview', exact: true }).click();
   await panel.getByRole('button', { name: 'Review in Your bleib', exact: true }).waitFor();

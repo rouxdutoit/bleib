@@ -68,7 +68,7 @@ export async function checkChatGptScope(dist) {
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
-    await skipFirstImport(owner);
+    await skipFirstImport(owner, { feedback: 'full' });
     const call = command => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
     assert.equal((await call({ action: 'new-memory', body: 'I prefer aisle seats.', kind: 'preferences', category: 'travel', sensitive: false })).state, 'owner_ok');
     await giveChatAccess(owner);
@@ -118,6 +118,7 @@ export async function checkChatGptScope(dist) {
     await waitFor(() => third.control('StaticText', 'Always add is on'), 'one tap on the offer did not turn Always Add on');
     await third.close();
     // Mika's next travel draft adds by itself. Its named logo keeps the details out of the way until a trusted open.
+    await owner.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
     const automatic = await draft('mika');
     await waitFor(automatic.added, 'Always Add did not add by itself in the same account');
     assert.equal((await receipts())[0].browser_share_mode, 'automatic');
@@ -136,6 +137,7 @@ export async function checkChatGptScope(dist) {
     assert.ok((await receipts()).length, 'the automatic notice lost its committed receipt');
     assert.ok(await automatic.control('button', /^Undo: /u), 'the automatic notice lost its pill ×');
     await automatic.close();
+    await owner.evaluate(() => chrome.storage.local.set({ chatFeedback: 'full' }));
     // Sam, the same name but another address, never gets Mika's Always Add: Add asks, with no offer to add by itself.
     const before = (await receipts()).length;
     const sam = await draft('sam');

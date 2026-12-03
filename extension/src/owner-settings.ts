@@ -38,6 +38,7 @@ import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-c
 import { whatsNewPane } from './owner-whats-new';
 import { readableExportRow } from './owner-readable-export';
 import { desktopBuild } from './desktop-build';
+import { feedbackSettings } from './owner-chat-feedback';
 
 export type { SettingsPane };
 
@@ -313,7 +314,7 @@ function appearancePane(language: OwnerView['language']) {
   });
   const group = formGroup('', [[textPair(label), picker]]);
   group.append(error.root);
-  return [group];
+  return desktop ? [group] : [group, feedbackSettings(language)];
 }
 
 // A What's New entry names an owner route; a Settings pane opens in place, with Back to Settings.
