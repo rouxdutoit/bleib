@@ -18,7 +18,8 @@ const startLabel = INSTALL.launched
 const startHref = INSTALL.launched ? routes.how[lang] : '#memory-import';
 const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const copy = lang === 'de' ? {
-  opening: 'Wem gehört dein KI-Gedächtnis?',
+  openingLead: 'Wem gehört',
+  openingTail: 'dein KI-Gedächtnis?',
   ownershipLead: 'Mit ',
   ownershipTail: ' gehört es dir.',
   wallet: 'Dein privates Wallet für Erinnerungen',
@@ -27,7 +28,8 @@ const copy = lang === 'de' ? {
   closingAction: 'Wo funktioniert bleib?',
   closingCompatibility: 'Vorschau der Browser-Erweiterung',
 } : {
-  opening: 'Who owns your AI memory?',
+  openingLead: 'Who owns',
+  openingTail: 'your AI memory?',
   ownershipLead: 'With ',
   ownershipTail: ', you do.',
   wallet: 'Your private memory wallet',
@@ -42,7 +44,7 @@ const copy = lang === 'de' ? {
   <section class="restart-hero restart-hero-with-answer" id="hero" tabindex="-1" aria-labelledby="hero-title">
     <div class="restart-hero-main restart-frame">
       <div class="restart-hero-copy">
-        <h1 id="hero-title" tabindex="-1">{copy.opening}</h1>
+        <h1 id="hero-title" tabindex="-1">{copy.openingLead}{' '}<br />{copy.openingTail}</h1>
         <div class="restart-hero-product">
           <div class="restart-hero-answer">
             <p>{copy.ownershipLead}<span class="ownership-brand on" data-fx><Mark size={20} blink />bleib</span>{copy.ownershipTail}</p>

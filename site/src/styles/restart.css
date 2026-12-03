@@ -79,6 +79,7 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-hero-with-answer {
+  --hero-answer-spacing: .625rem;
   --hero-copy-spacing: clamp(1.25rem, 2vw, 1.5rem);
   background: var(--page);
   color: var(--ink);
@@ -107,7 +108,7 @@ body.bleib-site.bleib-docs {
 
 .restart-hero-with-answer .restart-hero-product {
   gap: var(--hero-copy-spacing);
-  margin-block-start: var(--hero-copy-spacing);
+  margin-block-start: var(--hero-answer-spacing);
 }
 
 .restart-hero-product p {
@@ -125,7 +126,7 @@ body.bleib-site.bleib-docs {
 
 .restart-hero-answer {
   display: grid;
-  gap: .375rem;
+  gap: var(--hero-answer-spacing);
 }
 
 .restart-hero-with-answer .restart-hero-product .restart-hero-wallet {
@@ -154,7 +155,7 @@ body.bleib-site.bleib-docs {
   line-height: 1.16;
 }
 
-.restart-hero-with-answer h1 { max-inline-size: 19ch; }
+.restart-hero-with-answer h1 { max-inline-size: none; }
 
 .restart-hero h1:lang(de) { overflow-wrap: anywhere; }
 .bleib-restart main [tabindex='-1'] { scroll-margin-block-start: 5.25rem; }
