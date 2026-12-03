@@ -127,6 +127,7 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
   }
 
   .provider-icon :global(img) { filter: grayscale(1); }
+  .provider-icon :global(.mono) { opacity: .55; }
 
   .provider-detail {
     display: flex;
@@ -216,15 +217,22 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
       animation: provider-off-label .32s ease var(--provider-off-delay) both;
     }
 
-    :is([data-example-waiting], [data-example-play]) .provider-track {
-      animation: provider-track .42s ease var(--provider-off-delay) both;
+    :is([data-example-waiting], [data-example-play]) .provider-track,
+    :is([data-example-waiting], [data-example-play]) .provider-icon :global(.logo),
+    :is([data-example-waiting], [data-example-play]) .provider-track::before {
+      animation-duration: .42s;
+      animation-timing-function: ease;
+      animation-delay: var(--provider-off-delay);
+      animation-fill-mode: both;
     }
 
-    :is([data-example-waiting], [data-example-play]) .provider-track::before {
-      animation: provider-thumb .42s ease var(--provider-off-delay) both;
-    }
+    :is([data-example-waiting], [data-example-play]) .provider-track { animation-name: provider-track; }
+    :is([data-example-waiting], [data-example-play]) .provider-track::before { animation-name: provider-thumb; }
+    :is([data-example-waiting], [data-example-play]) .provider-icon :global(img) { animation-name: provider-desaturate; }
+    :is([data-example-waiting], [data-example-play]) .provider-icon :global(.mono) { animation-name: provider-dim-logo; }
 
     :is([data-example-waiting], [data-example-play]) :is(.import-ready, .import-progress, .import-complete, .import-track, .provider-on, .provider-off, .provider-track),
+    :is([data-example-waiting], [data-example-play]) .provider-icon :global(.logo),
     :is([data-example-waiting], [data-example-play]) :is(.import-track, .provider-track)::before {
       animation-play-state: var(--example-play-state, running);
     }
@@ -261,6 +269,8 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     }
 
     @keyframes provider-off-label { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes provider-desaturate { from { filter: grayscale(0); } to { filter: grayscale(1); } }
+    @keyframes provider-dim-logo { from { opacity: 1; } }
     @keyframes provider-track {
       from { background-color: var(--memory-on-track); }
       to { background-color: var(--memory-off-track); }
