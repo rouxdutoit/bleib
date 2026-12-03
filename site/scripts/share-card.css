@@ -56,3 +56,34 @@ body.share-page::before {
 .share-mark-only .share-logo {
   height: 106px;
 }
+
+body.share-page.share-home {
+  margin: 0;
+  background: #f6f4f0;
+  color: #191919;
+}
+
+.share-page .share-ownership {
+  inline-size: 100%;
+  min-block-size: 100vh;
+  row-gap: 36px;
+  padding: 0 0 15px;
+  border-radius: 0;
+}
+
+.share-ownership .share-logo {
+  display: block;
+  inline-size: 139px;
+  block-size: auto;
+}
+
+.share-ownership .share-heading {
+  margin: 0;
+  font-size: 7rem;
+  font-weight: 530;
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.share-ownership:lang(de) .share-heading { font-size: 5.875rem; }
+.share-ownership .share-heading span { display: block; }
