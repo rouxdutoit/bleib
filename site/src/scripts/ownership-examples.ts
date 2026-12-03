@@ -37,7 +37,7 @@ if (examples.length && 'IntersectionObserver' in window) {
     const finiteAnimations = example.getAnimations({ subtree: true }).filter((animation) =>
       Number.isFinite(animation.effect?.getComputedTiming().endTime));
     void Promise.allSettled(finiteAnimations.map((animation) => animation.finished)).then(() => {
-      if (state.playback === playback && motion.matches) announceReplayReady(example);
+      if (state.playback === playback) announceReplayReady(example);
     });
   };
 

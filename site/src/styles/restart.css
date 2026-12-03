@@ -155,7 +155,7 @@ body.bleib-site.bleib-docs {
 
 .restart-hero h1:lang(de) { overflow-wrap: anywhere; }
 .bleib-restart main [tabindex='-1'] { scroll-margin-block-start: 5.25rem; }
-.bleib-restart main :is(#hero, #ownership) { scroll-margin-block-start: 0; }
+.bleib-restart main #hero { scroll-margin-block-start: 0; }
 
 .restart-detail-panel {
   inline-size: min(100%, 20rem);
