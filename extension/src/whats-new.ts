@@ -45,8 +45,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Neu: Entsperren aus einem Chat öffnet ein kleines Fenster und bringt dich direkt zu deinem Entwurf zurück.',
   } },
   { id: 'sent-receipts', version: '0.9.6', kind: 'default-changed', text: {
-    en: 'Activity distinguishes an insertion into a draft from an observed Send. An AI site can read its own draft before you send.',
-    de: 'Die Aktivität zeigt getrennt, was im Entwurf stand und wann bleib das Senden erkannt hat. Die KI-Website kann ihren Entwurf schon vor dem Senden lesen.',
+    en: 'Changed: Activity distinguishes an insertion into a draft from an observed Send. An AI site can read its own draft before you send.',
+    de: 'Geändert: Die Aktivität zeigt getrennt, was im Entwurf stand und wann bleib das Senden erkannt hat. Die KI-Website kann ihren Entwurf schon vor dem Senden lesen.',
   } },
   { id: 'save-after-send', version: '0.9.6', kind: 'default-changed', text: {
     en: 'Changed: bleib offers to save what you said only after you send it, never while you type.',
@@ -155,8 +155,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Neu: Wähle in deinem bleib mehrere Erinnerungen aus und lösche sie in einem Schritt, mit einem Rückgängig. „In deinem bleib suchen“ sucht direkt im Chat.',
   } },
   { id: 'quiet-chat-feedback', version: '0.9.14', kind: 'default-changed', settings: 'settings/appearance', text: {
-    en: 'Routine chat feedback is now quiet by default. You can show an icon or details in Appearance.',
-    de: 'Hinweise im Chat sind jetzt standardmäßig dezent. Unter „Darstellung“ kannst du ein Symbol oder Details einblenden.',
+    en: 'Changed: Routine chat feedback is now quiet by default. Choose Quiet, Icon or Details in Appearance.',
+    de: 'Geändert: Hinweise im Chat sind standardmäßig leise. Unter „Darstellung“ kannst du „Leise“, „Symbol“ oder „Details“ wählen.',
   } },
 ];
 
