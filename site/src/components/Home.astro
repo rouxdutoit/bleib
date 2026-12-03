@@ -6,7 +6,6 @@ import LaunchCta from './LaunchCta.astro';
 import Mark from './Mark.astro';
 import ProviderLogo from './ProviderLogo.astro';
 import RestartFeatures from './RestartFeatures.astro';
-import { icon } from './icons';
 import { INSTALL } from '../config/install';
 import { routes, type Lang } from '../i18n/strings';
 
@@ -52,7 +51,6 @@ const copy = lang === 'de' ? {
           </div>
           <CtaButton href={startHref}>
             {startLabel}
-            {startHref.startsWith('#') && <span class="hero-scroll-cue" set:html={icon('chevron_right')} />}
           </CtaButton>
         </div>
       </div>
@@ -109,8 +107,6 @@ const copy = lang === 'de' ? {
     vertical-align: -.12em;
   }
 
-  .hero-scroll-cue { display: flex; inline-size: 1.125rem; flex: none; }
-  .hero-scroll-cue :global(svg) { inline-size: 100%; block-size: auto; rotate: 90deg; }
   .closing-mark {
     display: block;
     inline-size: clamp(2.875rem, 4vw, 3.5rem);
