@@ -16,7 +16,8 @@ const get = async (url) => {
   return res.json();
 };
 const files = (await get(base)).filter((f) => !f.IsDirectory && f.ObjectName.endsWith('.json'));
-const rows = await Promise.all(files.map((f) => get(base + encodeURIComponent(f.ObjectName))));
+const rows = (await Promise.all(files.map((f) => get(base + encodeURIComponent(f.ObjectName)))))
+  .filter(row => row.policyVersion === 'early-access-v1' && Number.isFinite(Date.parse(row.confirmedAt)));
 rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-console.log('email,lang,createdAt');
-for (const r of rows) console.log([r.email, r.lang, r.createdAt].map(signupCsvCell).join(','));
+console.log('email,lang,createdAt,confirmedAt,policyVersion');
+for (const r of rows) console.log([r.email, r.lang, r.createdAt, r.confirmedAt, r.policyVersion].map(signupCsvCell).join(','));

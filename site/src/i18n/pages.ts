@@ -275,7 +275,7 @@ const en: Docs = {
     title: 'Permissions',
     visual: 3,
     description: 'Choose what each AI can get from your memory.',
-    intro: ['bleib checks what a request needs on your device and suggests only the relevant minimum. Nothing goes into a chat until you add it.'],
+    intro: ['bleib checks what a request needs on your device and suggests only the relevant minimum. You can add suggestions yourself or allow eligible everyday details for a verified AI account and workspace. Private details need fresh approval each time.'],
     sections: [
       {
         h: 'Your choices',
@@ -320,7 +320,7 @@ const en: Docs = {
       },
       {
         h: 'In a chat draft',
-        blocks: [{ p: 'A receipt records what bleib cleared for your draft, not what you sent. If the draft changes at the last moment, bleib may have saved a receipt but couldn’t add the text. Activity then shows “Insertion not confirmed”. The receipt stays if you remove the line, whether or not you press Send.' }],
+        blocks: [{ p: 'Activity distinguishes what bleib cleared for your draft, what it confirmed was inserted, and where it observed Send. If the draft changes at the last moment, bleib may have saved a receipt but couldn’t add the text. Activity then shows “Insertion not confirmed”. The receipt stays if you remove the line, whether or not you press Send.' }],
       },
       {
         h: 'Check or export',
@@ -463,7 +463,7 @@ const en: Docs = {
           {
             rows: [
               { k: 'bleib', v: 'AGPL-3.0-or-later' },
-              { k: 'File format, spec and SDK', v: 'Apache-2.0' },
+              { k: 'File format, spec and SDK', v: 'Planned separate Apache-2.0 publication' },
             ],
           },
           { p: 'bleib stays open: anyone who runs a changed version as a service must share their changes. The format and SDK are permissive, so any AI app can integrate bleib freely.' },
@@ -568,7 +568,7 @@ const en: Docs = {
         blocks: [
           {
             rows: [
-              { k: 'What we store', v: 'Your email address, your language and the time you signed up' },
+              { k: 'What we store', v: 'Your email address, language, request and confirmation times, and the consent notice version' },
               { k: 'Why', v: 'To tell you when bleib is available' },
               { k: 'Legal basis', v: 'Your consent, Article 6(1)(a) GDPR' },
               { k: 'How long', v: 'Until bleib launches and we have written to you, or until you ask us to delete it' },
@@ -576,7 +576,7 @@ const en: Docs = {
             ],
           },
           { p: 'To stop automated sign-ups, we count attempts per IP address for one minute. The counter is kept only in the server’s memory, under a shortened one-way hash of the address, never the address itself. Each count is deleted within two minutes and is never written to disk or logged. The legal basis is Article 6(1)(f) GDPR, our legitimate interest in protecting the form.' },
-          { p: 'Giving us your address is optional. Without it we can’t send you the launch email.' },
+          { p: 'A confirmation email contains a link that expires after 24 hours. You join the launch mailing list when you confirm. Giving us your address is optional.' },
           { p: 'You can withdraw your consent at any time by writing to privacy@bleib.dev. We delete your entry and confirm by email. Withdrawing doesn’t affect what we did with your consent before.' },
         ],
       },
@@ -621,7 +621,7 @@ const en: Docs = {
         h: 'What the extension reads',
         blocks: [
           { p: 'bleib reads your drafts only on the AI sites you allow. It asks for chatgpt.com, claude.ai and gemini.google.com one at a time, and you can take access back at any time. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
-          { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and spots likely secrets, such as passwords or card numbers, before you send. This check runs on your device and doesn’t store what it finds. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
+          { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and looks for likely secrets, such as passwords or card numbers, within the start of the draft. The AI website can read its own editor as soon as you type or paste. The check runs on your device and doesn’t store detected values. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
           { p: 'During an import you start, bleib reads only the finished memory list in the answer to its import question. You can also choose an export file or paste an answer yourself. Importing uses no clipboard permission. Everything is processed on your device, and nothing is uploaded.' },
           { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this.' },
           { p: 'bleib has access to bleib.dev from install, so your passkey works. It reads nothing there. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. No memory or wallet data goes to bleib.dev. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
@@ -729,7 +729,7 @@ const en: Docs = {
       { h: 'Operator', blocks: [{ address: OPERATOR }] },
       { h: 'Contact', blocks: [{ address: ['Email hello@bleib.dev', 'Telephone +49 162 7850608'] }] },
       { h: 'Responsible for content', blocks: [{ p: 'Under § 18(2) MStV.' }, { address: OPERATOR }] },
-      { h: 'About bleib', blocks: [{ p: 'bleib is free, open source and in development. bleib is licensed under AGPL-3.0-or-later. The file format, specification and SDK are under Apache-2.0. Open-source software and models in bleib are credited on the Developers page.' }] },
+      { h: 'About bleib', blocks: [{ p: 'bleib is free, open source and in development. bleib is licensed under AGPL-3.0-or-later. The file format, specification and SDK are intended for separate publication under Apache-2.0. Open-source software and models in bleib are credited on the Developers page.' }] },
     ],
   },
 };
@@ -936,7 +936,7 @@ const de: Docs = {
     title: 'Berechtigungen',
     visual: 3,
     description: 'Entscheide, was jede KI aus deinem Gedächtnis sehen darf.',
-    intro: ['bleib prüft auf deinem Gerät, was eine Anfrage braucht, und schlägt nur das Nötige vor. In einen Chat kommt nichts, bevor du es hinzufügst.'],
+    intro: ['bleib prüft auf deinem Gerät, was eine Anfrage braucht, und schlägt nur das Nötige vor. Du kannst Vorschläge selbst hinzufügen oder passende alltägliche Angaben für ein geprüftes KI-Konto mit eindeutigem Arbeitsbereich erlauben. Private Angaben brauchen jedes Mal eine neue Freigabe.'],
     sections: [
       {
         h: 'Du entscheidest',
@@ -981,7 +981,7 @@ const de: Docs = {
       },
       {
         h: 'Im Chatentwurf',
-        blocks: [{ p: 'Ein Beleg zeigt, was bleib für deinen Entwurf freigegeben hat, nicht, was du gesendet hast. Ändert sich der Entwurf im letzten Moment, kann es einen Beleg geben, obwohl bleib den Text nicht einfügen konnte. Unter „Aktivitäten“ steht dann „Einfügen nicht bestätigt“. Entfernst du die Zeile, bleibt der Beleg erhalten, egal ob du abschickst.' }],
+        blocks: [{ p: 'Aktivitäten zeigen getrennt, was bleib für deinen Entwurf freigegeben hat, was nachweislich eingefügt wurde und wann bleib das Senden beobachtet hat. Ändert sich der Entwurf im letzten Moment, kann es einen Beleg geben, obwohl bleib den Text nicht einfügen konnte. Unter „Aktivitäten“ steht dann „Einfügen nicht bestätigt“. Entfernst du die Zeile, bleibt der Beleg erhalten, egal ob du abschickst.' }],
       },
       {
         h: 'Prüfen oder exportieren',
@@ -1124,7 +1124,7 @@ const de: Docs = {
           {
             rows: [
               { k: 'bleib', v: 'AGPL-3.0-or-later' },
-              { k: 'Dateiformat, Spezifikation und SDK', v: 'Apache-2.0' },
+              { k: 'Dateiformat, Spezifikation und SDK', v: 'Gesonderte Veröffentlichung unter Apache-2.0 geplant' },
             ],
           },
           { p: 'bleib bleibt offen: Wer eine veränderte Version als Dienst betreibt, muss die Änderungen teilen. Format und SDK sind frei nutzbar, damit jede KI-App bleib einbinden kann.' },
@@ -1229,7 +1229,7 @@ const de: Docs = {
         blocks: [
           {
             rows: [
-              { k: 'Was wir speichern', v: 'Deine E-Mail-Adresse, deine Sprache und den Zeitpunkt der Anmeldung' },
+              { k: 'Was wir speichern', v: 'Deine E-Mail-Adresse, deine Sprache, die Zeitpunkte der Anfrage und Bestätigung sowie die Fassung des Einwilligungshinweises' },
               { k: 'Wozu', v: 'Um dir Bescheid zu geben, sobald bleib verfügbar ist' },
               { k: 'Rechtsgrundlage', v: 'Deine Einwilligung, Art. 6 Abs. 1 lit. a DSGVO' },
               { k: 'Wie lange', v: 'Bis bleib startet und wir dir geschrieben haben, oder bis du die Löschung verlangst' },
@@ -1238,6 +1238,7 @@ const de: Docs = {
           },
           { p: 'Um automatisierte Anmeldungen zu verhindern, zählen wir Versuche pro IP-Adresse jeweils eine Minute lang. Der Zähler liegt nur im Arbeitsspeicher des Servers, unter einem gekürzten Einweg-Hash der Adresse, nie unter der Adresse selbst. Jeder Zählerstand wird innerhalb von zwei Minuten gelöscht und nie auf einen Datenträger geschrieben oder protokolliert. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse am Schutz des Formulars.' },
           { p: 'Die Angabe deiner Adresse ist freiwillig. Ohne sie können wir dir zum Start nicht schreiben.' },
+          { p: 'Der Link in der Bestätigungsmail läuft nach 24 Stunden ab. Erst mit deiner Bestätigung kommst du auf die Liste für die Startmail.' },
           { p: 'Du kannst deine Einwilligung jederzeit per E-Mail an privacy@bleib.dev widerrufen. Wir löschen deinen Eintrag und bestätigen es per E-Mail. Der Widerruf berührt nicht die Rechtmäßigkeit der Verarbeitung bis dahin.' },
         ],
       },
@@ -1282,7 +1283,7 @@ const de: Docs = {
         h: 'Was die Erweiterung liest',
         blocks: [
           { p: 'bleib liest deine Entwürfe nur auf den KI-Seiten, die du erlaubst. Es fragt für chatgpt.com, claude.ai und gemini.google.com einzeln, und du kannst den Zugriff jederzeit zurücknehmen. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
-          { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und bemerkt vor dem Senden mögliche Geheimnisse wie Passwörter oder Kartennummern. Diese Prüfung läuft auf deinem Gerät und speichert nicht, was sie findet. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
+          { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und sucht am Anfang des Entwurfs nach möglichen Geheimnissen wie Passwörtern oder Kartennummern. Die KI-Website kann ihr Eingabefeld lesen, sobald du Text eingibst oder einfügst. Die Prüfung läuft auf deinem Gerät und speichert keine erkannten Werte. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
           { p: 'Bei einem Import, den du startest, liest bleib nur die fertige Erinnerungsliste in der Antwort auf seine Importfrage. Du kannst auch selbst eine Exportdatei auswählen oder eine Antwort einfügen. Der Import braucht keinen Zugriff auf die Zwischenablage. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
           { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
           { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Dort liest es nichts. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Keine Daten aus deinem Gedächtnis oder Wallet gehen an bleib.dev. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
@@ -1390,7 +1391,7 @@ const de: Docs = {
       { h: 'Anbieter', blocks: [{ address: OPERATOR_DE }] },
       { h: 'Kontakt', blocks: [{ address: ['E-Mail hello@bleib.dev', 'Telefon +49 162 7850608'] }] },
       { h: 'Verantwortlich für den Inhalt', blocks: [{ p: 'Nach § 18 Abs. 2 MStV.' }, { address: OPERATOR_DE }] },
-      { h: 'Über bleib', blocks: [{ p: 'bleib ist kostenlos, quelloffen und in Entwicklung. bleib steht unter AGPL-3.0-or-later. Dateiformat, Spezifikation und SDK stehen unter Apache-2.0. Open-Source-Software und Modelle in bleib sind auf der Seite „Für Entwickler“ genannt.' }] },
+      { h: 'Über bleib', blocks: [{ p: 'bleib ist kostenlos, quelloffen und in Entwicklung. bleib steht unter AGPL-3.0-or-later. Dateiformat, Spezifikation und SDK sollen gesondert unter Apache-2.0 veröffentlicht werden. Open-Source-Software und Modelle in bleib sind auf der Seite „Für Entwickler“ genannt.' }] },
     ],
   },
 };
