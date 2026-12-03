@@ -2,6 +2,7 @@
 // Each check reproduces the step a person took and fails on the behaviour the review found.
 // node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 65430; harness ports stay in 65000–65535).
 import assert from 'node:assert/strict';
+import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -24,7 +25,6 @@ const results = [];
 const shots = process.env.BLEIB_JOURNEY_SHOTS;
 const shot = (page, name) => shots ? page.screenshot({ path: `${shots}/${name}.png` }) : undefined;
 const byName = (scope, name) => scope.getByRole('button', { name, exact: true });
-const feedbackStep = page => page.locator('[data-chat-feedback]');
 
 async function waitFor(read, message, timeout = 8000) {
   const expires = performance.now() + timeout;
@@ -123,63 +123,141 @@ async function chat(context, site = 'chatgpt', query = '') {
   return page;
 }
 
-const feedbackChoices = [
-  ['quiet', 'Only when needed', 'Nur wenn nötig'],
-  ['logo', 'Small icon', 'Kleines Symbol'],
-  ['full', 'Show what bleib added', 'Zeigen, was bleib hinzugefügt hat'],
-];
+const feedbackWords = {
+  en: { opener: 'Preview Chat Notifications', dialog: 'Chat notifications', done: 'Done', cancel: 'Cancel',
+    quiet: 'Quiet', logo: 'Icon', full: 'Details' },
+  de: { opener: 'Hinweise im Chat ansehen', dialog: 'Hinweise im Chat', done: 'Fertig', cancel: 'Abbrechen',
+    quiet: 'Leise', logo: 'Symbol', full: 'Details' },
+};
+
+const savedFeedback = owner => owner.evaluate(async () => (await chrome.storage.local.get('chatFeedback')).chatFeedback);
+
+async function openFeedbackPreview(page, words, scope = page) {
+  const opener = byName(scope, words.opener);
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: words.dialog, exact: true });
+  await dialog.waitFor();
+  return { opener, dialog };
+}
+
+async function checkFeedbackPreview(dialog, words, mode) {
+  const stage = dialog.locator(`[data-feedback-preview][data-mode="${mode}"]`);
+  await stage.waitFor();
+  assert.equal(await dialog.getByRole('radio', { name: words[mode], exact: true }).isChecked(), true);
+  const draft = stage.locator('[data-feedback-draft]');
+  const notice = stage.locator('.automatic-add-notice');
+  await draft.waitFor();
+  if (mode === 'quiet') {
+    assert.equal(await notice.count(), 0, 'quiet preview contains a notification');
+  } else {
+    const expanded = mode === 'full';
+    await notice.waitFor();
+    const toggle = notice.locator('.automatic-add-toggle');
+    const details = notice.locator('.automatic-add-details .bleib-card');
+    assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded));
+    assert.equal(await details.isVisible(), expanded, 'the preview disagrees with its expanded state');
+    const [above, below] = await Promise.all([(expanded ? details : toggle).boundingBox(), draft.boundingBox()]);
+    assert.ok(above && below && above.y + above.height <= below.y, 'the notification preview is not above the draft');
+  }
+  return { text: await draft.innerText(), bounds: await draft.boundingBox() };
+}
 
 function chooseOnboardingFeedback(mode, locale) {
   return async owner => {
-    const feedback = feedbackStep(owner);
     const de = locale === 'de-DE';
+    const words = de ? feedbackWords.de : feedbackWords.en;
     const step = owner.getByRole('region', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories', exact: true });
-    await step.locator('[data-chat-feedback]').waitFor();
-    assert.equal(await feedback.getByRole('radio').count(), 3);
-    assert.equal(await feedback.getByRole('radio', { name: feedbackChoices[0][de ? 2 : 1] }).isChecked(), true);
-    assert.equal(await feedback.getByRole('button').count(), 0, 'notification choice adds a separate setup action');
-    if (mode === 'logo') {
-      await feedback.locator('input[value="quiet"]').focus();
-      await owner.keyboard.press('ArrowDown');
+    await byName(step, words.opener).waitFor();
+    assert.equal(await step.getByRole('radio').count(), 0, 'the import page contains inline notification choices');
+    assert.equal(await owner.getByRole('dialog', { name: words.dialog, exact: true }).count(), 0, 'notification choices opened automatically');
+    assert.equal(await savedFeedback(owner), undefined, 'onboarding wrote a preference before any choice');
+    if (mode === 'quiet') {
+      await shot(owner, `feedback-onboarding-${locale}-${mode}`);
+      return;
     }
-    if (mode === 'full') await feedback.getByRole('radio', { name: feedbackChoices[2][de ? 2 : 1] }).check();
-    assert.equal(await feedback.locator(`input[value="${mode}"]`).isChecked(), true);
-    await shot(owner, `feedback-onboarding-${locale}-${mode}`);
+
+    const { opener, dialog } = await openFeedbackPreview(owner, words, step);
+    assert.equal(await dialog.getByRole('radio').count(), 3);
+    const draft = await checkFeedbackPreview(dialog, words, 'quiet');
+    await shot(owner, `feedback-preview-${locale}-quiet`);
+    await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
+    await owner.keyboard.press('ArrowRight');
+    assert.deepEqual(await checkFeedbackPreview(dialog, words, 'logo'), draft, 'switching to Icon shifted or edited the draft');
+    await shot(owner, `feedback-preview-${locale}-logo`);
+    await owner.keyboard.press('ArrowRight');
+    assert.deepEqual(await checkFeedbackPreview(dialog, words, 'full'), draft, 'switching to Details shifted or edited the draft');
+    await shot(owner, `feedback-preview-${locale}-full`);
+
+    const viewport = owner.viewportSize();
+    await owner.setViewportSize({ width: 360, height: 640 });
+    const panel = await dialog.boundingBox();
+    assert.ok(panel && panel.x >= 0 && panel.x + panel.width <= 360, 'the preview is clipped in a narrow window');
+    await checkFeedbackPreview(dialog, words, 'full');
+    const audit = await new AxeBuilder({ page: owner }).include('dialog[open]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    assert.deepEqual(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], 'notification preview accessibility');
+    await shot(owner, `feedback-preview-${locale}-narrow`);
+    await owner.setViewportSize(viewport);
+
+    assert.equal(await savedFeedback(owner), undefined, 'previewing a mode changed the preference');
+    await owner.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await waitFor(() => opener.evaluate(button => button === document.activeElement), 'the preview did not restore focus');
+    assert.equal(await savedFeedback(owner), undefined, 'Escape saved a preview choice');
+
+    await opener.dblclick();
+    await checkFeedbackPreview(dialog, words, 'quiet');
+    assert.equal(await dialog.count(), 1, 'repeated activation opened more than one preview');
+    await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
+    await byName(dialog, words.done).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await savedFeedback(owner), mode, 'Done did not save the selected notification mode');
+    results.push(`${locale}: the optional preview shows three visuals, keeps the sample draft, and Escape discards the choice`);
   };
 }
 
-async function openFeedbackSettings({ owner, base }, mode) {
-  await owner.goto(base + '/owner.html#settings/appearance');
-  const control = owner.locator('#chat-feedback');
-  await control.waitFor();
-  await waitFor(async () => await control.inputValue() === mode, `Appearance does not show ${mode}`);
-  return control;
+async function checkFeedbackSetting(owner, words, mode) {
+  const { dialog } = await openFeedbackPreview(owner, words);
+  await checkFeedbackPreview(dialog, words, mode);
+  await byName(dialog, words.cancel).click();
+  await dialog.waitFor({ state: 'hidden' });
 }
 
-async function checkFeedbackChoice(session, mode) {
-  await openFeedbackSettings(session, mode);
+async function openFeedbackSettings({ owner, base }, words, mode) {
+  await owner.goto(base + '/owner.html#settings/appearance');
+  await checkFeedbackSetting(owner, words, mode);
+}
+
+async function checkFeedbackChoice(session, mode, words) {
+  await openFeedbackSettings(session, words, mode);
   const { owner } = session;
   await owner.getByRole('button', { name: /^(?:Back to Settings|Zurück zu den Einstellungen)$/u }).click();
   await owner.locator('[data-settings-pane="overview"] [data-settings-link="appearance"]').click();
-  await waitFor(async () => await owner.locator('#chat-feedback').inputValue() === mode, `reopening Appearance forgot ${mode}`);
-  await session.owner.reload();
-  await openFeedbackSettings(session, mode);
+  const { dialog } = await openFeedbackPreview(owner, words);
+  await checkFeedbackPreview(dialog, words, mode);
+  await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
+  await checkFeedbackPreview(dialog, words, 'quiet');
+  await byName(dialog, words.cancel).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await savedFeedback(owner), mode, 'Cancel saved a new choice in Appearance');
+  await owner.reload();
+  await checkFeedbackSetting(owner, words, mode);
   results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
 }
 
 async function checkChatFeedback(session) {
   const { owner, context, call } = session;
   const editorFor = page => page.getByRole('textbox', { name: 'Message', exact: true });
-  const feedback = await openFeedbackSettings(session, 'quiet');
+  const words = feedbackWords.en;
+  await openFeedbackSettings(session, words, 'quiet');
   const setFeedback = async mode => {
-    await feedback.selectOption(mode);
-    await waitFor(async () => await owner.evaluate(() => chrome.storage.local.get('chatFeedback').then(value => value.chatFeedback)) === mode,
-      `Appearance did not save ${mode}`);
+    const { dialog } = await openFeedbackPreview(owner, words);
+    await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
+    await byName(dialog, words.done).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await savedFeedback(owner), mode, `Appearance did not save ${mode}`);
   };
   await owner.reload();
-  await openFeedbackSettings(session, 'quiet');
-  assert.deepEqual(await feedback.locator('option').evaluateAll(options => options.map(option => [option.value, option.textContent])),
-    feedbackChoices.map(([value, name]) => [value, name]));
+  await checkFeedbackSetting(owner, words, 'quiet');
 
   // Follow the existing authorization path so the automatic draft and its receipt exercise the real policy.
   const plans = ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May', 'Plan a weekend in Copenhagen'];
@@ -201,7 +279,7 @@ async function checkChatFeedback(session) {
     if (mode !== 'quiet') {
       await setFeedback(mode);
       await owner.reload();
-      await openFeedbackSettings(session, mode);
+      await checkFeedbackSetting(owner, words, mode);
     }
 
     const ai = await chat(context, 'chatgpt', '?feedbackDock=1&greeting=centred');
@@ -1228,9 +1306,10 @@ async function f16({ context }) {
 const checks = {
   'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
     memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
-  'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }), run: session => checkFeedbackChoice(session, 'logo') },
+  'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }),
+    run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
   'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
-    run: session => checkFeedbackChoice(session, 'full') },
+    run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },

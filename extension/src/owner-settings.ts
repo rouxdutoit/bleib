@@ -293,7 +293,8 @@ function smarterSuggestionsRow(view: OwnerView) {
   return [description, switchField(label, toggle, false, 'regular')] as const;
 }
 
-function appearancePane(language: OwnerView['language']) {
+function appearancePane(view: OwnerView) {
+  const { language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const label = t('Accent', 'Akzentfarbe');
   const names: Record<Accent, string> = { neutral: 'Neutral', graphite: t('Graphite', 'Graphit'), slate: t('Slate', 'Schiefer') };
@@ -314,7 +315,7 @@ function appearancePane(language: OwnerView['language']) {
   });
   const group = formGroup('', [[textPair(label), picker]]);
   group.append(error.root);
-  return desktop ? [group] : [group, feedbackSettings(language)];
+  return desktop ? [group] : [group, feedbackSettings(view)];
 }
 
 // A What's New entry names an owner route; a Settings pane opens in place, with Back to Settings.
@@ -327,7 +328,7 @@ function openRoute(navigation: Navigation, route: string) {
 async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigation, vault?: VaultStatus): Promise<HTMLElement[]> {
   const { copy, language } = view;
   switch (pane) {
-    case 'appearance': return appearancePane(language);
+    case 'appearance': return appearancePane(view);
     case 'suggestions': {
       const reset = button(copy.resetLearning, () => {
         dialog(view, words(language, 'Reset what bleib learned?', 'Gelernte Vorschläge zurücksetzen?'), sheet => {

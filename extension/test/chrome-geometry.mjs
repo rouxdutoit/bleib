@@ -86,7 +86,7 @@ async function setupStep(page, name, color, loaded = false) {
     const box = panel.getBoundingClientRect();
     const primary = panel.querySelector('.setup-actions > .primary')?.getBoundingClientRect();
     const focused = document.activeElement;
-    return { width: box.width, height: box.height, inView: box.top >= 0 && box.bottom <= document.documentElement.clientHeight,
+    return { width: box.width, height: box.height,
       primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
       width: primary.width, height: primary.height }, focus: focused === document.body ? 'document' : focused.outerHTML.slice(0, 80),
       field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility() && !input.closest('.visually-hidden')).length,
@@ -104,9 +104,8 @@ async function setupStep(page, name, color, loaded = false) {
       scroll: (() => { const body = panel.querySelector('.setup-body'); return body ? body.scrollHeight - body.clientHeight : 0; })() };
   });
   const issues = [];
-  // The import picker fits the notification choices and provider controls without scrolling at this viewport.
-  const heightFits = name === 'import-picker' ? step.inView :
-    name === 'setup-passkey' ? step.height < setupFrame.height : step.height === setupFrame.height;
+  // Only the shorter passkey step fits its contents. The picker has the standard panel now that its preview is separate.
+  const heightFits = name === 'setup-passkey' ? step.height < setupFrame.height : step.height === setupFrame.height;
   if (step.width !== setupFrame.width || !heightFits)
     issues.push(`the setup panel is ${step.width} × ${step.height}`);
   if (!step.primary) issues.push('the setup panel has no trailing primary');
@@ -116,8 +115,7 @@ async function setupStep(page, name, color, loaded = false) {
   // Only the steps that set a passphrase ask for one.
   if (step.field && !['setup-passphrase', 'setup-restore'].includes(name)) issues.push('a passphrase field appears on ' + name);
   if (!step.centred) issues.push('the setup mark and title are not centred');
-  const expectedMark = name === 'import-picker' ? 32 : 64;
-  if (name !== 'setup-restore' && step.mark !== expectedMark) issues.push(`the setup mark is ${step.mark} px, expected ${expectedMark}`);
+  if (name !== 'setup-restore' && step.mark !== 64) issues.push(`the setup mark is ${step.mark} px, expected 64`);
   if (step.leading !== undefined && (step.leading === 'rgba(0, 0, 0, 0)' || setupLeading[color] && step.leading !== setupLeading[color]))
     issues.push(`the leading footer button is ${step.leading}`);
   else setupLeading[color] ??= step.leading;

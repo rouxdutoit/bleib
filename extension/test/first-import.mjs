@@ -11,6 +11,6 @@ export async function skipFirstImport(page, { feedback } = {}) {
 }
 
 export async function chooseChatFeedback(page, mode) {
-  await page.locator(`[data-chat-feedback] input[value="${mode}"]`).check();
-  await page.waitForFunction(mode => chrome.storage.local.get('chatFeedback').then(value => value.chatFeedback === mode), mode);
+  // These fixtures exercise what happens in a provider with a chosen mode. The journey suite exercises the preview itself.
+  await page.evaluate(mode => chrome.storage.local.set({ chatFeedback: mode }), mode);
 }

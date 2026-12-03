@@ -1,89 +1,143 @@
 import { chatFeedbackModes, readChatFeedback, saveChatFeedback, type ChatFeedback } from './chat-feedback';
+import { providerCopy } from './copy';
 import { words } from './memory-library-copy';
-import type { Language } from './owner-controls';
-import { element } from './ui/elements';
-import { fieldError, radioGroup, select } from './ui/forms';
+import { dialog, type Language, type OwnerView } from './owner-controls';
+import { automaticAddNotice } from './ui/automatic-add-notice';
+import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
+import { requestDialogClose } from './ui/dialog';
+import { button, element } from './ui/elements';
+import { fieldError, radioGroup, symbolPill } from './ui/forms';
+import { sendArrow } from './ui/icons';
 import { formGroup, textPair } from './ui/layout';
+
+export function feedbackPreviewLabel(language: Language) {
+  return words(language, 'Preview Chat Notifications', 'Hinweise im Chat ansehen');
+}
 
 function feedbackCopy(language: Language) {
   const t = (en: string, de: string) => words(language, en, de);
-  const names: Record<ChatFeedback, string> = {
-    quiet: t('Only when needed', 'Nur wenn nötig'),
-    logo: t('Small icon', 'Kleines Symbol'),
-    full: t('Show what bleib added', 'Zeigen, was bleib hinzugefügt hat'),
-  };
   return {
-    label: t('Chat notifications', 'Hinweise im Chat'),
-    disclosure: t('bleib adds the everyday details you allow for each AI. It asks before sharing private details and warns about possible passwords or keys.',
-      'bleib fügt die Alltagsdetails hinzu, die du pro KI freigibst. Bei privaten Details fragt bleib vorher und warnt bei möglichen Passwörtern oder Schlüsseln.'),
-    choices: chatFeedbackModes.map((mode): [ChatFeedback, string] => [mode, names[mode]]),
+    title: t('Chat notifications', 'Hinweise im Chat'),
+    names: { quiet: t('Quiet', 'Leise'), logo: t('Icon', 'Symbol'), full: 'Details' },
+    captions: {
+      quiet: t('Allowed details appear quietly in your draft.', 'Freigegebene Details erscheinen leise im Entwurf.'),
+      logo: t('A small bleib icon shows when details were added.', 'Ein kleines bleib-Symbol zeigt, dass Details ergänzt wurden.'),
+      full: t('A card above the draft shows what bleib added.', 'Eine Karte über dem Entwurf zeigt, was bleib ergänzt hat.'),
+    },
+    private: t('Private details still need approval. Possible passwords and keys still trigger warnings.',
+      'Privates braucht weiterhin dein Okay. Bei möglichen Passwörtern und Schlüsseln warnt dich bleib.'),
+    example: t('Example', 'Beispiel'),
+    fact: t('I usually cook for two.', 'Ich koche meistens für zwei.'),
+    pill: t('Cooks for two', 'Kocht für zwei'),
+    draft: t('Suggest a quick dinner.', 'Schlag ein schnelles Abendessen vor.'),
+    ai: t('your AI', 'deine KI'),
+    done: t('Done', 'Fertig'),
+    preview: t('Preview…', 'Ansehen …'),
     saveError: t('Couldn’t save your choice. Try again.', 'Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.'),
   };
 }
 
-function feedbackChoice(control: HTMLElement, paint: (mode: ChatFeedback) => void, saveError: string) {
-  const error = fieldError(control);
-  let saved: ChatFeedback = 'quiet';
-  let revision = 0;
-  let pending = readChatFeedback().then(mode => {
-    saved = mode;
-    if (revision === 0) paint(mode);
-  });
+function notificationExample(language: Language, copy: ReturnType<typeof feedbackCopy>) {
+  const chat = providerCopy(language);
+  const stage = element('div', '', 'feedback-preview-stage');
+  stage.dataset.feedbackPreview = '';
+  stage.inert = true;
+  stage.setAttribute('aria-hidden', 'true');
+  const slot = element('div', '', 'feedback-preview-notification');
+  const draft = element('div', '', 'feedback-preview-draft');
+  draft.dataset.feedbackDraft = '';
+  const message = element('div', '', 'feedback-preview-message');
+  message.append(element('p', `${chat.aboutMe}: ${copy.fact}`), element('p', copy.draft));
+  const send = element('span', '', 'feedback-preview-send');
+  send.append(sendArrow());
+  draft.append(message, send);
+  const example = element('span', copy.example, 'feedback-preview-example');
+  stage.append(example, slot, draft);
+
+  const pill = symbolPill(copy.pill, 'restaurant');
+  pillRemove(pill, chat.undoDetail(copy.pill), () => {});
+  const card = bleibCard(chat.remembered, cardPills(pill));
+  card.querySelector('.chat-title-text')?.append(document.createElement('br'), chat.justWhat(copy.ai));
+  card.classList.add('chat-remembered');
+  const notice = automaticAddNotice(card, chat.remembered);
+  // Keep the example draft in place even when the full notice wraps at a narrow width.
+  const reserve = card.cloneNode(true) as HTMLElement;
+  reserve.classList.add('feedback-preview-reserve');
   return {
-    error: error.root,
-    change(mode: ChatFeedback) {
-      const request = ++revision;
-      error.clear();
-      // The selected radio moves immediately. Queue writes so quick arrow presses save in the same order.
-      pending = pending.then(async () => {
-        try {
-          await saveChatFeedback(mode);
-          saved = mode;
-        } catch {
-          if (request !== revision || !control.isConnected) return;
-          paint(saved);
-          error.show(saveError);
-        }
-      });
+    stage,
+    paint(mode: ChatFeedback) {
+      stage.dataset.mode = mode;
+      if (mode === 'quiet') slot.replaceChildren(reserve);
+      else {
+        notice.setExpanded(mode === 'full');
+        slot.replaceChildren(reserve, notice.root);
+      }
     },
   };
 }
 
-export function setupFeedback(language: Language) {
-  const { label, disclosure, choices, saveError } = feedbackCopy(language);
-  const group = radioGroup(label, 'chatFeedback', choices);
-  group.dataset.chatFeedback = '';
-  const detail = element('p', disclosure, 'setup-feedback-copy');
-  detail.id = 'setup-chat-feedback-copy';
-  group.setAttribute('aria-describedby', detail.id);
-  const radios = Array.from(group.querySelectorAll('input'));
-  const choice = feedbackChoice(group, mode => {
-    for (const radio of radios) radio.checked = radio.value === mode;
-  }, saveError);
-  for (const [index, [mode]] of choices.entries()) {
-    radios[index]?.addEventListener('change', () => choice.change(mode));
-  }
-  const section = element('div', '', 'setup-feedback');
-  section.append(group, detail, choice.error);
-  return section;
+export async function openFeedbackPreview(view: OwnerView, onSave?: (mode: ChatFeedback) => void) {
+  const saved = await readChatFeedback();
+  if (!view.stage.isConnected || document.querySelector('dialog.chat-feedback-preview[open]')) return;
+  const copy = feedbackCopy(view.language);
+  dialog(view, copy.title, shell => {
+    shell.classList.add('chat-feedback-preview');
+    const example = notificationExample(view.language, copy);
+    const caption = element('p', '', 'feedback-preview-caption');
+    caption.setAttribute('role', 'status');
+    const group = radioGroup(copy.title, 'chatFeedback', chatFeedbackModes.map(mode => [mode, copy.names[mode]]), true);
+    const error = fieldError(group);
+    let mode = saved;
+    for (const [index, radio] of Array.from(group.querySelectorAll('input')).entries()) {
+      const choice = chatFeedbackModes[index]!;
+      radio.checked = choice === mode;
+      radio.autofocus = radio.checked;
+      radio.addEventListener('change', () => {
+        mode = choice;
+        error.clear();
+        example.paint(mode);
+        caption.textContent = copy.captions[mode];
+      });
+    }
+    example.paint(mode);
+    caption.textContent = copy.captions[mode];
+
+    let saving = false;
+    shell.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
+    cancel.classList.add('plain');
+    const done = button(copy.done, async () => {
+      if (mode === saved) { shell.close(); return; }
+      saving = true;
+      group.disabled = true;
+      try {
+        await saveChatFeedback(mode);
+      } catch {
+        error.show(copy.saveError);
+        return;
+      } finally {
+        saving = false;
+        group.disabled = false;
+      }
+      onSave?.(mode);
+      shell.close();
+    }, true);
+    const note = element('p', copy.private, 'secondary feedback-preview-note');
+    return { body: [example.stage, group, caption, note, error.root], primary: done, cancel };
+  });
 }
 
-export function feedbackSettings(language: Language) {
-  const { label, disclosure, choices, saveError } = feedbackCopy(language);
-  const picker = select(choices, 'quiet');
-  picker.id = 'chat-feedback';
-  picker.setAttribute('aria-label', label);
-  const description = textPair(label, disclosure);
-  const detail = description.querySelector('.secondary')!;
-  detail.id = 'chat-feedback-copy';
-  picker.setAttribute('aria-describedby', detail.id);
-  const choice = feedbackChoice(picker, mode => { picker.value = mode; }, saveError);
-  picker.addEventListener('change', () => {
-    const mode = chatFeedbackModes.find(mode => mode === picker.value);
-    if (mode) choice.change(mode);
-  });
-  const group = formGroup('', [[description, picker]]);
-  group.classList.add('chat-feedback-setting');
-  group.append(choice.error);
-  return group;
+export function feedbackSettings(view: OwnerView) {
+  const copy = feedbackCopy(view.language);
+  const label = textPair(copy.title);
+  const current = element('span', copy.names.quiet, 'secondary');
+  const update = (mode: ChatFeedback) => { current.textContent = copy.names[mode]; };
+  label.append(current);
+  const preview = button(copy.preview, () => openFeedbackPreview(view, update));
+  preview.setAttribute('aria-label', feedbackPreviewLabel(view.language));
+  preview.setAttribute('aria-haspopup', 'dialog');
+  const row = formGroup('', [[label, preview]]);
+  row.classList.add('chat-feedback-setting');
+  void (async () => { update(await readChatFeedback()); })();
+  return row;
 }

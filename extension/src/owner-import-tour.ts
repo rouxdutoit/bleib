@@ -13,7 +13,7 @@ import { rowState, running, stalled, type EmptyState, type LiveRun } from './imp
 import { memoryOffLine, pauseAdvice } from './memory-guide';
 import { practiceTask } from './practice-task';
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
-import { setupFeedback } from './owner-chat-feedback';
+import { feedbackPreviewLabel, openFeedbackPreview } from './owner-chat-feedback';
 import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton, setLines } from './ui/elements';
 import { alert, fieldError, input } from './ui/forms';
@@ -54,8 +54,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     // In Setup Assistant the privacy line sits with the buttons, so the list keeps the step's room.
     const footer = element('div', '', 'setup-footer-stack');
     footer.append(...(picker.notice ? [picker.notice] : []), setupActions(picker.primary, picker.after));
-    const setupBody = existing ? picker.body : [setupFeedback(view.language), ...picker.body];
-    setupStep(mount, title, setupBody, footer);
+    setupStep(mount, title, picker.body, footer);
   } else dialog(view, title, shell => {
     shell.classList.add('import-checklist-dialog');
     const picker = body(() => shell.close());
@@ -186,7 +185,12 @@ function choiceSheet(view: OwnerView, close: () => void, mount?: HTMLElement, sk
   watchAccounts(rows, paint);
   paint();
   const notice = privacyNotice(view);
-  return { body: [intro, rows, ...(mount ? [] : [notice]), output], primary, after, notice };
+  const extra = mount ? quietButton(feedbackPreviewLabel(view.language), () => openFeedbackPreview(view)) : notice;
+  if (mount) {
+    extra.classList.add('setup-notification-preview');
+    extra.setAttribute('aria-haspopup', 'dialog');
+  }
+  return { body: [intro, rows, extra, output], primary, after, notice };
 }
 
 // Each AI's account as this browser last saw it: "Signed In", or "Sign In…", which opens that AI's own sign-in page in
