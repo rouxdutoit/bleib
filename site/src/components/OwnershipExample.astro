@@ -14,28 +14,19 @@ const { cards: { wallet } } = t(lang);
 const copy = lang === 'de' ? {
   encrypted: 'Auf deinem Gerät verschlüsselt',
   sourcePrefix: 'Von',
-  spanish: 'Ich lerne Spanisch',
-  writing: 'Bitte kurze Absätze',
-  cooking: 'Ich koche meist für zwei',
 } : {
   encrypted: 'Encrypted on your device',
   sourcePrefix: 'Imported from',
-  spanish: 'I’m learning Spanish',
-  writing: 'Keep paragraphs short',
-  cooking: 'I usually cook for two',
 };
 
 const walletDelays = ['0s', '.47s', '.94s', '1.42s'];
 const providers = ['ChatGPT', 'Claude', 'Gemini'];
-const examples = [
-  { memory: copy.spanish, providers: [providers[0]] },
-  { memory: copy.writing, providers },
-  { memory: copy.cooking, providers: [providers[2]] },
-];
 
 const summary = {
   wallet: `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, ${v}. ${copy.sourcePrefix} ${from}`).join('. ')}. ${copy.encrypted}.`,
-  portability: examples.map(({ providers, memory }) => `${memory} → ${providers.join(', ')}.`).join(' '),
+  portability: lang === 'de'
+    ? 'Dein bleib bleibt dasselbe, egal ob du ChatGPT, Claude oder Gemini wählst.'
+    : 'Your bleib stays the same whether you choose ChatGPT, Claude, or Gemini.',
 }[kind];
 ---
 
@@ -76,16 +67,11 @@ const summary = {
     )}
 
     {kind === 'portability' && (
-      <div class="portability-example">
-        <div class="portable-memory">
-          <MarkTile size={24} />
-          <ul class="portable-facts">
-            {examples.map(({ memory }) => <li class="portable-fact">{memory}</li>)}
-          </ul>
-        </div>
-        <ul class="provider-list">
+      <div class="portable-example">
+        <p class="sample-heading portable-memory"><MarkTile size={24} /> {wallet.title}</p>
+        <ul class="portable-destinations">
           {providers.map((provider) => (
-            <li><ProviderLogo name={provider} {lang} size={19} /> {provider}</li>
+            <li><ProviderLogo name={provider} {lang} size={14} /> {provider}</li>
           ))}
         </ul>
       </div>
@@ -127,7 +113,7 @@ const summary = {
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .ownership-example[data-kind='portability'] { inline-size: min(100%, 34rem); }
+  .ownership-example[data-kind='portability'] { inline-size: min(100%, 21rem); }
 
   .example-visual {
     display: grid;
@@ -248,127 +234,64 @@ const summary = {
     @keyframes wallet-grow { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
   }
 
-  .portability-example {
+  .portable-example {
     display: grid;
-    justify-items: center;
-    gap: .875rem;
+    gap: .625rem;
     inline-size: 100%;
+    padding: .75rem;
+    border-radius: .75rem;
+    background: var(--restart-input);
   }
 
   .portable-memory {
-    display: grid;
-    justify-items: center;
-    gap: .625rem;
+    min-block-size: 1.5rem;
+    font-size: .875rem;
   }
 
-  .portable-facts {
+  .portable-destinations {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: .375rem;
+    gap: .25rem;
   }
 
-  .portable-fact {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    padding: .4375rem .625rem;
-    border-radius: .625rem;
-    background: color-mix(in srgb, var(--restart-input) 35%, var(--restart-panel));
-    font-size: .8125rem;
+  .portable-destinations li {
+    --portable-selected: 0;
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    padding: .375rem;
+    border-radius: .375rem;
+    background: color-mix(in srgb, var(--restart-attachment) calc(var(--portable-selected) * 100%), transparent);
+    color: color-mix(in srgb, var(--ink) calc(var(--portable-selected) * 100%), var(--muted));
+    font-size: .75rem;
     font-weight: 560;
-    text-align: center;
   }
-  .portable-fact::before {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--restart-input);
-    opacity: 0;
-    content: '';
-  }
-  .portable-fact:first-child::before { opacity: 1; }
-
-  .provider-list {
-    --tile-highlight: var(--restart-input);
-    --tile-rest: color-mix(in srgb, var(--restart-input) 40%, var(--restart-panel));
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(.375rem, 2vw, .625rem);
-    inline-size: min(100%, 20rem);
-    padding-block-start: .75rem;
-    border-block-start: 1px solid var(--hairline);
-  }
-  :global(:root[data-theme='dark']) .provider-list { --tile-highlight: var(--restart-attachment); }
-
-  .provider-list li {
-    --portability-active: 0;
-    display: grid;
-    justify-items: center;
-    gap: .375rem;
-    padding: .5rem .1875rem;
-    border-radius: .625rem;
-    background: color-mix(in srgb, var(--tile-highlight) calc(var(--portability-active) * 100%), var(--tile-rest));
-    color: color-mix(in srgb, var(--ink) calc(var(--portability-active) * 100%), var(--muted));
-    font-size: .8125rem;
-    font-weight: 570;
-    text-align: center;
-  }
-  .provider-list li:first-child { --portability-active: 1; }
-  .provider-list li :global(.logo) {
-    filter: grayscale(calc(1 - var(--portability-active)));
-    opacity: calc(.45 + var(--portability-active) * .55);
-  }
+  .portable-destinations li:first-child { --portable-selected: 1; }
+  .portable-destinations li :global(.logo) { filter: grayscale(calc(1 - var(--portable-selected))); }
 
   @media (prefers-reduced-motion: no-preference) {
-    [data-example-play] .portable-fact::before,
-    [data-example-play] .provider-list li {
-      animation-duration: 6s;
+    [data-example-play] .portable-destinations li {
+      animation-duration: 5.5s;
+      animation-timing-function: step-end;
       animation-fill-mode: both;
-      animation-play-state: var(--example-play-state, running);
     }
-    [data-example-play] .portable-fact::before { animation-timing-function: ease-in-out; }
-    [data-example-play] .portable-fact:nth-child(1)::before { animation-name: portable-fact-first; }
-    [data-example-play] .portable-fact:nth-child(2)::before { animation-name: portable-fact-second; }
-    [data-example-play] .portable-fact:nth-child(3)::before { animation-name: portable-fact-third; }
-    [data-example-play] .provider-list li { animation-timing-function: step-end; }
-    [data-example-play] .provider-list li:nth-child(1) { animation-name: portable-provider-chatgpt; }
-    [data-example-play] .provider-list li:nth-child(2) { animation-name: portable-provider-claude; }
-    [data-example-play] .provider-list li:nth-child(3) { animation-name: portable-provider-gemini; }
+    [data-example-play] .portable-destinations li:nth-child(1) { animation-name: portable-chatgpt; }
+    [data-example-play] .portable-destinations li:nth-child(2) { animation-name: portable-claude; }
+    [data-example-play] .portable-destinations li:nth-child(3) { animation-name: portable-gemini; }
 
-    @keyframes portable-fact-first {
-      0%, 41.667% { opacity: 1; translate: 0; }
-      47%, 100% { opacity: 0; translate: -35% 0; }
+    @keyframes portable-chatgpt {
+      from { --portable-selected: 1; }
+      45.455%, to { --portable-selected: 0; }
     }
-    @keyframes portable-fact-second {
-      0%, 41.667% { opacity: 0; translate: 35% 0; }
-      47%, 83.333% { opacity: 1; translate: 0; }
-      89%, 100% { opacity: 0; translate: -35% 0; }
+    @keyframes portable-claude {
+      from { --portable-selected: 0; }
+      45.455% { --portable-selected: 1; }
+      90.909%, to { --portable-selected: 0; }
     }
-    @keyframes portable-fact-third {
-      0%, 83.333% { opacity: 0; translate: 35% 0; }
-      89%, 100% { opacity: 1; translate: 0; }
+    @keyframes portable-gemini {
+      from { --portable-selected: 0; }
+      90.909%, to { --portable-selected: 1; }
     }
-
-    @keyframes portable-provider-chatgpt {
-      0% { --portability-active: 1; }
-      83.333%, 100% { --portability-active: 0; }
-    }
-    @keyframes portable-provider-claude {
-      0% { --portability-active: 0; }
-      41.667% { --portability-active: 1; }
-      83.333%, 100% { --portability-active: 0; }
-    }
-    @keyframes portable-provider-gemini {
-      0% { --portability-active: 0; }
-      41.667%, 100% { --portability-active: 1; }
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce), (scripting: none) {
-    .portable-fact::before { opacity: 1; }
-    .provider-list li { --portability-active: 1; }
   }
 
 </style>
