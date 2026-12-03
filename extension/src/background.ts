@@ -1007,10 +1007,7 @@ async function recordSignIn(site: Site, href: string, account: boolean, recognis
   if (seen[site] !== now) await chrome.storage.session.set({ [signedInKey]: { ...seen, [site]: now } });
 }
 
-// Empties every IndexedDB database the extension keeps (the vault, the lock and policy store, the backup folder handle).
-// Clearing their stores, rather than deleting the databases, never waits on a connection another bleib page holds open.
-// Erase bleib and Start Over (LOOPFIX 8, P0): everything bleib keeps in this browser, as its alert promises. The bleib
-// window clears its own localStorage and sessionStorage and opens again on Create.
+// Revoke optional provider access and verify erasure before the owner window returns to Create.
 async function eraseEverything() {
   await storage.set({ [erasePendingKey]: true });
   tickets.clear();
@@ -1018,10 +1015,13 @@ async function eraseEverything() {
   await vault.lock();
   mcp.stop();
   await syncProviderScripts(false);
-  const origins = sites.map(sitePattern);
-  await chrome.permissions.remove({ origins });
-  const granted = (await chrome.permissions.getAll()).origins ?? [];
-  if (origins.some(origin => granted.includes(origin))) throw new Error('Chat access remains.');
+  const optionalOrigins = chrome.runtime.getManifest().optional_host_permissions ?? [];
+  const origins = [...new Set(sites.map(sitePattern))].filter(origin => optionalOrigins.includes(origin));
+  if (origins.length) {
+    await chrome.permissions.remove({ origins });
+    const granted = (await chrome.permissions.getAll()).origins ?? [];
+    if (origins.some(origin => granted.includes(origin))) throw new Error('Chat access remains.');
+  }
   await chrome.alarms?.clearAll();
   await chrome.storage.session.clear();
   const keys = Object.keys(await storage.get()).filter(key => key !== erasePendingKey);
