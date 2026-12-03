@@ -28,9 +28,9 @@ function ownChatGptProfileLink(profile: HTMLElement, url: URL) {
   const link = new URL(href, url);
   if (link.origin !== url.origin) return;
   const personal = /^\/u\/([\w-]{1,80})\/?$/u.exec(link.pathname);
-  if (personal) return { personal: true, account: personal[1] } as const;
+  if (personal) return { personal: true, account: personal[1]! } as const;
   const team = /^\/w\/([\w-]{1,80})\/([\w-]{1,80})\/?$/u.exec(link.pathname);
-  if (team) return { personal: false, workspace: team[1], account: team[2] } as const;
+  if (team) return { personal: false, workspace: team[1]!, account: team[2]! } as const;
 }
 
 function readProfile(site: 'chatgpt' | 'claude', url: URL, profile: HTMLElement) {

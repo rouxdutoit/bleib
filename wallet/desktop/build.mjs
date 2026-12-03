@@ -39,7 +39,7 @@ await mkdir(ownerAssets, { recursive: true });
 for (const name of ['owner.html', 'owner.js', 'design.css', noticeFile]) {
   await cp(join(extension, name === 'design.css' ? 'dist/chrome' : 'dist/desktop-owner', name), join(ownerAssets, name));
 }
-for (const name of ['owner-icons', 'fonts']) {
+for (const name of ['owner-icons', 'fonts', 'icons']) {
   await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name), { recursive: true });
 }
 await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
