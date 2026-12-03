@@ -1,4 +1,5 @@
 ---
+import Mark from './Mark.astro';
 import MarkTile from './MarkTile.astro';
 import ProviderLogo from './ProviderLogo.astro';
 import { icon, type IconName } from './icons';
@@ -68,11 +69,11 @@ const summary = {
 
     {kind === 'portability' && (
       <div class="portable-example">
-        <p class="sample-heading portable-memory"><MarkTile size={24} /> {wallet.title}</p>
+        <p class="sample-heading portable-memory"><Mark size={14} /><span class="portable-label">{wallet.title}</span></p>
         <div class="portable-window">
           <ul class="portable-destinations">
             {providers.map((provider) => (
-              <li><ProviderLogo name={provider} {lang} size={14} /> {provider}</li>
+              <li><ProviderLogo name={provider} {lang} size={14} /><span class="portable-label">{provider}</span></li>
             ))}
           </ul>
         </div>
@@ -167,7 +168,10 @@ const summary = {
     gap: 0;
     padding-inline: clamp(.625rem, 3vw, 1rem);
   }
-  .wallet-example .sample-heading { padding-block-end: .625rem; }
+  .wallet-example .sample-heading {
+    --site-mark-tile: transparent;
+    padding-block-end: .625rem;
+  }
   .wallet-items { position: relative; }
 
   .wallet-grow { display: grid; grid-template-rows: 1fr; min-inline-size: 0; }
@@ -247,11 +251,10 @@ const summary = {
   }
 
   .portable-memory {
-    min-block-size: 1.5rem;
+    min-block-size: 2.5rem;
     padding: .5rem .75rem;
     border-radius: .625rem;
     background: var(--restart-input);
-    font-size: .875rem;
   }
 
   .portable-window {
@@ -282,9 +285,16 @@ const summary = {
     white-space: nowrap;
   }
 
-  .portable-destinations li :global(.logo) {
-    position: relative;
-    inset-block-start: -.5px;
+  .portable-label {
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
+  }
+
+  @supports not (text-box: trim-both cap alphabetic) {
+    .portable-destinations li :global(.logo) {
+      position: relative;
+      inset-block-start: -.5px;
+    }
   }
 
   @media (width < 22rem) {

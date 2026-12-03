@@ -151,6 +151,7 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-detail-heading {
+  --site-mark-tile: transparent;
   display: flex;
   align-items: center;
   gap: .5rem;
