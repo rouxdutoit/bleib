@@ -5,6 +5,20 @@ const track = stream?.querySelector<HTMLElement>('.memory-stream-track');
 
 if (stream && track) void startStream(stream, track);
 
+function fitBubbleBackgrounds(bubbles: HTMLElement[]) {
+  const range = document.createRange();
+  const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(bubbles[0]);
+  const padding = parseFloat(paddingInlineStart) + parseFloat(paddingInlineEnd);
+  const widths = bubbles.map((bubble) => {
+    range.selectNodeContents(bubble);
+    return Math.max(0, ...Array.from(range.getClientRects(), (line) => line.width));
+  });
+  // Fit the painted bubble without changing the box used to wrap the text.
+  bubbles.forEach((bubble, index) => {
+    bubble.style.setProperty('--memory-bubble-width', `${Math.ceil(widths[index] + padding)}px`);
+  });
+}
+
 async function startStream(stream: HTMLElement, track: HTMLElement) {
   const motion = matchMedia('(prefers-reduced-motion: no-preference) and (forced-colors: none)');
   let visible = false;
@@ -46,7 +60,13 @@ async function startStream(stream: HTMLElement, track: HTMLElement) {
     sync();
   }).observe(stream);
 
-  const resize = new ResizeObserver(sync);
+  const bubbles = [...track.querySelectorAll<HTMLElement>('.memory-stream-copy')];
+  const refresh = () => {
+    if (bubbles.length) fitBubbleBackgrounds(bubbles);
+    sync();
+  };
+  if (bubbles.length) document.fonts.addEventListener('loadingdone', refresh);
+  const resize = new ResizeObserver(refresh);
   resize.observe(stream);
   resize.observe(track);
   motion.addEventListener('change', sync);
