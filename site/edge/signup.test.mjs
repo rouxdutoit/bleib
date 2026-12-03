@@ -14,8 +14,8 @@ test('an address becomes eligible for launch mail only after confirmation', asyn
     read: async id => rows.get(id),
     save: async (id, signup) => { writes++; rows.set(id, signup); },
   };
-  const submit = email => handleSignup(new Request('https://bleib.dev/api/early-access', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, lang: 'de' }),
+  const submit = (email, lang = 'de') => handleSignup(new Request('https://bleib.dev/api/early-access', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, lang }),
   }), ports);
   const confirm = url => handleSignup(new Request(url.origin + url.pathname, {
     method: 'POST', body: new URLSearchParams({ token: url.searchParams.get('token') }),
@@ -26,7 +26,10 @@ test('an address becomes eligible for launch mail only after confirmation', asyn
   assert.equal(mail[0].signup.email, 'person@fixture.test');
   assert.equal(mail[0].link.includes('fixture.test'), false);
   const url = new URL(mail[0].link);
-  assert.match(await (await handleSignup(new Request(url), ports)).text(), /<html lang="de">/u);
+  const german = await (await handleSignup(new Request(url), ports)).text();
+  assert.match(german, /<html lang="de">/u);
+  assert.match(german, /Ruan du Toit.+eine E-Mail zum Start.+widerrufen/u);
+  assert.match(german, /\/de\/datenschutz\/#early-access/u);
   assert.equal(rows.size, 0);
   assert.equal((await confirm(url)).status, 200);
   assert.equal((await confirm(url)).status, 200);
@@ -35,7 +38,10 @@ test('an address becomes eligible for launch mail only after confirmation', asyn
   assert.equal([...rows.values()][0].policyVersion, signupPolicy);
   assert.equal([...rows.values()][0].confirmedAt, new Date(now).toISOString());
 
-  assert.equal((await submit('other@fixture.test')).status, 200);
+  assert.equal((await submit('other@fixture.test', 'en')).status, 200);
+  const english = await (await handleSignup(new Request(mail.at(-1).link), ports)).text();
+  assert.match(english, /Ruan du Toit.+one email.+withdraw your consent/u);
+  assert.match(english, /\/privacy\/#early-access/u);
   now += 86_400_000;
   assert.equal((await confirm(new URL(mail.at(-1).link))).status, 400);
   assert.equal(rows.size, 1);

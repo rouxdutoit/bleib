@@ -4,7 +4,7 @@ const addressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
 const tokenPattern = /^[A-Za-z0-9_-]{40,1400}$/u;
 const confirmationLifetime = 24 * 60 * 60 * 1000;
 const maxBody = 2048;
-export const signupPolicy = 'early-access-v1';
+export const signupPolicy = 'early-access-v2';
 type Language = 'en' | 'de';
 type Pending = { email: string; lang: Language; createdAt: string };
 export type Confirmed = Pending & { confirmedAt: string; policyVersion: typeof signupPolicy };
@@ -84,9 +84,17 @@ async function open(token: unknown, secret: string, now: number): Promise<Pendin
 }
 
 function page(copy: string, lang: Language, status: number, token?: string) {
-  const action = lang === 'de' ? 'Anmeldung bestätigen' : 'Confirm signup';
-  const form = token ? `<form method="post" action="${confirmPath}"><input type="hidden" name="token" value="${token}"><button>${action}</button></form>` : '';
-  return new Response(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${action} · bleib</title><main><h1>${copy}</h1>${form}</main></html>`, {
+  const consent = lang === 'de' ? {
+    purpose: 'Ruan du Toit darf mir von bleib eine E-Mail zum Start senden. Die Einwilligung ist freiwillig.',
+    withdrawal: 'Du kannst deine Einwilligung jederzeit widerrufen.',
+    privacy: 'Datenschutzhinweise zur Startmail', path: '/de/datenschutz/#early-access', action: 'Startmail abonnieren',
+  } : {
+    purpose: 'I agree that Ruan du Toit may send me one email from bleib about the launch. This choice is optional.',
+    withdrawal: 'You can withdraw your consent at any time.',
+    privacy: 'Launch email privacy notice', path: '/privacy/#early-access', action: 'Subscribe to the Launch Email',
+  };
+  const form = token ? `<p>${consent.purpose} ${consent.withdrawal} <a href="${consent.path}">${consent.privacy}</a></p><form method="post" action="${confirmPath}"><input type="hidden" name="token" value="${token}"><button type="submit">${consent.action}</button></form>` : '';
+  return new Response(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy} · bleib</title><main><h1>${copy}</h1>${form}</main></html>`, {
     status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" },
   });
@@ -97,7 +105,7 @@ async function confirm(request: Request, token: unknown, ports: Ports) {
   const pending = await open(token, ports.key, now);
   if (!pending) return page('Confirmation link invalid or expired · Bestätigungslink ungültig oder abgelaufen', 'en', 400);
   const de = pending.lang === 'de';
-  if (request.method === 'GET') return page(de ? 'Bestätige deinen Zugang zur Startmail' : 'Confirm your launch email signup',
+  if (request.method === 'GET') return page(de ? 'Anmeldung für die Startmail bestätigen' : 'Confirm your launch email signup',
     pending.lang, 200, token as string);
   const id = await addressId(pending.email);
   if (!await ports.read(id)) await ports.save(id, { ...pending, confirmedAt: new Date(now).toISOString(), policyVersion: signupPolicy });
