@@ -5,12 +5,15 @@
  * It inherits the site's ink in each theme.
  */
 import lockup from './bleib-lockup-current.svg?raw';
+import Mark from './Mark.astro';
 import { routes, t, type Lang } from '../i18n/strings';
-interface Props { lang: Lang }
-const { lang } = Astro.props;
+interface Props { lang: Lang; markOnly?: boolean }
+const { lang, markOnly = false } = Astro.props;
 ---
 <a class="logo" href={routes.home[lang]} aria-label={t(lang).nav.home}>
-  <span class="logo-art" aria-hidden="true" set:html={lockup} />
+  {markOnly
+    ? <span class="logo-art" data-mark-only aria-hidden="true"><Mark size={24} /></span>
+    : <span class="logo-art" aria-hidden="true" set:html={lockup} />}
 </a>
 <style>
   .logo { display: inline-flex; align-items: center; text-decoration: none; min-height: 44px; color: var(--ink); }

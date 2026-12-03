@@ -15,6 +15,9 @@ body.bleib-site:is(.bleib-restart, .bleib-docs) {
   --restart-heading-tracking: -.057em;
   --restart-heading-leading: 1.035;
   --restart-body-size: clamp(1.125rem, 1.08rem + .2vw, 1.25rem);
+  --restart-body-leading: 1.45;
+  --restart-display-body-gap: .8125rem;
+  --restart-display-action-gap: clamp(1.25rem, 2vw, 1.5rem);
   --restart-action-radius: .5rem;
   --restart-panel: #e7e7e7;
   --restart-line: #d5d5d5;
@@ -79,7 +82,6 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-hero-with-answer {
-  --hero-copy-spacing: clamp(1.25rem, 2vw, 1.5rem);
   background: var(--page);
   color: var(--ink);
 }
@@ -106,8 +108,8 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-hero-with-answer .restart-hero-product {
-  gap: var(--hero-copy-spacing);
-  margin-block-start: .8125rem;
+  gap: var(--restart-display-action-gap);
+  margin-block-start: var(--restart-display-body-gap);
 }
 
 .restart-hero-product p {
@@ -120,12 +122,7 @@ body.bleib-site.bleib-docs {
   color: inherit;
   font-size: var(--restart-body-size);
   font-weight: 500;
-  line-height: 1.45;
-}
-
-.restart-hero-answer {
-  display: grid;
-  gap: .625rem;
+  line-height: var(--restart-body-leading);
 }
 
 .restart-hero-with-answer .restart-hero-product .restart-hero-wallet {
@@ -190,8 +187,13 @@ body.bleib-site.bleib-docs {
   text-align: center;
 }
 
-.restart-closing-note { margin: 1rem 0 0; color: var(--muted); font-size: var(--restart-body-size); line-height: 1.45; }
-.restart-closing :is(.launch, .restart-closing-action) { margin-block-start: 1.6rem; }
+.restart-closing-note {
+  margin: var(--restart-display-body-gap) 0 0;
+  color: var(--muted);
+  font-size: var(--restart-body-size);
+  line-height: var(--restart-body-leading);
+}
+.restart-closing :is(.launch, .restart-closing-action) { margin-block-start: var(--restart-display-action-gap); }
 .restart-closing-works, .restart-closing-works ul {
   display: flex;
   flex-wrap: wrap;

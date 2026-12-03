@@ -17,7 +17,7 @@ const links = [
 ---
 
 <nav class="opening-nav" data-opening-nav data-logo-scroll-reveal={page === undefined ? '' : undefined} aria-label={copy.label}>
-  <Logo {lang} />
+  <Logo {lang} markOnly={page === undefined} />
   <button class="opening-menu-button" type="button" popovertarget="opening-menu" aria-controls="opening-menu">
     <span class="opening-menu-icon" aria-hidden="true">
       <span class="opening-menu-glyph"></span>
@@ -146,11 +146,13 @@ const links = [
     outline-offset: 3px;
   }
   @media (scripting: enabled) {
+    .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled]) > :global(.logo:not(:focus-visible)),
     .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled], :where(:has(.opening-menu:popover-open))) > .opening-menu-button:not(:focus-visible, [aria-expanded='true']) {
       opacity: 0;
       pointer-events: none;
     }
     @media (prefers-reduced-motion: no-preference) {
+      .opening-nav[data-logo-scroll-reveal] > :global(.logo:not(:focus-visible)),
       .opening-nav[data-logo-scroll-reveal] > .opening-menu-button:not(:focus-visible) { transition: opacity 180ms ease-out; }
     }
   }
