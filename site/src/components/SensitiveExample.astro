@@ -120,11 +120,10 @@ const copy = lang === 'de' ? {
 
   @media (prefers-reduced-motion: no-preference) {
     :is([data-example-waiting], [data-example-play]) {
-      --sensitive-press-at: 2.5s;
-      --sensitive-reveal-at: calc(var(--sensitive-press-at) + 220ms);
+      --sensitive-reveal-at: 220ms;
     }
     :is([data-example-waiting], [data-example-play]) .sensitive-add {
-      animation: sensitive-press 440ms ease var(--sensitive-press-at) both,
+      animation: sensitive-press 440ms ease both,
         sensitive-color 260ms ease var(--sensitive-reveal-at) both;
     }
     :is([data-example-waiting], [data-example-play]) .sensitive-before { animation: sensitive-fade-out 190ms ease var(--sensitive-reveal-at) both; }

@@ -1,5 +1,5 @@
 const minimumVisibility = .45;
-const readingTime = 1200;
+export const exampleReadingTime = 3500;
 const examples = document.querySelectorAll<HTMLElement>('[data-ownership-example]');
 
 if (examples.length && 'IntersectionObserver' in window) {
@@ -48,7 +48,7 @@ if (examples.length && 'IntersectionObserver' in window) {
       example.setAttribute('data-example-play', '');
       example.removeAttribute('data-example-waiting');
       observer.unobserve(example);
-    }, readingTime);
+    }, exampleReadingTime);
   };
 
   const observer = new IntersectionObserver((entries) => {

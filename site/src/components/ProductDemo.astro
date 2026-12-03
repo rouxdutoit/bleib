@@ -1,5 +1,6 @@
 ---
 import AutofillExample from './AutofillExample.astro';
+import ImportTallyExample from './ImportTallyExample.astro';
 import MemoryOffExample from './MemoryOffExample.astro';
 import OwnershipExample from './OwnershipExample.astro';
 import ReceiptExample from './ReceiptExample.astro';
@@ -8,13 +9,14 @@ import type { Lang } from '../i18n/strings';
 
 interface Props {
   lang: Lang;
-  kind: 'chat' | 'wallet' | 'private' | 'receipt' | 'portability' | 'memory-off';
+  kind: 'chat' | 'wallet' | 'import' | 'private' | 'receipt' | 'portability' | 'memory-off';
 }
 
 const { lang, kind } = Astro.props;
 ---
 
 {kind === 'chat' && <AutofillExample {lang} />}
+{kind === 'import' && <ImportTallyExample {lang} />}
 {kind === 'receipt' && <ReceiptExample {lang} />}
 {kind === 'private' && <SensitiveExample {lang} />}
 {(kind === 'wallet' || kind === 'portability') && <OwnershipExample {lang} {kind} />}

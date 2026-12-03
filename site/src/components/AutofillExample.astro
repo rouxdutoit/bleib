@@ -34,9 +34,9 @@ const summary = lang === 'de'
 </div>
 
 <script>
+  import { exampleReadingTime } from '../scripts/ownership-examples';
   import { typeText } from '../scripts/type-text';
 
-  const readingTime = 1200;
   const typingTime = 1650;
   const revealPause = 340;
   const visibilityThreshold = .3;
@@ -104,7 +104,7 @@ const summary = lang === 'de'
         timer = 0;
         entranceHandled = true;
         playEntrance();
-      }, readingTime);
+      }, exampleReadingTime);
     };
 
     const observer = new IntersectionObserver(([entry]) => {

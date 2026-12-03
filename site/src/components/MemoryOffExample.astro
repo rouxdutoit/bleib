@@ -230,13 +230,13 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     }
 
     @keyframes import-ready {
-      0%, 24% { opacity: 1; }
-      32%, 100% { opacity: 0; }
+      0% { opacity: 1; }
+      8%, 100% { opacity: 0; }
     }
 
     @keyframes import-progress {
-      0%, 24%, 64%, 100% { opacity: 0; }
-      36%, 53% { opacity: 1; }
+      0%, 64%, 100% { opacity: 0; }
+      12%, 53% { opacity: 1; }
     }
 
     @keyframes import-complete {
@@ -245,16 +245,16 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     }
 
     @keyframes import-track {
-      0%, 24% { background-color: var(--memory-off-track); }
-      43%, 100% { background-color: var(--memory-on-track); }
+      0% { background-color: var(--memory-off-track); }
+      19%, 100% { background-color: var(--memory-on-track); }
     }
 
     @keyframes import-thumb {
-      0%, 24% {
+      0% {
         background-color: var(--memory-off-thumb);
         transform: translateX(0);
       }
-      43%, 100% {
+      19%, 100% {
         background-color: var(--memory-on-thumb);
         transform: translateX(var(--memory-thumb-travel));
       }

@@ -1,0 +1,97 @@
+---
+import MarkTile from './MarkTile.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import { t, type Lang } from '../i18n/strings';
+
+const { lang } = Astro.props as { lang: Lang };
+const { cards: { wallet } } = t(lang);
+const sources = [
+  { name: 'ChatGPT', count: 197 },
+  { name: 'Gemini', count: 33 },
+  { name: 'Claude', count: 88 },
+] as const;
+const total = sources.reduce((sum, { count }) => sum + count, 0);
+const memories = lang === 'de' ? 'Erinnerungen' : 'Memories';
+const summary = lang === 'de'
+  ? `Beispiel. Dein verschlüsseltes Wallet enthält Kopien von ${sources[0].count} Erinnerungen aus ChatGPT, ${sources[1].count} aus Gemini und ${sources[2].count} aus Claude. Insgesamt ${total} Erinnerungen an einem Ort.`
+  : `Example. Your bleib holds encrypted copies of ${sources[0].count} memories from ChatGPT, ${sources[1].count} from Gemini and ${sources[2].count} from Claude. All ${total} in one place.`;
+---
+
+<figure class="import-tally" data-import-tally data-ownership-example>
+  <figcaption class="sr-only">{summary}</figcaption>
+  <div class="tally-panel" aria-hidden="true">
+    <p class="tally-label">{memories}</p>
+    <p class="tally-row tally-wallet">
+      <MarkTile size={24} />
+      <span>{wallet.title}</span>
+      <span class="tally-count" data-import-wallet>{total}</span>
+    </p>
+    <ul class="tally-sources">
+      {sources.map(({ name, count }) => (
+        <li class="tally-row">
+          <span class="provider-tile"><ProviderLogo {name} {lang} size={17} /></span>
+          <span>{name}</span>
+          <span class="tally-count" data-import-source={count}>{count}</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+</figure>
+
+<script>
+  import '../scripts/import-tally-example';
+</script>
+
+<style>
+  .import-tally {
+    inline-size: min(100%, 22rem);
+    min-inline-size: 0;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .tally-panel {
+    padding: .875rem clamp(.75rem, 3vw, 1rem);
+    border-radius: .875rem;
+    background: var(--restart-input);
+  }
+
+  .tally-sources { margin: 0; padding: 0; list-style: none; }
+  .tally-label { margin: 0 0 .25rem; padding-inline: .5rem; color: var(--muted); font-size: .75rem; text-align: end; }
+
+  .tally-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr) 4ch;
+    align-items: center;
+    gap: .625rem;
+    padding: .375rem .5rem;
+    font-size: .875rem;
+    line-height: 1.3;
+  }
+
+  .tally-row + .tally-row::before {
+    position: absolute;
+    inset: 0 .5rem auto 2.875rem;
+    border-block-start: 1px solid var(--restart-line);
+    content: '';
+  }
+
+  .provider-tile {
+    display: grid;
+    place-items: center;
+    block-size: 1.75rem;
+    border-radius: .4375rem;
+    background: var(--restart-attachment);
+  }
+
+  .tally-count { text-align: end; font-variant-numeric: tabular-nums; font-weight: 500; }
+  .tally-wallet {
+    margin: 0 0 .5rem;
+    padding-block: .5rem;
+    border-radius: .625rem;
+    background: var(--restart-attachment);
+    font-weight: 580;
+  }
+  .tally-wallet .tally-count { font-weight: 600; }
+</style>

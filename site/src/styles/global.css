@@ -107,6 +107,17 @@ input {
   border-radius: 6px;
 }
 
+@media (hover: none) and (pointer: coarse) {
+  :root { -webkit-tap-highlight-color: transparent; }
+  /* Fragment navigation can focus an entire section on touch screens. */
+  :focus { outline: none !important; }
+
+  /* Touch keyboards still get a keyboard-only underline on controls. */
+  :is(a[href], button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    box-shadow: inset 0 -2px currentColor;
+  }
+}
+
 [hidden] {
   display: none !important;
 }

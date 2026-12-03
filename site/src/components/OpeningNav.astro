@@ -16,7 +16,7 @@ const links = [
 ] as const;
 ---
 
-<nav class="opening-nav" data-opening-nav aria-label={copy.label}>
+<nav class="opening-nav" data-opening-nav data-logo-scroll-reveal={page === undefined ? '' : undefined} aria-label={copy.label}>
   <Logo {lang} />
   <button class="opening-menu-button" type="button" popovertarget="opening-menu" aria-controls="opening-menu">
     <span class="opening-menu-icon" aria-hidden="true">
@@ -42,6 +42,27 @@ const links = [
   const nav = document.querySelector<HTMLElement>('[data-opening-nav]');
   if (import.meta.env.BLEIB_SITE_LAUNCHED && (nav?.querySelector('[data-install]') || document.querySelector('[data-launch]'))) {
     void import('../scripts/launch').then((module) => module.initLaunch());
+  }
+
+  if (nav?.hasAttribute('data-logo-scroll-reveal')) {
+    const stages = Array.from(document.querySelectorAll('.restart-features .feature-stage'));
+    const updateNav = () => {
+      const scrolled = window.scrollY > 0;
+      const { top, bottom } = nav.getBoundingClientRect();
+      // Leave the card edge crisp as it passes through the glass's sampling area.
+      const touchesStageEdge = scrolled && stages.some((stage) => {
+        const bounds = stage.getBoundingClientRect();
+        return [bounds.top, bounds.bottom].some((edge) => edge > top - 40 && edge < bottom + 40);
+      });
+
+      nav.toggleAttribute('data-logo-scrolled', scrolled);
+      nav.toggleAttribute('data-stage-edge', touchesStageEdge);
+    };
+
+    updateNav();
+    window.addEventListener('scroll', updateNav, { passive: true });
+    window.addEventListener('resize', updateNav);
+    window.addEventListener('pageshow', updateNav);
   }
 
   const trigger = nav?.querySelector<HTMLButtonElement>('.opening-menu-button');
@@ -82,7 +103,6 @@ const links = [
     --opening-nav-inline-inset: calc(var(--opening-nav-inset) + (max(44px, var(--opening-nav-control-size)) - 25px) / 2);
     --opening-page-ink: var(--ink);
     --opening-glass-base: var(--page);
-    --opening-glass-radius: .5625rem;
     --opening-glass-blur: blur(16px);
     position: fixed;
     inset: var(--opening-nav-inset) var(--opening-nav-inline-inset) auto;
@@ -107,6 +127,17 @@ const links = [
   .opening-nav > :global(.logo:focus-visible) {
     outline: 2px solid currentColor;
     outline-offset: 3px;
+  }
+  @media (scripting: enabled) {
+    .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled]) > :global(.logo:not(:focus-visible)),
+    .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled], :where(:has(.opening-menu:popover-open))) > .opening-menu-button:not(:focus-visible, [aria-expanded='true']) {
+      opacity: 0;
+      pointer-events: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .opening-nav[data-logo-scroll-reveal] > :global(.logo:not(:focus-visible)),
+      .opening-nav[data-logo-scroll-reveal] > .opening-menu-button:not(:focus-visible) { transition: opacity 180ms ease-out; }
+    }
   }
   .opening-menu-button {
     --opening-menu-turn: 0deg;
@@ -147,6 +178,9 @@ const links = [
       pointer-events: none;
       content: '';
     }
+
+    .opening-nav[data-stage-edge] > :global(.logo)::before,
+    .opening-nav[data-stage-edge] > .opening-menu-button::before { content: none; }
 
     @media (prefers-reduced-transparency: reduce) {
       .opening-nav > :global(.logo)::before, .opening-menu-button::before { content: none; }
@@ -209,7 +243,7 @@ const links = [
     margin: 0;
     padding: .375rem;
     border: 0;
-    border-radius: var(--opening-glass-radius);
+    border-radius: var(--restart-action-radius, .5rem);
     background: var(--opening-glass-base);
     box-shadow: none;
     color: inherit;
@@ -220,12 +254,6 @@ const links = [
       background: color-mix(in oklab, var(--opening-glass-base) 90%, transparent);
       -webkit-backdrop-filter: var(--opening-glass-blur);
       backdrop-filter: var(--opening-glass-blur);
-      /* Feather the panel up to its padding so the links and focus outlines stay crisp. */
-      mask-image:
-        linear-gradient(to right, transparent, #000 .375rem, #000 calc(100% - .375rem), transparent),
-        linear-gradient(transparent, #000 .375rem, #000 calc(100% - .375rem), transparent);
-      -webkit-mask-composite: source-in;
-      mask-composite: intersect;
     }
   }
   @media (prefers-reduced-transparency: reduce) {
@@ -233,7 +261,6 @@ const links = [
       background: var(--opening-glass-base);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
-      mask-image: none;
     }
   }
   .opening-menu-links { margin: 0; padding: 0; list-style: none; }
@@ -274,6 +301,6 @@ const links = [
   @media (forced-colors: active) {
     .opening-nav > :global(.logo), .opening-menu-button { background: Canvas; color: CanvasText; }
     .opening-menu-glyph::before, .opening-menu-glyph::after { background: CanvasText; forced-color-adjust: none; }
-    .opening-menu { -webkit-backdrop-filter: none; backdrop-filter: none; mask-image: none; background: Canvas; color: CanvasText; }
+    .opening-menu { -webkit-backdrop-filter: none; backdrop-filter: none; background: Canvas; color: CanvasText; }
   }
 </style>

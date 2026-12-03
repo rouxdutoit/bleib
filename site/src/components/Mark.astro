@@ -16,20 +16,20 @@ const { size = 24, blink = false } = Astro.props;
 </svg>
 
 <style>
-  .eyes-closed { opacity: 0; }
+  .eyes-closed { visibility: hidden; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .eyes-open { --eye-opacity-rest: 1; --eye-opacity-blink: 0; }
-    .eyes-closed { --eye-opacity-rest: 0; --eye-opacity-blink: 1; }
+    .eyes-open { --eye-rest: visible; --eye-blink: hidden; }
+    .eyes-closed { --eye-rest: hidden; --eye-blink: visible; }
 
-    /* Swap complete paths to keep the silhouette independent of SVG masking. */
+    /* Swap opaque paths so the resting mark uses the same paint on both sides of the blink. */
     :global([data-fx].on) :is(.eyes-open, .eyes-closed) {
-      animation: mark-blink .3s steps(1, end) .4s;
+      animation: mark-blink .3s steps(1, end) var(--mark-blink-delay, .4s);
     }
 
     @keyframes mark-blink {
-      0%, 62% { opacity: var(--eye-opacity-rest); }
-      30% { opacity: var(--eye-opacity-blink); }
+      0%, 62% { visibility: var(--eye-rest); }
+      30% { visibility: var(--eye-blink); }
     }
   }
 </style>

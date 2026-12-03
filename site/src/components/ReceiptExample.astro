@@ -135,7 +135,7 @@ const details = lang === 'de'
 
     .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new {
       display: grid;
-      animation: receipt-insert .5s .18s cubic-bezier(.2, .75, .3, 1) both;
+      animation: receipt-insert .5s cubic-bezier(.2, .75, .3, 1) both;
       animation-play-state: var(--receipt-play-state, running);
     }
 
@@ -147,7 +147,7 @@ const details = lang === 'de'
     .receipt-stage[data-example-waiting] .receipt-new { visibility: hidden; }
 
     .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new + li::before {
-      animation: receipt-divider .3s .25s ease both;
+      animation: receipt-divider .3s .07s ease both;
       animation-play-state: var(--receipt-play-state, running);
     }
 

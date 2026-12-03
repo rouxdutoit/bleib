@@ -3,7 +3,10 @@ import Base from '../layouts/Base.astro';
 import CtaButton from './CtaButton.astro';
 import HeroMemories from './HeroMemories.astro';
 import LaunchCta from './LaunchCta.astro';
+import Mark from './Mark.astro';
+import ProviderLogo from './ProviderLogo.astro';
 import RestartFeatures from './RestartFeatures.astro';
+import { icon } from './icons';
 import { INSTALL } from '../config/install';
 import { routes, type Lang } from '../i18n/strings';
 
@@ -12,21 +15,26 @@ const { lang } = Astro.props;
 const startLabel = INSTALL.launched
   ? (lang === 'de' ? 'Loslegen' : 'Get started')
   : (lang === 'de' ? 'So funktioniert bleib' : 'See how it works');
-const startHref = INSTALL.launched ? routes.how[lang] : '#sharing';
+const startHref = INSTALL.launched ? routes.how[lang] : '#memory-import';
+const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const copy = lang === 'de' ? {
   opening: 'Wem gehört dein KI-Gedächtnis?',
-  ownership: 'Mit bleib gehört es dir.',
+  ownershipLead: 'Mit ',
+  ownershipTail: ' gehört es dir.',
   wallet: 'Dein privates Wallet für Erinnerungen',
   closing: 'Hol dir dein KI-Gedächtnis zurück.',
   closingNote: 'Kostenlos. Quelloffen. Privat.',
   closingAction: 'Wo funktioniert bleib?',
+  closingCompatibility: 'Vorschau der Browser-Erweiterung',
 } : {
   opening: 'Who owns your AI memory?',
-  ownership: 'With bleib, you do.',
+  ownershipLead: 'With ',
+  ownershipTail: ', you do.',
   wallet: 'Your private memory wallet',
   closing: 'Own your AI memory.',
   closingNote: 'Free. Open source. Private.',
   closingAction: 'See where bleib works',
+  closingCompatibility: 'Browser extension preview',
 };
 ---
 
@@ -37,10 +45,13 @@ const copy = lang === 'de' ? {
         <h1 id="hero-title" tabindex="-1">{copy.opening}</h1>
         <div class="restart-hero-product">
           <div class="restart-hero-answer">
-            <p>{copy.ownership}</p>
+            <p>{copy.ownershipLead}<span class="ownership-brand on" data-fx><Mark size={20} blink />bleib</span>{copy.ownershipTail}</p>
             <p class="restart-hero-wallet">{copy.wallet}</p>
           </div>
-          <CtaButton href={startHref}>{startLabel}</CtaButton>
+          <CtaButton href={startHref}>
+            {startLabel}
+            {startHref.startsWith('#') && <span class="hero-scroll-cue" set:html={icon('chevron_right')} />}
+          </CtaButton>
         </div>
       </div>
       <HeroMemories {lang} />
@@ -51,11 +62,56 @@ const copy = lang === 'de' ? {
 
   <section class="restart-closing" aria-labelledby="closing-title">
     <div class="restart-frame">
+      <span class="closing-mark" data-fx data-closing-mark aria-hidden="true"><Mark size={56} blink /></span>
       <h2 id="closing-title">{copy.closing}</h2>
       <p class="restart-closing-note">{copy.closingNote}</p>
       {INSTALL.launched
         ? <LaunchCta {lang} />
-        : <CtaButton class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>}
+        : <>
+          <CtaButton class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>
+          <div class="restart-closing-works">
+            <span id="closing-compatibility">{copy.closingCompatibility}</span>
+            <ul role="list" aria-labelledby="closing-compatibility">
+              {providers.map((name) => <li><ProviderLogo {name} {lang} size={14} /> {name}</li>)}
+            </ul>
+          </div>
+        </>}
     </div>
   </section>
 </Base>
+
+<script>
+  const mark = document.querySelector('[data-closing-mark]');
+  if (mark && 'IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < .8) return;
+      mark.classList.add('on');
+      observer.disconnect();
+    }, { rootMargin: '0px 0px -12% 0px', threshold: .8 });
+    observer.observe(mark);
+  }
+</script>
+
+<style>
+  .ownership-brand {
+    --mark-blink-delay: 3s;
+    margin-inline-start: .16em;
+    white-space: nowrap;
+  }
+  .ownership-brand :global(svg) {
+    display: inline-block;
+    inline-size: .82em;
+    block-size: .92em;
+    margin-inline-end: .22em;
+    vertical-align: -.1em;
+  }
+
+  .hero-scroll-cue { display: flex; inline-size: 1.125rem; flex: none; }
+  .hero-scroll-cue :global(svg) { inline-size: 100%; block-size: auto; rotate: 90deg; }
+  .closing-mark {
+    display: block;
+    inline-size: clamp(2.875rem, 4vw, 3.5rem);
+    margin: 0 auto clamp(1.5rem, 3vw, 2rem);
+  }
+  .closing-mark :global(svg) { inline-size: 100%; block-size: auto; }
+</style>
