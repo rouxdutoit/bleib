@@ -7,7 +7,7 @@ import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { requestDialogClose } from './ui/dialog';
 import { button, element } from './ui/elements';
 import { fieldError, radioGroup, symbolPill } from './ui/forms';
-import { sendArrow } from './ui/icons';
+import { mark, sendArrow } from './ui/icons';
 import { formGroup, textPair } from './ui/layout';
 
 export function feedbackPreviewLabel(language: Language) {
@@ -24,8 +24,8 @@ function feedbackCopy(language: Language) {
       logo: t('A small bleib icon shows when details were added.', 'Ein kleines bleib-Symbol zeigt, dass Details ergänzt wurden.'),
       full: t('A card above the draft shows what bleib added.', 'Eine Karte über dem Entwurf zeigt, was bleib ergänzt hat.'),
     },
-    private: t('Private details still need approval. Possible passwords and keys still trigger warnings.',
-      'Privates braucht weiterhin dein Okay. Bei möglichen Passwörtern und Schlüsseln warnt dich bleib.'),
+    private: t('Sharing permissions, private approvals, and password or key warnings apply in every mode.',
+      'Freigaben, Rückfragen zu Privatem und Warnungen bei möglichen Passwörtern oder Schlüsseln gelten in jedem Modus.'),
     example: t('Example', 'Beispiel'),
     fact: t('I usually cook for two.', 'Ich koche meistens für zwei.'),
     pill: t('Cooks for two', 'Kocht für zwei'),
@@ -47,7 +47,14 @@ function notificationExample(language: Language, copy: ReturnType<typeof feedbac
   const draft = element('div', '', 'feedback-preview-draft');
   draft.dataset.feedbackDraft = '';
   const message = element('div', '', 'feedback-preview-message');
-  message.append(element('p', `${chat.aboutMe}: ${copy.fact}`), element('p', copy.draft));
+  const prompt = element('p', copy.draft);
+  const context = element('div', '', 'feedback-preview-context');
+  context.dataset.feedbackContext = '';
+  const tile = element('span', '', 'bleib-card-mark');
+  tile.append(mark());
+  const detail = element('div', '', 'feedback-preview-context-copy');
+  detail.append(element('strong', chat.aboutMe), element('span', copy.fact, 'feedback-preview-context-fact'));
+  context.append(tile, detail);
   const send = element('span', '', 'feedback-preview-send');
   send.append(sendArrow());
   draft.append(message, send);
@@ -67,10 +74,14 @@ function notificationExample(language: Language, copy: ReturnType<typeof feedbac
     stage,
     paint(mode: ChatFeedback) {
       stage.dataset.mode = mode;
+      // Reinsert the example so a new selection replays the arrival in the same space.
+      message.replaceChildren(context.cloneNode(true), prompt);
       if (mode === 'quiet') slot.replaceChildren(reserve);
       else {
         notice.setExpanded(mode === 'full');
-        slot.replaceChildren(reserve, notice.root);
+        const arrival = element('div', '', 'feedback-preview-arrival');
+        arrival.append(notice.root);
+        slot.replaceChildren(reserve, arrival);
       }
     },
   };
@@ -123,7 +134,7 @@ export async function openFeedbackPreview(view: OwnerView, onSave?: (mode: ChatF
       shell.close();
     }, true);
     const note = element('p', copy.private, 'secondary feedback-preview-note');
-    return { body: [example.stage, group, caption, note, error.root], primary: done, cancel };
+    return { body: [group, example.stage, caption, note, error.root], primary: done, cancel };
   });
 }
 

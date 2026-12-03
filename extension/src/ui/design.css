@@ -3056,11 +3056,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .automatic-footnote { margin: 0; }
 
 /* The example reuses the actual automatic notice above its own small draft. */
+.owner dialog.chat-feedback-preview { border: 0; }
 .chat-feedback-preview .sheet-body { gap: var(--space-3); }
 .feedback-preview-stage {
   display: grid; gap: var(--chat-anchor-gap);
-  padding: var(--space-3); border: var(--rule) solid var(--hairline);
-  border-radius: var(--radius-group); background: var(--fill);
+  padding: var(--space-3); border-radius: var(--radius-group);
+  background: light-dark(var(--page), var(--tray));
 }
 .feedback-preview-example { font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--muted); }
 .feedback-preview-notification { display: grid; min-inline-size: 0; }
@@ -3072,8 +3073,15 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   border: var(--rule) solid var(--line); border-radius: var(--radius-group);
   background: var(--cell); color: var(--ink);
 }
-.feedback-preview-message { font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
+.feedback-preview-message { display: grid; justify-items: start; gap: var(--space-2); font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 .feedback-preview-message p { margin: 0; }
+.feedback-preview-context {
+  display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; max-inline-size: 100%; padding: var(--space-2);
+  border-radius: var(--bleib-card-radius); background: var(--context-fill); color: var(--context-ink);
+}
+.feedback-preview-context .bleib-card-mark { inline-size: var(--target); block-size: var(--target); }
+.feedback-preview-context-copy { display: grid; min-inline-size: 0; }
+.feedback-preview-context-fact { color: var(--context-muted); }
 .feedback-preview-send {
   display: grid; place-items: center; inline-size: var(--target-accessory); block-size: var(--target-accessory);
   border-radius: var(--radius-round); background: var(--btn); color: var(--btn-ink);
@@ -3088,10 +3096,26 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .chat-feedback-preview .feedback-preview-caption { margin: 0; font: var(--type-body); color: var(--label); text-align: center; }
 .chat-feedback-preview .feedback-preview-note { margin: 0; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.feedback-preview-arrival, .feedback-preview-context) {
+    animation: preview-feedback-fade 400ms var(--ease) both, preview-feedback-slide 550ms cubic-bezier(.45, 0, .25, 1) both;
+    animation-delay: 150ms;
+  }
+  .feedback-preview-arrival {
+    --feedback-preview-offset: calc(-1 * var(--space-3));
+  }
+  .feedback-preview-context {
+    --feedback-preview-offset: calc(-1 * var(--space-2));
+  }
+  .feedback-preview-stage:not([data-mode="quiet"]) .feedback-preview-context { animation-delay: 510ms; }
+  @keyframes preview-feedback-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes preview-feedback-slide { from { translate: 0 var(--feedback-preview-offset); } to { translate: none; } }
+}
 @media (max-width: 27rem) {
   .chat-feedback-preview .feedback-preview-caption { min-block-size: 2lh; }
 }
 @media (forced-colors: active) {
-  .feedback-preview-stage, .feedback-preview-draft, .feedback-preview-send { border: var(--rule) solid CanvasText; }
+  .owner dialog.chat-feedback-preview { outline: var(--rule) solid CanvasText; }
+  .feedback-preview-draft, .feedback-preview-send { border: var(--rule) solid CanvasText; }
   .chat-feedback-preview .segmented input:checked + span { background: Highlight; color: HighlightText; }
 }

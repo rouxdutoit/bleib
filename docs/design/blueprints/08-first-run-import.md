@@ -10,7 +10,7 @@ Use [Setup](07-setup.md) geometry for the first page, [the sheet](15-sheets-aler
 
 Creating your bleib opens the wallet. Import is available from Review and the toolbar popup. The first completed import can offer Protect your bleib if the sheet still has work to do. [Founder decision 12](00-founder-decisions.md)
 
-Keep the first-run import focused on choosing providers. The optional “Preview Chat Notifications” action opens a sheet with one example draft. A segmented control shows Quiet, Icon and Details on that same draft. Quiet is selected by default. Done saves the choice, and Cancel or Escape returns to the import with the previous choice. Settings → Appearance opens the same sheet. [HIG · Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls)
+Keep the first-run import focused on choosing providers. The optional “Preview Chat Notifications” action opens a sheet with a segmented control above one example draft. Quiet, Icon and Details replay the arrival of an inset context attachment. In Icon and Details, the notice appears above the composer before the attachment arrives. The example uses a borderless neutral background, and reduced motion shows the settled state. Quiet is selected by default. Done saves the choice, and Cancel or Escape returns to the import with the previous choice. Settings → Appearance opens the same sheet. [HIG · Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls)
 
 | Step | Screen from top to bottom | Decisions and automation |
 | --- | --- | --- |

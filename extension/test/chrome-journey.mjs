@@ -125,9 +125,9 @@ async function chat(context, site = 'chatgpt', query = '') {
 
 const feedbackWords = {
   en: { opener: 'Preview Chat Notifications', dialog: 'Chat notifications', done: 'Done', cancel: 'Cancel',
-    quiet: 'Quiet', logo: 'Icon', full: 'Details' },
+    quiet: 'Quiet', logo: 'Icon', full: 'Details', context: 'I usually cook for two.' },
   de: { opener: 'Hinweise im Chat ansehen', dialog: 'Hinweise im Chat', done: 'Fertig', cancel: 'Abbrechen',
-    quiet: 'Leise', logo: 'Symbol', full: 'Details' },
+    quiet: 'Leise', logo: 'Symbol', full: 'Details', context: 'Ich koche meistens für zwei.' },
 };
 
 const savedFeedback = owner => owner.evaluate(async () => (await chrome.storage.local.get('chatFeedback')).chatFeedback);
@@ -143,15 +143,40 @@ async function openFeedbackPreview(page, words, scope = page) {
 async function checkFeedbackPreview(dialog, words, mode) {
   const stage = dialog.locator(`[data-feedback-preview][data-mode="${mode}"]`);
   await stage.waitFor();
-  assert.equal(await dialog.getByRole('radio', { name: words[mode], exact: true }).isChecked(), true);
+  const selector = dialog.getByRole('group', { name: words.dialog, exact: true });
+  assert.equal(await selector.getByRole('radio', { name: words[mode], exact: true }).isChecked(), true);
+  const [controls, sample] = await Promise.all([selector.boundingBox(), stage.boundingBox()]);
+  assert.ok(controls && sample && controls.y + controls.height <= sample.y, 'the selector is not above the sample');
+  assert.equal(await stage.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+      .every(width => width === '0px');
+  }), true, 'the sample background still has an outline');
   const draft = stage.locator('[data-feedback-draft]');
   const notice = stage.locator('.automatic-add-notice');
   await draft.waitFor();
+  const context = draft.locator('[data-feedback-context]');
+  assert.ok((await context.innerText()).includes(words.context), 'the preview is missing the added context');
+  const reduced = await context.evaluate(node => ({
+    active: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    animations: node.getAnimations().length,
+    opacity: Number(getComputedStyle(node).opacity),
+  }));
+  if (reduced.active) {
+    assert.equal(reduced.animations, 0, 'the context animates with reduced motion');
+    assert.equal(reduced.opacity, 1, 'reduced motion does not show the context immediately');
+  }
   if (mode === 'quiet') {
     assert.equal(await notice.count(), 0, 'quiet preview contains a notification');
   } else {
     const expanded = mode === 'full';
     await notice.waitFor();
+    if (reduced.active) {
+      const arrival = stage.locator('.feedback-preview-arrival');
+      assert.deepEqual(await arrival.evaluate(node => ({
+        opacity: Number(getComputedStyle(node).opacity), animations: node.getAnimations().length,
+      })), { opacity: 1, animations: 0 }, 'reduced motion does not show the notice immediately');
+    }
     const toggle = notice.locator('.automatic-add-toggle');
     const details = notice.locator('.automatic-add-details .bleib-card');
     assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded));
@@ -242,6 +267,61 @@ async function checkFeedbackChoice(session, mode, words) {
   await owner.reload();
   await checkFeedbackSetting(owner, words, mode);
   results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
+}
+
+async function checkFeedbackMotion({ owner, base }) {
+  const words = feedbackWords.en;
+  await owner.goto(base + '/owner.html#settings/appearance');
+  await owner.emulateMedia({ reducedMotion: 'no-preference' });
+  const { dialog } = await openFeedbackPreview(owner, words);
+  const stage = dialog.locator('[data-feedback-preview]');
+  const draft = stage.locator('[data-feedback-draft]');
+  const context = draft.locator('[data-feedback-context]');
+  await context.waitFor();
+  const bounds = await draft.boundingBox();
+  const checkAnimation = async mode => {
+    assert.equal(await stage.getAttribute('data-mode'), mode);
+    const motion = await stage.evaluate(node => {
+      const read = selector => [...node.querySelectorAll(selector)].flatMap(element => element.getAnimations().map(animation => {
+        const { delay, duration, iterations } = animation.effect.getTiming();
+        const frames = animation.effect.getKeyframes();
+        return { delay, duration, iterations, from: Number(frames[0].opacity), to: Number(frames.at(-1).opacity) };
+      }).filter(animation => Number.isFinite(animation.from) && Number.isFinite(animation.to)));
+      return { context: read('[data-feedback-context]'), arrival: read('.feedback-preview-arrival') };
+    });
+    assert.equal(motion.context.length, 1, `${mode} should animate the context once`);
+    const [addition] = motion.context;
+    assert.ok(addition.duration > 0 && addition.iterations === 1 && addition.from === 0 && addition.to === 1,
+      `${mode} does not reveal the context once`);
+    if (mode === 'quiet') assert.equal(motion.arrival.length, 0, 'Quiet still animates a notification');
+    else {
+      assert.equal(motion.arrival.length, 1, `${mode} should animate the notice once`);
+      const [arrival] = motion.arrival;
+      assert.ok(arrival.duration > 0 && arrival.iterations === 1 && arrival.from === 0 && arrival.to === 1,
+        `${mode} does not reveal the notice once`);
+      assert.ok(arrival.delay < addition.delay, `${mode} shows the context before the notice`);
+    }
+    assert.deepEqual(await draft.boundingBox(), bounds, 'the animation shifts the draft');
+  };
+  const contextVisible = () => context.evaluate(node => Number(getComputedStyle(node).opacity) === 1);
+  await checkAnimation('quiet');
+  await waitFor(contextVisible, 'the context did not finish appearing in Quiet');
+  await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
+  await owner.keyboard.press('ArrowRight');
+  await checkAnimation('logo');
+  const leaving = await context.elementHandle();
+  await owner.keyboard.press('ArrowRight');
+  assert.equal(await leaving.evaluate(node => node.isConnected), false, 'a previous animation can still affect the draft');
+  await checkAnimation('full');
+  await waitFor(contextVisible, 'the latest context did not finish appearing after a rapid switch');
+  await checkFeedbackPreview(dialog, words, 'full');
+  await byName(dialog, words.cancel).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await savedFeedback(owner), undefined, 'previewing and canceling motion saved a choice');
+
+  await owner.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+  await checkFeedbackSetting(owner, words, 'quiet');
+  results.push('Notification preview: the selector is above a borderless sample, motion replays in sequence, and reduced motion shows the complete draft immediately');
 }
 
 async function checkChatFeedback(session) {
@@ -1310,6 +1390,7 @@ const checks = {
     run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
   'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
     run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
+  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US') }), run: checkFeedbackMotion },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },
