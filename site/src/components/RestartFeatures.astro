@@ -25,20 +25,21 @@ const copy = lang === 'de' ? {
   memoryOff: ['Keep your own copy.', 'Import your memories, then turn built-in memory off.'],
 };
 const features = [
-  { kind: 'import', title: copy.scattered[0], detail: copy.scattered[1] },
-  { kind: 'chat', title: copy.chat[0], detail: copy.chat[1] },
-  { kind: 'memory-off', title: copy.memoryOff[0], detail: copy.memoryOff[1] },
-  { kind: 'portability', title: copy.portability[0], detail: copy.portability[1] },
-  { kind: 'private', title: copy.private[0], detail: copy.private[1] },
-  { kind: 'receipt', title: copy.receipt[0], detail: copy.receipt[1] },
+  { kind: 'import', eyebrow: 'Wallet', title: copy.scattered[0], detail: copy.scattered[1] },
+  { kind: 'chat', eyebrow: 'Autofill', title: copy.chat[0], detail: copy.chat[1] },
+  { kind: 'memory-off', eyebrow: 'Import', title: copy.memoryOff[0], detail: copy.memoryOff[1] },
+  { kind: 'portability', eyebrow: lang === 'de' ? 'Wechseln' : 'Switch', title: copy.portability[0], detail: copy.portability[1] },
+  { kind: 'private', eyebrow: lang === 'de' ? 'Berechtigungen' : 'Permissions', title: copy.private[0], detail: copy.private[1] },
+  { kind: 'receipt', eyebrow: lang === 'de' ? 'Belege' : 'Receipts', title: copy.receipt[0], detail: copy.receipt[1] },
 ] as const;
 ---
 
 <section class="restart-features" id="features" tabindex="-1" aria-labelledby="restart-features-title">
   <h2 class="sr-only" id="restart-features-title">{story.label}</h2>
-  {features.map(({ kind, title, detail }) => (
+  {features.map(({ kind, eyebrow, title, detail }) => (
     <article class="restart-feature" aria-labelledby={`restart-${kind}-title`} id={kind === 'chat' ? 'sharing' : kind === 'import' ? 'memory-import' : undefined} tabindex={kind === 'chat' || kind === 'import' ? -1 : undefined}>
       <header class="feature-caption">
+        <span class="feature-eyebrow">{eyebrow}</span>
         <h3 id={`restart-${kind}-title`}>{title}</h3>{' '}<p><RichText text={detail} /></p>
       </header>
       <div class="feature-stage" data-feature-replay>
@@ -98,6 +99,14 @@ const features = [
     font-size: var(--restart-body-size);
     line-height: var(--restart-body-leading);
     text-wrap: pretty;
+  }
+
+  .feature-eyebrow {
+    display: block;
+    margin-block-end: .375rem;
+    font-size: .8125rem;
+    font-weight: 500;
+    line-height: 1.4;
   }
 
   .feature-caption h3, .feature-caption p {
