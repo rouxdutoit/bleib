@@ -149,12 +149,12 @@ const copy = lang === 'de' ? {
     @keyframes sensitive-fade-out { from { opacity: 1; } to { opacity: 0; } }
     @keyframes sensitive-fade-in { from { opacity: 0; } to { opacity: 1; } }
     @keyframes sensitive-unredact {
-      from { opacity: 1; transform: none; }
-      to { opacity: 0; transform: scaleX(.16); }
+      from { clip-path: inset(0); }
+      to { clip-path: inset(0 0 0 100%); }
     }
     @keyframes sensitive-reveal {
-      from { opacity: 0; transform: translateX(-.2rem); }
-      to { opacity: 1; transform: none; }
+      from { clip-path: inset(0 100% 0 0); }
+      to { clip-path: inset(0); }
     }
   }
 

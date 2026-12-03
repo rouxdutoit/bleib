@@ -213,16 +213,19 @@ const summary = lang === 'de'
       background: var(--restart-input);
     }
     .autofill-example[data-autofill-phase='filled'] .autofill-attachment {
-      transition: opacity .5s ease, transform .5s ease;
+      animation: autofill-attachment-reveal .46s cubic-bezier(.2, .75, .3, 1);
     }
     .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) .autofill-attachment {
-      opacity: 0;
-      transform: translateY(.375rem);
       visibility: hidden;
     }
     .autofill-example[data-autofill-phase='waiting'] :global(.typed) { visibility: hidden; }
     .autofill-example[data-autofill-phase='typing'] :global(.field > :last-child > .caret) {
       opacity: 1;
+    }
+
+    @keyframes autofill-attachment-reveal {
+      from { clip-path: inset(-.5rem 100% -.5rem -.5rem); }
+      to { clip-path: inset(-.5rem); }
     }
   }
 

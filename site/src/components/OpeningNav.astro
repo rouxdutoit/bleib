@@ -1,11 +1,10 @@
 ---
 import Logo from './Logo.astro';
-import lockupUrl from './bleib-lockup-current.svg?url';
 import { INSTALL } from '../config/install';
 import { GITHUB_URL, routes, t, type Lang, type RouteKey } from '../i18n/strings';
 
-interface Props { lang: Lang; photoOpening?: boolean; page?: RouteKey }
-const { lang, photoOpening = false, page } = Astro.props;
+interface Props { lang: Lang; page?: RouteKey }
+const { lang, page } = Astro.props;
 const { nav: copy, hero, launch, story } = t(lang);
 const links = [
   { key: 'why', label: copy.why, href: routes.why[lang] },
@@ -17,12 +16,11 @@ const links = [
 ] as const;
 ---
 
-<nav class="opening-nav" data-opening-nav data-photo-opening={photoOpening ? '' : undefined} aria-label={copy.label} style={`--opening-lockup-mask: url("${lockupUrl}")`}>
+<nav class="opening-nav" data-opening-nav aria-label={copy.label}>
   <Logo {lang} />
   <button class="opening-menu-button" type="button" popovertarget="opening-menu" aria-controls="opening-menu">
     <span class="opening-menu-icon" aria-hidden="true">
       <span class="opening-menu-glyph"></span>
-      <span class="opening-menu-glyph opening-menu-glyph-light"></span>
     </span>
     <span class="sr-only">{copy.menu}</span>
   </button>
@@ -42,28 +40,8 @@ const links = [
 
 <script>
   const nav = document.querySelector<HTMLElement>('[data-opening-nav]');
-  if (nav?.querySelector('[data-install]')) void import('../scripts/launch').then((module) => module.initLaunch());
-  const hero = document.getElementById('hero');
-  if (nav?.hasAttribute('data-photo-opening') && hero) {
-    let frame = 0;
-    const updateSurface = () => {
-      frame = 0;
-      const { top, bottom } = nav.getBoundingClientRect();
-      const center = (top + bottom) / 2;
-      const seam = hero.getBoundingClientRect().bottom;
-      const surface = seam > center ? 'photo' : 'page';
-      if (nav.dataset.surface !== surface) nav.dataset.surface = surface;
-      if (nav.toggleAttribute('data-seam', seam > top && seam < bottom)) {
-        nav.style.setProperty('--opening-seam-offset', `${seam - center}px`);
-      }
-    };
-    const scheduleSurface = () => {
-      if (!frame) frame = requestAnimationFrame(updateSurface);
-    };
-    updateSurface();
-    window.addEventListener('scroll', scheduleSurface, { passive: true });
-    window.addEventListener('resize', scheduleSurface);
-    window.addEventListener('pageshow', scheduleSurface);
+  if (import.meta.env.BLEIB_SITE_LAUNCHED && nav?.querySelector('[data-install]')) {
+    void import('../scripts/launch').then((module) => module.initLaunch());
   }
 
   const trigger = nav?.querySelector<HTMLButtonElement>('.opening-menu-button');
@@ -103,7 +81,6 @@ const links = [
     --opening-nav-control-size: 2.75rem;
     --opening-nav-inline-inset: calc(var(--opening-nav-inset) + (max(44px, var(--opening-nav-control-size)) - 25px) / 2);
     --opening-page-ink: var(--ink);
-    --opening-seam: clamp(0%, 50% + var(--opening-seam-offset, 0px), 100%);
     --opening-glass-base: var(--page);
     --opening-glass-radius: .5625rem;
     --opening-glass-blur: blur(16px);
@@ -118,10 +95,6 @@ const links = [
   }
   @supports (color: contrast-color(white)) {
     .opening-nav { --opening-page-ink: contrast-color(var(--page)); }
-  }
-  .opening-nav[data-photo-opening]:not([data-surface='page']) {
-    --opening-glass-base: #1b1b1b;
-    color: #fff;
   }
   :global(:root[data-theme='dark']) .opening-nav { color: #fff; }
   .opening-nav > :global(.logo), .opening-menu-button {
@@ -190,7 +163,6 @@ const links = [
     grid-area: 1 / 1;
     place-items: center;
   }
-  .opening-menu-glyph-light { visibility: hidden; }
   .opening-menu-glyph::before, .opening-menu-glyph::after {
     content: '';
     grid-area: 1 / 1;
@@ -223,28 +195,6 @@ const links = [
     .opening-menu-glyph::before, .opening-menu-glyph::after {
       --opening-glyph-motion: 220ms cubic-bezier(.2, .75, .3, 1);
       transition: translate var(--opening-glyph-motion), rotate var(--opening-glyph-motion);
-    }
-  }
-
-  @media (forced-colors: none) {
-    /* Each glyph layer shares the viewport seam while the strokes form the close mark. */
-    :global(:root[data-theme='light']) .opening-nav[data-seam] .opening-menu-glyph {
-      color: var(--opening-page-ink);
-      clip-path: inset(var(--opening-seam) 0 0);
-    }
-    :global(:root[data-theme='light']) .opening-nav[data-seam] .opening-menu-glyph-light {
-      visibility: visible;
-      color: #fff;
-      clip-path: inset(0 0 calc(100% - var(--opening-seam)));
-    }
-
-    @supports ((mask-image: url('')) or (-webkit-mask-image: url(''))) {
-      :global(:root[data-theme='light']) .opening-nav[data-seam] > :global(.logo .logo-art) {
-        background: linear-gradient(#fff var(--opening-seam), var(--opening-page-ink) 0);
-        -webkit-mask: var(--opening-lockup-mask) center / contain no-repeat;
-        mask: var(--opening-lockup-mask) center / contain no-repeat;
-      }
-      :global(:root[data-theme='light']) .opening-nav[data-seam] > :global(.logo .logo-art svg) { visibility: hidden; }
     }
   }
 

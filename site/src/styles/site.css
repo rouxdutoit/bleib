@@ -2,8 +2,6 @@
 
 /* Theme */
 :root {
-  --site-header-height: 5.25rem;
-  --site-header-offset: .75rem;
   --editorial-width: 74rem;
   --editorial-inset: clamp(1.375rem, 5.3vw, 4.5rem);
   --editorial-track: min(var(--editorial-width), calc(100% - 2 * var(--editorial-inset)));
@@ -130,60 +128,9 @@ body.bleib-site {
   );
 }
 
-:root[data-theme="dark"] .live-hero-chat > .glass-card > .glass-card-optics {
-  /* Vary the tint by one alpha step to break up bands after the reveal is composited. */
-  --glass-surface-tint: url('../assets/dark-glass-dither.png');
-  --glass-wallpaper-frost: 2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-theme="dark"] .bleib-editorial :is(.site-wallpaper, .glass-card-wallpaper) {
-    animation: hero-light-reveal 1150ms cubic-bezier(.33, 0, .25, 1) 140ms both;
-  }
-
-  @keyframes hero-light-reveal {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-}
-
-.site-wallpaper {
-  position: fixed;
-  z-index: -1;
-  inset: 0;
-  background-color: var(--site-page);
-  background-image: var(--site-wallpaper);
-  pointer-events: none;
-}
-
-:root[data-theme="dark"] .site-wallpaper {
-  position: absolute;
-  inset-block-start: var(--opening-height, 0px);
-  inset-block-end: auto;
-  block-size: clamp(42rem, 123svh, 70rem);
-}
-
-.bleib-site :is(.story .more, .site-footer a):is(:hover, :focus-visible),
-.bleib-site :is(.story .more, .site-footer a):is(:hover, :focus-visible) .lbl {
+.bleib-site .site-footer a:is(:hover, :focus-visible),
+.bleib-site .site-footer a:is(:hover, :focus-visible) .lbl {
   text-decoration: none;
-}
-
-:root[data-theme="light"] .bleib-site .story .more:is(:hover, :focus-visible) {
-  font-weight: 600;
-}
-
-:root[data-theme="dark"] .bleib-site .story .more:is(:hover, :focus-visible) {
-  text-shadow: 0 0 .65rem #ffffff45;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .bleib-site .story .more .chev {
-    transition: translate .18s ease;
-  }
-
-  .bleib-site .story .more:is(:hover, :focus-visible) .chev {
-    translate: 3px 0;
-  }
 }
 
 @media (forced-colors: active) {
@@ -209,14 +156,6 @@ body.bleib-site {
   --glass-control-fill: rgb(242 238 232 / .10);
   --glass-control-hover: rgb(242 238 232 / .18);
   --glass-control-shadow: inset 0 0 0 1px rgb(242 238 232 / .20), 0 8px 24px -12px rgb(0 0 0 / .48);
-}
-
-.bleib-site .site-header[data-on-opening] {
-  --glass-control-ink: #f2eee8;
-  --glass-control-solid: #272625;
-  --glass-control-fill: rgb(242 238 232 / .10);
-  --glass-control-hover: rgb(242 238 232 / .18);
-  --glass-control-shadow: inset 0 0 0 1px rgb(242 238 232 / .20);
 }
 
 .bleib-site .glass-surface {
@@ -297,63 +236,14 @@ body.bleib-site {
   color: var(--ink);
 }
 
-@media (width <= 960px) {
-  :root { --site-header-height: 4.25rem; }
-}
-
-/* A decorative lens below the card content, so labels and controls stay sharp. */
-.bleib-site :is(.glass-card, .glass-notice, .import-proof) {
+/* Glass shared by the generated social cards. */
+.bleib-site .glass-card {
   position: relative;
   isolation: isolate;
   border: 0;
-}
-
-.bleib-site .glass-card {
   border-radius: var(--glass-card-radius);
   background: transparent;
   box-shadow: var(--site-card-shadow);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .glass-unfold {
-    position: relative;
-    --glass-inset: 0px;
-  }
-
-  /* Draw the full rim and shadow at the visible size. The lens holds its full size. */
-  .glass-unfold::before {
-    content: '';
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    inset-block-end: var(--glass-inset);
-    border-radius: var(--glass-card-radius);
-    box-shadow: var(--site-card-shadow), var(--glass-card-frame);
-    pointer-events: none;
-    transition: inset-block-end var(--glass-open-time, 0s) var(--ease-move);
-  }
-
-  .bleib-site .glass-unfold > .glass-card {
-    clip-path: inset(0 0 var(--glass-inset) round var(--glass-card-radius));
-    box-shadow: none;
-    transition: clip-path var(--glass-open-time, 0s) var(--ease-move);
-  }
-
-  .glass-unfold > .glass-card > .glass-card-optics::after { box-shadow: none; }
-}
-
-:root[data-theme="dark"] .import-proof {
-  --site-notice-base: #414141;
-  --site-notice-tint: rgb(230 230 230 / .14);
-  --site-notice-ink: #f6f6f6;
-  --site-notice-muted: #ebebeb;
-}
-
-:is(.glass-notice, .import-proof) > .glass-card-optics {
-  --glass-surface-base: var(--site-notice-base);
-  --glass-surface-tint: var(--site-notice-tint);
-  --glass-surface-frost: 14px;
-  --glass-wallpaper-frost: 2px;
 }
 
 .glass-card-optics {
@@ -375,12 +265,6 @@ body.bleib-site {
   box-shadow: var(--glass-card-frame);
 }
 
-/* The glass layer clips the fill at the corners. A second rounded fill can leave a seam. */
-:is(.glass-notice, .import-proof) > .glass-card-optics::after {
-  border-radius: 0;
-  box-shadow: none;
-}
-
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .glass-card-optics {
     background: var(--glass-fallback-fill, transparent);
@@ -389,58 +273,21 @@ body.bleib-site {
   }
 }
 
-.glass-card-optics[data-glass-ready] {
-  background: var(--glass-fallback-fill, transparent);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.glass-card-wallpaper {
-  position: absolute;
-  inset: 0;
-  visibility: hidden;
-  background-color: var(--site-page);
-  background-image: var(--site-wallpaper);
-  background-position:
-    calc(var(--glass-wallpaper-x) + var(--glass-scroll-x, 0px) / var(--glass-wallpaper-scale, 1))
-    calc(var(--glass-wallpaper-y) + var(--glass-scroll-y, 0px) / var(--glass-wallpaper-scale, 1));
-  background-size: var(--glass-wallpaper-width) var(--glass-wallpaper-height);
-  background-repeat: no-repeat;
-  filter: blur(var(--glass-wallpaper-frost, .7px));
-}
-
-.glass-card-optics[data-glass-ready] > .glass-card-wallpaper {
-  visibility: visible;
-  filter: var(--glass-wallpaper-filter) blur(var(--glass-wallpaper-frost, .7px));
-}
-
-/* The dark reveal uses the same aligned light before and after refraction is ready. */
-:where(:root[data-theme="dark"] .bleib-editorial) .glass-card-optics[data-glass-aligned] > .glass-card-wallpaper {
-  visibility: visible;
-}
-
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .glass-unfold::before { box-shadow: var(--site-card-shadow); }
-
-  .glass-card-optics,
-  .glass-card-optics[data-glass-ready] {
+  .glass-card-optics {
     background: var(--glass-surface-base, var(--site-card));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  .glass-card-optics > .glass-card-wallpaper,
   .glass-card-optics::after {
     display: none;
   }
 }
 
 @media (forced-colors: active) {
-  .site-wallpaper { display: none; }
   .bleib-site .glass-card { outline: 1px solid CanvasText; box-shadow: none; }
-  .bleib-site .glass-notice { outline: 1px solid CanvasText; outline-offset: -1px; }
-  .glass-card-optics, .glass-card-optics[data-glass-ready] { background: Canvas; }
-  .glass-unfold::before { outline: 1px solid CanvasText; box-shadow: none; }
+  .glass-card-optics { background: Canvas; }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
@@ -449,7 +296,7 @@ body.bleib-site {
   }
 }
 
-.bleib-site :is(.story .visual, .doc-visual) .privacy-pill {
+.bleib-site .doc-visual .privacy-pill {
   background: var(--site-notice-pill-fill);
   color: var(--site-notice-pill-ink);
 }
@@ -458,7 +305,7 @@ body.bleib-site {
   background-color: var(--site-composer-surface);
 }
 
-.bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip {
+.bleib-site .doc-visual .composer .chip {
   --label: var(--site-context-ink);
   --label-2: var(--site-context-muted);
   background: var(--site-context-fill);
@@ -467,12 +314,12 @@ body.bleib-site {
   outline-offset: -1px;
 }
 
-.bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip-facts {
+.bleib-site .doc-visual .composer .chip-facts {
   font-weight: 500;
 }
 
 @media (forced-colors: active) {
-  .bleib-site :is(.motion-demo, .story .visual, .doc-visual) .composer .chip {
+  .bleib-site .doc-visual .composer .chip {
     outline-color: CanvasText;
   }
 }

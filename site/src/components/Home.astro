@@ -51,7 +51,7 @@ const copy = lang === 'de' ? {
   <section class="restart-closing" aria-labelledby="closing-title">
     <div class="restart-frame">
       <h2 id="closing-title">{copy.closing}</h2>
-      <p class="t-sub restart-closing-note">{copy.closingNote}</p>
+      <p class="restart-closing-note">{copy.closingNote}</p>
       {INSTALL.launched
         ? <LaunchCta {lang} />
         : <a class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</a>}

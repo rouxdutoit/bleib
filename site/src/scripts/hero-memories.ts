@@ -36,11 +36,40 @@ function prepareRoll(
   memories: Memory[],
   providerImages: Map<string, HTMLImageElement>,
 ) {
-  const { width, height } = stream.getBoundingClientRect();
-  const density = Math.min(window.devicePixelRatio || 1, 3);
+  const box = stream.getBoundingClientRect();
+  const style = getComputedStyle(stream);
+  const screenDensity = window.devicePixelRatio || 1;
+  const desktopDensity = parseFloat(style.getPropertyValue('--memory-desktop-density'));
+  const sharpen = screenDensity < 2 && desktopDensity > 0;
+  const density = sharpen ? desktopDensity : Math.min(screenDensity, 3);
   const { canvas } = target;
-  canvas.width = Math.max(1, Math.round(width * density));
-  canvas.height = Math.max(1, Math.round(height * density));
+  let { width, height } = box;
+
+  if (sharpen) {
+    const left = Math.round(box.left * screenDensity) / screenDensity;
+    const top = Math.round(box.top * screenDensity) / screenDensity;
+    width = Math.round(box.right * screenDensity) / screenDensity - left;
+    height = Math.round(box.bottom * screenDensity) / screenDensity - top;
+    canvas.style.inset = `${top - box.top}px auto auto ${left - box.left}px`;
+    canvas.style.inlineSize = `${width}px`;
+    canvas.style.blockSize = `${height}px`;
+  } else {
+    canvas.style.removeProperty('inset');
+    canvas.style.removeProperty('inline-size');
+    canvas.style.removeProperty('block-size');
+  }
+
+  // Fine samples make subpixel motion look steady on standard-density monitors.
+  const tileWidth = Math.max(1, Math.round(width * density));
+  const tileHeight = Math.max(1, Math.round(height * density));
+  canvas.width = sharpen ? Math.max(1, Math.round(width * screenDensity)) : tileWidth;
+  canvas.height = sharpen ? Math.max(1, Math.round(height * screenDensity)) : tileHeight;
+  if (sharpen) {
+    target.imageSmoothingQuality = 'high';
+    target.globalCompositeOperation = 'copy';
+  } else {
+    target.globalCompositeOperation = 'lighter';
+  }
   const row = getComputedStyle(firstRow);
   const rowPadding = parseFloat(row.paddingBlockStart);
   const lineHeight = parseFloat(row.lineHeight);
@@ -53,7 +82,7 @@ function prepareRoll(
   const tiles = new Map<number, HTMLCanvasElement>();
   const lines: Line[] = [];
   const rowPositions: number[] = [];
-  let cursor = parseFloat(getComputedStyle(stream).paddingBlockStart);
+  let cursor = parseFloat(style.paddingBlockStart);
 
   target.font = font;
   if ('letterSpacing' in target) target.letterSpacing = row.letterSpacing;
@@ -87,11 +116,12 @@ function prepareRoll(
     const cached = tiles.get(index);
     if (cached) return cached;
     const next = document.createElement('canvas');
-    next.width = canvas.width;
-    next.height = canvas.height;
+    next.width = tileWidth;
+    // Overlap one viewport so each desktop frame can sample a single image.
+    next.height = sharpen ? tileHeight * 2 : tileHeight;
     const ink = next.getContext('2d');
     if (!ink) return next;
-    const top = index * canvas.height / density;
+    const top = index * tileHeight / density;
     ink.scale(density, density);
     ink.font = font;
     if ('letterSpacing' in ink) ink.letterSpacing = row.letterSpacing;
@@ -99,7 +129,8 @@ function prepareRoll(
     ink.textBaseline = 'middle';
     for (const line of lines) {
       const y = line.center - top;
-      if (y < -lineHeight || y > height + lineHeight) continue;
+      if (y < -lineHeight) continue;
+      if (y > next.height / density + lineHeight) break;
       ink.fillText(line.text, textStart, y);
       const icon = line.provider && icons.get(line.provider);
       if (icon) ink.drawImage(icon, 0, y - iconWidth / 2, iconWidth, iconWidth);
@@ -118,13 +149,18 @@ function prepareRoll(
 
   function draw(distance: number) {
     const physicalOffset = distance * density;
+    const firstTile = Math.floor(physicalOffset / tileHeight);
+    for (const index of tiles.keys()) if (index < firstTile) tiles.delete(index);
+    if (sharpen) {
+      target.drawImage(tile(firstTile), 0, physicalOffset - firstTile * tileHeight, tileWidth, tileHeight,
+        0, 0, canvas.width, canvas.height);
+      return;
+    }
+
     const pixel = Math.floor(physicalOffset);
     const fraction = physicalOffset - pixel;
-    const firstTile = Math.floor(pixel / canvas.height);
-    for (const index of tiles.keys()) if (index < firstTile) tiles.delete(index);
     target.clearRect(0, 0, canvas.width, canvas.height);
-    // Blend adjacent device-pixel positions so motion advances between pixels without rerasterizing glyphs.
-    target.globalCompositeOperation = 'lighter';
+    // At higher densities, blending adjacent physical pixels keeps the motion continuous.
     drawAt(pixel, 1 - fraction);
     if (fraction) drawAt(pixel + 1, fraction);
   }
@@ -154,6 +190,7 @@ async function startMemoryRoll(stream: HTMLElement) {
   let needsLayout = true;
   let roll: ReturnType<typeof prepareRoll> | undefined;
   let viewportWidth = window.innerWidth;
+  let viewportHeight = window.innerHeight;
   let deviceDensity = window.devicePixelRatio;
 
   const tick = (time: number) => {
@@ -164,12 +201,12 @@ async function startMemoryRoll(stream: HTMLElement) {
       const row = previous?.findLastIndex((position) => position <= distance) ?? -1;
       if (previous && row >= 0) distance += roll.rowPositions[row] - previous[row];
       needsLayout = false;
+      stream.dataset.canvasReady = '';
     }
     if (!roll) return;
     const elapsed = previousTime === undefined ? 0 : Math.min(time - previousTime, 50) / 1000;
     distance = Math.min(roll.end, distance + elapsed * SCROLL_PIXELS_PER_SECOND);
     roll.draw(distance);
-    stream.dataset.canvasReady = '';
     previousTime = time;
     if (distance < roll.end) frame = requestAnimationFrame(tick);
   };
@@ -198,9 +235,12 @@ async function startMemoryRoll(stream: HTMLElement) {
   new MutationObserver(invalidate).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   window.addEventListener('resize', () => {
     const width = window.innerWidth;
+    const height = window.innerHeight;
     const density = window.devicePixelRatio;
-    if (viewportWidth === width && deviceDensity === density) return;
+    const desktopAlignmentChanged = canvas.style.inset && viewportHeight !== height;
+    if (viewportWidth === width && deviceDensity === density && !desktopAlignmentChanged) return;
     viewportWidth = width;
+    viewportHeight = height;
     deviceDensity = density;
     invalidate();
   });

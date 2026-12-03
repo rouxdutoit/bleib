@@ -22,15 +22,11 @@ const copy = lang === 'de' ? {
 };
 
 const walletDelays = ['.18s', '.65s', '1.12s', '1.6s'];
-const providers = [
-  { name: 'ChatGPT', beat: 'first' },
-  { name: 'Claude', beat: 'second' },
-  { name: 'Gemini', beat: 'third' },
-] as const;
+const providers = ['ChatGPT', 'Claude', 'Gemini'] as const;
 
 const summary = {
   wallet: `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, ${v}. ${copy.sourcePrefix} ${from}`).join('. ')}. ${copy.encrypted}.`,
-  portability: `${copy.spanish}. ${providers.map(({ name }) => name).join(', ')}.`,
+  portability: `${copy.spanish}. ${providers.join(', ')}.`,
 }[kind];
 ---
 
@@ -74,8 +70,8 @@ const summary = {
       <div class="portability-example">
         <p class="sample-heading portable-memory"><MarkTile size={24} /> {copy.spanish}</p>
         <ul class="provider-list">
-          {providers.map(({ name, beat }) => (
-            <li data-example-beat={beat}><ProviderLogo {name} {lang} size={19} /> {name}</li>
+          {providers.map((name) => (
+            <li><ProviderLogo {name} {lang} size={19} /> {name}</li>
           ))}
         </ul>
       </div>
@@ -170,6 +166,7 @@ const summary = {
   }
 
   .wallet-grow { display: grid; grid-template-rows: 1fr; min-inline-size: 0; }
+  /* The expanding row uncovers text at full opacity in its final position. */
   .wallet-clip { min-block-size: 0; min-inline-size: 0; overflow: hidden; }
 
   .wallet-row {
@@ -236,12 +233,7 @@ const summary = {
       animation: wallet-grow .5s var(--wallet-reveal-delay) cubic-bezier(.2, .75, .3, 1) both;
       animation-play-state: var(--example-play-state, running);
     }
-    :is([data-example-waiting], [data-example-play]) .wallet-clip > [data-wallet-piece] {
-      animation: wallet-appear .5s var(--wallet-reveal-delay) cubic-bezier(.2, .75, .3, 1) both;
-      animation-play-state: var(--example-play-state, running);
-    }
     @keyframes wallet-grow { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
-    @keyframes wallet-appear { from { opacity: 0; transform: translateY(.375rem); } to { opacity: 1; transform: none; } }
   }
 
   .portability-example {
@@ -275,6 +267,16 @@ const summary = {
     font-size: .8125rem;
     font-weight: 570;
     text-align: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is([data-example-waiting], [data-example-play]) .provider-list li {
+      animation: provider-reveal .5s var(--provider-delay, .18s) cubic-bezier(.2, .75, .3, 1) both;
+      animation-play-state: var(--example-play-state, running);
+    }
+    .provider-list li:nth-child(2) { --provider-delay: .65s; }
+    .provider-list li:nth-child(3) { --provider-delay: 1.12s; }
+    @keyframes provider-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
   }
 
 </style>

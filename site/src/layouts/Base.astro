@@ -158,19 +158,14 @@ const pageSchema = {
     <main id="main" tabindex={!isHome ? '-1' : undefined}>
       <slot />
     </main>
-    <Footer {lang} {page} flow={isHome} restart />
+    <Footer {lang} {page} />
     <script>
-      import '../scripts/liquid-glass';
       import '../scripts/theme';
     </script>
   </body>
 </html>
 
 <style>
-  .bleib-flow {
-    --site-header-height: 3.75rem;
-    --site-header-offset: 0px;
-  }
   .bleib-flow, .bleib-docs {
     --flow-page-inset: clamp(1.25rem, 8vw, 7.5rem);
     --flow-page-width: min(70rem, calc(100% - 2 * var(--flow-page-inset)));

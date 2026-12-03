@@ -12,32 +12,62 @@ const details = lang === 'de'
   : ['Short answers', 'British English', 'Metric units'];
 ---
 
-<figure class="receipt-example restart-detail-panel" data-ownership-example>
-  <figcaption class="restart-detail-heading"><MarkTile size={24} /> {receipt.title}</figcaption>
-  <ol class="receipt-list" role="list">
-    {receipt.rows.map(({ ai, shared, time }, index) => (
-      <li class:list={[index === 0 && 'receipt-new']}>
-        <div class="receipt-row-clip">
-          <div class="receipt-row">
-            <span class="receipt-provider-icon"><ProviderLogo name={ai} {lang} size={19} /></span>
-            <span class="receipt-detail">
-              <strong>{details[index] ?? shared}</strong>
-              <span>{ai}</span>
-            </span>
-            <span class="receipt-when">{time}</span>
+<div class="receipt-stage" data-ownership-example>
+  <figure class="receipt-example restart-detail-panel">
+    <figcaption class="restart-detail-heading" data-receipt-piece><MarkTile size={24} /> {receipt.title}</figcaption>
+    <ol class="receipt-list" role="list">
+      {receipt.rows.map(({ ai, shared, time }, index) => (
+        <li class:list={[index === 0 && 'receipt-new']}>
+          <div class="receipt-row-clip">
+            <div class="receipt-row" data-receipt-piece>
+              <span class="receipt-provider-icon"><ProviderLogo name={ai} {lang} size={19} /></span>
+              <span class="receipt-detail">
+                <strong>{details[index] ?? shared}</strong>
+                <span>{ai}</span>
+              </span>
+              <span class="receipt-when">{time}</span>
+            </div>
           </div>
-        </div>
-      </li>
-    ))}
-  </ol>
-  <p class="receipt-history">
-    <span class="receipt-lock" set:html={icon('lock')} /> {receipt.footer}
-  </p>
-</figure>
+        </li>
+      ))}
+    </ol>
+    <p class="receipt-history" data-receipt-piece>
+      <span class="receipt-lock" set:html={icon('lock')} /> {receipt.footer}
+    </p>
+  </figure>
+</div>
+
+<script>
+  for (const stage of document.querySelectorAll<HTMLElement>('.receipt-stage')) {
+    const panel = stage.querySelector<HTMLElement>('.receipt-example');
+    if (!panel) continue;
+
+    const pieces = [...panel.querySelectorAll<HTMLElement>('[data-receipt-piece]')];
+    const measure = () => {
+      const style = getComputedStyle(panel);
+      const spacing = parseFloat(style.paddingBlockStart) + parseFloat(style.paddingBlockEnd) + 2 * parseFloat(style.rowGap);
+      const height = pieces.reduce((total, piece) => total + piece.getBoundingClientRect().height, spacing);
+      stage.style.setProperty('--receipt-expanded-height', `${Math.ceil(height)}px`);
+    };
+
+    measure();
+    if ('ResizeObserver' in window) {
+      const sizes = new ResizeObserver(measure);
+      pieces.forEach((piece) => sizes.observe(piece));
+    }
+  }
+</script>
 
 <style>
+  .receipt-stage {
+    /* Hold the final footprint so the card's top stays put as the older rows move down. */
+    inline-size: min(100%, 20rem);
+    min-block-size: var(--receipt-expanded-height, 0px);
+  }
+
   .receipt-example {
     display: grid;
+    inline-size: 100%;
     gap: .625rem;
   }
 
@@ -101,29 +131,29 @@ const details = lang === 'de'
   .receipt-lock :global(svg) { display: block; inline-size: .8125rem; block-size: .8125rem; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .receipt-example[data-example-waiting] { --receipt-play-state: paused; }
+    .receipt-stage[data-example-waiting] { --receipt-play-state: paused; }
 
-    .receipt-example:is([data-example-waiting], [data-example-play]) .receipt-new {
+    .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new {
       display: grid;
       animation: receipt-insert .5s .18s cubic-bezier(.2, .75, .3, 1) both;
       animation-play-state: var(--receipt-play-state, running);
     }
 
-    .receipt-example:is([data-example-waiting], [data-example-play]) .receipt-new .receipt-row-clip {
+    .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new .receipt-row-clip {
       min-block-size: 0;
       overflow: hidden;
     }
 
-    .receipt-example[data-example-waiting] .receipt-new { visibility: hidden; }
+    .receipt-stage[data-example-waiting] .receipt-new { visibility: hidden; }
 
-    .receipt-example:is([data-example-waiting], [data-example-play]) .receipt-new + li::before {
+    .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new + li::before {
       animation: receipt-divider .3s .25s ease both;
       animation-play-state: var(--receipt-play-state, running);
     }
 
     @keyframes receipt-insert {
-      from { grid-template-rows: minmax(0, 0fr); opacity: 0; }
-      to { grid-template-rows: minmax(0, 1fr); opacity: 1; }
+      from { grid-template-rows: minmax(0, 0fr); }
+      to { grid-template-rows: minmax(0, 1fr); }
     }
 
     @keyframes receipt-divider { from { opacity: 0; } to { opacity: 1; } }

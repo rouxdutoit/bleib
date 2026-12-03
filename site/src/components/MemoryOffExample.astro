@@ -30,7 +30,7 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     </div>
   </div>
 
-  <div class="provider-section" data-example-beat="fourth">
+  <div class="provider-section">
     <p class="section-label">{off.theirs}</p>
     <ul class="provider-rows" role="list">
       {providers.map((name) => (
@@ -191,6 +191,16 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    :is([data-example-waiting], [data-example-play]) .provider-section {
+      animation: show-provider-settings .5s 1.6s cubic-bezier(.2, .75, .3, 1) both;
+      animation-play-state: var(--example-play-state, running);
+    }
+
+    @keyframes show-provider-settings {
+      from { clip-path: inset(0 0 100%); }
+      to { clip-path: inset(0); }
+    }
+
     :is([data-example-waiting], [data-example-play]) :is(.import-ready, .import-progress, .import-complete, .import-track),
     :is([data-example-waiting], [data-example-play]) .import-track::before {
       animation-duration: 2.1s;

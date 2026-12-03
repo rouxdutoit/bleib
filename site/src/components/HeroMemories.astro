@@ -88,6 +88,10 @@ const sources = [
 
   .memory-stream-text { text-wrap: pretty; }
 
+  @media (width >= 54rem) {
+    .memory-stream { --memory-desktop-density: 3; }
+  }
+
   :global(:root[data-theme='dark']) .memory-stream-icon.mono { filter: invert(1); }
 
   .memory-stream-canvas {
