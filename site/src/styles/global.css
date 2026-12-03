@@ -9,6 +9,7 @@
 
 /* ---------- Shared foundation ---------- */
 :root {
+  --button-radius: .5rem;
   color-scheme: light;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --inset: clamp(20px, 5vw, 72px);
@@ -174,7 +175,7 @@ h3 {
   gap: 8px;
   min-height: 44px;
   padding: 10px 20px;
-  border-radius: 999px;
+  border-radius: var(--button-radius);
   border: 0;
   font-size: 15px;
   font-weight: 500;

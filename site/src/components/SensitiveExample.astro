@@ -1,0 +1,168 @@
+---
+import MarkTile from './MarkTile.astro';
+import { icon } from './icons';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+
+const { lang } = Astro.props;
+const { cards: { ask } } = t(lang);
+const copy = lang === 'de' ? {
+  title: 'Gesundheitsnotizen',
+  kept: 'Bleibt privat',
+  add: 'Hinzufügen',
+  scope: 'Nur dieser Entwurf',
+  summary: `Die fiktive Angabe „${ask.secret}“ bleibt privat, bis du sie freigibst. Dann steht sie nur in diesem Entwurf.`,
+} : {
+  title: 'Health notes',
+  kept: 'Kept private',
+  add: 'Add',
+  scope: 'This draft only',
+  summary: `The fictional detail “${ask.secret}” stays private until you approve it. It then goes into this draft only.`,
+};
+---
+
+<div class="sensitive-example restart-detail-panel" data-sensitive-example data-ownership-example>
+  <p class="sr-only">{copy.summary}</p>
+  <div class="sensitive-graphic" aria-hidden="true">
+    <p class="restart-detail-heading"><MarkTile size={24} /> {copy.title}</p>
+    <div class="sensitive-note">
+      <div class="sensitive-bars"><span></span><span></span></div>
+      <p class="sensitive-detail" data-sensitive-detail>{ask.secret}</p>
+    </div>
+    <div class="sensitive-footer">
+      <p class="sensitive-status">
+        <span class="sensitive-status-icon">
+          <span class="sensitive-before" set:html={icon('lock')} />
+          <span class="sensitive-after" set:html={icon('check')} />
+        </span>
+        <span class="sensitive-status-text">
+          <span class="sensitive-before">{copy.kept}</span>
+          <span class="sensitive-after">{copy.scope}</span>
+        </span>
+      </p>
+      <span class="sensitive-add" data-sensitive-add>
+        <span class="sensitive-before">{copy.add}</span>
+        <span class="sensitive-after">{ask.done}</span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .sensitive-example {
+    --sensitive-add-fill: var(--ink);
+    --sensitive-add-ink: var(--restart-input);
+    --sensitive-added-fill: var(--restart-attachment);
+    --sensitive-added-ink: var(--muted);
+  }
+
+  .sensitive-graphic { display: grid; gap: .75rem; min-inline-size: 0; }
+  p { margin: 0; }
+
+  .sensitive-note {
+    display: grid;
+    align-items: center;
+    min-block-size: 1.5rem;
+  }
+
+  .sensitive-bars, .sensitive-detail { grid-area: 1 / 1; }
+  .sensitive-bars { display: grid; gap: .375rem; }
+
+  .sensitive-bars span {
+    inline-size: 78%;
+    block-size: .375rem;
+    border-radius: 2rem;
+    background: var(--restart-line);
+    opacity: 0;
+    transform-origin: left center;
+  }
+
+  .sensitive-bars span + span { inline-size: 50%; }
+  .sensitive-detail { overflow-wrap: anywhere; }
+
+  .sensitive-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .375rem;
+    padding-block-start: .5rem;
+    border-block-start: 1px solid var(--restart-line);
+  }
+
+  .sensitive-status {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    min-inline-size: 0;
+    color: var(--muted);
+    font-size: clamp(.75rem, .7rem + .3vw, .8125rem);
+    white-space: nowrap;
+  }
+
+  .sensitive-status-icon, .sensitive-status-text, .sensitive-add { display: grid; }
+  .sensitive-status-icon > span, .sensitive-status-text > span, .sensitive-add > span { grid-area: 1 / 1; }
+  .sensitive-status-icon { flex: none; inline-size: .875rem; block-size: .875rem; }
+  .sensitive-status-icon :global(svg) { display: block; inline-size: 100%; block-size: 100%; }
+  .sensitive-before { opacity: 0; }
+
+  .sensitive-add {
+    place-items: center;
+    min-block-size: 2rem;
+    inline-size: 5.125rem;
+    padding: .25rem .25rem;
+    border-radius: .4375rem;
+    background: var(--sensitive-added-fill);
+    color: var(--sensitive-added-ink);
+    font: inherit;
+    font-size: .75rem;
+    font-weight: 580;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is([data-example-waiting], [data-example-play]) {
+      --sensitive-press-at: 1.5s;
+      --sensitive-reveal-at: 1.72s;
+    }
+    :is([data-example-waiting], [data-example-play]) .sensitive-add {
+      animation: sensitive-press 440ms ease var(--sensitive-press-at) both,
+        sensitive-color 260ms ease var(--sensitive-reveal-at) both;
+    }
+    :is([data-example-waiting], [data-example-play]) .sensitive-before { animation: sensitive-fade-out 190ms ease var(--sensitive-reveal-at) both; }
+    :is([data-example-waiting], [data-example-play]) .sensitive-after { animation: sensitive-fade-in 220ms ease var(--sensitive-reveal-at) both; }
+    :is([data-example-waiting], [data-example-play]) .sensitive-bars span { animation: sensitive-unredact 420ms ease var(--sensitive-reveal-at) both; }
+    :is([data-example-waiting], [data-example-play]) .sensitive-bars span + span { animation-delay: calc(var(--sensitive-reveal-at) + 35ms); }
+    :is([data-example-waiting], [data-example-play]) .sensitive-detail { animation: sensitive-reveal 460ms ease var(--sensitive-reveal-at) both; }
+    :is([data-example-waiting], [data-example-play]) :is(.sensitive-add, .sensitive-before, .sensitive-after, .sensitive-bars span, .sensitive-detail) {
+      animation-play-state: var(--example-play-state, running);
+    }
+
+    @keyframes sensitive-press { 50% { transform: scale(.92); } }
+    @keyframes sensitive-color {
+      from { background: var(--sensitive-add-fill); color: var(--sensitive-add-ink); }
+      to { background: var(--sensitive-added-fill); color: var(--sensitive-added-ink); }
+    }
+    @keyframes sensitive-fade-out { from { opacity: 1; } to { opacity: 0; } }
+    @keyframes sensitive-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes sensitive-unredact {
+      from { opacity: 1; transform: none; }
+      to { opacity: 0; transform: scaleX(.16); }
+    }
+    @keyframes sensitive-reveal {
+      from { opacity: 0; transform: translateX(-.2rem); }
+      to { opacity: 1; transform: none; }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .sensitive-example {
+      --sensitive-add-fill: ButtonText;
+      --sensitive-add-ink: ButtonFace;
+      --sensitive-added-fill: ButtonFace;
+      --sensitive-added-ink: ButtonText;
+    }
+    .sensitive-bars span { border: 1px solid GrayText; }
+    .sensitive-add { outline: 1px solid ButtonText; outline-offset: -1px; }
+  }
+</style>

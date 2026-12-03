@@ -1,0 +1,96 @@
+---
+import MarkTile from './MarkTile.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import { icon } from './icons';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const { cards: { receipt } } = t(lang);
+const details = lang === 'de'
+  ? ['Kurze Antworten', 'Britisches Englisch', 'Metrische Einheiten']
+  : ['Short answers', 'British English', 'Metric units'];
+const beats = ['first', 'second', 'third'];
+---
+
+<figure class="receipt-example restart-detail-panel" data-ownership-example>
+  <figcaption class="restart-detail-heading"><MarkTile size={24} /> {receipt.title}</figcaption>
+  <ol class="receipt-list" role="list">
+    {receipt.rows.map(({ ai, shared, time }, index) => (
+      <li data-example-beat={beats[index]}>
+        <span class="receipt-provider-icon"><ProviderLogo name={ai} {lang} size={19} /></span>
+        <span class="receipt-detail">
+          <strong>{details[index] ?? shared}</strong>
+          <span>{ai}</span>
+        </span>
+        <span class="receipt-when">{time}</span>
+      </li>
+    ))}
+  </ol>
+  <p class="receipt-history" data-example-beat="fourth">
+    <span class="receipt-lock" set:html={icon('lock')} /> {receipt.footer}
+  </p>
+</figure>
+
+<style>
+  .receipt-example {
+    display: grid;
+    gap: .625rem;
+  }
+
+  .receipt-list {
+    --receipt-icon-size: 1.75rem;
+    --receipt-gap: .5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .receipt-list li {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: var(--receipt-gap);
+    padding-block: .4375rem;
+    font-size: .875rem;
+    line-height: 1.3;
+  }
+
+  .receipt-list li + li::before {
+    position: absolute;
+    inset: 0 0 auto calc(var(--receipt-icon-size) + var(--receipt-gap));
+    border-block-start: 1px solid var(--restart-line);
+    content: '';
+  }
+
+  .receipt-provider-icon {
+    --label: var(--ink);
+    display: grid;
+    place-items: center;
+    inline-size: var(--receipt-icon-size);
+    block-size: var(--receipt-icon-size);
+    border-radius: .4375rem;
+    background: var(--restart-attachment);
+  }
+
+  .receipt-detail { display: grid; overflow-wrap: anywhere; }
+  .receipt-detail strong { font-weight: 560; }
+
+  .receipt-detail > span, .receipt-when, .receipt-history {
+    color: var(--muted);
+    font-size: .75rem;
+  }
+
+  .receipt-when { text-align: end; }
+
+  .receipt-history {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .375rem;
+    margin: 0;
+  }
+
+  .receipt-lock :global(svg) { display: block; inline-size: .8125rem; block-size: .8125rem; }
+</style>

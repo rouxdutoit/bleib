@@ -1,0 +1,298 @@
+---
+import Logo from './Logo.astro';
+import lockupUrl from './bleib-lockup-current.svg?url';
+import { INSTALL } from '../config/install';
+import { GITHUB_URL, routes, t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const { nav: copy, story } = t(lang);
+const startLabel = lang === 'de' ? 'Loslegen' : 'Get started';
+const startHref = INSTALL.launched ? routes.how[lang] : '#ownership';
+const links = [
+  { label: copy.why, href: routes.why[lang] },
+  { label: story.label, href: '#features' },
+  { label: copy.security, href: routes.security[lang] },
+  { label: copy.developers, href: routes.developers[lang] },
+  { label: copy.pricing, href: routes.pricing[lang] },
+  { label: copy.github, href: GITHUB_URL || routes.developers[lang] },
+];
+---
+
+<nav class="opening-nav" data-opening-nav aria-label={copy.label} style={`--opening-lockup-mask: url("${lockupUrl}")`}>
+  <Logo {lang} />
+  <div class="opening-actions">
+    <a class="opening-start" href={startHref}>{startLabel}</a>
+    <button class="opening-menu-button" type="button" popovertarget="opening-menu" aria-controls="opening-menu">
+      <span class="opening-menu-plus" aria-hidden="true">
+        <span class="opening-menu-glyph"></span>
+        <span class="opening-menu-glyph opening-menu-glyph-light"></span>
+      </span>
+      <span class="sr-only">{copy.menu}</span>
+    </button>
+  </div>
+  <div class="opening-menu" id="opening-menu" popover="auto">
+    <ul class="opening-menu-links" role="list">
+      {links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
+    </ul>
+  </div>
+</nav>
+
+<script>
+  const nav = document.querySelector<HTMLElement>('[data-opening-nav]');
+  const hero = nav?.closest<HTMLElement>('.restart-hero');
+  if (nav && hero) {
+    let frame = 0;
+    const updateSurface = () => {
+      frame = 0;
+      const { top, bottom } = nav.getBoundingClientRect();
+      const center = (top + bottom) / 2;
+      const seam = hero.getBoundingClientRect().bottom;
+      const surface = seam > center ? 'photo' : 'page';
+      if (nav.dataset.surface !== surface) nav.dataset.surface = surface;
+      if (nav.toggleAttribute('data-seam', seam > top && seam < bottom)) {
+        nav.style.setProperty('--opening-seam-offset', `${seam - center}px`);
+      }
+    };
+    const scheduleSurface = () => {
+      if (!frame) frame = requestAnimationFrame(updateSurface);
+    };
+    updateSurface();
+    window.addEventListener('scroll', scheduleSurface, { passive: true });
+    window.addEventListener('resize', scheduleSurface);
+    window.addEventListener('pageshow', scheduleSurface);
+  }
+
+  const trigger = nav?.querySelector<HTMLButtonElement>('.opening-menu-button');
+  const menu = nav?.querySelector<HTMLElement>('.opening-menu');
+  if (trigger && menu) {
+    const nativePopover = typeof menu.hidePopover === 'function';
+    const isOpen = () => nativePopover ? menu.matches(':popover-open') : menu.hasAttribute('data-open');
+    const setFallbackOpen = (open: boolean) => {
+      trigger.setAttribute('aria-expanded', String(open));
+      menu.toggleAttribute('data-open', open);
+    };
+    const close = () => nativePopover ? menu.hidePopover() : setFallbackOpen(false);
+
+    menu.addEventListener('click', (event) => {
+      if (isOpen() && event.target instanceof Element && event.target.closest('a')) close();
+    });
+
+    if (!nativePopover) {
+      setFallbackOpen(false);
+      trigger.addEventListener('click', () => setFallbackOpen(!isOpen()));
+      document.addEventListener('pointerdown', (event) => {
+        const target = event.target;
+        if (isOpen() && target instanceof Node && !menu.contains(target) && !trigger.contains(target)) close();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !isOpen()) return;
+        close();
+        trigger.focus();
+      });
+    }
+  }
+</script>
+
+<style>
+  /* The photo is isolated within the hero, so raise the fixed controls' parent above the later sections. */
+  :global(.restart-hero):has(> .opening-nav) { z-index: 1; }
+
+  .opening-nav {
+    --opening-nav-inset: clamp(1.25rem, 6vw, 1.5rem);
+    --opening-page-ink: var(--ink);
+    --opening-seam: clamp(0%, 50% + var(--opening-seam-offset, 0px), 100%);
+    --opening-glass-base: #1b1b1b;
+    --opening-glass-radius: .5625rem;
+    --opening-glass-blur: blur(14px);
+    position: fixed;
+    inset: var(--opening-nav-inset) var(--opening-nav-inset) auto;
+    z-index: 5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #fff;
+    pointer-events: none;
+  }
+  @supports (color: contrast-color(white)) {
+    .opening-nav { --opening-page-ink: contrast-color(var(--page)); }
+  }
+  .opening-nav[data-surface='page'] {
+    --opening-glass-base: var(--page);
+    color: var(--opening-page-ink);
+  }
+  :global(:root[data-theme='dark']) .opening-nav { color: #fff; }
+  .opening-nav > :global(.logo),
+  .opening-start,
+  .opening-menu-button {
+    color: inherit;
+    pointer-events: auto;
+  }
+  .opening-nav > :global(.logo) {
+    border-radius: .375rem;
+  }
+  .opening-nav > :global(.logo:focus-visible), :is(.opening-start, .opening-menu-button):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+  .opening-actions {
+    display: flex;
+    align-items: center;
+    gap: clamp(.375rem, 1vw, .625rem);
+  }
+  :is(.opening-start, .opening-menu) {
+    border: 0;
+    border-radius: var(--opening-glass-radius);
+    background: var(--opening-glass-solid);
+    box-shadow: none;
+  }
+  .opening-start {
+    border-radius: var(--button-radius);
+    --opening-start-tint: 11%;
+    --opening-glass-solid: color-mix(in oklab, currentColor var(--opening-start-tint), var(--opening-glass-base));
+    --opening-glass-fill: color-mix(in oklab, currentColor var(--opening-start-tint), transparent);
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.5rem;
+    padding: .5rem 1rem;
+    font-size: 1rem;
+    font-weight: 560;
+    line-height: 1.25;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .opening-start:hover { --opening-start-tint: 17%; }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :is(.opening-start, .opening-menu) {
+      background: var(--opening-glass-fill);
+      -webkit-backdrop-filter: var(--opening-glass-blur);
+      backdrop-filter: var(--opening-glass-blur);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :is(.opening-start, .opening-menu) {
+      background: var(--opening-glass-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  .opening-menu-button {
+    --opening-menu-turn: 0deg;
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    margin-inline-end: -.625rem;
+    padding: 0;
+    border: 0;
+    border-radius: .25rem;
+    background: transparent;
+    cursor: pointer;
+  }
+  .opening-menu-plus {
+    display: grid;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  .opening-menu-glyph {
+    display: grid;
+    grid-area: 1 / 1;
+    place-items: center;
+  }
+  .opening-menu-glyph-light { visibility: hidden; }
+  .opening-menu-glyph::before, .opening-menu-glyph::after {
+    content: '';
+    grid-area: 1 / 1;
+    inline-size: 1.125rem;
+    block-size: 1.5px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  .opening-menu-glyph::before { rotate: var(--opening-menu-turn); }
+  .opening-menu-glyph::after { rotate: calc(90deg + var(--opening-menu-turn)); }
+  .opening-menu-button[aria-expanded='true'] { --opening-menu-turn: 45deg; }
+  .opening-nav:has(.opening-menu:popover-open) .opening-menu-button { --opening-menu-turn: 45deg; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .opening-menu-glyph::before, .opening-menu-glyph::after {
+      transition: rotate 220ms cubic-bezier(.2, .75, .3, 1);
+    }
+  }
+
+  @media (forced-colors: none) {
+    /* Each centered glyph shares the viewport seam, even when the plus rotates into a close mark. */
+    :global(:root[data-theme='light']) .opening-nav[data-seam] .opening-menu-glyph {
+      color: var(--opening-page-ink);
+      clip-path: inset(var(--opening-seam) 0 0);
+    }
+    :global(:root[data-theme='light']) .opening-nav[data-seam] .opening-menu-glyph-light {
+      visibility: visible;
+      color: #fff;
+      clip-path: inset(0 0 calc(100% - var(--opening-seam)));
+    }
+
+    @supports ((mask-image: url('')) or (-webkit-mask-image: url(''))) {
+      :global(:root[data-theme='light']) .opening-nav[data-seam] > :global(.logo .logo-art) {
+        background: linear-gradient(#fff var(--opening-seam), var(--opening-page-ink) 0);
+        -webkit-mask: var(--opening-lockup-mask) center / contain no-repeat;
+        mask: var(--opening-lockup-mask) center / contain no-repeat;
+      }
+      :global(:root[data-theme='light']) .opening-nav[data-seam] > :global(.logo .logo-art svg) { visibility: hidden; }
+    }
+  }
+
+  .opening-menu {
+    --opening-glass-solid: var(--opening-glass-base);
+    --opening-glass-fill: color-mix(in srgb, var(--opening-glass-base) 68%, transparent);
+    position: fixed;
+    inset: calc(var(--opening-nav-inset) + 3.125rem) var(--opening-nav-inset) auto auto;
+    inline-size: min(17rem, calc(100% - 2 * var(--opening-nav-inset)));
+    max-block-size: calc(100vh - var(--opening-nav-inset) - 4.125rem);
+    max-block-size: calc(100dvh - var(--opening-nav-inset) - 4.125rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: .375rem;
+    color: inherit;
+    pointer-events: auto;
+  }
+  .opening-menu-links { margin: 0; padding: 0; list-style: none; }
+  .opening-menu a {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding: .375rem .75rem;
+    border-radius: .3125rem;
+    color: inherit;
+    font-size: .9375rem;
+    text-decoration: none;
+  }
+  .opening-menu a:hover {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  .opening-menu a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  @supports not selector(:popover-open) {
+    .opening-menu {
+      position: absolute;
+      inset: calc(100% + .375rem) 0 auto auto;
+      inline-size: min(17rem, 100%);
+      display: none;
+    }
+    .opening-menu[data-open] { display: block; }
+  }
+
+  @media (forced-colors: active) {
+    .opening-nav > :global(.logo), .opening-menu-button { background: Canvas; color: CanvasText; }
+    :is(.opening-start, .opening-menu) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .opening-start { background: ButtonFace; color: ButtonText; }
+    .opening-menu-glyph::before, .opening-menu-glyph::after { background: CanvasText; forced-color-adjust: none; }
+    .opening-menu { background: Canvas; color: CanvasText; }
+  }
+</style>
