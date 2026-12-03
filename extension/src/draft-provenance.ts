@@ -77,6 +77,7 @@ export class DraftProvenance {
 
   private observePrefix(before: string, after: string, payload: string | null, selection?: Span) {
     if (spaces(before) !== spaces(this.known)) this.rebase(before);
+    if (!before) selection = { start: 0, end: 0 };
     if (!selection || payload === null || selection.start >= inspectionLimit || selection.end > before.length) {
       this.rebase(after);
       return;

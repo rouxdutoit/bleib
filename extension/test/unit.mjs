@@ -2681,3 +2681,18 @@ test('the accent follows local storage across open views and reopening', async t
   stopInitial();
   assert.equal(listeners.size, 0);
 });
+
+test('a long trusted paste retains only bounded credential provenance', async () => {
+  const { DraftProvenance } = await bundle('draft-provenance');
+  const { inspectDraft, canHandOffContext, inspectionLimit } = await bundle('draft-secrets');
+  const sample = 'API key: ' + ['sk', 'qT7gY2rF9pW5mX8zQ1dB4kA6vC'].join('-');
+  const text = sample + ' ordinary'.repeat(3000);
+  const [finding] = inspectDraft(text);
+  assert.equal(finding.kind, 'token');
+  const ownership = new DraftProvenance();
+  ownership.observe('', text, text.slice(0, inspectionLimit + 1), false);
+  assert.equal(ownership.owns(text, finding), true);
+  assert.equal(ownership.owns(text, { start: inspectionLimit - 4, end: inspectionLimit + 16 }), false);
+  assert.equal(canHandOffContext('About me: Password: 4821'), false);
+  assert.equal(canHandOffContext('About me: I prefer pears.'), true);
+});

@@ -936,7 +936,7 @@ async function draftGuard(ai, editor, prefix) {
   await replace.click();
   const placeholder = t('[API key removed]', '[API-Schlüssel entfernt]');
   assert.equal(await editor.innerText(), placeholder);
-  await ai.getByRole('heading', { name: t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.'), exact: true }).waitFor();
+  await ai.getByRole('heading', { name: t('Replaced in your draft.', 'Im Entwurf ersetzt.'), exact: true }).waitFor();
   await ai.screenshot({ path: join(output, 'guard', prefix + '-replaced.png') });
   await byName(ai, t('Undo', 'Rückgängig')).click();
   assert.equal(await editor.innerText(), token);

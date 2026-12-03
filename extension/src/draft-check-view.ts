@@ -29,7 +29,7 @@ export const isSendControl = (target: EventTarget | null) => target instanceof E
 function draftSelection(editor: HTMLElement): Span | undefined {
   if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };
   const selection = document.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return;
+  if (!selection?.rangeCount || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return;
   const selected = selection.getRangeAt(0);
   const range = document.createRange();
   range.selectNodeContents(editor);
@@ -217,7 +217,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
       // Compare the actual edit with the browser payload captured before the page edits the DOM. Text counts as pasted
       // only on a real paste; a composed or dictated key is the person's typing and is checked the same way.
       const payload = type === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data : inputPayload(event);
-      before = { text: text.slice(0, inspectionLimit + 1), type, payload: payload?.slice(0, inspectionLimit + 1) ?? null, selection: draftSelection(editor) };
+      before = { text: text.slice(0, inspectionLimit + 1), type, payload: payload?.slice(0, inspectionLimit + 1) ?? null, selection: text.length <= 2 * inspectionLimit ? draftSelection(editor) : undefined };
     },
     shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix),
     changePrefix: (before: string, oldPrefix: string, newPrefix: string, after: string) =>
