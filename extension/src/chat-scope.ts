@@ -41,17 +41,20 @@ function readProfile(site: 'chatgpt' | 'claude', url: URL, profile: HTMLElement)
   const workspace = site === 'chatgpt' ? workspaceId : organizationId;
   const kind = site === 'chatgpt' ? workspaceType : organizationType;
   const link = site === 'chatgpt' ? ownChatGptProfileLink(profile, url) : undefined;
+  if (link && account !== link.account) return;
   if (kind === 'personal' && link?.personal === false || kind && kind !== 'personal' && link?.personal === true) return;
   if (workspace && link?.personal === false && workspace !== link.workspace) return;
   if (workspace !== undefined) {
     if (kind !== 'personal' && identifier.test(workspace)) return {
-      key: sha256(account + '\0' + workspace), link: link?.personal === false && link.account === account,
+      key: sha256(account + '\0' + workspace), link: link?.personal === false, canonicalAccount: Boolean(accountId),
     };
     return;
   }
-  if (link?.personal === false && kind !== 'personal') return { key: sha256(account + '\0profile-workspace\0' + link.workspace) };
+  if (link?.personal === false && kind !== 'personal' && identifier.test(link.workspace)) {
+    return { key: sha256(account + '\0' + link.workspace), canonicalAccount: true };
+  }
   // One account can select multiple workspaces without changing the chat URL.
-  if (kind === 'personal') return { key: sha256(account + '\0personal'), link: link?.personal === true && link.account === account };
+  if (kind === 'personal') return { key: sha256(account + '\0personal'), link: link?.personal === true, canonicalAccount: Boolean(accountId) };
 }
 
 function workspaceScope(site: 'chatgpt' | 'claude', url: URL, root: Document): Evidence | undefined {
@@ -64,7 +67,8 @@ function workspaceScope(site: 'chatgpt' | 'claude', url: URL, root: Document): E
   const paired = nodes.length === 2 && !nodes[0]!.contains(nodes[1]!) && !nodes[1]!.contains(nodes[0]!) &&
     nodes[0]!.getAttribute('data-testid') !== nodes[1]!.getAttribute('data-testid');
   if (nodes.length > 1 && !paired) return;
-  const corroboration = paired ? 'matched-controls' : primary.link ? 'matched-profile-link' : undefined;
+  const corroboration = paired && markers.every(marker => marker?.canonicalAccount) ? 'matched-controls'
+    : primary.link ? 'matched-profile-link' : undefined;
   if (site === 'chatgpt' && !corroboration) return;
   return { recipient: primary.key, identity: primary.key, nodes, corroboration };
 }

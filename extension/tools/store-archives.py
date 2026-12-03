@@ -104,7 +104,7 @@ def check_source_archive():
         with ZipFile(path) as archive:
             for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets/fonts/OFL.txt',
                          'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt',
-                         'site/src/assets/fonts/inter-latin-variable.woff2'):
+                         'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/tools/bundled-licences.mjs'):
                 assert name in archive.namelist(), f'{path} is missing {name}'
         print(f'Checked source archive: {path}')
 

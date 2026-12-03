@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { noticeFile } from '../tools/bundled-licences.mjs';
 
 const wallet = fileURLToPath(new URL('..', import.meta.url));
 const root = resolve(wallet, '../extension/dist/desktop');
@@ -12,6 +13,10 @@ const platform = process.platform;
 if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or macOS.');
 const chrome = process.env.BLEIB_CHROME_EXTENSION_ID;
 if (chrome && !/^[a-p]{32}$/.test(chrome)) throw new Error('Enter the published Chrome extension ID.');
+const nodeLicencePath = process.env.BLEIB_NODE_LICENSE ?? resolve(process.execPath, '../../LICENSE');
+const nodeLicence = await readFile(nodeLicencePath).catch(() => {
+  throw new Error('Set BLEIB_NODE_LICENSE to the licence shipped with the Node.js binary being packaged.');
+});
 execFileSync('npm', ['run', 'build'], { cwd: wallet, stdio: 'inherit' });
 await rm(root, { recursive: true, force: true });
 const app = platform === 'darwin' ? join(root, 'bleib.app/Contents') : join(root, 'bleib');
@@ -31,7 +36,7 @@ execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit', env: { ...process.env, BLEIB_DESKTOP_OWNER: '1' } });
 const ownerAssets = join(resources, 'owner');
 await mkdir(ownerAssets, { recursive: true });
-for (const name of ['owner.html', 'owner.js', 'design.css']) {
+for (const name of ['owner.html', 'owner.js', 'design.css', noticeFile]) {
   await cp(join(extension, name === 'design.css' ? 'dist/chrome' : 'dist/desktop-owner', name), join(ownerAssets, name));
 }
 for (const name of ['owner-icons', 'fonts']) {
@@ -39,6 +44,8 @@ for (const name of ['owner-icons', 'fonts']) {
 }
 await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
 await cp(join(wallet, 'package-lock.json'), join(resources, 'package-lock.json'));
+await cp(join(wallet, 'LICENSE'), join(resources, 'LICENSE'));
+await writeFile(join(resources, 'LICENSE-Node.js'), nodeLicence);
 execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: resources, stdio: 'inherit' });
 const binaries = join(resources, 'node_modules/onnxruntime-node/bin/napi-v6');
 for (const target of await readdir(binaries)) {

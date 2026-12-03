@@ -58,6 +58,8 @@ Use the wallet from this checkout with the [Chrome and Firefox extension](../ext
 
 The Linux desktop package is built with `npm run build:desktop`. It bundles Node and a native GTK window using packaged owner assets. Enter your passphrase in the system dialog to open your bleib. The macOS app uses an AppKit window and a Keychain helper with user-presence controls. Signing and native acceptance are release gates. [Desktop install and first-run guide](../extension/README.md)
 
+The build reads the licence supplied with the Node.js distribution next to its `bin/` directory. If Node is installed in another layout, set `BLEIB_NODE_LICENSE` to the matching Node.js licence file. The desktop resources carry that licence and bleib's licence. Both the npm and desktop packages carry `dist/THIRD-PARTY-NOTICES.txt` for the bundled MCP runtime. The desktop owner UI has a separate notice alongside its assets.
+
 **Connect Tools** detects supported configurations and writes setup entries after confirmation. **Access** can mark any kind private. **Suggestions → Keep All** keeps sensitive or uncertain notes private. **What your AI saw** includes the weekly reassurance and memory-change history.
 
 ## Data and access

@@ -15,6 +15,6 @@ git archive --format=zip --output="$out" \
   extension/build.mjs extension/granite-build.mjs extension/package.mjs extension/package.json extension/package-lock.json extension/tsconfig.json \
   extension/tools/amo-source.sh extension/tools/store-archives.py extension/tools/third-party.mjs extension/tools/brand/build-lockup.mjs \
   extension/store/AMO-SOURCE.md extension/store/AMO-EN.md extension/store/AMO-DE.md extension/store/edge/EDGE-SUBMISSION.md \
-  wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json
+  wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json wallet/tools/bundled-licences.mjs
 
 printf '%s\n' "$out"

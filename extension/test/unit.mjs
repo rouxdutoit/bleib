@@ -729,10 +729,10 @@ test('ChatGPT grants require corroborated canonical identity even when workspace
   const { outputFiles } = await build({ entryPoints: [new URL('../src/chat-scope.ts', import.meta.url).pathname],
     bundle: true, format: 'esm', target: 'es2022', define: { FIXTURE_ORIGIN: '""' }, write: false });
   const { providerRecipient } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
-  const control = (id, dataset) => ({
-    id, dataset, tagName: 'BUTTON', isConnected: true, getClientRects: () => [{}], closest: () => null,
+  const control = (id, dataset, href = null) => ({
+    id, dataset, tagName: href ? 'A' : 'BUTTON', isConnected: true, getClientRects: () => [{}], closest: () => null,
     textContent: 'Same workspace', contains: () => false,
-    getAttribute: name => name === 'data-testid' ? id : name === 'aria-label' ? 'mika@example.test' : null,
+    getAttribute: name => name === 'data-testid' ? id : name === 'aria-label' ? 'mika@example.test' : name === 'href' ? href : null,
   });
   const scope = nodes => providerRecipient('chatgpt', new URL('https://chatgpt.com/'),
     { querySelectorAll: selector => nodes.filter(item => selector.includes(item.id)) });
@@ -749,6 +749,8 @@ test('ChatGPT grants require corroborated canonical identity even when workspace
     assert.ok(bound(second));
     assert.notEqual(bound(first), bound(second));
     assert.equal(scope([control(primary, first), control(secondary, second)]), undefined);
+    assert.equal(scope([control(primary, first, '/w/workspace-A/other-account'), control(secondary, first)]), undefined);
+    assert.equal(scope([control(primary, { accountId: first.accountId }, '/w/workspace-A/mika-account'), control(secondary, first)]), bound(first));
   } finally { globalThis.getComputedStyle = previous; }
 });
 
