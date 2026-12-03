@@ -69,11 +69,13 @@ const summary = {
     {kind === 'portability' && (
       <div class="portable-example">
         <p class="sample-heading portable-memory"><MarkTile size={24} /> {wallet.title}</p>
-        <ul class="portable-destinations">
-          {providers.map((provider) => (
-            <li><ProviderLogo name={provider} {lang} size={14} /> {provider}</li>
-          ))}
-        </ul>
+        <div class="portable-window">
+          <ul class="portable-destinations">
+            {providers.map((provider) => (
+              <li><ProviderLogo name={provider} {lang} size={14} /> {provider}</li>
+            ))}
+          </ul>
+        </div>
       </div>
     )}
 
@@ -113,7 +115,7 @@ const summary = {
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .ownership-example[data-kind='portability'] { inline-size: min(100%, 21rem); }
+  .ownership-example[data-kind='portability'] { inline-size: min(100%, 16rem); }
 
   .example-visual {
     display: grid;
@@ -121,7 +123,7 @@ const summary = {
     text-align: start;
   }
 
-  p, ul, dl, dd { margin: 0; }
+  p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
 
   .sample-panel {
@@ -235,68 +237,82 @@ const summary = {
   }
 
   .portable-example {
+    --portable-chip-size: 5rem;
+    --portable-gap: .5rem;
+    --portable-step: calc(var(--portable-chip-size) + var(--portable-gap));
     display: grid;
+    justify-items: center;
     gap: .625rem;
     inline-size: 100%;
-    padding: .75rem;
-    border-radius: .75rem;
-    background: var(--restart-input);
   }
 
   .portable-memory {
     min-block-size: 1.5rem;
+    padding: .5rem .75rem;
+    border-radius: .625rem;
+    background: var(--restart-input);
     font-size: .875rem;
   }
 
+  .portable-window {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    inline-size: 100%;
+    overflow: hidden;
+  }
+
   .portable-destinations {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .25rem;
+    display: grid;
+    grid-template-columns: repeat(3, var(--portable-chip-size));
+    gap: var(--portable-gap);
+    inline-size: max-content;
   }
 
   .portable-destinations li {
-    --portable-selected: 0;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: .25rem;
-    padding: .375rem;
-    border-radius: .375rem;
-    background: color-mix(in srgb, var(--restart-attachment) calc(var(--portable-selected) * 100%), transparent);
-    color: color-mix(in srgb, var(--ink) calc(var(--portable-selected) * 100%), var(--muted));
+    min-block-size: 2rem;
     font-size: .75rem;
     font-weight: 560;
-  }
-  .portable-destinations li:first-child { --portable-selected: 1; }
-  .portable-destinations li :global(.logo) { filter: grayscale(calc(1 - var(--portable-selected))); }
-
-  @media (width < 23rem) {
-    .portable-example { padding-inline: .625rem; }
-    .portable-destinations { gap: .125rem; }
-    .portable-destinations li { padding-inline: .25rem; }
+    white-space: nowrap;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    [data-example-play] .portable-destinations li {
-      animation-duration: 5.5s;
-      animation-timing-function: step-end;
-      animation-fill-mode: both;
-    }
-    [data-example-play] .portable-destinations li:nth-child(1) { animation-name: portable-chatgpt; }
-    [data-example-play] .portable-destinations li:nth-child(2) { animation-name: portable-claude; }
-    [data-example-play] .portable-destinations li:nth-child(3) { animation-name: portable-gemini; }
+  @media (width < 22rem) {
+    .portable-example { --portable-chip-size: 4.5rem; }
+  }
 
-    @keyframes portable-chatgpt {
-      from { --portable-selected: 1; }
-      45.455%, to { --portable-selected: 0; }
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    .portable-window {
+      mask-image: linear-gradient(90deg, transparent, #0008 19%, #000 34%, #000 66%, #0008 81%, transparent);
     }
-    @keyframes portable-claude {
-      from { --portable-selected: 0; }
-      45.455% { --portable-selected: 1; }
-      90.909%, to { --portable-selected: 0; }
+
+    .portable-window::before {
+      position: absolute;
+      z-index: -1;
+      inset-block: 0;
+      inset-inline-start: 50%;
+      inline-size: var(--portable-chip-size);
+      transform: translateX(-50%);
+      border-radius: .5rem;
+      background: var(--restart-input);
+      content: '';
     }
-    @keyframes portable-gemini {
-      from { --portable-selected: 0; }
-      90.909%, to { --portable-selected: 1; }
+
+    .portable-destinations { translate: var(--portable-step) 0; }
+
+    [data-example-play] .portable-destinations {
+      animation: portable-slide 6s cubic-bezier(.22, .75, .3, 1) both;
+    }
+
+    @keyframes portable-slide {
+      0%, 41.667% { translate: var(--portable-step) 0; }
+      47.5%, 89.167% { translate: 0; }
+      95%, 100% { translate: calc(-1 * var(--portable-step)) 0; }
     }
   }
 
