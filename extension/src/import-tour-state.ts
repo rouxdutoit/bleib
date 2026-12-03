@@ -419,12 +419,13 @@ async function finishRun(tour: Tour, inOwner: boolean): Promise<Reply> {
   // Practice needs something the person kept; a run where every AI remembered nothing ends with the summary alone.
   const kept = tour.steps?.some(item => !item.skipped && (item.unread || item.count && !item.empty));
   const practice = importCoachSeenV1 !== true && open && kept ? last : undefined;
-  await giveBackTabs(tour, practice?.tab);
   if (practice?.tab !== undefined) {
     await store.set({ importCoachSeenV1: true });
     await tourMove({ ...tour, site: practice.site, tab: practice.tab, switched: undefined, queue: [],
       restore: tour.restore?.filter(item => item.tab === practice.tab), opened: tour.opened?.filter(tab => tab === practice.tab) }, 'example', chat(practice.site), false);
   } else await writeTour({ ...tour, switched: undefined, queue: [], restore: [], opened: [] }, 'done');
+  // Publish the next stage before closing our tabs, so onRemoved does not treat Skip as an unexpected tab close.
+  await giveBackTabs(tour, practice?.tab);
   return toOwner(tour, 'import-done', inOwner, 'import-done');
 }
 
