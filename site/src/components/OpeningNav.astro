@@ -106,7 +106,7 @@ const links = [
     --opening-seam: clamp(0%, 50% + var(--opening-seam-offset, 0px), 100%);
     --opening-glass-base: var(--page);
     --opening-glass-radius: .5625rem;
-    --opening-glass-blur: blur(14px);
+    --opening-glass-blur: blur(16px);
     position: fixed;
     inset: var(--opening-nav-inset) var(--opening-nav-inline-inset) auto;
     z-index: 5;
@@ -168,8 +168,8 @@ const links = [
           linear-gradient(transparent, #000 .75rem, #000 calc(100% - .75rem), transparent);
         -webkit-mask-composite: source-in;
         mask-composite: intersect;
-        -webkit-backdrop-filter: blur(16px);
-        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: var(--opening-glass-blur);
+        backdrop-filter: var(--opening-glass-blur);
         pointer-events: none;
         content: '';
       }
@@ -267,9 +267,15 @@ const links = [
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .opening-menu {
-      background: color-mix(in srgb, var(--opening-glass-base) 68%, transparent);
+      background: color-mix(in oklab, var(--opening-glass-base) 90%, transparent);
       -webkit-backdrop-filter: var(--opening-glass-blur);
       backdrop-filter: var(--opening-glass-blur);
+      /* Feather the panel up to its padding so the links and focus outlines stay crisp. */
+      mask-image:
+        linear-gradient(to right, transparent, #000 .375rem, #000 calc(100% - .375rem), transparent),
+        linear-gradient(transparent, #000 .375rem, #000 calc(100% - .375rem), transparent);
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
     }
   }
   @media (prefers-reduced-transparency: reduce) {
@@ -277,6 +283,7 @@ const links = [
       background: var(--opening-glass-base);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+      mask-image: none;
     }
   }
   .opening-menu-links { margin: 0; padding: 0; list-style: none; }
@@ -317,6 +324,6 @@ const links = [
   @media (forced-colors: active) {
     .opening-nav > :global(.logo), .opening-menu-button { background: Canvas; color: CanvasText; }
     .opening-menu-glyph::before, .opening-menu-glyph::after { background: CanvasText; forced-color-adjust: none; }
-    .opening-menu { backdrop-filter: none; -webkit-backdrop-filter: none; background: Canvas; color: CanvasText; }
+    .opening-menu { -webkit-backdrop-filter: none; backdrop-filter: none; mask-image: none; background: Canvas; color: CanvasText; }
   }
 </style>

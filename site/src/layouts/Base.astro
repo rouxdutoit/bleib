@@ -16,7 +16,6 @@ const site = Astro.site ?? new URL('https://bleib.dev');
 const pageTitle = title ? `${title} · bleib` : s.meta.title;
 const desc = description ?? s.meta.description;
 const shareTitle = title ? pageTitle : s.launch.shareText;
-const shareDesc = description ?? s.meta.shareDescription;
 // Dedicated cards show the visible heading. Other pages use the localized site card.
 const cards: Partial<Record<RouteKey, string>> = { home: 'home', privacy: 'privacy', appPrivacy: 'app-privacy', receipts: 'receipts' };
 const card = cards[page] ?? 'site';
@@ -86,7 +85,7 @@ const pageSchema = {
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="bleib" />
         <meta property="og:title" content={shareTitle} />
-        <meta property="og:description" content={shareDesc} />
+        <meta property="og:description" content={desc} />
         <meta property="og:url" content={canonical} />
         <meta property="og:locale" content={lang === 'de' ? 'de_DE' : 'en_GB'} />
         <meta property="og:locale:alternate" content={lang === 'de' ? 'en_GB' : 'de_DE'} />
@@ -97,7 +96,7 @@ const pageSchema = {
         <meta property="og:image:alt" content={shareAlt} />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={shareTitle} />
-        <meta name="twitter:description" content={shareDesc} />
+        <meta name="twitter:description" content={desc} />
         <meta name="twitter:image" content={shareImage} />
         <meta name="twitter:image:alt" content={shareAlt} />
         <script is:inline type="application/ld+json" set:html={JSON.stringify({

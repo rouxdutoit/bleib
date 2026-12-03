@@ -4,7 +4,7 @@ import type { Lang } from './strings';
 const memories = [
   ["You enjoy long walks.", "Du gehst gern lange spazieren."],
   ["You eat breakfast after noon.", "Du frühstückst nach zwölf."],
-  ["Your period is often late.", "Deine Periode kommt oft zu spät."],
+  ["You’re worried about a growth on your leg.", "Eine Wucherung am Bein macht dir Sorgen."],
   ["You prefer short answers.", "Du magst kurze Antworten."],
   ["You’re quietly looking for a new job.", "Du suchst heimlich nach einem neuen Job."],
   ["Your best friend is cheating on his wife.", "Dein bester Freund betrügt seine Frau."],

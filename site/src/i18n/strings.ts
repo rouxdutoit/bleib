@@ -29,8 +29,7 @@ const en = {
   meta: {
     title: 'bleib: your AI memory wallet',
     description:
-      'Own your AI memory with bleib. Bring your saved memories, keep them encrypted and choose what to share. Free and open source for desktop browsers.',
-    shareDescription: 'Bring your saved memories and share only what’s needed. For Chrome, Edge and Firefox on your computer. Phone support is planned.',
+      'Your private memory wallet. Encrypted on your device. You decide what to share with each AI.',
   },
   skip: 'Skip to content',
   nav: {
@@ -176,7 +175,6 @@ const en = {
     dictionary: { language: 'German', pronounced: 'pronounced', meaning: 'stay; remain.' },
     cols: { product: 'Product', project: 'Project', legal: 'Legal' },
     fine: 'AGPL-3.0-or-later · Spec Apache-2.0 · No cookies or analytics',
-    email: 'Email',
     label: 'Footer navigation',
     links: {
       why: 'Why bleib',
@@ -203,8 +201,7 @@ const de: Strings = {
   meta: {
     title: 'bleib: dein Wallet für dein KI-Gedächtnis',
     description:
-      'Dein KI-Gedächtnis gehört dir. Übernimm deine Erinnerungen, bewahre sie verschlüsselt auf und entscheide, was du teilst. Kostenlos und Open Source für Desktop-Browser.',
-    shareDescription: 'Übernimm deine Erinnerungen und teile nur das Nötige. Für Chrome, Edge und Firefox auf deinem Computer. Unterstützung fürs Handy ist geplant.',
+      'Dein privates Wallet für KI-Erinnerungen. Verschlüsselt auf deinem Gerät. Du entscheidest, was du mit welcher KI teilst.',
   },
   skip: 'Zum Inhalt springen',
   nav: {
@@ -347,7 +344,6 @@ const de: Strings = {
     dictionary: { language: 'Deutsch', pronounced: 'Aussprache', meaning: 'dableiben; erhalten bleiben.' },
     cols: { product: 'Produkt', project: 'Projekt', legal: 'Rechtliches' },
     fine: 'AGPL-3.0-or-later · Spezifikation Apache-2.0 · Keine Cookies, keine Analyse',
-    email: 'E-Mail',
     label: 'Fußzeilennavigation',
     links: {
       why: 'Warum bleib',
