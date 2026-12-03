@@ -465,8 +465,8 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     assert.equal(await sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.'), exact: true }).isChecked(), true);
     assert.equal(await sheet.getByRole('checkbox', { name: answer.preferences[0], exact: true }).isChecked(), true);
     if (!primary) {
-      // The line bleib couldn't read waits behind Show Unread Line; fixing it in place adds it, and the line says all is in.
-      assert.equal(await sheet.locator('.sheet-note').textContent(), words.partLine);
+      // A line bleib couldn't read waits behind Show Unread Line. Fixing it adds it to the staged selection.
+      assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
       await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
       await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
       assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
@@ -501,20 +501,19 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
   for (const items of Object.values(expected.groups)) for (const item of items) {
     if (!(expected.known ?? []).includes(item)) assert.ok(!waiting.includes(item), `the reveal saved "${item}" before the person chose`);
   }
-  // Not Now carries on for one AI per language (Gemini in English, Claude in German, by Escape); the rest switch off.
+  // Gemini in English saves without switching off Memory. Escape in German skips Claude's unsaved review.
   const later = !primary && (de ? site === 'claude' : site === 'gemini');
   clicks.bringIn++;
   if (later) {
     if (de) await page.keyboard.press('Escape');
     else await byName(sheet, words.notNow).click();
     await sheet.waitFor({ state: 'detached' });
-    assert.equal((await memoryChoices(page))[site], 'later', 'Not Now leaves that AI’s Memory as it was');
-    assert.doesNotMatch(ai.url(), /settings|personalization|saved-info/iu, 'Not Now never opens the AI’s settings');
+    assert.equal((await memoryChoices(page))[site], de ? undefined : 'later', 'The AI’s Memory setting was left alone');
+    assert.doesNotMatch(ai.url(), /settings|personalization|saved-info/iu, 'Leaving Memory on never opens the AI’s settings');
     const kept = await titles();
-    // Exactly the ticked rows: a past question waits unticked (finding 8), and Claude's conflict keeps what bleib had.
-    for (const [group, items] of Object.entries(expected.groups)) for (const item of items) {
-      const ticked = group !== 'asked' && item !== (site === 'claude' ? answer.memories[0] : undefined);
-      assert.equal(kept.includes(item), ticked, `Not Now ${ticked ? 'left out' : 'saved'} "${item}"`);
+    if (de) assert.deepEqual(kept, waiting, 'Escape leaves the wallet as it was');
+    else for (const [group, items] of Object.entries(expected.groups)) for (const item of items) {
+      assert.equal(kept.includes(item), group !== 'asked', `Leave Memory On respects the selection for “${item}”`);
     }
     flows++;
     return;
@@ -568,6 +567,7 @@ async function importSummary(page, locale, run, names, tabs, own, ownClaude, cli
   for (const [index, site] of run.entries()) {
     const switched = primary || !(de ? site === 'claude' : site === 'gemini');
     if (switched) await row(names[index]).getByText(new RegExp(t(`(?:kept|Nothing new) · ${names[index]}’s memory is off$`, `(?:behalten|Nichts Neues) · Das Gedächtnis von ${names[index]} ist aus$`), 'u')).waitFor();
+    else if (de) await row(names[index]).getByText('Nicht genutzt', { exact: true }).waitFor();
     else await row(names[index]).getByRole('button', { name: revealWords(locale, names[index]).primary, exact: true }).waitFor();
   }
   await capture(page, locale, 'ap-summary');
@@ -936,7 +936,7 @@ async function draftGuard(ai, editor, prefix) {
   await replace.click();
   const placeholder = t('[API key removed]', '[API-Schlüssel entfernt]');
   assert.equal(await editor.innerText(), placeholder);
-  await ai.getByRole('heading', { name: t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.'), exact: true }).waitFor();
+  await ai.getByRole('heading', { name: t('Replaced in this draft.', 'In diesem Entwurf ersetzt.'), exact: true }).waitFor();
   await ai.screenshot({ path: join(output, 'guard', prefix + '-replaced.png') });
   await byName(ai, t('Undo', 'Rückgängig')).click();
   assert.equal(await editor.innerText(), token);
@@ -1511,8 +1511,13 @@ async function dialogFixture(page, locale) {
 }
 
 async function importEdges(owner) {
+  const finishSkippedImport = async () => {
+    const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+    await sheet.getByText('No memories were imported.', { exact: true }).waitFor();
+    await byName(sheet, 'Done').click();
+    await sheet.waitFor({ state: 'detached' });
+  };
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out'], ['chatgpt', 'stall'], ['chatgpt', 'temporary']]) {
-    await owner.evaluate(() => localStorage.removeItem('bleib-import-checklist-v2'));
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
     for (const name of brands) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);
@@ -1544,6 +1549,7 @@ async function importEdges(owner) {
       assert.doesNotMatch(await first.getByRole('textbox', { name: 'Message' }).innerText(), /bleib-import/u, 'bleib wrote into a temporary chat');
       await first.getByRole('button', { name: 'Skip This AI', exact: true }).click();
       await waitFor(() => first.isClosed(), 'bleib left its tab open after Skip (temporary)');
+      await finishSkippedImport();
       mockModes.delete(site);
       flows++;
       continue;
@@ -1556,7 +1562,7 @@ async function importEdges(owner) {
     // The card's × leaves this AI out; with nothing else to ask, the run ends and bleib closes the tabs it opened.
     await ai.getByRole('button', { name: 'Skip This AI', exact: true }).click();
     await waitFor(() => ai.isClosed() && first.isClosed(), `bleib left its tabs open after Skip (${mode})`);
-    await owner.getByRole('navigation').waitFor();
+    await finishSkippedImport();
     flows++;
   }
 }

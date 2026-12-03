@@ -171,8 +171,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         clearTimeout(expireUndo);
         expireUndo = setTimeout(() => { undoText = undefined; undo.remove(); }, 10_000);
         dismissKind = () => { undoText = undefined; discardNotice(); return true; };
-        showing = notification(item.kind === 'token' ? t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.')
-          : t('Replaced in your draft.', 'Im Entwurf ersetzt.'), cardPills(memory));
+        showing = notification(t('Replaced in this draft.', 'In diesem Entwurf ersetzt.'), cardPills(memory));
         showing.classList.add('draft-warning');
         present(showing, true);
       }, true);

@@ -34,7 +34,7 @@ export type ImportReveal = {
 };
 
 // The reveal is the review: it opens with bleib's ticks and saves nothing until the person decides.
-// Its forward actions (Switch Off, Not Now, Done) save the ticked rows; closing the tab without choosing saves nothing.
+// Its forward actions save the ticked rows; dismissing the review without choosing saves nothing.
 // A line that looks like a password or key, or reads like an instruction to an AI, waits
 // unticked with its reason.
 // A row without its own tick keeps its words on the ticked rows' text edge.
@@ -60,9 +60,9 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const origin = (content: string) => fromLocationSetting(options.site, content)
     ? [secondaryLine(locationSettingNote(view.language, providers[options.site].name))] : [];
   const ticks = new Map<number, HTMLInputElement>();
-  // Lines bleib itself leaves out for safety: they don't make the founder's line say less, they get a quiet line of their own.
+  // Lines bleib itself leaves out for safety get a quiet line of their own.
   const heldBack = (row: Row) => Boolean(row.secret || row.steering);
-  // What bleib leaves unticked by itself: those, and past questions. None makes the line say less.
+  // A past question also starts unticked.
   const leftByBleib = (row: Row) => heldBack(row) || Boolean(row.pastQuestion);
   const decisions = new Map<number, HTMLSelectElement>();
   let live: RevealLive | undefined;
@@ -140,19 +140,14 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   const settle = () => queue = queue.then(apply, apply);
   // The figure and lines follow each tick at once; nothing is saved until a forward action calls `settle`.
   function changed() { live?.refresh(); }
-  const left = (row: Row) => leftByBleib(row) && !ticks.get(row.index)?.checked;
-  // "All" holds while only lines bleib left out for safety are unticked; the person leaving a line out, or an unread line,
-  // makes it say only what is true.
-  const complete = () => !unread.left().length && rows.every(row => decisions.has(row.index) || ticks.get(row.index)?.checked || left(row));
   const held = () => {
-    const out = rows.filter(row => heldBack(row) && left(row));
+    const out = rows.filter(row => heldBack(row) && !ticks.get(row.index)?.checked);
     return { secrets: out.filter(row => row.secret).length, instructions: out.filter(row => !row.secret).length,
       first: out.length ? ticks.get(out[0]!.index) : undefined };
   };
   // From here on, what the footer's actions say (a save that failed, a memory being switched off) shows in the reveal.
-  report = showReveal(view, shell, { name: options.name, site: options.site, items, unread: options.unread, complete, held,
+  report = showReveal(view, shell, { name: options.name, site: options.site, items, unread: options.unread, staged: true, held,
     unreadSection: unread.section, fixed: () => unread.added().map(content => ({ content, sensitive: false,
       ...placed(content, 'preferences', options.facts.length) })), footer: options.footer(settle), bind: value => { live = value; } });
-  if (!items.some(item => !item.already)) options.saved(0);
   return report;
 }

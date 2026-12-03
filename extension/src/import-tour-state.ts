@@ -247,6 +247,9 @@ async function ownerStep(tour: Tour, message: Record<string, unknown>): Promise<
     }
     return switchOff(decided);
   }
+  if (action === 'tour-skip' && tour.stage === 'review') {
+    return nextReveal(withStep(tour, { answer: undefined, count: undefined, unread: undefined, skipped: true }), true);
+  }
   // Switch Off was verified on the AI's page: the bleib window said so, and the run goes on to the next reveal.
   if (action === 'tour-next' && tour.stage === 'settings' && tour.switched?.site === tour.site && tour.switched.outcome === 'off') return nextReveal(tour, true);
   if (action === 'tour-retry' && tour.stage === 'draft') {
@@ -414,7 +417,7 @@ async function finishRun(tour: Tour, inOwner: boolean): Promise<Reply> {
   const { importCoachSeenV1 } = await store.get('importCoachSeenV1');
   const open = last?.tab !== undefined && await chrome.tabs.get(last.tab).then(() => true, () => false);
   // Practice needs something the person kept; a run where every AI remembered nothing ends with the summary alone.
-  const kept = tour.steps?.some(item => item.unread || item.count && !item.empty);
+  const kept = tour.steps?.some(item => !item.skipped && (item.unread || item.count && !item.empty));
   const practice = importCoachSeenV1 !== true && open && kept ? last : undefined;
   await giveBackTabs(tour, practice?.tab);
   if (practice?.tab !== undefined) {

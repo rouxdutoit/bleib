@@ -311,7 +311,9 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     primary.hidden = live && !stalled(run, now);
     after.textContent = live ? view.copy.close : practice() ? t('Done', 'Fertig') : t('Not Now', 'Nicht jetzt');
     after.hidden = !live && !waiting && !(practice() && primary.textContent !== t('Done', 'Fertig'));
+    const allSkipped = checklist.selected.every(site => checklist.skipped.includes(site));
     intro.textContent = live || waiting ? t('bleib asks each AI in turn.', 'bleib fragt jede KI der Reihe nach.')
+      : allSkipped ? t('No memories were imported.', 'Es wurden keine Erinnerungen importiert.')
       : nothingAnywhere(checklist) ? t('Your AIs remember nothing about you.', 'Deine KIs wissen nichts über dich.')
       : t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.');
   };
@@ -479,10 +481,12 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
     box.append(reply, keys);
     const problem = fieldError(reply);
     let continueTour = false;
-    // While the reveal shows, closing the sheet in any way is Not Now's choice, which carries the tour on itself.
     let revealing = false;
+    let saving = false;
+    let saved = false;
     let discardAlert: HTMLDialogElement | undefined;
     shell.addEventListener('cancel', event => {
+      if (saving) { event.preventDefault(); return; }
       if (!reply.value.trim()) return;
       event.preventDefault();
       if (discardAlert?.open) return;
@@ -516,7 +520,12 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
     // reveal; it never ends it.
     const footerFor = (contents: string[]) => (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
       const move = (later: boolean) => async () => {
-        if (!await settle()) return;
+        if (saving) return;
+        saving = true;
+        try {
+          if (!await settle()) return;
+          saved = true;
+        } finally { saving = false; }
         // Practice uses a task from what the person kept, one bleib can add to.
         await tourMessage('example-type', { example: await practiceTask(contents, view.language, practiceSite(site)) });
         const result = await tourMessage('memory', later ? { later } : {});
@@ -571,7 +580,7 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
       const contents = facts.map(item => item.content);
       // The library behind the sheet shows each change at once; when the tour carries on, the background has already sent
       // this window to its next step, which renders the library itself.
-      shell.addEventListener('close', () => { if (!continueTour) void view.reload(); }, { once: true });
+      shell.addEventListener('close', () => { if (!continueTour && saved) void view.reload(); }, { once: true });
       const footer = footerFor(contents);
       const shown = await revealImport(view, shell, output, { name, site, facts: contents, groups: facts.map(item => item.group), unread, footer,
         saved(count) {
@@ -624,8 +633,8 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
     shell.addEventListener('close', () => {
       reply.value = '';
       leave();
-      // Cancel on the paste step leaves this AI out; the run goes on to the next reveal or the summary.
-      if (!continueTour && !revealing) void tourMessage('memory', { later: true }).then(result => carryOnTo(result.value));
+      // Dismissing an unsaved review leaves this AI's memory setting alone and continues the tour.
+      if (!continueTour && !saved) void tourMessage('skip').then(result => carryOnTo(result.value));
     }, { once: true });
     const step = element('div', '', 'paste-step');
     step.append(box, problem.root);
