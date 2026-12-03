@@ -1,6 +1,6 @@
 # Microsoft Edge Add-ons submission
 
-Upload [bleib-0.9.13-chrome-web-store.zip](../../dist/store/bleib-0.9.13-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
+Upload [bleib-0.9.14-chrome-web-store.zip](../../dist/store/bleib-0.9.14-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
 
 ## 1. Availability
 
@@ -92,7 +92,7 @@ For the draft flow, use a dedicated test account for a supported site. Grant acc
 The local AI app connection is optional. Once the Edge Add-ons install is available, copy its ID from `edge://extensions` in Developer mode. **Settings → AIs and tools → Connect an app** includes that ID in its Pilot command. Until the npm package is published, use the pilot tarball.
 
 ```sh
-npx --package /path/to/bleib-wallet-0.2.0.tgz bleib connect cursor --browser edge --extension-id YOUR_EDGE_EXTENSION_ID
+npx --package /path/to/bleib-wallet-0.10.0.tgz bleib connect cursor --browser edge --extension-id YOUR_EDGE_EXTENSION_ID
 ```
 
 The installer pins `chrome-extension://YOUR_EDGE_EXTENSION_ID/` in the Edge host's `allowed_origins`. The scheme is the one Microsoft Edge uses for both store and unpacked extension pages. The Edge app entry and keys are separate from other browsers. See the [pilot guide](../../../docs/pilot/mcp-en.md) and [Microsoft Native Messaging docs](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging).

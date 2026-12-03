@@ -1698,7 +1698,8 @@ test('bleib.dev can learn only installation and version, through one exact messa
 });
 
 test('app connection commands use the selected app and this browser ID', async () => {
-  const { appConnectBrowser, appConnectCommand } = await ts('mcp-command');
+  const { appConnectBrowser, appConnectCommand } = await bundle('mcp-command');
+  const { version: walletVersion } = JSON.parse(await readFile(new URL('../../wallet/package.json', import.meta.url), 'utf8'));
   const edge = appConnectBrowser(false, { userAgent: 'Chromium', userAgentData: { brands: [{ brand: 'Microsoft Edge' }] } });
   assert.equal(edge, 'edge');
   assert.equal(appConnectBrowser(false, { userAgent: 'Mozilla/5.0 Chrome/158.0 Edg/158.0' }), 'edge');
@@ -1706,11 +1707,11 @@ test('app connection commands use the selected app and this browser ID', async (
   assert.equal(appConnectBrowser(true, { userAgent: 'Firefox' }), 'firefox');
   for (const app of ['claude-desktop', 'claude-code', 'codex', 'cursor', 'gemini']) {
     assert.equal(appConnectCommand(app, 'chrome', 'abcdefghijklmnopabcdefghijklmnop'),
-      `npx @bleib/wallet connect ${app} --browser chrome --extension-id abcdefghijklmnopabcdefghijklmnop`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser chrome --extension-id abcdefghijklmnopabcdefghijklmnop`);
     assert.equal(appConnectCommand(app, edge, 'ponmlkjihgfedcbaponmlkjihgfedcba'),
-      `npx @bleib/wallet connect ${app} --browser edge --extension-id ponmlkjihgfedcbaponmlkjihgfedcba`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser edge --extension-id ponmlkjihgfedcbaponmlkjihgfedcba`);
     assert.equal(appConnectCommand(app, 'firefox', 'bleib@bleib.dev'),
-      `npx @bleib/wallet connect ${app} --browser firefox --extension-id bleib@bleib.dev`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser firefox --extension-id bleib@bleib.dev`);
   }
   assert.equal(appConnectCommand('cursor', 'chrome', 'bleib@bleib.dev'), undefined);
   assert.equal(appConnectCommand('cursor', 'edge', ''), undefined);

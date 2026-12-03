@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 2 December 2026 for version `0.9.13`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 3 December 2026 for version `0.9.14`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -60,7 +60,7 @@ With existing draft access, the extension can offer to save a repeated everyday 
 
 ## Files to upload
 
-- **Package** Use `dist/store/bleib-0.9.13-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
+- **Package** Use `dist/store/bleib-0.9.14-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). The white mark sits on a rounded charcoal tile.
 - **Screenshots and promo artwork** Use the [real Chrome captures](store/art/). Upload the four numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).

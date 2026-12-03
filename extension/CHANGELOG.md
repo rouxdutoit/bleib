@@ -1,5 +1,11 @@
 # bleib extension changelog
 
+## 0.9.14 · 3 December 2026
+
+Routine chat feedback is quiet by default. Choose Quiet, Icon or Details in Appearance. Private details still require approval each time. The import review explains when it saves, and Escape discards an unsaved review.
+
+Backup merges preserve sharing restrictions. Automatic additions require a verified account and workspace. Activity distinguishes a detail inserted into a draft from an observed Send. Credential warnings distinguish different keys and say when only the beginning of a long draft was checked.
+
 ## 0.9.13 · 2 December 2026
 
 Chat notifications keep the focus on your draft. Find sharing receipts in Activity in the bleib extension.

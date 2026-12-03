@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { noticeFile } from '../tools/bundled-licences.mjs';
 
 const wallet = fileURLToPath(new URL('..', import.meta.url));
+const { version } = JSON.parse(await readFile(join(wallet, 'package.json'), 'utf8'));
 const root = resolve(wallet, '../extension/dist/desktop');
 const platform = process.platform;
 if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or macOS.');
@@ -62,7 +63,7 @@ if (platform === 'darwin') {
   await writeFile(join(app, 'MacOS/bleib'), launcher, { mode: 0o755 });
   execFileSync('swiftc', [join(wallet, 'desktop/keychain.swift'), '-o', join(resources, 'bleib-keychain')]);
   execFileSync('swiftc', [join(wallet, 'desktop/owner.swift'), '-o', join(resources, 'bleib-owner')]);
-  await writeFile(join(app, 'Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.bleib.wallet</string><key>CFBundleName</key><string>bleib</string><key>CFBundleExecutable</key><string>bleib</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>0.1.0</string></dict></plist>`);
+  await writeFile(join(app, 'Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.bleib.wallet</string><key>CFBundleName</key><string>bleib</string><key>CFBundleExecutable</key><string>bleib</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>${version}</string><key>CFBundleVersion</key><string>${version}</string></dict></plist>`);
 } else {
   await cp(join(wallet, 'desktop/owner.py'), join(resources, 'owner.py'));
   await writeFile(join(app, 'bleib'), launcher, { mode: 0o755 });
@@ -76,7 +77,7 @@ if (platform === 'darwin') {
   await mkdir(join(staging, 'DEBIAN'), { recursive: true });
   const architecture = execFileSync('dpkg', ['--print-architecture'], { encoding: 'utf8' }).trim();
   await writeFile(join(staging, 'DEBIAN/control'), `Package: bleib-wallet
-Version: 0.1.0
+Version: ${version}
 Architecture: ${architecture}
 Maintainer: bleib <hello@bleib.dev>
 Depends: libc6, libgcc-s1, libstdc++6, zenity, libsecret-tools, xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1

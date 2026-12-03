@@ -1,6 +1,6 @@
 {
   "name": "@bleib/wallet",
-  "version": "0.2.0",
+  "version": "0.10.0",
   "description": "A local encrypted wallet for the information you share with your AI",
   "license": "AGPL-3.0-or-later",
   "author": "Ruan du Toit",
