@@ -1,0 +1,322 @@
+---
+import Logo from './Logo.astro';
+import lockupUrl from './bleib-lockup-current.svg?url';
+import { INSTALL } from '../config/install';
+import { GITHUB_URL, routes, t, type Lang, type RouteKey } from '../i18n/strings';
+
+interface Props { lang: Lang; photoOpening?: boolean; page?: RouteKey }
+const { lang, photoOpening = false, page } = Astro.props;
+const { nav: copy, hero, launch, story } = t(lang);
+const links = [
+  { key: 'why', label: copy.why, href: routes.why[lang] },
+  { key: 'how', label: page ? copy.how : story.label, href: page ? routes.how[lang] : '#features' },
+  { key: 'security', label: copy.security, href: routes.security[lang] },
+  { key: 'developers', label: copy.developers, href: routes.developers[lang] },
+  { key: 'pricing', label: copy.pricing, href: routes.pricing[lang] },
+  { key: 'github', label: copy.github, href: GITHUB_URL || routes.developers[lang] },
+] as const;
+---
+
+<nav class="opening-nav" data-opening-nav data-photo-opening={photoOpening ? '' : undefined} aria-label={copy.label} style={`--opening-lockup-mask: url("${lockupUrl}")`}>
+  <Logo {lang} />
+  <button class="opening-menu-button" type="button" popovertarget="opening-menu" aria-controls="opening-menu">
+    <span class="opening-menu-icon" aria-hidden="true">
+      <span class="opening-menu-glyph"></span>
+      <span class="opening-menu-glyph opening-menu-glyph-light"></span>
+    </span>
+    <span class="sr-only">{copy.menu}</span>
+  </button>
+  <div class="opening-menu" id="opening-menu" popover="auto">
+    <ul class="opening-menu-links" role="list">
+      {links.map(({ key, label, href }) => <li><a href={href} aria-current={page === key ? 'page' : undefined}>{label}</a></li>)}
+      {page && (
+        <li class="opening-menu-action">
+          {INSTALL.launched
+            ? <a href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</a>
+            : <a href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</a>}
+        </li>
+      )}
+    </ul>
+  </div>
+</nav>
+
+<script>
+  const nav = document.querySelector<HTMLElement>('[data-opening-nav]');
+  if (nav?.querySelector('[data-install]')) void import('../scripts/launch').then((module) => module.initLaunch());
+  const hero = document.getElementById('hero');
+  if (nav?.hasAttribute('data-photo-opening') && hero) {
+    let frame = 0;
+    const updateSurface = () => {
+      frame = 0;
+      const { top, bottom } = nav.getBoundingClientRect();
+      const center = (top + bottom) / 2;
+      const seam = hero.getBoundingClientRect().bottom;
+      const surface = seam > center ? 'photo' : 'page';
+      if (nav.dataset.surface !== surface) nav.dataset.surface = surface;
+      if (nav.toggleAttribute('data-seam', seam > top && seam < bottom)) {
+        nav.style.setProperty('--opening-seam-offset', `${seam - center}px`);
+      }
+    };
+    const scheduleSurface = () => {
+      if (!frame) frame = requestAnimationFrame(updateSurface);
+    };
+    updateSurface();
+    window.addEventListener('scroll', scheduleSurface, { passive: true });
+    window.addEventListener('resize', scheduleSurface);
+    window.addEventListener('pageshow', scheduleSurface);
+  }
+
+  const trigger = nav?.querySelector<HTMLButtonElement>('.opening-menu-button');
+  const menu = nav?.querySelector<HTMLElement>('.opening-menu');
+  if (trigger && menu) {
+    const nativePopover = typeof menu.hidePopover === 'function';
+    const isOpen = () => nativePopover ? menu.matches(':popover-open') : menu.hasAttribute('data-open');
+    const setFallbackOpen = (open: boolean) => {
+      trigger.setAttribute('aria-expanded', String(open));
+      menu.toggleAttribute('data-open', open);
+    };
+    const close = () => nativePopover ? menu.hidePopover() : setFallbackOpen(false);
+
+    menu.addEventListener('click', (event) => {
+      if (isOpen() && event.target instanceof Element && event.target.closest('a')) close();
+    });
+
+    if (!nativePopover) {
+      setFallbackOpen(false);
+      trigger.addEventListener('click', () => setFallbackOpen(!isOpen()));
+      document.addEventListener('pointerdown', (event) => {
+        const target = event.target;
+        if (isOpen() && target instanceof Node && !menu.contains(target) && !trigger.contains(target)) close();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !isOpen()) return;
+        close();
+        trigger.focus();
+      });
+    }
+  }
+</script>
+
+<style>
+  .opening-nav {
+    --opening-nav-inset: clamp(1.25rem, 6vw, 1.5rem);
+    --opening-nav-control-size: 2.75rem;
+    --opening-nav-inline-inset: calc(var(--opening-nav-inset) + (max(44px, var(--opening-nav-control-size)) - 25px) / 2);
+    --opening-page-ink: var(--ink);
+    --opening-seam: clamp(0%, 50% + var(--opening-seam-offset, 0px), 100%);
+    --opening-glass-base: var(--page);
+    --opening-glass-radius: .5625rem;
+    --opening-glass-blur: blur(14px);
+    position: fixed;
+    inset: var(--opening-nav-inset) var(--opening-nav-inline-inset) auto;
+    z-index: 5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--opening-page-ink);
+    pointer-events: none;
+  }
+  @supports (color: contrast-color(white)) {
+    .opening-nav { --opening-page-ink: contrast-color(var(--page)); }
+  }
+  .opening-nav[data-photo-opening]:not([data-surface='page']) {
+    --opening-glass-base: #1b1b1b;
+    color: #fff;
+  }
+  :global(:root[data-theme='dark']) .opening-nav { color: #fff; }
+  .opening-nav > :global(.logo), .opening-menu-button {
+    color: inherit;
+    pointer-events: auto;
+  }
+  .opening-nav > :global(.logo) {
+    border-radius: .375rem;
+  }
+  .opening-nav > :global(.logo:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+  .opening-menu-button {
+    --opening-menu-turn: 0deg;
+    --opening-stroke-offset: .1875rem;
+    --opening-stroke-width: 1.125rem;
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--opening-nav-control-size);
+    block-size: var(--opening-nav-control-size);
+    margin-inline-end: calc((var(--opening-stroke-width) - var(--opening-nav-control-size)) / 2);
+    padding: 0;
+    border: 0;
+    border-radius: .25rem;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  @media (width < 54rem) {
+    .opening-nav { --opening-nav-inline-inset: var(--flow-page-inset); }
+
+    @media (forced-colors: none) {
+      .opening-nav > :global(.logo), .opening-menu-button { position: relative; }
+      .opening-nav > :global(.logo .logo-art), .opening-menu-icon { position: relative; z-index: 1; }
+
+      .opening-nav > :global(.logo)::before, .opening-menu-button::before {
+        position: absolute;
+        z-index: 0;
+        inset: -.25rem -.875rem;
+        mask-image:
+          linear-gradient(to right, transparent, #000 .875rem, #000 calc(100% - .875rem), transparent),
+          linear-gradient(transparent, #000 .75rem, #000 calc(100% - .75rem), transparent);
+        -webkit-mask-composite: source-in;
+        mask-composite: intersect;
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+        pointer-events: none;
+        content: '';
+      }
+
+      @media (prefers-reduced-transparency: reduce) {
+        .opening-nav > :global(.logo)::before, .opening-menu-button::before { content: none; }
+      }
+    }
+  }
+
+  .opening-menu-icon {
+    display: grid;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  .opening-menu-glyph {
+    display: grid;
+    grid-area: 1 / 1;
+    place-items: center;
+  }
+  .opening-menu-glyph-light { visibility: hidden; }
+  .opening-menu-glyph::before, .opening-menu-glyph::after {
+    content: '';
+    grid-area: 1 / 1;
+    inline-size: var(--opening-stroke-width);
+    block-size: 1.5px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  .opening-menu-glyph::before {
+    translate: 0 calc(-1 * var(--opening-stroke-offset));
+    rotate: var(--opening-menu-turn);
+  }
+  .opening-menu-button:focus, .opening-menu:focus { outline: none; }
+  .opening-menu-button:focus-visible .opening-menu-glyph::before,
+  .opening-menu-button:focus-visible .opening-menu-glyph::after { block-size: 2.5px; }
+  .opening-menu-glyph::after {
+    translate: 0 var(--opening-stroke-offset);
+    rotate: calc(-1 * var(--opening-menu-turn));
+  }
+  .opening-menu-button[aria-expanded='true'] {
+    --opening-menu-turn: 45deg;
+    --opening-stroke-offset: 0rem;
+  }
+  .opening-nav:has(.opening-menu:popover-open) .opening-menu-button {
+    --opening-menu-turn: 45deg;
+    --opening-stroke-offset: 0rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .opening-menu-glyph::before, .opening-menu-glyph::after {
+      --opening-glyph-motion: 220ms cubic-bezier(.2, .75, .3, 1);
+      transition: translate var(--opening-glyph-motion), rotate var(--opening-glyph-motion);
+    }
+  }
+
+  @media (forced-colors: none) {
+    /* Each glyph layer shares the viewport seam while the strokes form the close mark. */
+    :global(:root[data-theme='light']) .opening-nav[data-seam] .opening-menu-glyph {
+      color: var(--opening-page-ink);
+      clip-path: inset(var(--opening-seam) 0 0);
+    }
+    :global(:root[data-theme='light']) .opening-nav[data-seam] .opening-menu-glyph-light {
+      visibility: visible;
+      color: #fff;
+      clip-path: inset(0 0 calc(100% - var(--opening-seam)));
+    }
+
+    @supports ((mask-image: url('')) or (-webkit-mask-image: url(''))) {
+      :global(:root[data-theme='light']) .opening-nav[data-seam] > :global(.logo .logo-art) {
+        background: linear-gradient(#fff var(--opening-seam), var(--opening-page-ink) 0);
+        -webkit-mask: var(--opening-lockup-mask) center / contain no-repeat;
+        mask: var(--opening-lockup-mask) center / contain no-repeat;
+      }
+      :global(:root[data-theme='light']) .opening-nav[data-seam] > :global(.logo .logo-art svg) { visibility: hidden; }
+    }
+  }
+
+  .opening-menu {
+    position: fixed;
+    inset: calc(var(--opening-nav-inset) + 3.125rem) var(--opening-nav-inline-inset) auto auto;
+    inline-size: min(17rem, calc(100% - 2 * var(--opening-nav-inline-inset)));
+    max-block-size: calc(100vh - var(--opening-nav-inset) - 4.125rem);
+    max-block-size: calc(100dvh - var(--opening-nav-inset) - 4.125rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: .375rem;
+    border: 0;
+    border-radius: var(--opening-glass-radius);
+    background: var(--opening-glass-base);
+    box-shadow: none;
+    color: inherit;
+    pointer-events: auto;
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .opening-menu {
+      background: color-mix(in srgb, var(--opening-glass-base) 68%, transparent);
+      -webkit-backdrop-filter: var(--opening-glass-blur);
+      backdrop-filter: var(--opening-glass-blur);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .opening-menu {
+      background: var(--opening-glass-base);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  .opening-menu-links { margin: 0; padding: 0; list-style: none; }
+  .opening-menu a {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding: .375rem .75rem;
+    border-radius: .3125rem;
+    color: inherit;
+    font-size: .9375rem;
+    text-decoration: none;
+  }
+  .opening-menu a:hover {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  .opening-menu a[aria-current='page'] { font-weight: 580; }
+  .opening-menu-action:not(:has(> [hidden])) {
+    margin-block-start: .375rem;
+    padding-block-start: .375rem;
+    border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .opening-menu a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  @supports not selector(:popover-open) {
+    .opening-menu {
+      position: absolute;
+      inset: calc(100% + .375rem) 0 auto auto;
+      inline-size: min(17rem, 100%);
+      display: none;
+    }
+    .opening-menu[data-open] { display: block; }
+  }
+
+  @media (forced-colors: active) {
+    .opening-nav > :global(.logo), .opening-menu-button { background: Canvas; color: CanvasText; }
+    .opening-menu-glyph::before, .opening-menu-glyph::after { background: CanvasText; forced-color-adjust: none; }
+    .opening-menu { backdrop-filter: none; -webkit-backdrop-filter: none; background: Canvas; color: CanvasText; }
+  }
+</style>

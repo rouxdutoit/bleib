@@ -1,0 +1,238 @@
+---
+import Composer from './Composer.astro';
+import MarkTile from './MarkTile.astro';
+import { icon } from './icons';
+import { ownershipCopy } from '../i18n/ownership';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const { hero } = ownershipCopy(lang);
+const { demo } = t(lang);
+const preferences = lang === 'de'
+  ? [hero.memory, 'Vegetarisch', 'Flüge am Morgen']
+  : [hero.memory, 'Vegetarian', 'Morning flights'];
+const summary = lang === 'de'
+  ? `Du tippst „${hero.prompt}“ Dein bleib ergänzt die freigegebenen Vorlieben für einen Gangplatz, vegetarisches Essen und Flüge am Morgen.`
+  : `You type “${hero.prompt}” Your bleib adds your approved preferences for an aisle seat, vegetarian meals, and morning flights.`;
+---
+
+<div class="autofill-example" aria-describedby="autofill-example-summary" data-autofill-example>
+  <p class="sr-only" id="autofill-example-summary">{summary}</p>
+  <div class="autofill-draft" aria-hidden="true">
+    <Composer typed={hero.prompt} filled>
+      <div class="autofill-attachment">
+        <MarkTile size={24} />
+        <p class="autofill-attachment-copy">
+          <strong>{demo.attachment}</strong>
+          <span>{preferences.join(' · ')}</span>
+        </p>
+        <span class="autofill-remove-attachment" set:html={icon('close')} />
+      </div>
+    </Composer>
+  </div>
+</div>
+
+<script>
+  import { typeText } from '../scripts/type-text';
+
+  const readingTime = 1200;
+  const typingTime = 1650;
+  const revealPause = 340;
+  const visibilityThreshold = .3;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  for (const example of document.querySelectorAll<HTMLElement>('[data-autofill-example]')) {
+    const input = example.querySelector<HTMLElement>('.autofill-draft .input');
+    const typed = input?.querySelector<HTMLElement>('[data-type]');
+    const prompt = typed?.dataset.type;
+    if (!input || !typed || !prompt || !('IntersectionObserver' in window)) continue;
+
+    let visible = false;
+    let entranceHandled = false;
+    let timer = 0;
+    let stopTyping: (() => void) | undefined;
+
+    const clearTimer = () => {
+      window.clearTimeout(timer);
+      timer = 0;
+    };
+
+    const playEntrance = () => {
+      example.dataset.autofillPhase = 'typing';
+      typed.textContent = '';
+      stopTyping = typeText(typed, prompt, typingTime, () => {
+        stopTyping = undefined;
+        example.dataset.autofillPhase = 'preparing';
+        timer = window.setTimeout(() => {
+          timer = 0;
+          example.dataset.autofillPhase = 'filled';
+        }, revealPause);
+      });
+    };
+
+    const showCompletedDraft = () => {
+      clearTimer();
+      stopTyping?.();
+      stopTyping = undefined;
+      if (example.hasAttribute('data-autofill-phase')) {
+        example.removeAttribute('data-autofill-phase');
+        typed.textContent = prompt;
+      }
+    };
+
+    const sync = () => {
+      if (motion.matches) {
+        entranceHandled = true;
+        showCompletedDraft();
+        return;
+      }
+
+      if (entranceHandled) {
+        if (!visible || document.hidden) showCompletedDraft();
+        return;
+      }
+
+      example.dataset.autofillPhase = 'waiting';
+      if (!visible || document.hidden) {
+        clearTimer();
+        return;
+      }
+
+      if (timer) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        entranceHandled = true;
+        playEntrance();
+      }, readingTime);
+    };
+
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting && entry.intersectionRatio >= visibilityThreshold;
+      sync();
+    }, { threshold: visibilityThreshold });
+    observer.observe(input);
+    sync();
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+  }
+</script>
+
+<style>
+  .autofill-example {
+    inline-size: min(100%, 28rem);
+    min-inline-size: 0;
+    color: var(--ink);
+  }
+  .autofill-draft {
+    --label: var(--ink);
+    --label-2: var(--muted);
+    --cell: var(--restart-input);
+    --fill: var(--restart-attachment);
+    min-inline-size: 0;
+    text-align: start;
+  }
+  .autofill-draft :global(.composer) {
+    position: relative;
+    isolation: isolate;
+    display: flow-root;
+    border-radius: 1rem;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    outline: none;
+    color: var(--ink);
+  }
+  .autofill-draft :global(.composer)::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--restart-input);
+    pointer-events: none;
+    content: '';
+  }
+  .autofill-draft :global(.input) {
+    min-block-size: 3.125rem;
+    padding: .5rem .625rem .5rem .8125rem;
+    font-size: clamp(.875rem, .825rem + .2vw, 1rem);
+    line-height: 1.4;
+  }
+  .autofill-draft :global(.send) { inline-size: 2rem; block-size: 2rem; }
+
+  .autofill-attachment {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    inline-size: fit-content;
+    max-inline-size: calc(100% - 1rem);
+    min-inline-size: 0;
+    margin: .5rem .5rem 0;
+    padding: .4375rem .875rem .4375rem .5rem;
+    border: 1px solid var(--restart-attachment-edge);
+    border-radius: .75rem;
+    background: var(--restart-attachment);
+  }
+
+  .autofill-attachment-copy {
+    display: grid;
+    gap: .0625rem;
+    min-inline-size: 0;
+    margin: 0;
+    font-size: .75rem;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+  }
+
+  .autofill-attachment-copy strong { font-weight: 580; }
+  .autofill-attachment-copy span { color: var(--muted); }
+
+  .autofill-remove-attachment {
+    position: absolute;
+    inset-block-start: -.375rem;
+    inset-inline-end: -.375rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ink) 36%, var(--restart-attachment));
+    color: var(--restart-input);
+  }
+
+  .autofill-remove-attachment :global(svg) { inline-size: .75rem; block-size: .75rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) :global(.composer)::before,
+    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) :global(.composer)::after {
+      content: none;
+    }
+    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) :global(.input) {
+      border-radius: 1rem;
+      background: var(--restart-input);
+    }
+    .autofill-example[data-autofill-phase='filled'] .autofill-attachment {
+      transition: opacity .5s ease, transform .5s ease;
+    }
+    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) .autofill-attachment {
+      opacity: 0;
+      transform: translateY(.375rem);
+      visibility: hidden;
+    }
+    .autofill-example[data-autofill-phase='waiting'] :global(.typed) { visibility: hidden; }
+    .autofill-example[data-autofill-phase='typing'] :global(.field > :last-child > .caret) {
+      opacity: 1;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .autofill-draft :global(.composer)::before,
+    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) :global(.input) {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .autofill-attachment { border-color: CanvasText; }
+    .autofill-remove-attachment { border: 1px solid CanvasText; }
+  }
+</style>

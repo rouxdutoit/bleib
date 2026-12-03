@@ -3,8 +3,9 @@
 import { INSTALL } from '../config/install';
 import { routes, t, type Lang } from '../i18n/strings';
 import { icon } from './icons';
-interface Props { lang: Lang }
-const { lang } = Astro.props;
+interface Props { lang: Lang; glass?: boolean }
+const { lang, glass = false } = Astro.props;
+const primary = ['btn', 'btn-primary', { 'glass-action glass-surface': glass }];
 const s = t(lang).launch;
 const h = t(lang).hero;
 const shareUrl = new URL(routes.home[lang], Astro.site ?? 'https://bleib.dev').href;
@@ -24,7 +25,7 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
 ---
 <div class="launch" data-launch data-share-url={shareUrl} data-share-text={s.shareText} data-copied={s.copied}>
   <div class="desk" data-l="desktop">
-    {storeUrl && <a class="btn btn-primary" data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</a>}
+    {storeUrl && <a class:list={primary} data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</a>}
     <p class="works t-sub">
       <span>{s.worksWith}</span>
       {works.map((a) => <a class="ai" href={a.href} rel="noopener">{a.color ? <img class="logo" src={a.color} alt="" width="16" height="16" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.mono})`} />}<span class="lbl">{a.name}</span><span class="chev" aria-hidden="true" set:html={icon('chevron_right')} /></a>)}
@@ -37,7 +38,7 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
       </div>
       <button type="button" class="link t-sub" data-share><span class="lbl">{s.share}</span><span class="chev" set:html={icon('chevron_right')} /></button>
     </div> : <div class="without">
-      <button type="button" class="btn btn-primary" data-share>{s.shareAlone}</button>
+      <button type="button" class:list={primary} data-share>{s.shareAlone}</button>
     </div>}
   </div>
   <p class="sr-only" role="status" data-share-status></p>
@@ -55,7 +56,7 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
   .ai .chev { margin-left: -3px; }
   .logo { flex: none; width: 0.95em; height: 0.95em; display: block; }
   /* The browser's logo inside the main capsule, set by scripts/launch.ts. */
-  :global(.btn .blogo) { display: inline-block; width: 1.05em; height: 1.05em; margin: 0 5px 0 3px; vertical-align: -0.18em; }
+  :global(:is(.btn, .header-example) .blogo) { display: inline-block; width: 1.05em; height: 1.05em; margin: 0 5px 0 3px; vertical-align: -0.18em; }
   .mono { flex: none; width: 0.95em; height: 0.95em; align-self: center; background: currentColor; mask: var(--logo) center / contain no-repeat; -webkit-mask: var(--logo) center / contain no-repeat; }
   .caps { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .cap { gap: 8px; }

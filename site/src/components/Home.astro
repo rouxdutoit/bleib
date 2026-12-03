@@ -1,16 +1,56 @@
 ---
 import Base from '../layouts/Base.astro';
-import Hero from './Hero.astro';
-import Story from './Story.astro';
-import Finale from './Finale.astro';
-import type { Lang } from '../i18n/strings';
-import '../styles/home.css';
+import HeroMemories from './HeroMemories.astro';
+import LaunchCta from './LaunchCta.astro';
+import RestartFeatures from './RestartFeatures.astro';
+import { INSTALL } from '../config/install';
+import { routes, type Lang } from '../i18n/strings';
+
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const exampleLabel = lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example';
+const startLabel = INSTALL.launched
+  ? (lang === 'de' ? 'Loslegen' : 'Get started')
+  : (lang === 'de' ? 'So funktioniert bleib' : 'See how it works');
+const startHref = INSTALL.launched ? routes.how[lang] : '#sharing';
+const copy = lang === 'de' ? {
+  opening: 'Gehören dir deine KI-Erinnerungen?',
+  ownership: 'Mit bleib gehören sie dir.',
+  wallet: 'Dein privates Wallet für Erinnerungen',
+  closing: 'Hol dir dein KI-Gedächtnis zurück.',
+  closingNote: 'Kostenlos. Quelloffen. Privat.',
+} : {
+  opening: 'Do you own your AI memories?',
+  ownership: 'With bleib, you do.',
+  wallet: 'Your private memory wallet',
+  closing: 'Own your AI memory.',
+  closingNote: 'Free. Open source. Private.',
+};
 ---
-<Base lang={lang} page="home">
-  <Hero {lang} {exampleLabel} />
-  <Story lang={lang} />
-  <Finale {lang} {exampleLabel} />
+
+<Base {lang} page="home">
+  <section class="restart-hero restart-hero-with-answer" id="hero" tabindex="-1" aria-labelledby="hero-title">
+    <div class="restart-hero-main restart-frame">
+      <div class="restart-hero-copy">
+        <h1 id="hero-title" tabindex="-1">{copy.opening}</h1>
+        <div class="restart-hero-product">
+          <div class="restart-hero-answer">
+            <p>{copy.ownership}</p>
+            <p class="restart-hero-wallet">{copy.wallet}</p>
+          </div>
+          <a href={startHref}>{startLabel}</a>
+        </div>
+      </div>
+      <HeroMemories {lang} />
+    </div>
+  </section>
+
+  <RestartFeatures {lang} />
+
+  <section class="restart-closing" aria-labelledby="closing-title">
+    <div class="restart-frame">
+      <h2 id="closing-title">{copy.closing}</h2>
+      <p class="t-sub restart-closing-note">{copy.closingNote}</p>
+      {INSTALL.launched && <LaunchCta {lang} />}
+    </div>
+  </section>
 </Base>

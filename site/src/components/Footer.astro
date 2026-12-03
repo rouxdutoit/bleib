@@ -4,8 +4,8 @@ import Logo from './Logo.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { icon } from './icons';
 import { GITHUB_URL, routes, t, otherLang, type Lang, type RouteKey } from '../i18n/strings';
-interface Props { lang: Lang; page: RouteKey }
-const { lang, page } = Astro.props;
+interface Props { lang: Lang; page: RouteKey; flow?: boolean; restart?: boolean }
+const { lang, page, flow = false, restart = false } = Astro.props;
 const s = t(lang);
 const dictionary = s.footer.dictionary;
 const L = s.footer.links;
@@ -18,7 +18,7 @@ const cols: { h: string; items: Item[] }[] = [
   { h: s.footer.cols.legal, items: [r('privacy', L.privacy), r('appPrivacy', L.appPrivacy), r('terms', L.terms), r('impressum', L.impressum)] },
 ];
 ---
-<footer class="site-footer">
+<footer class:list={['site-footer', { 'flow-footer': flow && !restart, 'restart-site-footer': restart }]}>
   <div class="wrap in">
     <div class="top">
       <div class="brand">
@@ -35,7 +35,7 @@ const cols: { h: string; items: Item[] }[] = [
         {cols.map((c) => (
           <div>
             <p class="col-h">{c.h}</p>
-            <ul>
+            <ul role="list">
               {c.items.map((it) => (
                 <li><a href={it.href} aria-current={it.key === page ? 'page' : undefined}><span class="lbl">{it.label}</span></a></li>
               ))}
@@ -50,8 +50,9 @@ const cols: { h: string; items: Item[] }[] = [
         <a href="https://rouxdutoit.com"><span class="lbl">rouxdutoit.com</span></a>
         <a class="ico-link" href="mailto:hello@bleib.dev" aria-label={s.footer.email} title={s.footer.email} set:html={icon('mail')} />
         <a class="ico-link lang" href={routes[page][other]} hreflang={other} lang={other} aria-label={s.nav.langSwitchLabel}><span set:html={icon('translate')} />{s.nav.langSwitch}</a>
-        <ThemeToggle lang={lang} />
+        <ThemeToggle {lang} />
       </div>
+      {flow && !restart && <a class="scroll-top" href="#hero">{lang === 'de' ? 'Nach oben' : 'Scroll to top'}</a>}
     </div>
   </div>
 </footer>
@@ -85,12 +86,97 @@ const cols: { h: string; items: Item[] }[] = [
   .fine p { margin: 0; }
   .end { display: flex; align-items: center; gap: 18px; }
   .end a { font-size: 12px; }
+  .end :global(.theme-toggle:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
   .ico-link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
   .ico-link :global(svg) { width: 16px; height: 16px; display: block; }
+
+  .flow-footer {
+    padding-block: clamp(2.75rem, 6vw, 4.5rem) 2rem;
+  }
+  .flow-footer .in {
+    display: grid;
+    grid-template-columns: minmax(7rem, .75fr) minmax(0, 2fr) minmax(11rem, 1fr);
+    gap: 1.25rem clamp(1.5rem, 3.75vw, 3.5rem);
+    align-items: start;
+    width: var(--flow-page-width);
+  }
+  .flow-footer .top { display: contents; }
+  .flow-footer .cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(.875rem, 2vw, 1.75rem);
+  }
+  .flow-footer ul a {
+    max-inline-size: 100%;
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .flow-footer .fine {
+    align-items: flex-start;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+  }
+  .flow-footer .end { flex-wrap: wrap; }
+  .scroll-top {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    font-size: .875rem;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+
   @media (max-width: 760px) {
-    /* Room for Safari's floating address bar, so the last row (language, theme) can be tapped. */
+    /* Room for Safari's floating address bar so the language link can be tapped. */
     .site-footer { padding-bottom: 104px; }
     .top { grid-template-columns: 1fr; }
     .cols { flex-wrap: wrap; gap: 28px 40px; }
+  }
+
+  @media (width <= 54rem) {
+    .flow-footer { padding-block-end: max(3rem, env(safe-area-inset-bottom, 0px)); }
+    .flow-footer .in { display: block; }
+    .flow-footer .top { display: grid; grid-template-columns: 1fr; gap: 1.75rem; }
+    .flow-footer .cols {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.75rem 1rem;
+    }
+    .flow-footer .cols > :first-child { grid-row: span 2; }
+    .flow-footer .fine {
+      margin-block-start: 2rem;
+      padding-block-start: 1rem;
+    }
+  }
+
+  .restart-site-footer {
+    --editorial-track: var(--flow-page-width);
+    padding-block-start: 0;
+  }
+  .restart-site-footer .in {
+    padding-block-start: clamp(2.75rem, 7vw, 5.25rem);
+    border-block-start: 1px solid var(--restart-line);
+  }
+  .restart-site-footer .cols a, .restart-site-footer .fine {
+    overflow-wrap: anywhere;
+  }
+  .restart-site-footer .end { flex-wrap: wrap; }
+
+  @media (width <= 54rem) {
+    .restart-site-footer {
+      padding-block-end: max(3rem, env(safe-area-inset-bottom, 0px));
+    }
+    .restart-site-footer .top {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 3rem;
+    }
+    .restart-site-footer .cols {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.75rem 1rem;
+    }
+    .restart-site-footer .cols > :first-child { grid-row: span 2; }
+    .restart-site-footer .fine { margin-block-start: 2rem; }
   }
 </style>

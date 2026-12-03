@@ -25,12 +25,23 @@ const { typed = '', sentAt, filled = false } = Astro.props;
   .composer { border-radius: 22px; box-shadow: inset 0 0 0 1px var(--hairline); }
   .input { margin: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 8px 8px 16px; }
   .field { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .field > span { grid-area: 1 / 1; min-inline-size: 0; }
+  .field > span { grid-area: 1 / 1; min-inline-size: 0; white-space: pre-wrap; }
   .field-size { visibility: hidden; }
-  .caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; vertical-align: -0.2em; border-radius: 1px; background: var(--label); opacity: 0; }
+  .caret { position: relative; display: inline-block; inline-size: 0; block-size: 1.15em; vertical-align: -0.2em; opacity: 0; }
+  .caret::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 1px;
+    inline-size: 2px;
+    border-radius: 1px;
+    background: var(--label);
+    content: '';
+  }
   /* The caret shows only while the message is typed, so the finished box never looks like it is waiting for you. */
-  :global(.s1:not(.s2)) .field > :last-child > .caret { opacity: 1; animation: caret 1.06s steps(1, end) infinite; }
-  @keyframes caret { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.s1:not(.s2)) .field > :last-child > .caret { opacity: 1; animation: caret 1.06s steps(1, end) infinite; }
+    @keyframes caret { 50% { opacity: 0; } }
+  }
   :global(.s2) [data-sent-at='2'] .field { visibility: hidden; }
   .send { flex: none; width: 28px; height: 28px; margin-inline-start: auto; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--label-2); transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
   .composer:has(.typed:not(:empty)) .send { background: var(--label); color: var(--cell); }

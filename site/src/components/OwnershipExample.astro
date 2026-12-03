@@ -1,0 +1,280 @@
+---
+import MarkTile from './MarkTile.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import { icon, type IconName } from './icons';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props {
+  lang: Lang;
+  kind: 'wallet' | 'portability';
+}
+
+const { lang, kind } = Astro.props;
+const { cards: { wallet } } = t(lang);
+const copy = lang === 'de' ? {
+  encrypted: 'Auf deinem Gerät verschlüsselt',
+  sourcePrefix: 'Von',
+  spanish: 'Ich lerne Spanisch',
+} : {
+  encrypted: 'Encrypted on your device',
+  sourcePrefix: 'Imported from',
+  spanish: 'I’m learning Spanish',
+};
+
+const walletDelays = ['.18s', '.65s', '1.12s', '1.6s'];
+const providers = [
+  { name: 'ChatGPT', beat: 'first' },
+  { name: 'Claude', beat: 'second' },
+  { name: 'Gemini', beat: 'third' },
+] as const;
+
+const summary = {
+  wallet: `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, ${v}. ${copy.sourcePrefix} ${from}`).join('. ')}. ${copy.encrypted}.`,
+  portability: `${copy.spanish}. ${providers.map(({ name }) => name).join(', ')}.`,
+}[kind];
+---
+
+<figure class="ownership-example" data-kind={kind} data-ownership-example>
+  <figcaption class="sr-only">{summary}</figcaption>
+  <div class:list={['example-visual', { 'wallet-stage': kind === 'wallet' }]} aria-hidden="true">
+    {kind === 'wallet' && (
+      <div class="sample-panel wallet-example">
+        <p class="sample-heading" data-wallet-piece><MarkTile size={24} /> {wallet.title}</p>
+        <ul class="wallet-items">
+          {wallet.rows.map(({ k, v, icon: symbol, from }, index) => (
+            <li class="wallet-entry wallet-grow" style={`--wallet-reveal-delay: ${walletDelays[index]}`}>
+              <div class="wallet-clip">
+                <div class="wallet-row" data-wallet-piece>
+                  <span class="wallet-key">
+                    <span class="sample-icon wallet-icon" set:html={icon(symbol as IconName)} />
+                    <span class="wallet-label">
+                      <span>{k}</span>
+                      <span class="sample-meta wallet-source">
+                        <span>{copy.sourcePrefix}</span>
+                        <span class="wallet-provider">
+                          <ProviderLogo name={from} {lang} size={13} />
+                          {from}
+                        </span>
+                      </span>
+                    </span>
+                  </span>
+                  <span class:list={['wallet-value', { 'wallet-mask': symbol === 'lock' }]}>{symbol === 'lock' ? '••••••' : v}</span>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p class="sample-meta wallet-lock" data-wallet-piece>
+          <span class="sample-icon" set:html={icon('lock')} /> {copy.encrypted}
+        </p>
+      </div>
+    )}
+
+    {kind === 'portability' && (
+      <div class="portability-example">
+        <p class="sample-heading portable-memory"><MarkTile size={24} /> {copy.spanish}</p>
+        <ul class="provider-list">
+          {providers.map(({ name, beat }) => (
+            <li data-example-beat={beat}><ProviderLogo {name} {lang} size={19} /> {name}</li>
+          ))}
+        </ul>
+      </div>
+    )}
+
+  </div>
+</figure>
+
+<script>
+  for (const stage of document.querySelectorAll<HTMLElement>('.wallet-stage')) {
+    const panel = stage.querySelector<HTMLElement>('.wallet-example');
+    if (!panel) continue;
+
+    const pieces = [...panel.querySelectorAll<HTMLElement>('[data-wallet-piece]')];
+    const measure = () => {
+      const style = getComputedStyle(panel);
+      const padding = parseFloat(style.paddingBlockStart) + parseFloat(style.paddingBlockEnd);
+      const height = pieces.reduce((total, piece) => total + piece.getBoundingClientRect().height, padding);
+      stage.style.setProperty('--wallet-expanded-height', `${Math.ceil(height)}px`);
+    };
+
+    measure();
+    if ('ResizeObserver' in window) {
+      const size = new ResizeObserver(measure);
+      pieces.forEach((piece) => size.observe(piece));
+    }
+  }
+</script>
+
+<style>
+  .ownership-example {
+    --label: var(--ink);
+    --hairline: var(--restart-line);
+    inline-size: min(100%, 24rem);
+    min-inline-size: 0;
+    margin: 0;
+    color: var(--ink);
+    font-size: .9375rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .example-visual {
+    display: grid;
+    justify-items: center;
+    text-align: start;
+  }
+
+  p, ul, dl, dd { margin: 0; }
+  ul { padding: 0; list-style: none; }
+
+  .sample-panel {
+    display: grid;
+    gap: .75rem;
+    inline-size: 100%;
+    padding: .875rem 1rem;
+    border-radius: .875rem;
+    background: var(--restart-input);
+  }
+
+  .sample-heading, .sample-meta {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+  }
+
+  .sample-heading { font-weight: 580; }
+  .sample-meta { color: var(--muted); font-size: .8125rem; }
+
+  .sample-icon {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 1rem;
+    block-size: 1rem;
+    color: var(--muted);
+  }
+
+  .sample-icon :global(svg) { display: block; inline-size: 100%; block-size: 100%; }
+
+  .wallet-stage {
+    /* Center the expanded footprint while the visible wallet grows from its top. */
+    min-block-size: var(--wallet-expanded-height, 0px);
+    align-items: start;
+  }
+  .wallet-example {
+    --wallet-icon-size: 1.75rem;
+    --wallet-icon-gap: clamp(.375rem, 1.4vw, .625rem);
+    --wallet-divider-start: calc(var(--wallet-icon-size) + var(--wallet-icon-gap));
+    gap: 0;
+    padding-inline: clamp(.625rem, 3vw, 1rem);
+  }
+
+  .wallet-grow { display: grid; grid-template-rows: 1fr; min-inline-size: 0; }
+  .wallet-clip { min-block-size: 0; min-inline-size: 0; overflow: hidden; }
+
+  .wallet-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) fit-content(43%);
+    align-items: center;
+    gap: .5rem;
+    padding-block: calc(.45rem + 1px) .45rem;
+    font-size: .875rem;
+    line-height: 1.25;
+  }
+
+  .wallet-key {
+    display: flex;
+    align-items: center;
+    gap: var(--wallet-icon-gap);
+  }
+
+  .wallet-label { display: grid; gap: .125rem; }
+  .wallet-source {
+    gap: .25rem;
+    font-size: .75rem;
+    white-space: nowrap;
+  }
+  .wallet-provider {
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+  }
+
+  .wallet-icon {
+    inline-size: var(--wallet-icon-size);
+    block-size: var(--wallet-icon-size);
+    border-radius: .4375rem;
+    background: var(--restart-attachment);
+  }
+  .wallet-icon :global(svg) { inline-size: 1rem; block-size: 1rem; }
+
+  .wallet-entry:first-child .wallet-row {
+    padding-block-start: calc(.625rem + .45rem + 1px);
+  }
+
+  .wallet-row::before, .wallet-lock::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: var(--wallet-divider-start) 0;
+    border-block-start: 1px solid var(--hairline);
+    content: '';
+  }
+
+  .wallet-entry:first-child .wallet-row::before { inset-block-start: .625rem; }
+  .wallet-value { text-align: end; }
+  .wallet-mask { color: var(--muted); letter-spacing: .13em; }
+  .wallet-lock {
+    position: relative;
+    justify-content: center;
+    padding-block-start: calc(.625rem + 1px);
+  }
+  .wallet-lock .sample-icon { inline-size: .875rem; block-size: .875rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is([data-example-waiting], [data-example-play]) .wallet-grow {
+      animation: wallet-grow .5s var(--wallet-reveal-delay) cubic-bezier(.2, .75, .3, 1) both;
+      animation-play-state: var(--example-play-state, running);
+    }
+    :is([data-example-waiting], [data-example-play]) .wallet-clip > [data-wallet-piece] {
+      animation: wallet-appear .5s var(--wallet-reveal-delay) cubic-bezier(.2, .75, .3, 1) both;
+      animation-play-state: var(--example-play-state, running);
+    }
+    @keyframes wallet-grow { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
+    @keyframes wallet-appear { from { opacity: 0; transform: translateY(.375rem); } to { opacity: 1; transform: none; } }
+  }
+
+  .portability-example {
+    display: grid;
+    gap: .875rem;
+    inline-size: 100%;
+  }
+
+  .portable-memory {
+    justify-self: center;
+    padding: .4375rem .6875rem;
+    border-radius: .625rem;
+    background: var(--restart-input);
+  }
+
+  .provider-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(.375rem, 2vw, .625rem);
+    padding-block-start: .75rem;
+    border-block-start: 1px solid var(--hairline);
+  }
+
+  .provider-list li {
+    display: grid;
+    justify-items: center;
+    gap: .375rem;
+    padding: .5rem .1875rem;
+    border-radius: .625rem;
+    background: var(--restart-input);
+    font-size: .8125rem;
+    font-weight: 570;
+    text-align: center;
+  }
+
+</style>

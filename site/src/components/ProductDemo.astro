@@ -1,0 +1,25 @@
+---
+import AutofillExample from './AutofillExample.astro';
+import MemoryOffExample from './MemoryOffExample.astro';
+import OwnershipExample from './OwnershipExample.astro';
+import ReceiptExample from './ReceiptExample.astro';
+import SensitiveExample from './SensitiveExample.astro';
+import type { Lang } from '../i18n/strings';
+
+interface Props {
+  lang: Lang;
+  kind: 'chat' | 'wallet' | 'private' | 'receipt' | 'portability' | 'memory-off';
+}
+
+const { lang, kind } = Astro.props;
+---
+
+{kind === 'chat' && <AutofillExample {lang} />}
+{kind === 'receipt' && <ReceiptExample {lang} />}
+{kind === 'private' && <SensitiveExample {lang} />}
+{(kind === 'wallet' || kind === 'portability') && <OwnershipExample {lang} {kind} />}
+{kind === 'memory-off' && <MemoryOffExample {lang} />}
+
+<script>
+  import '../scripts/ownership-examples';
+</script>

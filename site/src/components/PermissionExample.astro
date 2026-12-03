@@ -1,0 +1,237 @@
+---
+import Composer from './Composer.astro';
+import MarkTile from './MarkTile.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import { icon } from './icons';
+import { t, type Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+
+const { lang } = Astro.props;
+const { cards: { ask }, demo } = t(lang);
+const copy = lang === 'de' ? {
+  caption: 'Beispiel: Du entscheidest, ob eine fiktive Gesundheitsangabe in diesen Claude-Entwurf kommt.',
+  title: 'Gesundheitsnotizen',
+  keep: 'Privat lassen',
+  kept: 'Bleibt privat',
+  add: 'Hinzufügen',
+  scope: 'Nur dieser Entwurf',
+  withheld: 'Dem Entwurf wurde nichts hinzugefügt.',
+  retry: 'Nochmal versuchen',
+} : {
+  caption: 'Example: you decide whether a fictional health detail goes into this Claude draft.',
+  title: 'Health notes',
+  keep: 'Keep private',
+  kept: 'Kept private',
+  add: 'Add',
+  scope: 'This draft only',
+  withheld: 'Nothing was added to this draft.',
+  retry: 'Try again',
+};
+---
+
+<figure class="permission-example" data-permission-example data-added={ask.confirmed} data-withheld={copy.withheld}>
+  <figcaption class="sr-only">{copy.caption}</figcaption>
+  <div class="permission-note restart-detail-panel">
+    <p class="restart-detail-heading"><MarkTile size={24} /> {copy.title}</p>
+    <div class="permission-fact">
+      <div class="permission-mask" data-permission-mask aria-hidden="true"><span></span><span></span></div>
+      <p data-permission-detail hidden>{ask.secret}</p>
+    </div>
+    <div class="permission-footer">
+      <div class="permission-row" data-permission-choices hidden>
+        <button class="permission-button permission-keep" type="button" data-permission-keep>
+          <span set:html={icon('lock')} aria-hidden="true" /> {copy.keep}
+        </button>
+        <button class="permission-button permission-add" type="button" data-permission-add>{copy.add}</button>
+      </div>
+      <div class="permission-row" data-permission-outcome>
+        <p class="permission-status" data-permission-private>
+          <span set:html={icon('lock')} aria-hidden="true" /> {copy.kept}
+        </p>
+        <p class="permission-status" data-permission-shared hidden>
+          <span set:html={icon('check')} aria-hidden="true" /> {copy.scope}
+        </p>
+        <button class="permission-button permission-retry" type="button" data-permission-retry hidden>{copy.retry}</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="permission-draft">
+    <p class="permission-provider"><ProviderLogo {lang} name="Claude" size={14} /> Claude</p>
+    <Composer typed={ask.draft} filled>
+      <div class="permission-attachment" data-permission-attachment hidden>
+        <MarkTile size={24} />
+        <p><strong>{demo.attachment}</strong><span>{ask.secret}</span></p>
+      </div>
+    </Composer>
+  </div>
+  <p class="sr-only" role="status" data-permission-status></p>
+</figure>
+
+<script>
+  for (const example of document.querySelectorAll<HTMLElement>('[data-permission-example]')) {
+    const choices = example.querySelector<HTMLElement>('[data-permission-choices]');
+    const outcome = example.querySelector<HTMLElement>('[data-permission-outcome]');
+    const add = example.querySelector<HTMLButtonElement>('[data-permission-add]');
+    const keep = example.querySelector<HTMLButtonElement>('[data-permission-keep]');
+    const retry = example.querySelector<HTMLButtonElement>('[data-permission-retry]');
+    const mask = example.querySelector<HTMLElement>('[data-permission-mask]');
+    const detail = example.querySelector<HTMLElement>('[data-permission-detail]');
+    const attachment = example.querySelector<HTMLElement>('[data-permission-attachment]');
+    const privateStatus = example.querySelector<HTMLElement>('[data-permission-private]');
+    const sharedStatus = example.querySelector<HTMLElement>('[data-permission-shared]');
+    const status = example.querySelector<HTMLElement>('[data-permission-status]');
+    if (!choices || !outcome || !add || !keep || !retry || !mask || !detail || !attachment || !privateStatus || !sharedStatus || !status) continue;
+
+    const showResult = (approved: boolean) => {
+      mask.hidden = privateStatus.hidden = approved;
+      detail.hidden = attachment.hidden = sharedStatus.hidden = !approved;
+      outcome.hidden = retry.hidden = false;
+      choices.hidden = true;
+      status.textContent = (approved ? example.dataset.added : example.dataset.withheld) ?? '';
+      retry.focus({ preventScroll: true });
+    };
+
+    const reset = () => {
+      outcome.hidden = detail.hidden = attachment.hidden = true;
+      choices.hidden = mask.hidden = false;
+      status.textContent = '';
+    };
+
+    add.addEventListener('click', () => showResult(true));
+    keep.addEventListener('click', () => showResult(false));
+    retry.addEventListener('click', () => {
+      reset();
+      keep.focus({ preventScroll: true });
+    });
+    reset();
+  }
+</script>
+
+<style>
+  .permission-example {
+    display: grid;
+    justify-items: center;
+    gap: 1.125rem;
+    inline-size: min(100%, 28rem);
+    min-inline-size: 0;
+    margin: 0;
+  }
+  p { margin: 0; }
+  .permission-note { display: grid; gap: .75rem; }
+  .permission-fact {
+    display: grid;
+    align-items: center;
+    min-block-size: 1.5rem;
+  }
+  .permission-mask { display: grid; gap: .375rem; }
+  .permission-mask span {
+    inline-size: 78%;
+    block-size: .375rem;
+    border-radius: 2rem;
+    background: var(--restart-line);
+  }
+  .permission-mask span + span { inline-size: 50%; }
+  .permission-footer {
+    min-block-size: calc(3.25rem + 1px);
+    padding-block-start: .5rem;
+    border-block-start: 1px solid var(--restart-line);
+  }
+  .permission-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem .375rem;
+    min-block-size: 2.75rem;
+  }
+  .permission-status, .permission-keep, .permission-provider {
+    display: inline-flex;
+    align-items: center;
+    gap: .3125rem;
+    color: var(--muted);
+  }
+  .permission-status { font-size: .8125rem; }
+  :is(.permission-status, .permission-keep) :global(svg) {
+    display: block;
+    inline-size: .875rem;
+    block-size: .875rem;
+  }
+  .permission-button {
+    min-block-size: 2.75rem;
+    padding: .375rem .625rem;
+    border: 0;
+    border-radius: .4375rem;
+    background: var(--restart-attachment);
+    color: var(--ink);
+    font: inherit;
+    font-size: .8125rem;
+    font-weight: 560;
+    cursor: pointer;
+  }
+  .permission-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  .permission-add {
+    min-inline-size: 4.875rem;
+    background: var(--ink);
+    color: var(--restart-input);
+  }
+  .permission-add:focus-visible { outline-color: var(--ink); }
+  .permission-keep { padding-inline-start: 0; background: none; }
+  .permission-button:hover { text-decoration: underline; text-underline-offset: .15em; }
+
+  .permission-draft {
+    --label: var(--ink);
+    --label-2: var(--muted);
+    --cell: var(--restart-input);
+    --fill: var(--restart-attachment);
+    display: grid;
+    gap: .4375rem;
+    inline-size: 100%;
+    min-inline-size: 0;
+    color: var(--ink);
+  }
+  .permission-provider { justify-self: center; font-size: .8125rem; }
+  .permission-draft :global(.composer) {
+    border-radius: 1rem;
+    background: var(--restart-input);
+    box-shadow: none;
+  }
+  .permission-draft :global(.input) {
+    min-block-size: 3.125rem;
+    padding: .5rem .625rem .5rem .8125rem;
+    font-size: clamp(.875rem, .825rem + .2vw, 1rem);
+    line-height: 1.4;
+  }
+  .permission-draft :global(.send) { inline-size: 2rem; block-size: 2rem; }
+  .permission-attachment {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    inline-size: fit-content;
+    max-inline-size: calc(100% - 1rem);
+    margin: .5rem .5rem 0;
+    padding: .4375rem .625rem .4375rem .5rem;
+    border: 1px solid var(--restart-attachment-edge);
+    border-radius: .75rem;
+    background: var(--restart-attachment);
+    font-size: .8125rem;
+    line-height: 1.3;
+  }
+  .permission-attachment p { display: grid; min-inline-size: 0; }
+  .permission-attachment strong { font-weight: 580; }
+  .permission-attachment p span { color: var(--muted); }
+  [hidden] { display: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .permission-attachment:not([hidden]) { animation: permission-reveal .2s ease-out both; }
+    @keyframes permission-reveal { from { opacity: 0; transform: translateY(-.1875rem); } }
+  }
+
+  @media (forced-colors: active) {
+    .permission-mask span { border-block-start: .375rem solid GrayText; }
+    .permission-button { outline: 1px solid ButtonText; outline-offset: -1px; }
+    .permission-button:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+    .permission-attachment { border-color: CanvasText; }
+  }
+</style>

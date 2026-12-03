@@ -53,6 +53,7 @@ export interface Section {
   when?: 'before' | 'paid';
   h: string;
   blocks: Block[];
+  visual?: 'chat' | 'memory-off';
 }
 
 interface DocPage {
@@ -62,8 +63,7 @@ interface DocPage {
   /** Hub links shown under the intro (How it works). */
   hub?: { to: RouteKey; t: string; d: string; icon: IconName }[];
   cta?: { label: string; href: string };
-  /** A homepage card shown under the intro (StoryVisual scene index), so each page shows the product too. */
-  visual?: number;
+  visual?: 'wallet' | 'portability' | 'permissions' | 'receipt';
   sections: Section[];
 }
 
@@ -159,7 +159,7 @@ const en: Docs = {
   },
   how: {
     title: 'How it works',
-    visual: 0,
+    visual: 'wallet',
     description: 'Keep your memory on your device and share only what each request needs.',
     intro: [
       'bleib keeps your memory on your device. Each AI gets only what it needs for the request.',
@@ -189,6 +189,7 @@ const en: Docs = {
       },
       {
         id: 'off',
+        visual: 'memory-off',
         h: 'Switch their memory off',
         blocks: [
           { p: 'Once your memories are in your bleib, you can switch off the memory in ChatGPT, Claude and Gemini. After your one tap, bleib brings that AI’s memory settings to the front and switches it off there while you watch, then checks that it’s really off. If the page has changed, bleib points at the switch and you switch it off yourself.' },
@@ -197,6 +198,7 @@ const en: Docs = {
       },
       {
         id: 'permissions',
+        visual: 'chat',
         h: 'Share just enough',
         blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Private and sensitive details always ask.' }],
       },
@@ -249,6 +251,7 @@ const en: Docs = {
   },
   works: {
     title: 'Works with your AI',
+    visual: 'portability',
     description: 'Use your memory in ChatGPT, Claude and Gemini.',
     intro: ['The bleib browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later, on a computer. Passkeys in Firefox need version 150 or later. It works on recognised pages on these three sites, and it works in the EU.'],
     sections: [
@@ -273,7 +276,7 @@ const en: Docs = {
   },
   permissions: {
     title: 'Permissions',
-    visual: 3,
+    visual: 'permissions',
     description: 'Choose what each AI can get from your memory.',
     intro: ['bleib checks what a request needs on your device and suggests only the relevant minimum. Nothing goes into a chat until you add it.'],
     sections: [
@@ -302,7 +305,7 @@ const en: Docs = {
   },
   receipts: {
     title: 'Receipts',
-    visual: 4,
+    visual: 'receipt',
     description: 'See what bleib shared from your memory.',
     intro: ['Before bleib adds anything, it saves an encrypted receipt on your device. Only then does the text go into your draft.'],
     sections: [
@@ -349,7 +352,7 @@ const en: Docs = {
   },
   security: {
     title: 'Security and privacy',
-    visual: 5,
+    visual: 'wallet',
     description: 'How bleib keeps your memory yours: encryption, passkeys, receipts and backups, in plain words.',
     intro: ['Nobody can take your memory from you. It lives on your device, encrypted, and bleib works without a server of ours. Every share leaves a receipt.'],
     cta: { label: 'Report a vulnerability', href: SECURITY_MAIL },
@@ -820,7 +823,7 @@ const de: Docs = {
   },
   how: {
     title: 'So funktioniert’s',
-    visual: 0,
+    visual: 'wallet',
     description: 'Dein Gedächtnis bleibt auf deinem Gerät. Du teilst nur, was die KI für die Anfrage braucht.',
     intro: [
       'bleib bewahrt dein Gedächtnis auf deinem Gerät auf. Jede KI bekommt nur das, was sie für die jeweilige Anfrage braucht.',
@@ -850,6 +853,7 @@ const de: Docs = {
       },
       {
         id: 'off',
+        visual: 'memory-off',
         h: 'Schalte ihr Gedächtnis aus',
         blocks: [
           { p: 'Sind deine Erinnerungen in deinem bleib, kannst du das Gedächtnis in ChatGPT, Claude und Gemini ausschalten. Nach deinem einen Tipp holt bleib die Gedächtnis-Einstellungen der KI nach vorn und schaltet es dort vor deinen Augen aus, dann prüft bleib, ob es wirklich aus ist. Hat sich die Seite geändert, zeigt bleib dir den Schalter, und du schaltest es selbst aus.' },
@@ -858,6 +862,7 @@ const de: Docs = {
       },
       {
         id: 'permissions',
+        visual: 'chat',
         h: 'Nur das Nötige teilen',
         blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
       },
@@ -910,6 +915,7 @@ const de: Docs = {
   },
   works: {
     title: 'Funktioniert mit deiner KI',
+    visual: 'portability',
     description: 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
     intro: ['Die Browser-Erweiterung ist in Entwicklung, für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer. Passkeys in Firefox brauchen Version 150 oder neuer. Sie funktioniert auf Seiten dieser drei Anbieter, die bleib erkennt, auch in der EU.'],
     sections: [
@@ -934,7 +940,7 @@ const de: Docs = {
   },
   permissions: {
     title: 'Berechtigungen',
-    visual: 3,
+    visual: 'permissions',
     description: 'Entscheide, was jede KI aus deinem Gedächtnis sehen darf.',
     intro: ['bleib prüft auf deinem Gerät, was eine Anfrage braucht, und schlägt nur das Nötige vor. In einen Chat kommt nichts, bevor du es hinzufügst.'],
     sections: [
@@ -963,7 +969,7 @@ const de: Docs = {
   },
   receipts: {
     title: 'Belege',
-    visual: 4,
+    visual: 'receipt',
     description: 'Sieh nach, was bleib aus deinem Gedächtnis geteilt hat.',
     intro: ['Bevor bleib etwas einfügt, speichert es einen verschlüsselten Beleg auf deinem Gerät. Erst dann kommt der Text in deinen Entwurf.'],
     sections: [
@@ -1010,7 +1016,7 @@ const de: Docs = {
   },
   security: {
     title: 'Sicherheit und Datenschutz',
-    visual: 5,
+    visual: 'wallet',
     description: 'Wie bleib dein Gedächtnis bei dir hält: Verschlüsselung, Passkeys, Belege und Sicherungen, in einfachen Worten.',
     intro: ['Niemand kann dir dein Gedächtnis nehmen. Es liegt verschlüsselt auf deinem Gerät, und bleib funktioniert ohne einen Server von uns. Jede Freigabe hinterlässt einen Beleg.'],
     cta: { label: 'Sicherheitslücke melden', href: SECURITY_MAIL },

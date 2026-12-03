@@ -42,7 +42,7 @@ export async function initLaunch(): Promise<void> {
     root.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void share(root)));
   }
 
-  const header = document.querySelector<HTMLAnchorElement>('header a[data-install]');
+  const header = document.querySelector<HTMLAnchorElement>('header a[data-install], .opening-nav a[data-install]');
   const primaries = [...document.querySelectorAll<HTMLAnchorElement>('[data-l-primary]'), ...(header ? [header] : [])];
   if (!store?.url) {
     primaries.forEach((a) => { a.hidden = true; });

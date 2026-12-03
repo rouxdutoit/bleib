@@ -1,8 +1,8 @@
 ---
-import Lines from '../components/Lines.astro';
 import Base from './Base.astro';
 import ProviderLogo from '../components/ProviderLogo.astro';
-import StoryVisual from '../components/StoryVisual.astro';
+import ProductDemo from '../components/ProductDemo.astro';
+import PermissionExample from '../components/PermissionExample.astro';
 import MarkTile from '../components/MarkTile.astro';
 import RichText from '../components/RichText.astro';
 import { icon } from '../components/icons';
@@ -11,6 +11,7 @@ import MemorySample from '../components/MemorySample.astro';
 import { INSTALL } from '../config/install';
 import { docs, type Block } from '../i18n/pages';
 import { routes, type Lang, type RouteKey } from '../i18n/strings';
+import '../styles/doc-visuals.css';
 interface Props { lang: Lang; page: Exclude<RouteKey, 'home'> }
 const { lang, page } = Astro.props;
 const d = docs[lang][page];
@@ -22,18 +23,19 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     <header class="doc-hero">
       <div class="wrap hero-in">
         <h1 class="doc-h1">{d.title}</h1>
-        {d.intro.map((p) => <p class="doc-intro"><Lines text={p} /></p>)}
+        {d.intro.map((p) => <p class="doc-intro"><RichText text={p} /></p>)}
         {d.cta && <a class="btn btn-secondary doc-cta" href={d.cta.href}>{d.cta.label}</a>}
-        {d.visual !== undefined && (
-          <figure class="doc-visual"><StoryVisual lang={lang} scene={d.visual} tray /></figure>
+        {d.visual && (
+          <div class="doc-visual" data-doc-demo={d.visual}>
+            {d.visual === 'permissions' ? <PermissionExample {lang} /> : <ProductDemo {lang} kind={d.visual} />}
+          </div>
         )}
         {d.hub && (
-          <ul class="hub">
+          <ul class="hub" role="list">
             {d.hub.map((h) => (
               <li>
                 <a href={routes[h.to][lang]}>
                   <span class="ti" set:html={icon(h.icon)} />
-                  <span class="hub-go" aria-hidden="true" set:html={icon('chevron_right')} />
                   <span class="hub-t">{h.t}</span>
                   <span class="hub-d">{h.d}</span>
                 </a>
@@ -55,14 +57,28 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
                 ) : is(b, 'memory') ? (
                   <MemorySample memory={b.memory} />
                 ) : is(b, 'never') ? (
-                  <ul class="never">{b.never.map((x) => <li><span class="ni" set:html={icon('verified_user')} /><span>{x}</span></li>)}</ul>
+                  <ul class="never" role="list">{b.never.map((x) => <li><span class="ni" set:html={icon('verified_user')} /><span>{x}</span></li>)}</ul>
                 ) : is(b, 'refs') ? (
-                  <dl class="kv refs">{b.refs.map((r) => <div><dt><a href={r.href} rel="noopener"><span class="lbl">{r.name}</span><span class="chev" set:html={icon('chevron_right')} /></a></dt><dd>{r.v}</dd></div>)}</dl>
+                  <dl class="kv refs">{b.refs.map((r) => <div><dt><a href={r.href} rel="noopener">{r.name}</a></dt><dd>{r.v}</dd></div>)}</dl>
                 ) : is(b, 'rows') ? (
                   <dl class="kv">{b.rows.map((r) => <div><dt>{r.k}</dt><dd>{r.v}</dd></div>)}</dl>
                 ) : is(b, 'commands') ? (
-                  <ul class="cmds">{b.commands.map((c) => (
-                    <li class="cmd"><code>{c}</code><button type="button" class="copy" data-copy={c} aria-label={lang === 'de' ? 'Kopieren' : 'Copy'} data-done={lang === 'de' ? 'Kopiert' : 'Copied'}><span class="copy-sym" set:html={icon('content_copy')} /><span class="copy-done" set:html={icon('check')} /></button></li>
+                  <ul class="cmds" role="list">{b.commands.map((c) => (
+                    <li class="cmd">
+                      <code>{c}</code>
+                      <button
+                        type="button"
+                        class="copy"
+                        data-copy={c}
+                        aria-label={lang === 'de' ? `${c} kopieren` : `Copy ${c}`}
+                        data-done={lang === 'de' ? 'Kopiert' : 'Copied'}
+                        data-failed={lang === 'de' ? 'Kopieren fehlgeschlagen' : 'Copy failed'}
+                      >
+                        <span class="copy-sym" set:html={icon('content_copy')} />
+                        <span class="copy-done" set:html={icon('check')} />
+                      </button>
+                      <span class="copy-status" role="status"></span>
+                    </li>
                   ))}</ul>
                 ) : is(b, 'compare') ? (
                   <table class="cmp">
@@ -78,7 +94,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
                     ))}</tbody>
                   </table>
                 ) : is(b, 'tiles') ? (
-                  <ul class="tiles">
+                  <ul class="tiles" role="list">
                     {b.tiles.map((tl) => (
                       <li class:list={['tile', { 'has-tag': tl.tag, 'has-ai': tl.ai }]}>
                         {tl.tag && <span class="tag">{tl.tag}</span>}
@@ -91,12 +107,17 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
                 ) : is(b, 'list') ? (
                   <ul class="bul">{b.list.map((li) => <li><RichText text={li} /></li>)}</ul>
                 ) : is(b, 'code') ? (
-                  <pre><code>{b.code}</code></pre>
+                  <pre tabindex="0"><code>{b.code}</code></pre>
                 ) : is(b, 'address') ? (
                   <address>{b.address.map((line, i) => (<><RichText text={line} />{i < b.address.length - 1 && <br />}</>))}</address>
                 ) : (
                   <p><RichText text={(b as { p: string }).p} /></p>
                 ),
+              )}
+              {sec.visual && (
+                <div class="doc-visual doc-inline-visual" data-doc-demo={sec.visual}>
+                  <ProductDemo {lang} kind={sec.visual} />
+                </div>
               )}
             </div>
             </div>
@@ -106,147 +127,282 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   </article>
 </Base>
 <style>
-  .doc-hero { padding: clamp(140px, 18vh, 190px) 0 clamp(64px, 8vw, 104px); }
-  .hero-in { position: relative; z-index: 1; }
-  .doc-h1 { font-size: clamp(38px, 5.2vw, 60px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; max-width: 16ch; }
-  /* On the narrowest phones the title steps down to the Large Title size, so a long German word (Berechtigungen)
-     fits whole even where the browser can't hyphenate. */
-  @media (max-width: 359px) { .doc-h1 { font-size: 34px; line-height: 41px; } }
-  .doc-intro { margin: 18px 0 0; max-width: 36em; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.5; color: var(--muted); }
-  .doc-intro + .doc-intro { margin-top: 10px; }
-  .doc-cta { margin-top: 28px; }
-  /* Hub: Apple-style link tiles to the deeper pages */
-  .hub { list-style: none; margin: clamp(36px, 5vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  /* Like Apple's cards: the symbol top left, a round button top right that says the tile opens a page. */
-  .hub a { position: relative; display: grid; gap: 4px; height: 100%; padding: 18px 18px 20px; border-radius: 20px; background: var(--card); color: var(--on-card); border: var(--card-border); text-decoration: none; transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease); }
-  .hub a:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-  /* The symbol stands on its own, without a square behind it, so it never competes with the round button. */
-  .hub .ti { width: 28px; height: 28px; margin-bottom: 10px; background: none; place-items: center start; }
-  .hub .ti :global(svg) { width: 24px; height: 24px; }
-  .hub-go { position: absolute; top: 18px; right: 18px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--label); transition: transform 0.25s var(--ease); }
-  .hub-go :global(svg) { width: 18px; height: 18px; display: block; }
-  .hub a:hover .hub-go, .hub a:focus-visible .hub-go { transform: translateX(2px); }
-  .hub-t { font-weight: 600; letter-spacing: -0.015em; }
-  .hub-d { color: var(--on-card-muted); font-size: 15px; line-height: 1.4; }
-  @media (max-width: 860px) { .hub { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  /* On the narrowest phones each tile takes the full width, so long German names (Berechtigungen) never collide. */
-  @media (max-width: 360px) { .hub { grid-template-columns: minmax(0, 1fr); } }
-  /* Long German words break at a syllable rather than run past their box (the page sets lang). */
-  .doc-h1, .sec-h, .hub-t, .tile-t, .cmp tbody th { -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
-
-  /* Each section is its own band: a rail-to-rail divider with joiners on top, like the hero line. */
-  .band { scroll-margin-top: 72px; }
-  .doc-body .wrap { position: relative; z-index: 1; }
-  .sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(24px, 5vw, 72px); padding: clamp(48px, 6vw, 80px) 0; }
-  .sec-h { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.02em; }
-  /* A long address (a licence URL) wraps rather than running past the column on a narrow phone. */
-  .sec-c { min-width: 0; max-width: 680px; overflow-wrap: break-word; }
-  .sec-c > * + * { margin-top: 16px; }
-  .sec-c p, .sec-c li, .sec-c address, .sec-c dd, .sec-c dt { font-size: 17px; line-height: 1.55; font-style: normal; }
-  .sec-c p { margin: 0; }
-
-  .never, .bul, .tiles { list-style: none; margin: 0; padding: 0; }
-  .never { --check-icon-size: 20px; --check-gap: 12px; }
-  .never li { display: flex; gap: var(--check-gap); align-items: flex-start; padding-block: 12px; position: relative; }
-  .never li:first-child { padding-block-start: 0; }
-  .never li + li::before {
-    content: '';
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline: calc(var(--check-icon-size) + var(--check-gap)) 0;
-    border-block-start: 1px solid var(--rail);
+  .doc {
+    --doc-copy-size: clamp(1.0625rem, 1rem + .28vw, 1.1875rem);
+    --doc-card-radius: .75rem;
+    color: var(--ink);
   }
-  .ni { flex: none; margin-top: 2px; color: var(--muted); }
-  .ni :global(svg) { inline-size: var(--check-icon-size); block-size: var(--check-icon-size); display: block; }
-  .bul { display: grid; gap: 8px; padding-left: 1.1em; list-style: disc; }
 
-  .kv { margin: 0; }
-  .kv div { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr); gap: 16px; padding: 11px 0; border-top: 1px solid var(--rail); }
-  .kv div:first-child { border-top: 0; padding-top: 0; }
+  .doc .wrap { inline-size: var(--flow-page-width); margin-inline: auto; }
+  .doc-hero { padding-block: clamp(8rem, 17svh, 12.5rem) clamp(4rem, 8vw, 7rem); }
+  .doc-h1 {
+    max-inline-size: 15.5ch;
+    margin: 0;
+    font-size: var(--restart-heading-size);
+    font-weight: var(--restart-heading-weight);
+    letter-spacing: var(--restart-heading-tracking);
+    line-height: var(--restart-heading-leading);
+    text-wrap: balance;
+  }
+  .doc-intro {
+    max-inline-size: 38rem;
+    margin: 1.25rem 0 0;
+    color: var(--muted);
+    font-size: clamp(1.125rem, 1rem + .55vw, 1.375rem);
+    line-height: 1.46;
+    text-wrap: pretty;
+  }
+  .doc-intro + .doc-intro { margin-block-start: .625rem; }
+  .doc-cta {
+    margin-block-start: 1.5rem;
+    min-block-size: 2.75rem;
+    padding: .5rem .9375rem;
+    border-radius: var(--restart-action-radius);
+    background: var(--restart-panel);
+    color: var(--ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    font-size: .9375rem;
+    font-weight: 560;
+  }
+  .doc .doc-cta:hover { background: color-mix(in srgb, var(--ink) 14%, var(--page)); }
+
+  .hub {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(.625rem, 1.6vw, 1rem);
+    margin: clamp(2.5rem, 5vw, 4rem) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hub a {
+    display: grid;
+    align-content: start;
+    gap: .375rem;
+    block-size: 100%;
+    min-inline-size: 0;
+    padding: clamp(.875rem, 1.6vw, 1.125rem);
+    border-radius: var(--doc-card-radius);
+    background: var(--restart-panel);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .hub a:hover { background: color-mix(in srgb, var(--ink) 14%, var(--page)); }
+  .hub a:is(:hover, :focus-visible) .hub-t { text-decoration: underline; text-underline-offset: .17em; }
+  .hub-t { font-size: 1rem; font-weight: 570; line-height: 1.25; }
+  .hub-d { color: var(--muted); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .hub .ti { margin-block-end: .1875rem; }
+
+  .doc-h1, .sec-h, .hub-t, .tile-t, .cmp tbody th {
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .band { scroll-margin-block-start: 5.25rem; }
+  .sec {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.85fr);
+    align-items: start;
+    gap: clamp(1.75rem, 5vw, 5rem);
+    padding-block: clamp(2.5rem, 5.5vw, 5.25rem);
+    border-block-start: 1px solid var(--restart-line);
+  }
+  .sec-h {
+    margin: 0;
+    max-inline-size: 21ch;
+    font-size: clamp(1.5rem, 1.15rem + 1.35vw, 2.4rem);
+    font-weight: 490;
+    letter-spacing: -.035em;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .sec-c {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    min-inline-size: 0;
+    max-inline-size: 43rem;
+    font-size: var(--doc-copy-size);
+    line-height: 1.58;
+    overflow-wrap: anywhere;
+  }
+  .sec-c > :global(*) { margin: 0; }
+  .tile p { margin: 0; }
+  .sec-c address { font-style: normal; }
+  :is(.doc-intro, .sec-c) :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .18em;
+  }
+  :is(.doc-intro, .sec-c) :global(a:hover) { text-decoration-thickness: 2px; }
+
+  .never, .tiles, .cmds { padding: 0; list-style: none; }
+  .never, .bul, .tiles, .cmds { margin-block-end: 0; }
+  .bul { display: grid; gap: .5rem; padding-inline-start: 1.125rem; }
+  .never li {
+    display: grid;
+    grid-template-columns: 1.125rem minmax(0, 1fr);
+    align-items: start;
+    gap: .625rem;
+    padding-block: .625rem;
+  }
+  .never li + li { border-block-start: 1px solid var(--restart-line); }
+  .ni { margin-block-start: .2rem; color: var(--muted); }
+  .ni :global(svg), .ti :global(svg) { display: block; inline-size: 1.125rem; block-size: 1.125rem; }
+
+  .kv > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    gap: .625rem 1rem;
+    padding-block: .625rem;
+  }
+  .kv > div + div { border-block-start: 1px solid var(--restart-line); }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; }
-  .refs dt a { display: inline; color: var(--ink); font-weight: 500; text-decoration: none; }
-  .refs dt .chev { vertical-align: -5px; margin-left: -1px; }
+  .refs dt { font-weight: 560; }
   .refs dd { color: var(--muted); }
 
-  /* Comparison as a checklist, like Apple's: each benefit gets the full width, then a tick or a dash for bleib and for
-     each AI's own memory. Ticks and dashes differ in shape (and say Yes/No to screen readers), so nothing depends on
-     colour. Each column is headed by its logo. */
-  .cmp { width: 100%; table-layout: fixed; border-collapse: collapse; border-radius: 20px; overflow: hidden; background: var(--card); color: var(--on-card); border: var(--card-border); }
-  .cmp th, .cmp td { padding: 12px 16px; vertical-align: middle; }
-  .cmp thead th { width: 76px; padding: 16px 8px 10px; text-align: center; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--on-card-muted); }
-  .cmp thead .us { color: var(--on-card); }
-  .cmp-logos { display: flex; justify-content: center; align-items: center; height: 24px; margin-bottom: 4px; }
-  /* Separators start where the text starts and run to the right edge, as in Apple's inset grouped lists. */
-  .cmp tbody tr { background: linear-gradient(var(--hairline), var(--hairline)) 16px 0 / calc(100% - 16px) 1px no-repeat; }
-  .cmp tbody th { text-align: left; font-size: 17px; line-height: 22px; font-weight: 400; }
-  .cmp td { width: 76px; padding: 12px 8px; text-align: center; }
-  .cmp thead td { width: auto; }
-  .cmp-sym { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; }
-  .cmp-sym :global(svg) { width: 17px; height: 17px; display: block; }
-  .yes .cmp-sym { background: var(--site-notice-base); color: var(--site-notice-ink); }
-  @media (max-width: 560px) {
-    .cmp tbody th { padding-right: 4px; font-size: 16px; line-height: 21px; }
-    .cmp thead th, .cmp tbody td { width: 72px; }
-    .cmp thead th { padding-left: 2px; padding-right: 2px; white-space: nowrap; }
-    .cmp tbody th { padding-left: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .tile {
+    display: grid;
+    align-content: start;
+    gap: .5rem;
+    padding: .875rem 1rem;
+    border-radius: var(--doc-card-radius);
+    background: var(--restart-panel);
+    color: var(--ink);
   }
-  /* On the narrowest phones the tick column gives up some width, so the text column has room. */
-  @media (max-width: 400px) {
-    .cmp thead th, .cmp tbody td { width: 64px; }
-    .cmp tbody th { padding-left: 12px; }
+  .tag {
+    justify-self: start;
+    padding: .125rem .375rem;
+    border-radius: .25rem;
+    background: var(--restart-attachment);
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 560;
   }
+  .ti { color: var(--ink); }
+  .tile-t { font-size: 1rem; font-weight: 560; }
+  .tile .tile-d { margin-block-start: .1875rem; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+  .has-ai { display: flex; align-items: center; gap: .75rem; }
+  .tl-ai {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: .5rem;
+    background: var(--restart-attachment);
+  }
+  .tile-x { min-inline-size: 0; }
 
-  /* Terminal lines as pills, each with a Copy button that briefly says Copied. */
-  .cmds { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-  .cmd { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 4px 4px 16px; border-radius: 999px; background: var(--card); color: var(--on-card); border: var(--card-border); }
-  .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 14px; }
-  /* The copy symbol; after a tap it briefly becomes a tick (and says Copied to screen readers). */
-  .copy { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--on-card); cursor: pointer; }
-  .copy :global(svg) { width: 18px; height: 18px; display: block; }
+  .cmp {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    border-radius: var(--doc-card-radius);
+    overflow: hidden;
+    background: var(--restart-panel);
+  }
+  .cmp th, .cmp td { padding: .625rem .875rem; vertical-align: middle; }
+  .cmp thead th, .cmp tbody td { inline-size: 4.875rem; text-align: center; }
+  .cmp thead th { color: var(--muted); font-size: .8125rem; font-weight: 560; }
+  .cmp-logos { display: flex; justify-content: center; margin-block-end: .25rem; }
+  .cmp tbody tr { border-block-start: 1px solid var(--restart-line); }
+  .cmp tbody th { font-size: .9375rem; font-weight: 450; text-align: start; }
+  .cmp-sym {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: 50%;
+    background: var(--restart-attachment);
+  }
+  .cmp-sym :global(svg) { display: block; inline-size: .9375rem; block-size: .9375rem; }
+
+  pre, .cmd {
+    min-inline-size: 0;
+    border-radius: var(--doc-card-radius);
+    background: var(--restart-panel);
+    color: var(--ink);
+  }
+  pre { margin: 0; padding: .75rem 1rem; overflow-x: auto; }
+  .cmds { display: grid; gap: .5rem; }
+  .cmd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .375rem .5rem .375rem .875rem; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .875rem; }
+  .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .copy {
+    display: grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--restart-action-radius);
+    background: var(--restart-attachment);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .copy:hover { background: color-mix(in srgb, var(--ink) 15%, var(--restart-panel)); }
+  .copy :global(svg) { display: block; inline-size: 1rem; block-size: 1rem; }
   .copy-done, .copy.done .copy-sym { display: none; }
   .copy.done .copy-done { display: block; }
-
-  .doc-visual { margin: clamp(40px, 5vw, 56px) 0 0; width: 100%; max-width: 440px; }
-
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  /* Tags sit in the corner so titles line up across a row, with or without a tag. */
-  .tile { position: relative; padding: 18px 20px; border-radius: 20px; background: var(--card); color: var(--on-card); border: var(--card-border); }
-  .tile.has-tag .tile-t { padding-right: 84px; }
-  .ti { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--fill); color: var(--label); margin-bottom: 12px; }
-  .ti :global(svg) { width: 20px; height: 20px; display: block; }
-  .tag { position: absolute; top: 16px; right: 16px; padding: 2px 9px; border-radius: 999px; background: var(--site-notice-base); color: var(--site-notice-ink); font-size: 12px; line-height: 18px; font-weight: 600; }
-  .tile-t { font-weight: 600; letter-spacing: -0.015em; }
-  /* An AI's tile: its logo in a rounded square exactly as tall as the name and address beside it (22 + 20px). */
-  .has-ai { display: flex; align-items: center; gap: 14px; }
-  .tl-ai { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: var(--fill); }
-  .has-ai .tile-t { line-height: 22px; }
-  .has-ai .tile-d { margin-top: 0 !important; line-height: 20px !important; }
-  .tile-d { margin-top: 4px !important; color: var(--on-card-muted); font-size: 15px !important; line-height: 1.45 !important; }
-
-  pre { margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--card); color: var(--on-card); border: var(--card-border); overflow-x: auto; }
-  .sec-c pre + pre { margin-top: 8px; }
-  code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; }
-
-  @media (max-width: 860px) {
-    .sec { grid-template-columns: 1fr; gap: 14px; }
+  .copy-status {
+    position: absolute;
+    inset-block-end: calc(100% + .25rem);
+    inset-inline-end: .5rem;
+    z-index: 1;
+    max-inline-size: calc(100% - 1rem);
+    padding: .1875rem .4375rem;
+    border-radius: .25rem;
+    background: var(--restart-attachment);
+    color: var(--ink);
+    font-size: .8125rem;
+    pointer-events: none;
   }
-  @media (max-width: 560px) {
-    .tiles { grid-template-columns: 1fr; }
-    .kv div { grid-template-columns: 1fr; gap: 2px; }
+  .copy-status:empty { opacity: 0; }
+
+  @media (width < 54rem) {
+    .hub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sec { grid-template-columns: minmax(0, 1fr); gap: 1.125rem; }
+    .sec-h { max-inline-size: 30ch; }
+  }
+  @media (width < 34rem) {
+    .doc-hero { padding-block: 7rem 3.5rem; }
+    .hub, .tiles, .kv > div { grid-template-columns: minmax(0, 1fr); }
+    .kv > div { gap: .125rem; }
+    .cmp thead th, .cmp tbody td { inline-size: 3.625rem; padding-inline: .5rem; }
+    .cmp tbody th { padding-inline: .625rem .25rem; }
+  }
+  @media (forced-colors: active) {
+    .doc-cta, .hub a, .tile, .cmp, pre, .cmd, .copy { outline: 1px solid CanvasText; outline-offset: -1px; }
+    .doc-cta:focus-visible, .hub a:focus-visible, .copy:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
   }
 </style>
 
 <script>
-  import { initStory } from '../scripts/story';
-  initStory();
-  document.querySelectorAll<HTMLButtonElement>('.copy').forEach((button) => {
-    const label = button.getAttribute('aria-label') ?? '';
+  document.querySelectorAll<HTMLButtonElement>('.doc .copy').forEach((button) => {
+    const status = button.nextElementSibling;
+    const text = button.dataset.copy;
+    if (!status || !text) return;
+    let timer = 0;
+
     button.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(button.dataset.copy ?? ''); } catch { return; }
-      button.classList.add('done');
-      button.setAttribute('aria-label', button.dataset.done ?? label);
-      setTimeout(() => { button.classList.remove('done'); button.setAttribute('aria-label', label); }, 1600);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch { /* Clipboard access was unavailable or declined. */ }
+
+      window.clearTimeout(timer);
+      button.classList.toggle('done', copied);
+      status.textContent = (copied ? button.dataset.done : button.dataset.failed) ?? '';
+      timer = window.setTimeout(() => {
+        button.classList.remove('done');
+        status.textContent = '';
+      }, 1800);
     });
   });
 </script>
