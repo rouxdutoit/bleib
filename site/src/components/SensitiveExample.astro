@@ -67,15 +67,13 @@ const copy = lang === 'de' ? {
   }
 
   .sensitive-bars, .sensitive-detail { grid-area: 1 / 1; }
-  .sensitive-bars { display: grid; gap: .375rem; }
+  .sensitive-bars { display: grid; gap: .375rem; visibility: hidden; }
 
   .sensitive-bars span {
     inline-size: 78%;
     block-size: .375rem;
     border-radius: 2rem;
-    background: var(--restart-line);
-    opacity: 0;
-    transform-origin: left center;
+    background: color-mix(in srgb, var(--ink) 12%, var(--restart-line));
   }
 
   .sensitive-bars span + span { inline-size: 50%; }
@@ -131,13 +129,18 @@ const copy = lang === 'de' ? {
     }
     :is([data-example-waiting], [data-example-play]) .sensitive-before { animation: sensitive-fade-out 190ms ease var(--sensitive-reveal-at) both; }
     :is([data-example-waiting], [data-example-play]) .sensitive-after { animation: sensitive-fade-in 220ms ease var(--sensitive-reveal-at) both; }
-    :is([data-example-waiting], [data-example-play]) .sensitive-bars span {
-      animation: sensitive-unredact 420ms ease var(--sensitive-reveal-at) both;
-      animation-play-state: var(--example-play-state, running);
+    :is([data-example-waiting], [data-example-play]) .sensitive-bars {
+      visibility: visible;
+      animation-name: sensitive-unredact;
     }
-    :is([data-example-waiting], [data-example-play]) .sensitive-bars span + span { animation-delay: calc(var(--sensitive-reveal-at) + 35ms); }
-    :is([data-example-waiting], [data-example-play]) .sensitive-detail { animation: sensitive-reveal 460ms ease var(--sensitive-reveal-at) both; }
-    :is([data-example-waiting], [data-example-play]) :is(.sensitive-add, .sensitive-before, .sensitive-after, .sensitive-detail) {
+    :is([data-example-waiting], [data-example-play]) .sensitive-detail { animation-name: sensitive-reveal; }
+    :is([data-example-waiting], [data-example-play]) :is(.sensitive-bars, .sensitive-detail) {
+      animation-duration: 440ms;
+      animation-delay: var(--sensitive-reveal-at);
+      animation-timing-function: ease;
+      animation-fill-mode: both;
+    }
+    :is([data-example-waiting], [data-example-play]) :is(.sensitive-add, .sensitive-before, .sensitive-after, .sensitive-bars, .sensitive-detail) {
       animation-play-state: var(--example-play-state, running);
     }
 

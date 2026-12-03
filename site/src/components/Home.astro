@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import CtaButton from './CtaButton.astro';
 import HeroMemories from './HeroMemories.astro';
 import LaunchCta from './LaunchCta.astro';
 import RestartFeatures from './RestartFeatures.astro';
@@ -39,7 +40,7 @@ const copy = lang === 'de' ? {
             <p>{copy.ownership}</p>
             <p class="restart-hero-wallet">{copy.wallet}</p>
           </div>
-          <a href={startHref}>{startLabel}</a>
+          <CtaButton href={startHref}>{startLabel}</CtaButton>
         </div>
       </div>
       <HeroMemories {lang} />
@@ -54,7 +55,7 @@ const copy = lang === 'de' ? {
       <p class="restart-closing-note">{copy.closingNote}</p>
       {INSTALL.launched
         ? <LaunchCta {lang} />
-        : <a class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</a>}
+        : <CtaButton class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>}
     </div>
   </section>
 </Base>

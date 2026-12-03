@@ -40,7 +40,7 @@ const links = [
 
 <script>
   const nav = document.querySelector<HTMLElement>('[data-opening-nav]');
-  if (import.meta.env.BLEIB_SITE_LAUNCHED && nav?.querySelector('[data-install]')) {
+  if (import.meta.env.BLEIB_SITE_LAUNCHED && (nav?.querySelector('[data-install]') || document.querySelector('[data-launch]'))) {
     void import('../scripts/launch').then((module) => module.initLaunch());
   }
 
@@ -127,29 +127,29 @@ const links = [
 
   @media (width < 54rem) {
     .opening-nav { --opening-nav-inline-inset: var(--flow-page-inset); }
+  }
 
-    @media (forced-colors: none) {
-      .opening-nav > :global(.logo), .opening-menu-button { position: relative; }
-      .opening-nav > :global(.logo .logo-art), .opening-menu-icon { position: relative; z-index: 1; }
+  @media (forced-colors: none) {
+    .opening-nav > :global(.logo), .opening-menu-button { position: relative; }
+    .opening-nav > :global(.logo .logo-art), .opening-menu-icon { position: relative; z-index: 1; }
 
-      .opening-nav > :global(.logo)::before, .opening-menu-button::before {
-        position: absolute;
-        z-index: 0;
-        inset: -.25rem -.875rem;
-        mask-image:
-          linear-gradient(to right, transparent, #000 .875rem, #000 calc(100% - .875rem), transparent),
-          linear-gradient(transparent, #000 .75rem, #000 calc(100% - .75rem), transparent);
-        -webkit-mask-composite: source-in;
-        mask-composite: intersect;
-        -webkit-backdrop-filter: var(--opening-glass-blur);
-        backdrop-filter: var(--opening-glass-blur);
-        pointer-events: none;
-        content: '';
-      }
+    .opening-nav > :global(.logo)::before, .opening-menu-button::before {
+      position: absolute;
+      z-index: 0;
+      inset: -.25rem -.875rem;
+      mask-image:
+        linear-gradient(to right, transparent, #000 .875rem, #000 calc(100% - .875rem), transparent),
+        linear-gradient(transparent, #000 .75rem, #000 calc(100% - .75rem), transparent);
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
+      -webkit-backdrop-filter: var(--opening-glass-blur);
+      backdrop-filter: var(--opening-glass-blur);
+      pointer-events: none;
+      content: '';
+    }
 
-      @media (prefers-reduced-transparency: reduce) {
-        .opening-nav > :global(.logo)::before, .opening-menu-button::before { content: none; }
-      }
+    @media (prefers-reduced-transparency: reduce) {
+      .opening-nav > :global(.logo)::before, .opening-menu-button::before { content: none; }
     }
   }
 

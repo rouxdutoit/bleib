@@ -1,5 +1,6 @@
 ---
 import Base from './Base.astro';
+import CtaButton from '../components/CtaButton.astro';
 import ProviderLogo from '../components/ProviderLogo.astro';
 import ProductDemo from '../components/ProductDemo.astro';
 import PermissionExample from '../components/PermissionExample.astro';
@@ -24,7 +25,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
       <div class="wrap hero-in">
         <h1 class="doc-h1">{d.title}</h1>
         {d.intro.map((p) => <p class="doc-intro"><RichText text={p} /></p>)}
-        {d.cta && <a class="btn btn-secondary doc-cta" href={d.cta.href}>{d.cta.label}</a>}
+        {d.cta && <CtaButton class="doc-cta" href={d.cta.href}>{d.cta.label}</CtaButton>}
         {d.visual && (
           <div class="doc-visual" data-doc-demo={d.visual}>
             {d.visual === 'permissions' ? <PermissionExample {lang} /> : <ProductDemo {lang} kind={d.visual} />}
@@ -153,19 +154,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     text-wrap: pretty;
   }
   .doc-intro + .doc-intro { margin-block-start: .625rem; }
-  .doc-cta {
-    margin-block-start: 1.5rem;
-    min-block-size: 2.75rem;
-    padding: .5rem .9375rem;
-    border-radius: var(--restart-action-radius);
-    background: var(--restart-panel);
-    color: var(--ink);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    font-size: .9375rem;
-    font-weight: 560;
-  }
-  .doc .doc-cta:hover { background: color-mix(in srgb, var(--ink) 14%, var(--page)); }
+  .doc-cta { margin-block-start: 1.5rem; }
 
   .hub {
     display: grid;
@@ -377,8 +366,8 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     .cmp tbody th { padding-inline: .625rem .25rem; }
   }
   @media (forced-colors: active) {
-    .doc-cta, .hub a, .tile, .cmp, pre, .cmd, .copy { outline: 1px solid CanvasText; outline-offset: -1px; }
-    .doc-cta:focus-visible, .hub a:focus-visible, .copy:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+    .hub a, .tile, .cmp, pre, .cmd, .copy { outline: 1px solid CanvasText; outline-offset: -1px; }
+    .hub a:focus-visible, .copy:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
   }
 </style>
 

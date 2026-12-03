@@ -2,10 +2,10 @@
 /** Browser install links and the mobile share action for the launch configuration. */
 import { INSTALL } from '../config/install';
 import { routes, t, type Lang } from '../i18n/strings';
+import CtaButton from './CtaButton.astro';
 import { icon } from './icons';
-interface Props { lang: Lang; glass?: boolean }
-const { lang, glass = false } = Astro.props;
-const primary = ['btn', 'btn-primary', { 'glass-action glass-surface': glass }];
+interface Props { lang: Lang }
+const { lang } = Astro.props;
 const s = t(lang).launch;
 const h = t(lang).hero;
 const shareUrl = new URL(routes.home[lang], Astro.site ?? 'https://bleib.dev').href;
@@ -25,7 +25,7 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
 ---
 <div class="launch" data-launch data-share-url={shareUrl} data-share-text={s.shareText} data-copied={s.copied}>
   <div class="desk" data-l="desktop">
-    {storeUrl && <a class:list={primary} data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</a>}
+    {storeUrl && <CtaButton data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</CtaButton>}
     <p class="works t-sub">
       <span>{s.worksWith}</span>
       {works.map((a) => <a class="ai" href={a.href} rel="noopener">{a.color ? <img class="logo" src={a.color} alt="" width="16" height="16" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.mono})`} />}<span class="lbl">{a.name}</span><span class="chev" aria-hidden="true" set:html={icon('chevron_right')} /></a>)}
@@ -34,11 +34,11 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
   <div class="phone" data-l="mobile" hidden>
     {apps.length > 0 ? <div class="with">
       <div class="caps">
-        {apps.map((a) => <a class="btn btn-primary cap" href={a.href} rel="noopener">{a.color ? <img class="clogo" src={a.color} alt="" width="18" height="18" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.icon})`} />}{a.name}</a>)}
+        {apps.map((a) => <CtaButton href={a.href} rel="noopener">{a.color ? <img class="clogo" src={a.color} alt="" width="18" height="18" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.icon})`} />}{a.name}</CtaButton>)}
       </div>
       <button type="button" class="link t-sub" data-share><span class="lbl">{s.share}</span><span class="chev" set:html={icon('chevron_right')} /></button>
     </div> : <div class="without">
-      <button type="button" class:list={primary} data-share>{s.shareAlone}</button>
+      <CtaButton data-share>{s.shareAlone}</CtaButton>
     </div>}
   </div>
   <p class="sr-only" role="status" data-share-status></p>
@@ -56,10 +56,9 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
   .ai .chev { margin-left: -3px; }
   .logo { flex: none; width: 0.95em; height: 0.95em; display: block; }
   /* The browser's logo inside the main capsule, set by scripts/launch.ts. */
-  :global(:is(.btn, .header-example) .blogo) { display: inline-block; width: 1.05em; height: 1.05em; margin: 0 5px 0 3px; vertical-align: -0.18em; }
+  :global(:is(.cta-button, .opening-menu) .blogo) { display: inline-block; width: 1.05em; height: 1.05em; margin: 0 5px 0 3px; vertical-align: -0.18em; }
   .mono { flex: none; width: 0.95em; height: 0.95em; align-self: center; background: currentColor; mask: var(--logo) center / contain no-repeat; -webkit-mask: var(--logo) center / contain no-repeat; }
   .caps { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .cap { gap: 8px; }
   .clogo { flex: none; width: 1.05em; height: 1.05em; display: block; }
   /* Apple's "Learn more ›": Subheadline text with a chevron, quieter than the capsules; the tap area still reaches 44px. */
   .link { display: inline-flex; align-items: center; gap: 1px; margin-top: 8px; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--label); font-family: inherit; font-weight: 500; cursor: pointer; }

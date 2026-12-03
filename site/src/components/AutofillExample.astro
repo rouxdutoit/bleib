@@ -212,9 +212,6 @@ const summary = lang === 'de'
       border-radius: 1rem;
       background: var(--restart-input);
     }
-    .autofill-example[data-autofill-phase='filled'] .autofill-attachment {
-      animation: autofill-attachment-reveal .46s cubic-bezier(.2, .75, .3, 1);
-    }
     .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) .autofill-attachment {
       visibility: hidden;
     }
@@ -223,10 +220,6 @@ const summary = lang === 'de'
       opacity: 1;
     }
 
-    @keyframes autofill-attachment-reveal {
-      from { clip-path: inset(-.5rem 100% -.5rem -.5rem); }
-      to { clip-path: inset(-.5rem); }
-    }
   }
 
   @media (forced-colors: active) {

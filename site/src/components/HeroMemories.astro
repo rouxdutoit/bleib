@@ -1,12 +1,12 @@
 ---
+import ProviderLogo from './ProviderLogo.astro';
 import { getHeroMemories } from '../i18n/hero-memories';
-import { t, type Lang } from '../i18n/strings';
+import type { Lang } from '../i18n/strings';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const label = lang === 'de' ? 'Fiktive Erinnerungen' : 'Fictional memories';
 const memories = getHeroMemories(lang);
-const providers = new Map(t(lang).cards.any.providers.map((provider) => [provider.name, provider]));
 const sources = [
   'ChatGPT', 'ChatGPT', 'Claude', 'Gemini', 'ChatGPT', 'Gemini', 'Gemini',
   'Claude', 'Claude', 'ChatGPT', 'Gemini', 'Claude', 'ChatGPT', 'ChatGPT', 'Gemini',
@@ -18,17 +18,17 @@ const sources = [
 <div class="memory-stream" data-memory-stream>
   <ul class="memory-stream-track" role="list" aria-label={label}>
     {memories.map((memory, index) => {
-      const source = providers.get(sources[index % sources.length])!;
+      const source = sources[index % sources.length];
       return (
-        <li>
-          <img class:list={['memory-stream-icon', { mono: !source.color }]} src={source.color || source.icon}
-            alt={source.name} width="14" height="14" decoding="async" />
-          <span class="memory-stream-text">{memory}</span>
+        <li class="memory-stream-text">
+          <span class="memory-stream-icon" role="img" aria-label={source}>
+            <ProviderLogo name={source} {lang} size={16} />
+          </span>
+          <span>{memory}</span>
         </li>
       );
     })}
   </ul>
-  <canvas class="memory-stream-canvas" aria-hidden="true"></canvas>
 </div>
 
 <script>
@@ -37,84 +37,67 @@ const sources = [
 
 <style>
   .memory-stream {
-    --memory-window-height: clamp(17rem, 55svh, 31rem);
-    --memory-top: 1.125rem;
+    --memory-fade-top: 1.75rem;
+    --memory-fade-bottom: 3.75rem;
     position: relative;
     box-sizing: border-box;
     inline-size: min(100%, 26rem);
     min-inline-size: 0;
-    block-size: var(--memory-window-height);
+    block-size: clamp(17rem, 55svh, 31rem);
     justify-self: end;
     overflow: hidden;
     overflow: clip;
-    padding-block-start: var(--memory-top);
   }
 
+  .memory-stream::before,
   .memory-stream::after {
     position: absolute;
     z-index: 1;
-    inset: 0;
-    background:
-      linear-gradient(var(--page), transparent) 0 0 / 100% 1.5rem no-repeat,
-      linear-gradient(to top, var(--page), transparent) 0 100% / 100% 3.75rem no-repeat;
+    inset-inline: 0;
     pointer-events: none;
     content: '';
   }
 
-  .memory-stream-track {
-    margin: 0;
-    padding: 0 0 3.5rem;
-    list-style: none;
+  .memory-stream::before {
+    inset-block-start: 0;
+    block-size: var(--memory-fade-top);
+    background: linear-gradient(var(--page), transparent);
   }
 
-  .memory-stream-track li {
-    display: flex;
-    align-items: flex-start;
-    gap: .625rem;
-    padding-block: .66rem;
-    color: color-mix(in srgb, var(--ink) 85%, var(--page));
+  .memory-stream::after {
+    inset-block-end: 0;
+    block-size: var(--memory-fade-bottom);
+    background: linear-gradient(to top, var(--page), transparent);
+  }
+
+  .memory-stream-track {
+    margin: 0;
+    padding: calc(var(--memory-fade-top) / 2) 0 var(--memory-fade-bottom);
+    list-style: none;
     font-size: clamp(1rem, .875rem + .37vw, 1.1875rem);
-    letter-spacing: -.012em;
+    font-weight: 450;
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
 
+  .memory-stream-text {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding-block: .66rem;
+  }
+
   .memory-stream-icon {
+    --label: var(--ink);
+    display: flex;
     flex: none;
-    inline-size: .875rem;
-    block-size: .875rem;
-    margin-block-start: calc((1lh - .875rem) / 2);
-  }
-
-  .memory-stream-text { text-wrap: pretty; }
-
-  @media (width >= 54rem) {
-    .memory-stream { --memory-desktop-density: 3; }
-  }
-
-  :global(:root[data-theme='dark']) .memory-stream-icon.mono { filter: invert(1); }
-
-  .memory-stream-canvas {
-    display: none;
-    position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    pointer-events: none;
-  }
-
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    [data-canvas-ready] .memory-stream-canvas { display: block; }
-    [data-canvas-ready] .memory-stream-track { opacity: 0; }
+    margin-block-start: calc((1lh - 1rem) / 2);
   }
 
   @media (width < 54rem) {
     .memory-stream {
-      --memory-window-height: auto;
-      --memory-top: 1.5rem;
-      --memory-fade-bottom: clamp(4.5rem, 12svh, 7rem);
-      --memory-safe-bottom: env(safe-area-max-inset-bottom, 0px);
-      --memory-bottom-edge: calc(var(--memory-fade-bottom) + var(--memory-safe-bottom));
+      --memory-fade-top: 2.75rem;
+      --memory-fade-bottom: clamp(3.75rem, 9svh, 5.5rem);
       contain: size;
       align-self: end;
       justify-self: start;
@@ -122,35 +105,6 @@ const sources = [
       max-block-size: 18rem;
     }
 
-    .memory-stream::after {
-      z-index: 2;
-      background:
-        linear-gradient(var(--page), color-mix(in srgb, var(--page) 45%, transparent) 45%, transparent)
-          0 0 / 100% 3.25rem no-repeat,
-        linear-gradient(to top,
-          var(--page) var(--memory-safe-bottom),
-          color-mix(in srgb, var(--page) 83%, transparent) calc(var(--memory-safe-bottom) + var(--memory-fade-bottom) * .20),
-          color-mix(in srgb, var(--page) 28%, transparent) calc(var(--memory-safe-bottom) + var(--memory-fade-bottom) * .54),
-          transparent)
-          0 100% / 100% var(--memory-bottom-edge) no-repeat;
-    }
-
-    .memory-stream::before {
-      position: absolute;
-      z-index: 1;
-      inset: auto 0 0;
-      block-size: var(--memory-bottom-edge);
-      mask-image: linear-gradient(transparent 42%, #000 84%);
-      -webkit-backdrop-filter: blur(2px);
-      backdrop-filter: blur(2px);
-      pointer-events: none;
-      content: '';
-    }
-
-    .memory-stream-track li { padding-block: .48rem; }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .memory-stream::before { content: none; }
+    .memory-stream-text { padding-block: .48rem; }
   }
 </style>

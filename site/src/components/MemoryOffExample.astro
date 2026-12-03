@@ -191,19 +191,9 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    :is([data-example-waiting], [data-example-play]) .provider-section {
-      animation: show-provider-settings .5s 1.6s cubic-bezier(.2, .75, .3, 1) both;
-      animation-play-state: var(--example-play-state, running);
-    }
-
-    @keyframes show-provider-settings {
-      from { clip-path: inset(0 0 100%); }
-      to { clip-path: inset(0); }
-    }
-
     :is([data-example-waiting], [data-example-play]) :is(.import-ready, .import-progress, .import-complete, .import-track),
     :is([data-example-waiting], [data-example-play]) .import-track::before {
-      animation-duration: 2.1s;
+      animation-duration: 2.6s;
       animation-timing-function: ease;
       animation-fill-mode: both;
     }
@@ -214,24 +204,24 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     :is([data-example-waiting], [data-example-play]) .import-track { animation-name: import-track; }
     :is([data-example-waiting], [data-example-play]) .import-track::before { animation-name: import-thumb; }
 
-    .provider-rows li { --provider-off-delay: 2.22s; }
-    .provider-rows li:nth-child(2) { --provider-off-delay: 2.56s; }
-    .provider-rows li:nth-child(3) { --provider-off-delay: 2.9s; }
+    .provider-rows li { --provider-off-delay: 3.45s; }
+    .provider-rows li:nth-child(2) { --provider-off-delay: 4.35s; }
+    .provider-rows li:nth-child(3) { --provider-off-delay: 5.25s; }
 
     :is([data-example-waiting], [data-example-play]) .provider-on {
-      animation: provider-off-label .32s ease var(--provider-off-delay) reverse both;
+      animation: provider-off-label .42s ease var(--provider-off-delay) reverse both;
     }
 
     :is([data-example-waiting], [data-example-play]) .provider-off {
-      animation: provider-off-label .32s ease var(--provider-off-delay) both;
+      animation: provider-off-label .42s ease var(--provider-off-delay) both;
     }
 
     :is([data-example-waiting], [data-example-play]) .provider-track {
-      animation: provider-track .42s ease var(--provider-off-delay) both;
+      animation: provider-track .55s ease var(--provider-off-delay) both;
     }
 
     :is([data-example-waiting], [data-example-play]) .provider-track::before {
-      animation: provider-thumb .42s ease var(--provider-off-delay) both;
+      animation: provider-thumb .55s ease var(--provider-off-delay) both;
     }
 
     :is([data-example-waiting], [data-example-play]) :is(.import-ready, .import-progress, .import-complete, .import-track, .provider-on, .provider-off, .provider-track),

@@ -138,35 +138,6 @@ body.bleib-site.bleib-docs {
   letter-spacing: normal;
 }
 
-:is(.restart-hero-product a, .restart-closing-action) {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 2.75rem;
-  padding: .5rem 1rem;
-  border-radius: var(--restart-action-radius);
-  background: rgb(255 255 255 / .15);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 560;
-  text-decoration: none;
-}
-
-.restart-hero-product a:hover { background-color: rgb(255 255 255 / .23); }
-:is(.restart-hero-with-answer .restart-hero-product a, .restart-closing-action) {
-  background-color: color-mix(in srgb, currentColor 14%, transparent);
-  color: inherit;
-}
-:is(.restart-hero-with-answer .restart-hero-product a, .restart-closing-action):hover {
-  background-color: color-mix(in srgb, currentColor 22%, transparent);
-}
-:is(.restart-hero-product a, .restart-closing-action):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-@media (prefers-reduced-transparency: reduce) {
-  .restart-hero-product a { background-color: #3a3a3a; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .restart-closing-action { -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-
 .restart-hero h1,
 .restart-closing h2 {
   margin: 0;
@@ -180,6 +151,8 @@ body.bleib-site.bleib-docs {
   max-inline-size: 14.5ch;
   font-size: var(--restart-heading-size);
 }
+
+.restart-hero-with-answer h1:lang(en) { letter-spacing: -.03em; }
 
 .restart-hero h1:lang(de) { overflow-wrap: anywhere; }
 .bleib-restart main [tabindex='-1'] { scroll-margin-block-start: 5.25rem; }
@@ -217,10 +190,7 @@ body.bleib-site.bleib-docs {
 
 .restart-closing h2 { font-size: clamp(2.5rem, 1.55rem + 4.3vw, 4.75rem); }
 .restart-closing-note { margin: 1rem 0 0; color: var(--muted); font-size: var(--restart-body-size); line-height: 1.45; }
-.restart-closing :is(.launch, .cta, .restart-closing-action) { margin-block-start: 1.6rem; }
-.bleib-site.bleib-restart :is(.restart-closing .btn, .flow-header-example, .hero .cta > .btn-primary) {
-  border-radius: var(--restart-action-radius);
-}
+.restart-closing :is(.launch, .restart-closing-action) { margin-block-start: 1.6rem; }
 
 @media (width < 48rem) {
   .restart-hero-main { padding-block-start: 7rem; }
@@ -251,8 +221,4 @@ body.bleib-site.bleib-docs {
     block-size: auto;
     grid-template-rows: auto minmax(8rem, 1fr);
   }
-}
-
-@media (forced-colors: active) {
-  :is(.restart-hero-product a, .restart-closing-action) { background: ButtonFace; color: ButtonText; outline: 1px solid ButtonText; }
 }
