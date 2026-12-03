@@ -20,8 +20,7 @@ const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const copy = lang === 'de' ? {
   openingLead: 'Wem gehört',
   openingTail: 'dein KI-Gedächtnis?',
-  ownershipLead: 'Mit ',
-  ownershipTail: ' gehört es dir.',
+  answer: 'Mit bleib gehört es dir.',
   wallet: 'Dein privates Wallet für Erinnerungen',
   closing: 'Hol dir dein KI-Gedächtnis zurück.',
   closingNote: 'Kostenlos. Quelloffen. Privat.',
@@ -30,8 +29,7 @@ const copy = lang === 'de' ? {
 } : {
   openingLead: 'Who owns',
   openingTail: 'your AI memory?',
-  ownershipLead: 'With ',
-  ownershipTail: ', you do.',
+  answer: 'With bleib, you do.',
   wallet: 'Your private memory wallet',
   closing: 'Own your AI memory.',
   closingNote: 'Free. Open source. Private.',
@@ -47,7 +45,7 @@ const copy = lang === 'de' ? {
         <h1 id="hero-title" tabindex="-1">{copy.openingLead}{' '}<br />{copy.openingTail}</h1>
         <div class="restart-hero-product">
           <div class="restart-hero-answer">
-            <p>{copy.ownershipLead}<span class="ownership-brand on" data-fx><Mark size={20} blink />bleib</span>{copy.ownershipTail}</p>
+            <p>{copy.answer}</p>
             <p class="restart-hero-wallet">{copy.wallet}</p>
           </div>
           <CtaButton href={startHref}>
@@ -95,19 +93,6 @@ const copy = lang === 'de' ? {
 </script>
 
 <style>
-  .ownership-brand {
-    --mark-blink-delay: 3s;
-    margin-inline-start: .16em;
-    white-space: nowrap;
-  }
-  .ownership-brand :global(svg) {
-    display: inline-block;
-    inline-size: .82em;
-    block-size: .92em;
-    margin-inline-end: .22em;
-    vertical-align: -.1em;
-  }
-
   .hero-scroll-cue { display: flex; inline-size: 1.125rem; flex: none; }
   .hero-scroll-cue :global(svg) { inline-size: 100%; block-size: auto; rotate: 90deg; }
   .closing-mark {

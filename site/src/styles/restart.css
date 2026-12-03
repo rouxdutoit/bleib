@@ -79,7 +79,6 @@ body.bleib-site.bleib-docs {
 }
 
 .restart-hero-with-answer {
-  --hero-answer-spacing: .625rem;
   --hero-copy-spacing: clamp(1.25rem, 2vw, 1.5rem);
   background: var(--page);
   color: var(--ink);
@@ -108,7 +107,7 @@ body.bleib-site.bleib-docs {
 
 .restart-hero-with-answer .restart-hero-product {
   gap: var(--hero-copy-spacing);
-  margin-block-start: var(--hero-answer-spacing);
+  margin-block-start: .8125rem;
 }
 
 .restart-hero-product p {
@@ -126,7 +125,7 @@ body.bleib-site.bleib-docs {
 
 .restart-hero-answer {
   display: grid;
-  gap: var(--hero-answer-spacing);
+  gap: .625rem;
 }
 
 .restart-hero-with-answer .restart-hero-product .restart-hero-wallet {

@@ -46,6 +46,8 @@ const links = [
 
   if (nav?.hasAttribute('data-logo-scroll-reveal')) {
     const stages = Array.from(document.querySelectorAll('.restart-features .feature-stage'));
+    const captions = Array.from(document.querySelectorAll('.restart-features .feature-caption'));
+    const controls = Array.from(nav.querySelectorAll<HTMLElement>(':scope > .logo, :scope > .opening-menu-button'));
     const updateNav = () => {
       const scrolled = window.scrollY > 0;
       const { top, bottom } = nav.getBoundingClientRect();
@@ -54,9 +56,24 @@ const links = [
         const bounds = stage.getBoundingClientRect();
         return [bounds.top, bounds.bottom].some((edge) => edge > top - 40 && edge < bottom + 40);
       });
+      const captionBounds = touchesStageEdge ? captions.map((caption) => caption.getBoundingClientRect()) : [];
+      const captionVeils = controls.map((control) => {
+        if (!captionBounds.length) return undefined;
+        const bounds = control.getBoundingClientRect();
+        const caption = captionBounds.find((rect) => rect.top < bounds.bottom && rect.bottom > bounds.top
+          && rect.left < bounds.right && rect.right > bounds.left);
+        return caption ? { top: caption.top - bounds.top, bottom: bounds.bottom - caption.bottom } : undefined;
+      });
 
       nav.toggleAttribute('data-logo-scrolled', scrolled);
       nav.toggleAttribute('data-stage-edge', touchesStageEdge);
+      controls.forEach((control, index) => {
+        const veil = captionVeils[index];
+        control.toggleAttribute('data-stage-caption', !!veil);
+        if (!veil) return;
+        control.style.setProperty('--opening-caption-top', `${veil.top}px`);
+        control.style.setProperty('--opening-caption-bottom', `${veil.bottom}px`);
+      });
     };
 
     updateNav();
@@ -129,13 +146,11 @@ const links = [
     outline-offset: 3px;
   }
   @media (scripting: enabled) {
-    .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled]) > :global(.logo:not(:focus-visible)),
     .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled], :where(:has(.opening-menu:popover-open))) > .opening-menu-button:not(:focus-visible, [aria-expanded='true']) {
       opacity: 0;
       pointer-events: none;
     }
     @media (prefers-reduced-motion: no-preference) {
-      .opening-nav[data-logo-scroll-reveal] > :global(.logo:not(:focus-visible)),
       .opening-nav[data-logo-scroll-reveal] > .opening-menu-button:not(:focus-visible) { transition: opacity 180ms ease-out; }
     }
   }
@@ -179,8 +194,17 @@ const links = [
       content: '';
     }
 
-    .opening-nav[data-stage-edge] > :global(.logo)::before,
-    .opening-nav[data-stage-edge] > .opening-menu-button::before { content: none; }
+    .opening-nav:where([data-stage-edge]) > :global(.logo)::before,
+    .opening-nav:where([data-stage-edge]) > .opening-menu-button::before { content: none; }
+
+    .opening-nav:where([data-stage-edge]) > :global(.logo:where([data-stage-caption]))::before,
+    .opening-nav:where([data-stage-edge]) > .opening-menu-button:where([data-stage-caption])::before {
+      content: '';
+      background: color-mix(in srgb, var(--opening-glass-base) 94%, transparent);
+      clip-path: inset(max(0px, var(--opening-caption-top)) 0 max(0px, var(--opening-caption-bottom)));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
 
     @media (prefers-reduced-transparency: reduce) {
       .opening-nav > :global(.logo)::before, .opening-menu-button::before { content: none; }
