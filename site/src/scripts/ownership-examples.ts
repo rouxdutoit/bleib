@@ -7,6 +7,7 @@ if (examples.length && 'IntersectionObserver' in window) {
     visible: boolean;
     handled: boolean;
     timer?: number;
+    playback?: number;
   }
 
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
@@ -17,6 +18,27 @@ if (examples.length && 'IntersectionObserver' in window) {
     if (state.timer === undefined) return;
     window.clearTimeout(state.timer);
     state.timer = undefined;
+  };
+
+  const hasCssReplay = (example: Element) => Boolean(example.closest('[data-feature-replay]'))
+    && !example.hasAttribute('data-import-tally');
+
+  const announceReplayReady = (example: Element) => {
+    example.dispatchEvent(new Event('bleib:replay-ready', { bubbles: true }));
+  };
+
+  const play = (example: Element, state: ExampleState) => {
+    example.setAttribute('data-example-play', '');
+    example.removeAttribute('data-example-waiting');
+    if (!hasCssReplay(example)) return;
+
+    const playback = (state.playback ?? 0) + 1;
+    state.playback = playback;
+    const finiteAnimations = example.getAnimations({ subtree: true }).filter((animation) =>
+      Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    void Promise.allSettled(finiteAnimations.map((animation) => animation.finished)).then(() => {
+      if (state.playback === playback && motion.matches) announceReplayReady(example);
+    });
   };
 
   const syncPlayback = (example: Element, state: ExampleState) => {
@@ -45,8 +67,7 @@ if (examples.length && 'IntersectionObserver' in window) {
       state.timer = undefined;
       if (state.handled || !state.visible || document.hidden || !motion.matches) return;
       state.handled = true;
-      example.setAttribute('data-example-play', '');
-      example.removeAttribute('data-example-waiting');
+      play(example, state);
       observer.unobserve(example);
     }, exampleReadingTime);
   };
@@ -64,7 +85,17 @@ if (examples.length && 'IntersectionObserver' in window) {
     for (const [example, state] of states) syncPlayback(example, state);
   };
 
-  for (const example of examples) observer.observe(example);
+  for (const [example, state] of states) {
+    observer.observe(example);
+    if (!hasCssReplay(example)) continue;
+    example.addEventListener('bleib:replay', () => {
+      if (!motion.matches) return;
+      example.removeAttribute('data-example-play');
+      // Flush the old animation before applying the same keyframes again.
+      example.getAnimations({ subtree: true });
+      play(example, state);
+    });
+  }
   syncAll();
   motion.addEventListener('change', syncAll);
   document.addEventListener('visibilitychange', syncAll);

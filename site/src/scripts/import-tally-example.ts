@@ -17,23 +17,37 @@ function setUpTally(example: HTMLElement) {
   const counts = sources.map(source => Number(source.dataset.importSource));
   const total = counts.reduce((sum, count) => sum + count, 0);
   const duration = counts.length * transferInterval;
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   let frame: number | undefined;
   let start: number | undefined;
   let prepared = false;
   let played = false;
+  let readyToReplay = false;
 
-  const prepare = () => {
-    if (prepared) return;
-    prepared = true;
+  const reset = () => {
     sources.forEach((source, index) => renderCount(source, counts[index]));
     renderCount(wallet, 0);
   };
 
+  const prepare = () => {
+    if (prepared) return;
+    prepared = true;
+    reset();
+  };
+
   const finish = () => {
-    if (frame !== undefined) cancelAnimationFrame(frame);
+    const completedPlayback = frame !== undefined;
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+    }
     for (const source of sources) renderCount(source, 0);
     renderCount(wallet, total);
     observer.disconnect();
+    if (completedPlayback) {
+      readyToReplay = true;
+      example.dispatchEvent(new Event('bleib:replay-ready', { bubbles: true }));
+    }
   };
 
   const animate = (now: number) => {
@@ -56,12 +70,18 @@ function setUpTally(example: HTMLElement) {
     frame = requestAnimationFrame(animate);
   };
 
+  const play = () => {
+    readyToReplay = false;
+    start = undefined;
+    frame = requestAnimationFrame(animate);
+  };
+
   const sync = () => {
     if (example.hasAttribute(playAttribute)) {
       if (played) return;
       played = true;
       prepare();
-      frame = requestAnimationFrame(animate);
+      play();
     } else if (example.hasAttribute(waitingAttribute)) {
       prepare();
     } else if (prepared) {
@@ -71,6 +91,17 @@ function setUpTally(example: HTMLElement) {
 
   const observer = new MutationObserver(sync);
   observer.observe(example, { attributeFilter: [waitingAttribute, playAttribute] });
+  example.addEventListener('bleib:replay', () => {
+    if (!readyToReplay || !motion.matches || document.hidden) return;
+    reset();
+    play();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && frame !== undefined) finish();
+  });
+  motion.addEventListener('change', () => {
+    if (!motion.matches && frame !== undefined) finish();
+  });
   sync();
 }
 

@@ -1,12 +1,14 @@
 ---
 import ProductDemo from './ProductDemo.astro';
 import RichText from './RichText.astro';
+import { icon } from './icons';
 import { routes, t, type Lang } from '../i18n/strings';
 
 interface Props { lang: Lang }
 
 const { lang } = Astro.props;
 const { story } = t(lang);
+const replayLabel = lang === 'de' ? 'Animation erneut abspielen' : 'Replay animation';
 const copy = lang === 'de' ? {
   chat: ['Schreib wie gewohnt.', 'bleib ergänzt automatisch nur freigegebene Angaben, die deine Anfrage braucht.'],
   scattered: ['Deine Erinnerungen sind über KI-Anbieter verteilt.', 'In deinem eigenen, verschlüsselten Wallet sind sie an einem Ort.'],
@@ -39,12 +41,35 @@ const features = [
       <header class="feature-caption">
         <h3 id={`restart-${kind}-title`}>{title}</h3>{' '}<p><RichText text={detail} /></p>
       </header>
-      <div class="feature-stage">
+      <div class="feature-stage" data-feature-replay>
         <ProductDemo {lang} {kind} />
+        <div class="demo-replay-slot">
+          <button type="button" class="demo-replay" hidden
+            aria-label={replayLabel} aria-describedby={`restart-${kind}-title`} title={replayLabel}
+            set:html={icon('replay')} />
+        </div>
       </div>
     </article>
   ))}
 </section>
+
+<script>
+  for (const stage of document.querySelectorAll('[data-feature-replay]')) {
+    const example = stage.querySelector('[data-ownership-example], [data-autofill-example]');
+    const button = stage.querySelector<HTMLButtonElement>('.demo-replay');
+    if (!example || !button) continue;
+
+    stage.addEventListener('bleib:replay-ready', () => {
+      button.hidden = false;
+      button.removeAttribute('aria-disabled');
+    });
+    button.addEventListener('click', () => {
+      if (button.hasAttribute('aria-disabled')) return;
+      button.setAttribute('aria-disabled', 'true');
+      example.dispatchEvent(new Event('bleib:replay'));
+    });
+  }
+</script>
 
 <style>
   .restart-features {
@@ -67,7 +92,7 @@ const features = [
     min-inline-size: 0;
     color: var(--muted);
     font-size: var(--restart-body-size);
-    line-height: 1.45;
+    line-height: var(--restart-body-leading);
     text-wrap: pretty;
   }
 
@@ -97,12 +122,41 @@ const features = [
 
   .feature-stage {
     display: grid;
-    place-items: center;
+    align-content: center;
+    justify-items: center;
+    gap: .25rem;
     min-inline-size: 0;
     min-block-size: clamp(23.75rem, 42vw, 30rem);
     padding: clamp(1rem, 3vw, 2.5rem);
     border-radius: .75rem;
     background: var(--restart-panel);
+  }
+
+  .demo-replay-slot {
+    display: grid;
+    justify-items: center;
+    min-block-size: 1.75rem;
+  }
+
+  .demo-replay {
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .demo-replay:not([hidden]) { display: grid; }
+  .demo-replay :global(svg) { inline-size: 1rem; block-size: 1rem; }
+  .demo-replay[aria-disabled='true'] { opacity: .5; cursor: default; }
+  .demo-replay:not([aria-disabled]):hover { color: var(--ink); }
+
+  @media (prefers-reduced-motion: reduce), (scripting: none) {
+    .demo-replay-slot { display: none; }
   }
 
   @media (width < 54rem) {

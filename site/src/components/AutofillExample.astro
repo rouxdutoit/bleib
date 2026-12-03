@@ -50,8 +50,11 @@ const summary = lang === 'de'
 
     let visible = false;
     let entranceHandled = false;
+    let replayReady = false;
     let timer = 0;
     let stopTyping: (() => void) | undefined;
+
+    const announceReplayReady = () => example.dispatchEvent(new Event('bleib:replay-ready', { bubbles: true }));
 
     const clearTimer = () => {
       window.clearTimeout(timer);
@@ -67,11 +70,14 @@ const summary = lang === 'de'
         timer = window.setTimeout(() => {
           timer = 0;
           example.dataset.autofillPhase = 'filled';
+          replayReady = true;
+          announceReplayReady();
         }, revealPause);
       });
     };
 
     const showCompletedDraft = () => {
+      const replayInterrupted = replayReady && (timer !== 0 || stopTyping !== undefined);
       clearTimer();
       stopTyping?.();
       stopTyping = undefined;
@@ -79,6 +85,7 @@ const summary = lang === 'de'
         example.removeAttribute('data-autofill-phase');
         typed.textContent = prompt;
       }
+      if (replayInterrupted) announceReplayReady();
     };
 
     const sync = () => {
@@ -102,6 +109,7 @@ const summary = lang === 'de'
       if (timer) return;
       timer = window.setTimeout(() => {
         timer = 0;
+        if (!visible || document.hidden || motion.matches) return;
         entranceHandled = true;
         playEntrance();
       }, exampleReadingTime);
@@ -112,6 +120,14 @@ const summary = lang === 'de'
       sync();
     }, { threshold: visibilityThreshold });
     observer.observe(input);
+    example.addEventListener('bleib:replay', () => {
+      if (!replayReady || timer || stopTyping) return;
+      if (!visible || document.hidden || motion.matches) {
+        announceReplayReady();
+        return;
+      }
+      playEntrance();
+    });
     sync();
     motion.addEventListener('change', sync);
     document.addEventListener('visibilitychange', sync);
