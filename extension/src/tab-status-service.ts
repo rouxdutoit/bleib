@@ -35,10 +35,15 @@ export async function statusFor(tab: number, href: string, unlocked: boolean,
   return { site, status: tabStatus({ access, notOnSite: quietOnSite(preferences, site), recognised, unlocked, disconnected }) };
 }
 
+// The tab's own state on the toolbar badge. With nothing to show, null (not '') hands the tab back to the global badge,
+// so the pending-approval dot (mcp-bridge.ts) stays on AI tabs too; Chrome and Firefox both take null for a tab.
+export const tabBadgeText = (status: TabStatus | undefined) => status === 'page-changed' ? '!' : status === 'paused-on-site' ? 'Ⅱ' : null;
+
 export async function paintTabBadge(tab: number, href: string, unlocked: boolean) {
   const result = await statusFor(tab, href, unlocked);
-  const text = result?.status === 'page-changed' ? '!' : result?.status === 'paused-on-site' ? 'Ⅱ' : '';
-  await chrome.action?.setBadgeText({ tabId: tab, text }).catch(() => {});
+  // @types/chrome leaves null out of action.BadgeTextDetails although the API documents it for a tab.
+  const details = { tabId: tab, text: tabBadgeText(result?.status) } as unknown as chrome.action.BadgeTextDetails;
+  await chrome.action?.setBadgeText(details).catch(() => {});
 }
 
 export async function forgetTab(tab: number) {
