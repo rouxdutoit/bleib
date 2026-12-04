@@ -16,7 +16,7 @@ FILES = {
     '_locales/en/messages.json', '_locales/de/messages.json',
     'picker/save-static.bin', 'picker/request-static.bin',
     'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
-    'owner-icons/LICENSE.txt', 'owner-icons/claude-color.svg',
+    'owner-icons/LICENSE.txt', 'owner-icons/TRADEMARKS.md', 'owner-icons/claude-color.svg',
     'owner-icons/gemini-color.svg', 'owner-icons/openai.svg',
 } | {
     f'icons/{size}.png'
@@ -89,6 +89,10 @@ def check_notices(browser, notices):
     for component in COMPONENTS:
         assert f'== {component}' in sections, f'{NOTICES} is missing {component}'
         assert len(sections[f'== {component}']) > 400, f'{NOTICES} has no licence text for {component}'
+    trademarks = Path('src/owner-icons/TRADEMARKS.md').read_text().split('\n\n', 1)[1].strip()
+    assert trademarks in sections['== LobeHub Icons (MIT)'], f'{NOTICES} is missing the provider trademark notice'
+    openai_mark = (DIST / browser / 'owner-icons/openai.svg').read_bytes()
+    assert f'SHA-256 {sha256(openai_mark).hexdigest()}.' in trademarks, 'The OpenAI mark differs from the trademark notice'
     assert 'IBM' in notices and 'granite-embedding-97m-multilingual-r2' in notices
 
 
@@ -104,6 +108,7 @@ def check_source_archive():
         with ZipFile(path) as archive:
             for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets/fonts/OFL.txt',
                          'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt',
+                         'extension/src/owner-icons/TRADEMARKS.md',
                          'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/tools/bundled-licences.mjs'):
                 assert name in archive.namelist(), f'{path} is missing {name}'
         print(f'Checked source archive: {path}')
