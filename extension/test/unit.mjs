@@ -2466,7 +2466,7 @@ test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a
   const prompt = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] });
   const objectOnly = JSON.stringify({ ...JSON.parse(prompt), version: 2, memories: [{ text: 'I am vegetarian.', hints: ['dinner'] }] });
   const mixed = JSON.stringify({ ...JSON.parse(objectOnly), about: ['I work as a nurse.'] });
-  assert.equal(importAnswerText('chatgpt', reply([block(objectOnly)]), fresh()), undefined, 'an object-only v2 answer goes to paste pending the tour counter update');
+  assert.equal(importAnswerText('chatgpt', reply([block(objectOnly)]), fresh()), objectOnly, 'an object-only v2 answer is read from the new reply');
   assert.equal(importAnswerText('chatgpt', reply([block(mixed)]), fresh()), mixed);
   assert.equal(importAnswerText('chatgpt', reply([block(prompt), block(answer)]), fresh()), answer);
   // In the AI's own new reply an empty list is an answer: that AI remembers nothing (spike, 29 Nov 2026); a list with

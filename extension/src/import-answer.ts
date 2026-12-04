@@ -132,6 +132,12 @@ function objectEnd(text: string, start: number) {
   return -1;
 }
 
+export function answerItemText(item: unknown, version: unknown) {
+  if (typeof item === 'string') return item.trim();
+  if (version === 2 && item && typeof item === 'object' && 'text' in item && typeof item.text === 'string') return item.text.trim();
+  return '';
+}
+
 // A complete bleib-import object for this AI. In the AI's own reply after Send, a block with every list empty is an
 // answer too: that AI remembers nothing (spike: Claude with memory off), which is a result, not a wait. Elsewhere (the
 // clipboard) the prompt's own empty example never counts, so `empty` is false there.
@@ -142,10 +148,7 @@ export function answerObject(json: string, site?: ReplySite, empty = true) {
     if (value.source !== undefined && site && value.source !== site) return false;
     const lists = importGroups.filter(group => Array.isArray(value[group]));
     if (lists.length !== importGroups.length) return false;
-    const hasStrings = lists.some(group => (value[group] as unknown[]).some(item => typeof item === 'string' && item.trim()));
-    // The existing tour counts string items. Route a v2 answer without strings to Paste Answer so it cannot be called empty.
-    if (value.version === 2 && !hasStrings && lists.some(group => (value[group] as unknown[]).length)) return false;
-    return empty || hasStrings;
+    return empty || lists.some(group => (value[group] as unknown[]).some(item => answerItemText(item, value.version)));
   } catch { return false; }
 }
 

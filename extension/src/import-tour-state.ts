@@ -5,7 +5,7 @@ import { downloadQuery, matchesExport } from './export-download';
 import { grantSite, providerTextAccess } from './provider-consent';
 import { memorySettingsUrl, isMemorySettings } from './memory-guide';
 import { importGroups, importLimit } from '../../wallet/src/provider-reply';
-import { answerObject } from './import-answer';
+import { answerItemText, answerObject } from './import-answer';
 import { releaseImportClipboard } from './import-clipboard';
 import { emptyMemoryKey, tourKey } from './import-checklist';
 import { continueImport, importInterruption, interruptImport, type ImportInterruption } from './import-interruption';
@@ -110,7 +110,7 @@ async function giveBackTabs(tour: Tour, keep?: number) {
 function answerLists(text: string) {
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
-    return importGroups.map(group => Array.isArray(value[group]) ? (value[group] as unknown[]).filter(item => typeof item === 'string' && item.trim()).length : -1);
+    return importGroups.map(group => Array.isArray(value[group]) ? (value[group] as unknown[]).filter(item => answerItemText(item, value.version)).length : -1);
   } catch { return []; }
 }
 // Every list is there and empty: the AI remembers nothing about the person.
