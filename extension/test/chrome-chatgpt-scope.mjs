@@ -210,7 +210,7 @@ export async function checkChatGptScope(dist) {
       await sheet.waitFor({ state: 'detached' });
     }
     assert.ok(movable >= 1, 'no ChatGPT account could switch Always Add');
-    assert.ok(footnotes.includes('bleib can’t tell which ChatGPT account this is, so it asks each time. Add a detail in ChatGPT and answer Personal or Work.'),
+    assert.ok(footnotes.includes('bleib can’t verify this account, so choose Add each time.'),
       'the account bleib can’t name has no footnote that says why: ' + JSON.stringify(footnotes));
   } finally {
     await browser?.close();

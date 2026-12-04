@@ -58,10 +58,10 @@ export const english = {
   turnOnLine: (name: string) => `bleib adds to ${name} again in this account, with the choices it had.`,
   automaticChoice: 'Always add everyday details', connectedAIs: 'AIs', noAIs: 'Connected AIs will appear here.',
   // Why the switch stays off, and what to do (LOOPFIX 8).
-  automaticBlocked: (code: string, name: string, site?: string) => code === 'automatic_account'
-    ? `bleib can’t tell which ${name} account this is, so it asks each time.` + (site === 'chatgpt' ? ` Add a detail in ${name} and answer Personal or Work.` : '')
+  automaticBlocked: (code: string, name: string) => code === 'automatic_account'
+    ? 'bleib can’t verify this account, so choose Add each time.'
     : code === 'automatic_share' ? `Add a detail in ${name} once first.` : `Choose Always Add on an ask in ${name} first.`,
-  automatic_account: 'bleib can’t tell which account this is, so it asks each time.', automatic_share: 'Add a detail in this AI once first.',
+  automatic_account: 'bleib can’t verify this account, so choose Add each time.', automatic_share: 'Add a detail in this AI once first.',
   automatic_choose: 'Choose Always Add on an ask in this AI first.',
   accessDecisions: 'Sharing choices', remove: 'Remove', privateKinds: 'Always ask for these categories',
   tools: 'Installed tools', connections: 'Browser connections', connect: 'Connect', connected: 'Connected',
@@ -158,10 +158,10 @@ export const deutsch: typeof english = {
   turnOnTitle: (name: string) => `bleib für ${name} einschalten?`, turnOn: 'Einschalten',
   turnOnLine: (name: string) => `bleib ergänzt ${name} in diesem Konto wieder, mit den Einstellungen von vorher.`,
   automaticChoice: 'Alltägliche Angaben immer hinzufügen', connectedAIs: 'KIs', noAIs: 'Hier erscheinen deine verbundenen KIs.',
-  automaticBlocked: (code: string, name: string, site?: string) => code === 'automatic_account'
-    ? `bleib kann nicht erkennen, welches ${name}-Konto das ist, und fragt deshalb jedes Mal.` + (site === 'chatgpt' ? ` Füge in ${name} eine Angabe hinzu und antworte mit Privat oder Arbeit.` : '')
+  automaticBlocked: (code: string, name: string) => code === 'automatic_account'
+    ? 'bleib kann dieses Konto nicht eindeutig erkennen. Wähle deshalb jedes Mal Hinzufügen.'
     : code === 'automatic_share' ? `Füge zuerst einmal eine Angabe in ${name} hinzu.` : `Wähle zuerst bei einem Vorschlag in ${name} „Immer hinzufügen“.`,
-  automatic_account: 'bleib kann nicht erkennen, welches Konto das ist, und fragt deshalb jedes Mal.', automatic_share: 'Füge zuerst einmal eine Angabe in dieser KI hinzu.',
+  automatic_account: 'bleib kann dieses Konto nicht eindeutig erkennen. Wähle deshalb jedes Mal Hinzufügen.', automatic_share: 'Füge zuerst einmal eine Angabe in dieser KI hinzu.',
   automatic_choose: 'Wähle zuerst bei einem Vorschlag in dieser KI „Immer hinzufügen“.',
   accessDecisions: 'Freigaben', remove: 'Entfernen', privateKinds: 'Bei diesen Kategorien immer fragen',
   tools: 'Installierte Programme', connections: 'Browser-Verbindungen', connect: 'Verbinden', connected: 'Verbunden',

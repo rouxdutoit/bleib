@@ -286,7 +286,7 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
   // apply; it never flips and snaps back (LOOPFIX 8).
   const blocked = !ai.automatic && ai.browserSite ? ai.automaticBlocked : undefined;
   automatic.disabled = Boolean(blocked) || !ai.introduced && !ai.automatic;
-  const why = element('p', blocked ? copy.automaticBlocked(blocked, ai.name, ai.browserSite) : '', 'secondary automatic-footnote');
+  const why = element('p', blocked ? copy.automaticBlocked(blocked, ai.name) : '', 'secondary automatic-footnote');
   why.hidden = !blocked;
   let disconnected = false;
   const status = () => disconnected ? copy.disconnected : paused ? copy.paused : automatic.checked ? copy.automatic : copy.suggests;
@@ -302,7 +302,7 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
       automatic.checked = !automatic.checked;
       if (/^automatic_/u.test(result.state)) {
         output.replaceChildren();
-        why.textContent = copy.automaticBlocked(result.state, ai.name, ai.browserSite);
+        why.textContent = copy.automaticBlocked(result.state, ai.name);
         why.hidden = false;
         automatic.disabled = true;
         return;
