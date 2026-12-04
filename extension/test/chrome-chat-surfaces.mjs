@@ -80,16 +80,15 @@ for (const locale of ['en-US', 'de-DE']) {
         } while (performance.now() < end);
         throw new Error(`${locale} ${label}: ${JSON.stringify(value)}`);
       };
-      // The service worker stops as Chrome stops an idle one: the wallet's in-memory Undo tickets go with it.
+      // The service worker stops as Chrome stops an idle one, the wallet's in-memory Undo tickets with it, the way
+      // chrome-autolock.mjs stops it. The next message starts a new worker.
       const stopWorker = async () => {
-        const worker = s.context.serviceWorkers().find(item => item.url().startsWith(s.base));
-        const stopped = worker && new Promise(done => worker.once('close', done));
-        const cdp = await s.context.newCDPSession(s.owner);
-        try {
-          await cdp.send('ServiceWorker.enable');
-          await cdp.send('ServiceWorker.stopAllWorkers');
-        } finally { await cdp.detach(); }
-        if (stopped) await Promise.race([stopped, delay(10_000).then(() => { throw new Error(`${locale} the service worker did not stop`); })]);
+        const workers = async () => (await s.browser.protocol.send('Target.getTargets')).targetInfos
+          .filter(target => target.type === 'service_worker' && target.url === s.base + '/background.js').map(target => target.targetId);
+        const running = await workers();
+        assert.ok(running.length, `${locale} no service worker to stop`);
+        for (const targetId of running) await s.browser.protocol.send('Target.closeTarget', { targetId });
+        await until(workers, ids => !ids.some(id => running.includes(id)), 'the service worker did not stop');
       };
       // bleib's card is in a closed shadow root: the approval line is read through the protocol, as the geometry checks do.
       const approvalLines = async cdp => {
