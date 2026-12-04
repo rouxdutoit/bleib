@@ -219,6 +219,13 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `8000ms` |
 | `--notification-tip-time` | `10000ms` |
+| `--feedback-preview-fade` | `400ms` |
+| `--feedback-preview-slide` | `550ms` |
+| `--feedback-preview-slide-curve` | `cubic-bezier(.45, 0, .25, 1)` |
+| `--feedback-preview-delay` | `150ms` |
+| `--feedback-preview-context-delay` | `510ms` |
+| `--feedback-preview-caption-height` | `2lh` |
+| `--feedback-preview-segment-fill` | `var(--cell)`, `color-mix(in srgb, var(--fill), var(--ink) 24%)` |
 | `--chat-ask-height` | `var(--space-10)` |
 | `--chat-ask-button-height` | `var(--target-accessory)` |
 | `--chat-ask-mark` | `var(--space-4)` |
