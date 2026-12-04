@@ -27,3 +27,7 @@ Then check the package:
 - `dpkg-deb --contents` lists every path as `root/root` with the same date, directories and programs as `rwxr-xr-x` and other files as `rw-r--r--`.
 - In a tree extracted with `dpkg-deb -R`, `md5sum -c DEBIAN/md5sums` passes.
 - `lintian bleib-wallet_*.deb` reports policy problems. A self-contained app in `/opt/bleib` expects some tags, such as `dir-or-file-in-opt`.
+
+## Open before release
+
+- ONNX Runtime's native library contains third-party code such as Protocol Buffers and Abseil. The `onnxruntime-node` npm package does not include ONNX Runtime's `ThirdPartyNotices.txt`, so the `.deb` does not ship it yet. The copyright file points to the upstream copy.

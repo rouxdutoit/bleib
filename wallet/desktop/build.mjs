@@ -10,6 +10,9 @@ import { noticeFile } from '../tools/bundled-licences.mjs';
 // The package ships the running Node binary, so one pinned version keeps builds identical.
 const pinnedNode = 'v24.22.2';
 const maintainer = 'bleib <hello@bleib.dev>';
+// npm licences the package may ship; Debian keeps full texts of the second list in /usr/share/common-licenses.
+const allowedLicences = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'CC0-1.0'];
+const debianLicences = ['Apache-2.0', 'CC0-1.0'];
 const wallet = fileURLToPath(new URL('..', import.meta.url));
 const { version, homepage, repository } = JSON.parse(await readFile(join(wallet, 'package.json'), 'utf8'));
 const root = resolve(wallet, '../extension/dist/desktop');
@@ -181,14 +184,21 @@ async function isProgram(path) {
 // Debian's machine-readable copyright format. npm packages are read from their own manifests, so a new dependency cannot go unlisted.
 async function copyright(resources) {
   const field = text => text.replaceAll('\n', '\n ');
+  const owner = '2026 Ruan du Toit';
+  const bundled = `${owner}\nThe authors of the bundled components named in THIRD-PARTY-NOTICES.txt`;
   const stanzas = [
-    ['*', '2026 bleib', 'AGPL-3.0-or-later'],
-    ['opt/bleib/resources/node', 'Node.js contributors', 'MIT',
-      'The Node.js binary contains further components under their own terms.\n/opt/bleib/resources/LICENSE-Node.js lists every one.'],
+    ['*', owner, 'AGPL-3.0-or-later'],
+    ['opt/bleib/resources/dist/mcp-runtime.cjs', bundled, 'AGPL-3.0-or-later and MIT and ISC and BSD-3-Clause',
+      'Combines bleib\'s code with the npm packages listed in THIRD-PARTY-NOTICES.txt\nnext to it.'],
+    ['opt/bleib/resources/owner/owner.js', bundled, 'AGPL-3.0-or-later and MIT and BSD-3-Clause and Apache-2.0',
+      'Combines bleib\'s code with the npm packages and the Google Material Symbols\noutlines listed in THIRD-PARTY-NOTICES.txt next to it.'],
+    ['opt/bleib/resources/node', 'Node.js contributors', 'MIT and other', 'MIT for Node.js itself; see the other license below for the rest.'],
     ['opt/bleib/resources/node_modules/*', 'The authors named in the license file of each package', 'MIT'],
     ...await npmStanzas(resources),
     ['opt/bleib/resources/node_modules/onnxruntime-node/* opt/bleib/resources/node_modules/onnxruntime-common/*', 'Microsoft Corporation', 'MIT',
       'The ONNX Runtime text is in /opt/bleib/resources/picker/LICENSE-ONNXRUNTIME.'],
+    ['opt/bleib/resources/node_modules/onnxruntime-node/bin/*', 'Microsoft Corporation', 'MIT and other',
+      'MIT for ONNX Runtime itself; see the other license below for the rest.'],
     ['opt/bleib/resources/picker/encoder.onnx.gz opt/bleib/resources/picker/tokenizer.json opt/bleib/resources/picker/tokenizer_config.json',
       'Sentence Transformers, Microsoft and Xenova', 'Apache-2.0', 'See /opt/bleib/resources/picker/NOTICE.'],
     ['opt/bleib/resources/owner/fonts/*', '2016 The Inter Project Authors', 'OFL-1.1'],
@@ -200,10 +210,7 @@ async function copyright(resources) {
   return [`Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: bleib
 Upstream-Contact: ${maintainer}
-Source: ${repository.url.replace(/^git\+|\.git$/gu, '')}
-Comment: dist/mcp-runtime.cjs and owner/owner.js in /opt/bleib/resources bundle
- third-party packages. THIRD-PARTY-NOTICES.txt next to each lists them with
- their license texts.`,
+Source: ${repository.url.replace(/^git\+|\.git$/gu, '')}`,
   ...stanzas.map(([files, holder, licence, comment]) =>
     `Files: ${files}\nCopyright: ${field(holder)}\nLicense: ${licence}${comment ? `\nComment: ${field(comment)}` : ''}`),
   ...names.map(name => `License: ${name}\n${licenceText(name)}`),
@@ -215,18 +222,23 @@ async function npmStanzas(resources) {
   const stanzas = [];
   for (const folder of Object.keys(packages).sort()) {
     const { name, license, author } = JSON.parse(await readFile(join(resources, folder, 'package.json'), 'utf8'));
-    // SPDX expressions map to DEP-5 ones; anything else needs a person to read the terms first.
-    const licence = license?.replace(/^\((.*)\)$/u, '$1').replaceAll(' OR ', ' or ').replaceAll(' AND ', ' and ');
-    if (!/^[\w.+-]+(?: (?:and|or) [\w.+-]+)*$/u.test(licence ?? '')) throw new Error(`Check the licence of ${name} before packaging it.`);
-    if (licence !== 'MIT') stanzas.push([`opt/bleib/resources/${folder}/*`, await holders(join(resources, folder), name, author), licence]);
+    // SPDX expressions map to DEP-5 ones; a licence outside the list needs a person to read its terms first.
+    const licence = String(license ?? '').replace(/^\((.*)\)$/u, '$1').replaceAll(' OR ', ' or ').replaceAll(' AND ', ' and ');
+    const ids = licence.split(/ (?:and|or) /u);
+    if (!ids.every(id => allowedLicences.includes(id))) throw new Error(`Check the licence of ${name} (${license}) before packaging it.`);
+    if (licence === 'MIT') continue;
+    const file = (await readdir(join(resources, folder))).sort().find(entry => /^(?:licen[cs]e|copying)/iu.test(entry));
+    const text = file ? await readFile(join(resources, folder, file), 'utf8') : '';
+    // The copyright file points to the package's own text for licences Debian does not keep.
+    if (!text && ids.some(id => id !== 'MIT' && !debianLicences.includes(id))) throw new Error(`${name} has no licence file to ship.`);
+    stanzas.push([`opt/bleib/resources/${folder}/*`, holders(text, name, author), licence]);
   }
   return stanzas;
 }
 
-// Copyright lines from the package's licence file, else its author.
-async function holders(folder, name, author) {
-  const file = (await readdir(folder)).find(entry => /^(?:licen[cs]e|copying)/iu.test(entry));
-  const lines = (file ? await readFile(join(folder, file), 'utf8') : '').split('\n')
+// Copyright lines from the package's licence text, else its author.
+function holders(text, name, author) {
+  const lines = text.split('\n')
     .filter(line => /^\s*copyright\s*(?:\(c\)|©|\d)/iu.test(line))
     .map(line => line.trim().replace(/^copyright\s*(?:\(c\)|©)?\s*/iu, ''));
   return [...new Set(lines)].join('\n') || (typeof author === 'string' ? author.replace(/\s*[<(].*$/u, '') : author?.name) || `The ${name} authors`;
@@ -234,7 +246,7 @@ async function holders(folder, name, author) {
 
 // Long texts point to a shipped file or to the copies Debian keeps in /usr/share/common-licenses.
 function licenceText(name) {
-  if (['Apache-2.0', 'CC0-1.0', 'MPL-2.0'].includes(name)) return ` On Debian systems, the full text is in /usr/share/common-licenses/${name}.`;
+  if (debianLicences.includes(name)) return ` On Debian systems, the full text is in /usr/share/common-licenses/${name}.`;
   return {
     'AGPL-3.0-or-later': ` This program is free software: you can redistribute it and/or modify it
  under the terms of the GNU Affero General Public License as published by
@@ -266,5 +278,12 @@ function licenceText(name) {
  TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
  SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`,
     'OFL-1.1': ' The full text is in /opt/bleib/resources/owner/fonts/OFL.txt.',
+    other: ` The Node.js binary also contains OpenSSL, ICU, V8, libuv, zlib, brotli,
+ nghttp2, llhttp, undici and other components under their own terms. Their
+ notices are in /opt/bleib/resources/LICENSE-Node.js.
+ .
+ The ONNX Runtime library in onnxruntime-node/bin also contains third-party
+ code such as Protocol Buffers, Abseil and ONNX. ONNX Runtime's
+ ThirdPartyNotices.txt at https://github.com/microsoft/onnxruntime lists it.`,
   }[name] ?? ' The full text, with its copyright notice, is in the license file of each\n package under /opt/bleib/resources/node_modules that uses it.';
 }
