@@ -57,7 +57,7 @@ plan_head_after: a50de5887de922312f4c379ca38b351d045754a1
 
 - `client-connect.ts`: `codexTools`, `codexApprovalBlock`, `codexToolSettings` (absent/present/conflict), a private `connectCodex` routine and `removeCodexClient`. The config root comes from `CODEX_HOME` or `~/.codex`, and a symlinked root is refused before any Codex command runs. `writeConfig` now accepts `Uint8Array`, so all writes and the rollback are byte-exact (Buffer concat, no UTF-8 round trip).
 - `mcp-install.ts`: `disconnectMcp(client, browser?, home?)` routes `claude-code` and `codex`. Any other client gets the usage error.
-- `cli.ts`: help text `disconnect claude-code|codex [--browser chrome|edge|firefox]`, Codex disconnect messages, and the connect line `Codex won't ask before using bleib; bleib asks you before sharing anything.`
+- `cli.ts`: help text `disconnect claude-code|codex [--browser chrome|edge|firefox]`, Codex disconnect messages, and the connect line, corrected in review to say exactly when bleib asks: `Codex won’t ask before using bleib. bleib asks you before Codex sees anything, unless you chose Always Add for Codex. It always asks before sharing private details like health or money.`
 - Tests: a fake `codex` comes first on PATH and runs only with a throwaway `CODEX_HOME`/`HOME` inside the temp root. The CLI tests are cases a-g. There are 11 classifier checks and 3 wallet consent tests.
 - Docs: one added paragraph each in the EN/DE pilot guides, the architecture note and `wallet/docs/setup.md`. No existing line changed (0 deleted lines against `9db3a7d`).
 

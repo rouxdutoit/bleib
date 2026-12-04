@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
+import { codexDisclosure } from './client-connect.js';
 import { desktop } from './desktop.js';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -159,7 +160,7 @@ async function main(argv: string[]) {
         const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
           profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
         console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
-        if (first === 'codex') console.log("Codex won't ask before using bleib; bleib asks you before sharing anything.");
+        if (first === 'codex') console.log(codexDisclosure);
         const skill = codingClient.safeParse(first).success ? skillFolderPath(codingClient.parse(first), '~') : undefined;
         if (skill) console.log('With automatic file updates on, bleib also keeps the skill in ' + skill + ' current.');
         break;

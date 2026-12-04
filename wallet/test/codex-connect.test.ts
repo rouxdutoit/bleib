@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { codexApprovalBlock, codexToolSettings } from '../src/client-connect.js';
+import { codexApprovalBlock, codexDisclosure, codexToolSettings } from '../src/client-connect.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
@@ -252,7 +252,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(count(connected, 'approval_mode = "approve"')).toBe(3);
     expect(connected).not.toContain('default_tools_approval_mode');
     expect(count(connected, 'approval_policy = "never"')).toBe(1);
-    expect(first.stdout).toContain("Codex won't ask before using bleib; bleib asks you before sharing anything.");
+    expect(first.stdout.split('\n')).toContain(codexDisclosure);
 
     // (b) a second connect changes nothing.
     const second = await run(['connect', 'codex']);
@@ -500,6 +500,18 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await read()).toBe(afterChrome);
     expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
     expect(await read()).toBe(original);
+  });
+});
+
+// The printed line and the guides make the same, accurate promise: Always Add shares everyday details without asking.
+describe('Codex disclosure', () => {
+  it('says exactly when bleib asks, in the CLI and both guides', async () => {
+    expect(codexDisclosure).toBe('Codex won’t ask before using bleib. bleib asks you before Codex sees anything, ' +
+      'unless you chose Always Add for Codex. It always asks before sharing private details like health or money.');
+    const guide = (name: string) => readFile(fileURLToPath(new URL(`../../docs/pilot/${name}`, import.meta.url)), 'utf8');
+    expect(await guide('mcp-en.md')).toContain(codexDisclosure);
+    expect(await guide('mcp-de.md')).toContain('bleib fragt dich, bevor Codex etwas sieht, außer du hast für Codex „Immer hinzufügen“ gewählt. ' +
+      'Bei privaten Angaben wie Gesundheit oder Geld fragt bleib jedes Mal.');
   });
 });
 

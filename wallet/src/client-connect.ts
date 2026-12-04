@@ -148,6 +148,9 @@ export async function updateClientJson(root: string, file: string, update: (sett
 
 export type ExtensionServer = 'bleib-extension' | 'bleib-edge';
 
+// What Codex pre-approval means for the person; docs/pilot/mcp-en.md says the same.
+export const codexDisclosure = 'Codex won’t ask before using bleib. bleib asks you before Codex sees anything, unless you chose Always Add for Codex. It always asks before sharing private details like health or money.';
+
 // Alphabetical, the order Codex writes tool tables in, so the block survives Codex rewriting the file.
 export const codexTools = ['bleib_context_request', 'bleib_propose_memory', 'bleib_status'] as const;
 const lastCodexTool = codexTools[codexTools.length - 1]!;
