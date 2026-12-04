@@ -177,7 +177,7 @@ const en: Docs = {
     hub: [
       { to: 'permissions', t: 'Permissions', d: 'When bleib asks before sharing.', icon: 'check' },
       { to: 'receipts', t: 'Receipts', d: 'What bleib shared and with whom.', icon: 'fingerprint' },
-      { to: 'works', t: 'Works with', d: INSTALL.launched ? 'ChatGPT and Claude.' : 'ChatGPT, Claude and Gemini.', icon: 'code' },
+      { to: 'works', t: 'Works with', d: 'ChatGPT, Claude and Gemini.', icon: 'code' },
       { to: 'standards', t: 'Standards', d: 'The open formats bleib uses.', icon: 'verified_user' },
     ],
     sections: [
@@ -248,7 +248,7 @@ const en: Docs = {
             head: 'bleib',
             yes: 'Yes',
             rows: [
-              INSTALL.launched ? 'One memory for ChatGPT and Claude' : 'One memory for ChatGPT, Claude and Gemini',
+              'One memory for ChatGPT, Claude and Gemini',
               'Encrypted on your device',
               'You choose per chat',
               'A receipt for every share',
@@ -260,14 +260,14 @@ const en: Docs = {
       {
         id: 'recovery',
         h: 'Get your memory back',
-        blocks: [{ p: `When bleib offers to protect your bleib, save both files: your recovery kit and an encrypted backup. Keep them somewhere other than this computer. You need both to restore your bleib in a new browser. The recovery kit is plain text that opens your bleib, so keep it private.${LAUNCH.sync ? '' : ' Until you’ve saved them, your memories live only on this device.'}` }],
+        blocks: [{ p: `When bleib offers to protect your bleib, save both files: your recovery kit and an encrypted backup. Keep them somewhere other than this computer. You need both to restore your bleib in a new browser. The recovery kit is plain text that opens your bleib, so keep it private. ${LAUNCH.sync ? 'Until you’ve saved them or turned on sync, your memories live only on this device.' : 'Until you’ve saved them, your memories live only on this device.'}` }],
       },
     ],
   },
   works: {
     title: 'Works with your AI',
-    visual: INSTALL.launched ? undefined : 'portability',
-    description: INSTALL.launched ? 'Use your memory in ChatGPT, Claude and supported AI apps.' : 'Use your memory in ChatGPT, Claude and Gemini.',
+    visual: 'portability',
+    description: INSTALL.launched ? 'Use your memory in ChatGPT, Claude, Gemini and supported AI apps.' : 'Use your memory in ChatGPT, Claude and Gemini.',
     intro: [INSTALL.launched ? 'Use the bleib extension on a computer with Chrome or Edge 116 or later, or Firefox 140 or later. Passkeys in Firefox need version 150 or later. Safari is coming later.' : 'The bleib browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later, on a computer. Passkeys in Firefox need version 150 or later. It works on recognised pages on these three sites, and it works in the EU.'],
     sections: [
       {
@@ -277,12 +277,11 @@ const en: Docs = {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
               { t: 'Claude', d: 'claude.ai', ai: 'Claude' },
-              ...(!INSTALL.launched ? [{ t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' }] : []),
+              { t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' },
             ],
           },
           { p: 'On these sites bleib can save everyday preferences, each with a × to undo, and suggest a line about you for each new chat. If a site changes, bleib pauses until it recognises the page again.' },
           ...(INSTALL.launched ? [
-            { p: 'Support for the Gemini consumer app is coming later.' },
             { p: `[Install bleib](${routes.install.en}).` },
           ] : []),
         ],
@@ -697,7 +696,7 @@ const de: Docs = {
     hub: [
       { to: 'permissions', t: 'Berechtigungen', d: 'Wann bleib dich vor dem Teilen fragt.', icon: 'check' },
       { to: 'receipts', t: 'Belege', d: 'Was bleib mit wem geteilt hat.', icon: 'fingerprint' },
-      { to: 'works', t: 'Kompatibilität', d: INSTALL.launched ? 'ChatGPT und Claude.' : 'ChatGPT, Claude und Gemini.', icon: 'code' },
+      { to: 'works', t: 'Kompatibilität', d: 'ChatGPT, Claude und Gemini.', icon: 'code' },
       { to: 'standards', t: 'Standards', d: 'Die offenen Formate von bleib.', icon: 'verified_user' },
     ],
     sections: [
@@ -768,7 +767,7 @@ const de: Docs = {
             head: 'bleib',
             yes: 'Ja',
             rows: [
-              INSTALL.launched ? 'Ein Gedächtnis für ChatGPT und Claude' : 'Ein Gedächtnis für ChatGPT, Claude und Gemini',
+              'Ein Gedächtnis für ChatGPT, Claude und Gemini',
               'Verschlüsselt auf deinem Gerät',
               'Du entscheidest pro Chat',
               'Ein Beleg für jede Freigabe',
@@ -780,14 +779,14 @@ const de: Docs = {
       {
         id: 'recovery',
         h: 'Dein Gedächtnis zurückholen',
-        blocks: [{ p: `Wenn bleib anbietet, dein bleib zu schützen, speichere beide Dateien: dein Wiederherstellungspaket und eine verschlüsselte Sicherung. Bewahre sie außerhalb dieses Computers auf. Um dein bleib in einem neuen Browser wiederherzustellen, brauchst du beide. Das Wiederherstellungspaket ist eine lesbare Textdatei, die dein bleib öffnet, also halte es privat.${LAUNCH.sync ? '' : ' Bis du beide gespeichert hast, liegen deine Erinnerungen nur auf diesem Gerät.'}` }],
+        blocks: [{ p: `Wenn bleib anbietet, dein bleib zu schützen, speichere beide Dateien: dein Wiederherstellungspaket und eine verschlüsselte Sicherung. Bewahre sie außerhalb dieses Computers auf. Um dein bleib in einem neuen Browser wiederherzustellen, brauchst du beide. Das Wiederherstellungspaket ist eine lesbare Textdatei, die dein bleib öffnet, also halte es privat. ${LAUNCH.sync ? 'Bis du beide gespeichert oder die Synchronisierung eingeschaltet hast, liegen deine Erinnerungen nur auf diesem Gerät.' : 'Bis du beide gespeichert hast, liegen deine Erinnerungen nur auf diesem Gerät.'}` }],
       },
     ],
   },
   works: {
     title: 'Funktioniert mit deiner KI',
-    visual: INSTALL.launched ? undefined : 'portability',
-    description: INSTALL.launched ? 'Nutze dein Gedächtnis in ChatGPT, Claude und unterstützten KI-Apps.' : 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
+    visual: 'portability',
+    description: INSTALL.launched ? 'Nutze dein Gedächtnis in ChatGPT, Claude, Gemini und unterstützten KI-Apps.' : 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
     intro: [INSTALL.launched ? 'Nutze die bleib-Erweiterung auf dem Computer in Chrome oder Edge ab Version 116 oder in Firefox ab Version 140. Für Passkeys in Firefox brauchst du mindestens Version 150. Safari kommt später.' : 'Die Browser-Erweiterung ist in Entwicklung, für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer. Passkeys in Firefox brauchen Version 150 oder neuer. Sie funktioniert auf Seiten dieser drei Anbieter, die bleib erkennt, auch in der EU.'],
     sections: [
       {
@@ -797,12 +796,11 @@ const de: Docs = {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
               { t: 'Claude', d: 'claude.ai', ai: 'Claude' },
-              ...(!INSTALL.launched ? [{ t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' }] : []),
+              { t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' },
             ],
           },
           { p: 'Auf diesen Seiten kann bleib alltägliche Vorlieben speichern, jede mit einem × zum Rückgängigmachen, und für jeden neuen Chat eine Zeile über dich vorschlagen. Ändert sich eine Seite, pausiert bleib, bis es sie wieder erkennt.' },
           ...(INSTALL.launched ? [
-            { p: 'Unterstützung für die Gemini-App folgt später.' },
             { p: `[bleib installieren](${routes.install.de}).` },
           ] : []),
         ],

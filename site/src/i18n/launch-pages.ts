@@ -27,11 +27,11 @@ const sync: Record<Lang, DocPage> = {
   en: {
     title: 'Sync your memory',
     description: 'Keep your bleib memory up to date across Chrome, Edge and Firefox with optional encrypted sync.',
-    intro: ['Use the same memory in bleib on your computers. Sync is optional, encrypted and free.'],
+    intro: [`Use the same memory in bleib on your computers. Sync is optional and encrypted.${LAUNCH.free ? ' It’s free.' : ''}`],
     sections: [
       {
         h: 'Turn on sync',
-        blocks: [{ p: 'Open Settings in the bleib extension and turn on sync. You’ll create a free bleib account with a passkey.' }],
+        blocks: [{ p: 'Open Settings in the bleib extension and turn on sync. You’ll create a bleib account with a passkey.' }],
       },
       {
         h: 'Add a device',
@@ -40,13 +40,14 @@ const sync: Record<Lang, DocPage> = {
       {
         h: 'What syncs',
         blocks: [
-          { list: ['Your memories and their history', 'Deletions', 'Privacy labels, with the stricter label taking precedence', 'Receipts for shared memories'] },
+          { list: ['Your memories and their history, except memories marked Private', 'Deletions', 'Privacy labels, with the stricter label taking precedence', 'Receipts for shared memories'] },
           ...(LAUNCH.postQuantum ? [{ p: 'Sync uses the same kind of post-quantum hybrid keys as the memories on your device.' }] : []),
         ],
       },
       {
         h: 'What stays on each device',
-        blocks: [{ list: ['Your working rules and packs', 'Which AI apps and sites may use your bleib', 'Permissions and consent', 'Settings and pairing keys'] }],
+        blocks: [{ list: ['Memories marked Private, and receipts for sharing them', 'Your working rules and packs, and their receipts', 'Which AI apps and sites may use your bleib', 'Permissions and consent', 'Settings and pairing keys'] },
+          { p: 'If you mark a memory Private after it synced, it stops syncing. Your other devices keep their copy, also marked Private.' }],
       },
       {
         h: 'What our sync server can’t see',
@@ -72,7 +73,7 @@ const sync: Record<Lang, DocPage> = {
         ],
       },
       {
-        h: 'Sync is free',
+        h: 'Security and privacy',
         blocks: [{ p: `Read more about [security](${routes.security.en}) and see our [privacy notice](${routes.privacy.en}).` }],
       },
     ],
@@ -80,11 +81,11 @@ const sync: Record<Lang, DocPage> = {
   de: {
     title: 'Dein Gedächtnis synchronisieren',
     description: 'Halte dein Gedächtnis in Chrome, Edge und Firefox mit der optionalen verschlüsselten Synchronisierung auf dem gleichen Stand.',
-    intro: ['Nutze auf deinen Computern dasselbe Gedächtnis in bleib. Die Synchronisierung ist freiwillig, verschlüsselt und kostenlos.'],
+    intro: [`Nutze auf deinen Computern dasselbe Gedächtnis in bleib. Die Synchronisierung ist freiwillig und verschlüsselt.${LAUNCH.free ? ' Sie ist kostenlos.' : ''}`],
     sections: [
       {
         h: 'Synchronisierung einschalten',
-        blocks: [{ p: 'Öffne die Einstellungen in der bleib-Erweiterung und schalte die Synchronisierung ein. Dabei legst du ein kostenloses bleib-Konto mit einem Passkey an.' }],
+        blocks: [{ p: 'Öffne die Einstellungen in der bleib-Erweiterung und schalte die Synchronisierung ein. Dabei legst du ein bleib-Konto mit einem Passkey an.' }],
       },
       {
         h: 'Ein Gerät hinzufügen',
@@ -93,13 +94,14 @@ const sync: Record<Lang, DocPage> = {
       {
         h: 'Was synchronisiert wird',
         blocks: [
-          { list: ['Deine Erinnerungen und ihr Verlauf', 'Löschungen', 'Datenschutzkennzeichnungen, wobei die strengere gilt', 'Belege für geteilte Erinnerungen'] },
+          { list: ['Deine Erinnerungen und ihr Verlauf, außer Erinnerungen, die als privat markiert sind', 'Löschungen', 'Datenschutzkennzeichnungen, wobei die strengere gilt', 'Belege für geteilte Erinnerungen'] },
           ...(LAUNCH.postQuantum ? [{ p: 'Für die Synchronisierung nutzt bleib die gleiche Art von Post-Quanten-Hybridschlüsseln wie für die Erinnerungen auf deinem Gerät.' }] : []),
         ],
       },
       {
         h: 'Was auf dem jeweiligen Gerät bleibt',
-        blocks: [{ list: ['Deine Arbeitsregeln und Regelpakete', 'Welche KI-Apps und Websites dein bleib nutzen dürfen', 'Berechtigungen und Freigaben', 'Einstellungen und Schlüssel für lokale App-Verbindungen'] }],
+        blocks: [{ list: ['Als privat markierte Erinnerungen und die Belege, wenn du sie teilst', 'Deine Arbeitsregeln und Regelpakete samt ihren Belegen', 'Welche KI-Apps und Websites dein bleib nutzen dürfen', 'Berechtigungen und Freigaben', 'Einstellungen und Schlüssel für lokale App-Verbindungen'] },
+          { p: 'Markierst du eine Erinnerung als privat, nachdem sie synchronisiert wurde, wird sie nicht mehr synchronisiert. Deine anderen Geräte behalten ihre Kopie, ebenfalls als privat markiert.' }],
       },
       {
         h: 'Was unser Sync-Server nicht sehen kann',
@@ -125,7 +127,7 @@ const sync: Record<Lang, DocPage> = {
         ],
       },
       {
-        h: 'Synchronisieren ist kostenlos',
+        h: 'Sicherheit und Datenschutz',
         blocks: [{ p: `Mehr erfährst du unter [Sicherheit](${routes.security.de}) und in unseren [Datenschutzhinweisen](${routes.privacy.de}).` }],
       },
     ],
