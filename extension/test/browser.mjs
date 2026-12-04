@@ -124,7 +124,9 @@ async function launch(locale, name = locale) {
   await localWallet(locale);
 }
 
-// bleib's chat layer is attached: its host element sits on the page while the content script runs.
+// bleib's chat layer is attached: its host element sits on the page while the content script runs. Type into a chat only
+// after this. bleib wires the composer in the same task that attaches the host, and text it did not see typed counts as
+// restored by the AI, not the person's: an ask at most, never an automatic add or a save ask (src/content.ts).
 const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 'attached' });
 
 async function sized(page, width, color) {
@@ -835,6 +837,7 @@ async function providerDesignMatrix(t, locale) {
     await quiet.close();
 
     const sensitive = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
+    await bleibReady(sensitive);
     await sensitive.getByRole('textbox', { name: 'Message' }).pressSequentially(de ? 'Ich habe Diabetes' : 'I have diabetes');
     await sendDraft(sensitive);
     await sensitive.getByRole('heading', { name: t.saveTitle }).waitFor();
@@ -881,7 +884,12 @@ async function automaticAndShortcut(t, locale) {
   const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
   const openAutomatic = async chat => {
     const toggle = chat.locator('.chat-tells .automatic-add-toggle');
-    await toggle.waitFor();
+    // The tell comes well under a second after the draft; if it never does, say what the chat showed instead.
+    await toggle.waitFor().catch(async error => {
+      const seen = { aside: await chat.locator('aside').allInnerTexts(), asks: await addAction(chat, t).count(),
+        draft: await chat.getByRole('textbox', { name: 'Message' }).innerText(), receipts: (await daemon.wallet.receipts()).length };
+      throw new Error(`No automatic tell: ${JSON.stringify(seen)}`, { cause: error });
+    });
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     assert.equal(await chat.locator('.automatic-add-details').evaluate(node => node.inert), true);
     assert.equal(await chat.locator('.automatic-add-details .pill-remove:visible').count(), 0);
@@ -899,6 +907,7 @@ async function automaticAndShortcut(t, locale) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(first, 360, 'light');
+    await bleibReady(first);
     const editor = first.getByRole('textbox', { name: 'Message' });
     await editor.pressSequentially(draft);
     const add = addAction(first, t);
@@ -935,6 +944,7 @@ async function automaticAndShortcut(t, locale) {
     locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
   await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await bleibReady(next);
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
   // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
@@ -950,6 +960,7 @@ async function automaticAndShortcut(t, locale) {
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
+  await bleibReady(mixed);
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
   await openAutomatic(mixed);
@@ -1004,6 +1015,7 @@ async function unlockInChat(t) {
   }
   await daemon.wallet.lock();
   const chat = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await bleibReady(chat);
   const draft = 'Plan a weekend in Lisbon';
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(draft);
@@ -1643,10 +1655,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await gemini.first().locator('img').evaluate(image => image.complete && image.naturalWidth > 0), true);
   await photo('ais');
   await browserSwitch.check();
+  // On is Apple's accessible green #248A3D with the white knob in both appearances (founder decision 18).
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
-      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), color === 'dark' ? ['rgb(218, 218, 218)', 'rgb(25, 25, 25)'] : ['rgb(56, 56, 56)', 'rgb(255, 255, 255)']);
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(36, 138, 61)', 'rgb(255, 255, 255)']);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });
@@ -2050,6 +2063,7 @@ async function firefoxFixtures() {
     await captured.getByText(t.savedTo, { exact: true }).waitFor();
     await owner.statuses('/owner.html', result => result.entries === 1);
     const chat = await pageAt(url(fixturePaths.claude.chat));
+    await bleibReady(chat);
     const editor = chat.getByRole('textbox', { name: 'Message' });
     await editor.pressSequentially('Plan a weekend in Lisbon');
     await chat.bringToFront();

@@ -13,6 +13,9 @@ const assets = [
     use: 'Symbol outlines inlined in the interface code. Copyright Google LLC.', text: '../LICENSE-APACHE' },
   { name: 'Argon2 reference implementation', license: 'CC0-1.0 OR Apache-2.0', source: 'https://github.com/P-H-C/phc-winner-argon2',
     use: 'Compiled into the argon2-browser WebAssembly that derives the passphrase key.', text: 'assets/LICENSE-argon2-reference' },
+  { name: 'BIP-39 English word list', license: 'MIT', source: 'https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt',
+    use: 'The first four letters of each word, inlined from wallet/src/bip39-prefixes.ts so a recovery phrase in a draft is caught before it is shared.',
+    text: '../wallet/docs/LICENSE-BIP39.txt' },
 ];
 
 // Credited in every package: the optional Smarter suggestions build ships this model, and the site names it.
