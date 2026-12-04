@@ -14,7 +14,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -328,6 +328,7 @@ async function lowEndCard(browser, page, end) {
   const options = await browser.newPage();
   await options.goto(new URL('options.html', page.url()).href);
   await consent(options);
+  await chooseChatFeedback(page, 'full');
   const chat = await browser.newPage();
   await throttle(browser, chat);
   await chat.addInitScript(() => {
@@ -853,7 +854,7 @@ async function passkeyOwnerActions(flow) {
 
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: device });
-  assert.equal((await owner(page, { action: 'vault-recovery-unlock', kit: 'synthetic wrong kit' })).state, 'recovery_proof_failed');
+  assert.equal((await owner(page, { action: 'vault-recovery-unlock', kit: 'synthetic wrong kit' })).state, 'recovery_kit_format');
   assert.equal((await owner(page, { action: 'vault-recovery-unlock', kit: await readFile(files.kit, 'utf8') })).state, 'try_later');
   await waitForProofThrottle(page);
   cases++;
@@ -1088,19 +1089,16 @@ async function deferredProtection(browser, reason) {
 async function browserArchive(page, identity, receipt, run) {
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and Recovery', { exact: true }).click();
-  const title = 'Save…';
-  await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
   const full = join(root, 'browser.age');
-  const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: title, exact: true }).click()]);
-  await file.saveAs(full);
-  await dialog.waitFor({ state: 'hidden' });
+  // warmVault enrolled a passkey. Back Up Now asks for it before the download without opening a passphrase sheet.
+  const bytes = await download(page, 'Back Up Now', full);
+  age.requireHybridAgeHeader(bytes);
   await page.getByText(/^Last verified /u).waitFor();
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   await settingsRecoveryKit(page, identity);
   await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
   const readable = page.getByRole('dialog', { name: 'Export a readable copy', exact: true });
+  await readable.getByRole('button', { name: 'Use a Passphrase Instead', exact: true }).click();
   await readable.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await readable.getByLabel('Format', { exact: true }).selectOption('markdown');
   const plaintext = await download(page, 'Export…', join(root, 'export.md'), readable);
@@ -1127,6 +1125,7 @@ async function settingsRecoveryKit(page, identity) {
   const title = 'Save…';
   await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Use a Passphrase Instead', exact: true }).click();
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.evaluate(() => {
     const original = chrome.downloads.download;
