@@ -1,5 +1,7 @@
 # Phase 6 plan
 
+> **Note, 4 December 2026:** under [founder decision 9](../../PROJECT.md#key-decisions) (26 November 2026), the in-chat **Add** is one-time everyday consent, including for an unfamiliar recipient. **Always Add** is offered later in chat for a stable verified recipient and the chosen kind, after two confirmed one-time Adds of that kind. The recorded text below is unchanged.
+
 The Chrome and Firefox add-ons own the vault, user approval and recovery. The desktop wallet stays an independent adapter and a source of encrypted backups.
 
 1. Extract the shared wallet session, owner and provider dispatch, journal application, cryptography and archive format. Keep Node-specific file durability, process verification and transports in the desktop adapter. Run the existing Node suites on both supported runtimes.

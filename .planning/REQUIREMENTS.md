@@ -51,7 +51,7 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 The following replacement wording implements the founder's Phase 4 decision and is proposed for Claude's review.
 
 - [ ] **CONS-01**: bleib selects the locally relevant minimum and asks before the first actual disclosure to each paired AI and destination.
-- [ ] **CONS-02**: After a separate explicit introduction decision, ordinary relevant excerpts flow automatically, with an explicit automatic decision on each receipt. Allow Once and old receipt history never introduce an AI. AI-supplied kinds or claims cannot make unrelated content eligible.
+- [ ] **CONS-02**: After a separate explicit introduction decision, ordinary relevant excerpts flow automatically, with an explicit automatic decision on each receipt. Allow Once and old receipt history never introduce an AI. AI-supplied kinds or claims cannot make unrelated content eligible. In the browser, automatic adding requires an explicit in-chat Always Add choice for the verified recipient and the selected kind or category. Two confirmed one-time Adds of the same eligible kind qualify the person for that offer (founder decision 9). Before each automatic insertion, recheck scope and commit an exact receipt.
 - [ ] **CONS-03**: Health, finances, people, location, owner-private kinds and notes, and uncertain classifications require fresh approval for each disclosure, including to hosted models. Existing ongoing grants cannot bypass this.
 - [ ] **CONS-04**: Rules are optional and owner-controlled. Agents cannot create, change or widen them.
 - [ ] **CONS-05**: Approval appears only for the cases above, through supported MCP elicitation or the local owner page. Weekly summaries and exact receipts provide routine reassurance.
@@ -99,7 +99,7 @@ The following replacement wording implements the founder's Phase 4 decision and 
 
 - **EXT-01**: Pair Chrome and Firefox to the encrypted local wallet with one-use owner-approved pairing and only the three provider host permissions.
 - **EXT-02**: Save confidently ordinary first-person facts locally with Undo and send sensitive or uncertain candidates to a review shown at most weekly.
-- **EXT-03**: Automatically insert the relevant minimum into a recognized new-chat draft after AI introduction, as a bounded About me / Über mich data line, with honest context removal, fresh sensitive approvals, recorded omissions and a durable exact-text receipt.
+- **EXT-03**: Automatically insert the relevant minimum into a recognized new-chat draft after an in-chat Always Add choice for the verified recipient and kind (founder decision 9), as a bounded About me / Über mich data line, with honest context removal, fresh sensitive approvals, recorded omissions and a durable exact-text receipt.
 - **EXT-04**: Import supported visible provider memories as individually reviewable proposals with provider attribution and documented export and paste fallbacks.
 - **EXT-05**: Pause on changed or ambiguous pages, with a user-initiated report and no automatic submit or telemetry.
 - **EXT-06**: Ship Chrome and Firefox MV3 builds with English and German controls, light/dark appearance, and offline unit, fixture and accessibility coverage.

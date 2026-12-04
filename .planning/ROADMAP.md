@@ -99,7 +99,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 **Depends on:** Phase 3
 **Success Criteria:**
 1. A person connects once, captures an ordinary preference quietly and can undo the saved fact.
-2. Each AI asks on first share, Allow Once remains single-use, and every sensitive share asks again. The launch policy offers Automatic as the primary first-share choice and limits it to owner-selected or high-confidence everyday details.
+2. The first everyday browser share uses Add, once; Allow Once remains single-use for local AI apps, and every sensitive share asks again. After two confirmed Adds of the same eligible kind for the same verified AI account and workspace, the next matching ask can offer Always Add. Private details require fresh consent. (Founder decision 9, 26 Nov 2026, replaced “Automatic as the primary first-share choice”.)
 3. Import adds attributed entries for Review.
 4. A changed page pauses and the daily watcher reports drift or an authentication block.
 5. Offline browser and accessibility tests cover the supported flows.
