@@ -333,6 +333,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           probe.remove();
         }
       }
+      // The private ask's holder on the page is only a hidden stand-in and bleib's sealed frame (private-ask-frame.ts); the
+      // notice a person sees is drawn inside that frame, and test/chrome-private-ask.mjs checks its look there.
       if (node.matches('.chat-card:not(.chat-ask, .private-ask), .notification')) {
         const title = node.querySelector(':scope > .chat-title');
         const tile = title?.querySelector(':scope > .bleib-card-mark');
@@ -362,7 +364,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const sub = head?.querySelector('.chat-ask-sub');
         const tile = head?.querySelector('.bleib-card-mark');
         const primary = head?.querySelector('.chat-ask-button.primary');
-        if (!head || !title || !sub || !tile || !primary && !node.classList.contains('tour-card') ||
+        // Decision 17's two-line prompt may have no button; one that has one must use the header's primary.
+        if (!head || !title || !sub || !tile || !primary && (!node.classList.contains('tour-card') || node.querySelector('button')) ||
             parseFloat(computed.paddingTop) !== pixels('bleib-card-inset') ||
             parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
             parseFloat(computed.borderBottomLeftRadius) !== pixels('radius-chat-card') ||

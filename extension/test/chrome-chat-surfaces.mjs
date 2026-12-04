@@ -68,6 +68,67 @@ for (const locale of ['en-US', 'de-DE']) {
       await check(mode, 'Plan a hike for this weekend.', 'private-' + mode, true);
     }
     if (!before) {
+      const say = (en, german) => de ? german : en;
+      const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const until = async (read, want, label, ms = 10_000) => {
+        const end = performance.now() + ms;
+        let value;
+        do {
+          value = await read();
+          if (want(value)) return value;
+          await delay(100);
+        } while (performance.now() < end);
+        throw new Error(`${locale} ${label}: ${JSON.stringify(value)}`);
+      };
+      // The service worker stops as Chrome stops an idle one: the wallet's in-memory Undo tickets go with it.
+      const stopWorker = async () => {
+        const worker = s.context.serviceWorkers().find(item => item.url().startsWith(s.base));
+        const stopped = worker && new Promise(done => worker.once('close', done));
+        const cdp = await s.context.newCDPSession(s.owner);
+        try {
+          await cdp.send('ServiceWorker.enable');
+          await cdp.send('ServiceWorker.stopAllWorkers');
+        } finally { await cdp.detach(); }
+        if (stopped) await Promise.race([stopped, delay(10_000).then(() => { throw new Error(`${locale} the service worker did not stop`); })]);
+      };
+      // bleib's card is in a closed shadow root: the approval line is read through the protocol, as the geometry checks do.
+      const approvalLines = async cdp => {
+        const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+        const roots = [];
+        const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+        walk(root);
+        const lines = [];
+        for (const shadow of roots) {
+          const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+          const { result } = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true,
+            functionDeclaration: 'function () { return [...this.querySelectorAll(".chat-ask-sub")].filter(node => node.checkVisibility())' +
+              '.map(node => ({ text: node.textContent, fits: node.scrollWidth <= node.clientWidth + 0.5 })); }' });
+          lines.push(...result.value ?? []);
+        }
+        return lines;
+      };
+      // The consent words sit in the ask's visible approval line, whole at 360 px in either language (J39 review).
+      const expectApproval = async (page, cdp, text, label) => {
+        await page.setViewportSize({ width: 360, height: 800 });
+        const lines = await until(() => approvalLines(cdp), found => found.some(line => line.text === text), `${label} approval line`);
+        assert.ok(lines.find(line => line.text === text).fits, `${locale} ${label}: “${text}” is cut off at 360 px`);
+        if (output) await page.screenshot({ path: resolve(output, `approval-${label}-${locale}-360.png`) });
+        await page.setViewportSize({ width: 1280, height: 800 });
+      };
+      const popupUndo = async (text, restart) => {
+        if (restart) await stopWorker();
+        const popup = await s.context.newPage();
+        try {
+          await popup.goto(s.base + '/popup.html');
+          const undo = popup.getByRole('button', { name: say('Undo: ', 'Rückgängig: ') + text, exact: true });
+          await undo.waitFor();
+          if (output) await popup.screenshot({ path: resolve(output, `recent-${locale}-${text.replace(/\W+/gu, '-')}.png`) });
+          await undo.click();
+          await undo.waitFor({ state: 'detached' });
+          assert.equal(await popup.locator('.recent-chat-saves [role=status]').textContent(), say('Save undone.', 'Speichern rückgängig gemacht.'),
+            `${locale} Undo of “${text}” ${restart ? 'after the worker restarted ' : ''}did not take it back`);
+        } finally { await popup.close(); }
+      };
       const exerciseSave = async (note, sensitive) => {
         const { page, editor, nodes } = await chatPage(s.context, 'https://chatgpt.com/?j39=save');
         try {
@@ -79,23 +140,112 @@ for (const locale of ['en-US', 'de-DE']) {
             await pressFrameButton(page, de ? /^Speichern$/u : /^Save$/u, { settle: 800 });
             await frame.locator('.private-notice').waitFor({ state: 'detached' }).catch(() => undefined);
           }
-          const popup = await s.context.newPage();
-          try {
-            await popup.goto(s.base + '/popup.html');
-            const undo = popup.getByRole('button', { name: (de ? 'Rückgängig: ' : 'Undo: ') + note, exact: true });
-            await undo.waitFor();
-            assert.ok((await s.titles()).includes(note));
-            assert.ok(!(await nodes()).some(node => node.role?.value === 'heading' &&
-              /Saved\. It’s yours now|Gespeichert\. Jetzt gehört es dir/u.test(node.name?.value ?? '')));
-            if (output) await popup.screenshot({ path: resolve(output, `recent-${locale}-${sensitive ? 'private' : 'everyday'}.png`) });
-            await undo.click();
-            await undo.waitFor({ state: 'detached' });
-            assert.ok(!(await s.titles()).includes(note));
-          } finally { await popup.close(); }
+          await until(() => s.titles(), titles => titles.includes(note), `${note} did not save`);
+          assert.ok(!(await nodes()).some(node => node.role?.value === 'heading' &&
+            /Saved\. It’s yours now|Gespeichert\. Jetzt gehört es dir/u.test(node.name?.value ?? '')));
         } finally { await page.close(); }
+        // The popup's Undo still takes a save back after Chrome stopped the idle worker (J39 review).
+        await popupUndo(note, true);
+        assert.ok(!(await s.titles()).includes(note));
       };
-      await exerciseSave(de ? 'Ich mag grünen Tee.' : 'I prefer green tea.', false);
-      await exerciseSave(de ? 'Ich habe Diabetes.' : 'I have diabetes.', true);
+      await exerciseSave(say('I prefer green tea.', 'Ich mag grünen Tee.'), false);
+      await exerciseSave(say('I have diabetes.', 'Ich habe Diabetes.'), true);
+
+      // A working rule said in the chat: its approval line says where it applies, and the popup's Undo takes it back
+      // after the worker restarted.
+      {
+        const { page, editor, click, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=rule');
+        const rule = say('Always answer in plain language', 'Immer in einfacher Sprache antworten');
+        try {
+          await editor.pressSequentially(rule);
+          await expectApproval(page, cdp, say('For all your AIs and tools', 'Für alle deine KIs und Programme'), 'working-rule');
+          await click('button', say('Save', 'Speichern'));
+          await until(() => s.titles(), titles => titles.includes(rule + '.'), 'the working rule did not save');
+        } finally { await page.close(); }
+        await popupUndo(rule + '.', true);
+        assert.ok(!(await s.titles()).includes(rule + '.'), `${locale} the undone working rule is still kept`);
+      }
+
+      // Update names the memory it replaces in the approval line.
+      {
+        const home = say('I live in Berlin.', 'Ich wohne in Berlin.');
+        await s.call({ action: 'new-memory', body: home, sensitive: false });
+        const { page, editor, find, click, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=update');
+        try {
+          await editor.pressSequentially(say('I just moved to Hamburg.', 'Ich bin gerade nach Hamburg gezogen.'));
+          await page.getByRole('button', { name: 'Send', exact: true }).click();
+          await until(() => find('button', say('Update', 'Aktualisieren')), Boolean, 'Update ask');
+          await expectApproval(page, cdp, say('Replaces Berlin', 'Ersetzt Berlin'), 'update');
+          await click('button', say('Not Now', 'Nicht jetzt'));
+        } finally { await page.close(); }
+      }
+
+      // The third Add of one category by hand offers Always Add; its approval line names the AI and that bleib adds them
+      // by itself from now on.
+      {
+        let offered;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const { page, editor, find, click, cdp } = await chatPage(s.context, `https://chatgpt.com/?j39=always-${attempt}`);
+          try {
+            await editor.pressSequentially('What should I cook tonight?');
+            await until(() => find('button', say('Add', 'Hinzufügen')), Boolean, 'Add ask');
+            await click('button', say('Add', 'Hinzufügen'));
+            await until(() => editor.innerText(), text => /^(?:About me|Über mich): /u.test(text), 'Add did not fill the draft');
+            if (attempt === 2) {
+              offered = await until(() => find('group', say('Always add these?', 'Diese immer hinzufügen?')), Boolean, 'Always Add follow-up');
+              await expectApproval(page, cdp, say('In ChatGPT, by itself from now on', 'In ChatGPT ab jetzt von selbst'), 'always-add');
+              await click('button', say('Not Now', 'Nicht jetzt'));
+            }
+          } finally { await page.close(); }
+        }
+        assert.ok(offered);
+      }
+
+      // The tab's own badge gives way to the global "•" (an approval waiting, mcp-bridge.ts) when it has nothing to say,
+      // and shows "Ⅱ" while bleib is off on the site and "!" when the page stopped looking like the AI's chat.
+      {
+        await s.owner.evaluate(() => chrome.action.setBadgeText({ text: '•' }));
+        const { page } = await chatPage(s.context, 'https://chatgpt.com/?j39=badge');
+        try {
+          const badge = () => s.owner.evaluate(async href => {
+            const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+            return chrome.action.getBadgeText({ tabId: tab.id });
+          }, page.url());
+          await delay(1500);
+          assert.equal(await badge(), '•', `${locale} the AI tab hides the global badge`);
+          const preference = change => s.owner.evaluate(change => chrome.runtime.sendMessage({ action: 'ask-preference-change', change }), change);
+          await preference({ type: 'not-on-site', site: 'chatgpt' });
+          await until(badge, text => text === 'Ⅱ', 'paused badge');
+          await preference({ type: 'restore-site', host: 'chatgpt.com' });
+          await until(badge, text => text === '•', 'the global badge after the pause');
+          await page.evaluate(() => {
+            const dock = document.querySelector('.composer-dock');
+            window.bleibDock = { dock, holder: dock.parentElement };
+            dock.remove();
+          });
+          await until(badge, text => text === '!', 'changed-page badge', 12_000);
+          await page.evaluate(() => window.bleibDock.holder.append(window.bleibDock.dock));
+          await until(badge, text => text === '•', 'the global badge after the page came back');
+        } finally {
+          await page.close();
+          await s.owner.evaluate(() => chrome.action.setBadgeText({ text: '' }));
+        }
+      }
+
+      // Locking ends the session Recently Saved's references belong to, so they go with it (J39 review).
+      {
+        const note = say('I like green tea in the morning.', 'Ich trinke morgens gern grünen Tee.');
+        const { page, editor } = await chatPage(s.context, 'https://chatgpt.com/?j39=lock');
+        try {
+          await editor.pressSequentially(note);
+          await page.getByRole('button', { name: 'Send', exact: true }).click();
+          await until(() => s.titles(), titles => titles.includes(note), `${note} did not save`);
+        } finally { await page.close(); }
+        const recent = () => s.owner.evaluate(async () => (await chrome.storage.session.get('recentChatSavesV1')).recentChatSavesV1 ?? []);
+        assert.ok((await recent()).length > 0, `${locale} the save is not in Recently Saved`);
+        await s.call({ action: 'lock' });
+        await until(recent, saves => saves.length === 0, 'Recently Saved outlived the lock');
+      }
     }
     console.log(`chat surfaces ${locale} ${before ? 'baseline' : 'mode, access and size checks'}`);
   } finally { await s.close(); }

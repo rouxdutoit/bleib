@@ -16,6 +16,7 @@ import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, probe } from './private-ask-helpers.mjs';
+import { attachPopup } from './chrome-session.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic offline wallet test passphrase';
@@ -517,6 +518,37 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   flows++;
 }
 
+// The toolbar popup over the chat, as the person opens it: its Remove Added Details takes bleib's line out of the draft.
+async function removeAddedInPopup(chat) {
+  await chat.bringToFront();
+  await worker.evaluate(() => chrome.action.openPopup());
+  const protocol = await context.browser().newBrowserCDPSession();
+  try {
+    let command;
+    for (let waited = 0; !command && waited < 8000; waited += 100) {
+      command = await attachPopup(protocol, base + '/popup.html').catch(() => undefined);
+      if (!command) await setTimeout(100);
+    }
+    assert.ok(command, 'the toolbar popup did not open');
+    const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+    const find = `[...document.querySelectorAll('button')].find(node => /^(?:Remove added details|Angaben entfernen)$/u.test(node.textContent))`;
+    let box;
+    for (let waited = 0; !box && waited < 8000; waited += 100) {
+      box = await read(`(() => { const node = ${find}; if (!node) return null; const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+      if (!box) await setTimeout(100);
+    }
+    assert.ok(box, 'the popup offers no Remove Added Details for the chat bleib just filled');
+    for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    let said = '';
+    for (let waited = 0; !said && waited < 8000; waited += 100) {
+      said = await read(`document.querySelector('.popup-feedback')?.textContent ?? ''`);
+      if (!said) await setTimeout(100);
+    }
+    assert.equal(await read(`Boolean(${find})`), false, 'Remove Added Details stayed after it was pressed');
+    await read('window.close()').catch(() => {});
+  } finally { await protocol.detach().catch(() => {}); }
+}
+
 async function quietFill(t, site, width, color) {
   const chat = await pageAt(url(fixturePaths[site].chat + (site === 'chatgpt' ? '?memoryOff=1&textarea=1' : '?memoryOff=1')));
   await sized(chat, width, color);
@@ -545,12 +577,10 @@ async function quietFill(t, site, width, color) {
   if (await undo.count()) {
     while (await undo.count()) await undo.first().press('Enter');
   } else {
-    // When the next surface asks for Always Add, the toolbar's command still undoes the draft insertion.
-    const result = await worker.evaluate(async href => {
-      const tab = (await chrome.tabs.query({})).find(tab => tab.url === href);
-      return chrome.tabs.sendMessage(tab.id, { action: 'draft-undo', href }, { frameId: 0 });
-    }, chat.url());
-    assert.equal(result?.ok, true);
+    // The Always Add question takes the Added tell's place (content.ts): bleib's line comes out with the toolbar
+    // popup's Remove Added Details, pressed as a person would, never through a script's message.
+    assert.equal(await chat.locator('.chat-tells .added-question').count(), 1, 'Added left the page with no way to take its details out');
+    await removeAddedInPopup(chat);
   }
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
@@ -582,6 +612,18 @@ async function saveCards(t, locale, color) {
   await frame.getByRole('heading', { name: t.saveTitle }).waitFor();
   await frame.locator('.private-pill [data-symbol=lock]').waitFor();
   assert.match(await frame.locator('.pill-detail').getAttribute('aria-label'), /asthma|Sam/iu);
+  // A private save names what it saves, in its compact form, with the lock (review P2-4), on the neutral card.
+  const shown = await frame.locator('.private-notice').first().evaluate(notice => {
+    const pill = notice.querySelector('.private-pill');
+    const words = pill?.querySelector('.private-words');
+    const style = getComputedStyle(notice);
+    return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
+      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
+  });
+  assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^(?:\p{L}+ · )?Sam(?: · Partner|…)$/u, JSON.stringify(shown));
+  assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter },
+    { lock: true, save: true, fill: color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', material: 'none', filter: 'none' },
+    'The save question uses the neutral card');
   assert.ok((await (await frame.frameElement()).boundingBox()).height <= 96);
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
@@ -755,6 +797,67 @@ async function inPageAsk(t, locale) {
   await ask(chat).waitFor();
   await editor.press('Escape');
   await chat.close();
+
+  // J39 review: the details behind "+N" belong to the ask's toolbar once it is open. With the keyboard alone the person
+  // opens +N, leaves out a detail that was hidden there, and Add shares only what is left.
+  {
+    const train = await capture(t, say('I prefer travelling by train', 'Ich reise am liebsten mit dem Zug'), say('Train', 'Zug'));
+    await train.close();
+    const bag = await capture(t, say('I travel with carry-on only', 'Ich reise nur mit Handgepäck'), say('Carry-on only', 'Nur Handgepäck'));
+    await bag.close();
+    const keys = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
+    await sized(keys, 360, 'light');
+    await bleibReady(keys);
+    await field(keys).pressSequentially(task);
+    const card = ask(keys);
+    await card.waitFor();
+    const more = card.locator('.compact-more:not([hidden]) > details > summary');
+    await more.waitFor();
+    // What each detail adds, read from the words a screen reader hears ("Adds: …"), hidden ones included.
+    const exact = await card.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => ({
+      name: button.getAttribute('aria-label'), adds: (button.getAttribute('aria-description') ?? '').replace(/^[^:]+:\s*/u, '') })));
+    assert.ok(exact.length >= 4 && exact.every(item => item.adds), JSON.stringify(exact));
+    const active = () => card.evaluate(node => {
+      const focused = node.getRootNode().activeElement;
+      return focused && node.contains(focused) ? { tag: focused.localName, name: focused.getAttribute('aria-label') ?? focused.textContent,
+        overflow: Boolean(focused.closest('.compact-overflow')), add: focused.classList.contains('share-confirm') } : undefined;
+    });
+    const moveTo = async (want, label) => {
+      for (let step = 0; step < 12; step++) {
+        if (want(await active())) return;
+        await keys.keyboard.press('ArrowRight');
+      }
+      throw new Error(`The keyboard never reached ${label}: ${JSON.stringify(await active())}`);
+    };
+    await keys.keyboard.press('Alt+Shift+ArrowDown');
+    assert.ok(await active(), 'Alt+Shift+↓ moved focus into the ask');
+    await moveTo(item => item?.tag === 'summary', '+N');
+    await keys.keyboard.press('Enter');
+    assert.equal(await more.evaluate(node => node.parentElement.open), true, 'Enter opened +N');
+    await moveTo(item => item?.overflow && /^(?:Leave out |.+ weglassen$)/u.test(item.name), 'a detail behind +N');
+    const focused = await active();
+    const left = exact.find(item => item.name === focused.name);
+    assert.ok(left, 'the focused detail is one of the ask’s');
+    await keys.keyboard.press('Enter');
+    await keys.waitForFunction(({ name }) => {
+      const host = document.querySelector('html > div[popover]');
+      return ![...host.shadowRoot.querySelectorAll('.chat-add .pill-remove')].some(button => button.getAttribute('aria-label') === name);
+    }, { name: left.name });
+    assert.ok(await active(), 'focus stayed in the ask after leaving a detail out');
+    await moveTo(item => item?.add, 'Add');
+    await keys.keyboard.press('Enter');
+    const shared = await keys.waitForFunction(() => {
+      const text = document.querySelector('[role="textbox"]')?.innerText ?? '';
+      return /^(?:About me|Über mich): /u.test(text) && text;
+    }).then(handle => handle.jsonValue());
+    const line = shared.split('\n')[0];
+    const has = item => line.toLowerCase().includes(item.adds.replace(/\.$/u, '').toLowerCase());
+    assert.equal(has(left), false, `Add still shared the detail left out behind +N: ${line}`);
+    for (const item of exact.filter(item => item !== left)) assert.ok(has(item), `Add dropped ${item.name}: ${line}`);
+    const receipts = await daemon.wallet.receipts();
+    assert.ok(receipts.some(receipt => receipt.content === line), 'the receipt records exactly the shared line');
+    await keys.close();
+  }
 
   // Real-site run, 0.9.11: a conversation already under way asks too. After a Send the page moves to its conversation's
   // address, as Claude and ChatGPT do, and a conversation opened at its own address asks the same.
@@ -1152,6 +1255,27 @@ async function memoryGuideEdges(t) {
   await settings.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')].length === 2 &&
     [...document.querySelectorAll('[role="switch"]')].every(control => control.getAttribute('aria-checked') === 'false'));
   await settings.close();
+  // J39 review: Switch It Off from bleib on a page whose switch bleib doesn't recognise. bleib presses nothing, and the
+  // person who asked for it is told in decision 17's two-line prompt, with Done to put it away.
+  const changed = new URL(settingsPaths.chatgpt, origin);
+  changed.searchParams.set('memorySwitch', 'on');
+  changed.searchParams.set('switchLabels', 'Let ChatGPT remember things (new)');
+  const unseen = await pageAt(changed.href);
+  await sized(unseen, 360, 'light');
+  await authorisedSwitch(unseen, 'chatgpt');
+  const de = t.add !== 'Add';
+  const prompt = unseen.locator('aside > .tour-card');
+  await prompt.getByText(de ? 'bleib konnte es nicht ausschalten. Mach es hier.' : 'bleib couldn’t switch it off. Do it here.', { exact: true })
+    .waitFor({ timeout: 15_000 });
+  const shape = await prompt.evaluate(node => ({ title: node.querySelector('.chat-title-text')?.textContent,
+    buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).map(button => button.textContent),
+    whole: [...node.querySelectorAll('.chat-title-text, .chat-ask-sub')].every(line => line.scrollWidth <= line.clientWidth + 0.5) }));
+  assert.deepEqual(shape, { title: de ? 'Gedächtnis in ChatGPT' : 'Memory in ChatGPT', buttons: [de ? 'Fertig' : 'Done'], whole: true });
+  await axe(unseen, 'Switch It Off that bleib couldn’t do', 360, 'light', 'aside');
+  assert.equal(await unseen.getByRole('switch').getAttribute('aria-checked'), 'true', 'bleib pressed a control it does not recognise');
+  await prompt.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await prompt.waitFor({ state: 'detached' });
+  await unseen.close();
 }
 
 async function checkQuietPaused(t, [fillChat, saveChat]) {

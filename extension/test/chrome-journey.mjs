@@ -1237,6 +1237,18 @@ async function relevance(locale, { context, owner }) {
   const frame = await askFrame(partner);
   await frame.locator('.private-pill [data-symbol=lock]').waitFor();
   assert.match(await frame.locator('.pill-detail').getAttribute('aria-label'), /Sam/u);
+  // P2-4: the private save names what it saves, in its compact form, with the lock, on the neutral card.
+  const shown = await frame.locator('.private-notice').first().evaluate(notice => {
+    const pill = notice.querySelector('.private-pill');
+    const words = pill?.querySelector('.private-words');
+    const style = getComputedStyle(notice);
+    return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
+      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, filter: style.backdropFilter };
+  });
+  assert.match(shown.label, /^(?:\p{L}+ · )?Sam(?: · Partner|…)$/u, 'P2-4: the private save names what it saves: ' + JSON.stringify(shown));
+  assert.deepEqual({ lock: shown.lock, save: shown.save, filter: shown.filter }, { lock: true, save: true, filter: 'none' }, 'P2-4: the private save shows the lock');
+  assert.equal(shown.fill, await partner.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches) ? 'rgb(39, 39, 39)' : 'rgb(246, 246, 246)',
+    'P2-4: the save question uses the neutral card');
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();
   results.push(`${locale} review P1-2/P1-3/P2-3/P2-4: everyday memories are not Private, the review's drafts get short, relevant pills on all three AIs, and a private save names what it saves`);

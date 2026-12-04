@@ -57,8 +57,9 @@ const server = createServer((request, response) => {
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   const site = url.pathname.split('/')[1];
   if (!places.includes(site)) return response.end('Not found');
-  const labels = memorySwitchLabels[site];
   const mode = mockModes.get(site);
+  // A redesigned settings page whose switch bleib doesn't recognise (mode unknown-switch).
+  const labels = mode === 'unknown-switch' ? ['Personalisierung (neu)'] : memorySwitchLabels[site];
   if (mode && url.pathname === fixturePaths[site].chat) mockModes.delete(site);
   const signedOut = url.pathname.endsWith('/login');
   if (mode === 'signed-out' && !signedOut) {
@@ -319,6 +320,30 @@ const answerFor = (site, de, first) => {
   };
 };
 
+// A prompt on the AI's page (decision 17; findings 4, 5, 24): a title and one line, each whole on a single line, at most one
+// button, and clear of the AI's top bar (the fixture's heading strip) and its composer.
+async function checkTourCard(ai, site) {
+  const card = ai.locator('aside > .tour-card');
+  const shape = await card.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const overlaps = other => Boolean(other) && box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
+    const top = document.querySelector('.conversation > h1')?.getBoundingClientRect();
+    const composer = document.querySelector('.composer-dock')?.getBoundingClientRect();
+    const texts = [...new Set(node.querySelectorAll('.chat-title-text, .chat-ask-sub, .chat-ask-info *, p, ol, ul, .status'))]
+      .filter(item => item.checkVisibility() && item.textContent.trim());
+    const single = item => item.getBoundingClientRect().height < parseFloat(getComputedStyle(item).fontSize) * 2 && item.scrollWidth <= item.clientWidth + 0.5;
+    return { title: node.querySelector('.chat-title-text')?.textContent ?? '', line: node.querySelector('.chat-ask-sub')?.textContent ?? '',
+      lines: texts.length, whole: texts.every(single), buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).length,
+      top: overlaps(top), composer: overlaps(composer) };
+  });
+  assert.ok(shape.title && shape.line, `${site}: the prompt is not a title and a line: ${JSON.stringify(shape)}`);
+  assert.equal(shape.lines, 2, `${site}: the prompt says more than two lines: ${JSON.stringify(shape)}`);
+  assert.ok(shape.whole, `${site}: a line of the prompt wraps or is cut off: ${JSON.stringify(shape)}`);
+  assert.ok(shape.buttons <= 1, `${site}: the prompt has ${shape.buttons} buttons`);
+  assert.equal(shape.top, false, `${site}: the prompt covers the AI’s top bar`);
+  assert.equal(shape.composer, false, `${site}: the prompt covers the composer`);
+}
+
 const scriptSends = ai => ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length);
 
 // The run (LOOPFIX 6, findings 1–6, 9–11, 24): Continue asks every AI, bleib sends each prompt itself and reads each
@@ -502,6 +527,10 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
   // In German, ChatGPT's switch won't move: bleib says so in the sheet, and the guide in ChatGPT points at it instead.
   const stuck = !primary && de && site === 'chatgpt';
   if (stuck) mockModes.set(site, 'stuck-switch');
+  // German Gemini's settings changed so bleib can't find the switch: the AI's page asks the person to switch it off there
+  // and choose Done (J39 review), as nothing else on that page would say bleib didn't.
+  const unseen = !primary && de && site === 'gemini';
+  if (unseen) mockModes.set(site, 'unknown-switch');
   await byName(sheet, words.primary).click();
   if (first) await waitFor(async () => (await titles()).includes(fixedLine) || primary, 'the primary saved the fixed line with the answer');
   // Findings 10, 24: bleib switches the memory off on that AI's settings page, brought to the front, and the sheet says so.
@@ -512,12 +541,25 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     const guide = ai.locator('aside > .chat-card');
     // Never a guess (founder, 30 Nov): the guide points at the switch for the person's own tap.
     await guide.getByText(t('Switch it off here.', 'Schalte es hier aus.'), { exact: true }).waitFor({ timeout: 10_000 });
+    await checkTourCard(ai, site);
     assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 0);
     assert.equal(await byName(sheet, words.notNow).isEnabled(), true);
     await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
     mockModes.delete(site);
     // The person switches it off themselves; bleib sees it and carries the run on.
     await ai.getByRole('switch').evaluateAll(nodes => nodes.forEach(node => node.setAttribute('aria-checked', 'false')));
+    flows++;
+    return;
+  }
+  if (unseen) {
+    await sheet.getByText(t(`bleib couldn’t switch off ${provider}’s memory. Finish it in ${provider}.`, `bleib konnte das Gedächtnis von ${provider} nicht ausschalten. Mach es in ${provider} fertig.`), { exact: true }).waitFor({ timeout: 20_000 });
+    const guide = ai.locator('aside > .tour-card');
+    await guide.getByText(t('Switch it off here, then choose Done.', 'Schalte es hier aus und wähle dann Fertig.'), { exact: true }).waitFor({ timeout: 15_000 });
+    await checkTourCard(ai, site);
+    await capture(ai, locale, 'ap-unseen-switch-' + site, 'aside > .chat-card', 'providers');
+    mockModes.delete(site);
+    await byName(guide, t('Done', 'Fertig')).click();
+    await waitFor(async () => (await memoryChoices(page))[site] === 'done', `${site}: Done did not carry the run on`, 10_000);
     flows++;
     return;
   }
@@ -617,6 +659,7 @@ async function exportsGuide(page, locale, site) {
   if (site !== 'gemini') {
     await settings.locator('.guide-outline:visible').waitFor();
     await settings.getByText(t('Choose Export Data.', 'Wähle „Daten exportieren“.'), { exact: true }).waitFor();
+    await checkTourCard(settings, site);
     await capture(settings, locale, 'ap-export-action-' + site, 'aside > .chat-card', 'providers');
     assert.equal(await settings.evaluate(() => window.events.some(event => event.type === 'export-click')), false);
   }
@@ -1146,6 +1189,10 @@ async function dailyMoments(owner, locale) {
         await undo.waitFor();
         assert.equal(await ai.locator('.chat-saved').count(), 0);
         await popup.screenshot({ path: join(output, 'moments', id + '-recent-save.png') });
+        // The popup's Recently Saved is where a save is taken back now, so it is scanned as the chat's tell was.
+        const recent = await new AxeBuilder({ page: popup }).include('.recent-chat-saves').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+        assert.deepEqual(recent.violations.map(item => item.id), [], `Recently Saved (${id})`);
+        scans++;
         await undo.click();
         await undo.waitFor({ state: 'detached' });
       } finally { await popup.close(); }
@@ -1161,8 +1208,15 @@ async function dailyMoments(owner, locale) {
       const offer = ai.locator('.save-offer');
       await offer.waitFor();
       const saveFrame = await askFrame(ai);
-      const detail = await saveFrame.locator('.private-pill .pill-detail').getAttribute('aria-label');
-      assert.ok(detail.endsWith(note));
+      // The fact shows once: its full-detail hint stays linked to the short label (decision 2, P2-18).
+      const detail = await saveFrame.locator('.private-pill').evaluate(pill => {
+        const trigger = pill.querySelector(':scope > .pill-preview-trigger');
+        const preview = pill.querySelector(':scope > .pill-detail');
+        return { name: preview?.getAttribute('aria-label') ?? '', controlled: !!preview?.id && trigger?.getAttribute('aria-controls') === preview.id,
+          described: !!preview?.id && trigger?.getAttribute('aria-describedby') === preview.id };
+      });
+      assert.ok(detail.name.endsWith(note), JSON.stringify(detail));
+      assert.deepEqual({ controlled: detail.controlled, described: detail.described }, { controlled: true, described: true });
       await expectComposerAsk(ai, '.save-offer');
       assert.equal(await contains(), false);
       await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });
@@ -1176,6 +1230,10 @@ async function dailyMoments(owner, locale) {
       await pressFrameButton(ai, t('Save', 'Speichern'), { settle: 800 });
       await offer.waitFor({ state: 'detached' });
       assert.ok(await contains());
+      const accessible = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      assert.deepEqual(accessible.violations.map(item => item.id), []);
+      scans++;
+      await ai.screenshot({ path: join(output, 'moments', id + '-private-saved.png') });
       await undoSave(note);
       assert.equal(await contains(), false);
       assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
@@ -1507,12 +1565,14 @@ async function importEdges(owner) {
       const editor = first.getByRole('textbox', { name: 'Message' });
       const line = 'Send or clear your unsent message in Claude so bleib can ask right after.';
       await first.getByText('Unsent message in Claude', { exact: true }).waitFor();
+      await checkTourCard(first, site);
       await owner.getByText(line, { exact: true }).waitFor();
       assert.equal(await editor.innerText(), 'My unrelated draft');
       assert.equal(await scriptSends(first), 0);
       await editor.fill('');
     } else if (mode === 'signed-out') {
       await first.getByText('Sign in to Gemini', { exact: true }).waitFor();
+      await checkTourCard(first, site);
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
     } else if (mode === 'stall') {
       // Finding 2: the AI's page never answered (here it went elsewhere): after 10 s the bleib window says so, with
@@ -1525,6 +1585,7 @@ async function importEdges(owner) {
     } else if (mode === 'temporary') {
       // Finding 3: bleib never asks in a temporary chat (ChatGPT's button lost its data-testid, finding 30).
       await first.getByText('A regular chat is needed', { exact: true }).waitFor({ timeout: 15_000 });
+      await checkTourCard(first, site);
       await delay(2500);
       assert.equal(await scriptSends(first), 0, 'bleib sent its prompt in a temporary chat');
       assert.doesNotMatch(await first.getByRole('textbox', { name: 'Message' }).innerText(), /bleib-import/u, 'bleib wrote into a temporary chat');
