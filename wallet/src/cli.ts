@@ -3,12 +3,12 @@ import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
 import { codexDisclosure } from './client-connect.js';
 import { desktop } from './desktop.js';
-import { realpath } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
-import { parseArgs } from 'node:util';
+import { readArguments } from './cli-arguments.js';
 import { callOwner, startDaemon } from './daemon.js';
 import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
@@ -56,6 +56,7 @@ Usage: bleib [--home <directory>] <command>
   verify-receipts                       Verify the receipt chain on disk
   export-receipts [receipt-id]          Export disclosure records as JSON
   mcp                                   Start the paired stdio connection
+  --version                             Show which bleib is installed
 
 Places: local, provider:<name>, third-party:<name>
 `;
@@ -89,15 +90,12 @@ function settings(home: string, credential: string) {
 }
 
 async function main(argv: string[]) {
-  const { values, positionals } = parseArgs({
-    args: argv, allowPositionals: true, options: {
-      home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
-      destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
-      model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-      project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' }, skills: { type: 'boolean' },
-    },
-  });
+  const { values, positionals } = readArguments(argv);
   const [command, first, second] = positionals;
+  if (values.version) {
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    return console.log(`bleib ${version}`);
+  }
   if (values.help || !command) return console.log(help);
   const directory = resolve(values.home ?? process.env.BLEIB_HOME ?? join(homedir(), '.bleib'));
   const home = await realpath(directory).catch(() => directory);

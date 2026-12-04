@@ -39,6 +39,8 @@ const grantLifetime = 90 * 24 * 60 * 60 * 1000;
 const maxPendingPerAgent = 20;
 const maxPendingProposals = 256;
 const browserPurpose = 'Insert context into a chat draft';
+// Starts with "Unlock" so the browser shows its own locked message (native-host ownerError).
+const unlockFirst = 'Unlock your bleib with bleib unlock, then try again.';
 type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; tasks: Map<string, TaskPick>; expires: number;
   approval?: { include: string; id: string; pinned: Set<string> }; removed: Set<number>; automatic: number[]; first: boolean; confirmedOnly?: true; pinned: Set<string>; privateEntries: Set<string> };
 type BrowserPreview = { agentId: string; ask: Ask; request: string; fingerprint: string; expires: number };
@@ -349,7 +351,7 @@ export class WalletCore {
 
   lock(authorize?: OwnerGuard) {
     return this.serial(async () => {
-      if (authorize && !await authorize()) throw new UserError('Unlock the wallet first.');
+      if (authorize && !await authorize()) throw new UserError(unlockFirst);
       await this.lockState();
     });
   }
@@ -376,7 +378,7 @@ export class WalletCore {
 
   private owner<T>(action: (state: Store, now: number) => Promise<T> | T, authorize?: OwnerGuard) {
     return this.serial(async () => {
-      if (!this.#state || (authorize && !await authorize())) throw new UserError('Unlock the wallet first.');
+      if (!this.#state || (authorize && !await authorize())) throw new UserError(unlockFirst);
       this.touch();
       return action(this.#state, this.now());
     });
@@ -498,12 +500,12 @@ export class WalletCore {
   }
 
   private activePairing(code: string) {
-    if (!this.#state) throw new UserError('Unlock the wallet first.');
+    if (!this.#state) throw new UserError(unlockFirst);
     const digest = sha256(code.trim());
     const store = this.#state;
     const pairing = [...store.pairings.values()].find(item =>
       !item.browser && item.expires > this.now() && !item.used && equal(item.codeHash, digest));
-    if (!pairing) throw new UserError('That pairing code is invalid, expired or already used.');
+    if (!pairing) throw new UserError('That pairing code doesn’t work, so run bleib pair for a new one.');
     return { store, pairing };
   }
 
@@ -1846,7 +1848,7 @@ export class WalletCore {
         throw new UserError('Allow this file change once.');
       }
       if (choice !== 'no' && approval.sensitiveKinds.length && fresh) {
-        if (!await fresh()) throw new UserError('Unlock the wallet first.');
+        if (!await fresh()) throw new UserError(unlockFirst);
         if (approval.expires <= this.now()) throw new UserError('This request is no longer active.');
       }
       // Declining keeps the chat's offer for what needs no approval, so the everyday details can still go in without the

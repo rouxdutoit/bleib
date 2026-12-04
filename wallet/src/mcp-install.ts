@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { removeClaudeCodeClient, removeCodexClient, writeExtensionClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
-import { codingClient, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
+import { codingClient, mcpClients, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
 import { installPromptHook } from './prompt-hooks.js';
 
 const firefoxId = 'bleib@bleib.dev';
@@ -119,7 +119,11 @@ export async function installMcp(clientInput: string, options: {
   const parsed = mcpClientSchema.safeParse(clientInput);
   if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
   const client = parsed.data;
-  const hook = options.learnRules ? codingClient.parse(client) : undefined;
+  const coding = codingClient.safeParse(client);
+  if (options.learnRules && !coding.success) {
+    throw new UserError(`${mcpClients[client]} can’t notice repeated working rules, so leave out --learn-rules.`);
+  }
+  const hook = options.learnRules ? coding.data : undefined;
   const browser = mcpBrowser(options.browser);
   const id = options.extensionId ?? { chrome: pilotChromeId, firefox: firefoxId, edge: undefined }[browser];
   if (browser === 'edge' && id === undefined) {
