@@ -2,6 +2,8 @@
 
 Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT before changing the wallet or extension.
 
+Use the [engineering workflow](docs/engineering-workflow.md) for branch ownership, agent handoffs, independent review, CI and release acceptance.
+
 ## UI rules
 
 Every view starts from the Apple app it corresponds to. Only colours, our buttons and pills, and words change.
