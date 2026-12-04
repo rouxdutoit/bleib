@@ -2330,7 +2330,7 @@ export class WalletCore {
       }
       if (choice === 'always' && (agent.browserRecipientUnknown || !this.isAutomatic(store, agent, now) ||
           !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now))) {
-        throw new UserError('Turn on Automatic for this AI after the first share.');
+        throw new UserError('Choose Always Add for this account in a chat first.');
       }
       if (choice === 'always' && !this.pinFor(entry, agent) && [...store.entries.values()].filter(item =>
         !item.supersededBy && this.pinFor(item, agent)).length >= alwaysAddLimit) {

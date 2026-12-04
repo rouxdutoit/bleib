@@ -1,6 +1,6 @@
 # bleib wallet
 
-bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. You can explicitly introduce each AI for automatic ordinary sharing; Allow Once stays limited to one request. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
+bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. A paired local app asks before its first matching disclosure. You can allow the exact request once or approve the shown everyday kinds for that app. The separate desktop/CLI Automatic setting requires an actual earlier share. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
 
 ## Connect an AI app to the browser wallet
 
@@ -35,7 +35,7 @@ Run these from the repository root on Linux or macOS with Node.js 22.12 or newer
    bleib setup claude-code --paired
    ```
 
-4. Ask the client to call `bleib_status`, then `bleib_context_request` with `{"purpose":"Choose tea","kinds":["preferences"],"question":"Which tea?"}`. Open the approval link it shows. Review the excerpt and destination, then select **Allow Once**. Have the client retry the same request if it is still waiting for approval.
+4. Ask the client to call `bleib_status`, then `bleib_context_request` with `{"purpose":"Choose tea","kinds":["preferences"],"question":"Which tea?"}`. Open the approval link it shows. Review the excerpt and destination, then select **Allow Once**. For eligible everyday details you can instead select **Always add these categories** for this app. Have the client retry the same request if it is still waiting for approval.
 
 5. Open **Receipts** in the wallet page, or run `bleib receipts` and `bleib receipts <receipt-id>`. Open **Access** or use `bleib revoke <agent-name-or-id>` to revoke the connection.
 
@@ -62,7 +62,7 @@ The build reads the licence supplied with the Node.js distribution next to its `
 
 ## Data and access
 
-The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing requires an explicit introduction for that AI and destination; receipt history never grants it. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
+The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing stays off until you turn it on for that AI and destination, and turning it on requires an actual earlier share; receipt history alone never turns it on. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
 
 Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The shipped CLI and desktop use private Unix sockets. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
 

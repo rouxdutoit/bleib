@@ -449,7 +449,7 @@ it('keeps per-memory automatic choices behind the first share and rechecks a pen
   const first = await ipc({ action: 'quiet', credential, site: 'claude', request, language: 'en' });
   expect(first).toMatchObject({ state: 'suggested', first: true });
   const ai = (await wallet.grants()).agents.find(item => item.browserSite === 'claude')!;
-  await expect(wallet.memorySharing(id, 1, ai.id, 'always')).rejects.toThrow('first share');
+  await expect(wallet.memorySharing(id, 1, ai.id, 'always')).rejects.toThrow('Choose Always Add for this account in a chat first.');
   expect(await ipc({ action: 'pick', credential, site: 'claude', ticket: first.ticket, include: [0], mode: 'introduce' }))
     .toMatchObject({ state: 'released' });
   await expect(wallet.memorySharing(privateId, 1, ai.id, 'always')).rejects.toThrow();
