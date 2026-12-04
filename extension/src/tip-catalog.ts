@@ -6,8 +6,6 @@ import { addKeyLabel } from './lock-keys';
 export const tipRules: TipRule[] = [
   // Library: the person's own memories. Chat access comes first: without it bleib does nothing in the AIs.
   { id: 'chat-access', surface: 'library', cooldown: 0 },
-  // The move is offered right after unlocking with a pilot passkey (decision 13), whatever else the library taught that day.
-  { id: 'passkey-domain', surface: 'library', maxDisplays: 3, cooldown: 0 },
   // The background decides when protection is due (decision 12), so this rule only adds the one-at-a-time lock.
   { id: 'protect', surface: 'library', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'answers', surface: 'library' },
@@ -85,9 +83,6 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     'popup-chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
       message: t('Choose Use bleib with an AI to pick the AIs where bleib can check your drafts.',
         'Wähl „bleib mit einer KI nutzen“, um die KIs festzulegen, in denen bleib deine Entwürfe prüfen darf.') },
-    'passkey-domain': { title: t('Move your passkey to bleib.dev', 'Passkey zu bleib.dev verschieben'),
-      message: t('So your password manager can offer it on every device.', 'Damit dein Passwortmanager ihn auf jedem Gerät anbietet.'),
-      action: action('passkey-domain', t('Move Passkey', 'Passkey verschieben')) },
     protect: { title: t('Protect your bleib', 'Dein bleib schützen'),
       message: options.passphrase
         ? t('The recovery kit gets you back in if you forget your passphrase.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deine Passphrase vergisst.')

@@ -14,7 +14,7 @@ export function acceptFileDrop(root: HTMLElement, receive: (file: File) => void,
 }
 
 // `check` reads a chosen file before it is taken: a file it refuses gets no tick, and `refused` says so until the next
-// choice, so the sheet can name what the file isn't.
+// choice, so the sheet can show a format error.
 export function filePicker(label: string, accept: string, changed?: () => void, dropHint?: string, check?: (file: File) => Promise<boolean>) {
   const root = element('div', '', 'file-picker');
   const input = element('input');
@@ -34,6 +34,7 @@ export function filePicker(label: string, accept: string, changed?: () => void, 
     chosen = undefined;
     refused = false;
     selection.replaceChildren();
+    if (file && check) changed?.();
     if (file && check && !await check(file).catch(() => false)) {
       if (mine !== turn) return;
       refused = true;

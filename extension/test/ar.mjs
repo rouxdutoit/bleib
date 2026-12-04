@@ -94,9 +94,10 @@ test('draft detector flags age identities, common key formats, URL credentials, 
   // Fixed synthetic values with the right shape. None of them works anywhere.
   const mix = (length, set = 'Q7pX2mK9vR4tL8nB3wZ6cF1hJ5dG0sYa') => Array.from({ length }, (_, i) => set[(i * 7 + 3) % set.length]).join('');
   const bech = 'QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L';
-  const ageKey = 'AGE-SECRET-KEY-1' + mix(58, bech);
+  const hybridAgeKey = 'AGE-SECRET-KEY-PQ-1' + mix(58, bech);
+  const classicalAgeKey = 'AGE-SECRET-KEY-1' + mix(58, bech);
   const samples = {
-    key: [ageKey, 'AGE-PLUGIN-YUBIKEY-1' + mix(40, bech),
+    key: [hybridAgeKey, classicalAgeKey, 'AGE-PLUGIN-YUBIKEY-1' + mix(40, bech),
       'abandon ability able about above absent absorb abstract absurd abuse access accident',
       'zoo wrong word winter vivid usual tunnel toast swim spirit soap shrimp\nrude price oven noble milk lucky jazz humble glory frog' +
       ' engine dragon'],
@@ -120,7 +121,7 @@ test('draft detector flags age identities, common key formats, URL credentials, 
   for (const text of [
     // Stand-ins, IDs and everyday prose stay quiet, including runs of words that happen to be on the BIP-39 list.
     'postgres://user:password@localhost/db', 'https://user:${PASS}@example.org', 'token: 123e4567-e89b-12d3-a456-426614174000',
-    'AGE-SECRET-KEY-1 is how a recovery key starts.', 'age1' + mix(58, bech).toLowerCase(),
+    'AGE-SECRET-KEY-PQ-1 is how a recovery key starts.', 'age1pq1' + mix(1952, bech).toLowerCase(),
     'you can never have too much coffee before a long morning meeting with the whole team', 'abandon ability able about above absent absorb abstract absurd abuse access',
     'I want to plan a trip with my family to the coast this summer and need ideas for kids',
     'Please write a short story about a brave little robot who wants to learn how to dance at night',

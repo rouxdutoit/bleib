@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,12 @@ const suite = 'vault-' + randomBytes(6).toString('hex');
 const unpacked = resolve(dir, 'dist', suite + '-chrome');
 const flags = ['--disable-gpu', '--disable-software-rasterizer', '--disable-background-networking'];
 const budgetOnly = process.argv.includes('--budget-only');
+const hybridOnly = process.argv.includes('--hybrid-only');
+const requireWallet = createRequire(new URL('../../wallet/package.json', import.meta.url));
+const { Encrypter, generateHybridIdentity, generateX25519Identity, identityToRecipient } = requireWallet('age-encryption');
+let age;
+let files;
+
 let cases = 0;
 let scans = 0;
 let context;
@@ -79,7 +86,10 @@ async function timeKdf(cdp) {
 }
 const labels = {
   'en-US': {
-    other: 'Other Options', back: 'Back', passkey: 'Continue with Passkey', fallback: 'Use a Passphrase Instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with Passkey', openKit: 'Open with Recovery Kit',
+    kitFormat: 'Choose a recovery kit file from a bleib that uses hybrid encryption.',
+    backupFormat: 'Choose a bleib backup file that uses hybrid encryption.',
+    walletFormat: 'Your bleib uses an unsupported encryption format.',
+    other: 'Other Options', back: 'Back', passkey: 'Continue with Passkey', fallback: 'Use a Passphrase Instead', passkeyError: /passkey wasn’t set up/u, passkeyUnlock: 'Unlock with Passkey', openKit: 'Open with Recovery Kit',
     passkeyHelp: 'Create a passkey, for example with your device PIN.', cancel: 'Cancel',
     create: 'Create Your bleib', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore Your bleib',
@@ -89,7 +99,10 @@ const labels = {
     settings: 'Settings', replacePasskey: 'Replace Passkey',
   },
   'de-DE': {
-    other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
+    kitFormat: 'Wähle die Datei eines Wiederherstellungspakets für ein bleib mit hybrider Verschlüsselung aus.',
+    backupFormat: 'Wähle eine bleib-Sicherungsdatei mit hybrider Verschlüsselung aus.',
+    walletFormat: 'Dein bleib verwendet ein Verschlüsselungsformat, das diese Version nicht öffnen kann.',
+    other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Passkey wurde nicht eingerichtet/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
     passkeyHelp: 'Erstelle einen Passkey, zum Beispiel mit deiner Geräte‑PIN.', cancel: 'Abbrechen',
     create: 'Dein bleib erstellen',
     kit: 'Wiederherstellungspaket speichern', archive: 'Sicherung speichern',
@@ -163,21 +176,67 @@ async function openSetupOption(page, labels, option) {
   await page.getByRole('menuitem', { name: option, exact: true }).press('Enter');
 }
 
-async function onboard(page, locale) {
+function fixtureFile(name, data) {
+  return { name, mimeType: name.endsWith('.txt') ? 'text/plain' : 'application/octet-stream', buffer: Buffer.from(data) };
+}
+
+async function makeFormatFixtures() {
+  const identity = await generateHybridIdentity();
+  const classical = await generateX25519Identity();
+  const hybridRecipient = await identityToRecipient(identity);
+  const classicalRecipient = await identityToRecipient(classical);
+  const encrypt = async (...recipients) => {
+    const file = new Encrypter();
+    for (const recipient of recipients) file.addRecipient(recipient);
+    return file.encrypt('Synthetic encrypted format fixture.');
+  };
+  return {
+    classicalRecipient,
+    classicalKit: fixtureFile('classical-kit.txt', 'Recovery key\n' + classical + '\n'),
+    hybridKit: locale => fixtureFile('hybrid-kit.txt', age.recoveryText(identity, '', locale === 'de-DE' ? 'de' : 'en').replaceAll('\n', '\r\n')),
+    hybridBackup: fixtureFile('hybrid-backup.age', await encrypt(hybridRecipient)),
+    classicalBackup: fixtureFile('classical-backup.age', await encrypt(classicalRecipient)),
+    mixedBackup: fixtureFile('mixed-backup.age', await encrypt(hybridRecipient, classicalRecipient)),
+  };
+}
+
+async function checkRestoreFiles(page, locale, checkFormats = false) {
   const t = labels[locale];
-  await picture(page, locale, 'first-run');
   await openSetupOption(page, t, t.restore);
   await picture(page, locale, 'restore');
   const pickers = page.locator('.restore-form .file-picker');
+  const chooseBackup = page.getByRole('button', { name: t.chooseBackup, exact: true });
+  const chooseKit = page.getByRole('button', { name: t.chooseKit, exact: true });
+  const submit = page.getByRole('button', { name: t.restore, exact: true });
+  const alert = page.getByRole('alert').filter({ hasText: /hybrid/u });
   assert.equal(await pickers.locator('input[type=file]:visible').count(), 0);
-  await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), {
-    name: 'bleib-backup.age', mimeType: 'application/octet-stream', buffer: Buffer.from('fixture'),
-  });
-  await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), {
-    name: 'bleib-recovery-kit.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture'),
-  });
-  assert.deepEqual(await pickers.getByRole('status').allTextContents(), ['bleib-backup.age', 'bleib-recovery-kit.txt']);
+  if (checkFormats) {
+    await chooseFile(chooseKit, files.classicalKit);
+    await alert.filter({ hasText: t.kitFormat }).waitFor();
+    assert.equal(await pickers.nth(1).locator('.tick').count(), 0);
+    await picture(page, locale, 'restore-classical-kit-rejected');
+    cases++;
+  }
+  await chooseFile(chooseKit, files.hybridKit(locale));
+  await pickers.nth(1).getByText('hybrid-kit.txt', { exact: true }).waitFor();
+  if (checkFormats) for (const [name, fixture] of [['classical', files.classicalBackup], ['mixed', files.mixedBackup]]) {
+    await chooseFile(chooseBackup, fixture);
+    await alert.filter({ hasText: t.backupFormat }).waitFor();
+    assert.equal(await pickers.nth(0).locator('.tick').count(), 0);
+    assert.equal(await submit.isDisabled(), true);
+    await picture(page, locale, `restore-${name}-backup-rejected`);
+    cases++;
+  }
+  await chooseFile(chooseBackup, files.hybridBackup);
+  await pickers.nth(0).getByText('hybrid-backup.age', { exact: true }).waitFor();
+  assert.deepEqual(await pickers.getByRole('status').allTextContents(), ['hybrid-backup.age', 'hybrid-kit.txt']);
   await picture(page, locale, 'restore-selected');
+}
+
+async function onboard(page, locale, checkFormats = false) {
+  const t = labels[locale];
+  await picture(page, locale, 'first-run');
+  await checkRestoreFiles(page, locale, checkFormats);
   await page.getByRole('button', { name: t.back, exact: true }).press('Enter');
   if (await page.getByRole('button', { name: t.passkey, exact: true }).isVisible()) await openSetupOption(page, t, t.fallback);
   await chooseOwnPassphrase(page);
@@ -208,7 +267,10 @@ async function finishBackup(page, locale, name, rejectFake = false) {
   if (before.passphrase) await recovery.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await picture(page, locale, 'protect-recovery-kit');
   const contents = await download(page, t.kit, kit, recovery);
-  assert.match(contents.toString(), /^bleib recovery kit[\s\S]+Recovery key: AGE-SECRET-KEY-1/u);
+  const text = contents.toString('utf8');
+  assert.match(text, locale === 'de-DE' ? /^Wiederherstellungspaket für bleib\n/u : /^bleib recovery kit\n/u);
+  const identity = age.parseRecoveryKit(text);
+  assert.ok(identity && age.isHybridIdentity(identity), 'The downloaded kit carries a canonical hybrid identity');
   await page.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'vault-status' })).value.kitSaved);
   await page.keyboard.press('Escape');
   await recovery.waitFor({ state: 'hidden' });
@@ -217,7 +279,7 @@ async function finishBackup(page, locale, name, rejectFake = false) {
   assert.equal(status.backupAt, undefined);
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   cases++;
-  return { kit, identity: /Recovery key: (\S+)/u.exec(contents.toString())[1] };
+  return { kit, identity };
 }
 
 async function consent(options) {
@@ -368,7 +430,7 @@ async function passkey(page, cdp) {
 async function rawRoot(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('bleib-vault', 1);
+      const request = indexedDB.open('bleib-vault', 2);
       request.onsuccess = () => resolve(request.result);
       request.onerror = reject;
     });
@@ -414,9 +476,10 @@ async function recoverySheet(page, locale, kit) {
   assert.equal(await sheet.locator('input[type=file]:visible').count(), 0);
   await picture(page, locale, 'recovery-unlock');
 
-  await chooseFile(choose, { name: '<wrong-kit>.txt', mimeType: 'text/plain', buffer: Buffer.from('wrong kit') });
+  const otherKit = { ...files.hybridKit(locale), name: '<wrong-kit>.txt' };
+  await chooseFile(choose, otherKit);
   const selected = sheet.getByRole('status');
-  assert.equal(await selected.innerText(), '<wrong-kit>.txt');
+  await selected.getByText('<wrong-kit>.txt', { exact: true }).waitFor();
   assert.equal(await unlock.isEnabled(), true);
   await assertSheetLayout(page, unlock, cancel);
   await choose.focus();
@@ -434,7 +497,7 @@ async function recoverySheet(page, locale, kit) {
   await picture(page, locale, 'recovery-unlock-error');
 
   await chooseFile(choose, kit);
-  assert.equal(await selected.innerText(), basename(kit));
+  await selected.getByText(basename(kit), { exact: true }).waitFor();
   await selected.locator('.tick').waitFor();
   assert.equal(await sheet.locator('.file-notice').textContent(), '');
   await picture(page, locale, 'recovery-unlock-selected');
@@ -494,13 +557,15 @@ async function passkeyFirst(browser, locale) {
   await page.keyboard.press('Escape');
   await page.bringToFront();
   await create.click();
-  await page.getByRole('region', { name: /^(?:Bring Your Memories|Erinnerungen mitnehmen)$/u }).waitFor({ timeout: 15_000 });
+  await page.getByRole('region', { name: /^(?:Bring your memories|Erinnerungen mitnehmen)$/u }).waitFor({ timeout: 15_000 });
   assert.equal(assertions.value, prfAtCreate ? 0 : 1, prfAtCreate ? 'One passkey prompt creates bleib' : 'PRF fallback');
   const files = await finishBackup(page, locale, 'passkey-' + locale);
   const record = await rawRoot(page);
-  assert.equal(record.version, 2);
+  assert.equal(record.version, 3);
   assert.deepEqual(Object.keys(record.wrappers), ['passkey']);
-  assert.equal(record.wrappers.passkey.envelope.version, 3);
+  assert.equal(record.wrappers.passkey.envelope.version, 4);
+  assert.equal(record.wrappers.passkey.envelope.ciphertext.length, 93);
+  assert.ok(age.isHybridRecipient(record.recipient));
   assert.equal(record.wrappers.passkey.rpId, 'bleib.dev');
   await page.getByRole('button', { name: t.lock, exact: true }).click();
   const passkeyUnlock = page.getByRole('button', { name: t.passkeyUnlock, exact: true });
@@ -857,99 +922,54 @@ async function throttleAcrossWake(page, cdp) {
   cases++;
 }
 
-async function seedLegacyRoot(page, identity, modern = false) {
-  await page.bringToFront();
-  return page.evaluate(async ({ identity, phrase, modern }) => {
+async function putRoot(page, record) {
+  return page.evaluate(async ({ record, binary }) => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('bleib-vault', 1);
+      const request = indexedDB.open('bleib-vault', 2);
       request.onsuccess = () => resolve(request.result);
       request.onerror = reject;
     });
     try {
-      const read = db.transaction('vault').objectStore('vault').get('root');
-      const { version, wrappers, ...contents } = await new Promise(resolve => {
-        read.onsuccess = () => resolve(read.result);
-      });
-      if (version !== 2 || wrappers.passphrase.version !== 2) throw new Error('Setup did not use the current root');
-      const text = new TextEncoder();
-      async function wrapOld(proof, id = '', binding) {
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const name = id ? 'HKDF' : 'PBKDF2';
-        const material = await crypto.subtle.importKey('raw', proof, name, false, ['deriveKey']);
-        const params = id ? { name, salt, info: text.encode('bleib extension identity PRF ' + (binding ? 'v3' : 'v1')), hash: 'SHA-256' }
-          : { name, salt, iterations: 600_000, hash: 'SHA-256' };
-        const key = await crypto.subtle.deriveKey(params, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-        const additionalData = text.encode(binding
-          ? JSON.stringify(['bleib extension identity v3', contents.recipient, contents.id, location.origin, id,
-            binding.evaluation, binding.algorithm, binding.publicKey])
-          : ['bleib extension identity v1', contents.recipient, id ? 'passkey' : 'phrase', id].join('\0'));
-        const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, text.encode(identity)));
-        return { ...(binding ? { version: 3 } : {}), salt, iv, ciphertext };
-      }
-      const envelope = await wrapOld(text.encode(phrase));
-      let passkey;
-      if (wrappers.passkey || modern) {
-        const random = () => crypto.getRandomValues(new Uint8Array(32));
-        const evaluation = [...random()];
-        const created = await navigator.credentials.create({ publicKey: {
-          challenge: random(), rp: { name: 'bleib' },
-          user: { id: random(), name: 'bleib', displayName: 'Pilot fixture' },
-          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-          authenticatorSelection: { userVerification: 'required' },
-          extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
-        } });
-        const { id } = created;
-        const binding = modern ? { evaluation, algorithm: created.response.getPublicKeyAlgorithm(),
-          publicKey: [...new Uint8Array(created.response.getPublicKey())] } : undefined;
-        const credential = await navigator.credentials.get({ publicKey: {
-          challenge: crypto.getRandomValues(new Uint8Array(32)), userVerification: 'required',
-          allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob(id.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0)) }],
-          extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
-        } });
-        const prf = new Uint8Array(credential.getClientExtensionResults().prf.results.first);
-        try { passkey = { id, evaluation, ...binding, envelope: await wrapOld(prf, id, binding) }; }
-        finally { prf.fill(0); }
+      record.checkpoint = Uint8Array.from(binary.checkpoint);
+      for (const [name, data] of Object.entries(binary.wrappers)) {
+        const wrapper = name === 'passphrase' ? record.wrappers.passphrase : record.wrappers.passkey.envelope;
+        for (const [key, bytes] of Object.entries(data)) wrapper[key] = Uint8Array.from(bytes);
       }
       await new Promise((resolve, reject) => {
         const tx = db.transaction('vault', 'readwrite');
         tx.oncomplete = resolve;
-        tx.onabort = reject;
-        tx.objectStore('vault').put(modern ? { ...contents, version, wrappers: { ...wrappers, passkey } }
-          : { ...contents, ...(passkey && { passkey }), envelope }, 'root');
+        tx.onabort = () => reject(tx.error);
+        tx.objectStore('vault').put(record, 'root');
       });
-      return Boolean(passkey);
     } finally { db.close(); }
-  }, { identity, phrase, modern });
+  }, { record, binary: { checkpoint: [...record.checkpoint], wrappers: Object.fromEntries(
+    Object.entries(record.wrappers).map(([name, value]) => [name, Object.fromEntries(
+      ['salt', 'iv', 'ciphertext'].map(key => [key, [...(value.envelope ?? value)[key]]]))])) } });
 }
 
-async function upgradePassphrase(page, identity, receipt, withPasskey) {
-  assert.equal(await seedLegacyRoot(page, identity), withPasskey);
-  assert.equal((await rawRoot(page)).version, undefined);
-  await command(page, { action: 'lock' });
-  await page.reload();
-  if (withPasskey) {
-    await page.getByRole('button', { name: 'Unlock with Passkey', exact: true }).click();
-    await page.getByRole('navigation').waitFor();
-  }
-  // An in-memory journal write must preserve the passphrase upgrade.
-  await command(page, { action: 'unlock', passphrase: phrase });
-  assert.equal((await rawRoot(page)).wrappers.passphrase.version, 2);
-  await command(page, { action: 'mark-private', kinds: [] });
-  const migrated = await rawRoot(page);
-  assert.equal(migrated.version, 2);
-  assert.equal(migrated.wrappers.passphrase.version, 2);
-  assert.equal(Boolean(migrated.wrappers.passkey), withPasskey);
-  if (withPasskey) assert.equal(migrated.wrappers.passkey.envelope.version, undefined);
-  await command(page, { action: 'lock' });
-  await command(page, { action: 'unlock', passphrase: phrase });
-  await page.reload();
-  await page.getByRole('navigation').waitFor();
-  assert.equal((await command(page, { action: 'verify-receipts' })).head, receipt.hash);
-  cases++;
+async function rejectOldRoot(page, locale) {
+  const original = await rawRoot(page);
+  const { passphrase, ...wrappers } = original.wrappers;
+  const old = [
+    { ...original, version: 2 },
+    { ...original, recipient: files.classicalRecipient },
+    { ...original, wrappers: { ...wrappers, passphrase: { ...passphrase, version: 2, ciphertext: new Uint8Array(90) } } },
+  ];
+  try {
+    for (const record of old) {
+      await putRoot(page, record);
+      assert.equal((await owner(page, { action: 'vault-status' })).state, 'wallet_format');
+      assert.equal((await owner(page, { action: 'vault-create', passphrase: phrase })).state, 'wallet_format');
+      assert.deepEqual(await rawRoot(page), record);
+      cases++;
+    }
+    await page.reload();
+    await page.getByRole('alert').filter({ hasText: labels[locale].walletFormat }).waitFor();
+    await picture(page, locale, 'wallet-format-rejected');
+  } finally { await putRoot(page, original); }
 }
 
-async function migratePilotPasskey(browser) {
+async function protectTicket(browser) {
   const page = await browser.newPage();
   await page.goto(new URL('owner.html', (await background(browser)).url()).href);
   await page.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
@@ -961,37 +981,6 @@ async function migratePilotPasskey(browser) {
   assert.equal(again, kit);
   assert.equal((await owner(page, { action: 'owner-file', file: 'backup', language: 'en', protectTicket: fresh })).state, 'owner_ok');
   assert.notEqual((await owner(page, { action: 'owner-file', file: 'backup', language: 'en', protectTicket: fresh })).state, 'owner_ok');
-  const cdp = await browser.newCDPSession(page);
-  const authenticatorId = await authenticator(page, cdp);
-  await seedLegacyRoot(page, /Recovery key: (\S+)/u.exec(kit)[1], true);
-  const original = (await rawRoot(page)).wrappers.passkey;
-  await command(page, { action: 'lock' });
-  await page.reload();
-  const unlock = page.getByRole('button', { name: 'Unlock with Passkey', exact: true });
-  await unlock.click();
-  const offer = page.getByRole('button', { name: 'Move Passkey', exact: true });
-  await offer.click();
-  const sheet = page.getByRole('dialog', { name: 'Update Your Passkey' });
-  await sheet.waitFor();
-  await page.keyboard.press('Escape');
-  assert.deepEqual((await rawRoot(page)).wrappers.passkey, original);
-  await page.getByRole('button', { name: 'Lock', exact: true }).click();
-  await unlock.click();
-  await page.getByRole('navigation').waitFor();
-  await page.locator('[data-owner-route="settings"]').click();
-  await page.locator('[data-settings-link="unlockMethods"]').click();
-  await page.getByRole('button', { name: 'Update Your Passkey', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Update Your Passkey', exact: true }).click();
-  await sheet.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
-  await page.keyboard.press('Escape');
-  const next = (await rawRoot(page)).wrappers.passkey;
-  assert.notEqual(next.id, original.id);
-  assert.equal(next.rpId, 'bleib.dev');
-  const keys = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-  assert.deepEqual(keys.credentials.map(key => key.rpId).sort(), ['bleib.dev', await page.evaluate(() => location.origin)].sort());
-  await page.getByRole('button', { name: 'Lock', exact: true }).click();
-  await unlock.click();
-  await page.getByRole('navigation').waitFor();
   cases++;
 }
 
@@ -1061,7 +1050,7 @@ async function deferredProtection(browser, reason) {
   // same words a moment before the sheet moves on, so this waits for the step rather than reading the count at once.
   await input.waitFor({ state: 'detached', timeout: 5000 });
   const bytes = await download(page, 'Create Encrypted Backup', join(root, 'protection-backup.age'), sheet);
-  assert.match(bytes.toString(), /^age-encryption.org\/v1/u);
+  age.requireHybridAgeHeader(bytes);
   await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
   await picture(page, 'en-US', 'protection-completed');
   await page.keyboard.press('Escape');
@@ -1131,7 +1120,7 @@ async function settingsRecoveryKit(page, identity) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => window.allowKitDownload())]);
   const kit = join(root, 'settings-kit.txt');
   await file.saveAs(kit);
-  assert.ok((await readFile(kit, 'utf8')).includes('Recovery key: ' + identity));
+  assert.equal(age.parseRecoveryKit(await readFile(kit, 'utf8')), identity);
   await saved.locator('svg').waitFor();
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   await scan(page);
@@ -1139,15 +1128,15 @@ async function settingsRecoveryKit(page, identity) {
   cases++;
 }
 
-async function restore(page, kit, backup) {
-  const t = labels['de-DE'];
+async function restore(page, kit, backup, locale = 'de-DE', entries = 2) {
+  const t = labels[locale];
   await openSetupOption(page, t, t.restore);
   await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), backup);
   await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await page.locator('.restore-form').getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t.restore, exact: true }).click();
   await page.getByRole('navigation').waitFor();
-  assert.equal((await command(page, { action: 'entries' })).items.length, 2);
+  assert.equal((await command(page, { action: 'entries' })).items.length, entries);
   assert.equal((await command(page, { action: 'grants' })).agents.length, 0);
   cases++;
 }
@@ -1215,9 +1204,7 @@ async function warmVault(browser, run) {
     assert.equal(page.workers().some(worker => worker.url().endsWith('/picker-worker.js')), false);
     return measured;
   }
-  await upgradePassphrase(page, firstRun.identity, receipt, false);
   await passkey(page, cdp);
-  await upgradePassphrase(page, firstRun.identity, receipt, true);
   await workerLifecycle(page, cdp);
   await throttleAcrossWake(page, cdp);
   const desktopArchive = await browserArchive(page, firstRun.identity, receipt, run);
@@ -1236,10 +1223,74 @@ async function plainMemory(run) {
   } finally { await browser.close(); }
 }
 
+async function hybridFormats(locale) {
+  const language = locale === 'de-DE' ? 'de' : 'en';
+  context = await launch(join(root, 'hybrid-source-' + locale), locale);
+  const source = await context.newPage();
+  await source.goto(new URL('owner.html', (await background(context)).url()).href);
+  const downloaded = await onboard(source, locale, true);
+  await command(source, { action: 'new-memory', body: 'I prefer aisle seats.', kind: 'preferences', sensitive: false });
+  const original = await rawRoot(source);
+  assert.equal(original.version, 3);
+  assert.equal(original.wrappers.passphrase.version, 4);
+  assert.equal(original.wrappers.passphrase.ciphertext.length, 93);
+  assert.equal(await age.identityToRecipient(downloaded.identity), original.recipient);
+  cases++;
+  const backup = await owner(source, { action: 'owner-file', file: 'backup', passphrase: phrase, language });
+  assert.equal(backup.state, 'owner_ok');
+  const bytes = Buffer.from(backup.value.data, 'base64');
+  age.requireHybridAgeHeader(bytes);
+  const path = join(root, 'hybrid-source-' + locale + '.age');
+  await writeFile(path, bytes);
+  await rejectOldRoot(source, locale);
+  await context.close();
+
+  context = await launch(join(root, 'hybrid-destination-' + locale), locale);
+  const fresh = await context.newPage();
+  await fresh.goto(new URL('owner.html', (await background(context)).url()).href);
+  const restoreInput = { action: 'owner-restore', passphrase: phrase };
+  const kitText = await readFile(downloaded.kit, 'utf8');
+  for (const fixture of [files.classicalBackup, files.mixedBackup]) {
+    const reply = await owner(fresh, { ...restoreInput, kit: kitText, backup: fixture.buffer.toString('base64') });
+    assert.equal(reply.state, 'backup_format');
+    cases++;
+  }
+  assert.equal((await owner(fresh, { ...restoreInput, kit: files.classicalKit.buffer.toString('utf8'),
+    backup: backup.value.data })).state, 'recovery_kit_format');
+  assert.equal(await rawRoot(fresh), undefined);
+  cases++;
+  await restore(fresh, downloaded.kit, path, locale, 1);
+  assert.equal((await rawRoot(fresh)).recipient, original.recipient);
+  await command(fresh, { action: 'lock' });
+  assert.equal((await owner(fresh, { action: 'vault-recovery-unlock', kit: kitText })).state, 'owner_ok');
+  cases++;
+  await command(fresh, { action: 'delete-all', confirmation: language === 'de' ? 'ALLES LÖSCHEN' : 'DELETE EVERYTHING', passphrase: phrase });
+  const rotated = await rawRoot(fresh);
+  assert.ok(age.isHybridRecipient(rotated.recipient));
+  assert.notEqual(rotated.recipient, original.recipient);
+  await command(fresh, { action: 'unlock', passphrase: phrase });
+  assert.equal((await command(fresh, { action: 'entries' })).items.length, 0);
+  cases++;
+  await context.close();
+}
+
 async function verify() {
   await mkdir(artifacts, { recursive: true });
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite }, stdio: 'inherit' });
+  age = await import('../../wallet/dist/age.js');
+  files = await makeFormatFixtures();
+  if (!budgetOnly) for (const locale of Object.keys(labels)) await hybridFormats(locale);
+  if (hybridOnly) {
+    for (const locale of Object.keys(labels)) {
+      context = await launch(join(root, 'hybrid-passkey-' + locale), locale);
+      const result = await passkeyFirst(context, locale);
+      if (locale === 'en-US') await passkeyOwnerActions(result);
+      await context.close();
+    }
+    console.log(JSON.stringify({ cases, scans, desktopDesignChecks: desktopChecksPassed() }, null, 2));
+    return;
+  }
   const argon2id4xMilliseconds = await calibrateKdf();
   if (!budgetOnly) {
     context = await launch(join(root, 'layout-audit'));
@@ -1333,7 +1384,7 @@ async function verify() {
     ['en-US', 'protection-import', browser => deferredProtection(browser, 'import')],
     ['en-US', 'protection-private', browser => deferredProtection(browser, 'private')],
     ['en-US', 'protection-third', browser => deferredProtection(browser, 'third')],
-    ['en-US', 'passkey-migration', migratePilotPasskey],
+    ['en-US', 'protect-ticket', protectTicket],
     ['en-US', 'passkey-first-en', async browser => passkeyOwnerActions(await passkeyFirst(browser, 'en-US'))],
     ['de-DE', 'passkey-first-de', browser => passkeyFirst(browser, 'de-DE')],
     ['en-US', 'passkey-no-prf', browser => passkeyFallback(browser, 'en-US')],

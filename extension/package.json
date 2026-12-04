@@ -11,7 +11,7 @@
     "preview": "node preview/server.mjs",
     "lint": "node ../wallet/node_modules/eslint/bin/eslint.js --config ../wallet/eslint.config.mjs src",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/unit.mjs test/ar.mjs test/lessons.mjs",
+    "test": "npm run build && node --test test/unit.mjs test/ar.mjs test/lessons.mjs test/vault-format.mjs",
     "test:browser": "node test/browser.mjs",
     "test:firefox": "node test/browser.mjs firefox",
     "test:firefox-passkey": "node test/passkey-firefox.mjs",

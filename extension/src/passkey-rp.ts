@@ -1,5 +1,4 @@
 import { sha256 } from '../../wallet/src/primitives';
-import type { RegisteredPasskey } from './vault-crypto';
 
 export const passkeyDomain = 'bleib.dev';
 export const passkeyOriginPermission = `https://${passkeyDomain}/*`;
@@ -11,8 +10,6 @@ export function passkeyOrigin() {
     String.fromCharCode(97 + Number.parseInt(digit, 16)));
   return `moz-extension://${hash}`;
 }
-
-export const passkeyRp = (key: RegisteredPasskey) => key.rpId ?? location.origin;
 
 // bleib.dev is a required host, granted at install. Both browsers let a person
 // withdraw it later, so a withdrawn grant is asked for again from the click.

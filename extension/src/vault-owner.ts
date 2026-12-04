@@ -1,4 +1,5 @@
 import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
+import { requireHybridAgeHeader } from '../../wallet/src/age';
 import { backupLimit, openBackup, unverifiedBackup } from '../../wallet/src/backup';
 import { parseBackup } from '../../wallet/src/backup-records';
 import { UserError } from '../../wallet/src/domain';
@@ -7,7 +8,6 @@ import { secret } from '../../wallet/src/primitives';
 import type { WalletCore } from '../../wallet/src/wallet-core';
 import { reply, type Reply } from './messages';
 import { completedDownload, localDownloadUrl, validDownloadId } from './vault-download';
-import { passkeyBytes } from './passkey-proof';
 import { readRoot, type VaultRoot } from './vault-db';
 import { passkeyAccess, passphraseAccess } from './vault-store';
 import { clearPasskeyProof, registeredPasskey } from './vault-passkey-actions';
@@ -57,11 +57,14 @@ async function exportFile(wallet: WalletCore, file: unknown, verify: ReturnType<
 
 function restoreData(backup: unknown, kit: unknown) {
   const identity = recoveryIdentity(kit);
-  if (!identity || typeof backup !== 'string' || backup.length > Math.ceil(backupLimit / 3) * 4) throw new UserError('restore_failed');
+  if (typeof backup !== 'string' || backup.length > Math.ceil(backupLimit / 3) * 4) throw new UserError('backup_format');
   try {
-    return { identity, bytes: Uint8Array.from(atob(backup), character => character.charCodeAt(0)) };
+    const bytes = Uint8Array.from(atob(backup), character => character.charCodeAt(0));
+    if (bytes.length > backupLimit) throw new Error('Backup size limit');
+    requireHybridAgeHeader(bytes);
+    return { identity, bytes };
   } catch {
-    throw new UserError('restore_failed');
+    throw new UserError('backup_format');
   }
 }
 
@@ -110,18 +113,15 @@ export class VaultOwner {
   private async changeAccess(message: Record<string, unknown>, caller: string) {
     const root = await this.unlockedRoot();
     const { passphrase, passkey } = root.wrappers;
-    const migrating = message.action === 'vault-passkey-migrate';
-    if (migrating && (!passkey?.publicKey || passkey.rpId)) return reply('invalid');
     if (message.action === 'vault-remove-passkey' && !passphrase ||
         message.action === 'vault-remove-passphrase' && !passkey?.publicKey) return reply('last_unlock_method');
-    const identity = migrating || message.action === 'vault-remove-passphrase'
+    const identity = message.action === 'vault-remove-passphrase'
       ? await this.provePasskey(root, message, caller) : await this.verifyOwner(root, message, caller, true);
     if (!this.vault.activeNow()) throw new UserError('owner_locked');
     switch (message.action) {
       case 'vault-passkey-enroll': {
         return this.enroll(root, identity, message);
       }
-      case 'vault-passkey-migrate': return this.enroll(root, identity, message);
       case 'vault-set-passphrase':
       // Change Passphrase… (LOOPFIX 8): the current passphrase, the passkey or, after Forgot Passphrase?, the recovery
       // kit proves it is the owner; only the passphrase's wrapper changes, so the kit and the passkey keep working.
@@ -155,13 +155,7 @@ export class VaultOwner {
 
   private async passkeyUnlock(message: Record<string, unknown>, caller: string) {
     const root = await this.root();
-    const passkey = root.wrappers.passkey;
-    const legacy = passkey?.envelope.version === undefined && !passkey?.publicKey && root.wrappers.passphrase;
-    await this.vault.unlockPasskey(root, legacy ? async () => {
-      const proof = message.proof as { id?: unknown; prf?: unknown } | undefined;
-      if (proof?.id !== passkey?.id) throw new UserError('passkey_failed');
-      return passkeyBytes(proof?.prf, 32);
-    } : this.signedProof(root, message, caller, true));
+    await this.vault.unlockPasskey(root, this.signedProof(root, message, caller, true));
     return ok();
   }
 
@@ -265,10 +259,11 @@ export class VaultOwner {
       }
       case 'owner-restore': {
         await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+        const backup = restoreData(message.backup, message.kit);
         try {
-          await this.vault.setup(passphraseAccess(phrase(message.passphrase)), restoreData(message.backup, message.kit));
+          await this.vault.setup(passphraseAccess(phrase(message.passphrase)), backup);
         } catch (error) {
-          if (error instanceof UserError && ['passphrase_length', 'passphrase_too_long', 'storage_full', 'vault_exists'].includes(error.message)) throw error;
+          if (error instanceof UserError && ['passphrase_length', 'passphrase_too_long', 'storage_full', 'vault_exists', 'wallet_format'].includes(error.message)) throw error;
           throw new UserError('restore_failed');
         }
         return ok();
@@ -305,7 +300,6 @@ export class VaultOwner {
       }
       case 'vault-passkey-unlock': return this.passkeyUnlock(message, caller);
       case 'vault-passkey-enroll':
-      case 'vault-passkey-migrate':
       case 'vault-set-passphrase':
       case 'vault-change-passphrase':
       case 'vault-remove-passkey':

@@ -1,14 +1,22 @@
-import { identityToRecipient } from '../../wallet/src/age';
+import { hybridIdentityLength, identityToRecipient, isHybridIdentity, isHybridRecipient } from '../../wallet/src/age';
 import { canonical, UserError } from '../../wallet/src/domain';
 import { randomBytes, utf8 } from '../../wallet/src/primitives';
 import type { DeriveKey } from './vault-proof';
 
-export type Envelope = { version?: 2 | 3; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
+const envelopeVersion = 4;
+export const identityCiphertextLength = hybridIdentityLength + 16;
+export type Envelope = { version: typeof envelopeVersion; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
 export type PasskeyAlgorithm = -7 | -257;
-export type RegisteredPasskey = { id: string; evaluation: number[]; rpId?: 'bleib.dev'; algorithm?: PasskeyAlgorithm; publicKey?: number[] };
+export type RegisteredPasskey = { id: string; evaluation: number[]; rpId: 'bleib.dev'; algorithm: PasskeyAlgorithm; publicKey: number[] };
 export type Passkey = RegisteredPasskey & { envelope: Envelope };
 export type Wrappers = { passphrase: Envelope; passkey?: Passkey } | { passphrase?: undefined; passkey: Passkey };
-type Binding = RegisteredPasskey & { vaultId: string; rp: string };
+
+export function isHybridEnvelope(envelope?: Envelope) {
+  return envelope?.version === envelopeVersion &&
+    envelope.salt instanceof Uint8Array && envelope.salt.length === 16 &&
+    envelope.iv instanceof Uint8Array && envelope.iv.length === 12 &&
+    envelope.ciphertext instanceof Uint8Array && envelope.ciphertext.length === identityCiphertextLength;
+}
 
 let deriveKey: DeriveKey | undefined;
 
@@ -19,28 +27,19 @@ export async function withProofDerivation<T>(derive: DeriveKey | undefined, run:
   finally { deriveKey = undefined; }
 }
 
-async function wrappingKey(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, credential: string, version?: Envelope['version']) {
+async function wrappingKey(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, passkey?: RegisteredPasskey) {
+  if (passkey) {
+    if (proof.length !== 32) throw new Error('Invalid passkey output');
+    const material = await crypto.subtle.importKey('raw', proof, 'HKDF', false, ['deriveKey']);
+    const parameters = { name: 'HKDF', salt, info: utf8('bleib extension identity PRF v4'), hash: 'SHA-256' };
+    return crypto.subtle.deriveKey(parameters, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  if (!deriveKey) throw new UserError('unavailable');
+  const key = await deriveKey(proof, salt);
   try {
-    if (credential && proof.length !== 32) throw new Error('Invalid passkey output');
-    if (version === 2) {
-      if (credential) throw new Error('Invalid passkey envelope');
-      if (!deriveKey) throw new UserError('unavailable');
-      const key = await deriveKey(proof, salt);
-      try {
-        return await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt', 'decrypt']);
-      } finally {
-        key.fill(0);
-      }
-    }
-    if (version !== undefined && (version !== 3 || !credential)) throw new Error('Unknown envelope version');
-    const name = credential ? 'HKDF' : 'PBKDF2';
-    const material = await crypto.subtle.importKey('raw', proof, name, false, ['deriveKey']);
-    const parameters = credential
-      ? { name, salt, info: utf8(version === 3 ? 'bleib extension identity PRF v3' : 'bleib extension identity PRF v1'), hash: 'SHA-256' }
-      : { name, salt, iterations: 600_000, hash: 'SHA-256' };
-    return await crypto.subtle.deriveKey(parameters, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    return await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt', 'decrypt']);
   } finally {
-    proof.fill(0);
+    key.fill(0);
   }
 }
 
@@ -51,44 +50,42 @@ export function phraseBytes(passphrase: string) {
   return bytes;
 }
 
-function binding(recipient: string, credential: string | Binding, version: Envelope['version']) {
-  if (version === 3) {
-    if (typeof credential === 'string' || !credential.publicKey || !credential.algorithm) throw new Error('Missing passkey binding');
-    return utf8(canonical(['bleib extension identity v3', recipient, credential.vaultId, credential.rp,
-      credential.id, credential.evaluation, credential.algorithm, credential.publicKey]));
-  }
-  const id = typeof credential === 'string' ? credential : credential.id;
-  return utf8([`bleib extension identity v${version ?? 1}`, recipient, id ? 'passkey' : 'phrase', id].join('\0'));
+function binding(vaultId: string, recipient: string, passkey?: RegisteredPasskey) {
+  const credential = passkey && [passkey.rpId, passkey.id, passkey.evaluation, passkey.algorithm, passkey.publicKey];
+  return utf8(canonical(['bleib extension identity', envelopeVersion, vaultId, recipient, credential ?? 'passphrase']));
 }
 
-export async function wrap(identity: string, recipient: string, proof: Uint8Array<ArrayBuffer>, credential: '' | Binding = ''): Promise<Envelope> {
-  const salt = randomBytes(16);
-  const iv = randomBytes(12);
-  const version = credential ? 3 : 2;
-  const key = await wrappingKey(proof, salt, typeof credential === 'string' ? credential : credential.id, version);
+export async function wrap(identity: string, recipient: string, vaultId: string, proof: Uint8Array<ArrayBuffer>, passkey?: RegisteredPasskey): Promise<Envelope> {
   const bytes = utf8(identity);
   try {
-    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: binding(recipient, credential, version) }, key, bytes);
-    return { version, salt, iv, ciphertext: new Uint8Array(ciphertext) };
+    if (!isHybridIdentity(identity) || !isHybridRecipient(recipient)) throw new UserError('wallet_format');
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = await wrappingKey(proof, salt, passkey);
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: binding(vaultId, recipient, passkey) }, key, bytes);
+    return { version: envelopeVersion, salt, iv, ciphertext: new Uint8Array(ciphertext) };
   } finally {
+    proof.fill(0);
     bytes.fill(0);
   }
 }
 
-export async function unwrap(recipient: string, envelope: Envelope, proof: Uint8Array<ArrayBuffer>, credential: '' | Binding = '') {
+export async function unwrap(recipient: string, vaultId: string, envelope: Envelope, proof: Uint8Array<ArrayBuffer>, passkey?: RegisteredPasskey) {
   try {
-    const { version, salt, iv, ciphertext } = envelope;
-    if (salt?.length !== 16 || iv?.length !== 12 || ciphertext?.length !== 90) throw new Error('Invalid envelope');
-    const key = await wrappingKey(proof, salt, typeof credential === 'string' ? credential : credential.id, version);
-    const bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: binding(recipient, credential, version) }, key, ciphertext));
+    if (!isHybridEnvelope(envelope) || !isHybridRecipient(recipient)) throw new UserError('wallet_format');
+    const { salt, iv, ciphertext } = envelope;
+    const key = await wrappingKey(proof, salt, passkey);
+    const bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: binding(vaultId, recipient, passkey) }, key, ciphertext));
     try {
       const identity = new TextDecoder().decode(bytes);
+      if (!isHybridIdentity(identity)) throw new UserError('wallet_format');
       if (await identityToRecipient(identity) !== recipient) throw new Error('Recovery key mismatch');
       return identity;
     } finally {
       bytes.fill(0);
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof UserError && error.message === 'wallet_format') throw error;
     throw new UserError('proof_failed');
   } finally {
     proof.fill(0);

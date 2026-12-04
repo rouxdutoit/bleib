@@ -3,10 +3,8 @@ import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
-import { canRegisterPasskey, offerPasskey } from './passkey';
-import { offerNewPassphrase, offerPasskeyMove } from './owner-unlock-settings';
-import { showTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
+import { offerPasskey } from './passkey';
+import { offerNewPassphrase } from './owner-unlock-settings';
 import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
 import { showRecovery } from './vault-recovery-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
@@ -556,11 +554,6 @@ async function render() {
   toolbar.append(lock);
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
-  if (vault?.passkey?.publicKey && !vault.passkey.rpId && canRegisterPasskey) {
-    // Only the passkey move is offered here; the library's own tips stay in its list band with their actions.
-    void showTip(tipRules.filter(rule => rule.id === 'passkey-domain'), 'library', tipContents(view.language, { 'passkey-domain': () => offerPasskeyMove(view, vault) }),
-      { mount: node => flash.append(node) });
-  }
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
   // Opened with the recovery kit after Forgot Passphrase?: bleib offers a new passphrase once (LOOPFIX 8), so the kit
   // isn't needed every time.

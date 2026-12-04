@@ -267,6 +267,7 @@ async function lockedPopup(module: HTMLElement) {
     if (reply.state !== 'cancelled') setLines(output, vaultError(language, reply.state) ?? vaultError(language, 'request_failed')!);
     return false;
   };
+  if (found.state === 'wallet_format') { report(found); return; }
   vaultUnlockControls({
     language, report,
     unlocked: async () => { if (module.isConnected) await popup(true, true); },

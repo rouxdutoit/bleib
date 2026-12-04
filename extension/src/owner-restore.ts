@@ -17,7 +17,7 @@ function restoreSheet(view: OwnerView) {
     output.classList.add('file-notice');
     // Each file is read as it's chosen: only a bleib backup and a recovery kit get their tick.
     const changed = () => {
-      setLines(output, archive.refused ? copy.notBackup : kit.refused ? copy.notKit : '');
+      setLines(output, archive.refused ? copy.backup_format : kit.refused ? copy.recovery_kit_format : '');
       open.disabled = !archive.file || !kit.file;
     };
     const archive = filePicker(copy.chooseBackup, '.age', changed, undefined, isBackup);
@@ -27,13 +27,13 @@ function restoreSheet(view: OwnerView) {
     const step = element('div', '', 'stack');
     step.append(files, output);
     const open = button(t('Open Backup', 'Sicherung öffnen'), async () => {
-      if (!archive.file || !kit.file || archive.file.size > 32 * 1024 ** 2) {
+      if (!archive.file || !kit.file) {
         view.report({ state: 'restore_failed' }, output);
         return;
       }
       open.disabled = true;
       const [backup, text] = await Promise.all([fileBase64(archive.file).catch(() => undefined), readKit(kit.file)]);
-      const reply = backup && text ? await ownerMessage({ action: 'vault-backup-read', backup, kit: text }) : { state: 'restore_failed' };
+      const reply = backup && text ? await ownerMessage({ action: 'vault-backup-read', backup, kit: text }) : { state: text ? 'backup_format' : 'recovery_kit_format' };
       open.disabled = false;
       if (!shell.open || !view.report(reply, output)) return;
       const { titles, omitted, revision } = reply.value as { titles: string[]; omitted: number; revision: string };

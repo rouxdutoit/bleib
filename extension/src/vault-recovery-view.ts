@@ -1,8 +1,8 @@
 import { sentenceCase } from './copy-case';
-import { button, element } from './ui/elements';
+import { button, element, setLines } from './ui/elements';
 import { doneAction, type OwnerView } from './owner-controls';
 import { alert } from './ui/forms';
-import { readKit } from './owner-proof-view';
+import { isKit, readKit } from './owner-proof-view';
 import { ownerMessage } from './owner-transport';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
@@ -16,14 +16,14 @@ export function showRecovery(view: OwnerView, panel: HTMLElement, back: () => vo
   output.classList.add('file-notice');
   const kit = filePicker(copy.chooseKit, '.txt', () => {
     open.disabled = !kit.file;
-    output.textContent = '';
-  });
+    setLines(output, kit.refused ? copy.recovery_kit_format : '');
+  }, undefined, isKit);
   const open = doneAction(view, view.copy.unlock, copy.unlocked, async () => {
     kit.choose.disabled = true;
     try {
       const text = await readKit(kit.file);
       if (!kit.root.isConnected) return { state: 'cancelled' };
-      const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_proof_failed' };
+      const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_kit_format' };
       if (kit.root.isConnected && result.state !== 'owner_ok') {
         kit.choose.disabled = false;
         kit.choose.focus();

@@ -35,7 +35,7 @@ export function saveFile(name: string, content: Blob) {
 }
 
 export async function saveKit({ kit, ticket }: { kit: string; ticket: string }) {
-  const saved = await download('bleib-recovery.txt', kit, 'text/plain', ticket, 'recovery');
+  const saved = await download('bleib-recovery.txt', kit, 'text/plain;charset=utf-8', ticket, 'recovery');
   return saved.state === 'owner_ok'
     ? ownerMessage({ action: 'vault-recovery-confirm', ...saved.value as { ticket: string; downloadId: number } }) : saved;
 }

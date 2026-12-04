@@ -87,8 +87,8 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
       });
       proof.watch(action);
       return { body: [...proof.controls, output], primary: action, subtitle: t(
-        'The kit opens your backup if you lose your passkey or passphrase. Confirm it’s you to save it.',
-        'Das Paket öffnet deine Sicherung, falls du deinen Passkey oder deine Passphrase verlierst. Bestätige, dass du es bist, um es zu speichern.') };
+        'Confirm it’s you to save the recovery kit file, then keep it with your encrypted backup away from this device.',
+        'Bestätige, dass du es bist, und bewahre die Datei zusammen mit deiner verschlüsselten Sicherung außerhalb dieses Geräts auf.') };
     });
   });
 }
@@ -169,7 +169,7 @@ function backUpToFile(view: OwnerView, vault: VaultStatus, label: string, showLa
 function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
-  const kit = t('Save Recovery Kit…', 'Sichern …');
+  const kit = copy.recovery;
   // The desktop app restores in its own Restore; in the browser the row starts the restore here.
   const restore = desktopBuild && desktop ? [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
     button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => {
@@ -185,7 +185,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
       { trigger: copy.exportAll, title: copy.exportAll, save: copy.exportAll, why: copy.exportExplain, done: copy.exported }, vault)] as const
       : readableExportRow(view, vault),
     [textPair(t('Recovery kit', 'Wiederherstellungspaket'), vault?.kitSaved ? vaultCopy(language).kitSaved : undefined), desktop
-      ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
+      ? doneAction(view, kit, vaultCopy(language).kitSaved, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
   ]);
   if (vault && !automatic.length) files.append(groupFooter(backupReminder(view, vault.backupAt)));

@@ -228,7 +228,7 @@ export async function checkPopupTell(build) {
       ['No Results', 'Save “zebra” to bleib'], 'a search with no results offers only to save it');
     await field.fill('');
     const secrets = ['My GitHub token is ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8.',
-      'AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSHEJW0S', 'My password is Hunter2Hunter2!'];
+      'AGE-SECRET-KEY-PQ-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSHEJW0S', 'My password is Hunter2Hunter2!'];
     for (const text of secrets) {
       await field.fill(text);
       await popup.locator('.popup-tell').waitFor();

@@ -1,3 +1,5 @@
+import { parseRecoveryKit, recoveryKitLimit, requireHybridAgeHeader } from '../../wallet/src/age';
+import { backupLimit } from '../../wallet/src/backup';
 import { element, quietButton } from './ui/elements';
 import { type OwnerView } from './owner-controls';
 import { field, password } from './ui/forms';
@@ -9,21 +11,21 @@ import { rejected } from './vault-lock-view';
 import type { VaultStatus } from './vault-onboarding';
 
 export async function readKit(file?: File) {
-  if (!file || file.size > 8192) return;
-  return file.text().catch(() => undefined);
+  if (!file || file.size > recoveryKitLimit) return;
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+    if (parseRecoveryKit(text)) return text;
+  } catch { return undefined; }
 }
 
-// A recovery kit carries its age key on a line of its own; an encrypted backup starts with age's header. Checked before
-// a file gets its tick, so a wrong file is named at once rather than as a pair that doesn't belong together.
-const kitKey = /AGE-SECRET-KEY-1[A-Z0-9]{58}/u;
-export async function isKit(file: File) {
-  const text = await readKit(file);
-  return Boolean(text && kitKey.test(text));
-}
+export const isKit = async (file: File) => Boolean(await readKit(file));
+
 export async function isBackup(file: File) {
-  if (file.size > 32 * 1024 ** 2) return false;
-  const head = new TextDecoder().decode(await file.slice(0, 64).arrayBuffer());
-  return head.startsWith('age-encryption.org/v1\n') || head.startsWith('-----BEGIN AGE ENCRYPTED FILE-----');
+  if (file.size > backupLimit) return false;
+  try {
+    requireHybridAgeHeader(new Uint8Array(await file.slice(0, 2048).arrayBuffer()));
+    return true;
+  } catch { return false; }
 }
 
 export function newPassphrase() {
@@ -96,7 +98,7 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
       kit.clear();
       const text = await readKit(file);
       if (signal?.aborted) return { state: 'cancelled' };
-      return text ? ownerMessage({ ...message, kit: text }) : { state: 'recovery_proof_failed' };
+      return text ? ownerMessage({ ...message, kit: text }) : { state: 'recovery_kit_format' };
     }
     if (passkey) {
       attempt = new AbortController();

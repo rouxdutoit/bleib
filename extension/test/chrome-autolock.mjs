@@ -22,7 +22,7 @@ async function waitFor(read, message, timeout = 15_000) {
 }
 
 const sessionState = () => chrome.storage.session.get().then(stored => ({
-  unlocked: Boolean(stored.vaultUnlock), identity: /AGE-SECRET-KEY-1/u.test(JSON.stringify(stored)),
+  unlocked: Boolean(stored.vaultUnlock), identity: /AGE-SECRET-KEY-PQ-1/u.test(JSON.stringify(stored)),
   expires: stored.vaultUnlock?.expires, idle: stored.vaultIdle?.expires, now: Date.now(),
 }));
 
