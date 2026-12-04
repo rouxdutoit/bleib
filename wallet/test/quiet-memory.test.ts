@@ -34,7 +34,7 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, phrase);
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now });
+  daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 3_600_000, now: () => now });
   await daemon.wallet.unlock(phrase);
   credential = await daemon.wallet.connectBrowser(() => true);
 });

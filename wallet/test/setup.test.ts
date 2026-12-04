@@ -25,7 +25,7 @@ beforeAll(async () => {
   const kit = join(root, 'kit.txt');
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
-  daemon = await startDaemon(home, { idleMs: 120_000, now: () => Date.parse('2026-11-24T12:00:00Z') });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 120_000, now: () => Date.parse('2026-11-24T12:00:00Z') });
   await daemon.wallet.unlock(passphrase);
   await daemon.wallet.importWorkspace(fixture, 'openclaw');
   await writeFile(join(root, '.claude.json'), '{"existing":"keep"}');

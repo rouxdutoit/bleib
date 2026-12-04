@@ -34,7 +34,7 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, passphrase);
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
   await owner({ action: 'unlock', passphrase });
   await owner({ action: 'import', dialect: 'openclaw', path: fixture });
 });
@@ -189,7 +189,7 @@ it('exports exact receipts with fingerprints and verifies an age backup before r
   await other.confirm(/Confirmation word: (\S+)/.exec(other.contents)![1]!, secondPhrase);
   await expect(restoreBackupFile(second, backup, join(root, 'wrong-kit'), secondPhrase)).rejects.toThrow('could not be opened');
   await restoreBackupFile(second, backup, kit, secondPhrase);
-  const destination = await startDaemon(second, { idleMs: 10_000 });
+  const destination = await startDaemon(second, { localOnly: true, idleMs: 10_000 });
   try {
     await callOwner(second, { action: 'unlock', passphrase: secondPhrase });
     expect(await callOwner(second, { action: 'receipts' })).toEqual(original);
@@ -292,7 +292,7 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
     await store.commit({ deletions: [{ id: paris!.id, expires: now + 10 * 60_000 }] });
     store.close();
     expect(await stat(join(home, 'entries', berlinEdit.file))).toBeDefined();
-    daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+    daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
     await owner({ action: 'unlock', passphrase });
   } else {
     if (boundary === 'expiry') {
@@ -448,7 +448,7 @@ it('replays an interrupted deletion and removes its encrypted record at the next
   await store.commit({ deletions: [{ id: entry!.id, expires: now - 1 }] });
   store.close();
   expect(await stat(join(home, 'entries', entry!.file))).toBeDefined();
-  daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
   await owner({ action: 'unlock', passphrase });
   expect((await entries()).map(item => item.id)).not.toContain(entry!.id);
   await expect(stat(join(home, 'entries', entry!.file))).rejects.toMatchObject({ code: 'ENOENT' });

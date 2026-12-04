@@ -51,6 +51,7 @@ beforeAll(async () => {
   host = `127.0.0.1:${address.port}`;
   now = Date.now();
   daemon = await startDaemon(home, {
+    ephemeralPort: true,
     idleMs: 60_000, now: () => now,
     routes: proxyRoutes({
       BLEIB_OPENAI_UPSTREAM: `http://${host}/v1/chat/completions`, BLEIB_OPENAI_API_KEY: 'upstream-openai-key',

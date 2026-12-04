@@ -39,23 +39,17 @@ beforeEach(async () => {
   vi.resetAllMocks();
   mocks.dialog.mockResolvedValue('');
   mocks.choice.mockImplementation(async (_text, choices: string[]) => choices[0]);
-  for (let attempt = 0; ; attempt++) {
-    root = await mkdtemp(join(tmpdir(), 'bleib-desktop-security-'));
-    home = join(root, 'wallet');
-    const setup = await prepareKit(home, join(root, 'kit'));
-    await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, oldPhrase);
-    await reproducePrototypeEnvelope(oldPhrase);
-    try { daemon = await startDaemon(home, { idleMs: 3600_000 }); break; }
-    catch (error) {
-      await rm(root, { recursive: true, force: true });
-      if (attempt >= 3 || !(error instanceof Error && error.message.includes('address is busy'))) throw error;
-    }
-  }
+  root = await mkdtemp(join(tmpdir(), 'bleib-desktop-security-'));
+  home = join(root, 'wallet');
+  const setup = await prepareKit(home, join(root, 'kit'));
+  await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, oldPhrase);
+  await reproducePrototypeEnvelope(oldPhrase);
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 3600_000 });
   mocks.phrase.mockResolvedValue(newPhrase);
   mocks.legacy.mockResolvedValue(oldPhrase);
   mocks.spawn.mockReturnValue({ on() {}, unref() {} });
 });
-afterEach(async () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); await daemon.close(); await rm(root, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); await daemon?.close(); await rm(root, { recursive: true, force: true }); });
 
 it('holds recovery only in memory before the person confirms an external backup', async () => {
   const empty = join(root, 'new-wallet');

@@ -26,7 +26,7 @@ beforeEach(async () => {
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, pass);
   failReceipt = false;
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 60 * 60_000, now: () => now, beforeCommit(change) {
+  daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 60 * 60_000, now: () => now, beforeCommit(change) {
     if (failReceipt && change.receipts?.length) throw new Error('Simulated storage failure');
   } });
   await daemon.wallet.unlock(pass);
