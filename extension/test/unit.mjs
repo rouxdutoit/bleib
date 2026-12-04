@@ -2819,7 +2819,6 @@ test('Recently Saved keeps five references for ten minutes in the current sessio
   const storage = {
     get: async key => ({ [key]: stored[key] }),
     set: async values => { Object.assign(stored, structuredClone(values)); },
-    remove: async key => { delete stored[key]; },
   };
   let clock = 1_000_000;
   const recent = recentChatSaves(storage, () => clock);
@@ -2847,9 +2846,12 @@ test('Recently Saved keeps five references for ten minutes in the current sessio
   clock += 1;
   assert.deepEqual(await ids('g1'), []);
   assert.equal((await recent.undo('c', 'g1', async () => ({ state: 'undone' }))).state, 'stale');
-  await recent.add('z', undefined, scope, 'g1');
-  await recent.clear();
-  assert.equal(stored[recentChatSavesKey], undefined, 'lock and erase clear the list');
+  // Locking (both paths) and Delete Everything (passkey and passphrase) end the session these references belong to.
+  const session = await readFile(new URL('../src/vault-session.ts', import.meta.url), 'utf8');
+  assert.equal(session.match(/memoryStorage\.remove\(\[sessionKey, idleKey, recentChatSavesKey\]\)/gu)?.length, 2, 'lock clears the list');
+  const owner = await readFile(new URL('../src/vault-owner.ts', import.meta.url), 'utf8');
+  assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey\]\)/gu)?.length, 2,
+    'Delete Everything clears the list');
 });
 
 test('after the worker restarts, Recently Saved undoes a Private save or chat rule with the owner’s Delete, never more', async () => {

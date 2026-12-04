@@ -8,7 +8,7 @@ const maxRecent = 5;
 type Scope = { site: Site; recipient?: string; container?: string };
 export type RecentSave = { id: string; ticket?: string; ruleScope?: string; scope: Scope; expires: number; generation: string };
 
-export function recentChatSaves(storage: Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove'>, now = () => Date.now()) {
+export function recentChatSaves(storage: Pick<chrome.storage.StorageArea, 'get' | 'set'>, now = () => Date.now()) {
   async function current(generation: string) {
     const saves = (await storage.get(recentChatSavesKey))[recentChatSavesKey] as RecentSave[] | undefined;
     return (saves ?? []).filter(save => save.generation === generation && save.expires > now());
@@ -32,8 +32,6 @@ export function recentChatSaves(storage: Pick<chrome.storage.StorageArea, 'get' 
       if (result.state === 'undone' || result.state === 'stale') await storage.set({ [recentChatSavesKey]: saves.filter(item => item !== saved) });
       return result;
     },
-    // Locking or erasing bleib ends the session these references belong to.
-    clear: () => storage.remove(recentChatSavesKey),
   };
 }
 
