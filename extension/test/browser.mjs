@@ -1643,10 +1643,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await gemini.first().locator('img').evaluate(image => image.complete && image.naturalWidth > 0), true);
   await photo('ais');
   await browserSwitch.check();
+  // On is Apple's accessible green #248A3D with the white knob in both appearances (founder decision 18).
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
-      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), color === 'dark' ? ['rgb(218, 218, 218)', 'rgb(25, 25, 25)'] : ['rgb(56, 56, 56)', 'rgb(255, 255, 255)']);
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(36, 138, 61)', 'rgb(255, 255, 255)']);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });
