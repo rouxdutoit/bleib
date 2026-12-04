@@ -50,7 +50,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let previousState: string | undefined;
   let original: string | undefined;
   // Ask Again can reuse the question bleib wrote while this editor has stayed untouched.
-  let stagedDraft: { editor: HTMLElement; text: string } | undefined;
+  let stagedDraft: { editor: HTMLElement; text: string; href: string } | undefined;
   let promptId: string | undefined;
   let conversation: string | undefined;
   let sendAttempt: { editor: HTMLElement; at: string; until: number } | undefined;
@@ -59,7 +59,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let refreshNeeded = true;
   let draftDeadline = 0;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
-  let ownSendAt = 0;
+  let ownSendPrompt: string | undefined;
   let completedPractice = false;
   // bleib reads its own answer block once the AI has finished writing it, so nobody copies it, and
   // only from the reply the AI wrote after the prompt left: the page as it was when the prompt was
@@ -128,9 +128,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
 
   function sending(editor: HTMLElement) {
     if (suspended) return;
-    if ((current?.stage === 'draft' || current?.stage === 'occupied') && !emptyDraft(editor)) ownSendAt = performance.now();
-    if (current?.stage !== 'waiting') return;
     const route = destination(location.href);
+    if ((current?.stage === 'draft' || current?.stage === 'occupied') && !emptyDraft(editor) &&
+        route && route.path === providers[route.site].chat) ownSendPrompt = current.promptId;
+    if (current?.stage !== 'waiting') return;
     if (route) trackRestoredPrompt(route.site, current, editor);
     if (promptId !== current.promptId || draft(editor) !== original) return;
     if (baseline) extendBaseline(baseline);
@@ -171,7 +172,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     sendTimer = setTimeout(async () => {
       sendTimer = undefined;
       const ready = () => !signal.aborted && !suspended && !promptSent && !sendAttempt && current?.stage === 'waiting' &&
-          Date.now() < (current.expires ?? 0) && editor.isConnected && stagedDraft?.editor === editor && draft(editor) === original && !document.querySelector(temporaryChat) && !new URL(location.href).search;
+          Date.now() < (current.expires ?? 0) && editor.isConnected && stagedDraft?.editor === editor &&
+          stagedDraft.href === location.href && draft(editor) === original && !document.querySelector(temporaryChat) && !location.search;
       if (!ready() || (await sendTour('send-access', { promptId })).state !== 'owner_ok' || !ready()) return;
       const control = sendButton(editor);
       if (control) {
@@ -389,8 +391,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     return true;
   }
 
-  function watchDraft(delay = 200) {
-    if (!draftTimer) draftTimer = setTimeout(() => { draftTimer = undefined; void paint(); }, delay);
+  function watchDraft() {
+    if (!draftTimer) draftTimer = setTimeout(() => { draftTimer = undefined; void paint(); }, 200);
   }
 
   async function waitForDraft(site: Site, tour: Tour) {
@@ -405,24 +407,27 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
 
   async function openEmptyChat(editor: HTMLElement, tour: Tour) {
-    const at = location.href;
-    const result = await sendTour('new-chat', { promptId: tour.promptId });
-    if (result.state !== 'owner_ok' || typeof result.value !== 'string' || signal.aborted || suspended || document.hidden ||
-        location.href !== at || !emptyDraft(editor)) return;
+    const href = location.href;
+    const result = await sendTour('new-chat', { promptId: tour.promptId, href });
+    if (signal.aborted || suspended || document.hidden) return;
+    if (result.state !== 'owner_ok' || typeof result.value !== 'string' || location.href !== href ||
+        !editor.isConnected || !emptyDraft(editor)) { watchDraft(); return; }
     current = undefined;
     location.assign(result.value);
   }
 
-  // A person's Send can reset or replace the composer before the provider moves to their conversation.
   async function writeDraft(site: Site, editor: HTMLElement, path: string) {
     const tour = current!;
     const example = tour.stage === 'example';
     const text = example ? tour.example ?? t(...fallbackExample) : importPrompt(site, tour.language);
-    const unchanged = draft(editor) === text && (example || stagedDraft?.editor === editor && stagedDraft.text === text);
+    const href = location.href;
+    const unchanged = draft(editor) === text &&
+      (example || stagedDraft?.editor === editor && stagedDraft.href === href && stagedDraft.text === text);
     if (!unchanged) {
       if (!emptyDraft(editor)) { await waitForDraft(site, tour); return false; }
-      if (!example && ownSendAt && performance.now() - ownSendAt < humanPause && path === providers[site].chat) {
-        watchDraft(Math.max(0, humanPause - (performance.now() - ownSendAt)));
+      // The provider can empty the composer before it gives the person's Send a conversation address.
+      if (!example && ownSendPrompt !== undefined && ownSendPrompt === tour.promptId && path === providers[site].chat) {
+        watchDraft();
         return false;
       }
       if (!example && (path !== providers[site].chat || location.search)) {
@@ -430,9 +435,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         return false;
       }
       if (!stageDraft(editor, text)) return false;
-      if (!example) stagedDraft = { editor, text };
+      if (!example) stagedDraft = { editor, text, href };
     }
-    ownSendAt = 0;
+    ownSendPrompt = undefined;
     clearTimeout(draftTimer);
     draftTimer = undefined;
     const drafted = await sendTour('drafted', { promptId: tour.promptId });
@@ -521,7 +526,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(settingsTimer); clearTimeout(sendTimer); mark(); }, { once: true });
   return {
     paint, sending, suspend, recoverAnswer,
-    edited: (editor: HTMLElement) => { if (stagedDraft?.editor === editor) stagedDraft = undefined; },
+    edited: (editor: HTMLElement) => {
+      ownSendPrompt = undefined;
+      if (stagedDraft?.editor === editor) stagedDraft = undefined;
+    },
     refresh: () => { suspended = false; refreshNeeded = true; void paint(); }, continued: (auto = true) => {
       completedPractice = true;
       const next = skip(t('Continue', 'Weiter'));

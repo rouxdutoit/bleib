@@ -427,8 +427,8 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
       await session.set({ [tourKey]: { ...tour, stage: 'occupied' } });
       return reply('owner_ok');
     }
-    if (action === 'tour-new-chat' && current !== chat(tour.site)) {
-      // When the person sent from a fresh page, return them to their conversation when the import ends.
+    if (action === 'tour-new-chat' && current === message.href && current !== chat(tour.site)) {
+      // Only save a return address that the content script and browser agree is still open.
       if (tour.stage === 'occupied' && tour.restore?.some(item => item.tab === here && item.url !== current)) {
         const restore = tour.restore.map(item => item.tab === here ? { tab: here, url: current! } : item);
         await session.set({ [tourKey]: { ...tour, restore } });
