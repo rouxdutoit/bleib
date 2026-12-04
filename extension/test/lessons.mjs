@@ -292,6 +292,14 @@ test('P2-16: one content instance per version runs in a tab, and an update repla
   assert.deepEqual(orphanHosts(root, host => host.shadow).map(host => host.name), ['old bleib'], 'only bleib\'s controls go');
 });
 
+test("P2-16: the Firefox build reads the element's closed shadow root when replacing an old notice", async () => {
+  const { openShadow, orphanHosts } = await bundle('content-instance', { FIREFOX: 'true' });
+  const old = { openOrClosedShadowRoot: { children: [{ matches: selector => selector === 'aside.surface' }] } };
+  const page = { openOrClosedShadowRoot: null };
+  const root = { querySelectorAll: () => [old, page] };
+  assert.deepEqual(orphanHosts(root, openShadow), [old]);
+});
+
 test('P2-16: after an update the new version goes into open tabs of allowed and paused AIs only', async t => {
   // The worker's own copy of consent, pauses and exclusions (policy-mirror.ts), fresh for each test.
   const previousDB = globalThis.indexedDB;

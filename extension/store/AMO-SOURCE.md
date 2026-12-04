@@ -13,7 +13,7 @@ The `idle` permission locks bleib as soon as the device’s screen locks; the pe
 Reproduced on Linux x86-64 using Node.js `24.22.2`, npm `11.19.1` and Python `3.14.4` (standard library only). From the extracted root run:
 
 ```sh
-npm --prefix wallet ci
+ONNXRUNTIME_NODE_INSTALL=skip npm --prefix wallet ci
 npm --prefix extension ci
 npm --prefix extension run package
 npm --prefix extension run test:package
@@ -47,4 +47,4 @@ bleib does not collect telemetry, crash reports, site-wide browsing history or a
 
 Switch Off changes only the person's own memory preference in their own AI account, on that AI's own settings page, after the person taps Switch Off in bleib. bleib brings the page to the front, outlines the switch, flips it in view with a one-line card and reads it back before returning to the bleib window. It never acts in a background tab, never deletes anything (Claude's question is answered with Pause memory, never Reset memory) and never bypasses a limit, sign-in, verification or safety measure of the AI service; on a changed page it clicks nothing and asks the person to tap the outlined switch.
 
-`web-ext lint` reports zero errors and two warnings. The Android compatibility warning concerns Android 140 or 141. The manifest omits `gecko_android` and the listing is for desktop only. The `chrome.dom.openOrClosedShadowRoot` warning concerns the optional Chromium path in `extension/src/content-instance.ts`, which checks for Firefox’s element API first. `htmlDetails` in `extension/src/provider-export.ts` reads a user-selected HTML export with `DOMParser` into a document without a browsing context, removes executable and embedded elements, and only consumes text. [Mozilla desktop/Android manifest behavior](https://extensionworkshop.com/documentation/publish/version-compatibility/).
+`web-ext lint` reports zero errors and one Android compatibility warning. The linter checks the required data-consent declaration against Android 140 and 141 using the desktop minimum. The manifest omits `gecko_android` and the listing is for desktop Firefox 140 or later. `htmlDetails` in `extension/src/provider-export.ts` reads a user-selected HTML export with `DOMParser` into a document without a browsing context, removes executable and embedded elements, and only consumes text. [Mozilla desktop/Android manifest behavior](https://extensionworkshop.com/documentation/publish/version-compatibility/).
