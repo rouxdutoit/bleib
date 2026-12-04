@@ -1,3 +1,6 @@
+import { hintKey } from './lexical-relevance.js';
+import { importHintLimit, importMetadata, importSensitiveKinds, importV2ItemsLimit, mergeImportMetadata, type ImportMetadata } from './import-metadata.js';
+
 // Reads an AI's answer to "what do you remember about me?" in whatever shape it comes: the bleib JSON, any JSON list
 // or object, a Markdown table, or bullets in the first, second or third person, in English or German. Every line it
 // can't use comes back in `unread`, so nothing is dropped silently, as Migration Assistant tells you what it couldn't
@@ -7,8 +10,12 @@ export type ReplySite = 'chatgpt' | 'claude' | 'gemini';
 export type ImportLanguage = 'en' | 'de';
 export const importGroups = ['about', 'preferences', 'memories'] as const;
 export type ImportGroup = typeof importGroups[number];
-type ImportFact = { content: string; group: ImportGroup };
-export type ProviderReply = { facts: ImportFact[]; unread: string[] };
+export type ImportFact = { content: string; group: ImportGroup; metadata?: ImportMetadata };
+export type ReplyUnread = string[] & { readonly importMetadata?: (ImportMetadata | null)[] };
+export type ProviderReply = { facts: ImportFact[]; unread: ReplyUnread };
+export function replyImportMetadata(facts: readonly ImportFact[]) {
+  return facts.some(item => item.metadata) ? facts.map(item => item.metadata ?? null) : undefined;
+}
 
 export const importLimit = 96 * 1024;
 // Real ChatGPT answers run past 300 items (spike, 29 Nov 2026); the reveal groups and folds them, so the bound is only a
@@ -26,23 +33,24 @@ const personalization: Record<ReplySite, [string, string]> = {
 };
 
 export function importPrompt(site: ReplySite, language: ImportLanguage) {
-  const example = JSON.stringify({ format: 'bleib-import', version: 1, source: site, language,
-    about: [], preferences: [], memories: [] });
-  return language === 'de'
-    ? [
-      `Bereite die Informationen über mich, die in künftigen Chats nützlich sind, für die Übernahme in eine andere KI auf. Nutze nur Erinnerungen und Personalisierung, die du tatsächlich sehen kannst (${personalization[site][1]}). Erfinde nichts und rate nicht. Leite keine Vorlieben allein aus meinem Verhalten ab. Lass einmalige Fragen, erledigte Aufgaben und Zugangsdaten wie Passwörter oder API-Schlüssel weg. Behalte ausdrücklich genannte laufende Projekte und längerfristige Anforderungen.`,
-      'Schreib kurze, für sich verständliche Sätze in der Ich-Form. Trenne unabhängige Angaben und fasse sinngleiche zusammen. Behalte Verneinungen, Unsicherheit, Ausnahmen, Häufigkeiten, Zahlen, Daten und zeitlichen Geltungsbereich bei. Lass Einschränkungen beim zugehörigen Eintrag. Wenn sich Angaben widersprechen, behalte beide mit ihrem bekannten Kontext oder Datum bei. Verwende geläufige Begriffe nur bei gleicher Bedeutung.',
-      'Unter about kommen Name und Rolle, unter preferences Wünsche zu Antwortlänge, Ton, Format, Sprache und Einheiten, unter memories weitere Fakten und persönliche Vorlieben. Stell innerhalb jeder Gruppe die Angaben zuerst, die in vielen künftigen Chats helfen können.',
-      'Beispiele zur Umformulierung: Aus „Antworte kurz“ wird „Ich bevorzuge kurze Antworten.“ Aus „Ich esse einmal pro Woche Fisch, sonst vegetarisch“ wird „Ich esse überwiegend vegetarisch und einmal pro Woche Fisch.“ Die Beispiele zeigen nur den Stil. Übernimm ihren Inhalt nur, wenn er durch deine Erinnerungen belegt ist.',
-      `Gib nur einen JSON-Codeblock in diesem Format aus. Verwende Deutsch für die Einträge. Die drei Gruppen enthalten ausschließlich Zeichenketten. Lass Gruppen ohne verlässliche Angaben leer und füge keine Felder hinzu: ${example}`,
-    ].join(' ')
-    : [
-      `Prepare the information about me that would be useful in future chats so I can take it to another AI. Use only memories and personalization you can actually see (${personalization[site][0]}). Invent nothing and do not guess. Do not infer preferences from behavior alone. Leave out one-off questions, completed tasks, and credentials such as passwords or API keys. Keep explicitly stated ongoing projects and lasting constraints.`,
-      'Write short, standalone first-person sentences. Split independent details and combine statements with the same meaning. Preserve negations, uncertainty, exceptions, frequency, numbers, dates, and temporal scope. Keep qualifications with the relevant fact. If facts conflict, keep both with their known context or dates. Use standard terms only when they preserve the meaning.',
-      'Put name and role in about, preferences for answer length, tone, format, language, and units in preferences, and other facts and personal preferences in memories. Within each group, put the details most useful across future chats first.',
-      'Examples of how to rewrite: “Keep answers short” becomes “I prefer short answers.” “I eat fish once a week, otherwise vegetarian” becomes “I eat mostly vegetarian meals and have fish once a week.” These are style examples only. Include their facts only if independently supported by your memories.',
-      `Return only one JSON code block in this format. Write the entries in English. The three groups contain strings only. Leave groups empty when you have no reliable information for them, and add no extra fields: ${example}`,
-    ].join(' ');
+  const de = language === 'de';
+  const example = JSON.stringify({ format: 'bleib-import', version: 2, source: site, language,
+    about: [], preferences: [], memories: [{ text: de ? 'Ich habe Asthma.' : 'I have asthma.',
+      hints: ['breathing', 'Atmung'], source: 'told', since: '2024', sensitive: 'health' }] });
+  const kinds = Object.keys(importSensitiveKinds).join(', ');
+  return de ? [
+    `Liste dauerhafte Angaben über mich aus den Erinnerungen und der Personalisierung auf, die du sehen kannst (${personalization[site][1]}). Erfinde nichts. Lass einmalige Fragen, erledigte Aufgaben und Zugangsdaten weg.`,
+    'Schreib kurze Ich-Sätze. Trenne unabhängige Angaben, fasse sinngleiche zusammen und erhalte Verneinungen, Unsicherheit, Ausnahmen und Daten.',
+    'Nutze about für Name und Rolle, preferences für Antwortstil, Sprache und Einheiten und memories für alles Weitere.',
+    `Gib pro Angabe unter hints bis zu ${importHintLimit} passende Stichwörter oder kurze Phrasen auf Deutsch und Englisch an, je 2–32 Zeichen. Setze source auf "told" für meine Angaben und auf "inferred" für deine Vermutungen. Nutze since für ein bekanntes Datum (JJJJ, JJJJ-MM oder JJJJ-MM-TT) und sensitive nur für ${kinds}.`,
+    `Gib nur einen JSON-Codeblock mit höchstens ${importV2ItemsLimit} Einträgen aus. Schreib die Angaben auf Deutsch, lass leere Gruppen leer und übernimm das Beispiel nur, wenn es zutrifft. ${example}`,
+  ].join(' ') : [
+    `List lasting details about me from the memories and personalization you can see (${personalization[site][0]}). Invent nothing. Leave out one-off questions, completed tasks and credentials.`,
+    'Write short first-person statements. Split independent details, combine equivalents and preserve negations, uncertainty, exceptions and dates.',
+    'Use about for name and role, preferences for answer style, language and units, and memories for other details.',
+    `Give each item up to ${importHintLimit} hints, words or short phrases for when it matters, in English and German, 2–32 characters each. Use source "told" for what I said and "inferred" for your guesses. Use since for a known date (YYYY, YYYY-MM or YYYY-MM-DD) and sensitive only for ${kinds}.`,
+    `Return one JSON code block with up to ${importV2ItemsLimit} items. Write the facts in English, leave empty groups empty and use the example only if it applies. ${example}`,
+  ].join(' ');
 }
 
 // The answer the import prompt asks for: a JSON block marked "format": "bleib-import", whose "source" names its AI.
@@ -74,18 +82,22 @@ const answerFrame = (line: string) => {
 class Collector {
   readonly facts: ImportFact[] = [];
   readonly unread: string[] = [];
-  private readonly seen = new Set<string>();
-  readonly language: ImportLanguage;
-  constructor(language: ImportLanguage) { this.language = language; }
+  private readonly seen = new Map<string, ImportFact>();
+  constructor(readonly language: ImportLanguage, private readonly limit = importItemsLimit) {}
 
-  add(result: Statement, group: ImportGroup, original: string) {
+  add(result: Statement, group: ImportGroup, original: string, metadata?: ImportMetadata) {
     if (result === skip || answerFrame(original)) return;
     const content = result === undefined ? undefined : importFact(result);
-    if (!content || this.facts.length >= importItemsLimit) { this.miss(original); return; }
+    if (!content || this.facts.length >= this.limit) { this.miss(original); return; }
     const key = content.toLocaleLowerCase().replace(/[\s.!]+$/u, '');
-    if (this.seen.has(key)) return;
-    this.seen.add(key);
-    this.facts.push({ content, group });
+    const duplicate = this.seen.get(key);
+    if (duplicate) {
+      if (metadata) duplicate.metadata = mergeImportMetadata(duplicate.metadata, metadata);
+      return;
+    }
+    const item = { content, group, ...(metadata && { metadata }) };
+    this.seen.set(key, item);
+    this.facts.push(item);
   }
 
   miss(original: string) {
@@ -512,6 +524,8 @@ function readRemarks(value: unknown, group: ImportGroup, out: Collector, depth: 
   walk(value, group, out, depth);
 }
 
+const v2ItemKeys = new Set(['hints', 'since', 'sensitive']);
+
 function walk(value: unknown, group: ImportGroup | undefined, out: Collector, depth = 0) {
   if (depth > 8) return;
   if (typeof value === 'string') { out.add(statement(value, true, out.language), group ?? 'memories', value); return; }
@@ -527,7 +541,7 @@ function walk(value: unknown, group: ImportGroup | undefined, out: Collector, de
     return;
   }
   for (const [key, entry] of Object.entries(data)) {
-    if (metaKeys.test(key) || hintKeys.includes(key.toLocaleLowerCase())) continue;
+    if (metaKeys.test(key) || hintKeys.includes(key.toLocaleLowerCase()) || v2ItemKeys.has(key.toLowerCase())) continue;
     if (remarkKeys.test(key)) { readRemarks(entry, known ?? 'memories', out, depth + 1); continue; }
     const section = groupKey(key) ?? known;
     if (typeof entry === 'string' || typeof entry === 'number') {
@@ -536,15 +550,44 @@ function walk(value: unknown, group: ImportGroup | undefined, out: Collector, de
   }
 }
 
+// Skip a malformed metadata container as a unit so its nested strings cannot become memories during recovery.
+function metadataEnd(block: string, offset: number) {
+  const start = offset + block.slice(offset).search(/\S/u);
+  if (block[start] !== '[' && block[start] !== '{') return offset;
+  let quoted = false;
+  const closing: string[] = [];
+  for (let index = start; index < block.length; index++) {
+    const char = block[index];
+    if (quoted) {
+      if (char === '\\') index++;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === '[' || char === '{') closing.push(char === '[' ? ']' : '}');
+    else if (char === ']' || char === '}') {
+      if (closing.pop() !== char) break;
+      if (!closing.length) return index + 1;
+    }
+  }
+  return block.length;
+}
+
 // A broken JSON block (a trailing comma, a cut-off answer) still holds its strings; read them in order.
 function readLoose(block: string, out: Collector) {
   let group: ImportGroup | undefined;
   let key: string | undefined;
+  let skipUntil = 0;
   for (const match of block.matchAll(/"((?:[^"\\\n]|\\.)*)"\s*(:)?/gu)) {
+    if (match.index < skipUntil) continue;
     let text = match[1]!;
     try { text = JSON.parse(`"${text}"`) as string; } catch { /* Keep the raw string. */ }
-    if (match[2]) { key = text; group = groupKey(text) ?? group; continue; }
-    if (key && (metaKeys.test(key) || hintKeys.includes(key.toLocaleLowerCase()))) continue;
+    if (match[2]) {
+      key = text;
+      group = groupKey(text) ?? group;
+      const field = key.toLowerCase();
+      if (field === 'source' || v2ItemKeys.has(field)) skipUntil = metadataEnd(block, match.index + match[0].length);
+      continue;
+    }
+    if (key && (metaKeys.test(key) || hintKeys.includes(key.toLocaleLowerCase()) || v2ItemKeys.has(key.toLowerCase()))) continue;
     const labelled = key && !groupKey(key) && !remarkKeys.test(key) && !textKeys.includes(key.toLocaleLowerCase());
     out.add(labelled ? fromLabel(key!, unmark(text), out.language) : statement(text, true, out.language), group ?? 'memories', text);
   }
@@ -571,37 +614,100 @@ function readJson(blocks: string[], out: Collector) {
   for (const block of blocks) {
     let parsed: unknown;
     try { parsed = JSON.parse(block); } catch { readLoose(block, out); continue; }
-    walk(parsed, undefined, out);
+    if (!isV2(parsed)) walk(parsed, undefined, out);
   }
   return out.size > 0;
+}
+
+function providerReply(out: Collector): ProviderReply {
+  const details = replyImportMetadata(out.facts);
+  // The guided tour passes fact text and the unread array separately. Keep its review metadata on that array in memory.
+  if (details) Object.defineProperty(out.unread, 'importMetadata', { value: details });
+  return { facts: out.facts, unread: out.unread };
 }
 
 /**
  * Reads a pasted AI answer into facts in the owner's first person, grouped as the review shows them. `unread` lists every
  * line that says something but couldn't be used (a link, markup, too long, or no fact bleib can read), so the person can
- * see and add them; headings, preambles and closing remarks are not counted. Only an answer over the size limit throws.
+ * see and add them; headings, preambles and closing remarks are not counted. An oversized reply or an invalid structured v2 candidate throws.
  */
 export function parseProviderReply(text: string, language: ImportLanguage = 'en', options: { jsonOnly?: boolean } = {}): ProviderReply {
   bounded(text);
   const out = new Collector(answerLanguage(text, language));
-  // An answer bleib read from the AI's page is its bleib-import JSON object alone: nothing else is ever read as a fact.
-  if (options.jsonOnly) {
-    readJson([text.trim()], out);
-    return { facts: out.facts, unread: out.unread };
+  // An answer from the page holds only the JSON object. A pasted v2 answer also uses just its last JSON candidate.
+  const blocks = options.jsonOnly ? [text.trim()] : jsonBlocks(text);
+  const last = blocks.at(-1);
+  if (last && bleibImportBlock(last)) {
+    try {
+      const parsed: unknown = JSON.parse(last);
+      if (isV2(parsed)) {
+        const candidate = new Collector(parsed.language === 'de' ? 'de' : 'en');
+        readV2(parsed, candidate);
+        return providerReply(candidate);
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      if (/["]version["]\s*:\s*2(?!\d)/u.test(last)) {
+        const recovered = new Collector(out.language, importV2ItemsLimit);
+        readLoose(last, recovered);
+        if (!options.jsonOnly) readText(withoutJson(text), recovered);
+        return providerReply(recovered);
+      }
+    }
   }
-  const blocks = jsonBlocks(text);
+  if (options.jsonOnly) {
+    readJson(blocks, out);
+    return providerReply(out);
+  }
   if (!blocks.length || !readJson(blocks, out)) readText(text, out);
   else {
     // Text around a JSON block (a list after the closing fence, a bullet before it) is read too, so nothing is lost.
     const rest = withoutJson(text);
     if (rest.trim()) readText(rest, out);
   }
-  return { facts: out.facts, unread: out.unread };
+  return providerReply(out);
 }
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid import object');
   return value as Record<string, unknown>;
+}
+
+function isV2(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && 'format' in value && value.format === 'bleib-import' &&
+    'version' in value && value.version === 2;
+}
+
+function readV2(data: Record<string, unknown>, out: Collector) {
+  const keys = ['format', 'version', 'source', 'language', ...importGroups];
+  if (Object.keys(data).length !== keys.length || !keys.every(key => Object.hasOwn(data, key)) ||
+      data.language !== 'en' && data.language !== 'de' ||
+      data.source !== 'chatgpt' && data.source !== 'claude' && data.source !== 'gemini') throw new Error('Invalid bleib import header');
+  if (countItems(data) > importV2ItemsLimit) throw new Error('Too many import items');
+  for (const group of importGroups) for (const item of data[group] as unknown[]) {
+    if (typeof item === 'string') { walk(item, group, out); continue; }
+    const value = item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : undefined;
+    if (typeof value?.text === 'string') out.add(statement(value.text, true, out.language), group, value.text, importMetadata(value));
+  }
+  // A cue repeated on an entire batch supplies no information about which fact fits the draft.
+  if (out.facts.length < 2) return;
+  const common = out.facts[0]?.metadata?.hints?.map(hintKey).filter(key =>
+    out.facts.every(fact => fact.metadata?.hints?.some(hint => hintKey(hint) === key)));
+  if (!common?.length) return;
+  for (const fact of out.facts) {
+    const details = { ...fact.metadata, hints: fact.metadata?.hints?.filter(hint => !common.includes(hintKey(hint))) };
+    const clean = importMetadata(details);
+    if (clean) fact.metadata = clean;
+    else delete fact.metadata;
+  }
+}
+
+function countItems(data: Record<string, unknown>) {
+  return importGroups.reduce((total, group) => {
+    const list = data[group];
+    if (!Array.isArray(list)) throw new Error('Invalid import group');
+    return total + list.length;
+  }, 0);
 }
 
 /** A bleib export file: the header must be exact, and any item bleib can't keep is handed back as unread. */
@@ -610,17 +716,15 @@ export function parseImportFile(text: string, expected?: ReplySite) {
   const data = record(JSON.parse(text));
   const keys = ['format', 'version', 'source', 'language', ...importGroups];
   if (Object.keys(data).length !== keys.length || !keys.every(key => Object.hasOwn(data, key)) ||
-      data.format !== 'bleib-import' || data.version !== 1 || data.language !== 'en' && data.language !== 'de' ||
+      data.format !== 'bleib-import' || data.version !== 1 && data.version !== 2 || data.language !== 'en' && data.language !== 'de' ||
       data.source !== 'chatgpt' && data.source !== 'claude' && data.source !== 'gemini' || expected && data.source !== expected) {
     throw new Error('Invalid bleib import header');
   }
-  const items = importGroups.reduce((total, group) => {
-    const list = data[group];
-    if (!Array.isArray(list)) throw new Error('Invalid import group');
-    return total + list.length;
-  }, 0);
-  if (items > importItemsLimit) throw new Error('Too many import items');
   const out = new Collector(data.language);
-  for (const group of importGroups) walk(data[group], group, out);
+  if (isV2(data)) readV2(data, out);
+  else {
+    if (countItems(data) > importItemsLimit) throw new Error('Too many import items');
+    for (const group of importGroups) walk(data[group], group, out);
+  }
   return { site: data.source as ReplySite, language: data.language as ImportLanguage, facts: out.facts, unread: out.unread };
 }

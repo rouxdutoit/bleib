@@ -1,4 +1,6 @@
 import { recordImported } from './tip-catalog';
+import type { ImportMetadata } from '../../wallet/src/import-metadata';
+import { importHintDisclosure, importReviewNotes } from './ui/import-metadata';
 import { importFact, importItemsLimit } from '../../wallet/src/provider-reply';
 import { answerStyle } from '../../wallet/src/everyday-facts';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
@@ -14,8 +16,8 @@ import { alert, field, input, symbolPill } from './ui/forms';
 import { askedNote, importGroupLabel, importGroupOrder } from './import-reveal-copy';
 import type { RevealGroup, RevealItem } from './import-reveal';
 
-type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
-  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean; pastQuestion?: boolean };
+export type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
+  conflictSites: (string | null)[]; secret?: boolean; steering?: boolean; pastQuestion?: boolean; metadata?: ImportMetadata; newer?: boolean };
 // What the answer holds that bleib already keeps: counted, and listed in the reveal.
 type Known = { index: number; content: string; kind: Kind; sensitive: boolean };
 type Plan = { revision: string; rows: ReviewRow[]; already?: Known[] };
@@ -26,7 +28,7 @@ type Saved = ImportSummary & { canUndo: boolean };
 export type Finished = { items: RevealItem[]; unread?: string[]; complete?: boolean; undo?: (report: HTMLElement, back: () => void) => Promise<void> };
 // The library behind the sheet shows what an import changed at once, before the reveal.
 export const libraryChanged = () => document.dispatchEvent(new Event('bleib-library-changed'));
-type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void;
+type Options = { metadata?: (ImportMetadata | null)[]; compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void;
   saved(summary: Saved, contents: string[], finished: Finished): void; undone?: () => void;
   // Lines of the answer bleib couldn't read: counted, and listed unticked behind Show Lines so the person can fix and add them.
   unread?: string[];
@@ -38,7 +40,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const t = (en: string, german: string) => de ? german : en;
   const output = alert();
   root.replaceChildren(output);
-  const reply = await ownerCall({ action: 'guided-import-preview', facts, private: options.private });
+  const metadata = options.metadata?.slice();
+  const reply = await ownerCall({ action: 'guided-import-preview', facts, private: options.private, metadata });
   if (!root.isConnected || !view.report(reply, output)) return;
   const { rows, revision } = reply.value as Plan;
   const known = (reply.value as Plan).already ?? [];
@@ -68,13 +71,14 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   });
   const summary = doneAction(view, saveText(0), view.copy.saved, async () => {
     const extra = unread.added();
+    const details = metadata?.slice();
     if (!selection.size && !extra.length) { options.skipped?.(); return { state: 'cancelled' }; }
     saving = { facts, selection: [...selection.values()] };
     let current = revision;
-    if (extra.length) {
+    if (extra.length || details?.some((item, index) => item !== options.metadata?.[index])) {
       // A line the person fixed joins the answer; the plan is checked again so the save stays one reviewed transaction.
       const joined = [...facts, ...extra];
-      const plan = await ownerCall({ action: 'guided-import-preview', facts: joined, private: options.private });
+      const plan = await ownerCall({ action: 'guided-import-preview', facts: joined, private: options.private, metadata: details });
       if (!view.report(plan, output)) return { state: 'cancelled' };
       const planned = new Set((plan.value as Plan).rows.map(row => row.index));
       for (const row of (plan.value as Plan).rows) if (row.index >= facts.length) place(row);
@@ -82,7 +86,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
         .filter(item => planned.has(item.index)) };
       current = (plan.value as Plan).revision;
     }
-    const result = await ownerCall({ action: 'guided-import-save', provider, facts: saving.facts, private: options.private, revision: current, selection: saving.selection });
+    const result = await ownerCall({ action: 'guided-import-save', provider, facts: saving.facts, private: options.private, metadata: details, revision: current, selection: saving.selection });
     if (result.state !== 'review_changed') return result;
     await showGuidedReview(view, root, provider, facts, options);
     const refreshed = root.querySelector('[role=alert]');
@@ -156,7 +160,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     // Only a real conflict between two answers, or a line that looks like a password or key, waits
     // for the person's choice.
     // So does a past question ("I have asked about …"), which waits unticked in its own group.
-    check.checked = !row.choiceNeeded && !row.secret && !row.steering && !row.pastQuestion;
+    check.checked = !row.choiceNeeded && !row.secret && !row.steering && !row.pastQuestion && row.metadata?.source !== 'inferred';
     if (check.checked) selection.set(row.index, { index: row.index });
     const { group, category } = place(row);
     if (options.compact && !row.choiceNeeded) continue;
@@ -177,6 +181,13 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const line = rowContent(element('div', '', 'import-review-row'), null, keep, badges);
     item.append(line);
     const extra = element('div', '', 'import-review-extra');
+    extra.append(...importReviewNotes(row.metadata, row.newer, view.language));
+    if (row.metadata?.hints && metadata) {
+      const details = row.metadata;
+      extra.append(importHintDisclosure(details.hints!, view.language, hints => {
+        metadata[row.index] = { ...details, hints };
+      }));
+    }
     const replace = input('', 'checkbox');
     if (row.conflicts.length) {
       // The comparison is plain secondary text under the row, as Passwords shows a duplicate; no card inside the group.
@@ -185,7 +196,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       extra.append(...[...new Set(row.conflicts)].map(content => secondaryLine(t(`Already in your bleib: ${content}`, `Schon in deinem bleib: ${content}`))),
         ...(!carrySeparately ? [] : [secondaryLine(t('Keep both to use different preferences for each AI.',
           'Behalte beide, wenn jede KI anders antworten soll.'))]),
-        field(t('Replace the existing memory', 'Bisherige Erinnerung ersetzen'), replace, 'checkbox'));
+        field(row.newer ? t('Replace', 'Ersetzen') : t('Replace the existing memory', 'Bisherige Erinnerung ersetzen'), replace, 'checkbox'));
     } else if (row.choiceNeeded) {
       extra.append(secondaryLine(t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.')));
     }

@@ -96,7 +96,7 @@ const dateExpired = (input: unknown, now: number, endOfDay = false) => {
 // Keep explicit owner-only entries outside every AI release, including private approvals.
 export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true;
 
-export async function activeMemory(store: Store, entry: Entry, now: number) {
+export async function activeMemoryNote(store: Store, entry: Entry, now: number) {
   if (keptFromAIs(entry) || entry.supersededBy) return;
   const { body, metadata } = splitMarkdown(await store.readEntry(entry));
   const imported = object(metadata.x_import);
@@ -107,7 +107,11 @@ export async function activeMemory(store: Store, entry: Entry, now: number) {
       dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
       (metadata.valid_from !== undefined &&
        (!Number.isFinite(Date.parse(String(metadata.valid_from))) || Date.parse(String(metadata.valid_from)) > now))) return;
-  return body;
+  return { body, imported };
+}
+
+export async function activeMemory(store: Store, entry: Entry, now: number) {
+  return (await activeMemoryNote(store, entry, now))?.body;
 }
 
 export function availableToProvider(entry: Entry, site?: BrowserSite) {

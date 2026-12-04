@@ -399,8 +399,13 @@ async function importRun(page, locale) {
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send the prompt in ${site}`, 10_000);
     const sent = await ai.evaluate(() => window.events.filter(event => event.type === 'input' && event.value).at(-1)?.value ?? '');
     assert.match(sent, /bleib-import/u, `${site}: bleib sent something other than its prompt`);
-    assert.ok(sent.includes(t('I eat mostly vegetarian meals and have fish once a week.',
-      'Ich esse überwiegend vegetarisch und einmal pro Woche Fisch.')), `${site}: the first prompt omitted the example preserving a dietary exception`);
+    assert.match(sent, de ? /Ausnahmen/u : /exceptions/u, `${site}: the prompt preserves exceptions`);
+    const example = JSON.parse(sent.slice(sent.indexOf('{')));
+    assert.equal(example.version, 2, `${site}: the prompt asks for v2`);
+    assert.deepEqual(example.memories, [{
+      text: t('I have asthma.', 'Ich habe Asthma.'), hints: ['breathing', 'Atmung'],
+      source: 'told', since: '2024', sensitive: 'health',
+    }]);
     assert.equal(await ai.evaluate(() => window.events.some(event => event.type === 'user-send')), false);
     await card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true }).waitFor();
     await checkTourCard(ai, site);
