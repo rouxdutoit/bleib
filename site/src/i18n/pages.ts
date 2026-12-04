@@ -465,10 +465,10 @@ const en: Docs = {
           {
             rows: [
               { k: 'bleib', v: 'AGPL-3.0-or-later' },
-              { k: 'File format, spec and SDK', v: 'Planned separate Apache-2.0 publication' },
+              { k: 'File format, spec and SDK', v: 'Apache-2.0 for the import format and rule packs. The wallet file format and SDK follow.' },
             ],
           },
-          { p: 'Under the AGPL, operators who offer a modified version over a network must offer its corresponding source to users. We plan to publish the file format, specification and SDK separately under Apache-2.0.' },
+          { p: 'Under the AGPL, operators who offer a modified version over a network must offer its corresponding source to users. The import format and rule-pack specifications are published separately under Apache-2.0 in the spec folder on GitHub. The wallet file format and the SDK will follow there.' },
         ],
       },
       {
@@ -943,10 +943,10 @@ const de: Docs = {
           {
             rows: [
               { k: 'bleib', v: 'AGPL-3.0-or-later' },
-              { k: 'Dateiformat, Spezifikation und SDK', v: 'Gesonderte Veröffentlichung unter Apache-2.0 geplant' },
+              { k: 'Dateiformat, Spezifikation und SDK', v: 'Apache-2.0 für Importformat und Regelpakete. Wallet-Dateiformat und SDK folgen.' },
             ],
           },
-          { p: 'Nach der AGPL müssen Betreiber, die eine veränderte Version über ein Netzwerk anbieten, den Nutzern den zugehörigen Quellcode anbieten. Dateiformat, Spezifikation und SDK wollen wir gesondert unter Apache-2.0 veröffentlichen.' },
+          { p: 'Nach der AGPL müssen Betreiber, die eine veränderte Version über ein Netzwerk anbieten, den Nutzern den zugehörigen Quellcode anbieten. Die Spezifikationen für Importformat und Regelpakete stehen gesondert unter Apache-2.0 im Ordner spec auf GitHub. Wallet-Dateiformat und SDK folgen dort.' },
         ],
       },
       {
