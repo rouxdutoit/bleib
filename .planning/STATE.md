@@ -80,7 +80,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 1 | bleib connect codex pre-approves bleib's three tools; bleib disconnect codex | 2026-12-05 | ab67db08 | [261204-tku-codex-connect-pre-approves-bleib-tools-a](./quick/261204-tku-codex-connect-pre-approves-bleib-tools-a/) |
-| 2 | Reproducible Debian-policy .deb from wallet/desktop/build.mjs | 2026-12-05 | 4fe071a8 | [261205-0ay-reproducible-debian-policy-deb-from-wall](./quick/261205-0ay-reproducible-debian-policy-deb-from-wall/) |
+| 2 | Reproducible Debian-policy .deb from wallet/desktop/build.mjs | 2026-12-05 | 84f84798 | [261205-0ay-reproducible-debian-policy-deb-from-wall](./quick/261205-0ay-reproducible-debian-policy-deb-from-wall/) |
 
 ## Deferred Items
 
