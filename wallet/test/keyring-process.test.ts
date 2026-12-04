@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { desktopChoice, Keyring } from '../src/keyring.js';
+import { Keyring } from '../src/keyring.js';
 
 const control = vi.hoisted(() => ({ code: 0, output: '', error: '', inputs: [] as string[], args: [] as string[][] }));
 vi.mock('node:child_process', async () => {
@@ -36,8 +36,7 @@ it('surfaces cancelled macOS Keychain mutations without trying a fallback', asyn
   const ring = new Keyring('/wallet', 'darwin');
   control.code = 1;
   await expect(ring.store('unlock', 'synthetic secret')).rejects.toThrow('could not finish');
-  await expect(ring.clearLegacy()).rejects.toThrow('could not finish');
-  expect(control.args.map(args => args[0])).toEqual(['store', 'delete']);
+  expect(control.args.map(args => args[0])).toEqual(['store']);
 });
 
 it('distinguishes a missing macOS unlock item from cancelled user presence', async () => {
@@ -46,45 +45,4 @@ it('distinguishes a missing macOS unlock item from cancelled user presence', asy
   expect(await ring.read('unlock')).toBe('');
   control.code = 1;
   await expect(ring.read('unlock')).rejects.toThrow('could not finish');
-});
-
-it('checks for a legacy macOS recovery item without reading its secret', async () => {
-  const ring = new Keyring('/wallet', 'darwin');
-  control.output = 'yes';
-  expect(await ring.legacyRecoveryExists()).toBe(true);
-  control.output = '';
-  control.code = 3;
-  expect(await ring.legacyRecoveryExists()).toBe(false);
-  control.code = 1;
-  await expect(ring.legacyRecoveryExists()).rejects.toThrow('could not finish');
-  expect(control.args.map(args => [args[0], args.at(-1)])).toEqual(Array(3).fill(['has-recovery', 'recovery']));
-});
-
-it('does not report unavailable legacy Secret Service as a missing item', async () => {
-  const ring = new Keyring('/wallet', 'linux');
-  control.code = 1;
-  expect(await ring.legacyUnlock()).toBe('');
-  control.error = 'Secret Service is unavailable';
-  await expect(ring.legacyUnlock()).rejects.toThrow('could not finish');
-  await expect(ring.legacyRecoveryExists()).rejects.toThrow('could not finish');
-});
-
-it('can resume legacy cleanup when an item has already been removed', async () => {
-  const ring = new Keyring('/wallet', 'linux');
-  control.code = 1;
-  await expect(ring.clearLegacy()).resolves.toBeUndefined();
-  expect(control.args.map(args => args.at(-1))).toEqual(['recovery', 'unlock']);
-  control.error = 'Secret Service is unavailable';
-  await expect(ring.clearLegacy()).rejects.toThrow('could not finish');
-});
-
-
-it.each(['linux', 'darwin'])('uses a native choice with a distinct terminal setup and cancel path on %s', async platform => {
-  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? platform : Reflect.get(target, key); } }));
-  const choices = ['In the old app', 'Another way'];
-  control.output = choices[1] + '\n';
-  expect(await desktopChoice('How did you set up your bleib?', choices)).toBe(choices[1]);
-  expect(control.args[0]?.slice(-2)).toEqual(choices);
-  control.output = '';
-  expect(await desktopChoice('How did you set up your bleib?', choices)).toBe('');
 });

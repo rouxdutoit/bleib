@@ -80,7 +80,7 @@ if (platform === 'darwin') {
 Version: ${version}
 Architecture: ${architecture}
 Maintainer: bleib <hello@bleib.dev>
-Depends: libc6, libgcc-s1, libstdc++6, zenity, libsecret-tools, xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Depends: libc6, libgcc-s1, libstdc++6, zenity, xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
 Description: Encrypted local AI memory wallet
 `);
   execFileSync('dpkg-deb', ['--root-owner-group', '--build', staging, join(root, 'bleib-wallet.deb')], { stdio: 'inherit' });

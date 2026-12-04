@@ -8,11 +8,9 @@ Use `npm pack` to build the local pilot package and follow the guide below. When
 
 ## Try the core loop
 
-Run these from the repository root on Linux or macOS with Node 20 or newer.
+Run these from the repository root on Linux or macOS with Node.js 22.12 or newer.
 
 1. Install bleib from npm. Then run `bleib init --recovery-kit /path/to/private-storage/bleib-recovery.txt` and type the confirmation word. Keep the kit outside your wallet and its backups.
-
-   If an older setup saved a kit in your home folder, move the kit to separate private storage. Replace the recovery key if an older copy may be accessible to someone else.
 
    ```sh
    npm install --global @bleib/wallet

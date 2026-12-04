@@ -1,5 +1,7 @@
 # Set up bleib
 
+The npm package and builds from source require Node.js 22.12 or newer. The desktop app bundles Node.js.
+
 ## Open your bleib
 
 Open the installed bleib desktop app. Linux opens a system passphrase dialog. On macOS, the companion can use Touch ID when the system unlock item is available. Opening the app takes you straight to your memories. Use **Lock** in either owner view to lock your bleib on this device.
@@ -16,7 +18,7 @@ The desktop app uses the private owner socket. The browser tab uses the allowlis
 
 ## Encrypted backup and restore
 
-Choose **Settings → Create encrypted backup** and select a new destination file. Confirm with your passphrase or the macOS system prompt. bleib verifies it can open the age archive before showing **Backup verified**. The file can be up to 32 MiB. Save the archive and your recovery kit separately outside the device. bleib keeps no copy of your kit. You can open the kit in the desktop app with fresh confirmation.
+Choose **Settings → Create encrypted backup** and select a new destination file. Confirm with your passphrase or the macOS system prompt. bleib verifies it can open the age archive before showing **Backup verified**. The file can be up to 32 MiB. Save the archive and your recovery kit separately outside the device. bleib keeps no copy of your kit. You can save a new copy of the kit from the desktop app after fresh confirmation.
 
 On a new device, open the desktop app and choose **Restore**. Select the encrypted backup and the kit, then set a passphrase for this device. An already configured browser host can also open the system restore dialogs from the locked owner tab. Alternatively, run `bleib --home <new-directory> restore <backup.age> <kit.txt>`. Restore checks the archive and receipt chain before opening your bleib. It brings back memories, receipts, pending review items and privacy rules. Connect browsers and tools again on the new device. A rule limited to an old tool stays restrictive until you update it.
 

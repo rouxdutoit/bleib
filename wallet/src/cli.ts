@@ -2,7 +2,7 @@
 import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
 import { desktop } from './desktop.js';
-import { readFile, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -12,10 +12,9 @@ import { callOwner, startDaemon } from './daemon.js';
 import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
 import { clientConfigLocation, clientName, setupSnippet } from './setup.js';
-import { recoveryKeyLine } from './age.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
-import { restoreBackupFile } from './owner-files.js';
+import { readRecoveryKitFile, restoreBackupFile } from './owner-files.js';
 import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
 import { codingClient } from './mcp-protocol.js';
 import { skillFolderPath } from './skill-folder.js';
@@ -134,9 +133,7 @@ async function main(argv: string[]) {
       break;
     case 'recover': {
       if (!first) throw new UserError('Usage: bleib recover <kit-file>');
-      const file = await readFile(resolve(first), 'utf8').catch(() => { throw new UserError('That recovery kit could not be opened.'); });
-      const identity = recoveryKeyLine.exec(file)?.[1];
-      if (!identity) throw new UserError('That file does not contain a bleib recovery key.');
+      const identity = await readRecoveryKitFile(resolve(first));
       await prompt(async ask => { await callOwner(home, { action: 'recover', identity, passphrase: await newPassphrase(ask) }); });
       console.log('Passphrase reset. Run bleib unlock to open the wallet.');
       break;

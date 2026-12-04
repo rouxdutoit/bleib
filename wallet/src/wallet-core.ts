@@ -109,7 +109,7 @@ type OwnerGuard = () => boolean | Promise<boolean>;
 export interface WalletPlatform {
   unlock(passphrase: string): Promise<Store>;
   verify(passphrase: string): Promise<void>;
-  recoveryKit(passphrase: string): Promise<string>;
+  recoveryKit(passphrase: string, language?: 'en' | 'de'): Promise<string>;
   recover?(identity: string, passphrase: string): Promise<void>;
   migrate?(identity: string, passphrase: string, replacement: string): Promise<void>;
   finishMigration?(): Promise<void>;
@@ -340,8 +340,8 @@ export class WalletCore {
     };
   }
 
-  exportRecovery(passphrase: string, authorize?: OwnerGuard) {
-    return this.owner(() => this.platform.recoveryKit(passphrase), authorize);
+  exportRecovery(passphrase: string, authorize?: OwnerGuard, language?: 'en' | 'de') {
+    return this.owner(() => this.platform.recoveryKit(passphrase, language), authorize);
   }
 
   lock(authorize?: OwnerGuard) {

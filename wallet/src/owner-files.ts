@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { recoveryKeyLine } from './age.js';
+import { HybridFormatError, hybridIdentityRequired, parseRecoveryKit, recoveryKitLimit } from './age.js';
 import { backupLimit } from './backup.js';
 import { UserError } from './domain.js';
 import { hasWallet, missing, publish, requirePrivateHome, Store } from './store.js';
@@ -40,11 +40,33 @@ async function readLocalFile(path: string, limit: number) {
   }
 }
 
-export async function restoreBackupFile(home: string, backup: string, kit: string, passphrase: string) {
+export async function saveRecoveryKitFile(home: string, contents: string, language: 'en' | 'de') {
+  const path = await desktopFile(language === 'de' ? 'Wiederherstellungspaket speichern' : 'Save your recovery kit', 'bleib-recovery.txt')
+    .catch(() => '');
+  if (!path) return false;
+  await writeOwnerFile(home, path, contents);
+  return true;
+}
+
+export async function readRecoveryKitFile(path: string, language: 'en' | 'de' = 'en') {
+  const bytes = await readLocalFile(path, recoveryKitLimit).catch(error => {
+    if (error instanceof UserError) throw new HybridFormatError(hybridIdentityRequired[language]);
+    throw new UserError(language === 'de' ? 'Diese Datei konnte nicht geöffnet werden.' : 'That recovery kit could not be opened.');
+  });
+  try {
+    const identity = parseRecoveryKit(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (identity) return identity;
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  } finally {
+    bytes.fill(0);
+  }
+  throw new HybridFormatError(hybridIdentityRequired[language]);
+}
+
+export async function restoreBackupFile(home: string, backup: string, kit: string, passphrase: string, language: 'en' | 'de' = 'en') {
   if (await hasWallet(home)) throw new UserError('Restore your backup in a new bleib.');
-  const kitText = (await readLocalFile(kit, 8192)).toString('utf8');
-  const identity = recoveryKeyLine.exec(kitText)?.[1];
-  if (!identity) throw new UserError('Choose your bleib recovery kit.');
+  const identity = await readRecoveryKitFile(kit, language);
   const ciphertext = await readLocalFile(backup, backupLimit);
   await mkdir(home, { mode: 0o700, recursive: true });
   await requirePrivateHome(home);
@@ -68,7 +90,7 @@ export async function restoreWithDialogs(home: string, language: 'en' | 'de') {
   const repeated = await desktopPassphrase(de ? 'Gib deine neue Passphrase noch einmal ein.' : 'Enter your new passphrase again.').catch(() => '');
   if (!repeated) return;
   if (passphrase !== repeated) throw new UserError('The passphrases did not match.');
-  await restoreBackupFile(home, backup, kit, passphrase);
+  await restoreBackupFile(home, backup, kit, passphrase, language);
   return passphrase;
 }
 

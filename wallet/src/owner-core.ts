@@ -1,3 +1,4 @@
+import { hybridIdentityRequired, isHybridIdentity } from './age.js';
 import { importItemsLimit } from './provider-reply.js';
 import { byteLength } from './primitives.js';
 import * as z from 'zod';
@@ -22,7 +23,7 @@ const body = z.string().max(128 * 1024);
 const offset = z.number().int().min(0).max(1_000_000).optional();
 const language = z.enum(['en', 'de']);
 const confirmation = z.enum(['DELETE EVERYTHING', 'ALLES LÖSCHEN']);
-const recoveryIdentity = z.string().regex(/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/);
+const recoveryIdentity = z.string().refine(isHybridIdentity, hybridIdentityRequired.en);
 
 const guidedFacts = z.array(z.string().trim().min(2).max(500)
   .refine(text => !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text))).min(1).max(importItemsLimit)
@@ -118,7 +119,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('export-receipts'), id: receiptId.optional(), path: path.optional(), passphrase }),
   z.strictObject({ action: z.literal('export-all'), path, passphrase }),
   z.strictObject({ action: z.literal('backup'), path, passphrase }),
-  z.strictObject({ action: z.literal('recovery-kit'), passphrase }),
+  z.strictObject({ action: z.literal('recovery-kit'), passphrase, language: language.optional() }),
   z.strictObject({ action: z.literal('recover'), identity: recoveryIdentity, passphrase }),
   z.strictObject({ action: z.literal('migrate'), identity: recoveryIdentity, oldPassphrase: passphrase, newPassphrase: passphrase }),
   z.strictObject({ action: z.literal('finish-migration') }),

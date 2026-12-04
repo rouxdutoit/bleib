@@ -4,10 +4,11 @@ import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { callOwner } from './daemon.js';
 import { UserError } from './domain.js';
-import { desktopFile, desktopPassphrase, Keyring, showRecovery } from './keyring.js';
+import { desktopFile, desktopPassphrase, Keyring } from './keyring.js';
 import { openBrowser } from './open-browser.js';
 import { ownerCommand } from './owner-commands.js';
 import { ownerError } from './native-host.js';
+import { ownerLanguage, saveRecoveryKitFile } from './owner-files.js';
 
 const language = z.enum(['en', 'de']);
 const request = z.discriminatedUnion('action', [
@@ -48,9 +49,9 @@ async function desktopRequest(home: string, input: z.infer<typeof request>) {
   if (input.action === 'show-kit') {
     const passphrase = await presence(home).catch(() => '');
     if (!passphrase) return { cancelled: true };
-    const kit = await callOwner(home, { action: 'recovery-kit', passphrase }) as string;
-    await showRecovery(kit);
-    return;
+    const language = await ownerLanguage(home) ?? (/^de/i.test(process.env.LANG || '') ? 'de' : 'en');
+    const kit = await callOwner(home, { action: 'recovery-kit', passphrase, language }) as string;
+    return await saveRecoveryKitFile(home, kit, language) ? undefined : { cancelled: true };
   }
   const path = await desktopFile(input.language === 'de' ? 'Datei speichern' : 'Save file', filenames[input.file]).catch(() => '');
   if (!path) return { cancelled: true };
