@@ -1,6 +1,6 @@
 # Desktop builds
 
-`npm run build:desktop` in `wallet/` builds the desktop app for the system it runs on. On Linux it writes `extension/dist/desktop/bleib-wallet_<version>_<arch>.deb`.
+`npm run build:desktop` in `wallet/` builds the desktop app for the system it runs on. On Linux it writes `extension/dist/desktop/bleib-wallet_<version>_<arch>.deb`. An npm prerelease such as `1.0.0-beta.1` becomes the Debian version `1.0.0~beta.1`, so it sorts before `1.0.0`.
 
 The build copies the running Node.js binary into the app, so it stops unless Node.js is the version pinned at the top of `build.mjs`. It prints the SHA-256 of the copied binary.
 

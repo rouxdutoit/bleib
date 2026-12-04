@@ -15,6 +15,8 @@ const allowedLicences = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2
 const debianLicences = ['Apache-2.0', 'CC0-1.0'];
 const wallet = fileURLToPath(new URL('..', import.meta.url));
 const { version, homepage, repository } = JSON.parse(await readFile(join(wallet, 'package.json'), 'utf8'));
+// '~' sorts an npm prerelease before its release in dpkg, and leaves no '-' to be read as a Debian revision.
+const debianVersion = version.replaceAll('-', '~');
 const root = resolve(wallet, '../extension/dist/desktop');
 const platform = process.platform;
 if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or macOS.');
@@ -89,7 +91,7 @@ if (platform === 'darwin') {
   await writeFile(join(docs, 'copyright'), await copyright(join(staging, 'opt/bleib/resources')));
   // A native package (no Debian revision) names its changelog changelog.gz. zlib writes no file name or time into the header.
   const date = new Date(Number(epoch) * 1000).toUTCString().replace('GMT', '+0000');
-  await writeFile(join(docs, 'changelog.gz'), gzipSync(`bleib-wallet (${version}) unstable; urgency=medium
+  await writeFile(join(docs, 'changelog.gz'), gzipSync(`bleib-wallet (${debianVersion}) unstable; urgency=medium
 
   * Release ${version}.
 
@@ -98,7 +100,7 @@ if (platform === 'darwin') {
   await mkdir(join(staging, 'DEBIAN'), { recursive: true });
   const architecture = execFileSync('dpkg', ['--print-architecture'], { encoding: 'utf8' }).trim();
   await writeFile(join(staging, 'DEBIAN/control'), `Package: bleib-wallet
-Version: ${version}
+Version: ${debianVersion}
 Architecture: ${architecture}
 Maintainer: ${maintainer}
 Installed-Size: ${await installedSize(staging)}
@@ -113,7 +115,7 @@ Description: Encrypted local AI memory wallet
 `);
   await writeFile(join(staging, 'DEBIAN/md5sums'), await md5sums(staging));
   await normalise(staging);
-  execFileSync('dpkg-deb', ['--root-owner-group', '-Zxz', '--build', staging, join(root, `bleib-wallet_${version}_${architecture}.deb`)],
+  execFileSync('dpkg-deb', ['--root-owner-group', '-Zxz', '--build', staging, join(root, `bleib-wallet_${debianVersion}_${architecture}.deb`)],
     { stdio: 'inherit', env: { ...process.env, SOURCE_DATE_EPOCH: epoch } });
 }
 console.log(root);
