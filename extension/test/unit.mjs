@@ -1598,7 +1598,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // progress, stall message and summary sheet, the practice task, Claude's Pause question, Select and bulk Delete, and
     // the open-text classifier; the suggested passphrase's own word lists, 4,096 English and 4,096 German words so six
     // give 72 bits, add about 50 KB.
-    for (const [file, maximum] of [['owner.js', 664 * 1024], ['background.js', 900 * 1024]]) {
+    // Activity adds the shared Recently Saved renderer and its one-tap Undo (J39).
+    for (const [file, maximum] of [['owner.js', 666 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2783,5 +2784,29 @@ test('import status shows provider-specific Send instructions and a restart afte
     assert.equal(importStatus('en', waiting, 200).action, 'Ask Again');
     assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');
     assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
+  }
+});
+
+test('compact chips use known bilingual labels and shorten unknown local text without changing its preview', async () => {
+  const { compactLabel } = await bundle('short-label');
+  const label = (text, kind, lang, slot) => compactLabel(text, kind, lang, slot).text;
+  assert.equal(label('I am training for a 10k run in spring.', 'activities', 'en'), '10k run · spring');
+  assert.equal(label('Ich trainiere für einen 10-km-Lauf im Frühling.', 'activities', 'de'), '10-km-Lauf · Frühling');
+  assert.equal(label('I have asthma.', 'health', 'en'), 'Asthma');
+  assert.equal(label('Ich habe Asthma.', 'health', 'de'), 'Asthma');
+  assert.equal(label('I am unusually ready to get going.', 'preferences', 'en'), 'Unusually ready to…');
+  assert.equal(label('Ich bevorzuge eine außergewöhnlich lange Beschreibung.', 'preferences', 'de'), 'Eine außergewöhnlich…');
+  assert.equal(label('My hiking equipment is bulky.', 'activities', 'en', 'food.equipment'), 'Kitchen equipment…');
+});
+
+test('the page policy distinguishes consent, in-tab actions and opted-in feedback in all modes', async () => {
+  const { chatSurface } = await bundle('chat-surface');
+  const surfaces = ['permission', 'credential', 'tab-action', 'requested', 'automatic-added', 'manual-added', 'status'];
+  for (const mode of ['quiet', 'logo', 'full']) {
+    assert.deepEqual(surfaces.filter(kind => chatSurface('consent_required', mode, kind)), []);
+    assert.deepEqual(surfaces.filter(kind => chatSurface('quiet', mode, kind)), ['credential', 'requested']);
+    assert.deepEqual(surfaces.filter(kind => chatSurface('allowed', mode, kind)),
+      ['permission', 'credential', 'tab-action', 'requested', ...(mode === 'quiet' ? [] : ['automatic-added']),
+        ...(mode === 'full' ? ['manual-added'] : [])]);
   }
 });

@@ -5,8 +5,8 @@ import { element } from './ui/elements';
 // ←/→ (and ↑/↓) move between its controls, Home and End jump to either end, and Escape dismisses it. Tab and Shift+Tab
 // leave it for the composer. The composer's aria-describedby names this path while something of bleib's shows.
 export function toolbarControls(root: HTMLElement) {
-  return [...root.querySelectorAll<HTMLButtonElement>('button')].filter(item =>
-    !item.disabled && !item.closest('.menu-items, [inert], [hidden]') && item.getClientRects().length > 0);
+  return [...root.querySelectorAll<HTMLElement>('button:not(:disabled), summary')].filter(item =>
+    !item.matches('.compact-overflow :is(button, summary)') && !item.closest('.menu-items, [inert], [hidden]') && item.getClientRects().length > 0);
 }
 
 // Roving tabindex: one control of the toolbar is in the tab order, the one last focused, else its primary.

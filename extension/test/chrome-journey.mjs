@@ -346,7 +346,8 @@ async function checkChatFeedback(session) {
     const editor = editorFor(ai);
     await editor.click();
     await ai.keyboard.type(plan, { delay: 15 });
-    const add = byName(ai, index === 2 ? 'Always Add' : 'Add');
+    if (index === 2) await ai.locator('.chat-add .more-menu').click();
+    const add = index === 2 ? ai.getByRole('menuitem', { name: 'Always Add', exact: true }) : byName(ai, 'Add');
     await add.click({ timeout: 8000 }).catch(async error => {
       throw new Error(`Missing authorization for ${plan}: ${await ai.locator('aside.surface').allInnerTexts()}`, { cause: error });
     });
@@ -489,7 +490,8 @@ async function a2(session) {
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
   // LOOPFIX 6 finding 3: Continue was the consent; bleib sends its question itself and reads the answer, nobody copies it.
-  await ai.getByText('Reading ChatGPT’s answer…', { exact: true }).waitFor({ timeout: 8000 });
+  await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
+  await ai.locator('.tour-card').waitFor({ state: 'detached' });
   assert.equal(await ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length), 1, 'bleib did not send its prompt itself');
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify(answer));
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
@@ -519,25 +521,22 @@ async function a2(session) {
   results.push('loop 5 security P1-1 the reveal saves nothing until Switch Off; the library is full behind the summary');
   await byName(summary, 'Try It in ChatGPT').click();
   await ai.bringToFront();
+  const practiceDraft = await ai.getByRole('textbox', { name: 'Message' }).innerText();
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-  // P0-2: Undo on the staged Add keeps the tour's next step.
-  await ai.locator('.chat-tells .pill-remove, .chat-tells button[aria-label^="Undo"]').first().click();
-  await ai.getByText('Removed from your draft.', { exact: true }).waitFor();
-  const next = byName(ai, 'Continue');
-  await next.waitFor();
-  await delay(7000);
-  assert.equal(await next.isVisible(), true, 'A P0-2: Continue is still there after the tell would have faded');
+  await ai.locator('.chat-tells .pill-remove').first().click();
+  await waitFor(async () => await ai.getByRole('textbox', { name: 'Message' }).innerText() === practiceDraft, 'Undo did not restore the practice draft');
+  await delay(5000);
+  assert.equal(ai.isClosed(), false, 'Undo ended practice automatically');
+  assert.equal(await ai.locator('.chat-tells .pill-remove').count(), 0);
   results.push('A P0-3 import keeps every fact by default and keeps the health detail Private; job and city stay everyday');
-  results.push('A P0-2 Undo on the staged Add keeps Continue');
-  // P0-1: back in bleib through the tab bar, the library already shows the import.
+  results.push('A P0-2 Undo restores the practice draft and Done stays in bleib');
   await owner.bringToFront();
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
   results.push('A P0-1 the library shows the imported memories on return, without a reload');
-  // LOOPFIX 6 finding 24: Continue ends practice, and the tab bleib opened for ChatGPT is given back.
-  await next.click();
+  await byName(summary, 'Done').click();
   await waitFor(() => ai.isClosed(), 'the practice tab was not given back', 10_000);
-  await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor();
+  await summary.waitFor({ state: 'detached' });
   results.push('LOOPFIX 6 bleib sends its own prompt, reads the answer, switches memory off in view on the AI’s settings page, and gives the tab back');
 }
 
@@ -552,7 +551,8 @@ async function e1(session) {
   const opened = context.waitForEvent('page');
   await byName(owner, 'Continue').click();
   const ai = await opened;
-  await ai.getByText('Reading ChatGPT’s answer…', { exact: true }).waitFor({ timeout: 8000 });
+  await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
+  await ai.locator('.tour-card').waitFor({ state: 'detached' });
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.', 'I have asthma.'] }));
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
@@ -646,8 +646,8 @@ async function e2({ owner, context, call }) {
   assert.equal((await run()).stage, 'sent', 'Close cancelled the unanswered run');
   await open();
   await byName(sheet, 'Close').waitFor();
-  await ai.bringToFront();
-  await byName(ai, 'Skip This AI').click();
+  assert.equal(await byName(ai, 'Skip This AI').count(), 0);
+  await byName(sheet, 'Skip This AI').click();
   await byName(sheet, 'Done').waitFor();
   await ai.waitForURL(/owned-original/u);
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
@@ -740,8 +740,9 @@ async function b2({ context }) {
     await ai.close();
   }
   const third = await ask('Plan a weekend in Copenhagen');
-  await byName(third, 'Always Add').click();
-  await third.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await third.locator('.chat-add .more-menu').click();
+  await third.getByRole('menuitem', { name: 'Always Add', exact: true }).click();
+  await waitFor(async () => /About me/u.test(await draftText(third)), 'Always Add left the draft unchanged');
   await third.close();
   const fourth = await ask('Plan a long weekend in Amsterdam');
   await waitFor(async () => /About me/u.test(await draftText(fourth)), 'B P0-2: after Always Add the next travel draft is not added automatically', 6000);
@@ -765,7 +766,7 @@ async function b3({ context }) {
   await ai.keyboard.type('Plan a weekend in Lisbon', { delay: 15 });
   // The ask holds the private detail, so it is bleib's own frame.
   const frame = await askFrame(ai);
-  const pills = frame.locator('.pill');
+  const pills = frame.locator('span.pill');
   assert.equal(await pills.count(), 2, 'two details are offered');
   assert.equal(await frame.locator('.private-pill').count(), 1, 'the private detail asks first');
   await pressFrameButton(ai, /^Leave out [^:]+$/u);
@@ -797,7 +798,7 @@ async function b4({ context, owner }) {
   const row = ai.locator('aside .chat-card').filter({ has: ai.locator('.pill') });
   await row.waitFor();
   // On an AI's page a pill's label is generated content (loop 4 security P2-2); its text is in a hidden copy.
-  const offered = await row.locator('.pill').allTextContents();
+  const offered = await row.locator('span.pill').allTextContents();
   assert.ok(offered.some(text => /product designer/iu.test(text)), 'B P0-4: the job is offered: ' + offered.join(' | '));
   assert.ok(offered.every(text => !/ask/iu.test(text)), 'B P0-4: everyday details are offered as private details: ' + offered.join(' | '));
   await byName(ai, 'Add').click();
@@ -1199,7 +1200,7 @@ async function relevance(locale, { context, owner }) {
     const row = await rows(owner).filter({ hasText: fact }).innerText();
     assert.equal(/Privat/u.test(row), /asthma/iu.test(fact), `P1-2: "${fact}" in the library reads ${JSON.stringify(row)}`);
   }
-  const pillTexts = row => row.locator('.pill').evaluateAll(pills => pills.map(pill => pill.querySelector('.pill-preview-label, :scope > span:not(.symbol)')?.textContent));
+  const pillTexts = row => row.locator('span.pill').evaluateAll(pills => pills.map(pill => pill.querySelector('.pill-preview-label, :scope > span:not(.symbol)')?.textContent));
   for (const site of ['chatgpt', 'claude', 'gemini']) {
     for (const [question, expected] of reviewDrafts[locale]) {
       const ai = await chat(context, site);
@@ -1209,7 +1210,7 @@ async function relevance(locale, { context, owner }) {
       await row.waitFor({ timeout: 5000 }).catch(() => { throw new Error(`P1-3: no ask on ${site} for "${question}"`); });
       assert.deepEqual((await pillTexts(row)).sort(), [...expected].sort(), `P1-3/P2-3: ${site} "${question}"`);
       // Every pill is a short label, never a sentence (the review measured "I work as a product designer" pills).
-      const widths = await row.locator('.pill').evaluateAll(pills => pills.map(pill => Math.round(pill.getBoundingClientRect().width)));
+      const widths = await row.locator('.pill:visible').evaluateAll(pills => pills.map(pill => Math.round(pill.getBoundingClientRect().width)));
       assert.ok(widths.every(width => width <= 200), `P2-3: pill widths for "${question}" on ${site}: ${widths}`);
       await shot(ai, `relevance-${locale}-${site}-${reviewDrafts[locale].findIndex(([text]) => text === question)}`);
       await ai.close();
@@ -1221,9 +1222,11 @@ async function relevance(locale, { context, owner }) {
   await typeKeys(tea, de ? 'Ich trinke morgens gern grünen Tee.' : 'I like green tea in the morning.');
   // Loop 1 P1-7: bleib saves only once the message is sent.
   await tea.locator('#provider-send').click();
-  const saved = tea.locator('aside .chat-saved');
-  await saved.waitFor({ timeout: 5000 }).catch(() => { throw new Error('P1-2: the everyday drink did not save quietly'); });
-  assert.deepEqual(await pillTexts(saved), [de ? 'Grüner Tee' : 'Green tea']);
+  const activity = await context.newPage();
+  await activity.goto(new URL('/owner.html#receipts', owner.url()).href);
+  await activity.locator('.recent-chat-saves').getByText(de ? 'Ich trinke morgens gern grünen Tee.' : 'I like green tea in the morning.', { exact: true }).waitFor();
+  assert.equal(await tea.locator('aside .chat-saved').count(), 0);
+  await activity.close();
   await tea.close();
   const partner = await chat(context, 'claude');
   await partner.getByRole('textbox', { name: 'Message' }).click();
@@ -1231,8 +1234,9 @@ async function relevance(locale, { context, owner }) {
   await partner.locator('#provider-send').click();
   const offer = partner.locator('aside .save-offer');
   await offer.waitFor({ timeout: 5000 }).catch(() => { throw new Error('P1-3: no save offer for the partner’s name'); });
-  assert.deepEqual(await pillTexts(offer), ['Sam · Partner'], 'P2-4: the private save names what it saves');
-  assert.equal(await offer.locator('.pill [data-symbol=lock]').count(), 1, 'P2-4: the private save shows the lock');
+  const frame = await askFrame(partner);
+  await frame.locator('.private-pill [data-symbol=lock]').waitFor();
+  assert.match(await frame.locator('.pill-detail').getAttribute('aria-label'), /Sam/u);
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();
   results.push(`${locale} review P1-2/P1-3/P2-3/P2-4: everyday memories are not Private, the review's drafts get short, relevant pills on all three AIs, and a private save names what it saves`);
@@ -1268,7 +1272,8 @@ async function a8({ context, base, call }) {
   await unsent.close();
   const undone = await add('gemini', 'What should I cook tonight?');
   await undone.locator('.chat-tells .pill-remove').first().click();
-  await undone.getByText('Removed from your draft.', { exact: true }).waitFor();
+  await waitFor(async () => await undone.getByRole('textbox', { name: 'Message' }).innerText() === 'What should I cook tonight?', 'Undo did not restore the typed draft');
+  assert.equal(await undone.locator('.chat-tells .pill-remove').count(), 0);
   // Sending what is left after Undo never counts the add.
   await undone.locator('#provider-send').click();
   await delay(800);

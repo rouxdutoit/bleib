@@ -154,8 +154,11 @@ try {
       // Loop 4 design P2-3: at 32 px the segmented control and the pop-ups share one shape.
       const radius = selector => page.locator(selector).first().evaluate(node => getComputedStyle(node).borderTopLeftRadius);
       assert.equal(await radius('.segmented'), await radius('#menus .menu-trigger:not(.more-menu, .add-menu)'), 'segmented control and pop-up differ in shape');
-      // Loop 4 design P2-14: the gallery's ask draws Always Add as the product does, quiet, not as a filled capsule.
-      assert.equal(await page.locator('.chat-ask .share-always').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+      // The compact ask fits a single chip band and gives overflow an accessible disclosure.
+      const band = page.locator('.chat-ask .compact-pills').first();
+      assert.equal(await band.evaluate(node => getComputedStyle(node).flexWrap), 'nowrap');
+      const more = band.locator('summary');
+      assert.ok(await more.getAttribute('aria-label'));
       // Loop 4 design P1-1: forced colours keep every selection and every control's edge, and the check catches a lost one.
       await page.locator('#split-example .memory-choice').first().click();
       await page.emulateMedia({ forcedColors: 'active' });

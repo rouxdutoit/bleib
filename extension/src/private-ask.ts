@@ -120,8 +120,9 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Tab') {
     // The person's own Tab moves through bleib's controls, and past either end back to their message.
     keyArmed = true;
-    const controls = [...document.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-    const at = controls.indexOf(document.activeElement as HTMLButtonElement);
+    const controls = [...document.querySelectorAll<HTMLElement>('button:not(:disabled), summary')].filter(control =>
+      control.checkVisibility({ visibilityProperty: true }));
+    const at = controls.indexOf(document.activeElement as HTMLElement);
     if (!windowed && (event.shiftKey ? at <= 0 : at === controls.length - 1)) {
       event.preventDefault();
       send({ type: 'leave', back: event.shiftKey });

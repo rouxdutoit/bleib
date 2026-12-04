@@ -20,6 +20,7 @@ import { brandedChrome, developerMode, extensionErrors } from './chrome-session.
 import { launchFirefox } from './firefox.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { chooseChatFeedback } from './first-import.mjs';
+import { askFrame, pressFrameButton } from './private-ask-helpers.mjs';
 
 const places = ['chatgpt', 'claude', 'gemini'];
 const brands = ['ChatGPT', 'Claude', 'Gemini'];
@@ -260,11 +261,7 @@ async function firstAdd(owner, ai, locale) {
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
-  const continued = byName(ai, t('Continue', 'Weiter'));
-  await continued.focus();
   await capture(ai, locale, 'ap-first-added', '.chat-tells > .chat-card', 'providers');
-  // The tour carries on by itself after the Added moment; Continue Tour only gets there first.
-  await continued.click({ timeout: 1500 }).catch(() => {});
 }
 
 async function protectedConsent(owner, locale, site) {
@@ -322,24 +319,6 @@ const answerFor = (site, de, first) => {
   };
 };
 
-// The import card on the AI's page (findings 4, 5, 24): one line of what is happening, at most one button, and clear of
-// the AI's top bar (the fixture's heading strip), its greeting and its composer.
-async function checkTourCard(ai, site) {
-  const card = ai.locator('aside > .tour-card');
-  const shape = await card.evaluate(node => {
-    const box = node.getBoundingClientRect();
-    const overlaps = other => other && box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
-    const top = document.querySelector('.conversation > h1')?.getBoundingClientRect();
-    const composer = document.querySelector('.composer-dock')?.getBoundingClientRect();
-    return { lines: node.querySelectorAll('p, ol, .status').length, buttons: [...node.querySelectorAll('button')].filter(button => !button.closest('h2')).length,
-      title: node.querySelector('.chat-title-text')?.textContent ?? '', top: overlaps(top), composer: overlaps(composer) };
-  });
-  assert.equal(shape.lines, 0, `${site}: the import card says more than one line: ${shape.title}`);
-  assert.ok(shape.buttons <= 1, `${site}: the import card has ${shape.buttons} buttons`);
-  assert.equal(shape.top, false, `${site}: the import card covers the AI’s top bar`);
-  assert.equal(shape.composer, false, `${site}: the import card covers the composer`);
-}
-
 const scriptSends = ai => ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length);
 
 // The run (LOOPFIX 6, findings 1–6, 9–11, 24): Continue asks every AI, bleib sends each prompt itself and reads each
@@ -394,8 +373,6 @@ async function importRun(page, locale) {
     }
     // Finding 3: bleib sends its question itself, once, at a person's pace, and the person never presses Send.
     const card = ai.locator('aside > .tour-card');
-    await card.getByText(t(`Press Send, and bleib reads ${provider}’s answer.`, `Drück auf Senden. Dann liest bleib die Antwort von ${provider}.`), { exact: true })
-      .or(card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true })).waitFor({ timeout: 15_000 });
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send the prompt in ${site}`, 10_000);
     const sent = await ai.evaluate(() => window.events.filter(event => event.type === 'input' && event.value).at(-1)?.value ?? '');
     assert.match(sent, /bleib-import/u, `${site}: bleib sent something other than its prompt`);
@@ -407,10 +384,8 @@ async function importRun(page, locale) {
       source: 'told', since: '2024', sensitive: 'health',
     }]);
     assert.equal(await ai.evaluate(() => window.events.some(event => event.type === 'user-send')), false);
-    await card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true }).waitFor();
-    await checkTourCard(ai, site);
+    await card.waitFor({ state: 'detached' });
     timings.push({ locale, site, readyMs: Math.round(performance.now() - started), sendsByPerson: 0 });
-    await capture(ai, locale, 'ap-prompt-' + site, 'aside > .chat-card', 'providers');
     // The next AI opens in its own tab: the person's open one, or a new one bleib gives back at the end.
     const following = run[index + 1];
     const nextTab = following && !(following === 'claude' && own.claude) ? context.waitForEvent('page') : undefined;
@@ -419,11 +394,9 @@ async function importRun(page, locale) {
       // The first AI answers in prose: bleib can't read it, says so in one line, and goes on; the bleib window asks for
       // it to be pasted when its reveal comes (the paste step stays the way in).
       await answerInPage(ai, t('Here is what I remember: you like short answers.', 'Das weiß ich: Du magst kurze Antworten.'));
-      await card.getByText(t(`bleib couldn’t read ${provider}’s answer. You can paste it in bleib.`, `bleib konnte die Antwort von ${provider} nicht lesen. Du kannst sie in bleib einfügen.`), { exact: true }).waitFor({ timeout: 10_000 });
     } else {
       await answerInPage(ai, JSON.stringify(answerFor(site, de, index === 0)));
       // Finding 24: the card flips to where the answer went, never "Reading…" while the run is elsewhere.
-      await card.getByText(t(`${provider}’s answer is in bleib.`, `Die Antwort von ${provider} ist in bleib.`), { exact: true }).waitFor({ timeout: 10_000 });
       moments.push({ locale, site, moment: 'answer read from the page', ms: Math.round(performance.now() - before) });
     }
     if (following) tabs[following] = nextTab ? await nextTab : own.claude;
@@ -538,10 +511,9 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     await sheet.getByText(t(`bleib couldn’t switch off ${provider}’s memory. Finish it in ${provider}.`, `bleib konnte das Gedächtnis von ${provider} nicht ausschalten. Mach es in ${provider} fertig.`), { exact: true }).waitFor({ timeout: 15_000 });
     const guide = ai.locator('aside > .chat-card');
     // Never a guess (founder, 30 Nov): the guide points at the switch for the person's own tap.
-    await guide.getByText(t(`Tap this switch to turn ${provider}’s memory off.`,
-      `Tippe auf diesen Schalter, um das Gedächtnis von ${provider} auszuschalten.`), { exact: true }).waitFor({ timeout: 10_000 });
-    assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
-    assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 1);
+    await guide.getByText(t('Switch it off here.', 'Schalte es hier aus.'), { exact: true }).waitFor({ timeout: 10_000 });
+    assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 0);
+    assert.equal(await byName(sheet, words.notNow).isEnabled(), true);
     await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
     mockModes.delete(site);
     // The person switches it off themselves; bleib sees it and carries the run on.
@@ -642,10 +614,10 @@ async function exportsGuide(page, locale, site) {
   await open.click();
   const settings = await opened;
   if (settings instanceof Error) throw new Error(`Open Export Settings opened no ${site} tab: ${await sheet.innerText().catch(() => '')} | ${context.pages().map(item => item.url()).join(', ')}`, { cause: settings });
-  await settings.getByText(new RegExp(t('Waiting for your', 'Dein Export von'))).waitFor();
-  await capture(settings, locale, 'ap-export-waiting-' + site, 'aside > .chat-card', 'providers');
   if (site !== 'gemini') {
     await settings.locator('.guide-outline:visible').waitFor();
+    await settings.getByText(t('Choose Export Data.', 'Wähle „Daten exportieren“.'), { exact: true }).waitFor();
+    await capture(settings, locale, 'ap-export-action-' + site, 'aside > .chat-card', 'providers');
     assert.equal(await settings.evaluate(() => window.events.some(event => event.type === 'export-click')), false);
   }
   const actions = message => page.evaluate(message => window.bleibFixtureOwner(message), message);
@@ -821,14 +793,12 @@ async function firefoxTour() {
     await ai.bringToFront();
     // bleib sends its prompt itself, once (finding 3), and reads the answer from the page.
     await waitFor(async () => await scriptSends(ai) === 1, 'bleib did not send its prompt in Firefox ' + site, 6000);
-    await ai.locator('aside > .tour-card').getByText(`Reading ${brands[places.indexOf(site)]}’s answer…`, { exact: true }).waitFor();
     await touch();
     const report = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     assert.deepEqual(report.violations.map(item => item.id), []);
     scans++;
     await touch();
     await answerInPage(ai, JSON.stringify(answerFor(site, false, site === 'chatgpt')));
-    await ai.locator('aside > .tour-card').getByText(`${brands[places.indexOf(site)]}’s answer is in bleib.`, { exact: true }).waitFor({ timeout: 10_000 });
     flows++;
   }
   // Each reveal's Switch Off runs in its AI's tab, brought to the front (the fixture waits for each verified off); the tabs bleib
@@ -1158,8 +1128,6 @@ async function dailyMoments(owner, locale) {
     assert.ok(remaining.endsWith(question));
     await addedPills.first().click();
     assert.equal(await editor.innerText(), question);
-    // The saved tell's undo names its detail ("Undo: Cold tea", accessibility P2-9).
-    const undo = ai.getByRole('button', { name: new RegExp(`^${t('Undo', 'Rückgängig')}: `, 'u') }).first();
     if (axDaily === '10') {
       await ai.close();
       continue;
@@ -1170,9 +1138,19 @@ async function dailyMoments(owner, locale) {
     await editor.press('Backspace');
     await editor.pressSequentially(saved);
     await ai.locator('#provider-send').click();
-    await ai.getByRole('heading', { name: t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), exact: true }).waitFor();
-    await ai.screenshot({ path: join(output, 'moments', id + '-saved.png') });
-    await undo.click();
+    const undoSave = async note => {
+      const popup = await context.newPage();
+      try {
+        await popup.goto(base + '/popup.html');
+        const undo = popup.getByRole('button', { name: `${t('Undo', 'Rückgängig')}: ${note}`, exact: true });
+        await undo.waitFor();
+        assert.equal(await ai.locator('.chat-saved').count(), 0);
+        await popup.screenshot({ path: join(output, 'moments', id + '-recent-save.png') });
+        await undo.click();
+        await undo.waitFor({ state: 'detached' });
+      } finally { await popup.close(); }
+    };
+    await undoSave(saved);
     if (axDaily === '11' || !axDaily && width === 1280) {
       const note = t('I have diabetes.', 'Ich habe Diabetes.');
       const contains = async () => (await command(owner, { action: 'memory-index' })).value.items.some(item => item.title === note);
@@ -1182,36 +1160,23 @@ async function dailyMoments(owner, locale) {
       await ai.locator('#provider-send').click();
       const offer = ai.locator('.save-offer');
       await offer.waitFor();
-      // The fact shows once: its separate full-detail hint remains linked to the short label (decision 2, P2-18).
-      assert.equal(await offer.locator('.save-exact').count(), 0);
-      const detail = await offer.locator('.pill').evaluate(pill => {
-        const trigger = pill.querySelector(':scope > .pill-preview-trigger');
-        const preview = pill.querySelector(':scope > .pill-detail');
-        return { text: preview?.querySelector('.pill-detail-words')?.dataset.label, name: preview?.getAttribute('aria-label'),
-          controlled: !!preview?.id && trigger?.getAttribute('aria-controls') === preview.id,
-          described: !!preview?.id && trigger?.getAttribute('aria-describedby') === preview.id };
-      });
-      assert.deepEqual(detail, { text: note, name: note, controlled: true, described: true });
+      const saveFrame = await askFrame(ai);
+      const detail = await saveFrame.locator('.private-pill .pill-detail').getAttribute('aria-label');
+      assert.ok(detail.endsWith(note));
       await expectComposerAsk(ai, '.save-offer');
       assert.equal(await contains(), false);
       await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });
-      await offer.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).press('Escape');
+      await pressFrameButton(ai, t('Not Now', 'Nicht jetzt'), { settle: 800 });
       await offer.waitFor({ state: 'detached' });
       assert.equal(await contains(), false);
       await ai.reload();
       await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
       await editor.pressSequentially(note);
       await ai.locator('#provider-send').click();
-      await offer.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).press('Enter');
-      const done = ai.locator('.chat-saved');
-      await done.waitFor();
+      await pressFrameButton(ai, t('Save', 'Speichern'), { settle: 800 });
+      await offer.waitFor({ state: 'detached' });
       assert.ok(await contains());
-      const accessible = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-      assert.deepEqual(accessible.violations.map(item => item.id), []);
-      scans++;
-      await ai.screenshot({ path: join(output, 'moments', id + '-private-saved.png') });
-      await done.locator('.pill-remove').press('Enter');
-      await done.waitFor({ state: 'detached' });
+      await undoSave(note);
       assert.equal(await contains(), false);
       assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
       if (axDaily === '11') { await ai.close(); continue; }
@@ -1541,13 +1506,13 @@ async function importEdges(owner) {
     if (mode === 'occupied') {
       const editor = first.getByRole('textbox', { name: 'Message' });
       const line = 'Send or clear your unsent message in Claude so bleib can ask right after.';
-      await first.getByText(line, { exact: true }).waitFor();
+      await first.getByText('Unsent message in Claude', { exact: true }).waitFor();
       await owner.getByText(line, { exact: true }).waitFor();
       assert.equal(await editor.innerText(), 'My unrelated draft');
       assert.equal(await scriptSends(first), 0);
       await editor.fill('');
     } else if (mode === 'signed-out') {
-      await first.getByText('Sign in, and bleib will pick up from here.', { exact: true }).waitFor();
+      await first.getByText('Sign in to Gemini', { exact: true }).waitFor();
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
     } else if (mode === 'stall') {
       // Finding 2: the AI's page never answered (here it went elsewhere): after 10 s the bleib window says so, with
@@ -1559,11 +1524,11 @@ async function importEdges(owner) {
       await byName(sheet, 'Try Again').click();
     } else if (mode === 'temporary') {
       // Finding 3: bleib never asks in a temporary chat (ChatGPT's button lost its data-testid, finding 30).
-      await first.getByText('The import continues in a regular new chat.', { exact: true }).waitFor({ timeout: 15_000 });
+      await first.getByText('A regular chat is needed', { exact: true }).waitFor({ timeout: 15_000 });
       await delay(2500);
       assert.equal(await scriptSends(first), 0, 'bleib sent its prompt in a temporary chat');
       assert.doesNotMatch(await first.getByRole('textbox', { name: 'Message' }).innerText(), /bleib-import/u, 'bleib wrote into a temporary chat');
-      await first.getByRole('button', { name: 'Skip This AI', exact: true }).click();
+      await byName(owner, 'Skip This AI').click();
       await waitFor(() => first.isClosed(), 'bleib left its tab open after Skip (temporary)');
       await finishSkippedImport();
       mockModes.delete(site);
@@ -1571,11 +1536,10 @@ async function importEdges(owner) {
       continue;
     }
     // bleib sends its prompt itself, once, in the regular chat it waited for, never in the person's own draft.
-    await ai.getByText(`Reading ${brands[places.indexOf(site)]}’s answer…`, { exact: true }).waitFor({ timeout: 15_000 });
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send its prompt (${mode})`);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
     // The card's × leaves this AI out; with nothing else to ask, the run ends and bleib closes the tabs it opened.
-    await ai.getByRole('button', { name: 'Skip This AI', exact: true }).click();
+    await byName(owner, 'Skip This AI').click();
     await waitFor(() => ai.isClosed(), `bleib left its tabs open after Skip (${mode})`);
     await finishSkippedImport();
     flows++;

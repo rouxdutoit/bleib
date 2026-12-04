@@ -13,7 +13,7 @@ import { privateAskPage, privateAskPort, type ButtonBox, type FramePill, type Fr
 export type AskTarget = { tab: number; href: string; document: string; recipient?: string; documentId?: string; site: string };
 type Ask = {
   id: string; generation: string; target: AskTarget; ticket: string; draft: string; provider: string; pills: FramePill[]; state: 'ask' | 'sharing' | 'done';
-  expectFrame: boolean; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
+  save?: true; expectFrame: boolean; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
 };
 export type AskWords = { index: number; kind: string; slot?: string; text: string; private?: true }[];
 export type Check = { ok: boolean; steady?: boolean; clear?: boolean; drawn?: boolean; draft?: string };
@@ -39,7 +39,7 @@ export function privateAsks(deps: Deps) {
 
   const post = (port: chrome.runtime.Port | undefined, message: ToFrame) => { try { port?.postMessage(message); } catch { /* gone */ } };
   const current = (ask: Ask) => asks.get(ask.target.tab) === ask && deps.generation() === ask.generation;
-  const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills });
+  const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills, save: ask.save });
   const showAll = (ask: Ask) => {
     if (!current(ask)) return;
     for (const port of [ask.frame, ask.window?.port]) post(port, { type: 'view', view: view(ask) });
@@ -62,13 +62,18 @@ export function privateAsks(deps: Deps) {
     if (!generation) return { state: 'stale' };
     const words = await deps.words(target, ticket, draft);
     if (generation !== deps.generation() || !words?.some(item => item.private)) return { state: 'stale' };
+    return mount(target, ticket, draft, provider, words);
+  }
+
+  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, save?: true): Reply {
+    const generation = deps.generation();
+    if (!generation) return { state: 'stale' };
     close(target.tab);
     const pills: FramePill[] = words.map(({ index, kind, slot, text, private: secret }) => secret
-      ? { index, kind, text, private: true, category: isKind(kind) ? memoryCategory({ kind, title: text, slot: slot as never }) : 'private' }
-      : { index, kind, text });
+      ? { index, kind, text, slot, private: true, category: isKind(kind) ? memoryCategory({ kind, title: text, slot: slot as never }) : 'private' }
+      : { index, kind, text, slot });
     const id = crypto.randomUUID();
-    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: true });
-    // In Chrome the worker knows the frame's per-session address (use_dynamic_url); a content script only the fixed one.
+    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: true, save });
     return { state: 'ready', value: { url: page(), id } };
   }
 
@@ -103,11 +108,12 @@ export function privateAsks(deps: Deps) {
         return;
       }
       const include = ask.pills.map(item => item.index);
-      const outcome = await deps.release(ask.target, ask.ticket, include, check.draft);
+      const outcome = ask.save ? { state: 'confirm_save' } : await deps.release(ask.target, ask.ticket, include, check.draft);
       if (!current(ask)) return;
       const inserted = await deps.tell(ask.target, 'private-ask-released', { outcome, include });
       if (!current(ask)) return;
-      if (inserted?.ok !== true) { close(ask.target.tab); return; }
+      if (ask.save && inserted?.ok !== true) { post(from, { type: 'reask' }); return; }
+      if (ask.save || inserted?.ok !== true) { close(ask.target.tab); return; }
       ask.state = 'done';
       if (ask.window?.id !== undefined) void chrome.windows.remove(ask.window.id).catch(() => {});
       ask.window = undefined;
@@ -193,5 +199,5 @@ export function privateAsks(deps: Deps) {
 
   const closeAll = () => { for (const tab of [...asks.keys()]) close(tab); };
 
-  return { open, close, closeAll, expectFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
+  return { open, mount, close, closeAll, expectFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
 }

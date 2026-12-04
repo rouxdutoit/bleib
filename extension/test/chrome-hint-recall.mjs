@@ -74,7 +74,7 @@ async function checkDraft(chat, address, prompt, name, sharedOnly) {
   const frame = await askFrame(chat, observe ? 2500 : 10_000).catch(error => { if (!observe) throw error; });
   const role = frame ?? chat;
   const offeredTraining = await role.locator('.pill').filter({ hasText: /10k run/iu }).count() === 1;
-  const offeredAsthma = frame ? await frame.locator('.private-pill .private-words').textContent() === asthma : false;
+  const offeredAsthma = frame ? (await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'))?.endsWith(asthma) === true : false;
   console.log('Recall ' + JSON.stringify({ fixture: sharedOnly ? 'shared cue only' : 'live hint lists', name, offeredTraining, offeredAsthma }));
   assert.equal(await editor.innerText(), prompt, 'nothing was inserted automatically');
   assert.deepEqual(await chat.evaluate(probe, asthma), { dom: false, find: false, framed: false, titled: false });

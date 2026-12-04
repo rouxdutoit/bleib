@@ -35,6 +35,12 @@ export async function statusFor(tab: number, href: string, unlocked: boolean,
   return { site, status: tabStatus({ access, notOnSite: quietOnSite(preferences, site), recognised, unlocked, disconnected }) };
 }
 
+export async function paintTabBadge(tab: number, href: string, unlocked: boolean) {
+  const result = await statusFor(tab, href, unlocked);
+  const text = result?.status === 'page-changed' ? '!' : result?.status === 'paused-on-site' ? 'Ⅱ' : '';
+  await chrome.action?.setBadgeText({ tabId: tab, text }).catch(() => {});
+}
+
 export async function forgetTab(tab: number) {
   await session().remove([pageReportKey(tab), disconnectedKey(tab)]);
 }
@@ -49,6 +55,7 @@ export async function pushStatuses(unlocked: boolean) {
     const result = await statusFor(tab, current.url, unlocked);
     // Disconnecting or reconnecting in bleib changes the tab's account, which only the tab can check: it asks again.
     const status = result?.status === 'active' || result?.status === 'disconnected' ? undefined : result?.status;
+    void paintTabBadge(tab, current.url, unlocked);
     if (result) await chrome.tabs.sendMessage(tab, { action: 'tab-status', status }, { frameId: 0 }).catch(() => {});
   }));
 }

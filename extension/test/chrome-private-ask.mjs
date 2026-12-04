@@ -68,11 +68,10 @@ const look = frame => frame.locator('.private-notice').evaluate(root => {
     sub: { text: root.querySelector('.private-sub').textContent, ...style('.private-sub', 'color') },
     tile: { size: box('.private-tile'), ...style('.private-tile', 'backgroundColor', 'color', 'borderRadius') },
     share: { text: root.querySelector('.private-share').textContent, ...style('.private-share', 'backgroundColor', 'color') },
-    pills: [...root.querySelectorAll('.pill')].map(pill => ({
+    pills: [...root.querySelectorAll('span.pill')].map(pill => ({
       private: pill.classList.contains('private-pill'),
       symbol: pill.querySelector('svg[data-symbol]')?.dataset.symbol,
-      category: pill.querySelector('.private-category')?.textContent,
-      categoryWeight: pill.querySelector('.private-category') && getComputedStyle(pill.querySelector('.private-category')).fontWeight,
+      exact: pill.querySelector('.pill-detail')?.getAttribute('aria-label'),
       words: pill.querySelector('.private-words')?.textContent,
       wordsColor: pill.querySelector('.private-words') && getComputedStyle(pill.querySelector('.private-words')).color,
       background: getComputedStyle(pill).backgroundColor, color: getComputedStyle(pill).color,
@@ -103,10 +102,10 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
         color: dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)', borderRadius: '9px' });
       assert.deepEqual(share, { text: t('Share', 'Teilen'), backgroundColor: dark ? 'rgb(255, 255, 255)' : 'rgb(25, 24, 23)',
         color: dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)' });
-      const { symbol, category, categoryWeight, words } = rendered.pills.find(item => item.private);
-      assert.deepEqual({ symbol, category, categoryWeight, words }, {
-        symbol: 'lock', category: t('Health', 'Gesundheit'), categoryWeight: '600', words: asthma,
-      }, 'the private pill shows a lock, the category and exactly what would be shared');
+      const { symbol, exact, words } = rendered.pills.find(item => item.private);
+      assert.deepEqual({ symbol, exact, words }, {
+        symbol: 'lock', exact: t('Health', 'Gesundheit') + ': ' + asthma, words: t('Health', 'Gesundheit') + ' · Asthma',
+      }, 'the private pill shows a lock and short label, and its sealed preview has the exact words');
       const everyday = rendered.pills.find(item => !item.private);
       assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill keeps its usual symbol');
     };
@@ -121,6 +120,12 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
     const pixel = async (x, y) => [...PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).data.subarray(0, 3)];
     assert.deepEqual(await pixel(before.x + 1, before.y + 1), await pixel(before.x - 4, before.y + 1),
       'the frame draws a box around the notice’s rounded corner');
+
+    assert.ok(before.height <= 96, 'the sealed ask outgrew two lines and a chip row');
+    await frame.locator('.private-pill .pill-preview-trigger').focus();
+    await frame.locator('.private-pill .pill-detail').waitFor();
+    assert.match(await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /I have asthma\./u);
+    await frame.locator('.private-pill .pill-preview-trigger').press('Escape');
 
     // The browser's visibility check must clear an unobstructed control before a trusted tap is eligible.
     const visibility = await frame.locator('.private-share').evaluate(button => new Promise(resolve => {
@@ -163,7 +168,7 @@ export async function checkPrivateAskLeaks(build) {
     });
     await editor.pressSequentially(hike);
     const frame = await askFrame(page);
-    assert.match(await frame.locator('.private-notice').innerText(), /asthma/u, 'the frame does not show the words');
+    assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu, 'the frame does not show the words');
     // Screen readers get the words, in bleib's frame.
     assert.match(await frame.locator('.private-notice').ariaSnapshot(), /asthma/u, 'the words are not in the frame’s accessibility tree');
     assert.deepEqual(await page.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'the page read the words');
@@ -184,7 +189,7 @@ export async function checkPrivateAskLeaks(build) {
     await delay(1500);
     const decoy = page.frames().find(item => item !== frame && /private-ask\.html/u.test(item.url()));
     if (decoy) assert.equal(await decoy.locator('body').innerText().catch(() => ''), '', 'a frame the page made was given the ask');
-    assert.match(await frame.locator('.private-notice').innerText(), /asthma/u, 'a frame the page made took bleib’s ask away');
+    assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu, 'a frame the page made took bleib’s ask away');
     await page.evaluate(() => document.getElementById('decoy-frame').remove());
 
     // The same Private detail picked at the empty composer, with words two and a half times as long, at a phone's width, in a bleib of their own:
@@ -209,12 +214,12 @@ export async function checkPrivateAskLeaks(build) {
       return { view, frame, box: await (await frame.frameElement()).boundingBox(), host: await view.page.locator('html > div[popover]').boundingBox() };
     };
     const short = await picked(s, '?pick-short');
-    assert.match(await short.frame.locator('.private-notice').innerText(), /asthma/u);
+    assert.match(await short.frame.locator('.private-notice').innerText(), /asthma/iu);
     const t = await session(build);
     try {
       await memories(t, longAsthma);
       const long = await picked(t, '?pick-long');
-      assert.match(await long.frame.locator('.private-notice').innerText(), /coeliac/u, 'the long words did not show');
+      assert.match(await long.frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /coeliac/u, 'the long words are missing from the preview');
       assert.deepEqual([long.box.width, long.box.height], [short.box.width, short.box.height], 'the frame’s size follows the words');
       assert.deepEqual(long.host, short.host, 'bleib’s layer’s size follows the words');
       assert.deepEqual(await long.view.page.evaluate(probe, 'coeliac'), { dom: false, find: false, framed: false, titled: false }, 'the page read the long words');
@@ -230,7 +235,7 @@ export async function checkPrivateAskLock(build) {
       const { page, editor } = await chat(s, '?private-lock');
       await editor.pressSequentially(hike);
       const frame = await askFrame(page);
-      assert.match(await frame.locator('.private-notice').innerText(), /asthma/u);
+      assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu);
       if (end === 'lock') assert.equal((await s.call({ action: 'lock' })).state, 'owner_ok');
       else await s.owner.evaluate(() => chrome.storage.session.remove('vaultUnlock'));
       await waitFor(async () => frame.isDetached() || !(await frame.locator('body').textContent())?.includes('asthma'),
@@ -262,7 +267,7 @@ export async function checkPrivateFirstSession(build) {
     const { page, editor } = await chat(s, '?first-session');
     await editor.pressSequentially('Make me a running plan for a half marathon.');
     const frame = await askFrame(page);
-    assert.match(await frame.locator('.private-notice').innerText(), /knee surgery/u, 'the private ask does not show the Private words');
+    assert.match(await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /knee surgery/u, 'the sealed detail preview lacks the Private words');
     await pressShare(page);
     await waitFor(async () => /knee surgery/u.test(await editor.innerText()), 'Share did not put the Private detail in');
   } finally { await s.close(); }
@@ -297,7 +302,7 @@ export async function checkPrivateUnpaired(build) {
     const window = await opened;
     const share = window.getByRole('button', { name: 'Share', exact: true });
     await share.waitFor();
-    assert.match(await window.locator('.private-notice').innerText(), /asthma/u, 'bleib’s window does not show the Private words');
+    assert.match(await window.locator('.private-pill .pill-detail').getAttribute('aria-label'), /asthma/u, 'bleib’s window does not keep the exact Private words');
     await delay(700);
     await share.click();
     await waitFor(async () => /asthma/u.test(await editor.innerText()) && /10k/u.test(await editor.innerText()), 'Share in bleib’s window did not put the ask in');

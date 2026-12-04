@@ -1,3 +1,4 @@
+import { showRecentSaves } from './recent-saves-view';
 import { deutsch, english, kindLabels } from './owner-copy';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { vaultError } from './vault-copy';
@@ -283,6 +284,18 @@ async function lockedPopup(module: HTMLElement) {
   focusLockDefault(module);
 }
 
+async function addDraftUndo(main: HTMLElement, recent: HTMLElement, output: HTMLElement) {
+  if ((await send({ action: 'draft-undo-status' })).state !== 'undone' || !main.isConnected) return;
+  const undo = button(language === 'de' ? 'Angaben entfernen' : 'Remove added details', async () => {
+    const result = await send({ action: 'draft-undo' });
+    report(output, result.state, result.state === 'undone' ? copy.draftRemoved : copy.notRemoved);
+    undo.remove();
+    output.tabIndex = -1;
+    output.focus();
+  });
+  recent.after(undo);
+}
+
 async function popup(initialized: boolean, unlocked: boolean) {
   refreshAppRequest = undefined;
   const de = language === 'de';
@@ -332,8 +345,11 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const requests = element('div');
   requests.hidden = true;
   const summary = element('p', '', 'popup-status');
-  main.append(requests, search.root, summary, output, list);
+  const recent = element('div');
+  main.append(requests, recent, search.root, summary, output, list);
   module.append(main);
+  void showRecentSaves(recent, language);
+  void addDraftUndo(main, recent, output);
   refreshAppRequest = async () => {
     const request = await appRequestCard(language);
     if (!requests.isConnected) return;

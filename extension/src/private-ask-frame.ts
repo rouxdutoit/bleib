@@ -4,8 +4,8 @@ import { clearOfPageLayers } from './ui/click-guard';
 import { holdHeight } from './ui/position';
 
 // The content script's part of the private ask: bleib's frame, docked at the composer like every ask, over an unseen
-// stand-in of the notice that gives it its height (the Private words are not in it, and a Private pill always takes one
-// row, so the frame's size never tells the page the words). The page never gets the words: they reach the frame from
+// stand-in of the notice that gives it its height (the Private words are not in it, and the single pill band has a fixed height, so
+// the frame's size never tells the page the words). The page never gets the words: they reach the frame from
 // the worker. This side only watches where the frame sits, and answers the worker's one question before a share: has the
 // frame sat still, and is it drawn as bleib drew it, with nothing over Share?
 
@@ -34,14 +34,14 @@ function lineage(frame: HTMLElement) {
 }
 
 export function privateAskFrame(pills: SuggestedPill[], provider: string, address: unknown, labels: (item: SuggestedPill) => { kind: string; text: string },
-  gone: () => void) {
+  gone: () => void, save?: true) {
   const card = document.createElement('div');
   // An ask at the composer like any other (positioning, Tab, Escape), drawn by bleib's frame.
   card.className = 'private-ask chat-card chat-add';
   card.dataset.ui = 'private-ask';
   let shown = pills;
   let state: FrameView['state'] = 'ask';
-  const replica = () => privateNotice({ state, provider, pills: shown.map(item => item.privateDetail
+  const replica = () => privateNotice({ state, provider, save, pills: shown.map(item => item.privateDetail
     ? { index: item.index, kind: 'private', text: '', private: true } : { index: item.index, ...labels(item) }) }, true).root;
   let stand = replica();
   // The stand-in follows the frame: the done words, a pill taken out.

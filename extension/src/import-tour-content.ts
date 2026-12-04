@@ -1,17 +1,13 @@
 import { canHandOffContext } from '../../wallet/src/draft-secrets';
-import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
-import { copyAnswerLine, occupiedDraftLine } from './import-progress';
 import { answerBaseline, answerWatcher, emptyBaseline, extendBaseline, findImportExchange, importAnswerText, newReply, recoverableReply, stillWriting, type AnswerBaseline } from './import-answer';
 import { draft, emptyDraft, insertDraft } from './insert';
-import { activeSwitch, memoryGuide, memoryOffLine, memoryState, memorySwitches, pauseAdvice, settledMemoryState, switchMemoryOff, tapSwitchLine, type SwitchOutcome } from './memory-guide';
+import { activeSwitch, memoryState, settledMemoryState, switchMemoryOff, type SwitchOutcome } from './memory-guide';
 import { send } from './messages';
 import { autoReadReply, destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
 import { sendSelector } from './draft-check-view';
-import { actions, button, element } from './ui/elements';
-import { chatPanel, status } from './ui/layout';
+import { tabPrompt } from './ui/chat-ask';
 import { composerFrame, placeGuideOutline, placePopover } from './ui/position';
-import { noticeClose } from './ui/bleib-card';
 
 // A temporary chat, as each AI marks it today: ChatGPT's button (its data-testid is gone, real-site run 30 Nov 2026,
 // finding 30) flagged by data-state or aria-pressed, Gemini's button label that offers to turn it off, Claude's incognito.
@@ -42,7 +38,7 @@ function sendButton(editor: HTMLElement) {
 
 export function importTourContent(controls: HTMLElement, outline: HTMLElement, signal: AbortSignal,
   stageDraft: (editor: HTMLElement, text: string) => boolean,
-  offer: (editor: HTMLElement, text: string) => Promise<void>, reset: () => void) {
+  offer: (editor: HTMLElement, text: string) => Promise<void>, reset: () => void, mayPrompt: () => boolean) {
   let current: Tour | undefined;
   let lastRoute = '';
   let pending = false;
@@ -61,6 +57,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let ownSendPrompt: string | undefined;
   let completedPractice = false;
+  let practiceTimer: ReturnType<typeof setTimeout> | undefined;
   // bleib reads its own answer block once the AI has finished writing it, so nobody copies it, and
   // only from the reply the AI wrote after the prompt left: the page as it was when the prompt was
   // written, and again at Send, is the baseline nothing in which is ever read.
@@ -105,7 +102,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       if (suspended || signal.aborted) return;
       if (current) current.stage = settled ? 'read' : 'unread';
       previousState = undefined;
-      paintPast(site);
+      clearNotice();
     } finally { reading = false; }
   }
 
@@ -156,12 +153,12 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     current.expires = result.value as number;
     if (!autoReadReply[site]) {
       current.stage = 'unread';
-      paintPast(site);
+      clearNotice();
       return;
     }
     current.stage = 'sent';
     previousState = 'sent';
-    card(t(`Reading ${nameOf(site)}’s answer…`, `bleib liest die Antwort von ${nameOf(site)} …`));
+    clearNotice();
     void readAnswer(site);
   }
 
@@ -174,13 +171,18 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const ready = () => !signal.aborted && !suspended && !promptSent && !sendAttempt && current?.stage === 'waiting' &&
           Date.now() < (current.expires ?? 0) && editor.isConnected && stagedDraft?.editor === editor &&
           stagedDraft.href === location.href && draft(editor) === original && !document.querySelector(temporaryChat) && !location.search;
-      if (!ready() || (await sendTour('send-access', { promptId })).state !== 'owner_ok' || !ready()) return;
+      if (!ready() || (await sendTour('send-access', { promptId })).state !== 'owner_ok' || !ready()) {
+        if (!signal.aborted && !suspended) void paint();
+        return;
+      }
       const control = sendButton(editor);
       if (control) {
         sending(editor);
         control.click();
-        void paint();
+        if (sentOnPage()) void paint();
+        else sendTimer = setTimeout(() => { sendTimer = undefined; void paint(); }, humanPause);
       } else if (performance.now() - since < sendWait) sendPrompt(site, editor, since);
+      else pressSend(site);
     }, performance.now() - since < humanPause ? humanPause : 250);
   }
 
@@ -234,41 +236,18 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     mark();
     reset();
   }
-  // An AI asked earlier keeps one line about its answer until the person closes it; closing it changes nothing else.
-  function dismissPast() {
-    current = undefined;
-    controls.replaceChildren();
-    reset();
+  function clearNotice() { controls.querySelector(':scope > .tour-card')?.remove(); }
+  function card(title: string, line: string, action?: { label: string; run: () => void | Promise<void> }) {
+    if (!mayPrompt()) return;
+    controls.replaceChildren(tabPrompt(title, line, action));
   }
-  const skip = (label: string) => button(label, () => skipStep());
-  // `dismiss: null` leaves the card without its ×, where the card's own Not Now is the one way out. While
-  // bleib asks an AI, its × leaves that AI out and the run goes on.
-  const show = (node: HTMLElement, dismiss: (() => void) | null = () => skipStep(), label = t('Skip This AI', 'Diese KI überspringen')) => {
-    node.classList.add('tour-card');
-    if (dismiss) {
-      const close = noticeClose(label, dismiss);
-      close.classList.add('tip-dismiss');
-      node.querySelector('h2')?.append(close);
-    }
-    controls.replaceChildren(node);
-  };
-  // One line of what is happening, and at most one button (findings 4, 5, 24).
-  const card = (title: string, ...nodes: HTMLElement[]) => show(chatPanel(title, ...nodes));
+  function pressSend(site: Site) {
+    card(t(`Press Send in ${nameOf(site)}`, `Sende in ${nameOf(site)}`),
+      t('bleib takes it from there.', 'Danach übernimmt bleib.'));
+  }
   function mark(node?: HTMLElement) {
     marked = node;
     placeGuideOutline(outline, marked);
-  }
-
-  function paintPast(site: Site) {
-    if (previousState === current?.stage) return;
-    previousState = current?.stage;
-    const name = nameOf(site);
-    const line = current?.stage === 'unread'
-      ? autoReadReply[site] ? t(`bleib couldn’t read ${name}’s answer. You can paste it in bleib.`, `bleib konnte die Antwort von ${name} nicht lesen. Du kannst sie in bleib einfügen.`)
-        : copyAnswerLine(current.language, site)
-      : current?.stage === 'empty' ? t(`${name} remembers nothing about you.`, `${name} weiß nichts über dich.`)
-      : t(`${name}’s answer is in bleib.`, `Die Antwort von ${name} ist in bleib.`);
-    show(chatPanel(line), dismissPast, t('Close', 'Schließen'));
   }
 
   function renderExport(site: Site) {
@@ -282,12 +261,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const state = marked ? 'export-pointer' : 'export-steps';
     if (state === previousState) return;
     previousState = state;
-    const steps = element('ol', '', 'memory-steps');
-    steps.append(...exportGuides[site].instructions.map(([en, de]) => element('li', t(en, de))));
-    show(chatPanel(t(`Waiting for your ${nameOf(site)} export`, `Dein Export von ${nameOf(site)} steht noch aus`),
-      ...(marked ? [status(t('Choose the highlighted Export Data button.', 'Wähle die markierte Schaltfläche „Daten exportieren“.'))] : [steps]),
-      element('p', t('The download link arrives by email.', 'Der Downloadlink kommt per E-Mail.')), actions(skip(t('Done', 'Fertig')))),
-    () => skipStep(), t('Skip Tour', 'Tour überspringen'));
+    if (!marked) { clearNotice(); return; }
+    card(t(`Export from ${nameOf(site)}`, `Export aus ${nameOf(site)}`),
+      t('Choose Export Data.', 'Wähle „Daten exportieren“.'));
   }
 
   // The quiet check after an empty answer: the switch's state, read with no click, then the next AI (founder).
@@ -295,7 +271,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   async function checkEmpty(site: Site) {
     if (checking) return;
     checking = true;
-    card(t(`Checking ${nameOf(site)}’s memory…`, `bleib prüft das Gedächtnis von ${nameOf(site)} …`));
+    clearNotice();
     const state = await settledMemoryState(site);
     if (!signal.aborted) await sendTour('memory-checked', { state });
   }
@@ -309,7 +285,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let switchOutcome: SwitchOutcome | 'unknown' | undefined;
   function trySwitch(site: Site) {
     switchTried = true;
-    card(t(`Switching off ${nameOf(site)}’s memory…`, `bleib schaltet das Gedächtnis von ${nameOf(site)} aus …`));
+    clearNotice();
     void switchMemoryOff(site, document, control => mark(control)).then(async outcome => {
       switchOutcome = outcome;
       previousState = undefined;
@@ -336,26 +312,14 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (previousState === shown) return;
     previousState = shown;
     if (shown === 'off') {
-      show(chatPanel(nameOf(site), memoryOffLine(site, current!.language)), null);
+      clearNotice();
       // The person switched it off where bleib couldn't: bleib sees it and carries the run on after a moment.
       if (switchOutcome !== 'off') setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off') void sendTour('continue', { off: true }); }, 1500);
       return;
     }
-    // One way out (Not Now, which carries the run on) and, where bleib can't see the switch to confirm it, a way forward
-    // once the person has switched it off themselves.
-    const later = button(t('Not Now', 'Nicht jetzt'), async () => { await sendTour('continue', {}); });
-    later.classList.add('plain');
-    const forward = shown === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: memoryState(site) === 'off' }); }, true)] : [];
-    const guide = memoryGuide(site, shown, true, current?.language, undefined, actions(later, ...forward), true, true);
-    // Said plainly: Claude asked something bleib won't answer for you, the outlined switch is the person's to tap, or
-    // bleib couldn't find the switch on this page.
-    const language = current?.language ?? 'en';
-    const single = shown === 'on' && memorySwitches(site).length === 1;
-    const why = switchOutcome === 'unsafe' && site === 'claude' ? pauseAdvice[language]
-      : marked ? single ? undefined : tapSwitchLine(site, language)
-      : t(`bleib couldn’t switch off ${nameOf(site)}’s memory here.`, `bleib konnte das Gedächtnis von ${nameOf(site)} hier nicht ausschalten.`);
-    if (why) guide.querySelector('h2')?.after(element('p', why, 'secondary'));
-    show(guide, null);
+    if (marked) card(t(`Memory in ${nameOf(site)}`, `Gedächtnis in ${nameOf(site)}`),
+      t('Switch it off here.', 'Schalte es hier aus.'));
+    else clearNotice();
   }
 
   // The import's own chat: signed in, the composer there, a regular new chat with nothing else in it. Until then the card
@@ -371,12 +335,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const next = signIn ? 'sign-in' : expired ? 'slow' : 'loading';
       if (previousState === next) return false;
       previousState = next;
-      // One way forward: the AI's own sign-in page; bleib carries on by itself once the chat box is back.
-      if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'),
-        actions(button(t('Log In', 'Anmelden'), () => { location.assign(loginUrl(site)); }, true)));
-      else if (expired) card(t('The message box didn’t open.', 'Das Nachrichtenfeld hat sich nicht geöffnet.'),
-        actions(button(t('Try Again', 'Noch einmal versuchen'), () => location.reload(), true)));
-      else card(t(`Opening a chat in ${nameOf(site)}…`, `bleib öffnet einen Chat in ${nameOf(site)} …`));
+      if (signIn) card(t(`Sign in to ${nameOf(site)}`, `Bei ${nameOf(site)} anmelden`),
+        t('bleib resumes after sign-in.', 'Danach macht bleib weiter.'),
+        { label: t('Log In', 'Anmelden'), run: () => { location.assign(loginUrl(site)); } });
+      else clearNotice();
       return false;
     }
     const exampleElsewhere = current?.stage === 'example' && (route.path !== providers[site].chat || location.search);
@@ -384,8 +346,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       if (previousState === 'normal') return false;
       previousState = 'normal';
       // One click opens the regular new chat the import needs; bleib never asks in a temporary chat.
-      card(t('The import continues in a regular new chat.', 'Der Import geht in einem neuen normalen Chat weiter.'),
-        actions(button(t('New Chat', 'Neuer Chat'), () => { location.assign(providers[site].origin + providers[site].chat); }, true)));
+      card(t('A regular chat is needed', 'Ein normaler Chat ist nötig'),
+        t('Open one for the import.', 'Öffne ihn für den Import.'),
+        { label: t('New Chat', 'Neuer Chat'), run: () => { location.assign(providers[site].origin + providers[site].chat); } });
       return false;
     }
     return true;
@@ -403,7 +366,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     watchDraft();
     if (previousState === 'occupied' && controls.querySelector('.tour-card')) return;
     previousState = 'occupied';
-    card(occupiedDraftLine(tour.language, site));
+    card(t(`Unsent message in ${nameOf(site)}`, `Ungesendete Nachricht in ${nameOf(site)}`),
+      t('Send or clear it, then bleib asks.', 'Sende oder lösche sie, dann fragt bleib.'));
   }
 
   async function openEmptyChat(editor: HTMLElement, tour: Tour) {
@@ -463,7 +427,12 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       return;
     }
     controls.lang = current.language;
-    if (['read', 'empty', 'unread'].includes(current.stage)) { paintPast(site); return; }
+    if (current.stage === 'unread' && !autoReadReply[site]) {
+      card(t(`Copy the answer in ${nameOf(site)}`, `Antwort in ${nameOf(site)} kopieren`),
+        t('Then return to bleib.', 'Geh dann zurück zu bleib.'));
+      return;
+    }
+    if (['read', 'empty', 'unread'].includes(current.stage)) { clearNotice(); return; }
     if (current.stage === 'export') { renderExport(site); return; }
     if (current.stage === 'settings') { renderSettings(site); return; }
     if (current.stage === 'checking') { void checkEmpty(site); return; }
@@ -478,20 +447,15 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
     previousState = current.stage;
     if (current.stage === 'waiting') {
-      card(autoReadReply[site]
-        ? t(`Press Send, and bleib reads ${nameOf(site)}’s answer.`, `Drück auf Senden. Dann liest bleib die Antwort von ${nameOf(site)}.`)
-        : t(`Press Send in ${nameOf(site)}.`, `Drück in ${nameOf(site)} auf Senden.`));
+      // Give the unchanged request its authorised Send attempt before asking the person.
+      if (page.state === 'chat' && original && draft(page.editor) === original && !sendTimer) pressSend(site);
+      else clearNotice();
     } else if (current.stage === 'sent') {
-      if (!autoReadReply[site]) { card(copyAnswerLine(current.language, site)); return; }
-      card(t(`Reading ${nameOf(site)}’s answer…`, `bleib liest die Antwort von ${nameOf(site)} …`));
+      clearNotice();
       void readAnswer(site);
-    } else if (current.stage === 'practice' && !completedPractice) {
-      show(chatPanel(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
-        actions(button(t('Show What bleib Can Add', 'Zeig, was bleib hinzufügen kann'), async () => {
-          if (page.state === 'chat') await offer(page.editor, draft(page.editor));
-        }, true))), () => skipStep(), t('Close', 'Schließen'));
-      // Show the ask at once, as AutoFill does when the field gets focus; the button stays for a retry.
-      if (page.state === 'chat') void offer(page.editor, draft(page.editor));
+    } else if (current.stage === 'practice' && !completedPractice && page.state === 'chat') {
+      clearNotice();
+      void offer(page.editor, draft(page.editor));
     }
   }
 
@@ -523,21 +487,18 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       await paintStage(route.site);
     } finally { pending = false; if (refreshNeeded && !suspended) void paint(); }
   }
-  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(settingsTimer); clearTimeout(sendTimer); mark(); }, { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(settingsTimer); clearTimeout(sendTimer); clearTimeout(practiceTimer); mark(); }, { once: true });
   return {
     paint, sending, suspend, recoverAnswer,
     edited: (editor: HTMLElement) => {
       ownSendPrompt = undefined;
       if (stagedDraft?.editor === editor) stagedDraft = undefined;
     },
-    refresh: () => { suspended = false; refreshNeeded = true; void paint(); }, continued: (auto = true) => {
+    refresh: () => { suspended = false; refreshNeeded = true; void paint(); }, continued: (advance = true) => {
+      // Undo keeps practice open. The next step is in the owner window, with the rest of the import.
+      clearTimeout(practiceTimer);
       completedPractice = true;
-      const next = skip(t('Continue', 'Weiter'));
-      next.dataset.nextStep = '';
-      // After the Added moment practice ends by itself, as Setup Assistant moves on; Continue only gets there first.
-      // After Undo it waits for the person, who may want to try again.
-      if (auto) setTimeout(() => { if (next.isConnected && !signal.aborted && current) void skipStep(); }, 4000);
-      return next;
+      if (advance) practiceTimer = setTimeout(() => { if (!signal.aborted && current?.stage === 'practice') void skipStep(); }, 4000);
     },
     // The switch bleib is about to flip, or the one left for the person's own tap, outlined on the AI's settings page.
     point: (node?: HTMLElement) => mark(node),

@@ -1,3 +1,4 @@
+import { showRecentSaves } from './recent-saves-view';
 import { recordTipEvent, showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
@@ -43,6 +44,11 @@ export function exportButton(view: OwnerView, file: FileAction, labels: ExportLa
 
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
   const { stage, copy } = view;
+  if (!id && !desktop) {
+    const recent = element('div');
+    stage.append(recent);
+    void showRecentSaves(recent, view.language);
+  }
   if (id) {
     const result = await ownerCall({ action: 'receipts', id, offset: 0 });
     if (!stage.isConnected || !view.report(result)) return;

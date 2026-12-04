@@ -1,20 +1,21 @@
 import { copy, language } from './copy';
 import { kindLabels, kindSymbol } from './owner-copy';
-import { shortLabel } from './short-label';
+import { compactLabel } from './short-label';
+import { compactPills } from './ui/compact-pills';
+import { pillPreview } from './ui/pill-preview';
 import { crossGlyph, drawTick, mark, materialSymbol } from './ui/icons';
 
 // The private ask (founder, 30 Nov; site/src/components/BleibCard.astro, `private`): the approval notice, drawn in
 // bleib's own frame so the AI's page never holds a Private detail's words. The content script draws the same notice
-// with the words left out, unseen, only to give the frame its height: a Private pill always takes a row of its own and
-// never wraps, so that height never depends on the words.
+// with the words left out, unseen. Both render one fixed-height pill band.
 
 export const privateAskPort = 'private-ask';
 export const privateAskPage = 'private-ask.html';
 // Share takes no press for this long after the ask appears, moves or is shown again (clickjacking, brief item 4).
 export const privateSettle = 400;
 
-export type FramePill = { index: number; kind: string; text: string; private?: true; category?: string };
-export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[] };
+export type FramePill = { index: number; kind: string; text: string; slot?: string; private?: true; category?: string };
+export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true };
 export type ButtonBox = { x: number; y: number; width: number; height: number };
 
 // What the frame tells the worker, and what the worker tells it.
@@ -40,10 +41,11 @@ export type Notice = { root: HTMLElement; share: HTMLButtonElement; removes: Map
 // the content script's unseen stand-in that sizes the frame.
 export function privateNotice(view: FrameView, replica = false): Notice {
   const done = view.state === 'done';
-  const title = done ? copy.added : copy.privateAsk.title(view.provider);
+  const title = view.save ? copy.saveTitle : done ? copy.added : copy.privateAsk.title(view.provider);
   const root = node('section', 'private-notice');
   root.dataset.ui = 'private-notice';
   root.dataset.state = view.state;
+  root.toggleAttribute('data-save', Boolean(view.save));
   if (!replica) {
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', title);
@@ -59,41 +61,36 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     share.classList.add('done');
     share.disabled = true;
     share.setAttribute('aria-hidden', 'true');
-  } else share.textContent = copy.privateAsk.share;
+  } else share.textContent = view.save ? copy.save : copy.privateAsk.share;
   head.append(tile, node('h2', 'private-title', title), share,
     node('p', 'private-sub', done ? copy.privateAsk.once : copy.privateAsk.needsOk));
-  const everyday = node('ul', 'private-pills');
-  const secret = node('ul', 'private-pills private-rows');
+  const pills = node('ul', 'private-pills');
   const removes = new Map<number, HTMLButtonElement>();
-  for (const item of view.pills) {
-    const pill = node('span', item.private ? 'pill private-pill' : 'pill');
+  // Show the lock first even if only the first chips fit at narrow widths.
+  for (const item of [...view.pills].sort((a, b) => Number(Boolean(b.private)) - Number(Boolean(a.private)))) {
+    const pill = node('span', item.private ? 'pill private-pill' : 'pill context-pill');
     if (item.kind === 'health' || item.category === 'health') pill.dataset.privacy = 'health';
-    if (!item.private) pill.classList.add('context-pill');
-    if (item.private) {
-      const symbol = materialSymbol('lock');
-      symbol.classList.add('symbol');
-      pill.append(symbol, node('span', 'private-category', replica ? '' : categoryLabel(item.category)),
-        node('span', 'private-words', replica ? '' : item.text));
-    } else {
-      const label = shortLabel(item.text, item.kind, language);
-      const symbol = materialSymbol(label.symbol ?? kindSymbol('preferences'));
-      symbol.classList.add('symbol');
-      pill.append(symbol, node('span', 'private-label', label.text));
-    }
+    const category = item.private && !replica ? categoryLabel(item.category) : undefined;
+    const label = compactLabel(item.text, item.kind, language, item.slot, category);
+    const symbol = materialSymbol(item.private ? 'lock' : label.symbol ?? kindSymbol('preferences'));
+    symbol.classList.add('symbol');
+    const name = category ? `${category}: ${item.text}` : item.text;
+    pill.append(symbol, node('span', item.private ? 'private-words' : 'private-label', label.text));
+    if (!replica) pillPreview(pill, name);
     const remove = node('button', 'notice-x pill-remove');
     remove.type = 'button';
     remove.append(crossGlyph());
     if (!replica) {
-      const name = item.private ? `${categoryLabel(item.category)}: ${item.text}` : shortLabel(item.text, item.kind, language).text;
-      remove.setAttribute('aria-label', done ? copy.undoDetail(name) : copy.removeSuggestion(name));
+      remove.setAttribute('aria-label', view.save ? copy.notNow : done ? copy.undoDetail(name) : copy.removeSuggestion(name));
       removes.set(item.index, remove);
     }
     pill.append(remove);
     const row = node('li', '');
     row.append(pill);
-    (item.private ? secret : everyday).append(row);
+    pills.append(row);
   }
-  root.append(head, ...[everyday, secret].filter(list => list.childElementCount));
+  root.append(head, pills);
+  compactPills(pills, count => language === 'de' ? `${count} weitere Angaben` : `${count} more details`);
   if (replica) {
     root.setAttribute('aria-hidden', 'true');
     root.inert = true;

@@ -1,3 +1,4 @@
+import { isSlot, slotLabels } from '../../wallet/src/slots';
 import { kinds, type Kind } from '../../wallet/src/domain';
 import { everydayFact } from '../../wallet/src/everyday-facts';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
@@ -37,6 +38,12 @@ const like = /^(?:i (?:really )?(?:like|love|enjoy|prefer)|ich (?:mag|liebe|esse
 
 // What someone trains for and whom they cook for read as the thing itself, beside "Vegetarian":
 // "I am training for a 10k run" is "10k run", "I cook for two most weeknights" is "Cooks for two", as "I cook for two." already reads.
+const seasonalTraining = /^(?:i(?: am|['’]m) training for (?:a |my )?|ich trainiere für (?:einen |meinen )?)(10k(?: run)?|10[- ]?km(?:[- ]Lauf)?)(?: in(?: the)? | im )(spring|summer|autumn|fall|winter|frühling|sommer|herbst)$/iu;
+const seasons: Record<string, readonly [string, string]> = {
+  spring: ['spring', 'Frühling'], frühling: ['spring', 'Frühling'],
+  summer: ['summer', 'Sommer'], sommer: ['summer', 'Sommer'],
+  autumn: ['autumn', 'Herbst'], fall: ['autumn', 'Herbst'], herbst: ['autumn', 'Herbst'], winter: ['winter', 'Winter'],
+};
 const training = /^(?:i(?: am|['’]m) (?:currently |now )?training for|ich trainiere (?:gerade |jetzt )?für) (?:a |an |the |my (?:first |next )?|einen |eine |den |meinen (?:ersten |nächsten )?)?(\p{L}?[\p{L}\p{N}-]+(?: (?:run|race))?)$/iu;
 const servings = /^(?:i (?:usually |mostly |often )?cook for|ich koche (?:meistens |oft |normalerweise )?für) (\p{L}+|\d+)(?: (?:people|personen|most (?:weeknights|days|evenings)|(?:at|on) weeknights|unter der woche|meistens))*$/iu;
 // A trip and how answers should read, which real imports state as whole sentences (0.9.11 real-site run): "I'm planning
@@ -67,6 +74,11 @@ function sentenceLabel(statement: string, kind: string | undefined, language: La
   if (who && name) return { text: `${name} · ${relations[who.toLowerCase()]![language === 'de' ? 1 : 0]}`, symbol: 'person' };
   const job = kind === 'work' && role.exec(statement)?.[1];
   if (job) return { text: capitalized(job, language), symbol: 'work' };
+  const season = seasonalTraining.exec(statement)?.[2]?.toLowerCase();
+  if (season && seasons[season]) {
+    const race = language === 'de' ? '10-km-Lauf' : '10k run';
+    return { text: `${race} · ${seasons[season][language === 'de' ? 1 : 0]}`, symbol: 'directions_run' };
+  }
   const race = training.exec(statement)?.[1];
   if (race) return { text: capitalized(race, language), symbol: 'directions_run' };
   const cooking = servings.exec(statement)?.[1];
@@ -100,4 +112,22 @@ export function shortLabel(memory: string, kind: string | undefined, language: L
   if (!statement) return kindDetailLabel(kind, language);
   const category = isKind(kind) ? memoryCategory({ kind, title: statement }) : 'private';
   return { text: memory.trim(), symbol: kindSymbol(category) };
+}
+
+// Keep the exact sentence in the preview. Limits here only affect the label on the chip.
+export function compactLabel(memory: string, kind: string | undefined, language: Language, slot?: string, category?: string): ShortLabel {
+  const ordinary = shortLabel(memory, kind, language);
+  const statement = memory.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/\.$/u, '');
+  const fallback = statement.replace(/^(?:I (?:am|have|prefer)|I['’]m|Ich (?:bin|habe|bevorzuge)) /iu, '');
+  const label = ordinary.text !== memory.trim() ? ordinary.text
+    : slot && isSlot(slot) ? capitalized(slotLabels[slot][language], language) : capitalized(fallback, language);
+  const chip = category ? `${category} · ${label}` : label;
+  const words = [...chip.matchAll(/\S+/gu)].filter(word => word[0] !== '·');
+  const third = words[2];
+  const first = words.length <= 3 || !third ? chip : chip.slice(0, third.index + third[0].length) + '…';
+  const letters = Array.from(first);
+  if (letters.length <= 23) return { ...ordinary, text: first };
+  const visible = letters.slice(0, 22).join('').trimEnd();
+  const whole = visible.slice(0, visible.lastIndexOf(' '));
+  return { ...ordinary, text: (whole.length >= 12 ? whole : visible) + '…' };
 }

@@ -1,14 +1,14 @@
 import { symbolPill } from './ui/forms';
 import { chatPanel as card } from './ui/layout';
 import { copy, language } from './copy';
-import { actions, element } from './ui/elements';
 import { appendCardPill, cardPills, exactPill, pillRemove } from './ui/bleib-card';
-import { askButton, chatAsk } from './ui/chat-ask';
+import { askButton, chatAsk, shortAskLabel } from './ui/chat-ask';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
-import { shortLabel, type ShortLabel } from './short-label';
+import { compactLabel, shortLabel, type ShortLabel } from './short-label';
 import { kindLabels, kindSymbol } from './owner-copy';
-import { menuButton } from './ui/menu';
+import { menuButton, type MenuEntry } from './ui/menu';
+import { compactPills } from './ui/compact-pills';
 import { keyLabel } from './lock-keys';
 
 export function pill(fact: string, kind?: string, explicit?: ShortLabel) {
@@ -18,6 +18,8 @@ export function pill(fact: string, kind?: string, explicit?: ShortLabel) {
   if (kind === 'health') node.dataset.privacy = 'health';
   return fact ? exactPill(node, fact) : node;
 }
+
+export const moreDetails = (count: number) => language === 'de' ? `${count} weitere Angaben` : `${count} more details`;
 
 export function savedCard(text: string, kind: string | undefined,
   undo?: () => Promise<void>) {
@@ -30,7 +32,7 @@ export function savedCard(text: string, kind: string | undefined,
 
 // An ask holding a Private detail is bleib's own frame (private-ask-view.ts), never this card.
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: (index: number) => boolean | Promise<boolean>; firstMessage?: string; continued?: HTMLElement; extra?: HTMLElement };
+type AddedDetail = { remove: (index: number) => boolean | Promise<boolean>; extra?: HTMLElement };
 type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
 export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
 
@@ -56,38 +58,37 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   const selected = new Map(suggestions.map(item => [item.index, item]));
   // The site's two-section card shows the question and purpose above what Add will put in the message. Each pill's ×
   // leaves a detail out; the last one dismisses the ask, and so does Escape.
-  const { row, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss, true, undefined, copy.exactFor(provider));
+  const { row, heading, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss, true, undefined, copy.privateAsk.needsOk);
   row.classList.add('chat-add');
+  shortAskLabel(heading.querySelector<HTMLElement>('.chat-title-text')!, language === 'de' ? 'Zum Entwurf?' : 'Add details?', heading);
   row.toggleAttribute('data-first-share', first);
   let privacyNote = '';
   const describe = () => row.setAttribute('aria-description', [copy.exactFor(provider), privacyNote,
     selected.size === 1 ? copy.removeToDismiss : ''].filter(Boolean).join(' '));
   const pills = cardPills();
   const addOnce = askButton(copy.add, () => activate('once', addOnce), true);
-  const always = askButton(copy.alwaysAdd, () => activate('introduce', always));
-  always.title = copy.ordinaryScope(provider);
-  always.setAttribute('aria-description', always.title);
   addOnce.classList.add('share-confirm');
-  always.classList.add('share-always');
-  info.append(pills, always);
+  info.append(pills);
   // L4: the ask's … menu, text-led: this site, then each category among its details. Private details have none.
   const categories = [...new Set(suggestions.flatMap(item => item.category ? [item.category] : []))];
-  const more = menuButton('', [
+  const exclusions: MenuEntry[] = [
     { label: copy.notOnSite, run: () => exclude({ type: 'not-on-site' }) },
     ...categories.map(kind => ({ label: copy.dontSuggest(categoryName(kind, true).name), run: () => exclude({ type: 'not-this-kind', kind }) })),
-  ], copy.moreOptions, 'more');
+  ];
+  const entries = [...exclusions];
+  const more = menuButton('', entries, copy.moreOptions, 'more');
   more.root.classList.add('share-more');
   addAction(more.root);
   addAction(addOnce);
   let completion: HTMLElement | undefined;
   let busy = false;
 
-  function done({ remove, firstMessage, continued, extra }: AddedDetail, winner: HTMLButtonElement) {
+  function done({ remove, extra }: AddedDetail, winner: HTMLButtonElement) {
     const keyboard = winner.matches(':focus-visible');
     const added = cardPills();
     for (const item of selected.values()) {
       // Details under owner approval are not echoed into the chat overlay.
-      const detail = shortLabel(item.detail ?? '', item.kind, language);
+      const detail = compactLabel(item.detail ?? '', item.kind, language, item.slot);
       const node = exactPill(pill('', item.kind, detail), item.detail ?? '');
       const entry = appendCardPill(added, node);
       pillRemove(node, copy.undoDetail(detail.text), async () => {
@@ -97,12 +98,11 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
         if (keyboard) added.querySelector<HTMLButtonElement>('.pill-remove')?.focus({ preventScroll: true });
       });
     }
-    const summary = winner === always ? copy.alwaysOn : firstMessage;
-    completion = card(copy.added, added, ...(summary ? [element('p', summary, 'secondary')] : []),
-      ...(continued ? [actions(continued)] : []), ...(extra ? [extra] : []));
+    completion = card(copy.added, added, ...(extra ? [extra] : []));
     completion.querySelector('h2')?.classList.add('done');
     // AutoFill returns focus to the field after a choice: the caret goes back to the draft, and the tell's
     // undo stays one Alt+Shift+↓ away.
+    compactPills(added, moreDetails);
     notify(completion, keyboard);
   }
 
@@ -113,7 +113,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   async function activate(choice: Choice, winner: HTMLButtonElement) {
     if (!row.isConnected || busy || completion || !selected.size || winner.hidden || winner.disabled) return;
     busy = true;
-    const buttons = [always, addOnce, ...pills.querySelectorAll('button')].filter(item => item !== winner);
+    const buttons = [addOnce, more.trigger, ...pills.querySelectorAll('button')].filter(item => item !== winner);
     for (const item of buttons) item.disabled = true;
     try {
       const result = await add([...selected.keys()], choice);
@@ -126,13 +126,16 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
 
   function refresh() {
     const items = [...selected.values()];
-    always.hidden = !canIntroduce || first || !items.length || !items.every(item => item.canAlwaysAdd);
+    const always = canIntroduce && !first && items.length && items.every(item => item.canAlwaysAdd);
+    entries.splice(0, entries.length, ...(always ? [{ heading: copy.ordinaryScope(provider) },
+      { label: copy.alwaysAdd, run: () => activate('introduce', addOnce) }, 'separator' as const] : []), ...exclusions);
+    row.toggleAttribute('data-always-add', Boolean(always));
     addOnce.disabled = !items.length;
     describe();
   }
 
   for (const item of suggestions) {
-    const detail = shortLabel(item.detail ?? '', item.kind, language);
+    const detail = compactLabel(item.detail ?? '', item.kind, language, item.slot);
     const node = pill('', item.kind, detail);
     const exact = item.detail ?? (item.slot && isSlot(item.slot) ? slotLabels[item.slot][language] : '');
     if (exact) exactPill(node, exact);
@@ -152,6 +155,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     if (exact) leave.setAttribute('aria-description', copy.addsExact(exact));
   }
   refresh();
+  compactPills(pills, moreDetails);
   return {
     card: row,
     focusResult,

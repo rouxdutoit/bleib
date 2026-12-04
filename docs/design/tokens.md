@@ -128,6 +128,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--memory-pill-max` | `12rem` |
 | `--pill-detail-width` | `20rem` |
 | `--pill-detail-max-height` | `15rem` |
+| `--compact-pill-medium-width` | `22` |
+| `--compact-pill-wide-width` | `34` |
 | `--pill-preview-delay` | `200ms` |
 | `--pill-preview-leave` | `120ms` |
 | `--memory-pill-inline-end` | `.625rem` |
@@ -278,11 +280,11 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tip-glyph` | `var(--space-4)` |
 | `--tip-title-line` | `var(--space-4)` |
 | `--notice-edit-max` | `20rem` |
-| `--private-fill` | `var(--tell-fill)` |
+| `--private-fill` | `var(--tell-fill)`, `var(--card)` |
 | `--private-ink` | `var(--notice-ink)` |
 | `--private-secondary` | `var(--notice-secondary)` |
 | `--private-words` | `var(--notice-secondary)` |
-| `--private-pill` | `var(--notice-pill)` |
+| `--private-pill` | `var(--notice-pill)`, `var(--cell)` |
 | `--private-x-fill` | `var(--notice-x-fill)` |
 | `--private-x-hover` | `var(--notice-x-hover)` |
 | `--private-x-active` | `var(--notice-x-active)` |
