@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
+import replyModes from './src/import-reply-modes.json' with { type: 'json' };
 import { graniteBundle, packageGranite } from './granite-build.mjs';
 import { bundledPackages, noticeFile, thirdPartyNotices } from './tools/third-party.mjs';
 
@@ -39,6 +40,9 @@ async function writeNotices(outdir, folder, metafiles, model) {
 }
 
 async function browser(target, folder, fixtureOrigin = '') {
+  const copyOnly = fixtureOrigin ? process.env.BLEIB_FIXTURE_COPY_ONLY_IMPORT ?? '' : '';
+  if (copyOnly && !Object.hasOwn(replyModes, copyOnly)) throw new Error('Unknown copy-only import fixture provider.');
+  const clipboardImport = target === 'chrome' && (copyOnly || Object.values(replyModes).includes(false));
   const outdir = `dist/${folder}`;
   await rm(outdir, { recursive: true, force: true });
   await mkdir(`${outdir}/icons`, { recursive: true });
@@ -55,8 +59,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     // Passkeys use bleib.dev as their relying party, so its access is granted at install and never prompts mid-ceremony.
     host_permissions: fixtureOrigin ? [...matches, installationSite] : [installationSite],
     ...(!fixtureOrigin ? { optional_host_permissions: matches } : {}),
-    // No clipboard permission: the import's paste box takes ⌘V or Ctrl+V by itself (re-test of 0.9.11, N20).
-    optional_permissions: ['nativeMessaging'],
+    optional_permissions: ['nativeMessaging', ...(clipboardImport ? ['clipboardRead'] : [])],
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: framedBy(fixtureOrigin ? [fixtureOrigin, ...sites.map(site => site.slice(0, -2))] : sites.map(site => site.slice(0, -2))) },
     // The private ask's frame (private-ask-view.ts): only the AIs' pages may load it, and in Chrome only at an address
@@ -87,7 +90,8 @@ async function browser(target, folder, fixtureOrigin = '') {
       ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
     // The Material Symbols licence ships once, in THIRD-PARTY-NOTICES.txt, not again at the end of every bundle.
     bundle: true, minify: true, legalComments: 'none', format: 'iife', target: ['chrome116', 'firefox140'], outdir,
-    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), DESKTOP_OWNER: 'false', ...modelDefines(model) },
+    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), DESKTOP_OWNER: 'false',
+      FIXTURE_COPY_ONLY_IMPORT: JSON.stringify(copyOnly), ...modelDefines(model) },
     loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' }, metafile: true,
   });
   const metafiles = [metafile, ...(model ? [await packageGranite(outdir, model)] : [])];

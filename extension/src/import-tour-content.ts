@@ -1,11 +1,12 @@
 import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
+import { copyAnswerLine } from './import-progress';
 import { answerBaseline, answerWatcher, emptyBaseline, extendBaseline, findImportExchange, importAnswerText, newReply, recoverableReply, stillWriting, type AnswerBaseline } from './import-answer';
 import { draft, emptyDraft, insertDraft } from './insert';
 import { activeSwitch, memoryGuide, memoryOffLine, memoryState, memorySwitches, pauseAdvice, settledMemoryState, switchMemoryOff, tapSwitchLine, type SwitchOutcome } from './memory-guide';
 import { send } from './messages';
-import { destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
+import { autoReadReply, destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
 import { sendSelector } from './draft-check-view';
 import { actions, button, element } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
@@ -74,7 +75,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   const nameOf = (site: Site) => providers[site].name;
 
   async function readAnswer(site: Site) {
-    if (reading || answerSent || signal.aborted || suspended || current?.stage !== 'sent' || !promptSent || !baseline) return;
+    if (!autoReadReply[site] || reading || answerSent || signal.aborted || suspended || current?.stage !== 'sent' || !promptSent || !baseline) return;
     reading = true;
     try {
       if ((await sendTour('read-access', { promptId })).state !== 'owner_ok' || suspended || signal.aborted) return;
@@ -107,8 +108,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
 
   function sending(editor: HTMLElement) {
-    if (suspended || current?.stage !== 'waiting' || !baseline || draft(editor) !== original) return;
-    extendBaseline(baseline);
+    if (suspended || current?.stage !== 'waiting' || draft(editor) !== original) return;
+    if (baseline) extendBaseline(baseline);
     sendAttempt = { editor, at: location.href, until: Date.now() + sendWait };
   }
 
@@ -127,8 +128,13 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     sendAttempt = undefined;
     const result = await sendTour('sent', { promptId });
     if (result.state !== 'owner_ok' || suspended || signal.aborted || !current) return;
-    current.stage = 'sent';
     current.expires = result.value as number;
+    if (!autoReadReply[site]) {
+      current.stage = 'unread';
+      paintPast(site);
+      return;
+    }
+    current.stage = 'sent';
     previousState = 'sent';
     card(t(`Reading ${nameOf(site)}’s answer…`, `bleib liest die Antwort von ${nameOf(site)} …`));
     void readAnswer(site);
@@ -172,7 +178,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   async function recoverAnswer(id: unknown, until: number, href: unknown, language: 'en' | 'de') {
     const at = location.href;
     const route = destination(at);
-    if (!route || route.hash || !providers[route.site].route.test(route.path) || signal.aborted || Date.now() >= until) return;
+    if (!route || !autoReadReply[route.site] || route.hash || !providers[route.site].route.test(route.path) || signal.aborted || Date.now() >= until) return;
     const originalDocument = id === promptId && baseline && original;
     const prompt = originalDocument || importPrompt(route.site, language);
     const sent = Boolean(originalDocument && (promptSent || sentOnPage()));
@@ -231,7 +237,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (previousState === current?.stage) return;
     previousState = current?.stage;
     const name = nameOf(site);
-    const line = current?.stage === 'unread' ? t(`bleib couldn’t read ${name}’s answer. You can paste it in bleib.`, `bleib konnte die Antwort von ${name} nicht lesen. Du kannst sie in bleib einfügen.`)
+    const line = current?.stage === 'unread'
+      ? autoReadReply[site] ? t(`bleib couldn’t read ${name}’s answer. You can paste it in bleib.`, `bleib konnte die Antwort von ${name} nicht lesen. Du kannst sie in bleib einfügen.`)
+        : copyAnswerLine(current.language, site)
       : current?.stage === 'empty' ? t(`${name} remembers nothing about you.`, `${name} weiß nichts über dich.`)
       : t(`${name}’s answer is in bleib.`, `Die Antwort von ${name} ist in bleib.`);
     show(chatPanel(line), dismissPast, t('Close', 'Schließen'));
@@ -377,7 +385,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       original = text;
       promptId = tour.promptId;
       conversation = undefined;
-      baseline = answerBaseline();
+      baseline = autoReadReply[site] ? answerBaseline() : undefined;
       sendAttempt = undefined;
       promptSent = false;
       answerSent = false;
@@ -413,8 +421,11 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
     previousState = current.stage;
     if (current.stage === 'waiting') {
-      card(t(`Press Send, and bleib reads ${nameOf(site)}’s answer.`, `Drück auf Senden. Dann liest bleib die Antwort von ${nameOf(site)}.`));
+      card(autoReadReply[site]
+        ? t(`Press Send, and bleib reads ${nameOf(site)}’s answer.`, `Drück auf Senden. Dann liest bleib die Antwort von ${nameOf(site)}.`)
+        : t(`Press Send in ${nameOf(site)}.`, `Drück in ${nameOf(site)} auf Senden.`));
     } else if (current.stage === 'sent') {
+      if (!autoReadReply[site]) { card(copyAnswerLine(current.language, site)); return; }
       card(t(`Reading ${nameOf(site)}’s answer…`, `bleib liest die Antwort von ${nameOf(site)} …`));
       void readAnswer(site);
     } else if (current.stage === 'practice' && !completedPractice) {

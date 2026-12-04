@@ -1,7 +1,7 @@
 import type { Checklist, MemoryChoices } from './import-checklist';
 import { possessive } from './import-reveal-copy';
 import { importInterruption, type ImportInterruption } from './import-interruption';
-import { providers, type Site } from './providers';
+import { autoReadReply, providers, type Site } from './providers';
 
 // The run as the background keeps it in session storage (import-tour-state.ts): which AI bleib is on, at which stage,
 // and what each AI answered so far.
@@ -19,6 +19,12 @@ export const stalled = (run: LiveRun | undefined, now: number) =>
 export const running = (run: LiveRun | undefined, now: number) =>
   Boolean(run && (run.expires === undefined || run.expires > now) && !run.interruption && ['draft', 'waiting', 'sent', 'checking'].includes(run.stage));
 
+export function copyAnswerLine(language: 'en' | 'de', site: Site) {
+  const name = providers[site].name;
+  return language === 'de' ? `Drück unter der Antwort von ${name} auf Kopieren und komm dann zu bleib zurück.`
+    : `Press Copy under ${name}'s answer, then come back to bleib.`;
+}
+
 export function importStatus(language: 'en' | 'de', run: LiveRun | undefined, now: number) {
   if (!run) return {};
   const t = (en: string, de: string) => language === 'de' ? de : en;
@@ -31,6 +37,7 @@ export function importStatus(language: 'en' | 'de', run: LiveRun | undefined, no
     case 'ask-again': return { notice: t(`bleib couldn’t read a complete answer in ${name}.`, `bleib konnte in ${name} keine vollständige Antwort lesen.`),
       action: t('Ask Again', 'Noch einmal fragen') };
   }
+  if (!autoReadReply[run.site] && ['sent', 'review'].includes(run.stage)) return { notice: copyAnswerLine(language, run.site) };
   return run.stage === 'waiting' ? { notice: t(`Press Send in ${name}, then come back here.`, `Drück in ${name} auf Senden und komm dann hierher zurück.`) } : {};
 }
 
@@ -49,6 +56,9 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
   // Once the reveal is answered the row says what the person kept, not what the AI held.
   if (count !== undefined) return { done: true, text: (count === 0 ? t('Nothing new', 'Nichts Neues') : t(`${count} kept`, `${count} behalten`)) + memory };
   if (step?.count !== undefined) return { done: true, text: t(`${step.count} found`, `${step.count} gefunden`) };
+  if (!autoReadReply[site] && (step?.unread || live?.site === site && live.stage === 'sent')) {
+    return { text: t('Waiting for you to copy', 'Wartet darauf, dass du kopierst') };
+  }
   if (step?.unread) return { text: live ? t('Paste the answer in bleib', 'Antwort in bleib einfügen') : t('Couldn’t read the answer', 'Antwort nicht lesbar') };
   if (step?.skipped || !checklist.selected.includes(site) || !live && checklist.skipped.includes(site)) return { text: t('Not used', 'Nicht genutzt') };
   if (live?.site === site && live.stage === 'waiting') return { text: t('Waiting for Send', 'Wartet auf Senden') };

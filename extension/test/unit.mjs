@@ -568,8 +568,9 @@ test('production manifests require the passkey host and keep AI sites optional',
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
-    // Re-test of 0.9.11, N20: no clipboard permission; the paste box takes ⌘V or Ctrl+V by itself.
-    assert.deepEqual(manifest.optional_permissions, ['nativeMessaging']);
+    const modes = JSON.parse(await readFile(new URL('../src/import-reply-modes.json', import.meta.url)));
+    const copyOnly = browser === 'chrome' && Object.values(modes).includes(false);
+    assert.deepEqual(manifest.optional_permissions, copyOnly ? ['nativeMessaging', 'clipboardRead'] : ['nativeMessaging']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
@@ -2220,7 +2221,7 @@ test('a page that writes storage.local cannot switch the app connection on (loop
   assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
 });
 
-test('Continue asks only for the AIs not yet allowed, never for the clipboard (re-test of 0.9.11, N20)', async t => {
+test('Continue asks for the missing AI sites and requests clipboard access only for a copy-only import', async t => {
   const previousChrome = globalThis.chrome;
   t.after(() => { globalThis.chrome = previousChrome; });
   const requests = [];
@@ -2237,8 +2238,52 @@ test('Continue asks only for the AIs not yet allowed, never for the clipboard (r
   assert.deepEqual(requests, [], 'Continue asked the browser although every chosen AI was already allowed');
   await askAccess(['chatgpt', 'claude', 'gemini'], allowed);
   assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'] }], 'Continue asked for more than the AI still missing');
-  const source = await readFile(new URL('../src/owner-import-tour.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /clipboardRead|clipboard\.readText|Paste Answer/u, 'the import still reads the clipboard itself');
+  requests.length = 0;
+  const fixture = { FIREFOX: 'false', FIXTURE_ORIGIN: '""', FIXTURE_COPY_ONLY_IMPORT: '"chatgpt"' };
+  const chromeCopyOnly = await bundle('import-access', fixture);
+  const firefoxCopyOnly = await bundle('import-access', { ...fixture, FIREFOX: 'true' });
+  assert.equal(await chromeCopyOnly.askAccess(['claude'], allowed), true);
+  assert.equal(await firefoxCopyOnly.askAccess(['chatgpt'], allowed), true);
+  assert.deepEqual(requests, []);
+  assert.equal(await chromeCopyOnly.askAccess(['chatgpt', 'gemini'], allowed), true);
+  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'], permissions: ['clipboardRead'] }]);
+});
+
+test('a clipboard return reads only an eligible import list for the copy-only AI', async t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const previous = { chrome: globalThis.chrome, document: globalThis.document };
+  t.after(() => {
+    Object.defineProperty(globalThis, 'navigator', descriptor);
+    Object.assign(globalThis, previous);
+  });
+  let granted = false;
+  let focused = true;
+  let reads = 0;
+  let copied = '';
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+    clipboard: { readText: async () => { reads++; return copied; } },
+  } });
+  globalThis.chrome = { permissions: { contains: async () => granted } };
+  globalThis.document = { hasFocus: () => focused };
+  const fixture = { FIREFOX: 'false', FIXTURE_COPY_ONLY_IMPORT: '"chatgpt"' };
+  const { copiedImportList } = await bundle('import-clipboard', fixture);
+  const firefox = await bundle('import-clipboard', { ...fixture, FIREFOX: 'true' });
+  assert.equal(await copiedImportList('chatgpt', 'en'), undefined);
+  granted = true;
+  assert.equal(await copiedImportList('claude', 'en'), undefined);
+  assert.equal(await firefox.copiedImportList('chatgpt', 'en'), undefined);
+  focused = false;
+  assert.equal(await copiedImportList('chatgpt', 'en'), undefined);
+  assert.equal(reads, 0);
+  focused = true;
+  const list = { format: 'bleib-import', source: 'chatgpt', about: [], preferences: ['I prefer aisle seats.'], memories: [] };
+  for (const invalid of ['Unrelated copied text', JSON.stringify({ ...list, source: 'claude' }),
+    JSON.stringify({ ...list, preferences: [] })]) {
+    copied = invalid;
+    assert.equal(await copiedImportList('chatgpt', 'en'), undefined);
+  }
+  copied = 'Text above the list.\n' + JSON.stringify(list) + '\nText below the list.';
+  assert.equal(await copiedImportList('chatgpt', 'en'), JSON.stringify(list));
 });
 
 test('every pop-up draws the same chevron.up.chevron.down', async () => {

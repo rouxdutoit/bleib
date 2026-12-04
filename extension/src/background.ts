@@ -26,6 +26,7 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { isMemorySettings, memorySettingsUrl } from './memory-guide';
+import { releaseImportClipboard } from './import-clipboard';
 import { handleTour, openAiTab, pauseImportTour, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
@@ -1179,6 +1180,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
     .catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
+  void releaseImportClipboard();
   void showLockMenu();
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
