@@ -134,6 +134,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Whether this chat session (this page, until it reloads) already showed a capped teaching tip.
   let sessionTipShown = false;
   let attempted = '';
+  let restoreEligible = true;
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
   // A typed fact waits here until its message is sent, and goes the moment the draft changes.
@@ -150,7 +151,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const afterInput = afterPaint();
   const pauses = typingPauses();
   let insertion: Insertion | undefined;
-  let activeOffer: { ticket: string; at: string } | undefined;
+  let activeOffer: { ticket: string; at: string; restored?: boolean } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
   // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
   let adding: { editor: HTMLElement; base: string } | undefined;
@@ -190,6 +191,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const tabState = watchTabStatus(signal, request, status => {
     controls.dataset.status = status;
     tabStatus = status;
+    if (status === 'active') paint();
+    else if (activeOffer?.restored) resting();
   });
 
   // The keyboard command opens a menu at the composer. Searching all of bleib stays the last item.
@@ -550,6 +553,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function afterSend(sent: SentDraft) {
     heldFact = undefined;
+    restoreEligible = false;
+    if (tabStatus === 'active') void requestFrom(sent, 'restored-draft-clear');
     startOver();
     retireSentTell();
     if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
@@ -690,6 +695,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       filled = false;
       attempted = '';
       lastCapture = '';
+      restoreEligible = !carried;
       if (!keepTyped) typed = new TypedDraft();
       privacy.reset(keepTyped);
       observedMemory = undefined;
@@ -708,7 +714,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       else if (!/^#settings/iu.test(route.hash) && !document.querySelector('[role="dialog"], dialog[open]') && !challengePage()) tabState.observe(false);
     }
     if (changed || placement() !== placedFor) positionControls();
-    void tour.paint().then(() => { if (touring()) positionControls(); });
+    void tour.paint().then(() => {
+      if (touring()) positionControls();
+      else checkRestoredDraft();
+    });
   }
 
   // Placing bleib's layer writes styles and costs the page a frame, so a repaint only places it again when the
@@ -878,7 +887,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return route && providers[route.site].route.test(route.path) ? route : undefined;
   };
 
-  async function quietFill(editor: HTMLElement, original: string, at: string, requested = false) {
+  function checkRestoredDraft() {
+    if (!restoreEligible || !tour.ready() || tour.blocking() || muted || signal.aborted || tabStatus !== 'active' || document.hidden ||
+        page.state !== 'chat' || !sameEditor(page.editor, href) || filled || editing) return;
+    const text = draft(page.editor);
+    if (!text.trim()) return;
+    restoreEligible = false;
+    // Provider-restored text can get an offer. It does not establish trusted typing or permission to add anything.
+    if (!candidateFact(text) || taskFacts(text, language).length) void quietFill(page.editor, text, href, false, true);
+  }
+
+  async function quietFill(editor: HTMLElement, original: string, at: string, requested = false, restored = false) {
     if (inspectDraft(original).length) return;
     const route = chatRoute();
     // bleib's line taken out by hand leaves nothing filled, however the page emptied the box.
@@ -886,8 +905,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const recipient = currentRecipient();
-    const result = await request('quiet-fill', { request: original, language });
-    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at) || recipient !== currentRecipient()) {
+    const result = await request('quiet-fill', { request: original, language, restored });
+    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at) || recipient !== currentRecipient() ||
+        restored && (muted || tabStatus !== 'active' || tour.blocking())) {
       if (attempted === original) attempted = '';
       if (result.ticket && location.href === at && !signal.aborted) {
         void request('quiet-choice', { ticket: result.ticket, mode: 'cancel', include: [] });
@@ -895,11 +915,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       return;
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
-      await offerChoice(route.site, editor, original, at, recipient, result);
+      await offerChoice(route.site, editor, original, at, recipient, result, undefined, restored);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       if (attempted === original) attempted = '';
-      if (requested || feedback === 'full') walletUnavailable(result.state, () => quietFill(editor, draft(editor), at, requested));
-    } else if (result.state === 'denied' && (requested || feedback === 'full')) void offerTurnOn();
+      if (!restored && (requested || feedback === 'full')) walletUnavailable(result.state, () => quietFill(editor, draft(editor), at, requested));
+    } else if (result.state === 'denied' && !restored && (requested || feedback === 'full')) void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
   }
 
@@ -917,12 +937,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   async function offerChoice(site: NonNullable<ReturnType<typeof chatRoute>>['site'], editor: HTMLElement,
     original: string, at: string, recipient: string | undefined, result: Reply,
-    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }) {
+    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }, restored = false) {
     const ticket = result.ticket!;
-    activeOffer = { ticket, at };
+    activeOffer = { ticket, at, restored };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
-    const matches = () => !signal.aborted && !muted && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
+    const matches = () => !signal.aborted && !muted && (!restored || tabStatus === 'active') && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
       recipient === currentRecipient();
     const scope = scopeOf(at);
     const keyOf = (item: NonNullable<Reply['pills']>[number]) => item.privateDetail ? 'private' : item.kind;
@@ -932,6 +952,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       for (const key of keys) known.add(key);
       if (dismissed.size >= 32 && !dismissed.has(scope)) dismissed.delete(dismissed.keys().next().value!);
       dismissed.set(scope, known);
+      void request('restored-draft-dismiss', { draft: expected, kinds: keys });
     };
     const dismiss = async () => {
       rememberDismissal(pills.map(keyOf));
@@ -1023,7 +1044,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       return;
     }
     const firstMessage = result.first ? copy.firstAdded(providers[site].name) : undefined;
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient) && !filled,
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, !restored && stableAccount(recipient) && !filled,
       async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
@@ -1222,7 +1243,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
             ask.stop();
             privateSession = undefined;
             void close();
-            void offerChoice(site, editor, expected, at, recipient, { ...result, pills, automaticIndices: [] });
+            void offerChoice(site, editor, expected, at, recipient, { ...result, pills, automaticIndices: [] }, undefined, restored);
           }
           return true;
         },
@@ -1290,7 +1311,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const everyday = pills.filter(item => !item.privateDetail);
       if (everyday.length) {
         await offerChoice(site, editor, expected, at, recipient, { ...result, pills: everyday, automaticIndices: [] },
-          { open: openBleib, placed: card => placed?.(card) });
+          { open: openBleib, placed: card => placed?.(card) }, restored);
         return controls.querySelector<HTMLElement>(':scope > .chat-add') ?? undefined;
       }
       const line = button(copy.privateWaiting, openBleib, true);
@@ -1561,7 +1582,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     shortcutDraft = undefined;
     keyCycle = undefined;
     // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask.
-    if (emptyDraft(page.editor)) startOver();
+    if (event.isTrusted) restoreEligible = false;
+    if (emptyDraft(page.editor)) {
+      if (event.isTrusted && tabStatus === 'active') void request('restored-draft-clear');
+      startOver();
+    }
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
     if (awaitingDraft) {
@@ -1713,6 +1738,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab) return;
+    if (message?.action === 'tour-suspended') { tour.suspend(); return; }
+    if (message?.action === 'tour-refresh') { tour.refresh(); return; }
+    if (message?.action === 'tour-recover-answer' && !muted && typeof message.until === 'number') {
+      void tour.recoverAnswer(message.promptId, message.until, message.href, message.language === 'de' ? 'de' : 'en').then(respond, () => respond(undefined));
+      return true;
+    }
     void send({ action: 'chat-access-status' }).then(async access => {
       if (signal.aborted) return respond({ ok: false });
       const addCommand = message?.action === 'add-shortcut' && message.href === href && href === location.href;
@@ -1791,10 +1822,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   };
   chrome.runtime.onMessage.addListener(onMessage);
 
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(records => {
+    if (records.every(record => record.type === 'characterData' &&
+      (!restoreEligible || page.state !== 'chat' || !page.editor.contains(record.target)))) return;
     repaint ??= setTimeout(() => { repaint = undefined; paint(); }, 200);
   });
-  observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'aria-hidden', 'aria-checked', 'aria-label', 'aria-labelledby', 'contenteditable', 'disabled', 'readonly'] });
   const listening = { capture: true, signal };
   const noteActivity = activityReporter(() => request('vault-activity'));
@@ -1885,6 +1918,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!(event instanceof InputEvent)) return;
     if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' &&
         event.target instanceof Node && page.editor.contains(event.target)) {
+      restoreEligible = false;
       const text = draft(page.editor);
       if (emptyDraft(page.editor)) startOver();
       privacy.beforeInput(page.editor, event, text);
@@ -1915,7 +1949,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, listening);
   document.addEventListener('input', onInput, listening);
   // The person's own Send also tells the import tour that its prompt has left.
-  const tourSend = () => { const site = destination(location.href)?.site; if (site && page.state === 'chat') tour.sending(site, page.editor); };
+  const tourSend = () => { if (!muted && page.state === 'chat') tour.sending(page.editor); };
   document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
   document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
@@ -1923,6 +1957,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, listening);
   document.addEventListener('input', clearClosedPicker, listening);
   document.addEventListener('focusin', clearClosedPicker, listening);
+  document.addEventListener('focusin', checkRestoredDraft, listening);
   controls.addEventListener('focusout', () => queueMicrotask(clearClosedPicker), { signal });
   controls.addEventListener('toggle', () => queueMicrotask(clearClosedPicker), listening);
   controls.addEventListener('keydown', event => {
@@ -1937,6 +1972,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
+  window.addEventListener('pageshow', paint, { signal });
   const bannerSize = new ResizeObserver(positionControls);
   bannerSize.observe(controls);
   bannerSize.observe(tells.region);

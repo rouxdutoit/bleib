@@ -1183,6 +1183,7 @@ html:has(> body.popup) { overflow: hidden; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 .bleib-card-pills > li > .pill[data-ui=pill] { box-sizing: border-box; max-inline-size: min(var(--memory-pill-max), 100%); }
+.chat-suggestion .bleib-card-pills > li > .pill[data-ui=pill] { max-inline-size: 100%; }
 .pill-preview-trigger {
   display: flex; flex: 1 1 auto; align-items: center; gap: var(--memory-pill-gap); min-inline-size: 0; min-block-size: var(--target-accessory);
   margin: calc(-1 * var(--notice-pill-block)) 0; padding: var(--notice-pill-block) 0; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit;

@@ -394,7 +394,7 @@ async function importRun(page, locale) {
     }
     // Finding 3: bleib sends its question itself, once, at a person's pace, and the person never presses Send.
     const card = ai.locator('aside > .tour-card');
-    await card.getByText(t(`Asking ${provider} what it remembers…`, `bleib fragt ${provider}, was es sich gemerkt hat …`), { exact: true })
+    await card.getByText(t(`Press Send, and bleib reads ${provider}’s answer.`, `Drück auf Senden. Dann liest bleib die Antwort von ${provider}.`), { exact: true })
       .or(card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true })).waitFor({ timeout: 15_000 });
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send the prompt in ${site}`, 10_000);
     const sent = await ai.evaluate(() => window.events.filter(event => event.type === 'input' && event.value).at(-1)?.value ?? '');
@@ -429,8 +429,9 @@ async function importRun(page, locale) {
       const sheet = fresh.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
       await row(sheet, names[0]).getByText(primary ? t('1 found', '1 gefunden') : t('Paste the answer in bleib', 'Antwort in bleib einfügen'), { exact: true }).waitFor();
       await row(sheet, names.at(-1)).getByText(t('Waiting', 'Wartet'), { exact: true }).waitFor();
-      assert.equal(await sheet.getByText(t('Reading…', 'Wird gelesen …'), { exact: true }).count() + await sheet.getByText(t('Opening…', 'Wird geöffnet …'), { exact: true }).count(), 1,
-        'only the AI bleib is asking says so');
+      const active = sheet.getByText(t(/^(?:Reading…|Opening…|Waiting for Send)$/u, /^(?:Wird gelesen …|Wird geöffnet …|Wartet auf Senden)$/u));
+      await active.waitFor();
+      assert.equal(await active.count(), 1, 'only the AI bleib is asking says so');
       await capture(fresh, locale, 'ap-run-progress');
       await fresh.close();
     }
@@ -763,8 +764,12 @@ async function firefoxStatus(match) {
     for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
       // A tab the run closes (bleib gives its tabs back at the end) can vanish between the list and the switch.
       if (!await driver.call('WebDriver:SwitchToWindow', { handle }).then(() => true, () => false)) continue;
-      const { value: href } = await driver.call('WebDriver:GetCurrentURL');
-      const url = new URL(href);
+      const address = await driver.call('WebDriver:GetCurrentURL').catch(error => {
+        if (/Browsing context has been discarded/u.test(error.message)) return undefined;
+        throw error;
+      });
+      if (!address) continue;
+      const url = new URL(address.value);
       const text = url.protocol !== 'moz-extension:' ? null : url.hash.startsWith('#ap-fixture=')
         ? decodeURIComponent(url.hash.slice('#ap-fixture='.length)) : url.searchParams.get('fixture');
       if (!text) continue;

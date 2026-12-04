@@ -5,6 +5,7 @@ import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
 import { appConnectionsKey } from './mcp-command';
 import { McpBridge } from './mcp-bridge';
+import { clearRestoredDraft, dismissRestoredDraft, restoredDraftKey, restoredOffer } from './restored-draft';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
 import { learningDraftLimit } from '../../wallet/src/rule-learning';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
@@ -25,7 +26,7 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { isMemorySettings, memorySettingsUrl } from './memory-guide';
-import { handleTour, openAiTab, watchExport, tourTabClosed } from './import-tour-state';
+import { handleTour, openAiTab, pauseImportTour, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
@@ -45,7 +46,7 @@ const receiptLife = 3 * 60 * 60_000;
 const identifier = /^[0-9a-f-]{36}$/u;
 const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
-const vault = new BrowserVault(() => invalidateReleases());
+const vault = new BrowserVault(() => invalidateReleases(), pauseImportTour);
 const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
@@ -480,7 +481,7 @@ const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, 
 
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it.
-const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
+const afterSend = new Set(['capture', 'undo-save', 'composer-sent', 'restored-draft-clear']);
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
   const target = scope(message, sender, url);
@@ -536,15 +537,29 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
           (sent || await activeChat(target, 'chat-check'))
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
+    case 'restored-draft-dismiss': {
+      const { draft, kinds } = message;
+      if (typeof draft !== 'string' || draft.length > 500 || !Array.isArray(kinds) || kinds.length > 20 ||
+          !kinds.every(kind => typeof kind === 'string' && /^[a-z_-]{1,48}$/u.test(kind)) || !await vault.ready() ||
+          !await activeChat(target, 'chat-check', { draft })) return reply('changed');
+      await dismissRestoredDraft(target, draft, kinds as string[]);
+      return reply('updated');
+    }
+    case 'restored-draft-clear':
+      if (await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('quiet');
+      await clearRestoredDraft(target);
+      return reply('updated');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
       const preferences = await loadAskPreferences();
       if (quietOnSite(preferences, site)) return reply('quiet');
       const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
       if (!check) return reply('changed');
+      const restored = message.restored === true;
       const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
-        ...(!check.stableAccount && { confirmedOnly: true }) }, target);
-      const result = withCategories(withoutExcludedKinds(offered, preferences));
+        ...((restored || !check.stableAccount) && { confirmedOnly: true }) }, target);
+      const filtered = withCategories(withoutExcludedKinds(offered, preferences));
+      const result = restored ? await restoredOffer(target, message.request, filtered) : filtered;
       // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
       if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
@@ -865,7 +880,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         !await vault.ready()) return reply('owner_locked');
-    return handleTour(message, sender, ownerTab, panel);
+    return handleTour(message, sender, ownerTab, panel, () => vault.unlockDeadline());
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
@@ -893,7 +908,8 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();
-    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey]);
+    const draftKeys = Object.keys(await memoryStorage.get()).filter(key => key.startsWith('restored-draft:'));
+    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey, ...draftKeys]);
     await syncProviderScripts(false);
     await vault.renewConsent();
     return reply('consent_required');
@@ -1277,7 +1293,7 @@ chrome.windows.onRemoved.addListener(id => {
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
   privateAsk.close(tab);
-  void memoryStorage.remove(sites.map(site => tabAccountKey(tab, site))).catch(() => {});
+  void memoryStorage.remove([...sites.map(site => tabAccountKey(tab, site)), restoredDraftKey(tab)]).catch(() => {});
   void forgetTab(tab).catch(() => {});
-  void tourTabClosed(tab).catch(() => {});
+  void serialize(() => tourTabClosed(tab)).catch(() => {});
 });

@@ -65,7 +65,7 @@ export async function renewProviderScope(site: Site) {
 }
 
 export class BrowserVault {
-  constructor(private readonly onLocked: () => void = () => {}) {}
+  constructor(private readonly onLocked: () => void = () => {}, private readonly beforeLock = async () => {}) {}
 
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
@@ -81,7 +81,7 @@ export class BrowserVault {
     this.picker.release();
     this.active = undefined;
     this.onLocked();
-    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()]).catch(() => {});
+    void this.beforeLock().finally(() => Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()])).catch(() => {});
   } });
   private policy?: LockSettings;
   private restoreTried = false;
@@ -253,8 +253,9 @@ export class BrowserVault {
   }
 
   async lock() {
-    try { await this.closeSession(); }
-    finally { await Promise.all([this.passkeys.clear(), forgetIdentity()]); }
+    try {
+      try { await this.beforeLock(); } finally { await this.closeSession(); }
+    } finally { await Promise.all([this.passkeys.clear(), forgetIdentity()]); }
   }
 
   private async verify<T>(work: () => Promise<T>) {

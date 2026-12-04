@@ -2699,3 +2699,32 @@ test('a long trusted paste retains only bounded credential provenance', async ()
   assert.equal(canHandOffContext('About me: Password: 4821'), false);
   assert.equal(canHandOffContext('About me: I prefer pears.'), true);
 });
+
+const { importInterruption, interruptImport, continueImport } = await ts('import-interruption');
+const { importStatus } = await bundle('import-progress');
+
+test('locking preserves the import step and discards every answer; continuing renews the deadline', () => {
+  for (const stage of ['draft', 'waiting', 'sent', 'checking', 'review', 'settings']) {
+    const run = { site: 'claude', tab: 4, stage, expires: 200, answer: 'legacy', example: 'private draft',
+      steps: [{ site: 'chatgpt', tab: 3, answer: 'earlier answer', count: 2 }, { site: 'claude', tab: 4, answer: 'current answer' }] };
+    const paused = interruptImport(run, 100);
+    assert.equal(importInterruption(paused, 300), 'locked');
+    assert.deepEqual([paused.site, paused.tab, paused.stage], [run.site, run.tab, stage]);
+    assert.deepEqual(JSON.parse(JSON.stringify(paused.steps)), [{ site: 'chatgpt', tab: 3, count: 2 }, { site: 'claude', tab: 4 }]);
+    assert.equal(paused.answer, undefined);
+    assert.equal(paused.example, undefined);
+    assert.equal(importInterruption(continueImport(paused, 500), 300), undefined);
+  }
+});
+
+test('import status shows provider-specific Send instructions and a restart after expiry', () => {
+  for (const [site, name] of Object.entries({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' })) {
+    const waiting = { site, stage: 'waiting', expires: 200 };
+    assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}, then come back here.` });
+    assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden und komm dann hierher zurück.` });
+    assert.deepEqual(importStatus('en', { ...waiting, stage: 'sent' }, 199), {});
+    assert.equal(importStatus('en', waiting, 200).action, 'Ask Again');
+    assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');
+    assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
+  }
+});

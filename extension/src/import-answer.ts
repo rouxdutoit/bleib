@@ -13,6 +13,11 @@ const replies: Record<ReplySite, string> = {
   claude: '[data-testid="assistant-message"], [data-is-streaming], .font-claude-response',
   gemini: 'model-response',
 };
+const userTurns: Record<ReplySite, string> = {
+  chatgpt: '[data-message-author-role="user"], [data-turn="user"]',
+  claude: '[data-testid="user-message"]',
+  gemini: 'user-query',
+};
 // What each AI shows while it is still writing a reply. ChatGPT keeps its Stop button in the page at zero size once the
 // reply is done, so only a Stop button with a size counts.
 const writing: Record<ReplySite, string> = {
@@ -29,12 +34,13 @@ const outside = '[contenteditable], textarea, form, fieldset, rich-textarea, nav
 
 // What was on the page before Send: no reply turn or code block there then is ever the answer.
 export type AnswerBaseline = { turns: WeakSet<Element>; blocks: WeakSet<Element> };
+export const emptyBaseline = (): AnswerBaseline => ({ turns: new WeakSet<Element>(), blocks: new WeakSet<Element>() });
 export function answerBaseline(root: ParentNode = document): AnswerBaseline {
-  return extendBaseline({ turns: new WeakSet<Element>(), blocks: new WeakSet<Element>() }, root);
+  return extendBaseline(emptyBaseline(), root);
 }
 // Anything already on the page when the prompt leaves is still not the answer.
 export function extendBaseline(baseline: AnswerBaseline, root: ParentNode = document) {
-  for (const turn of root.querySelectorAll(Object.values(replies).join(', '))) baseline.turns.add(turn);
+  for (const turn of root.querySelectorAll([...Object.values(replies), ...Object.values(userTurns)].join(', '))) baseline.turns.add(turn);
   for (const block of root.querySelectorAll('pre, code')) baseline.blocks.add(block);
   return baseline;
 }
@@ -44,6 +50,35 @@ export function newReply(site: ReplySite, baseline: AnswerBaseline, root: Parent
   const turns = [...root.querySelectorAll<HTMLElement>(replies[site])].filter(turn => !turn.parentElement?.closest(replies[site]));
   const latest = turns.at(-1);
   return latest && !baseline.turns.has(latest) && !latest.closest(outside) ? latest : undefined;
+}
+
+const topLevel = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)]
+  .filter(turn => !turn.parentElement?.closest(selector) && !turn.closest('nav, aside, header, footer, [role="navigation"], [contenteditable], form'));
+const normalized = (text: string) => text.replace(/\s+/gu, ' ').trim();
+const matchesPrompt = (turn: Element, prompt: string) => {
+  const body = turn.querySelector('.whitespace-pre-wrap, .query-text, [data-testid="user-message-text"]') ?? turn;
+  return normalized(body.textContent ?? '') === normalized(prompt);
+};
+
+// A paused tour keeps the original Send baseline for as long as that document is alive. Another exchange makes a
+// newly visible reply ambiguous, even if it happens to contain import JSON.
+export function recoverableReply(site: ReplySite, baseline: AnswerBaseline, prompt: string, sent: boolean, root: ParentNode = document) {
+  const fresh = (selector: string) => topLevel(root, selector).filter(turn => !baseline.turns.has(turn));
+  const requests = fresh(userTurns[site]);
+  if (requests.length > 1 || (requests[0] ? !matchesPrompt(requests[0], prompt) : !sent)) return;
+  if (fresh(replies[site]).length !== 1) return;
+  const reply = newReply(site, baseline, root);
+  return reply && (!requests[0] || requests[0].compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING) ? reply : undefined;
+}
+
+// A reloaded document has no baseline. Use this only at the conversation address recorded when the prompt went.
+export function findImportExchange(site: ReplySite, prompt: string, root: ParentNode = document) {
+  const requests = topLevel(root, userTurns[site]);
+  const latest = requests.at(-1);
+  if (!latest || !matchesPrompt(latest, prompt)) return;
+  const answers = topLevel(root, replies[site]).filter(turn => !turn.closest(outside) &&
+    latest.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return { reply: answers.length === 1 ? answers[0] : undefined };
 }
 
 const sized = (node: Element) => node.matches('.result-streaming, [data-is-streaming="true"], [aria-busy="true"]') ||

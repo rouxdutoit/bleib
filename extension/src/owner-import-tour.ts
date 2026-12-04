@@ -9,7 +9,8 @@ import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
 import { absorbRun, begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingAnywhere, pendingSite, readChecklist as readStored, returned, startChecklist,
   storeChecklist as storeStored, tourKey, type Checklist, type MemoryChoices } from './import-checklist';
-import { rowState, running, stalled, type EmptyState, type LiveRun } from './import-progress';
+import { importStatus, rowState, running, stalled, type EmptyState, type LiveRun } from './import-progress';
+import { importInterruption, type ImportInterruption } from './import-interruption';
 import { memoryOffLine, pauseAdvice } from './memory-guide';
 import { practiceTask } from './practice-task';
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
@@ -41,6 +42,7 @@ const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, che
 // data…". Continue asks every AI chosen by itself. Screen 2 (the same sheet once the run starts) shows each AI's progress
 // live while bleib asks, and becomes the summary that waits once the run is over (findings 1, 6, 24).
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opened: boolean) => void | Promise<void>, next = false) {
+  if (!mount && view.stage.querySelector('dialog.import-checklist-dialog[open]')) return;
   const t = translate(view);
   const title = t('Bring your memories', 'Erinnerungen mitnehmen');
   let existing = readChecklist();
@@ -85,7 +87,7 @@ async function startRun(view: OwnerView, checklist: Checklist, granted: Promise<
   if (attempt && !attempt.current()) return;
   if (result.state === 'consent_required') { consent(site); return; }
   if (result.state !== 'opened') { view.report(result, output); return; }
-  // "Reading…" is stored only once bleib really asks.
+  // The checklist starts once the worker opens the first draft.
   storeChecklist(begin(checklist, site));
   history.replaceState(null, '', '#import-run');
   close();
@@ -237,6 +239,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   const output = alert();
   const problem = alert();
   const intro = element('p', '');
+  const notice = element('p', '');
+  notice.setAttribute('role', 'status');
   const cells = new Map<Site, { row: HTMLElement; state: HTMLElement; copy: HTMLElement; trailing: HTMLElement }>();
   const statuses = new Map<Site, HTMLElement>();
   const signedIn: Partial<Record<Site, boolean>> = {};
@@ -252,6 +256,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   let empty: Partial<Record<Site, EmptyState>> = {};
   let finished = false;
   let paintedRunning = false;
+  let continuing = false;
   const practice = () => Boolean(run && ['example', 'practice'].includes(run.stage) && (run.expires ?? Infinity) > Date.now());
   const finish = async () => {
     finished = true;
@@ -266,6 +271,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   };
   const primary = button('', async () => {
     const now = Date.now();
+    const interruption = importInterruption(run, now);
+    if (interruption) { await continueRun(interruption); return; }
     if (stalled(run, now)) { view.report(await tourMessage('retry'), output); return; }
     if (pendingSite(checklist) && !running(run, now)) {
       const site = pendingSite(checklist)!;
@@ -279,12 +286,28 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     if (practice() && !after.hidden) { await tourMessage('practice'); after.hidden = true; paintFooter(); return; }
     await finish();
   }, true);
+  async function continueRun(interruption: ImportInterruption) {
+    if (continuing || !run) return;
+    continuing = true;
+    primary.disabled = true;
+    output.replaceChildren();
+    try {
+      if (interruption !== 'locked') await askAccess([run.site], allowed);
+      await tourMessage('owner');
+      const result = await tourMessage(interruption === 'locked' ? 'resume' : 'retry');
+      if (result.state === 'opened') {
+        carryOnTo(result.value);
+        if (result.value === 'next-reveal' || result.value === 'import-done') close();
+      } else if (result.state !== 'owner_ok') view.report(result, output);
+      await refresh();
+    } finally { continuing = false; primary.disabled = false; }
+  }
   // Its words (Continue, Try It in …, Done) come from the run, which the sheet reads after it opens. Until then the
   // button waits hidden, so the sheet never shows a default button without a name, or one Return could press before
   // bleib knows what it does (axe caught the summary's primary empty as the last reveal handed over).
   primary.hidden = true;
   const after = button(t('Not Now', 'Nicht jetzt'), async () => {
-    if (running(run, Date.now())) { close(); return; }
+    if (running(run, Date.now()) || importInterruption(run, Date.now())) { close(); return; }
     await finish();
   });
   const allowed = new Set<Site>();
@@ -304,13 +327,17 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     const now = Date.now();
     const live = running(run, now);
     const waiting = pendingSite(checklist);
+    const status = importStatus(view.language, run, now);
+    if (notice.textContent !== (status.notice ?? '')) notice.textContent = status.notice ?? '';
+    notice.hidden = !status.notice;
+    intro.hidden = Boolean(status.notice);
     const name = run ? providers[run.site].name : '';
     problem.replaceChildren(...(stalled(run, now) ? [element('span', t(`${name} didn’t open.`, `${name} hat sich nicht geöffnet.`))] : []));
-    primary.textContent = stalled(run, now) ? t('Try Again', 'Noch einmal versuchen') : live || waiting ? t('Continue', 'Weiter')
-      : practice() && !after.hidden ? t(`Try It in ${name}`, `In ${name} ausprobieren`) : t('Done', 'Fertig');
+    primary.textContent = status.action ?? (stalled(run, now) ? t('Try Again', 'Noch einmal versuchen') : live || waiting ? t('Continue', 'Weiter')
+      : practice() && !after.hidden ? t(`Try It in ${name}`, `In ${name} ausprobieren`) : t('Done', 'Fertig'));
     primary.hidden = live && !stalled(run, now);
-    after.textContent = live ? view.copy.close : practice() ? t('Done', 'Fertig') : t('Not Now', 'Nicht jetzt');
-    after.hidden = !live && !waiting && !(practice() && primary.textContent !== t('Done', 'Fertig'));
+    after.textContent = live || status.action ? view.copy.close : practice() ? t('Done', 'Fertig') : t('Not Now', 'Nicht jetzt');
+    after.hidden = !status.action && !live && !waiting && !(practice() && primary.textContent !== t('Done', 'Fertig'));
     const allSkipped = checklist.selected.every(site => checklist.skipped.includes(site));
     intro.textContent = live || waiting ? t('bleib asks each AI in turn.', 'bleib fragt jede KI der Reihe nach.')
       : allSkipped ? t('No memories were imported.', 'Es wurden keine Erinnerungen importiert.')
@@ -358,7 +385,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
   // Expiry changes no storage: repaint once after the last live frame as well, so Reading and Close cannot linger.
   const clock = setInterval(() => { if (!rows.isConnected) clearInterval(clock); else if (running(run, Date.now()) || paintedRunning) paint(); }, 1000);
   void refresh();
-  return { body: [intro, rows, problem, output], primary, after };
+  return { body: [intro, notice, rows, problem, output], primary, after };
 }
 
 // The AI's tab closed mid-import: the sheet shows where it stands, and Continue opens that AI again.
@@ -401,8 +428,8 @@ function dataSheet(view: OwnerView) {
       [t('What is sent', 'Was gesendet wird'), t('One question, bleib’s import prompt, in a new chat with each AI you choose. bleib sends it for you from your own account once you choose Continue.',
         'Eine Frage, die Import-Anfrage von bleib, in einem neuen Chat mit jeder KI, die du wählst. bleib sendet sie für dich aus deinem eigenen Konto, sobald du „Weiter“ wählst.')],
       [t('To whom', 'An wen'), t('Only to that AI. Nothing goes to bleib or anyone else.', 'Nur an diese KI. Nichts geht an bleib oder an andere.')],
-      [t('What bleib reads', 'Was bleib liest'), t('Only the list in that AI’s reply to the question, never other answers or your own messages.',
-        'Nur die Liste in der Antwort der KI auf diese Frage, nie andere Antworten oder deine eigenen Nachrichten.')],
+      [t('What bleib reads', 'Was bleib liest'), t('bleib checks for its question in that chat and reads only the list in the reply.',
+        'bleib prüft, ob seine Frage in diesem Chat steht, und liest nur die Liste in der Antwort darauf.')],
       [t('What is kept, and where', 'Was gespeichert wird und wo'), t(`Only the lines you keep in the review, encrypted in this browser on ${place}.`,
         `Nur die Zeilen, die du in der Übersicht behältst, verschlüsselt in diesem Browser auf ${place}.`)],
       [t('If bleib can’t read the answer', 'Wenn bleib die Antwort nicht lesen kann'), t('You copy the answer and paste it into bleib; the same review follows.',
@@ -450,7 +477,8 @@ function switchOutcome(site: Site, shell: HTMLDialogElement) {
 // `resume` is that check on every drawing, which leaves the window's route alone when no reveal waits.
 export async function importAnswer(view: OwnerView, leave: () => void, resume = false) {
   const state = await tourMessage('owner');
-  const value = state.value as { site: Site; stage: string; answer?: string } | undefined;
+  const value = state.value as { site: Site; stage: string; answer?: string; interruption?: ImportInterruption } | undefined;
+  if (state.state === 'owner_ok' && value?.interruption && view.stage.isConnected) { importPicker(view); return; }
   if (state.state !== 'owner_ok' || value?.stage !== 'review') { if (!resume) leave(); return; }
   // A newer drawing of the window has replaced this one, and opens the reveal itself; one reveal shows at a time.
   if (!view.stage.isConnected || document.querySelector('dialog.import-review-sheet[open]')) return;

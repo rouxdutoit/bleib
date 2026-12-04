@@ -686,17 +686,19 @@ async function e3({ owner, context, base, call }) {
   assert.equal(after.run.expires, before.run.expires, 'the expiry regression changed storage instead of advancing the owner clock');
   assert.ok(after.now > after.run.expires);
   assert.doesNotMatch(await sheet.innerText(), /Reading…|Waiting/u, 'the expired owner sheet kept its running copy');
-  await byName(sheet, 'Continue').waitFor();
-  await byName(sheet, 'Not Now').waitFor();
-  assert.equal(await byName(sheet, 'Close').count(), 0, 'expiry still offers the active-run Close action');
+  await sheet.getByText('The import took too long in ChatGPT.', { exact: true }).waitFor();
+  const retry = byName(sheet, 'Ask Again');
+  await retry.waitFor();
+  await byName(sheet, 'Close').waitFor();
+  assert.equal(await byName(sheet, 'Continue').count(), 0, 'expiry still offers the old Continue action');
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a no-answer expiry saved memories');
   assert.doesNotMatch(await sheet.innerText(), /Your AIs remember nothing about you\./u, 'no answer became an empty success');
   const settledCopy = await sheet.locator('.import-checklist-row .cell-copy').first().elementHandle();
-  await byName(sheet, 'Continue').focus();
+  await retry.focus();
   await owner.clock.fastForward(5000);
   assert.equal(await settledCopy.evaluate(node => node.isConnected), true, 'the expired sheet kept rebuilding its rows');
-  assert.equal(await byName(sheet, 'Continue').evaluate(node => document.activeElement === node), true, 'the expired sheet lost keyboard focus');
-  results.push('An unchanged no-answer deadline retires Reading and Close, offers Continue/Not Now and saves no memories');
+  assert.equal(await retry.evaluate(node => document.activeElement === node), true, 'the expired sheet lost keyboard focus');
+  results.push('An unchanged no-answer deadline retires Reading, explains the timeout and offers Ask Again without saving memories');
 }
 
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
