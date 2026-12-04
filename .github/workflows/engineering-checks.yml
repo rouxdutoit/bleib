@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Engineering checks
+
+"on":
+  pull_request:
+    branches: [main, live]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wallet:
+    name: Wallet baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+    defaults:
+      run:
+        working-directory: wallet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Wallet tests
+        run: npm test -- --maxWorkers=4 --exclude test/provider-import.test.ts
+      # The large bilingual import test uses ONNX and timed out alongside the full suite.
+      - name: Provider import tests in isolation
+        run: npx --no-install vitest run test/provider-import.test.ts
+
+  extension:
+    name: Browser extension baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+        working-directory: wallet
+      - run: npm ci --no-audit --no-fund
+        working-directory: extension
+      - run: npm run typecheck
+        working-directory: extension
+      - run: npm run lint
+        working-directory: extension
+      - run: npm test
+        working-directory: extension
+      - run: npx --no-install playwright install --with-deps chromium firefox
+        working-directory: extension
+      - name: Offline Chromium and Firefox fixtures
+        run: npm run test:browser
+        working-directory: extension
+
+  website:
+    name: Website baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: node --test scripts/signup-csv.test.mjs
+      - run: npm run build
+
+  dependencies:
+    name: Dependency audit (${{ matrix.package }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [wallet, extension, site]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm audit --audit-level=high
+        working-directory: ${{ matrix.package }}
