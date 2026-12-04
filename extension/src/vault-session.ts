@@ -14,6 +14,7 @@ import type { Site } from './providers';
 import { lockDeadline, noTimer, type LockSettings } from './lock-settings';
 import { forgetIdentity, keepIdentity, keptIdentity, readLockSettings, readPolicy, saveLockSettings, writePolicy } from './lock-store';
 import { cancelLock, scheduleLock } from './lock-alarm';
+import { recentChatSavesKey } from './recent-chat-saves';
 
 type Session = { id: string; recipient: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
@@ -82,7 +83,7 @@ export class BrowserVault {
     this.picker.release();
     this.active = undefined;
     this.onLocked();
-    void this.beforeLock().finally(() => Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()])).catch(() => {});
+    void this.beforeLock().finally(() => Promise.all([memoryStorage.remove([sessionKey, idleKey, recentChatSavesKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()])).catch(() => {});
   } });
   private policy?: LockSettings;
   private restoreTried = false;
@@ -249,7 +250,7 @@ export class BrowserVault {
     this.active = undefined;
     closeModels();
     this.picker.release();
-    await Promise.all([memoryStorage.remove([sessionKey, idleKey]), cancelLock()]);
+    await Promise.all([memoryStorage.remove([sessionKey, idleKey, recentChatSavesKey]), cancelLock()]);
     await this.wallet.lock();
   }
 
