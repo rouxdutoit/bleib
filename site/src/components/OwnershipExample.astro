@@ -22,6 +22,7 @@ const copy = lang === 'de' ? {
 
 const walletDelays = ['0s', '.47s', '.94s', '1.42s'];
 const providers = ['ChatGPT', 'Claude', 'Gemini'];
+const portableTrack = [...providers.slice(-1), ...providers, ...providers.slice(0, 1)];
 
 const summary = {
   wallet: `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, ${v}. ${copy.sourcePrefix} ${from}`).join('. ')}. ${copy.encrypted}.`,
@@ -72,7 +73,7 @@ const summary = {
         <p class="sample-heading portable-memory"><Mark size={14} /><span class="portable-label">{wallet.title}</span></p>
         <div class="portable-window">
           <ul class="portable-destinations">
-            {providers.map((provider) => (
+            {portableTrack.map((provider) => (
               <li><ProviderLogo name={provider} {lang} size={14} /><span class="portable-label">{provider}</span></li>
             ))}
           </ul>
@@ -102,6 +103,26 @@ const summary = {
       pieces.forEach((piece) => size.observe(piece));
     }
   }
+
+  for (const track of document.querySelectorAll<HTMLElement>('.portable-destinations')) {
+    const providers = [...track.querySelectorAll('li')].slice(1, -1);
+    const measure = () => {
+      // Flexbox sets the gaps. Measure the travel between the provider centers.
+      const [first, middle, last] = providers.map((provider) => {
+        const { left, width } = provider.getBoundingClientRect();
+        return left + width / 2;
+      });
+      track.style.setProperty('--portable-start', `${middle - first}px`);
+      track.style.setProperty('--portable-end', `${middle - last}px`);
+    };
+
+    measure();
+    track.setAttribute('data-portable-ready', '');
+    if ('ResizeObserver' in window) {
+      const size = new ResizeObserver(measure);
+      providers.forEach((provider) => size.observe(provider));
+    }
+  }
 </script>
 
 <style>
@@ -116,7 +137,7 @@ const summary = {
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .ownership-example[data-kind='portability'] { inline-size: min(100%, 16rem); }
+  .ownership-example[data-kind='portability'] { inline-size: min(100%, 20rem); }
 
   .example-visual {
     display: grid;
@@ -241,9 +262,8 @@ const summary = {
   }
 
   .portable-example {
-    --portable-chip-size: 5rem;
     --portable-gap: .5rem;
-    --portable-step: calc(var(--portable-chip-size) + var(--portable-gap));
+    --portable-duration: 6s;
     display: grid;
     justify-items: center;
     gap: 1rem;
@@ -258,31 +278,69 @@ const summary = {
   }
 
   .portable-window {
-    position: relative;
-    isolation: isolate;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     inline-size: 100%;
-    overflow: hidden;
+    overflow: clip;
   }
 
   .portable-destinations {
-    display: grid;
-    grid-template-columns: repeat(3, var(--portable-chip-size));
-    gap: var(--portable-gap);
+    --portable-fill: var(--restart-input);
+    display: flex;
     inline-size: max-content;
   }
 
   .portable-destinations li {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: .25rem;
     min-block-size: 2rem;
+    padding-inline: var(--portable-gap);
+    border-radius: .5rem;
     font-size: .75rem;
     font-weight: 560;
     white-space: nowrap;
+  }
+
+  /* The end copies give the first and last selections a neighbor on both sides. */
+  .portable-destinations li:first-child {
+    --portable-middle-opacity: 0;
+    --portable-last-opacity: 0;
+    opacity: 0;
+  }
+
+  .portable-destinations li:nth-child(2) {
+    --portable-first-fill: var(--portable-fill);
+    --portable-first-opacity: 1;
+    --portable-last-opacity: 0;
+  }
+
+  .portable-destinations li:nth-child(3) {
+    --portable-middle-fill: var(--portable-fill);
+    --portable-middle-opacity: 1;
+    background-color: var(--portable-middle-fill);
+  }
+
+  .portable-destinations li:nth-child(4) {
+    --portable-first-opacity: 0;
+    --portable-last-fill: var(--portable-fill);
+    --portable-last-opacity: 1;
+  }
+
+  .portable-destinations li:last-child {
+    --portable-first-opacity: 0;
+    --portable-middle-opacity: 0;
+    opacity: 0;
+  }
+
+  @media (forced-colors: active) {
+    .portable-destinations li {
+      --portable-fill: color-mix(in srgb, CanvasText 25%, Canvas);
+      --label: CanvasText;
+      forced-color-adjust: none;
+      color: CanvasText;
+    }
   }
 
   .portable-label {
@@ -297,37 +355,42 @@ const summary = {
     }
   }
 
-  @media (width < 22rem) {
-    .portable-example { --portable-chip-size: 4.5rem; }
-  }
-
   @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-    .portable-window {
-      mask-image: linear-gradient(90deg, transparent, #0008 19%, #000 34%, #000 66%, #0008 81%, transparent);
+    .portable-destinations[data-portable-ready] { translate: var(--portable-start) 0; }
+
+    .portable-destinations[data-portable-ready] li {
+      background-color: var(--portable-first-fill, transparent);
+      opacity: var(--portable-first-opacity, .65);
     }
 
-    .portable-window::before {
-      position: absolute;
-      z-index: -1;
-      inset-block: 0;
-      inset-inline-start: 50%;
-      inline-size: calc(var(--portable-chip-size) + 1rem);
-      transform: translateX(-50%);
-      border-radius: .5rem;
-      background: var(--restart-input);
-      content: '';
+    [data-example-play] .portable-destinations[data-portable-ready] {
+      animation: portable-slide var(--portable-duration) cubic-bezier(.22, .75, .3, 1) both;
     }
 
-    .portable-destinations { translate: var(--portable-step) 0; }
-
-    [data-example-play] .portable-destinations {
-      animation: portable-slide 6s cubic-bezier(.22, .75, .3, 1) both;
+    [data-example-play] .portable-destinations[data-portable-ready] li {
+      animation: portable-selection var(--portable-duration) step-end both;
     }
 
     @keyframes portable-slide {
-      0%, 41.667% { translate: var(--portable-step) 0; }
+      0%, 41.667% { translate: var(--portable-start) 0; }
       47.5%, 89.167% { translate: 0; }
-      95%, 100% { translate: calc(-1 * var(--portable-step)) 0; }
+      95%, 100% { translate: var(--portable-end) 0; }
+    }
+
+    @keyframes portable-selection {
+      0% {
+        background-color: var(--portable-first-fill, transparent);
+        opacity: var(--portable-first-opacity, .65);
+      }
+      /* Switch the highlight and its two neighbors halfway through each eased slide. */
+      42.6% {
+        background-color: var(--portable-middle-fill, transparent);
+        opacity: var(--portable-middle-opacity, .65);
+      }
+      90.1%, 100% {
+        background-color: var(--portable-last-fill, transparent);
+        opacity: var(--portable-last-opacity, .65);
+      }
     }
   }
 
