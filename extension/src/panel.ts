@@ -268,7 +268,7 @@ async function lockedPopup(module: HTMLElement) {
     return false;
   };
   if (found.state === 'wallet_format') {
-    unsupportedLock(module, language, copy.wallet, () => {
+    unsupportedLock(module, language, language === 'de' ? 'In bleib neu beginnen' : 'Start Over in bleib', () => {
       void send({ action: 'wallet' }).then(result => { if (result.state === 'opened') window.close(); });
     });
     focusLockDefault(module);

@@ -50,8 +50,7 @@ async function run(locale) {
     await oldRoot(owner);
     await owner.reload();
     const title = t('This bleib can’t be opened', 'Dieses bleib lässt sich nicht öffnen');
-    const line = t('This bleib was made by an older version and can’t be opened by this one.',
-      'Dieses bleib wurde mit einer älteren Version erstellt und lässt sich mit dieser Version nicht öffnen.');
+    const line = t('It was made by an older version of bleib.', 'Es wurde mit einer älteren Version von bleib erstellt.');
     const erase = button(owner, t('Erase and Start Over', 'Löschen und neu beginnen'));
     await owner.getByRole('heading', { name: title, exact: true }).waitFor();
     assert.equal(await owner.getByText(line, { exact: true }).count(), 1);
@@ -82,8 +81,25 @@ async function run(locale) {
     await popup.getByRole('heading', { name: title, exact: true }).waitFor();
     assert.equal(await popup.getByText(line, { exact: true }).count(), 1);
     assert.equal(await popup.locator('input').count(), 0);
-    await popup.screenshot({ path: join(out, `N1-popup-${locale}-light-360.png`), animations: 'disabled' });
-    await Promise.all([popup.waitForEvent('close'), button(popup, t('Open bleib', 'Dein bleib öffnen')).click()]);
+    const startOver = button(popup, t('Start Over in bleib', 'In bleib neu beginnen'));
+    for (const width of [360, 1280, 1440]) for (const color of ['light', 'dark']) {
+      await popup.setViewportSize({ width, height: 560 });
+      await popup.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
+      await startOver.waitFor();
+      assert.equal(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const result = await new AxeBuilder({ page: popup }).withTags(tags).analyze();
+      assert.deepEqual(result.violations.map(item => item.id), []);
+      if (width === 360) await popup.screenshot({ path: join(out, `N1-popup-${locale}-${color}-360.png`), animations: 'disabled' });
+    }
+    await popup.setViewportSize({ width: 360, height: 560 });
+    await popup.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+    assert.ok(await startOver.isVisible());
+    await popup.setViewportSize({ width: 1280, height: 560 });
+    await popup.evaluate(() => { document.documentElement.style.zoom = '2'; });
+    const popupBox = await startOver.boundingBox();
+    assert.ok(popupBox.x >= 0 && popupBox.x + popupBox.width <= 1280);
+    assert.equal(await startOver.evaluate(node => node === document.activeElement), true);
+    await Promise.all([popup.waitForEvent('close'), popup.keyboard.press('Enter')]);
     await owner.bringToFront();
     assert.equal(await erase.evaluate(node => node === document.activeElement), true);
     await owner.keyboard.press('Enter');

@@ -43,7 +43,7 @@ export function lockHead(title: string, resting = ''): LockHead {
 
 export function unsupportedLock(panel: HTMLElement, language: 'en' | 'de', label: string, run: () => void) {
   const copy = vaultCopy(language);
-  const head = lockHead(copy.unsupportedTitle, copy.wallet_format);
+  const head = lockHead(copy.unsupportedTitle, copy.unsupportedLine);
   const primary = button(label, run, true);
   primary.autofocus = true;
   const methods = element('div', '', 'unlock-methods');
