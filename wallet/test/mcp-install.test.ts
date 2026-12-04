@@ -1,11 +1,19 @@
+import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { connectionCode, pilotChromeId } from '../src/mcp-protocol.js';
 import { hostRegistration, installMcp as preflight } from '../src/mcp-install.js';
 
 const url = new URL('../dist/mcp-install.js', import.meta.url);
+const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+const exec = promisify(execFile);
+
+beforeEach(() => { vi.stubEnv('CLAUDE_CONFIG_DIR', undefined); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 it('uses the Microsoft Edge per-user host location on all three desktop systems', () => {
   const home = '/home/pilot';
@@ -96,5 +104,54 @@ it.skipIf(process.platform !== 'linux')('pins the Edge store ID and preserves an
     expect(mcpServers['bleib-extension'].args).toEqual([join(chromeConnector, 'connector.cjs'), 'stdio', chromeConnector, 'cursor']);
   } finally {
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform !== 'linux').each([
+  ['default legacy', undefined, 'home/.claude.json', 'home/.claude/.claude.json', 'chrome'],
+  ['default relocated', undefined, 'home/.claude/.config.json', 'home/.claude.json', 'chrome'],
+  ['custom legacy', 'custom', 'custom/.claude.json', 'home/.claude.json', 'chrome'],
+  ['custom relocated', 'custom', 'custom/.config.json', 'custom/.claude.json', 'edge'],
+])('connects and disconnects Claude Code with %s configuration', async (_label, override, target, inactive, browser) => {
+  const root = await mkdtemp(join(tmpdir(), 'bleib-mcp-claude-'));
+  const config = join(root, target);
+  const decoy = join(root, inactive);
+  const home = join(root, 'home');
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'),
+    CLAUDE_CONFIG_DIR: override === undefined ? undefined : join(root, override) };
+  const run = (...args: string[]) => exec(process.execPath, [cli, ...args], { cwd: root, env });
+  const connection = ['claude-code', '--browser', browser];
+  const server = browser === 'edge' ? 'bleib-edge' : 'bleib-extension';
+  const registration = browser === 'edge' ? ['--extension-id', 'abcdefghijklmnopabcdefghijklmnop'] : [];
+  const other = { theme: 'dark', mcpServers: { other: { command: 'keep' } } };
+  const competing = '{"mcpServers":{"different":{"command":"keep-too"}}}';
+  try {
+    await mkdir(dirname(config), { recursive: true });
+    await mkdir(dirname(decoy), { recursive: true });
+    await writeFile(config, JSON.stringify(other));
+    await writeFile(decoy, competing);
+
+    const opened = await run('connect', ...connection, ...registration);
+    const installed = await readFile(config, 'utf8');
+    expect(JSON.parse(installed)).toMatchObject({
+      ...other, mcpServers: { ...other.mcpServers, [server]: { type: 'stdio', command: process.execPath } },
+    });
+    expect((await run('connect', ...connection, ...registration)).stdout).toBe(opened.stdout);
+    expect(await readFile(config, 'utf8')).toBe(installed);
+
+    expect((await run('disconnect', ...connection)).stdout).toContain('Removed');
+    const removed = await readFile(config, 'utf8');
+    expect(JSON.parse(removed)).toEqual(other);
+    expect((await run('disconnect', ...connection)).stdout).toContain('no matching');
+    expect(await readFile(config, 'utf8')).toBe(removed);
+
+    const ownerEntry = JSON.stringify({ ...other, mcpServers: { ...other.mcpServers,
+      [server]: { type: 'stdio', command: '/owner/tool', args: [] } } });
+    await writeFile(config, ownerEntry);
+    expect((await run('disconnect', ...connection)).stdout).toContain('no matching');
+    expect(await readFile(config, 'utf8')).toBe(ownerEntry);
+    expect(await readFile(decoy, 'utf8')).toBe(competing);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

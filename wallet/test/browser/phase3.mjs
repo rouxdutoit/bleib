@@ -11,6 +11,9 @@ import { prepareKit } from '../../dist/store.js';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from '../../../extension/test/design-check.mjs';
 import { installedClients } from '../../dist/client-connect.js';
 
+// The fixture supplies its own home and Claude Code configuration.
+delete process.env.CLAUDE_CONFIG_DIR;
+
 const extension = new URL('../../../extension/', import.meta.url);
 const ownerPage = new URL('dist/desktop-owner/owner.html', extension).href;
 const fixture = fileURLToPath(new URL('../fixtures/openclaw', import.meta.url));

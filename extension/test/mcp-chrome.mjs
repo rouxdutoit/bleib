@@ -24,6 +24,9 @@ import { extensionRequest } from '../../wallet/dist/mcp-extension-client.js';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
+// The fixture supplies its own home and Claude Code configuration.
+delete process.env.CLAUDE_CONFIG_DIR;
+
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const { version: walletVersion } = JSON.parse(await readFile(resolve(directory, '../wallet/package.json'), 'utf8'));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');

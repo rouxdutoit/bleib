@@ -4,10 +4,10 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { writeExtensionClient } from './client-connect.js';
+import { removeClaudeCodeClient, writeExtensionClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
-import { codingClient, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser } from './mcp-protocol.js';
+import { codingClient, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
 import { installPromptHook } from './prompt-hooks.js';
 
 const firefoxId = 'bleib@bleib.dev';
@@ -90,6 +90,24 @@ async function connectionKey(path: string, rotate: boolean) {
   return stored;
 }
 
+function mcpBrowser(browser = 'chrome'): McpBrowser {
+  if (browser === 'chrome' || browser === 'edge' || browser === 'firefox') return browser;
+  throw new UserError('Choose Chrome, Edge or Firefox.');
+}
+
+function extensionServer(browser: McpBrowser) {
+  return browser === 'edge' ? 'bleib-edge' : 'bleib-extension';
+}
+
+function connectorArgs(root: string, client: McpClient) {
+  return [join(root, 'connector.cjs'), 'stdio', root, client];
+}
+
+export async function disconnectMcp(browserInput?: string, home = homedir()) {
+  const browser = mcpBrowser(browserInput);
+  return removeClaudeCodeClient(home, extensionServer(browser), connectorArgs(connectorHome(browser), 'claude-code'));
+}
+
 export async function installMcp(clientInput: string, options: {
   browser?: string; extensionId?: string; profile?: string; rotate?: boolean; learnRules?: boolean;
 } = {}, home = homedir(), connector?: string) {
@@ -97,10 +115,7 @@ export async function installMcp(clientInput: string, options: {
   if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
   const client = parsed.data;
   const hook = options.learnRules ? codingClient.parse(client) : undefined;
-  const browser = options.browser ?? 'chrome';
-  if (browser !== 'chrome' && browser !== 'edge' && browser !== 'firefox') {
-    throw new UserError('Choose Chrome, Edge or Firefox.');
-  }
+  const browser = mcpBrowser(options.browser);
   const id = options.extensionId ?? { chrome: pilotChromeId, firefox: firefoxId, edge: undefined }[browser];
   if (browser === 'edge' && id === undefined) {
     throw new UserError('Enter the Edge extension ID with --extension-id.');
@@ -116,8 +131,7 @@ export async function installMcp(clientInput: string, options: {
   const runtime = join(root, 'connector.cjs');
   await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
   await registerHost(root, runtime, browser, id, home, options.profile);
-  await writeExtensionClient(client, process.execPath, [runtime, 'stdio', root, client], home,
-    browser === 'edge' ? 'bleib-edge' : undefined);
+  await writeExtensionClient(client, process.execPath, connectorArgs(root, client), home, extensionServer(browser));
   if (hook) await installPromptHook(hook, home, runtime, root);
   return `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
 }

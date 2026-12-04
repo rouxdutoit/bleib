@@ -1,14 +1,15 @@
+import { stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { stringify } from 'yaml';
 import { UserError } from './domain.js';
 
 export const clients = ['claude-desktop', 'claude-code', 'openclaw', 'hermes', 'cursor'] as const;
 type Client = (typeof clients)[number];
 
-const locations: Record<Client, string> = {
+const locations: Record<Exclude<Client, 'claude-code'>, string> = {
   'claude-desktop': process.platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json'
     : process.platform === 'win32' ? '%APPDATA%\\Claude\\claude_desktop_config.json'
       : '~/.config/Claude/claude_desktop_config.json',
-  'claude-code': '~/.claude.json',
   openclaw: '~/.openclaw/openclaw.json',
   hermes: '~/.hermes/config.yaml',
   cursor: '~/.cursor/mcp.json',
@@ -18,6 +19,21 @@ export function clientName(input: string | undefined): Client {
   const client = clients.find(name => name === input);
   if (!client) throw new UserError(`Choose a client: ${clients.join(', ')}.`);
   return client;
+}
+
+export async function clientConfigLocation(client: Client, home: string) {
+  if (client !== 'claude-code') return locations[client];
+  const override = process.env.CLAUDE_CONFIG_DIR;
+  const config = resolve(override ?? join(home, '.claude'), '.config.json');
+  // Claude Code 2.1.334 prefers the relocated file once it exists.
+  try {
+    await stat(config);
+    return config;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+  }
+  return override ? resolve(override, '.claude.json') : '~/.claude.json';
 }
 
 export function setupSnippet(client: Client, home: string, credential: string, executable: string, cli: string) {
@@ -34,5 +50,5 @@ export function setupSnippet(client: Client, home: string, credential: string, e
       mcpServers: { bleib: client === 'claude-desktop' ? stdio : { type: 'stdio', ...stdio } },
     }, null, 2);
   }
-  return { location: locations[client], snippet: snippet.trimEnd() };
+  return snippet.trimEnd();
 }

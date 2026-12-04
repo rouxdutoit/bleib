@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
-import { installMcp } from './mcp-install.js';
+import { disconnectMcp, installMcp } from './mcp-install.js';
 import { desktop } from './desktop.js';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { callOwner, startDaemon } from './daemon.js';
 import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
-import { clientName, setupSnippet } from './setup.js';
+import { clientConfigLocation, clientName, setupSnippet } from './setup.js';
 import { recoveryKeyLine } from './age.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
@@ -37,6 +37,8 @@ Usage: bleib [--home <directory>] <command>
                                         Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
+  disconnect claude-code [--browser chrome|edge|firefox]
+                                        Remove the browser connector from Claude Code
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -169,6 +171,12 @@ async function main(argv: string[]) {
       console.log(JSON.stringify(settings(home, result.credential), null, 2));
       break;
     }
+    case 'disconnect': {
+      if (first !== 'claude-code') throw new UserError('Usage: bleib disconnect claude-code [--browser chrome|edge|firefox]');
+      const removed = await disconnectMcp(values.browser);
+      console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
+      break;
+    }
     case 'sync':
       await prompt(ask => syncWorkingRules(first, values, ask));
       break;
@@ -179,9 +187,8 @@ async function main(argv: string[]) {
       const client = clientName(first);
       const credential = values.paired ? await prompt(ask => ask('Agent credential: ')) : '<credential from bleib connect>';
       if (values.paired && !credentialPattern.test(credential)) throw new UserError('Enter the credential from bleib connect.');
-      const { location, snippet } = setupSnippet(
-        client, home, credential, process.execPath, await realpath(process.argv[1]!),
-      );
+      const location = await clientConfigLocation(client, homedir());
+      const snippet = setupSnippet(client, home, credential, process.execPath, await realpath(process.argv[1]!));
       process.stderr.write(`Merge the bleib entry into ${location}. Keep your other entries and store the credential privately.\n`);
       console.log(snippet);
       break;

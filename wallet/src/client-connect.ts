@@ -5,15 +5,17 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { parseDocument } from 'yaml';
-import { clientName, clients, setupSnippet } from './setup.js';
+import { clientConfigLocation, clientName, clients, setupSnippet } from './setup.js';
 import type { McpClient } from './mcp-protocol.js';
 import { sha256, UserError } from './domain.js';
 
 const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', cursor: 'Cursor', openclaw: 'OpenClaw', hermes: 'Hermes' };
 
-async function configFile(client: ReturnType<typeof clientName>, root: string) {
-  const { location } = setupSnippet(client, '', '', '', '');
-  return resolve(root, location.replace(/^~\//, ''));
+async function clientConfig(client: ReturnType<typeof clientName>, home: string) {
+  const location = await clientConfigLocation(client, home);
+  const path = resolve(home, location.replace(/^~\//, ''));
+  const root = client === 'claude-code' && process.env.CLAUDE_CONFIG_DIR !== undefined ? dirname(path) : home;
+  return { path, root };
 }
 
 async function snapshot(path: string, root: string) {
@@ -40,8 +42,8 @@ async function snapshot(path: string, root: string) {
 export async function installedClients(root = homedir(), executablePaths = (process.env.PATH ?? '').split(delimiter)) {
   const detected = [];
   for (const client of clients) {
-    const path = await configFile(client, root);
-    const directory = client === 'claude-code' ? join(root, '.claude') : dirname(path);
+    const { path, root: configRoot } = await clientConfig(client, root);
+    const directory = client === 'claude-code' ? resolve(process.env.CLAUDE_CONFIG_DIR || join(root, '.claude')) : dirname(path);
     const command = client === 'claude-code' ? 'claude' : client === 'claude-desktop' ? '' : client;
     const binary = command && (await Promise.all(executablePaths.filter(Boolean).map(folder =>
       lstat(join(folder, command)).then(info => info.isFile() || info.isSymbolicLink(), () => false)))).some(Boolean);
@@ -50,7 +52,7 @@ export async function installedClients(root = homedir(), executablePaths = (proc
     const exists = binary || app || await lstat(path).then(() => true, () => false) ||
       await lstat(directory).then(info => info.isDirectory(), () => false);
     if (!exists) continue;
-    const current = await snapshot(path, root);
+    const current = await snapshot(path, configRoot);
     detected.push({ client, name: names[client], path, digest: current.digest });
   }
   return detected;
@@ -94,11 +96,11 @@ function merged(client: ReturnType<typeof clientName> | 'gemini', before: string
 
 export async function writeClientConnection(client: ReturnType<typeof clientName>, digest: string, settings: {
   home: string; origin: string; credential: string; executable: string; cli: string;
-}, root = homedir()) {
-  const path = await configFile(client, root);
+}, home = homedir()) {
+  const { path, root } = await clientConfig(client, home);
   const before = await snapshot(path, root);
   if (before.digest !== digest) throw new UserError('The client configuration changed while you were reviewing it.');
-  const snippet = setupSnippet(client, settings.home, settings.credential, settings.executable, settings.cli).snippet;
+  const snippet = setupSnippet(client, settings.home, settings.credential, settings.executable, settings.cli);
   const after = merged(client, before.bytes?.toString('utf8') ?? '', snippet);
   await writeConfig(path, root, digest, after);
 }
@@ -134,11 +136,15 @@ export async function updateClientJson(root: string, file: string, update: (sett
   const before = await snapshot(path, root);
   const settings: unknown = JSON.parse(before.bytes?.toString('utf8') ?? '{}');
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new UserError('Review the existing app settings first.');
-  if (update(settings as Record<string, unknown>)) await writeConfig(path, root, before.digest, JSON.stringify(settings, null, 2) + '\n');
+  if (!update(settings as Record<string, unknown>)) return false;
+  await writeConfig(path, root, before.digest, JSON.stringify(settings, null, 2) + '\n');
+  return true;
 }
 
+type ExtensionServer = 'bleib-extension' | 'bleib-edge';
+
 export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
-  extensionServer: 'bleib-extension' | 'bleib-edge' = 'bleib-extension') {
+  extensionServer: ExtensionServer = 'bleib-extension') {
   if (client === 'codex') {
     const exec = promisify(execFile);
     const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';
@@ -153,15 +159,34 @@ export async function writeExtensionClient(client: McpClient, command: string, a
     return;
   }
   const home = await realpath(root);
-  let path: string;
-  if (client === 'claude-desktop' && process.platform === 'win32') {
-    path = join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json');
-  } else if (client === 'gemini') path = join(home, '.gemini', 'settings.json');
-  else path = await configFile(client, home);
-  const current = await snapshot(path, home);
+  const { path, root: configRoot } = await extensionClientConfig(client, home);
+  const current = await snapshot(path, configRoot);
   const entry = { command, args, ...(client === 'claude-code' && { type: 'stdio' }) };
   const source = JSON.stringify({ mcpServers: { [extensionServer]: entry } });
   const before = current.bytes?.toString('utf8') ?? '';
   const after = merged(client, before, source, extensionServer);
-  if (before !== after) await writeConfig(path, home, current.digest, after);
+  if (before !== after) await writeConfig(path, configRoot, current.digest, after);
+}
+
+async function extensionClientConfig(client: Exclude<McpClient, 'codex'>, home: string) {
+  if (client === 'claude-desktop' && process.platform === 'win32') {
+    const appData = process.env.APPDATA ?? join(home, 'AppData', 'Roaming');
+    return { path: join(appData, 'Claude', 'claude_desktop_config.json'), root: home };
+  }
+  if (client === 'gemini') return { path: join(home, '.gemini', 'settings.json'), root: home };
+  return clientConfig(client, home);
+}
+
+export async function removeClaudeCodeClient(home: string, server: ExtensionServer, args: string[]) {
+  const { path, root } = await clientConfig('claude-code', await realpath(home));
+  return updateClientJson(root, relative(root, path), settings => {
+    const entries = settings.mcpServers;
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return false;
+    const servers = entries as Record<string, unknown>;
+    const entry = servers[server] as { type?: unknown; command?: unknown; args?: unknown } | undefined;
+    if (entry?.type !== 'stdio' || typeof entry.command !== 'string' || !isAbsolute(entry.command) ||
+        JSON.stringify(entry.args) !== JSON.stringify(args)) return false;
+    delete servers[server];
+    return true;
+  });
 }

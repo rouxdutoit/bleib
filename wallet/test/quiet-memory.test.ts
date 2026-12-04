@@ -38,7 +38,7 @@ beforeEach(async () => {
   await daemon.wallet.unlock(phrase);
   credential = await daemon.wallet.connectBrowser(() => true);
 });
-afterEach(async () => { await daemon?.close(); await rm(root, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllEnvs(); await daemon?.close(); await rm(root, { recursive: true, force: true }); });
 
 it('requires approval for each AI and releases only locally relevant ordinary facts', async () => {
   expect(await capture('I prefer aisle seats')).toMatchObject({ state: 'saved' });
@@ -228,6 +228,7 @@ it('installs a private login entry without expanding paths or re-enabling a disa
 });
 
 it('detects and connects all supported config formats while preserving other entries', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
   await mkdir(join(root, '.config/Claude'), { recursive: true });
   await mkdir(join(root, '.cursor'));
   await mkdir(join(root, '.hermes'));
@@ -247,6 +248,7 @@ it('detects and connects all supported config formats while preserving other ent
 });
 
 it('refuses stale or symlinked configuration and never overwrites an existing bleib entry', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
   await writeFile(join(root, '.claude.json'), '{}');
   const [tool] = await installedClients(root, []);
   const options = { home: root, origin: 'http://127.0.0.1:8847', credential: 'secret', executable: '/node', cli: '/bleib' };
