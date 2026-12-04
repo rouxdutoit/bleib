@@ -211,8 +211,11 @@
   --switch-knob: var(--switch-thumb);
   --switch-pad: 2px;
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
-  --switch-checked-fill: var(--accent-emphasis);
-  --switch-checked-knob: var(--accent-on-emphasis);
+  /* On is Apple green with the white knob in every accent and theme (founder decision, 4 December: "Apple green"). It
+     uses Apple's accessible systemGreen, which keeps the knob at 4.4:1 on the track and the track at 3:1 or more on every
+     owner surface (WCAG 1.4.11). A frosted notice keeps its own ink below. */
+  --switch-checked-fill: var(--system-green);
+  --switch-checked-knob: var(--switch-knob-color);
   --switch-edge: rgb(0 0 0 / .12);
   --switch-knob-color: #fff;
   --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
@@ -442,7 +445,8 @@
   --check-ok: var(--ok);
   --success-fill: #e4efe5;
   --success-ink: #18492b;
-  --system-green: #34c759;
+  /* Apple's accessible systemGreen (its value with Increase Contrast), in both appearances (founder, 4 December). */
+  --system-green: #248a3d;
   --caution: #c93400;
   --btn: #191817;
   --btn-ink: #ffffff;
@@ -519,7 +523,6 @@
     --ok: #81d799;
     --success-fill: #294435;
     --success-ink: #c9efcf;
-    --system-green: #30d158;
     --caution: #ff9f0a;
     --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
@@ -930,7 +933,8 @@ html:has(> body.popup) { overflow: hidden; }
   --btn: var(--window-btn); --btn-ink: var(--window-btn-ink); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
   --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
-  /* A notice keeps a neutral, contrasting switch independent of the owner accent. */
+  /* A frosted notice stays light in both themes, where green reaches only 2.65:1 in dark mode: its switch keeps the
+     notice's ink with a light knob (apple-spec, Switch). */
   --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
   background: var(--notice-fill); color: var(--notice-ink); backdrop-filter: var(--notice-frost);
 }
