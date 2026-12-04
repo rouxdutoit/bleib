@@ -27,14 +27,24 @@ const server = createServer((request, response) => {
   const normal = fixture(url);
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   response.end(normal.replace('<script>\nwindow.events', `<script>
+    const restored = sessionStorage.getItem('restored-import-draft');
+    if (restored) {
+      const editor = document.querySelector('.composer-dock [role="textbox"]');
+      editor.innerText = restored;
+      editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    }
     document.addEventListener('click', event => {
       const send = event.target.closest('#provider-send');
       if (!send) return;
       const box = send.parentElement.querySelector('[role="textbox"]');
+      if (sessionStorage.getItem('restore-on-reload') && !restored && !event.isTrusted) {
+        event.stopImmediatePropagation();
+        return;
+      }
       const messages = JSON.parse(sessionStorage.getItem('j33-sent') || '[]');
       messages.push({ trusted: event.isTrusted, text: box.innerText });
       sessionStorage.setItem('j33-sent', JSON.stringify(messages));
-      if (!event.isTrusted) return;
+      if (!event.isTrusted || restored) return;
       // A provider can accept Send before it clears the draft and opens the conversation.
       event.stopImmediatePropagation();
       setTimeout(() => {
@@ -116,6 +126,36 @@ async function protection(owner, t, context) {
   await button(protect, t('Not Now', 'Später')).click();
 }
 
+async function restoredImport(owner, t, context) {
+  const ai = await context.newPage();
+  await ai.goto(chatUrl);
+  await ai.evaluate(() => sessionStorage.setItem('restore-on-reload', 'yes'));
+  await openPicker(owner, t);
+  const editor = ai.getByRole('textbox', { name: 'Message' });
+  const waiting = text(ai, t('Press Send, and bleib reads Claude’s answer.',
+    'Drück auf Senden. Dann liest bleib die Antwort von Claude.'));
+  await waiting.waitFor();
+  const question = await editor.innerText();
+  assert.match(question, /bleib-import/u);
+  await ai.evaluate(question => sessionStorage.setItem('restored-import-draft', question), question);
+  await ai.reload();
+  await waiting.waitFor();
+  // Let the usual automatic Send window elapse with the restored request still in the composer.
+  await ai.waitForTimeout(1400);
+  assert.equal(await editor.innerText(), question);
+  assert.deepEqual(await sent(ai), []);
+  await button(ai, 'Send').click();
+  assert.deepEqual(await sent(ai), [{ trusted: true, text: question }]);
+  await ai.evaluate(() => window.fixtureReply(JSON.stringify({
+    format: 'bleib-import', version: 2, source: 'claude', language: 'en', about: ['I am vegetarian.'], memories: [], preferences: [],
+  })));
+  const review = owner.locator('dialog.import-review-sheet[open]');
+  await review.getByRole('checkbox', { name: 'I am vegetarian.' }).waitFor({ timeout: 5000 });
+  await button(review, t('Leave Claude’s Memory On', 'Gedächtnis von Claude anlassen')).click();
+  await owner.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } })).value.items.length === 1);
+  assert.deepEqual(await sent(ai), [{ trusted: true, text: question }]);
+}
+
 async function scenario(locale, method) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   const { context, install, close } = await brandedChrome(locale);
@@ -129,6 +169,7 @@ async function scenario(locale, method) {
     await owner.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
     assert.equal((await send(owner, { action: 'vault-create', passphrase: phrase })).state, 'owner_ok');
     await giveChatAccess(owner);
+    if (method === 'reload') { await restoredImport(owner, t, context); return; }
     if (method === 'protection') { await protection(owner, t, context); return; }
     const ai = await context.newPage();
     await ai.goto(chatUrl);
@@ -175,7 +216,7 @@ try {
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit', env: { ...process.env,
     BLEIB_FIXTURE_ORIGIN: local, BLEIB_FIXTURE_SUITE: 'fixture' } });
   let failures = 0;
-  const runs = [['en-US', 'clear'], ['de-DE', 'clear'], ['en-US', 'send'], ['en-US', 'protection']];
+  const runs = [['en-US', 'clear'], ['de-DE', 'clear'], ['en-US', 'send'], ['en-US', 'protection'], ['en-US', 'reload'], ['de-DE', 'reload']];
   for (const [locale, method] of runs) {
     try { await scenario(locale, method); console.log(`PASS ${locale} ${method}`); }
     catch (error) { failures++; console.error(`FAIL ${locale} ${method}`, error); }

@@ -109,10 +109,30 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     } finally { reading = false; }
   }
 
+  function trackPrompt(site: Site, tour: Tour, text: string) {
+    original = text;
+    promptId = tour.promptId;
+    conversation = undefined;
+    baseline = autoReadReply[site] ? answerBaseline() : undefined;
+    sendAttempt = undefined;
+    promptSent = false;
+    answerSent = false;
+  }
+
+  // The provider may restore the exact request after a reload. Only the person's Send resumes it in this document.
+  function trackRestoredPrompt(site: Site, tour: Tour, editor: HTMLElement) {
+    if (original !== undefined && promptId === tour.promptId) return;
+    const text = importPrompt(site, tour.language);
+    if (draft(editor) === text) trackPrompt(site, tour, text);
+  }
+
   function sending(editor: HTMLElement) {
     if (suspended) return;
     if ((current?.stage === 'draft' || current?.stage === 'occupied') && !emptyDraft(editor)) ownSendAt = performance.now();
-    if (current?.stage !== 'waiting' || draft(editor) !== original) return;
+    if (current?.stage !== 'waiting') return;
+    const route = destination(location.href);
+    if (route) trackRestoredPrompt(route.site, current, editor);
+    if (promptId !== current.promptId || draft(editor) !== original) return;
     if (baseline) extendBaseline(baseline);
     sendAttempt = { editor, at: location.href, until: Date.now() + sendWait };
   }
@@ -419,13 +439,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (drafted.state !== 'owner_ok' || suspended || signal.aborted) return false;
     tour.expires = drafted.value as number;
     if (!example) {
-      original = text;
-      promptId = tour.promptId;
-      conversation = undefined;
-      baseline = autoReadReply[site] ? answerBaseline() : undefined;
-      sendAttempt = undefined;
-      promptSent = false;
-      answerSent = false;
+      trackPrompt(site, tour, text);
       sendPrompt(site, editor);
     }
     tour.stage = example ? 'practice' : 'waiting';
@@ -449,6 +463,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (current.stage === 'settings') { renderSettings(site); return; }
     if (current.stage === 'checking') { void checkEmpty(site); return; }
     const page = surface(route);
+    if (current.stage === 'waiting' && page.state === 'chat') trackRestoredPrompt(site, current, page.editor);
     if (previousState === current.stage && current.stage !== 'occupied' && controls.querySelector('.chat-card')) {
       if (current.stage === 'sent') void readAnswer(site);
       return;
