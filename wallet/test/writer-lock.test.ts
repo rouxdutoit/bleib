@@ -16,7 +16,7 @@ it('takes the private writer lock before opening transports and releases it on s
     await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, 'synthetic wallet passphrase');
     const previousHandoff = join(home, '.owner-open-44d019c7-ca8b-4ef3-a0a1-312931730fa0.html');
     await writeFile(previousHandoff, 'retired browser handoff');
-    const attempts = await Promise.allSettled([0, 1].map(() => startDaemon(home, { idleMs: 30_000 })));
+    const attempts = await Promise.allSettled([0, 1].map(() => startDaemon(home, { localOnly: true, idleMs: 30_000 })));
     const started = attempts.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
     try {
       expect(started).toHaveLength(1);
@@ -26,7 +26,7 @@ it('takes the private writer lock before opening transports and releases it on s
     } finally {
       await Promise.all(started.map(daemon => daemon.close()));
     }
-    const restarted = await startDaemon(home, { idleMs: 30_000 });
+    const restarted = await startDaemon(home, { localOnly: true, idleMs: 30_000 });
     await Promise.all([restarted.close(), restarted.close()]);
     await expect(stat(join(home, 'writer.lock'))).rejects.toMatchObject({ code: 'ENOENT' });
   } finally {

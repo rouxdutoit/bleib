@@ -74,18 +74,18 @@ function close(server: Server) {
   });
 }
 
-export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; localOnly?: boolean }) {
+export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; localOnly?: boolean; ephemeralPort?: boolean }) {
   await verifyHome(directory);
   const home = await realpath(directory);
-  const origin = walletOrigin(home);
-  const address = new URL(origin);
+  const address = new URL(walletOrigin(home));
   const connections = new BrowserConnections(options.now);
   const sessions = new OwnerSessions(options.now);
-  const wallet = new Wallet(home, origin, { ...options, onLock: () => { connections.clear(); sessions.clear(); } });
-  const mcp = new McpHttp(wallet);
+  let wallet: Wallet;
+  let mcp: McpHttp;
   let stopping = false;
   const agent = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {
     if (stopping) return text(res, 503, 'The wallet is stopping.');
+    const origin = address.origin;
     if (req.headers.host !== address.host || (req.headers.origin && req.headers.origin !== origin)) {
       return text(res, 403, 'This address is blocked.');
     }
@@ -129,7 +129,16 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
     }));
   const releaseWriter = await acquireWriterLock(home);
   try {
-    if (!options.localOnly) await listen(agent, { host: '127.0.0.1', port: Number(address.port) });
+    if (!options.localOnly) {
+      await listen(agent, { host: '127.0.0.1', port: options.ephemeralPort ? 0 : Number(address.port) });
+      if (options.ephemeralPort) {
+        const bound = agent.address();
+        if (!bound || typeof bound === 'string') throw new UserError('The wallet transport address could not be opened.');
+        address.port = String(bound.port);
+      }
+    }
+    wallet = new Wallet(home, address.origin, { ...options, onLock: () => { connections.clear(); sessions.clear(); } });
+    mcp = new McpHttp(wallet);
     for (const name of await readdir(home)) {
       if (retiredHandoff.test(name)) await rm(join(home, name), { force: true });
     }
@@ -151,7 +160,7 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
   }
   let shutdown: Promise<void> | undefined;
   return {
-    origin,
+    origin: address.origin,
     wallet,
     close() {
       stopping = true;
