@@ -115,9 +115,9 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     const request = (await context(preference)).structuredContent as ToolReply;
     await callOwner(home, { action: 'approve', id: pending(request), choice: 'once' });
     const ready = await context(preference);
-    expect(ready.structuredContent).toEqual({ state: 'proxy_ready' });
     const marker = (ready.content as { text: string }[])[0]!.text;
     expect(marker).toMatch(/^bleib-projection:/);
+    expect(ready.structuredContent).toEqual({ state: 'proxy_ready', reference: marker });
     expect(await daemon.wallet.receipts()).toEqual([]);
     expect((await proxy(token, 'other-model', marker)).status).toBe(409);
     expect(upstreamRequests).toEqual([]);

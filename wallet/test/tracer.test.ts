@@ -41,36 +41,48 @@ it('runs init → import → pair → SDK ask → owner approval → durable rec
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
       requestInit: { headers: { Authorization: `Bearer ${credential}` } },
     }));
-    await callOwner(home, { action: 'lock' });
-    expect((await client.callTool({ name: 'bleib_status' })).structuredContent).toEqual({ state: 'locked' });
-
+    const excerpt = 'My preferred tea is jasmine.';
     const ask = () => client.callTool({
       name: 'bleib_context_request',
       arguments: { purpose: 'Choose tea', question: 'What tea is preferred?', kinds: ['preferences'] },
     });
+    await callOwner(home, { action: 'lock' });
+    const lockedMessage = 'bleib is locked; open bleib to continue';
+    expect(await ask()).toEqual({
+      content: [{ type: 'text', text: lockedMessage }],
+      structuredContent: { state: 'locked', message: lockedMessage },
+    });
     await callOwner(home, { action: 'unlock', passphrase });
     expect((await client.callTool({ name: 'bleib_status' })).structuredContent)
       .toMatchObject({ state: 'ready', agent: 'tracer agent', destination: 'provider:ExampleProvider' });
-    const pending = (await ask()).structuredContent as { state: string; grant_request_id: string };
-    expect(pending.state).toBe('approval_required');
-    expect(JSON.stringify(pending)).not.toContain('jasmine');
+    const waiting = await ask();
+    const pending = waiting.structuredContent as { state: string; grant_request_id: string };
+    expect(pending).toEqual({ state: 'approval_required', grant_request_id: expect.any(String) });
+    expect(waiting.content).toEqual([{ type: 'text', text: JSON.stringify(pending) }]);
+    expect(JSON.stringify(waiting)).not.toContain(excerpt);
     const preview = await callOwner(home, { action: 'approvals', id: pending.grant_request_id });
-    expect(JSON.stringify(preview)).toContain('My preferred tea is jasmine.');
+    expect(JSON.stringify(preview)).toContain(excerpt);
     expect(JSON.stringify(preview)).not.toContain('I plan trips');
     await callOwner(home, { action: 'approve', id: pending.grant_request_id, choice: 'once' });
 
     const answer = await ask();
-    expect(answer.content).toEqual([{ type: 'text', text: 'My preferred tea is jasmine.' }]);
-    expect(answer.structuredContent).toMatchObject({ state: 'released' });
+    expect(answer.content).toEqual([{ type: 'text', text: excerpt }]);
+    expect(answer.structuredContent).toEqual({ state: 'released', receipt_id: expect.any(String), excerpt });
     const id = (answer.structuredContent as { receipt_id: string }).receipt_id;
     const [receipt] = await callOwner(home, { action: 'receipts', id }) as unknown[];
     expect(receipt).toMatchObject({
       receipt_id: id, agent: 'tracer agent', destination: 'provider:ExampleProvider',
       destination_basis: 'declared', provider: 'ExampleProvider', model: 'ExampleModel',
-      content: 'My preferred tea is jasmine.', content_digest: sha256('My preferred tea is jasmine.'),
+      content: excerpt, content_digest: sha256(excerpt),
       purpose: 'Choose tea', kinds: ['preferences'], prev_hash: null,
     });
-    expect((await ask()).structuredContent).toMatchObject({ state: 'approval_required' });
+    const retry = (await ask()).structuredContent as { state: string; grant_request_id: string };
+    expect(retry.state).toBe('approval_required');
+    await callOwner(home, { action: 'approve', id: retry.grant_request_id, choice: 'no' });
+    expect(await ask()).toEqual({
+      content: [{ type: 'text', text: '{"state":"denied"}' }],
+      structuredContent: { state: 'denied' },
+    });
     await callOwner(home, { action: 'lock' });
     await callOwner(home, { action: 'unlock', passphrase });
     await expect(callOwner(home, { action: 'receipts', id })).resolves.toEqual([receipt]);

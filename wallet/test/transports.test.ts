@@ -141,6 +141,7 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
       const reply = await ask(sdk, 'Stdio form');
       expect(previewed).toBe(true);
       expect(reply.content).toEqual([{ type: 'text', text: 'My preferred tea is jasmine.' }]);
+      expect(reply.structuredContent).toMatchObject({ state: 'released', excerpt: 'My preferred tea is jasmine.' });
       expect((await sdk.callTool({ name: 'bleib_propose_memory',
         arguments: { content: 'Synthetic tagged suggestion', kind: 'preferences', reason: 'Test only' } })))
         .toMatchObject({ structuredContent: { state: 'proposal_pending' } });
@@ -213,7 +214,8 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
       const answer = await ask(sdk, purpose);
       expect(answer.structuredContent).toEqual({ state: 'unavailable' });
       expect(JSON.stringify(answer)).not.toContain('jasmine');
-      expect((await sdk.callTool({ name: 'bleib_status' })).structuredContent).toEqual({ state: 'locked' });
+      expect((await sdk.callTool({ name: 'bleib_status' })).structuredContent)
+        .toEqual({ state: 'locked', message: 'bleib is locked; open bleib to continue' });
       failReceiptWrite = false;
       await callOwner(home, { action: 'unlock', passphrase });
       expect((await daemon.wallet.receipts()).some(receipt => receipt.purpose === purpose)).toBe(false);
