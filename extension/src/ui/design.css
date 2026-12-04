@@ -408,6 +408,7 @@
   --glass-filter: blur(22px) saturate(1.25);
   /* Neutral surfaces follow the live site's light and dark palettes. */
   --page: #f7f7f7;
+  --setup-page: #F6F4F0;
   --tray: #eeeeee;
   --card: #f6f6f6;
   --cell: #ffffff;
@@ -495,6 +496,7 @@
 @media (prefers-color-scheme: dark) {
   :root, :host {
     --page: #1b1b1b;
+    --setup-page: #000000;
     --tray: #232323;
     --card: #272727;
     --cell: #242424;
