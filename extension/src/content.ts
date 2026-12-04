@@ -817,7 +817,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       resting();
       focusDraft();
     }, true);
-    const ask = chatAsk(replaces ? copy.update : copy.saveTitle, undefined, dismissSave, true, undefined, copy.privateAsk.needsOk);
+    // An Update names the memory it replaces in its approval line ("Replaces Berlin"); the preview keeps both sentences.
+    const approval = replaces ? copy.replaces(compactLabel(replaces, 'location', language).text) : copy.privateAsk.needsOk;
+    const ask = chatAsk(replaces ? copy.update : copy.saveTitle, undefined, dismissSave, true, undefined, approval);
     const skip = noticeClose(copy.notNow, dismissSave);
     const error = status('');
     const preview = replaces ? copy.updateTitle(replaces, note) : note;
@@ -1280,11 +1282,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       dismiss();
     };
     const name = categoryName(offer.category).name;
-    const prompt = copy.alwaysOffer(language === 'en' ? name.toLocaleLowerCase('en') : name, providers[site].name);
-    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, dismiss, true, undefined, copy.privateAsk.needsOk);
+    // The approval line names the AI and that bleib adds them by itself from now on; the pill names the category.
+    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, dismiss, true, undefined,
+      copy.alwaysScope(providers[site].name));
     question.row.classList.add('added-question');
     question.row.dataset.question = 'always';
-    question.row.setAttribute('aria-description', prompt);
     question.info.append(cardPills(pill('', undefined, { text: name, symbol: categoryName(offer.category).symbol })));
     question.addAction(askButton(copy.notNow, answer(false)));
     question.addAction(askButton(copy.alwaysAdd, answer(true), true));

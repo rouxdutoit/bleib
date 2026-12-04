@@ -34,5 +34,7 @@ export function cardSentence(card: HTMLElement) {
   const pills = [...card.querySelectorAll<HTMLElement>('.pill')].map(pill =>
     pill.querySelector('.chat-ask-label-hidden')?.textContent ?? pill.querySelector(':scope > span')?.textContent ?? '').filter(Boolean);
   const lines = [...card.querySelectorAll<HTMLElement>(':scope > p.secondary')].map(line => line.textContent ?? '');
-  return [title.trim(), pills.join(', '), ...lines].filter(Boolean).join(' ');
+  // A compact ask's approval line carries its scope ("For all your AIs and tools", "Replaces Berlin"), so it is spoken too.
+  const approval = card.querySelector<HTMLElement>(':scope > .chat-ask-head > .chat-ask-sub')?.textContent ?? '';
+  return [title.trim(), approval.trim(), pills.join(', '), ...lines].filter(Boolean).join(' ');
 }

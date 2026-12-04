@@ -1,6 +1,7 @@
 const en = {
   undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not Now',
   updateTitle: (memory: string, value: string) => `Update “${memory}” → ${value}`, update: 'Update',
+  replaces: (memory: string) => `Replaces ${memory}`,
   add: 'Add', added: 'Added', aboutMe: 'About me',
   shareTitle: 'Add to your message?', alwaysAdd: 'Always Add', alwaysOn: 'Always add is on',
   // The private ask (founder, 30 Nov): one tap on Share is the consent.
@@ -9,7 +10,7 @@ const en = {
   // category or words, so the line names neither.
   privateWaiting: 'Open bleib to share your private detail', privateDetail: 'Private detail',
   remembered: 'bleib remembered', justWhat: (name: string) => `Just what ${name} needs`,
-  alwaysOffer: (category: string, name: string) => `Add ${category} details in ${name} by yourself from now on?`,
+  alwaysScope: (name: string) => `In ${name}, by itself from now on`,
   ordinaryScope: (name: string) => `Allow bleib to add details from these categories in this ${name} account. It still asks about private details.`,
   exactFor: (name: string) => `Only these details go into this ${name} draft.`,
   shortcut: (keys: string) => `Add with ${keys}`,
@@ -76,12 +77,13 @@ const en = {
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
   updateTitle: (memory: string, value: string) => `„${memory}“ auf ${value} aktualisieren`, update: 'Aktualisieren',
+  replaces: (memory: string) => `Ersetzt ${memory}`,
   add: 'Hinzufügen', added: 'Hinzugefügt', aboutMe: 'Über mich',
   shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an',
   privateAsk: { title: (name: string) => `Mit ${name} teilen?`, share: 'Teilen', needsOk: 'Braucht dein OK', once: 'Nur dieses Mal' },
   privateWaiting: 'Öffne bleib, um deine private Angabe zu teilen', privateDetail: 'Private Angabe',
   remembered: 'bleib hat’s gemerkt', justWhat: (name: string) => `Nur das Nötige für ${name}`,
-  alwaysOffer: (category: string, name: string) => `Angaben zu ${category} in ${name} ab jetzt von selbst hinzufügen?`,
+  alwaysScope: (name: string) => `In ${name} ab jetzt von selbst`,
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
   exactFor: (name: string) => `Nur diese Angaben kommen in deinen Entwurf bei ${name}.`,
   shortcut: (keys: string) => `Mit ${keys} hinzufügen`,

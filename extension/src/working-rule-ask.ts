@@ -58,7 +58,10 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
     : t('You often say this. Make it a rule for all your AIs?', 'Das sagst du öfter. Soll das für alle deine KIs gelten?');
   const footer = actions(skip, save);
   footer.classList.add('save-footer');
-  const ask = chatAsk(title, undefined, dismiss, true, undefined, t('Needs your OK', 'Braucht dein OK'));
+  // The approval line says where the rule applies: a chat rule goes to every AI and syncs to connected tools, while one
+  // learned from an app's prompts stays with that app (wallet-core.ts decideRuleOffer).
+  const scope = offer.from ? t(`Only for ${offer.from}`, `Nur für ${offer.from}`) : t('For all your AIs and tools', 'Für alle deine KIs und Programme');
+  const ask = chatAsk(title, undefined, dismiss, true, undefined, scope);
   const pills = cardPills(edit);
   const card = inChat ? ask.row : bleibCard(originalTitle, pills, footer, hint);
   if (inChat) {
