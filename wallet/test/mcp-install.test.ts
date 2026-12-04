@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,10 +51,11 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
     await mkdir(join(home, '.gemini'));
     await writeFile(join(home, '.gemini', 'settings.json'), '{"mcpServers":{"other":{"command":"keep"}}}');
     for (const [app, config] of apps) {
-      const code = await installMcp(app, { profile }, home, connector);
+      const { code, change } = await installMcp(app, { profile }, home, connector);
       const [, name, key] = connectionCode.parse(code);
       expect(name).toBe(app);
-      expect(await installMcp(app, { profile }, home, connector)).toBe(code);
+      expect(change).toEqual({ status: 'added', file: '~/' + config });
+      expect(await installMcp(app, { profile }, home, connector)).toEqual({ code, change: { status: 'unchanged', file: '~/' + config } });
       const path = join(connector, app + '.key');
       expect((await stat(path)).mode & 0o777).toBe(0o600);
       const document = await readFile(join(home, config), 'utf8');
@@ -66,11 +67,12 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
     expect(JSON.parse(await readFile(join(home, '.gemini', 'settings.json'), 'utf8')).mcpServers.other.command).toBe('keep');
     const manifest = JSON.parse(await readFile(join(profile, 'NativeMessagingHosts/dev.bleib.mcp.json'), 'utf8'));
     expect(manifest.allowed_origins).toEqual([`chrome-extension://${pilotChromeId}/`]);
-    const original = await installMcp('cursor', { profile }, home, connector);
-    expect(await installMcp('cursor', { profile, rotate: true }, home, connector)).not.toBe(original);
+    const original = (await installMcp('cursor', { profile }, home, connector)).code;
+    expect((await installMcp('cursor', { profile, rotate: true }, home, connector)).code).not.toBe(original);
     const contrary = '{"mcpServers":{"bleib-extension":{"command":"owner-choice"}}}';
     await writeFile(join(home, '.cursor', 'mcp.json'), contrary);
-    await expect(installMcp('cursor', { profile }, home, connector)).rejects.toThrow(/existing/);
+    await expect(installMcp('cursor', { profile }, home, connector)).rejects.toThrow(
+      '~/.cursor/mcp.json already has a “bleib-extension” entry that bleib didn’t write, so remove it and run this command again.');
     expect(await readFile(join(home, '.cursor', 'mcp.json'), 'utf8')).toBe(contrary);
   } finally {
     await rm(home, { recursive: true, force: true });
@@ -86,11 +88,11 @@ it.skipIf(process.platform !== 'linux')('pins the Edge store ID and preserves an
   const edgeConnector = join(home, 'edge-connector');
   const extensionId = 'abcdefghijklmnopabcdefghijklmnop';
   try {
-    const chromeCode = await installMcp('cursor', { profile: chrome }, home, chromeConnector);
+    const chromeCode = (await installMcp('cursor', { profile: chrome }, home, chromeConnector)).code;
     const options = { browser: 'edge', profile: edge, extensionId };
-    const edgeCode = await installMcp('cursor', options, home, edgeConnector);
+    const edgeCode = (await installMcp('cursor', options, home, edgeConnector)).code;
     expect(edgeCode).not.toBe(chromeCode);
-    expect(await installMcp('cursor', options, home, edgeConnector)).toBe(edgeCode);
+    expect((await installMcp('cursor', options, home, edgeConnector)).code).toBe(edgeCode);
     const manifestFile = 'NativeMessagingHosts/dev.bleib.mcp.json';
     const manifest = JSON.parse(await readFile(join(edge, manifestFile), 'utf8'));
     expect(manifest.allowed_origins).toEqual([`chrome-extension://${extensionId}/`]);
@@ -102,6 +104,74 @@ it.skipIf(process.platform !== 'linux')('pins the Edge store ID and preserves an
     const { mcpServers } = JSON.parse(await readFile(join(home, '.cursor/mcp.json'), 'utf8'));
     expect(mcpServers['bleib-edge'].args).toEqual([join(edgeConnector, 'connector.cjs'), 'stdio', edgeConnector, 'cursor']);
     expect(mcpServers['bleib-extension'].args).toEqual([join(chromeConnector, 'connector.cjs'), 'stdio', chromeConnector, 'cursor']);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform !== 'linux')('updates its own entry after a Node.js update and keeps what the person added', async () => {
+  const { installMcp } = await import(url.href) as typeof import('../src/mcp-install.js');
+  const home = await mkdtemp(join(tmpdir(), 'bleib-mcp-update-'));
+  const connector = join(home, 'connector');
+  const options = { profile: join(home, 'Chrome') };
+  try {
+    for (const [app, config] of [['claude-desktop', '.config/Claude/claude_desktop_config.json'], ['claude-code', '.claude.json'],
+      ['cursor', '.cursor/mcp.json'], ['gemini', '.gemini/settings.json']] as const) {
+      const args = [join(connector, 'connector.cjs'), 'stdio', connector, app];
+      const older = { mcpServers: { other: { command: 'keep' }, 'bleib-extension': {
+        ...(app === 'claude-code' && { type: 'stdio' }), command: '/old/node/bin/node', args, env: { DEBUG: '1' } } } };
+      await mkdir(dirname(join(home, config)), { recursive: true });
+      await writeFile(join(home, config), JSON.stringify(older));
+      expect((await installMcp(app, options, home, connector)).change).toEqual({ status: 'updated', file: '~/' + config });
+      const { mcpServers } = JSON.parse(await readFile(join(home, config), 'utf8'));
+      expect(mcpServers.other).toEqual({ command: 'keep' });
+      expect(mcpServers['bleib-extension']).toEqual({ ...older.mcpServers['bleib-extension'], command: process.execPath });
+      expect((await installMcp(app, options, home, connector)).change.status).toBe('unchanged');
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform !== 'linux')('leaves nothing behind when an app already has an entry bleib did not write', async () => {
+  const { installMcp } = await import(url.href) as typeof import('../src/mcp-install.js');
+  const home = await mkdtemp(join(tmpdir(), 'bleib-mcp-refused-'));
+  const connector = join(home, 'connector');
+  const profile = join(home, 'Chrome');
+  try {
+    const foreign = JSON.stringify({ mcpServers: { 'bleib-extension': { command: process.execPath, args: ['/elsewhere/tool.js'] } } });
+    await mkdir(join(home, '.cursor'));
+    await writeFile(join(home, '.cursor', 'mcp.json'), foreign);
+    await expect(installMcp('cursor', { profile, learnRules: true }, home, connector)).rejects.toThrow(
+      '~/.cursor/mcp.json already has a “bleib-extension” entry that bleib didn’t write, so remove it and run this command again.');
+    expect(await readFile(join(home, '.cursor', 'mcp.json'), 'utf8')).toBe(foreign);
+    // No connector, native host or prompt hook was written.
+    expect((await readdir(home)).sort()).toEqual(['.cursor']);
+    expect(await readdir(join(home, '.cursor'))).toEqual(['mcp.json']);
+
+    await writeFile(join(home, '.cursor', 'mcp.json'), '{ not json');
+    await expect(installMcp('cursor', { profile }, home, connector)).rejects.toThrow(
+      'bleib can’t read ~/.cursor/mcp.json, so fix it or move it aside and try again.');
+    expect((await readdir(home)).sort()).toEqual(['.cursor']);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform !== 'linux')('says on stderr when connect updated bleib in an app', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bleib-mcp-updated-cli-'));
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), CLAUDE_CONFIG_DIR: '' };
+  const run = (...args: string[]) => exec(process.execPath, [cli, ...args], { cwd: home, env });
+  try {
+    const connect = ['connect', 'cursor', '--browser-profile', join(home, 'Chrome')];
+    expect((await run(...connect)).stderr).not.toContain('Updated bleib');
+    const config = join(home, '.cursor', 'mcp.json');
+    const written = JSON.parse(await readFile(config, 'utf8'));
+    written.mcpServers['bleib-extension'].command = '/old/node/bin/node';
+    await writeFile(config, JSON.stringify(written));
+    const updated = await run(...connect);
+    expect(updated.stderr).toContain('Updated bleib in Cursor (~/.cursor/mcp.json).\n');
+    expect(JSON.parse(await readFile(config, 'utf8')).mcpServers['bleib-extension'].command).toBe(process.execPath);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

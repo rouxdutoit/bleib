@@ -17,7 +17,7 @@ import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
 import { readRecoveryKitFile, restoreBackupFile } from './owner-files.js';
 import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
-import { codingClient } from './mcp-protocol.js';
+import { codingClient, mcpClients, type McpClient } from './mcp-protocol.js';
 import { skillFolderPath } from './skill-folder.js';
 
 const help = `bleib — a local wallet for what you share with your AI
@@ -155,8 +155,9 @@ async function main(argv: string[]) {
     }
     case 'connect': {
       if (first) {
-        const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
+        const { code, change } = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
           profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
+        if (change.status === 'updated') process.stderr.write(`Updated bleib in ${mcpClients[first as McpClient]} (${change.file}).\n`);
         console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
         if (first === 'codex') console.log(codexDisclosure);
         const skill = codingClient.safeParse(first).success ? skillFolderPath(codingClient.parse(first), '~') : undefined;

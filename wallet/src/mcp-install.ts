@@ -136,11 +136,13 @@ export async function installMcp(clientInput: string, options: {
     throw new UserError('A custom browser directory is available for Chrome and Edge on Linux and macOS.');
   }
   const root = connector ?? connectorHome(browser);
-  await privateConnector(root);
   const runtime = join(root, 'connector.cjs');
+  // The app's settings come first, so an app entry bleib won't change stops connect before anything else is written.
+  const change = await writeExtensionClient(client, process.execPath, connectorArgs(root, client), home, extensionServer(browser));
+  if (hook) await installPromptHook(hook, home, runtime, root);
+  await privateConnector(root);
   await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
   await registerHost(root, runtime, browser, id, home, options.profile);
-  await writeExtensionClient(client, process.execPath, connectorArgs(root, client), home, extensionServer(browser));
-  if (hook) await installPromptHook(hook, home, runtime, root);
-  return `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
+  const code = `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
+  return { code, change };
 }

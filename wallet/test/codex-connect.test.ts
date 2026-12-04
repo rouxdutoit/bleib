@@ -216,6 +216,8 @@ function run(args: string[], extraEnv: Record<string, string> = {}, cwd = ctx.ro
 }
 
 const read = () => readFile(ctx.config, 'utf8');
+const conflict = (server: string) =>
+  `${ctx.config} has settings for “${server}” that bleib didn’t write, so remove them and run this command again.\n`;
 // Runs the stand-in Codex itself, as the person would, against the same CODEX_HOME.
 const codexCli = (args: string[]) => new Promise<{ code: number }>(resolve => {
   execFile(join(ctx.bin, 'codex'), args, { env: { ...process.env, CODEX_HOME: ctx.codexHome }, timeout: 30_000 },
@@ -324,7 +326,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, mixed);
     const result = await run(['disconnect', 'codex']);
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('Review the existing bleib client configuration first.');
+    expect(result.stderr).toBe(conflict('bleib-extension'));
     expect(await read()).toBe(mixed);
     expect(await logged()).not.toMatch(/mcp (add|remove)/u);
   });
@@ -346,7 +348,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, original + extra);
     const result = await run(['connect', 'codex']);
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('Review the existing bleib client configuration first.');
+    expect(result.stderr).toBe(conflict('bleib-extension'));
     expect(await read()).toBe(original + extra);
     expect(await logged()).toBe('');
   });
@@ -357,8 +359,12 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, owner);
     const connect = await run(['connect', 'codex']);
     expect(connect.code).toBe(1);
-    expect(connect.stderr).toContain('Review the existing bleib client configuration first.');
+    expect(connect.stderr).toBe(`${ctx.config} already has a “bleib-extension” entry that bleib didn’t write, ` +
+      'so remove it and run this command again.\n');
     expect(await read()).toBe(owner);
+    // Nothing else was set up either: no connector and no native host.
+    expect(await readdir(ctx.home)).toEqual([]);
+    expect(await readdir(join(ctx.root, 'xdg', 'config'))).toEqual([]);
     const disconnect = await run(['disconnect', 'codex']);
     expect(disconnect.stdout).toContain('Codex CLI has no matching bleib connector.');
     expect(await read()).toBe(owner);
@@ -372,6 +378,55 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(relativeDisconnect.stdout).toContain('Codex CLI has no matching bleib connector.');
     expect(await read()).toBe(relativeCommand);
     expect(await logged()).not.toContain('mcp remove');
+  });
+
+  // (q) after a Node.js update bleib's entry starts another node: bleib cuts its old text and writes the new entry.
+  it.each([
+    ['with its approvals', (table: string) => original + table + '\n' + block('bleib-extension')],
+    ['from an earlier bleib, without approvals', (table: string) => original + table],
+  ])('replaces bleib\'s own entry %s in one write', async (_label, shape) => {
+    const moved = serverTable('bleib-extension').replace(JSON.stringify(process.execPath), '"/old/node/bin/node"');
+    await writeFile(ctx.config, shape(moved));
+    const result = await run(['connect', 'codex']);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain(`Updated bleib in Codex CLI (${ctx.config}).\n`);
+    expect(await read()).toBe(original + serverTable('bleib-extension') + '\n' + block('bleib-extension'));
+    expect(await logged()).not.toMatch(/mcp (add|remove)/u);
+    const again = await run(['connect', 'codex']);
+    expect(again.stderr).not.toContain('Updated bleib');
+    expect((await run(['disconnect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(original);
+  });
+
+  it('replaces bleib\'s entry after Codex rewrote the file, and restores the bytes if Codex rejects the result', async () => {
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect((await codexCli(['mcp', 'add', 'zz-new', '--', '/bin/true'])).code).toBe(0);
+    const rewritten = (await read()).replace(JSON.stringify(process.execPath), '"/old/node/bin/node"');
+    await writeFile(ctx.config, rewritten);
+    expect((await run(['connect', 'codex'])).stderr).toContain('Updated bleib in Codex CLI');
+    const updated = await read();
+    expect(updated).not.toContain('/old/node');
+    expect(updated).toContain('[mcp_servers.zz-new]\ncommand = "/bin/true"\n');
+    expect(count(updated, 'approval_mode = "approve"')).toBe(3);
+    expect((await codexCli(['mcp', 'list', '--json'])).code).toBe(0);
+
+    const earlier = original + serverTable('bleib-extension').replace(JSON.stringify(process.execPath), '"/old/node/bin/node"');
+    await writeFile(ctx.config, earlier);
+    const rejected = await run(['connect', 'codex'], { FAKE_CODEX_REJECT_TOOLS: '1' });
+    expect(rejected.code).toBe(1);
+    expect(rejected.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    expect(await read()).toBe(earlier);
+  });
+
+  it('names the file when bleib can\'t update its entry', async () => {
+    const withEnv = original + serverTable('bleib-extension').replace(JSON.stringify(process.execPath), '"/old/node/bin/node"') +
+      '\n[mcp_servers.bleib-extension.env]\nA = "1"\n';
+    await writeFile(ctx.config, withEnv);
+    const edited = await run(['connect', 'codex']);
+    expect(edited.code).toBe(1);
+    expect(edited.stderr).toBe(`bleib can’t update the “bleib-extension” entry in ${ctx.config}, so remove it and run this command again.\n`);
+    expect(await read()).toBe(withEnv);
   });
 
   // (f) if Codex cannot load the result, the original bytes come back.
