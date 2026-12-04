@@ -123,13 +123,22 @@ export abstract class JournalStore {
     await this.commit({ entries: restored, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
   }
 
+  /**
+   * Shapes a stored entry for a portable backup. A store that names its files differently overrides this. The
+   * restore rehearsal and the backup both see the result, and the stored entry stays as it is.
+   */
+  protected projectBackupEntry(entry: Entry): Entry {
+    return entry;
+  }
+
   async backup() {
     await this.verifyReceipts();
     const active = [...this.entries.values()].filter(entry => !entry.supersededBy).map(entry => entry.id);
     const history = withPredecessors(this.entries.values(), active);
     const entries = await Promise.all([...history].map(async id => {
       const entry = this.entries.get(id)!;
-      return { entry, markdown: await this.readEntry(entry) };
+      const markdown = await this.readEntry(entry);
+      return { entry: this.projectBackupEntry(entry), markdown };
     }));
     const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
