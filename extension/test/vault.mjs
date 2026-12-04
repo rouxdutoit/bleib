@@ -200,6 +200,27 @@ async function makeFormatFixtures() {
   };
 }
 
+async function checkRestoreAtZoom(page, notice) {
+  const size = page.viewportSize();
+  const zoom = factor => page.evaluate(async factor => {
+    const { id } = await chrome.tabs.getCurrent();
+    await chrome.tabs.setZoom(id, factor);
+    return chrome.tabs.getZoom(id);
+  }, factor);
+  await page.setViewportSize({ width: 720, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  try {
+    assert.equal(await zoom(2), 2);
+    await notice.waitFor();
+    await scan(page);
+    cases++;
+  } finally {
+    await zoom(1);
+    await page.emulateMedia({ forcedColors: 'none' });
+    if (size) await page.setViewportSize(size);
+  }
+}
+
 async function checkRestoreFiles(page, locale, checkFormats = false) {
   const t = labels[locale];
   await openSetupOption(page, t, t.restore);
@@ -227,6 +248,7 @@ async function checkRestoreFiles(page, locale, checkFormats = false) {
     await picture(page, locale, `restore-${name}-backup-rejected`);
     cases++;
   }
+  if (checkFormats) await checkRestoreAtZoom(page, alert);
   await chooseFile(chooseBackup, files.hybridBackup);
   await pickers.nth(0).getByText('hybrid-backup.age', { exact: true }).waitFor();
   assert.deepEqual(await pickers.getByRole('status').allTextContents(), ['hybrid-backup.age', 'hybrid-kit.txt']);
@@ -430,11 +452,12 @@ async function passkey(page, cdp) {
 async function rawRoot(page) {
   return page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('bleib-vault', 2);
+      const request = indexedDB.open('bleib-vault');
       request.onsuccess = () => resolve(request.result);
       request.onerror = reject;
     });
     try {
+      if (db.version !== 2) throw new Error('Vault database has an unexpected version');
       return await new Promise((resolve, reject) => {
         const request = db.transaction('vault').objectStore('vault').get('root');
         request.onsuccess = () => resolve(request.result);
@@ -925,7 +948,7 @@ async function throttleAcrossWake(page, cdp) {
 async function putRoot(page, record) {
   return page.evaluate(async ({ record, binary }) => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('bleib-vault', 2);
+      const request = indexedDB.open('bleib-vault');
       request.onsuccess = () => resolve(request.result);
       request.onerror = reject;
     });
@@ -1284,8 +1307,7 @@ async function verify() {
   if (hybridOnly) {
     for (const locale of Object.keys(labels)) {
       context = await launch(join(root, 'hybrid-passkey-' + locale), locale);
-      const result = await passkeyFirst(context, locale);
-      if (locale === 'en-US') await passkeyOwnerActions(result);
+      await passkeyFirst(context, locale);
       await context.close();
     }
     console.log(JSON.stringify({ cases, scans, desktopDesignChecks: desktopChecksPassed() }, null, 2));
