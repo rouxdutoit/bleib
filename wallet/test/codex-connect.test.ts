@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { codexApprovalBlock, codexToolSettings } from '../src/client-connect.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
@@ -110,6 +111,12 @@ const block = (server: string) =>
   `[mcp_servers.${server}.tools.bleib_context_request]\napproval_mode = "approve"\n\n` +
   `[mcp_servers.${server}.tools.bleib_propose_memory]\napproval_mode = "approve"\n`;
 
+const differing = [
+  ['a prompting subtable', '\n[mcp_servers.bleib-extension.tools.bleib_status]\napproval_mode = "prompt"\n'],
+  ['a dotted key under mcp_servers', '\n[mcp_servers]\nbleib-extension.tools.bleib_context_request.approval_mode = "approve"\n'],
+  ['a quoted server name', '\n[mcp_servers."bleib-extension".tools.bleib_status]\napproval_mode = "approve"\n'],
+] as const;
+
 type Context = { root: string; home: string; codexHome: string; bin: string; log: string; config: string };
 let ctx: Context;
 
@@ -193,5 +200,90 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(again.code).toBe(0);
     expect(again.stdout).toContain('Codex CLI has no matching bleib connector.');
     expect(await read()).toBe(original);
+  });
+
+  // (d) differing tool settings for bleib's server are refused before Codex runs.
+  it.each(differing)('refuses to change %s and leaves the file alone', async (_label, extra) => {
+    await writeFile(ctx.config, original + extra);
+    const result = await run(['connect', 'codex']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Review the existing bleib client configuration first.');
+    expect(await read()).toBe(original + extra);
+    expect(await logged()).toBe('');
+  });
+
+  // (e) entries that aren't bleib's are never changed or removed.
+  it('leaves a bleib-named entry that is not bleib\'s alone', async () => {
+    const owner = original + '\n[mcp_servers.bleib-extension]\ncommand = "/owner/tool"\nargs = []\n';
+    await writeFile(ctx.config, owner);
+    const connect = await run(['connect', 'codex']);
+    expect(connect.code).toBe(1);
+    expect(connect.stderr).toContain('Review the existing bleib client configuration first.');
+    expect(await read()).toBe(owner);
+    const disconnect = await run(['disconnect', 'codex']);
+    expect(disconnect.stdout).toContain('Codex CLI has no matching bleib connector.');
+    expect(await read()).toBe(owner);
+
+    const connector = join(ctx.home, '.bleib-mcp');
+    const args = [join(connector, 'connector.cjs'), 'stdio', connector, 'codex'];
+    const relativeCommand = original + '\n[mcp_servers.bleib-extension]\ncommand = "node"\n' +
+      `args = [${args.map(value => JSON.stringify(value)).join(', ')}]\n`;
+    await writeFile(ctx.config, relativeCommand);
+    const relativeDisconnect = await run(['disconnect', 'codex']);
+    expect(relativeDisconnect.stdout).toContain('Codex CLI has no matching bleib connector.');
+    expect(await read()).toBe(relativeCommand);
+    expect(await logged()).not.toContain('mcp remove');
+  });
+
+  // (f) if Codex cannot load the result, the original bytes come back.
+  it('restores the original configuration when Codex rejects the approvals', async () => {
+    await writeFile(ctx.config, original);
+    const result = await run(['connect', 'codex'], { FAKE_CODEX_REJECT_TOOLS: '1' });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    expect(await read()).toBe(original);
+    expect(await readdir(ctx.codexHome)).toEqual(['config.toml']);
+  });
+
+  // (g) Edge gets its own server and approvals, and each disconnect removes only its own.
+  it('keeps Chrome and Edge connectors and approvals separate', async () => {
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    const afterChrome = await read();
+    const edge = await run(['connect', 'codex', '--browser', 'edge', '--extension-id', 'abcdefghijklmnopabcdefghijklmnop']);
+    expect(edge.code).toBe(0);
+    const afterEdge = await read();
+    expect(afterEdge).toBe(afterChrome + serverTable('bleib-edge') + '\n' + block('bleib-edge'));
+    expect(count(afterEdge, 'approval_mode = "approve"')).toBe(6);
+    expect(count(afterEdge, '[mcp_servers.bleib-extension.tools.')).toBe(3);
+    expect(count(afterEdge, '[mcp_servers.bleib-edge.tools.')).toBe(3);
+
+    expect((await run(['disconnect', 'codex', '--browser', 'edge'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect(await read()).toBe(afterChrome);
+    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect(await read()).toBe(original);
+  });
+});
+
+describe('Codex tool settings classifier', () => {
+  it('finds bleib\'s exact approvals and nothing else', () => {
+    expect(codexApprovalBlock('bleib-extension')).toBe(block('bleib-extension'));
+    expect(codexToolSettings('', 'bleib-extension')).toBe('absent');
+    expect(codexToolSettings(original, 'bleib-extension')).toBe('absent');
+    expect(codexToolSettings('[mcp_servers.bleib-extension-old.tools.x]\napproval_mode = "approve"\n', 'bleib-extension')).toBe('absent');
+    const connected = original + '\n' + block('bleib-extension');
+    expect(codexToolSettings(connected, 'bleib-extension')).toBe('present');
+    expect(codexToolSettings(connected, 'bleib-edge')).toBe('absent');
+  });
+
+  it.each([
+    ['the block twice', original + '\n' + block('bleib-extension') + '\n' + block('bleib-extension')],
+    ...differing.map(([label, extra]) => [label, original + extra]),
+    ['a dotted tool key in the server table', original + '\n[mcp_servers.bleib-extension]\ntools.bleib_status.approval_mode = "approve"\n'],
+    ['a root-level dotted tool key', 'mcp_servers.bleib-extension.tools.bleib_status.approval_mode = "approve"\n' + original],
+    ['a server-wide default', original + '\n[mcp_servers.bleib-extension]\ndefault_tools_approval_mode = "approve"\n'],
+    ['a key added to bleib\'s last tool table', original + '\n' + block('bleib-extension') + 'approval_mode_extra = "x"\n'],
+  ])('reports %s as a conflict', (_label, text) => {
+    expect(codexToolSettings(text, 'bleib-extension')).toBe('conflict');
   });
 });
