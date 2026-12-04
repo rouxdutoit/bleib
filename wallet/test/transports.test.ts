@@ -31,6 +31,7 @@ beforeAll(async () => {
   const word = /Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!;
   await setup.confirm(word, passphrase);
   daemon = await startDaemon(home, {
+    ephemeralPort: true,
     idleMs: 120_000,
     beforeCommit(change) {
       if (failReceiptWrite && change.receipts?.length) throw new Error('simulated crash');
@@ -239,7 +240,7 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
     const cors = await fetch(`${origin}/mcp`, { method: 'OPTIONS', headers: { Origin: 'https://other.example' } });
     expect(cors.status).toBe(403);
     expect(cors.headers.has('access-control-allow-origin')).toBe(false);
-    const otherOwner = await startDaemon(home, { idleMs: 120_000 }).then(
+    const otherOwner = await startDaemon(home, { localOnly: true, idleMs: 120_000 }).then(
       async duplicate => { await duplicate.close(); return false; }, () => true);
     expect(otherOwner).toBe(true);
 

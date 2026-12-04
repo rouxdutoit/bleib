@@ -268,7 +268,7 @@ it('refuses stale or symlinked configuration and never overwrites an existing bl
 it('keeps owner commands off the public port and requires fresh recovery authentication', async () => {
   const home = join(root, 'wallet');
   await daemon.close();
-  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now });
+  daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 3_600_000, now: () => now });
   await daemon.wallet.unlock(phrase);
   const paths = ['/', '/recovery', '/owner', '/browser-owner', '/extension', '/proposals', '/extension-connect'];
   for (const path of paths) {

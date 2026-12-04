@@ -33,8 +33,10 @@ I direct the work and review every change. AI coding assistants (Claude and Code
 
 ## Licence
 
-- The app (everything in this repository unless stated otherwise): [AGPL-3.0-or-later](LICENSE).
-- The wallet file format, the specification and the SDK, once published as their own folders, will be [Apache-2.0](LICENSE-APACHE), so any AI app can integrate freely.
+- The app uses [AGPL-3.0-or-later](LICENSE), as does everything in this repository unless stated otherwise.
+- The specifications in [`spec/`](spec/) cover import format v2 and rule packs v1. They use [Apache-2.0](spec/LICENSE), so any AI app can implement them freely. The encrypted wallet and backup format and the SDK will be published there under Apache-2.0 too.
+
+Neither licence grants rights to the bleib name or logo.
 
 Third-party assets on the website are listed in [`site/CREDITS.md`](site/CREDITS.md).
 

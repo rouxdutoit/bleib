@@ -144,7 +144,7 @@ async function check(browser, width, colorScheme) {
   try {
     const setup = await prepareKit(home, kit);
     await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))[1], phrase);
-    daemon = await startDaemon(home, { idleMs: 120_000 });
+    daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 120_000 });
     const { origin, wallet } = daemon;
     await writeFile(join(root, '.claude.json'), '{}');
     wallet.installedClients = () => installedClients(root, []);

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # bleib rule packs
 
 A rule pack is a local file of working rules, such as a team's writing style or its testing conventions. Review the rules before adding them to your bleib. You can turn each pack rule off. To change it, write a personal rule on the same topic. Your personal rule takes precedence where both rules apply, and the pack rule shows the conflict.

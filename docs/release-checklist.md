@@ -2,6 +2,8 @@
 
 Track acceptance against the exact candidate commit and store package hashes. Keep provider credentials and recovery files outside the repository.
 
+Use the [engineering workflow](engineering-workflow.md) for independent review, evidence, approval and post-release verification. This checklist covers the browser extension and its store-specific requirements.
+
 ## Before distributing the pilot
 
 - [ ] **Build** Record the candidate commit, the package and source ZIP hashes, and the results of `npm --prefix extension run package` and `npm --prefix extension run test:package`. Check the regenerated token reference on the integrated candidate and rerun type, unit and offline browser checks.

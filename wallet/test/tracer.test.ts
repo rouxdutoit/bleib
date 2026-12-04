@@ -25,7 +25,7 @@ it('runs init → import → pair → SDK ask → owner approval → durable rec
     await expect(stat(home)).rejects.toMatchObject({ code: 'ENOENT' });
     const word = /Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))?.[1] ?? '';
     await setup.confirm(word, passphrase);
-    daemon = await startDaemon(home, { idleMs: 120_000 });
+    daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 120_000 });
     const { origin } = daemon;
     await callOwner(home, { action: 'unlock', passphrase });
     await expect(callOwner(home, { action: 'import', dialect: 'openclaw', path: fixture }))

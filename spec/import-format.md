@@ -1,10 +1,19 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # bleib import v2
 
 A bleib import file is UTF-8 JSON. Import it from a local file or paste it from the AI's Copy control. Write each fact as one short, first-person statement. Use `about` for identity and role, `preferences` for how to respond, and `memories` for other lasting details.
 
-The reader accepts v1 and v2. A v2 import can hold up to 200 items across the three lists, within the same 96 KiB byte limit. Item text must be 2–500 characters after trimming. The reader rejects markup, URLs, and Unicode control and format characters in item text. For a v2 answer in a chat reply, use the last fenced JSON candidate. Broken JSON can be read as tagged lines or recognizable first-person statements without v2 metadata. An empty result prompts a retry.
+## What bleib reads
 
-Each list may mix plain strings and item objects. The optional `kind` is informational. An item object can also contain these optional fields.
+A file must be valid JSON with exactly the seven top-level fields shown below. The reader accepts versions 1 and 2, the three named AIs and the two named languages. All three groups must be arrays, and they may be empty. A file opened for a specific AI must name that AI. The UTF-8 input limit is 96 KiB. The total across the three lists is at most 200 entries in v2 and 1,000 in v1. A bad header, non-array group or excess total rejects the file.
+
+In v2, each list can mix strings and objects with a string `text`. The reader skips other item shapes and ignores unknown object fields. It ignores `kind` in v2. In v1, the reader accepts the original strings and text objects and can also recover facts from nested lists and labelled values. It ignores v2 metadata in v1.
+
+The reader normalizes statements and combines duplicate facts. A saved statement must be 2–500 UTF-16 code units after trimming and collapsing runs of spaces and tabs. Markup delimiters, control and format characters, braces, brackets, an unmatched double quote, and link forms such as `https://`, `www.`, `javascript:` and `data:text/html` are rejected in saved text. Reply headings and sign-offs do not become facts. Text the reader could not use may be shown for manual review.
+
+For pasted replies, the last JSON candidate is used if it declares v2. A valid v2 candidate with a bad header or invalid groups fails validation. If the JSON is broken, paste can recover recognizable statements without v2 metadata. In a guided import, bleib looks for the completed reply to its prompt, extracts just the import object and checks that any named source matches the active AI. The v2 reader then validates it. An explicit empty guided reply is a result too.
+
+## Version 2 item metadata
 
 | Field | Value | Effect in bleib |
 | --- | --- | --- |
@@ -13,11 +22,15 @@ Each list may mix plain strings and item objects. The optional `kind` is informa
 | `since` | A real calendar date or partial date as `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. The start of the period must be on or before the current UTC day. | The review shows the date. If the date is clearly newer than a saved fact in the same slot, the person can choose Replace. Partial dates compare their full periods. |
 | `sensitive` | One of the codes in the schema. | A recognised code makes the item Private. Local sensitivity checks can also make an item Private. |
 
-The reader ignores each invalid hint, folds case, removes duplicates and strips English and German stopwords. It ignores a hints array with more than eight elements and discards a cue repeated on every item of a multi-item import. The maximum is 1,600 hints across the import. Invalid or unknown `source`, `since` and `sensitive` values are ignored individually.
+The reader ignores each invalid hint, folds case, removes duplicates and strips English and German stopwords. It ignores a hints array with more than eight elements and discards a cue shared by every retained fact when there is more than one. The maximum is 1,600 hints across the import. Invalid or unknown `source`, `since` and `sensitive` values are ignored individually.
 
 bleib maps health and genetic cues to health, finance to finances, identity-document to credentials, children to relationships and precise-location to location. The other codes map to Private. This mapping contributes a privacy decision and keeps the fact in the category chosen locally.
 
 All four fields are data for the local review and vault. Matching gives hints less weight than the memory's own words. Ordinary abstention rules and the existing sharing approval apply to any offer. A hint match alone requires the person's action. The vault and its backups keep the metadata with the memory. The text released to an AI and recorded in the receipt contains only the approved memory text.
+
+## Schema for producers
+
+Use this schema to write canonical v2 imports. The reader's normalization, byte and combined item limits and item-level recovery are described above. The schema describes well-formed items for interchange.
 
 ```json
 {
