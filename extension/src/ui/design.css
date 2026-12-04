@@ -254,6 +254,14 @@
   --notification-time: 8000ms;
   /* A tell that carries a tip stays this long in all, counted from when it appeared. */
   --notification-tip-time: 10000ms;
+  /* The notification preview in Settings: the draft's context fades and slides in after the notice arrives. */
+  --feedback-preview-fade: 400ms;
+  --feedback-preview-slide: 550ms;
+  --feedback-preview-slide-curve: cubic-bezier(.45, 0, .25, 1);
+  --feedback-preview-delay: 150ms;
+  --feedback-preview-context-delay: 510ms;
+  --feedback-preview-caption-height: 2lh;
+  --feedback-preview-segment-fill: var(--cell);
   --chat-ask-height: var(--space-10);
   /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
   --chat-ask-button-height: var(--target-accessory);
@@ -494,6 +502,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root, :host {
+    --feedback-preview-segment-fill: color-mix(in srgb, var(--fill), var(--ink) 24%);
     --page: #1b1b1b;
     --tray: #232323;
     --card: #272727;
@@ -3098,17 +3107,15 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .feedback-preview-send svg { display: block; inline-size: var(--composer-icon); block-size: var(--composer-icon); fill: currentColor; }
 .chat-feedback-preview .segmented { justify-self: center; align-self: center; }
 .chat-feedback-preview .segmented input:checked + span {
-  background: var(--cell); color: var(--ink); box-shadow: var(--control-shadow);
-}
-@media (prefers-color-scheme: dark) {
-  .chat-feedback-preview .segmented input:checked + span { background: color-mix(in srgb, var(--fill), var(--ink) 24%); }
+  background: var(--feedback-preview-segment-fill); color: var(--ink); box-shadow: var(--control-shadow);
 }
 .chat-feedback-preview .feedback-preview-caption { margin: 0; font: var(--type-body); color: var(--label); text-align: center; }
 .chat-feedback-preview .feedback-preview-note { margin: 0; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.feedback-preview-arrival, .feedback-preview-context) {
-    animation: preview-feedback-fade 400ms var(--ease) both, preview-feedback-slide 550ms cubic-bezier(.45, 0, .25, 1) both;
-    animation-delay: 150ms;
+    animation: preview-feedback-fade var(--feedback-preview-fade) var(--ease) both,
+      preview-feedback-slide var(--feedback-preview-slide) var(--feedback-preview-slide-curve) both;
+    animation-delay: var(--feedback-preview-delay);
   }
   .feedback-preview-arrival {
     --feedback-preview-offset: calc(-1 * var(--space-3));
@@ -3116,12 +3123,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .feedback-preview-context {
     --feedback-preview-offset: calc(-1 * var(--space-2));
   }
-  .feedback-preview-stage:not([data-mode="quiet"]) .feedback-preview-context { animation-delay: 510ms; }
+  .feedback-preview-stage:not([data-mode="quiet"]) .feedback-preview-context { animation-delay: var(--feedback-preview-context-delay); }
   @keyframes preview-feedback-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes preview-feedback-slide { from { translate: 0 var(--feedback-preview-offset); } to { translate: none; } }
 }
 @media (max-width: 27rem) {
-  .chat-feedback-preview .feedback-preview-caption { min-block-size: 2lh; }
+  .chat-feedback-preview .feedback-preview-caption { min-block-size: var(--feedback-preview-caption-height); }
 }
 @media (forced-colors: active) {
   .owner dialog.chat-feedback-preview { outline: var(--rule) solid CanvasText; }
