@@ -20,6 +20,8 @@ Edge requires `--browser edge --extension-id <Edge extension ID>`. The app picke
 
 On Linux and macOS, `--browser-profile` can target a custom Edge user data directory. Signed installs, macOS and Windows still need platform acceptance. [Microsoft Edge Native Messaging](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging)
 
+For Codex CLI, `connect codex` also writes the three per-tool keys `[mcp_servers.<server>.tools.bleib_status]`, `[mcp_servers.<server>.tools.bleib_context_request]` and `[mcp_servers.<server>.tools.bleib_propose_memory]` with `approval_mode = "approve"` to `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), where `<server>` is `bleib-extension` or `bleib-edge`. It sets no server-wide or global approval. It refuses to change differing tool settings for bleib’s server, checks that Codex still loads the file, and restores the previous bytes if it doesn’t. The wallet’s consent decision still governs every release. `bleib disconnect codex [--browser chrome|edge|firefox]` removes only bleib’s own entry and these three keys.
+
 ## Tool and consent contract
 
 Use `bleib_status`, `bleib_context_request` (ask), and `bleib_propose_memory` (propose). Ask uses the existing schema: a short specific `purpose` and one or two `kinds`, with an optional `question` and `language`. The projection returns at most two matching excerpts and excludes provider-scoped and owner-only notes. Uncertain, owner-private and sensitive excerpts require a fresh exact decision. Propose takes `content`, `kind` and `reason`, and adds to the review queue. It grants no access to existing memories.
