@@ -168,7 +168,11 @@ export abstract class JournalStore {
     return this.authenticate('bleib receipt checkpoint\0' + canonical(head));
   }
 
-  private validateReceipts({ receipts, serverReceipts }: Change) {
+  /**
+   * Checks that a change's receipts extend this store's receipt chains. apply() runs it on every transaction. A store
+   * that persists a remote change before accepting it calls it first, so both paths use one rule.
+   */
+  protected validateReceipts({ receipts, serverReceipts }: Change) {
     if ((receipts?.length && !validReceiptChain(receipts, 'device', this.lastReceipt, this.receipts)) ||
         (serverReceipts?.length && !validReceiptChain(serverReceipts, 'server', this.lastServerReceipt, this.serverReceipts))) {
       throw new Error('Receipt chain verification failed');
