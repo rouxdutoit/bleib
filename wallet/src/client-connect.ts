@@ -1,6 +1,6 @@
-import { lstat, readFile, mkdir, open, rename, rm, realpath } from 'node:fs/promises';
+import { lstat, readFile, mkdir, mkdtemp, open, rename, rm, realpath } from 'node:fs/promises';
 import { dirname, join, resolve, relative, delimiter, isAbsolute, sep } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -106,14 +106,18 @@ export async function writeClientConnection(client: ReturnType<typeof clientName
   await writeConfig(path, root, digest, after);
 }
 
-async function writeConfig(path: string, root: string, digest: string, after: string) {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const actual = await realpath(dirname(path));
-  if (actual !== dirname(path)) throw new UserError('The client configuration directory changed.');
-  const lock = await open(path + '.bleib-lock', 'wx', 0o600).catch(error => {
+function configLock(path: string) {
+  return open(path + '.bleib-lock', 'wx', 0o600).catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new UserError('Another bleib connection is being saved.');
     throw error;
   });
+}
+
+async function writeConfig(path: string, root: string, digest: string, after: string | Uint8Array) {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const actual = await realpath(dirname(path));
+  if (actual !== dirname(path)) throw new UserError('The client configuration directory changed.');
+  const lock = await configLock(path);
   const temp = path + '.bleib-' + randomUUID();
   try {
     if ((await snapshot(path, root)).digest !== digest) throw new UserError('The client configuration changed before saving.');
@@ -142,23 +146,311 @@ export async function updateClientJson(root: string, file: string, update: (sett
   return true;
 }
 
-type ExtensionServer = 'bleib-extension' | 'bleib-edge';
+export type ExtensionServer = 'bleib-extension' | 'bleib-edge';
+
+// What Codex pre-approval means for the person; docs/pilot/mcp-en.md says the same.
+export const codexDisclosure = 'Codex won’t ask before using bleib. bleib asks you before Codex sees anything, unless you chose Always Add for Codex. It always asks before sharing private details like health or money.';
+
+// Alphabetical, the order Codex writes tool tables in, so the block survives Codex rewriting the file.
+export const codexTools = ['bleib_context_request', 'bleib_propose_memory', 'bleib_status'] as const;
+const lastCodexTool = codexTools[codexTools.length - 1]!;
+
+// The only Codex settings bleib writes: per-tool approval on bleib's own server, never server-wide or global.
+export function codexApprovalBlock(server: ExtensionServer, eol = '\n') {
+  return codexTools.map(tool => `[mcp_servers.${server}.tools.${tool}]${eol}approval_mode = "approve"${eol}`).join(eol);
+}
+
+// A string the way Codex writes it: literal quotes for a path with backslashes, as on Windows.
+function tomlString(value: string) {
+  if (/[\\"]/u.test(value) && !/['\u0000-\u001f\u007f]/u.test(value)) return `'${value}'`;
+  return JSON.stringify(value).replace(/\u007f/gu, '\\u007f');
+}
+
+// bleib's server table, spelled the way Codex writes one.
+export function codexServerBlock(server: ExtensionServer, command: string, args: string[], eol = '\n') {
+  return `[mcp_servers.${server}]${eol}command = ${tomlString(command)}${eol}args = [${args.map(tomlString).join(', ')}]${eol}`;
+}
+
+const codexEntry = (server: ExtensionServer, command: string, args: string[], eol: string) =>
+  codexServerBlock(server, command, args, eol) + eol + codexApprovalBlock(server, eol);
+
+// CRLF only when every line of the file already uses it.
+const lineEnding = (text: string) => text.includes('\r\n') && !/(?:^|[^\r])\n/u.test(text) ? '\r\n' : '\n';
+
+// Offsets of the lines that start outside a multi-line string, so text inside a string never counts as settings.
+function settingLines(text: string) {
+  const starts = new Set<number>([0]);
+  const close = (from: number, quote: string, escapes: boolean) => {
+    for (let index = from; index < text.length; index++) {
+      if (escapes && text[index] === '\\') { index++; continue; }
+      if (text.startsWith(quote.repeat(3), index)) {
+        let end = index + 3;
+        // Up to two more quotes belong to the string itself.
+        while (end < index + 5 && text[end] === quote) end++;
+        return end;
+      }
+    }
+    return text.length;
+  };
+  for (let index = 0; index < text.length;) {
+    const char = text[index]!;
+    if (char === '\n') { starts.add(++index); continue; }
+    if (char === '#') { const end = text.indexOf('\n', index); index = end < 0 ? text.length : end; continue; }
+    if (char === '"' || char === "'") {
+      if (text.startsWith(char.repeat(3), index)) { index = close(index + 3, char, char === '"'); continue; }
+      for (index++; index < text.length && text[index] !== char && text[index] !== '\n'; index++) {
+        if (char === '"' && text[index] === '\\') index++;
+      }
+      if (text[index] === char) index++;
+      continue;
+    }
+    index++;
+  }
+  return starts;
+}
+
+function blockStarts(text: string, block: string, lines = settingLines(text)) {
+  const starts: number[] = [];
+  for (let index = text.indexOf(block); index !== -1; index = text.indexOf(block, index + 1)) {
+    if (lines.has(index)) starts.push(index);
+  }
+  return starts;
+}
+
+// Each setting line between from and to, outside multi-line strings, without its line ending.
+function* eachLine(text: string, lines: Set<number>, from = 0, to = text.length) {
+  for (let start = from; start < to;) {
+    const newline = text.indexOf('\n', start);
+    const end = newline < 0 || newline >= to ? to : newline;
+    if (lines.has(start)) yield text.slice(start, end).trim();
+    start = end + 1;
+  }
+}
+
+const escapes = new Map([['b', '\b'], ['t', '\t'], ['n', '\n'], ['f', '\f'], ['r', '\r'], ['"', '"'], ['\\', '\\']]);
+
+// Reads a TOML dotted key starting at index, so `a."b".'c'` and `a.b.c` give the same path.
+function dottedKey(line: string, index: number) {
+  const segments: string[] = [];
+  const space = () => { while (line[index] === ' ' || line[index] === '\t') index++; };
+  for (;;) {
+    space();
+    const quote = line[index];
+    if (quote === '"' || quote === "'") {
+      let value = '';
+      for (index++; index < line.length && line[index] !== quote; index++) {
+        if (quote === "'" || line[index] !== '\\') { value += line[index]; continue; }
+        const next = line[++index] ?? '';
+        const width = next === 'u' ? 4 : next === 'U' ? 8 : 0;
+        if (width) {
+          const hex = line.slice(index + 1, index + 1 + width);
+          const code = /^[0-9a-f]+$/iu.test(hex) && hex.length === width ? Number.parseInt(hex, 16) : -1;
+          if (code < 0 || code > 0x10ffff) return undefined;
+          value += String.fromCodePoint(code);
+          index += width;
+          continue;
+        }
+        const escaped = escapes.get(next);
+        if (escaped === undefined) return undefined;
+        value += escaped;
+      }
+      if (line[index] !== quote) return undefined;
+      index++;
+      segments.push(value);
+    } else {
+      const bare = /^[A-Za-z0-9_-]+/u.exec(line.slice(index))?.[0];
+      if (!bare) return undefined;
+      segments.push(bare);
+      index += bare.length;
+    }
+    space();
+    if (line[index] !== '.') return { path: segments.join('.'), end: index };
+    index++;
+  }
+}
+
+const tableHeader = (line: string) => {
+  if (!line.startsWith('[')) return undefined;
+  const key = dottedKey(line, line.startsWith('[[') ? 2 : 1);
+  return key && line[key.end] === ']' ? key.path : undefined;
+};
+
+// The table paths the file declares with a header line, outside strings.
+const codexTables = (text: string, lines = settingLines(text)) =>
+  [...eachLine(text, lines)].map(tableHeader).filter((path): path is string => path !== undefined);
+
+// Line-based and deliberately strict: any other mention of tool settings for bleib's server is a conflict.
+export function codexToolSettings(text: string, server: ExtensionServer): 'absent' | 'present' | 'conflict' {
+  const lines = settingLines(text);
+  const block = codexApprovalBlock(server, lineEnding(text));
+  const starts = blockStarts(text, block, lines);
+  if (starts.length > 1) return 'conflict';
+  const prefix = `mcp_servers.${server}`;
+  const tools = prefix + '.tools';
+  const within = (path: string) => path === tools || path.startsWith(tools + '.') || path === prefix + '.default_tools_approval_mode';
+  const conflicting = (from: number, to: number, table: string) => {
+    for (const line of eachLine(text, lines, from, to)) {
+      if (!line || line.startsWith('#')) continue;
+      if (line.includes(`"${server}"`) || line.includes(`'${server}'`)) return true;
+      if (line.startsWith('[')) {
+        const path = tableHeader(line);
+        // Not a table header (a line of a nested array, say), so the current table goes on.
+        if (path === undefined) continue;
+        table = path;
+        if (within(table)) return true;
+        continue;
+      }
+      const key = dottedKey(line, 0);
+      if (!key || line[key.end] !== '=') continue;
+      const path = table ? table + '.' + key.path : key.path;
+      if (within(path)) return true;
+      // An inline table for bleib's server, or for every server, could carry tool settings too.
+      if ((path === prefix || path === 'mcp_servers') && /tools|\{[^}]*$/u.test(line.slice(key.end + 1))) return true;
+    }
+    return false;
+  };
+  const start = starts[0];
+  if (start === undefined) return conflicting(0, text.length, '') ? 'conflict' : 'absent';
+  // Lines right after the block would belong to bleib's last tool table, so scan them in that table.
+  return conflicting(0, start, '') || conflicting(start + block.length, text.length, `${tools}.${lastCodexTool}`)
+    ? 'conflict' : 'present';
+}
+
+type Span = { start: number; end: number };
+
+// Where bleib's own text sits in the file, so disconnect cuts exactly that and nothing else.
+function codexEntrySpans(text: string, server: ExtensionServer, command: string, args: string[]): Span[] | undefined {
+  const lines = settingLines(text);
+  const eol = lineEnding(text);
+  const own = new Set(codexTools.map(tool => `mcp_servers.${server}.tools.${tool}`));
+  // A table the person added under bleib's server (env, say) would be left without its server.
+  if (codexTables(text, lines).some(path => path.startsWith(`mcp_servers.${server}.`) && !own.has(path))) return undefined;
+  const find = (block: string) => {
+    const starts = blockStarts(text, block, lines).filter(start => /^(?:[ \t]*\r?\n)*(?:\[|$)/u.test(text.slice(start + block.length)));
+    return starts.length === 1 ? [{ start: starts[0]!, end: starts[0]! + block.length }] : undefined;
+  };
+  const whole = find(codexEntry(server, command, args, eol));
+  if (whole) return whole;
+  const table = find(codexServerBlock(server, command, args, eol));
+  if (!table) return undefined;
+  if (codexToolSettings(text, server) === 'absent') return table;
+  const approvals = find(codexApprovalBlock(server, eol));
+  return approvals && [...table, ...approvals].sort((a, b) => b.start - a.start);
+}
+
+// Cuts spans (last first) with the line break bleib put in front of each, the way connect added them.
+function cutSpans(text: string, spans: Span[]) {
+  const eol = lineEnding(text);
+  for (const { start, end } of spans) {
+    const before = text.slice(0, start);
+    // A blank line before the block, or a lone line break when the block ends the file.
+    const from = before.endsWith(eol + eol) || (end === text.length && before.endsWith(eol)) ? start - eol.length : start;
+    const to = from === 0 && text.startsWith(eol, end) ? end + eol.length : end;
+    text = text.slice(0, from) + text.slice(to);
+  }
+  return text;
+}
+
+const exec = promisify(execFile);
+const codexBinary = () => process.platform === 'win32' ? 'codex.exe' : 'codex';
+
+// Codex merges a trusted project's .codex/config.toml from its working directory, so bleib runs it from an
+// empty folder and sees only the person's own configuration.
+async function inNeutralFolder<T>(work: (codex: (args: string[]) => Promise<{ stdout: string }>) => Promise<T>) {
+  const folder = await mkdtemp(join(tmpdir(), 'bleib-codex-'));
+  try {
+    return await work(args => exec(codexBinary(), args, { cwd: folder }));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+type Codex = (args: string[]) => Promise<{ stdout: string }>;
+
+// Codex reads its whole configuration for this and fails if any of it doesn't load.
+const codexLoads = (codex: Codex) => codex(['mcp', 'list', '--json']).then(() => 'ok' as const,
+  (error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? 'missing' as const : 'broken' as const);
+
+async function codexServer(codex: Codex, server: ExtensionServer) {
+  const result = await codex(['mcp', 'get', server, '--json']).catch(() => undefined);
+  if (!result) return undefined;
+  try {
+    const parsed = JSON.parse(result.stdout) as { transport?: { command?: unknown; args?: unknown } } | null;
+    return { transport: parsed?.transport };
+  } catch {
+    return { transport: undefined };
+  }
+}
+
+function sameTransport(current: { transport?: { command?: unknown; args?: unknown } } | undefined, command: string, args: string[]) {
+  return current?.transport?.command === command && JSON.stringify(current.transport.args) === JSON.stringify(args);
+}
+
+async function codexConfig(home: string) {
+  const configured = process.env.CODEX_HOME;
+  const root = configured ? resolve(configured) : join(await realpath(home), '.codex');
+  const actual = await realpath(root).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return root;
+    throw error;
+  });
+  if (actual !== root) throw new UserError('The client configuration contains a symbolic link.');
+  return { path: join(root, 'config.toml'), root };
+}
+
+async function codexText(path: string, root: string) {
+  const current = await snapshot(path, root);
+  const text = current.bytes?.toString('utf8') ?? '';
+  if (current.bytes && !Buffer.from(text).equals(current.bytes)) throw new UserError('The client configuration could not be read.');
+  return { ...current, text };
+}
+
+// Puts back the bytes from before bleib's write, unless someone else has changed the file since.
+async function restoreConfig(path: string, root: string, written: string, before: { bytes?: Buffer | undefined }) {
+  if (before.bytes) return writeConfig(path, root, sha256(written), before.bytes);
+  const lock = await configLock(path);
+  try {
+    if ((await snapshot(path, root)).digest !== sha256(written)) throw new UserError('The client configuration changed before saving.');
+    await rm(path);
+  } finally {
+    await lock.close();
+    await rm(path + '.bleib-lock', { force: true });
+  }
+}
+
+function codexUnavailable(state: 'missing' | 'broken') {
+  return new UserError(state === 'missing'
+    ? 'Codex CLI isn’t installed. Install it, then run this command again.'
+    : 'Codex CLI can’t read its configuration. Run codex mcp list to see why, then try again.');
+}
+
+const connectCodex = (command: string, args: string[], home: string, server: ExtensionServer) => inNeutralFolder(async codex => {
+  const review = () => new UserError('Review the existing bleib client configuration first.');
+  const { path, root } = await codexConfig(home);
+  const before = await codexText(path, root);
+  const state = codexToolSettings(before.text, server);
+  if (state === 'conflict') throw review();
+  const loads = await codexLoads(codex);
+  if (loads !== 'ok') throw codexUnavailable(loads);
+  const existing = await codexServer(codex, server);
+  // Only a server table in the person's own file can take bleib's approvals.
+  if (existing && (!sameTransport(existing, command, args) || !codexTables(before.text).includes(`mcp_servers.${server}`))) throw review();
+  if (existing && state === 'present') return;
+  // Approvals without their server wouldn't load in Codex, so they aren't bleib's.
+  if (state === 'present') throw review();
+  // One write: bleib's server table unless Codex already has it, then the three approvals.
+  const eol = lineEnding(before.text);
+  const addition = existing ? codexApprovalBlock(server, eol) : codexEntry(server, command, args, eol);
+  // One line break: a blank line after a file that ends with one, and disconnect can tell which it was.
+  const after = before.text + (before.text ? eol : '') + addition;
+  await writeConfig(path, root, before.digest, after);
+  if (await codexLoads(codex) === 'ok' && sameTransport(await codexServer(codex, server), command, args)) return;
+  await restoreConfig(path, root, after, before);
+  throw new UserError('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+});
 
 export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
   extensionServer: ExtensionServer = 'bleib-extension') {
-  if (client === 'codex') {
-    const exec = promisify(execFile);
-    const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';
-    const existing = await exec(binary, ['mcp', 'get', extensionServer, '--json']).catch(() => undefined);
-    if (existing) {
-      const current = JSON.parse(existing.stdout) as { transport?: { command: string; args: string[] } };
-      if (current.transport?.command === command && JSON.stringify(current.transport.args) === JSON.stringify(args)) return;
-      throw new UserError('Review the existing bleib client configuration first.');
-    }
-    try { await exec(binary, ['mcp', 'add', extensionServer, '--', command, ...args]); }
-    catch { throw new UserError('Codex could not save the MCP server; install Codex CLI and try again.'); }
-    return;
-  }
+  if (client === 'codex') return connectCodex(command, args, root, extensionServer);
   const home = await realpath(root);
   const { path, root: configRoot } = await extensionClientConfig(client, home);
   const current = await snapshot(path, configRoot);
@@ -191,3 +483,28 @@ export async function removeClaudeCodeClient(home: string, server: ExtensionServ
     return true;
   });
 }
+
+export const removeCodexClient = (home: string, server: ExtensionServer, args: string[]) => inNeutralFolder(async codex => {
+  const current = await codexServer(codex, server);
+  const command = current?.transport?.command;
+  if (typeof command !== 'string' || !isAbsolute(command) || JSON.stringify(current?.transport?.args) !== JSON.stringify(args)) return false;
+  const { path, root } = await codexConfig(home);
+  const before = await codexText(path, root);
+  // Codex found it somewhere other than the person's own file, which bleib leaves alone.
+  if (!codexTables(before.text).includes(`mcp_servers.${server}`)) return false;
+  // Tool settings for bleib's server that bleib didn't write: the person reviews them, bleib changes nothing.
+  if (codexToolSettings(before.text, server) === 'conflict') throw new UserError('Review the existing bleib client configuration first.');
+  const spans = codexEntrySpans(before.text, server, command, args);
+  if (spans) {
+    const after = cutSpans(before.text, spans);
+    await writeConfig(path, root, before.digest, after);
+    if (await codexLoads(codex) === 'ok' && !await codexServer(codex, server)) return true;
+    await restoreConfig(path, root, after, before);
+    throw new UserError('Codex could not remove the bleib connector, so bleib restored your Codex configuration.');
+  }
+  // Not in bleib's own spelling (edited by hand, say): Codex removes it and rewrites its list of MCP servers.
+  try { await codex(['mcp', 'remove', server]); }
+  catch { throw new UserError('Codex could not remove the bleib connector.'); }
+  if (await codexServer(codex, server)) throw new UserError('Codex still lists the bleib connector.');
+  return true;
+});

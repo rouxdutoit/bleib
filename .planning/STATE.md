@@ -23,7 +23,7 @@ See: .planning/PROJECT.md (updated 2026-11-24)
 Phase: 1 of 3 (Website)
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-11-24 — Roadmap created (3 phases, 35/35 v1 requirements mapped)
+Last activity: 2026-12-05 - Completed quick task 261204-tku: bleib connect codex pre-approves bleib's three tools; bleib disconnect codex
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -74,6 +74,12 @@ None yet.
 - [Phase 2-3] Likely need research before planning: MCP elicitation client support, age + SQLCipher from Node, OpenClaw request hook, local model proxy
 - [Open] Trademark check ("bleib", EUIPO/DPMA) and domain still open
 - [Open] HCP public comment closes 27 Nov 2026 (draft in `docs/hcp-comment-draft.md`)
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 1 | bleib connect codex pre-approves bleib's three tools; bleib disconnect codex | 2026-12-05 | ab67db08 | [261204-tku-codex-connect-pre-approves-bleib-tools-a](./quick/261204-tku-codex-connect-pre-approves-bleib-tools-a/) |
 
 ## Deferred Items
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
+import { codexDisclosure } from './client-connect.js';
 import { desktop } from './desktop.js';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -36,8 +37,8 @@ Usage: bleib [--home <directory>] <command>
                                         Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
-  disconnect claude-code [--browser chrome|edge|firefox]
-                                        Remove the browser connector from Claude Code
+  disconnect claude-code|codex [--browser chrome|edge|firefox]
+                                        Remove the browser connector from Claude Code or Codex CLI
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -159,6 +160,7 @@ async function main(argv: string[]) {
         const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
           profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
         console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
+        if (first === 'codex') console.log(codexDisclosure);
         const skill = codingClient.safeParse(first).success ? skillFolderPath(codingClient.parse(first), '~') : undefined;
         if (skill) console.log('With automatic file updates on, bleib also keeps the skill in ' + skill + ' current.');
         break;
@@ -169,9 +171,12 @@ async function main(argv: string[]) {
       break;
     }
     case 'disconnect': {
-      if (first !== 'claude-code') throw new UserError('Usage: bleib disconnect claude-code [--browser chrome|edge|firefox]');
-      const removed = await disconnectMcp(values.browser);
-      console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
+      if (first !== 'claude-code' && first !== 'codex') {
+        throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
+      }
+      const removed = await disconnectMcp(first, values.browser);
+      if (first === 'codex') console.log(removed ? 'Removed the bleib connector from Codex CLI.' : 'Codex CLI has no matching bleib connector.');
+      else console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
       break;
     }
     case 'sync':

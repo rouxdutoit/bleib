@@ -21,4 +21,6 @@ Nutze die MCP-Testversion in Chrome oder Microsoft Edge. Lass den Browser mit de
 
 Unter **Aktivität** siehst du, welche Angaben die App bekommen hat. Bei privaten Angaben fragt bleib jedes Mal. Die App kann die freigegebenen Angaben behalten oder weitergeben. Unter **Einstellungen → KI und Programme** kannst du die App trennen. Wenn du sie später wieder verbinden möchtest, ergänze den Installationsbefehl um `--rotate-key` und füge den neuen Code ein.
 
+Bei Codex CLI erlaubt der Installationsbefehl außerdem die drei Werkzeuge von bleib in Codex. Codex fragt nicht nach, bevor es bleib verwendet. bleib fragt dich, bevor Codex etwas sieht, außer du hast für Codex „Immer hinzufügen“ gewählt. Bei privaten Angaben wie Gesundheit oder Geld fragt bleib jedes Mal. Um die Verbindung und diese Einstellung zu entfernen, führe `bleib disconnect codex` genauso aus wie den Installationsbefehl. Für Edge ergänze `--browser edge`.
+
 Wenn die App meldet, dass bleib gesperrt ist, entsperre dein bleib im verbundenen Browser und lass die Anfrage wiederholen. Bei einer signierten Chrome-Erweiterung gib die ID mit `--extension-id` an. Du findest sie unter `chrome://extensions`. In der [Dokumentation zur Verbindung](../architecture/mcp.md) stehen die unterstützten Systeme und die Testergebnisse. ChatGPT Desktop verwendet einen eigenen Weg über lokale Plugins.

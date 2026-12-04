@@ -427,8 +427,8 @@ function switchInk(input) {
   while (cell && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(cell).backgroundColor)) cell = cell.parentElement;
   const onCard = input.closest('.bleib-card, .chat-ask, .guidance-tip, .tour-card');
   const probe = document.createElement('span');
-  probe.style.color = onCard ? 'var(--notice-ink)' : 'var(--accent-emphasis)';
-  probe.style.backgroundColor = onCard ? 'var(--tell-fill)' : 'var(--accent-on-emphasis)';
+  probe.style.color = onCard ? 'var(--notice-ink)' : 'var(--system-green)';
+  probe.style.backgroundColor = onCard ? 'var(--tell-fill)' : 'var(--switch-knob-color)';
   track.append(probe);
   const accent = getComputedStyle(probe).color;
   const knobColour = getComputedStyle(probe).backgroundColor;

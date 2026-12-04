@@ -179,8 +179,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--switch-knob` | `var(--switch-thumb)` |
 | `--switch-pad` | `2px` |
 | `--switch-travel` | `calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad))` |
-| `--switch-checked-fill` | `var(--accent-emphasis)`, `var(--notice-ink)` |
-| `--switch-checked-knob` | `var(--accent-on-emphasis)` |
+| `--switch-checked-fill` | `var(--system-green)`, `var(--notice-ink)` |
+| `--switch-checked-knob` | `var(--switch-knob-color)` |
 | `--switch-edge` | `rgb(0 0 0 / .12)`, `rgb(255 255 255 / .16)` |
 | `--switch-knob-color` | `#fff` |
 | `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |
@@ -377,7 +377,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--check-ok` | `var(--ok)` |
 | `--success-fill` | `#e4efe5`, `#294435` |
 | `--success-ink` | `#18492b`, `#c9efcf` |
-| `--system-green` | `#34c759`, `#30d158` |
+| `--system-green` | `#248a3d` |
 | `--caution` | `#c93400`, `#ff9f0a` |
 | `--btn` | `#191817`, `#ffffff`, `var(--window-btn)` |
 | `--btn-ink` | `#ffffff`, `#141414` |

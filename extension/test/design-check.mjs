@@ -324,11 +324,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         if (node.checked && track?.matches('.switch-track') && !node.disabled) {
           const onCard = node.closest('.bleib-card, .chat-ask, .guidance-tip, .tour-card');
           const probe = document.createElement('span');
-          probe.style.cssText = `display:none;background-color:var(${onCard ? '--notice-ink' : '--accent-emphasis'});color:${onCard ? 'var(--tell-fill)' : 'var(--accent-on-emphasis)'}`;
+          probe.style.cssText = `display:none;background-color:var(${onCard ? '--notice-ink' : '--system-green'});color:${onCard ? 'var(--tell-fill)' : 'var(--switch-knob-color)'}`;
           track.parentElement.append(probe);
           const want = getComputedStyle(probe);
           if (getComputedStyle(track).backgroundColor !== want.backgroundColor || knob.backgroundColor !== want.color) {
-            found(node, onCard ? 'a notice switch keeps a contrasting knob' : 'a checked switch uses the selected accent');
+            found(node, onCard ? 'a notice switch keeps a contrasting knob' : 'a checked switch is Apple green with a white knob');
           }
           probe.remove();
         }

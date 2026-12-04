@@ -4,7 +4,7 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { removeClaudeCodeClient, writeExtensionClient } from './client-connect.js';
+import { removeClaudeCodeClient, removeCodexClient, writeExtensionClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
 import { codingClient, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
@@ -103,9 +103,14 @@ function connectorArgs(root: string, client: McpClient) {
   return [join(root, 'connector.cjs'), 'stdio', root, client];
 }
 
-export async function disconnectMcp(browserInput?: string, home = homedir()) {
+export async function disconnectMcp(clientInput: string | undefined, browserInput?: string, home = homedir()) {
+  if (clientInput !== 'claude-code' && clientInput !== 'codex') {
+    throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
+  }
   const browser = mcpBrowser(browserInput);
-  return removeClaudeCodeClient(home, extensionServer(browser), connectorArgs(connectorHome(browser), 'claude-code'));
+  const args = connectorArgs(connectorHome(browser), clientInput);
+  if (clientInput === 'codex') return removeCodexClient(home, extensionServer(browser), args);
+  return removeClaudeCodeClient(home, extensionServer(browser), args);
 }
 
 export async function installMcp(clientInput: string, options: {
