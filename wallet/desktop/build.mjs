@@ -17,6 +17,8 @@ const platform = process.platform;
 if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or macOS.');
 if (process.version !== pinnedNode) throw new Error(`Build with Node.js ${pinnedNode}, not ${process.version}.`);
 const epoch = platform === 'linux' ? sourceDateEpoch() : undefined;
+// Child builds get one locale and timezone, so their output cannot depend on the builder's settings.
+Object.assign(process.env, { LC_ALL: 'C.UTF-8', TZ: 'UTC' });
 const chrome = process.env.BLEIB_CHROME_EXTENSION_ID;
 if (chrome && !/^[a-p]{32}$/.test(chrome)) throw new Error('Enter the published Chrome extension ID.');
 const nodeLicencePath = process.env.BLEIB_NODE_LICENSE ?? resolve(process.execPath, '../../LICENSE');

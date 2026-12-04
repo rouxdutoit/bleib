@@ -6,7 +6,7 @@ The build copies the running Node.js binary into the app, so it stops unless Nod
 
 ## Reproducible Linux package
 
-Every file in the `.deb` carries the date in `SOURCE_DATE_EPOCH`. Without it, the build uses the time of the last commit, and refuses to guess outside a bleib Git checkout. Two builds of one commit with the same Node.js, npm and dpkg-deb versions produce the same file. To check, build twice from clean exports and compare:
+Every file in the `.deb` carries the date in `SOURCE_DATE_EPOCH`. Without it, the build uses the time of the last commit, and refuses to guess outside a bleib Git checkout. The build runs its child steps with `LC_ALL=C.UTF-8` and `TZ=UTC`, so your locale and timezone do not change the output. Two builds of one commit with the same Node.js, npm and dpkg-deb versions produce the same file. To check, build twice from clean exports and compare:
 
 ```sh
 BUILDS="$(mktemp -d)"
