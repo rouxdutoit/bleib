@@ -24,6 +24,7 @@ body.bleib-site:is(.bleib-restart, .bleib-docs) {
   --restart-input: #fcfcfc;
   --restart-attachment: #ececec;
   --restart-attachment-edge: #d5d5d5;
+  --restart-switch-card: var(--restart-attachment);
   background: var(--page);
   color: var(--ink);
 }
@@ -43,6 +44,8 @@ body.bleib-site:is(.bleib-restart, .bleib-docs) {
   --restart-input: #242424;
   --restart-attachment: #353535;
   --restart-attachment-edge: #515151;
+  /* The card under an on switch: the extension's dark --card, so the green #248a3d keeps 3:1 (3.4:1). */
+  --restart-switch-card: #272727;
 }
 
 body.bleib-site.bleib-docs {
