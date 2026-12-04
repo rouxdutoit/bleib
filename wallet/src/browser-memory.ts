@@ -118,6 +118,8 @@ function relevantBrowserFact(line: string, question: string) {
   return true;
 }
 
+export const browserFactsFit = (language: 'en' | 'de', facts: readonly string[]) => aboutLine(language, facts).length <= 280;
+
 export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en', question?: string,
   pinned = new Set<string>(), ruleEntries: ReadonlyMap<string, TaskPick> = new Map(), open: ReadonlySet<string> = new Set(),
   freeText: ReadonlySet<string> = open): Preview {
@@ -138,7 +140,7 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
     if (recognized?.relevant === false || topic !== undefined && !relevantBrowserFact(normalized, topic) &&
         (!rule || templateSlot(normalized) !== rule.slot)) return;
     const fact = kind === workingRulesKind ? safeChatRule(normalized) : shortFact(normalized, recognized) ?? (freeText.has(entry.id) ? openFact(normalized) : undefined);
-    if (!fact || aboutLine(language, [...facts, fact]).length > 280) {
+    if (!fact || !browserFactsFit(language, [...facts, fact])) {
       result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
       return;
     }

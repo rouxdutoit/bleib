@@ -18,7 +18,7 @@ import { libraryChanged, showGuidedReview } from './guided-import-view';
 import { showReveal } from './import-reveal';
 import { keepMemoryOn, switchOffMemory } from './import-reveal-copy';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
-import { importLimit, parseImportFile } from '../../wallet/src/provider-reply';
+import { importLimit, parseImportFile, replyImportMetadata } from '../../wallet/src/provider-reply';
 
 function exportSteps(site: Site, view: OwnerView) {
   const { instructions, url } = exportGuides[site];
@@ -98,6 +98,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             const cancel = footer?.firstElementChild;
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group), unread: parsed.unread,
+              metadata: replyImportMetadata(parsed.facts),
               primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
               saved(_summary, _contents, done) {
                 if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site });

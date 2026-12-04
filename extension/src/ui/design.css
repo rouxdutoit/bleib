@@ -2383,6 +2383,13 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 }
 .owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
+.import-hints { justify-self: stretch; min-inline-size: 0; max-inline-size: 100%; }
+.owner .import-hints > summary { cursor: pointer; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.import-hints > summary > span { display: inline-block; max-inline-size: calc(100% - var(--target-accessory)); vertical-align: middle;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.import-hints[open] > summary > span { white-space: normal; overflow-wrap: anywhere; }
+.import-hints > .bleib-card-pills { margin-block-start: var(--space-1); }
+
 /* In the reveal that is also the review, a row without a tick (a choice, or already in bleib) starts on the text edge. */
 .import-reveal-row > .past-tick { padding-inline-start: calc(var(--checkbox-glyph) + var(--action-gap)); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }

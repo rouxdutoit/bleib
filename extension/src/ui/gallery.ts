@@ -1,3 +1,4 @@
+import { importHintDisclosure } from './import-metadata';
 import { emptyTipState, resetTips, showTip, useTipStore, type TipRule } from './tips';
 import { copyPill } from './copy-pill';
 import { cardPills, exactPill, pillRemove } from './bleib-card';
@@ -315,7 +316,8 @@ function sheetStates() {
   // The one success primitive is the window's tell: the founder's line in the bleib card (decisions 4 and 6).
   const success = notification(...successTell(text('That’s it. Your bleib is yours, and only yours.', 'Das war’s. Dein bleib gehört dir, nur dir.')));
   success.classList.add('gallery-success');
-  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll, nextStep), outcome,
+  const cues = importHintDisclosure(german ? ['abendessen', 'rezept'] : ['dinner', 'recipe'], german ? 'de' : 'en', () => {});
+  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll, nextStep), outcome, cues,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),

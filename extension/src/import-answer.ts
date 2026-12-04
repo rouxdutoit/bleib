@@ -142,7 +142,10 @@ export function answerObject(json: string, site?: ReplySite, empty = true) {
     if (value.source !== undefined && site && value.source !== site) return false;
     const lists = importGroups.filter(group => Array.isArray(value[group]));
     if (lists.length !== importGroups.length) return false;
-    return empty || lists.some(group => (value[group] as unknown[]).some(item => typeof item === 'string' && item.trim()));
+    const hasStrings = lists.some(group => (value[group] as unknown[]).some(item => typeof item === 'string' && item.trim()));
+    // The existing tour counts string items. Route a v2 answer without strings to Paste Answer so it cannot be called empty.
+    if (value.version === 2 && !hasStrings && lists.some(group => (value[group] as unknown[]).length)) return false;
+    return empty || hasStrings;
   } catch { return false; }
 }
 

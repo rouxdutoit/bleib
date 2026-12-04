@@ -1506,7 +1506,10 @@ for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en'
     assert.deepEqual(read(block(json.replace(memory, 'x'.repeat(501)))).unread, ['x'.repeat(501)]);
     assert.deepEqual(read((de ? 'Erinnerung' : 'memory') + ': <img src=x>'), { facts: [], unread: ['<img src=x>'] });
     assert.throws(() => read('x'.repeat(importLimit + 1)));
-    assert.throws(() => parseImportFile(json.replace('"version":1', '"version":2'), site));
+    const v2 = { ...envelope, version: 2, memories: [{ text: memory, hints: ['Breathing', 'Atmung'],
+      source: 'inferred', since: '2024', sensitive: 'health' }] };
+    assert.deepEqual(parseImportFile(JSON.stringify(v2), site).facts[1], { ...output[1],
+      metadata: { hints: ['breathing', 'atmung'], source: 'inferred', since: '2024', sensitive: 'health' } });
     assert.throws(() => parseImportFile(JSON.stringify({ ...envelope, memories: Array(1001).fill(memory) }), site));
     const prompt = importPrompt(site, language);
     assert.ok(prompt.includes(`"source":"${site}"`));
@@ -2461,6 +2464,10 @@ test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a
   const fresh = () => ({ turns: new WeakSet(), blocks: new WeakSet() });
   const answer = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: ['I prefer short answers.'], memories: [] });
   const prompt = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] });
+  const objectOnly = JSON.stringify({ ...JSON.parse(prompt), version: 2, memories: [{ text: 'I am vegetarian.', hints: ['dinner'] }] });
+  const mixed = JSON.stringify({ ...JSON.parse(objectOnly), about: ['I work as a nurse.'] });
+  assert.equal(importAnswerText('chatgpt', reply([block(objectOnly)]), fresh()), undefined, 'an object-only v2 answer goes to paste pending the tour counter update');
+  assert.equal(importAnswerText('chatgpt', reply([block(mixed)]), fresh()), mixed);
   assert.equal(importAnswerText('chatgpt', reply([block(prompt), block(answer)]), fresh()), answer);
   // In the AI's own new reply an empty list is an answer: that AI remembers nothing (spike, 29 Nov 2026); a list with
   // something in it still wins over an empty one quoted beside it.

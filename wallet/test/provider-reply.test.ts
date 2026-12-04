@@ -112,7 +112,7 @@ describe('parseImportFile', () => {
       facts: [{ content: 'Ich bevorzuge kurze Antworten.', group: 'preferences' }, { content: 'Ich habe Asthma.', group: 'memories' }],
       unread: ['Lies www.example.com'] });
     expect(() => parseImportFile(JSON.stringify(envelope), 'chatgpt')).toThrow();
-    expect(() => parseImportFile(JSON.stringify({ ...envelope, version: 2 }))).toThrow();
+    expect(parseImportFile(JSON.stringify({ ...envelope, version: 2 })).facts).toHaveLength(2);
     expect(() => parseImportFile(JSON.stringify({ ...envelope, hidden: true }))).toThrow();
     expect(() => parseImportFile(JSON.stringify({ memories: envelope.memories }))).toThrow();
     expect(() => parseImportFile(JSON.stringify({ ...envelope, memories: Array(importItemsLimit + 1).fill('Ich habe Asthma.') }))).toThrow();
@@ -172,16 +172,16 @@ it('keeps one fact to the same rules as the parser', () => {
 it('asks each AI to curate grounded portable memories in the person’s language', () => {
   for (const site of ['chatgpt', 'claude', 'gemini'] as const) for (const language of ['en', 'de'] as const) {
     const prompt = importPrompt(site, language);
-    expect(JSON.parse(prompt.slice(prompt.lastIndexOf('{')))).toEqual({
-      format: 'bleib-import', version: 1, source: site, language, about: [], preferences: [], memories: [],
+    const example = JSON.parse(prompt.slice(prompt.indexOf('{')));
+    expect(example).toMatchObject({
+      format: 'bleib-import', version: 2, source: site, language, about: [], preferences: [],
+      memories: [{ hints: ['breathing', 'Atmung'], source: 'told', since: '2024', sensitive: 'health' }],
     });
     const de = language === 'de';
     expect(prompt).toMatch(de ? /Erfinde nichts/u : /Invent nothing/u);
-    expect(prompt).toMatch(de ? /sinngleiche zusammen/u : /combine statements with the same meaning/u);
-    expect(prompt).toContain(de ? 'Ich esse überwiegend vegetarisch und einmal pro Woche Fisch.'
-      : 'I eat mostly vegetarian meals and have fish once a week.');
-    expect(prompt).toMatch(de ? /einmalige Fragen.*Passwörter oder API-Schlüssel/u : /one-off questions.*passwords or API keys/u);
-    expect(prompt).toMatch(de ? /durch deine Erinnerungen belegt/u : /independently supported by your memories/u);
+    expect(prompt).toMatch(de ? /Deutsch und Englisch/u : /English and German/u);
+    expect(prompt).toMatch(de ? /einmalige Fragen.*Zugangsdaten/u : /one-off questions.*credentials/u);
+    expect(prompt).toContain('"inferred"');
   }
 });
 
@@ -273,5 +273,60 @@ describe('an answer’s own framing (journey loop 4 P2-6)', () => {
     const json = parseProviderReply(JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [],
       preferences: ['Here is everything I know about you:', 'I prefer short answers.'], memories: ['I am vegetarian.', 'Let me know if anything is missing.'] }));
     expect(json.facts.map(fact => fact.content)).toEqual(['I prefer short answers.', 'I am vegetarian.']);
+  });
+});
+
+
+describe('bleib import v2', () => {
+  const v2 = (memories: unknown[]) => ({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
+    about: [], preferences: [], memories });
+
+  it('sanitizes each optional field and leaves v1 and plain strings intact', () => {
+    const envelope = v2([{ text: 'I am vegetarian.', hints: [' Dinner ', 'DINNER', 'Meal Plan', 'der', '<b>food</b>', 'https://x.de', 'x\u200dY', 'tea\n'],
+      source: 'inferred', since: '2024-02-29', sensitive: 'health' }, 'I have asthma.',
+    { text: 'I prefer metric units.', source: 'guess', since: '2023-02-29', sensitive: 'none' }]);
+    const file = parseImportFile(JSON.stringify(envelope));
+    expect(file.facts.map(item => item.metadata)).toEqual([
+      { hints: ['dinner', 'meal'], source: 'inferred', since: '2024-02-29', sensitive: 'health' }, undefined, undefined,
+    ]);
+    expect(parseProviderReply(JSON.stringify(envelope), 'en', { jsonOnly: true }).facts).toEqual(file.facts);
+    expect(parseImportFile(JSON.stringify({ ...envelope, version: 1 })).facts.every(fact => !fact.metadata)).toBe(true);
+    for (const since of ['2024', '2024-02', '2024-01-02']) {
+      expect(parseImportFile(JSON.stringify(v2([{ text: 'I have asthma.', since }]))).facts[0]?.metadata?.since).toBe(since);
+    }
+    for (const since of ['9999', '0000', '2024-13', '2024-01-00', '2024-1', '2024-02-30', 2024]) {
+      expect(parseImportFile(JSON.stringify(v2([{ text: 'I have asthma.', since }]))).facts[0]?.metadata).toBeUndefined();
+    }
+  });
+
+  it('keeps the more cautious metadata when two items repeat the same text', () => {
+    const text = 'I prefer short answers.';
+    const memories = [{ text, source: 'told' }, { text, source: 'inferred', sensitive: 'health' }];
+    expect(parseImportFile(JSON.stringify(v2(memories))).facts).toEqual([
+      { content: text, group: 'memories', metadata: { source: 'inferred', sensitive: 'health' } },
+    ]);
+  });
+
+  it('caps the batch and ignores an oversized list without losing the fact', () => {
+    const memories = Array.from({ length: 201 }, (_, index) => ({ text: `I have book ${index}.`, hints: ['books'] }));
+    expect(() => parseImportFile(JSON.stringify(v2(memories)))).toThrow('Too many import items');
+    expect(() => parseProviderReply(JSON.stringify(v2(memories)))).toThrow('Too many import items');
+    expect(parseImportFile(JSON.stringify(v2([{ text: 'I am vegetarian.', hints: Array(40).fill('dinner') }]))).facts)
+      .toEqual([{ group: 'memories', content: 'I am vegetarian.' }]);
+  });
+
+  it('uses the last v2 candidate and recovers broken JSON without reading metadata as facts', () => {
+    const fence = '\x60\x60\x60';
+    const good = JSON.stringify(v2([{ text: 'I have asthma.', hints: ['I collect cars'], sensitive: 'health' }]));
+    const other = JSON.stringify(v2(['I am vegetarian.']));
+    const block = (text: string) => `${fence}json
+${text}
+${fence}`;
+    expect(parseProviderReply(block(other) + '\n' + block(good)).facts.map(fact => fact.content)).toEqual(['I have asthma.']);
+    const broken = good.replace('}]}', ',}]}');
+    expect(parseProviderReply(block(broken)).facts).toEqual([{ group: 'memories', content: 'I have asthma.' }]);
+    const nested = broken.replace('"I collect cars"', '{"text":"I collect cars."}');
+    expect(parseProviderReply(block(nested)).facts).toEqual([{ group: 'memories', content: 'I have asthma.' }]);
+    expect(parseProviderReply('- memory: I am vegetarian.').facts[0]?.metadata).toBeUndefined();
   });
 });

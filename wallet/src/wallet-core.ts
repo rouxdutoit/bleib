@@ -1,3 +1,4 @@
+import { importMetadata, type ImportMetadata } from './import-metadata.js';
 import { canHandOffContext } from './draft-secrets.js';
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
@@ -1040,7 +1041,7 @@ export class WalletCore {
       this.startSlotMigration(store);
       const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id, this.options.kindScopedBrowserAutomatic);
       const automaticEnabled = !input.confirmedOnly && !first && this.isAutomatic(store, agent, now);
-      const { projection, privateEntries, scored, pinned, tasks } = input.entry
+      const { projection, privateEntries, scored, pinned, tasks, hinted } = input.entry
         ? await chosenBrowser(store, ask, now, input.entry, input.site)
         : await suggestBrowser(store, ask, now, scores, first || automaticEnabled || input.confirmedOnly === true, entry => this.pinScope(entry, agent), input.site);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
@@ -1063,7 +1064,7 @@ export class WalletCore {
       // Kind-scoped Always Add adds by itself only what this draft's task needs, so the receipt can name the task.
       const scoped = this.options.kindScopedBrowserAutomatic;
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
-        !privateEntries.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
+        !privateEntries.has(ref.id) && !hinted?.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
           (pinned.has(ref.id) || tasks.has(ref.id) || projection.releasedKinds[index] === workingRulesKind)) &&
           this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
@@ -1974,9 +1975,9 @@ export class WalletCore {
     }, authorize);
   }
 
-  guidedImportPreview(facts: string[], authorize?: OwnerGuard, kept: number[] = []) {
-    return this.owner(async store => {
-      const plan = await planGuidedImport(store, facts, kept);
+  guidedImportPreview(facts: string[], authorize?: OwnerGuard, kept: number[] = [], details: (ImportMetadata | null)[] = []) {
+    return this.owner(async (store, now) => {
+      const plan = await planGuidedImport(store, facts, kept, details, now);
       return { revision: plan.revision, rows: plan.rows.map(({ conflicts, ...row }) => ({
         ...row, conflicts: conflicts.map(item => item.content), conflictSites: conflicts.map(item => item.site ?? null),
       })), already: plan.already };
@@ -2003,9 +2004,9 @@ export class WalletCore {
     }, authorize);
   }
 
-  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard, kept: number[] = []) {
+  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard, kept: number[] = [], details: (ImportMetadata | null)[] = []) {
     return this.owner(async (store, now) => {
-      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content), kept);
+      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content), kept, details);
       this.rememberImportUndo(summary.id, undo);
       return { ...summary, canUndo: this.#importUndo.has(summary.id) };
     }, authorize);
@@ -2668,14 +2669,15 @@ export class WalletCore {
     return Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy).map(async entry => {
       const { metadata, body } = splitMarkdown(await store.readEntry(entry));
       const source = metadata.source as { origin?: unknown; at?: unknown } | undefined;
-      const app = (metadata.x_import as { format?: unknown } | undefined)?.format ??
-        (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
+      const imported = metadata.x_import as { format?: unknown; details?: unknown } | undefined;
+      const app = imported?.format ?? (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
       const text = (value: unknown) => typeof value === 'string' && value ? value : undefined;
       return {
         id: entry.id, text: body.trim(), kind: entry.kind, category: memoryCategory(entry),
         private: privateMemory(entry, store.privateKinds),
         source: { origin: text(source?.origin) ?? 'user', app: text(app), at: text(source?.at) },
         created: text(metadata.recorded_at ?? metadata.x_created), updated: text(metadata.updated),
+        importDetails: importMetadata(imported?.details),
       };
     }));
   }
