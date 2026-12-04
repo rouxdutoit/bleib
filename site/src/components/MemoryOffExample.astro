@@ -56,7 +56,7 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
 <style>
   .memory-off-example {
     --label: var(--ink);
-    --memory-on-track: #34c759;
+    --memory-on-track: var(--system-green);
     --memory-on-thumb: #fff;
     --memory-off-track: color-mix(in srgb, var(--ink) 13%, var(--restart-attachment));
     --memory-off-thumb: #fff;
@@ -72,8 +72,6 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     line-height: 1.25;
   }
 
-  :global(:root[data-theme='dark']) .memory-off-example { --memory-on-track: #30d158; }
-
   p, ul { margin: 0; }
   .import-section, .provider-section { display: grid; gap: .375rem; }
   .section-label { padding-inline: .25rem; font-size: .8125rem; font-weight: 560; }
@@ -85,7 +83,7 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     gap: .5rem;
     padding: .625rem;
     border-radius: .625rem;
-    background: var(--restart-attachment);
+    background: var(--restart-switch-card);
   }
 
   .import-copy, .provider-copy {
@@ -288,7 +286,7 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
   }
 
   @media (forced-colors: active) {
-    .memory-off-example, :global(:root[data-theme='dark']) .memory-off-example {
+    .memory-off-example {
       --memory-on-track: Highlight;
       --memory-on-thumb: HighlightText;
       --memory-off-track: ButtonFace;
