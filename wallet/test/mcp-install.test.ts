@@ -110,6 +110,7 @@ it.skipIf(process.platform !== 'linux')('pins the Edge store ID and preserves an
 it.skipIf(process.platform !== 'linux').each([
   ['default legacy', undefined, 'home/.claude.json', 'home/.claude/.claude.json', 'chrome'],
   ['default relocated', undefined, 'home/.claude/.config.json', 'home/.claude.json', 'chrome'],
+  ['empty override with a project decoy', '', 'home/.claude/.config.json', '.config.json', 'chrome'],
   ['custom legacy', 'custom', 'custom/.claude.json', 'home/.claude.json', 'chrome'],
   ['custom relocated', 'custom', 'custom/.config.json', 'custom/.claude.json', 'edge'],
 ])('connects and disconnects Claude Code with %s configuration', async (_label, override, target, inactive, browser) => {
@@ -118,7 +119,7 @@ it.skipIf(process.platform !== 'linux').each([
   const decoy = join(root, inactive);
   const home = join(root, 'home');
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'),
-    CLAUDE_CONFIG_DIR: override === undefined ? undefined : join(root, override) };
+    CLAUDE_CONFIG_DIR: override ? join(root, override) : override };
   const run = (...args: string[]) => exec(process.execPath, [cli, ...args], { cwd: root, env });
   const connection = ['claude-code', '--browser', browser];
   const server = browser === 'edge' ? 'bleib-edge' : 'bleib-extension';
@@ -132,6 +133,7 @@ it.skipIf(process.platform !== 'linux').each([
     await writeFile(decoy, competing);
 
     const opened = await run('connect', ...connection, ...registration);
+    expect(await readFile(decoy, 'utf8')).toBe(competing);
     const installed = await readFile(config, 'utf8');
     expect(JSON.parse(installed)).toMatchObject({
       ...other, mcpServers: { ...other.mcpServers, [server]: { type: 'stdio', command: process.execPath } },

@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { parseDocument } from 'yaml';
-import { clientConfigLocation, clientName, clients, setupSnippet } from './setup.js';
+import { claudeCodeConfigOverride, clientConfigLocation, clientName, clients, setupSnippet } from './setup.js';
 import type { McpClient } from './mcp-protocol.js';
 import { sha256, UserError } from './domain.js';
 
@@ -14,7 +14,8 @@ const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code'
 async function clientConfig(client: ReturnType<typeof clientName>, home: string) {
   const location = await clientConfigLocation(client, home);
   const path = resolve(home, location.replace(/^~\//, ''));
-  const root = client === 'claude-code' && process.env.CLAUDE_CONFIG_DIR !== undefined ? dirname(path) : home;
+  const override = client === 'claude-code' ? claudeCodeConfigOverride() : undefined;
+  const root = override ?? home;
   return { path, root };
 }
 
@@ -43,7 +44,7 @@ export async function installedClients(root = homedir(), executablePaths = (proc
   const detected = [];
   for (const client of clients) {
     const { path, root: configRoot } = await clientConfig(client, root);
-    const directory = client === 'claude-code' ? resolve(process.env.CLAUDE_CONFIG_DIR || join(root, '.claude')) : dirname(path);
+    const directory = client === 'claude-code' ? claudeCodeConfigOverride() ?? join(root, '.claude') : dirname(path);
     const command = client === 'claude-code' ? 'claude' : client === 'claude-desktop' ? '' : client;
     const binary = command && (await Promise.all(executablePaths.filter(Boolean).map(folder =>
       lstat(join(folder, command)).then(info => info.isFile() || info.isSymbolicLink(), () => false)))).some(Boolean);

@@ -21,9 +21,15 @@ export function clientName(input: string | undefined): Client {
   return client;
 }
 
+export function claudeCodeConfigOverride() {
+  const directory = process.env.CLAUDE_CONFIG_DIR;
+  // A nonempty override is required to select a directory outside the home.
+  return directory ? resolve(directory) : undefined;
+}
+
 export async function clientConfigLocation(client: Client, home: string) {
   if (client !== 'claude-code') return locations[client];
-  const override = process.env.CLAUDE_CONFIG_DIR;
+  const override = claudeCodeConfigOverride();
   const config = resolve(override ?? join(home, '.claude'), '.config.json');
   // Claude Code 2.1.334 prefers the relocated file once it exists.
   try {
@@ -33,7 +39,7 @@ export async function clientConfigLocation(client: Client, home: string) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
   }
-  return override ? resolve(override, '.claude.json') : '~/.claude.json';
+  return override ? join(override, '.claude.json') : '~/.claude.json';
 }
 
 export function setupSnippet(client: Client, home: string, credential: string, executable: string, cli: string) {

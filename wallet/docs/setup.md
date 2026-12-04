@@ -26,7 +26,7 @@ In the desktop app or the browser tab, open **AIs and tools → Installed tools*
 
 ### Claude Code browser connector
 
-Run `bleib connect claude-code` in the same environment as Claude Code. To remove its MCP entry, run `bleib disconnect claude-code` with the same `CLAUDE_CONFIG_DIR` and browser option you used to connect. Disconnect the app under **Settings → AIs and tools** in the extension to revoke its wallet access.
+Run `bleib connect claude-code` in the same environment as Claude Code. For Claude Code 2.1.334, unset an empty `CLAUDE_CONFIG_DIR` before starting Claude Code so it reads the same home config as bleib. To remove its MCP entry, run `bleib disconnect claude-code` with the same `CLAUDE_CONFIG_DIR` and browser option you used to connect. Disconnect the app under **Settings → AIs and tools** in the extension to revoke its wallet access.
 
 ### Manual CLI setup
 
