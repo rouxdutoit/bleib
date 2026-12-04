@@ -1,0 +1,145 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "header-too-large",
+      "description": "Read bounded size prefix before touching JSON",
+      "input": {
+        "kind": "frame",
+        "frame": {
+          "oversize": "header"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HEADER_LIMIT"
+      }
+    },
+    {
+      "id": "payload-too-large",
+      "description": "Reject 1 MiB plus one ciphertext byte before cryptography",
+      "input": {
+        "kind": "commit",
+        "before": "linked",
+        "frame": {
+          "source": "commitA",
+          "oversize": "payload"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "PAYLOAD_LIMIT"
+      }
+    },
+    {
+      "id": "snapshot-too-large",
+      "description": "Reject a snapshot exceeding 32 MiB before cryptography",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": {
+          "source": "snapshot",
+          "oversize": "payload"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "PAYLOAD_LIMIT"
+      }
+    },
+    {
+      "id": "128kib-worst-json",
+      "description": "128 KiB of valid Unicode with worst-case JSON escaping fits one commit",
+      "input": {
+        "kind": "boundaryCommit",
+        "recipe": "max-note"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": 490,
+          "body": 788730,
+          "frame": 789224,
+          "operations": 1
+        }
+      }
+    },
+    {
+      "id": "exact-1mib-ciphertext",
+      "description": "A three-note commit whose ciphertext is exactly 1 MiB verifies",
+      "input": {
+        "kind": "boundaryCommit",
+        "recipe": "max-commit"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": 490,
+          "body": 1048576,
+          "frame": 1049070,
+          "operations": 3
+        }
+      }
+    },
+    {
+      "id": "withdraw-reserve-50",
+      "description": "Fifty one-head withdrawals fit in one proposed 16 KiB ciphertext reserve commit",
+      "input": {
+        "kind": "withdraw-reserve",
+        "count": 50
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": 490,
+          "body": 9868,
+          "frame": 10362,
+          "operations": 50
+        }
+      }
+    },
+    {
+      "id": "operation-count",
+      "description": "A commit with 65 operations fails before encryption",
+      "input": {
+        "kind": "operationLimit",
+        "test": "too-many"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "OPS_LIMIT"
+      }
+    },
+    {
+      "id": "note-overflow",
+      "description": "A note larger than 128 KiB is rejected by the operation schema",
+      "input": {
+        "kind": "operationLimit",
+        "test": "note-too-large"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SHAPE"
+      }
+    }
+  ]
+}

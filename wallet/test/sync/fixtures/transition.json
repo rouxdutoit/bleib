@@ -1,0 +1,481 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "epoch-wrapper",
+      "description": "Current hybrid epoch identity sealed to the active install",
+      "input": {
+        "kind": "wrapper",
+        "before": "tail",
+        "frame": "wrapperA1"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "identity": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+          "header": 2280,
+          "body": 1828,
+          "frame": 4112,
+          "digest": "d220b10e42216bde07e36c73ccbbbdc4e962a8a9115770671ee75fb98df1e051"
+        }
+      }
+    },
+    {
+      "id": "survivor",
+      "description": "Survivor authenticates new snapshot, epoch and retained causality",
+      "input": {
+        "kind": "transition",
+        "before": "revoked",
+        "frame": "transition"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 2,
+            "seq": 6,
+            "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000066",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d3"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d3",
+                    "title": "Fictional astronomy 3",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400003
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          },
+          "identity": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS"
+        }
+      }
+    },
+    {
+      "id": "revoked-signer",
+      "description": "Revoked member cannot sign the transition",
+      "input": {
+        "kind": "transition",
+        "before": "revoked",
+        "frame": "transitionRevoked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "REVOKED"
+      }
+    },
+    {
+      "id": "missing-wrapper",
+      "description": "Every survivor must have exactly one wrapper",
+      "input": {
+        "kind": "transition",
+        "before": "revoked",
+        "frame": "transitionMissing"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "WRAPPER_SET"
+      }
+    },
+    {
+      "id": "wrapper-to-revoked",
+      "description": "No wrapper may target a revoked member",
+      "input": {
+        "kind": "transition",
+        "before": "revoked",
+        "frame": "transitionToRevoked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "WRAPPER_TARGET"
+      }
+    },
+    {
+      "id": "two-surviving-installs",
+      "description": "Each of two surviving installs has an authenticated hybrid wrapper",
+      "input": {
+        "kind": "transition",
+        "before": "branchFrozen",
+        "frame": "branchTransition",
+        "snapshot": "branchSnapshot",
+        "wrapper": "wrapperC2",
+        "asSecondSurvivor": true
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 2,
+            "seq": 5,
+            "head": "de9e23a6c0ae8f73754cfde4157617c148fbeb065f67fa2bd064743529a2ca9a"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            },
+            {
+              "id": "00000000-0000-4000-8000-00000000000d",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          },
+          "identity": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS"
+        }
+      }
+    },
+    {
+      "id": "no-survivor",
+      "description": "Recovery key authorizes replacement roster and fresh epoch",
+      "input": {
+        "kind": "transition",
+        "before": "tail",
+        "frame": "recoveryTransition",
+        "snapshot": "recoverySnapshot",
+        "wrapper": "wrapperC2",
+        "recovery": true
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 2,
+            "seq": 5,
+            "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000d",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000066",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d3"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d3",
+                    "title": "Fictional astronomy 3",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400003
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          },
+          "identity": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS"
+        }
+      }
+    },
+    {
+      "id": "wrapper-classical-only",
+      "description": "Authenticated raw age negative at wrapper",
+      "input": {
+        "kind": "wrapper",
+        "before": "tail",
+        "frame": {
+          "source": "wrapperA1",
+          "age": "classical-only.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "wrapper-mixed-classical-first",
+      "description": "Authenticated raw age negative at wrapper",
+      "input": {
+        "kind": "wrapper",
+        "before": "tail",
+        "frame": {
+          "source": "wrapperA1",
+          "age": "mixed-classical-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "wrapper-mixed-hybrid-first",
+      "description": "Authenticated raw age negative at wrapper",
+      "input": {
+        "kind": "wrapper",
+        "before": "tail",
+        "frame": {
+          "source": "wrapperA1",
+          "age": "mixed-hybrid-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "wrapper-duplicate-hybrid",
+      "description": "Authenticated raw age negative at wrapper",
+      "input": {
+        "kind": "wrapper",
+        "before": "tail",
+        "frame": {
+          "source": "wrapperA1",
+          "age": "duplicate-hybrid.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "wrapper-classical-identity",
+      "description": "Classical identity cannot be used at wrapper",
+      "input": {
+        "kind": "wrapper",
+        "before": "tail",
+        "frame": "wrapperA1",
+        "identity": "classical"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "IDENTITY"
+      }
+    },
+    {
+      "id": "wrapper-classical-recipient",
+      "description": "Classical recipient cannot be used at wrapper",
+      "input": {
+        "kind": "sealClassical",
+        "ingress": "wrapper"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "RECIPIENT"
+      }
+    }
+  ]
+}

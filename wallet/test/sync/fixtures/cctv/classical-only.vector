@@ -1,0 +1,10 @@
+comment: Fictional Test Person at example.test. Raw age interop control classical-only
+expect: success
+payload: e98310d6331583a898ae03c010457879a7f678d5f3afca591fa727c3f21766c1
+identity: AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN
+
+age-encryption.org/v1
+-> X25519 lcZiBmBOSM0epfepAk9DuGZpZRbYzZbtb2ZT0Pi7Mw0
+yrGVmxDi2ArXQesXdHQ99KgsE9JZq9LggwOC25gKtpQ
+--- PONouS9CD3BqvyspZ2Uyobax7Rpc5LbkGNAWUidSoPI
+AÅan±+¿*S‹4µ;2MÒðYÞÏOŠ+X!¶¹ËU8u{bÑ‚.¥èÞN-&$æ üá…eµB,†$„ÀHqNÓ®ä²9šþoL…õœbŽÒê*nêFBEX

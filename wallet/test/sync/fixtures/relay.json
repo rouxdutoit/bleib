@@ -1,0 +1,3910 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "version-before-read-write",
+      "description": "Protocol and suite are checked before state access",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "head",
+            "data": null,
+            "credential": "b1",
+            "error": "UPDATE_REQUIRED",
+            "wire": {
+              "v": "bleib-sync/2"
+            }
+          },
+          {
+            "call": "append",
+            "data": "genesis",
+            "credential": "a1",
+            "error": "UNKNOWN_SUITE",
+            "wire": {
+              "suite": "bleib-sync-suite/2"
+            }
+          },
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "segments",
+            "data": [
+              0,
+              1
+            ]
+          },
+          {
+            "call": "segments",
+            "data": [
+              0,
+              33
+            ],
+            "credential": "a1",
+            "error": "PAGE_LIMIT"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "UPDATE_REQUIRED",
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "UNKNOWN_SUITE",
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 1,
+                "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "ok",
+            "state": [
+              {
+                "epoch": 1,
+                "seq": 1,
+                "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+              }
+            ],
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "reject",
+            "error": "PAGE_LIMIT",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "link-consumption",
+      "description": "Expiry, invalid consume MAC, and a single-use grant",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink",
+            "data": "wrong",
+            "credential": "a1",
+            "error": "MAC"
+          },
+          {
+            "call": "consumeLink",
+            "data": null,
+            "credential": "a1",
+            "error": "LINK_EXPIRED",
+            "at": 1796342700000
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "b1",
+            "error": "MEMBER"
+          },
+          {
+            "call": "consumeLink",
+            "data": "bad-receiver",
+            "credential": "a1",
+            "error": "SIGNATURE"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "consumeLink",
+            "data": null,
+            "credential": "a1",
+            "error": "LINK_CONSUMED"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "b1"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "MAC",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "LINK_EXPIRED",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "MEMBER",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "SIGNATURE",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "LINK_CONSUMED",
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 2,
+                "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "link-moved-head",
+      "description": "Data-only movement keeps approval while both installs sign the new roster position",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "append",
+            "data": "moveCommit"
+          },
+          {
+            "call": "consumeLink",
+            "data": null,
+            "credential": "none",
+            "error": "STALE_HEAD"
+          },
+          {
+            "call": "consumeLink",
+            "data": "moved",
+            "credential": "none"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "b1"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "996633a6f45a4eb1eece7801b725a042004b54c4929985f86682f3dcc1d32c40"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "996633a6f45a4eb1eece7801b725a042004b54c4929985f86682f3dcc1d32c40"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "STALE_HEAD",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "996633a6f45a4eb1eece7801b725a042004b54c4929985f86682f3dcc1d32c40"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "996633a6f45a4eb1eece7801b725a042004b54c4929985f86682f3dcc1d32c40"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "6d10db7035b9505bcf67dbff7a22eaf856cc4282afaae0002265eee635420e0b"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "6d10db7035b9505bcf67dbff7a22eaf856cc4282afaae0002265eee635420e0b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 3,
+                "head": "6d10db7035b9505bcf67dbff7a22eaf856cc4282afaae0002265eee635420e0b"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "6d10db7035b9505bcf67dbff7a22eaf856cc4282afaae0002265eee635420e0b"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "link-changed-roster",
+      "description": "A roster addition invalidates an outstanding grant even within the same epoch",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "registerLink",
+            "data": "second"
+          },
+          {
+            "call": "registerLink",
+            "data": "third"
+          },
+          {
+            "call": "consumeLink",
+            "data": "third"
+          },
+          {
+            "call": "consumeLink",
+            "data": "second",
+            "credential": "none",
+            "error": "LINK_MISMATCH"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "56c72bc6b8b117e3c3cc33a6530c1391f1855d683e6b81744f833e34830095c9",
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "ccf91c735b359d7cbda377c459c985e17e0dad3deebf47f49e51073a2bd8816a",
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "861b2b51daab4a84cb90c0f1c212de927eb9e884ab0d8c06db10c645bb6056cc"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "861b2b51daab4a84cb90c0f1c212de927eb9e884ab0d8c06db10c645bb6056cc"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "LINK_MISMATCH",
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "861b2b51daab4a84cb90c0f1c212de927eb9e884ab0d8c06db10c645bb6056cc"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "link-changed-epoch",
+      "description": "Rotation retires outstanding grants across epochs",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "registerLink",
+            "data": "second"
+          },
+          {
+            "call": "revoke"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "transition"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            }
+          },
+          {
+            "call": "downloadStage",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            }
+          },
+          {
+            "call": "confirmRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            }
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition"
+          },
+          {
+            "call": "consumeLink",
+            "data": "second",
+            "credential": "none",
+            "error": "LINK_UNKNOWN"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "a2"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "56c72bc6b8b117e3c3cc33a6530c1391f1855d683e6b81744f833e34830095c9",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "revoke",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "prepareRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "stageRotation",
+            "result": "ok",
+            "state": {
+              "snapshot": true,
+              "wrappers": 1
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "downloadStage",
+            "result": "ok",
+            "state": {
+              "snapshot": "0beef69eced0c1c1f4619e41e4f42a5b42525a77f009768554a62b24bc6ca9e8",
+              "wrappers": [
+                "00000000-0000-4000-8000-00000000000b"
+              ]
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "confirmRotation",
+            "result": "ok",
+            "state": true,
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "publishRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "reject",
+            "error": "LINK_UNKNOWN",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 2,
+                "seq": 6,
+                "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": "0beef69eced0c1c1f4619e41e4f42a5b42525a77f009768554a62b24bc6ca9e8",
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "privacy-compaction",
+      "description": "A verified replacement checkpoint prunes withdrawn payloads and older snapshots",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "publishSnapshot",
+            "data": "staleSnapshot"
+          },
+          {
+            "call": "append",
+            "data": "privacyWithdraw"
+          },
+          {
+            "call": "append",
+            "data": "privacyBackfill"
+          },
+          {
+            "call": "publishSnapshot",
+            "data": "privacyOnSnapshot"
+          },
+          {
+            "call": "append",
+            "data": "privacyDisable"
+          },
+          {
+            "call": "publishSnapshot",
+            "data": "privacyOffSnapshot"
+          },
+          {
+            "call": "storage"
+          },
+          {
+            "call": "downloadSnapshot",
+            "data": "privacyOffSnapshot"
+          },
+          {
+            "call": "confirmSnapshot",
+            "data": "privacyOffSnapshot"
+          },
+          {
+            "call": "prune",
+            "data": {
+              "frame": "privacyOffSnapshot",
+              "retireOlder": true
+            }
+          },
+          {
+            "call": "storage"
+          },
+          {
+            "call": "downloadSnapshot",
+            "data": "privacyOnSnapshot",
+            "credential": "a1",
+            "error": "PRUNED"
+          },
+          {
+            "call": "segments",
+            "data": [
+              0,
+              32
+            ],
+            "credential": "a1",
+            "error": "PRUNED"
+          },
+          {
+            "call": "commitments",
+            "data": [
+              "genesis",
+              "privacyDisable"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishSnapshot",
+            "result": "ok",
+            "state": "4ebb864ef273ec33b85c7b547d16cb58fbbafdeac4eff16942dec3686ee26d7c",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "753f51d411185c8ebc6aa55c9f146eefd01883956adab8e5300aa034f3519b88"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "753f51d411185c8ebc6aa55c9f146eefd01883956adab8e5300aa034f3519b88"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "4ecc3a3141471588662c51940e482c38f97c6b4d08f3559fbe3a5a32a9c36e8f"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "4ecc3a3141471588662c51940e482c38f97c6b4d08f3559fbe3a5a32a9c36e8f"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishSnapshot",
+            "result": "ok",
+            "state": "fbd7c23acc15e7f95fcc16006206931df78901bf8a24498c5c3e1644043dbc58",
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "4ecc3a3141471588662c51940e482c38f97c6b4d08f3559fbe3a5a32a9c36e8f"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishSnapshot",
+            "result": "ok",
+            "state": "742aa247321ac0af3b6470d0cc15bd5a5c09ab1eacf1ed21f4e3698b939b2a67",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "storage",
+            "result": "ok",
+            "state": {
+              "frames": 4,
+              "headers": 4,
+              "snapshots": 2,
+              "grants": 0,
+              "stages": 0,
+              "challenges": 0,
+              "published": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "downloadSnapshot",
+            "result": "ok",
+            "state": "742aa247321ac0af3b6470d0cc15bd5a5c09ab1eacf1ed21f4e3698b939b2a67",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "confirmSnapshot",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "prune",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "storage",
+            "result": "ok",
+            "state": {
+              "frames": 0,
+              "headers": 4,
+              "snapshots": 1,
+              "grants": 0,
+              "stages": 0,
+              "challenges": 0,
+              "published": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "downloadSnapshot",
+            "result": "reject",
+            "error": "PRUNED",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "reject",
+            "error": "PRUNED",
+            "state": "742aa247321ac0af3b6470d0cc15bd5a5c09ab1eacf1ed21f4e3698b939b2a67",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          },
+          {
+            "call": "commitments",
+            "result": "ok",
+            "state": [
+              {
+                "epoch": 1,
+                "seq": 2,
+                "head": "753f51d411185c8ebc6aa55c9f146eefd01883956adab8e5300aa034f3519b88"
+              },
+              {
+                "epoch": 1,
+                "seq": 3,
+                "head": "4ecc3a3141471588662c51940e482c38f97c6b4d08f3559fbe3a5a32a9c36e8f"
+              },
+              {
+                "epoch": 1,
+                "seq": 4,
+                "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+              }
+            ],
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "376994e1923c7b8f1803729ff0effc142c0605431c2d365ea8fea5cea49b59c6"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-erase",
+      "description": "Hosted account step-up enters the same durable fence without an install credential",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "publishSnapshot",
+            "data": "snapshot"
+          },
+          {
+            "call": "registerLink",
+            "data": "second"
+          },
+          {
+            "call": "issueRecovery",
+            "credential": "none"
+          },
+          {
+            "call": "storage"
+          },
+          {
+            "call": "accountErase",
+            "data": {
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000002"
+            },
+            "credential": "none",
+            "error": "VAULT"
+          },
+          {
+            "call": "accountErase",
+            "credential": "none"
+          },
+          {
+            "call": "storage"
+          },
+          {
+            "call": "accountErase",
+            "credential": "none"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "a1",
+            "error": "ERASED"
+          },
+          {
+            "call": "segments",
+            "data": [
+              0,
+              1
+            ],
+            "credential": "b1",
+            "error": "ERASED"
+          },
+          {
+            "call": "refresh",
+            "data": null,
+            "credential": "a1",
+            "error": "ERASED"
+          },
+          {
+            "call": "append",
+            "data": "genesis",
+            "credential": "a1",
+            "error": "ERASED"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishSnapshot",
+            "result": "ok",
+            "state": "cb74275b871ea26c36765f984ff2557c64899f038604af646e18b9e1e82680bd",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "56c72bc6b8b117e3c3cc33a6530c1391f1855d683e6b81744f833e34830095c9",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "issueRecovery",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "epoch": 1,
+              "nonce": "Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4",
+              "anchor": {
+                "epoch": 1,
+                "seq": 4,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+              },
+              "replacement": {
+                "id": "00000000-0000-4000-8000-00000000000d",
+                "sign": "kaKKC3Q4FZOk2UaVeSCJJq_IrYLIg5t2RDWbnrqaSzo",
+                "wrap": "age1pq13greynr33fte5qg2x6jrnf5hpsjs50k8pq76c9fz09ngzdf2x4rzu9a58agsf3uyy2r7pvgsrcyxe56tcazckesljdc6k5f7yc7874yywmk8dyzay5clu7ra4zttnpyvfu3tstfn7usdtughkatfv9ksjvp9dquwddcam6agd0vtu9gkdhcuxjrck43c94ermk39vm8vgr922jh4gd5t5dcc3a33r0zgetprfx9uv6vkyqkrzz5fy60prjzc2caesxwqear7gdjj5305fmnd4dk6v2e2s2accceps9d40vhvh095a9kz55xqs9j8r9k5nrdwgz2cljnltzyc7l4zgeqcwysmdf5cwpzj57nk7p4cuadf5tdpfgfuw4kc75wz9wcjws4qxjcs49mypffp47qzvwcep4c43r4f0qefegqgz2yvw9ap5x84cpqlnqnj6gjwf6vcaf39qxqhnaglrxpjnsrkdz6mnvv683mtfammk3x2udu2w4ccu6zjelxhjtlgkaa8tfwalrzspjcg0fe4z0nc545lnsm5avuu8zt8008mq5hv28c9w4vkhp6ljtug9np2ft8gs23vefyw26epcfmqvhxfkm4lx4rjgp7t3weu5kanj3ucv3s8ctdh5hqd5pjzp5y6m0rj23m4dvnhpg9dcrxsdtn64gx9gaujcwuxvyhg8cqpxxj4ja65cvsjj6p0c42zy5v0c6dnefevpjevkhd6rs8qrp9c4qag28ztcgktq8dawshrtp37wy6vxda4df0ufnstcwum4cme5evvgwuewhd39jq0y3x6wxtlj8nsg6f4re3f0xyjzs6vgafntqut9f83ckaevr5v5ddk8pns6et2a3hver9nfsyq0jw67kjkkuzm6j25xsfvn8ufsc2355jnc2ch3533fdegnwtyrdyldwqpewt4ekxfw9r6vzxsz5g75nqaqd5mhsemyncgke9td93ug0ruk0wyfxypw6eyt2n8g2nt9zs720akk4eudmea3gzv27k4g76hfsjky5he0pufy5alva0r63stteph2dknf6feygpaw5fgy3edd2rz8aajjqdkvfdrrtxekxrewaqclgrqt45thzsxwnxg0sfzdrvp2jkcjlhazfgxscjl24fx7ud4y0ykjvphxtzyy5vgmdgyt6ugctfnn2hm8tjwnfcef6xpdxzyqngqt5lagqm5yy38ptzkjvg4d6vxfzukhw6kx8yzhcanafjjrzuf06fghfph3gqju7c7klmcfpan09cyqjtxqjhz7x5ntka6chy3f5s4q8gz4vu907t0erp4d7lqk50hsfxqskmhzv9yy46p9usrnsj5jm5yfgglp235wgspv23qwa3dn0qrdx6nxkqs342ctqxn5r6qv3wnrz9pwyj0al9tqvevtc82h06pd93y644q0p9spq624dl5srwzagjqx6x8kpagwevjjwjgk0tewpqwl09ludajvegnvxh4vsfyfzvm4c6uv9xyq8r5pd5dvq85j25amv9w88q8znrn5svfeyezes9e85mvzdzmfg3xygl92zsl2vuuf7ajdkkx85q2j56rtfvlsaw50gav0lpkd0ms0nrep0m6rnzrwpjfx6tmzkn4q7gdqwq2d2dlm4n9l7ahmr9ewwutypz80wk80jf47dmrvml4xetf92dwa950p6f4424u5wv5nyc952vquk6mxq7ye0g5ynjkv2sqxfu04pc8p4as4ympkzvm4zxnryudzs8p9ya9ukqssq5f5y8y29du9qn4c7yykgfye49xdtk8czfuxa09qyur8d2fkh7gwqh7sj4v4fzhj464lkkyzsuxcw4e74ar5mag4jyfp7gahnmv9yf6zck7qf8de9mkfpv3mmcruak9sp7ztddx9u7g7uckm7g0xsvyfesp0k9hzdtd2ysd9d7r",
+                "status": "active"
+              },
+              "expires": 1796342700000
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "storage",
+            "result": "ok",
+            "state": {
+              "frames": 4,
+              "headers": 4,
+              "snapshots": 1,
+              "grants": 2,
+              "stages": 0,
+              "challenges": 1,
+              "published": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "accountErase",
+            "result": "reject",
+            "error": "VAULT",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "accountErase",
+            "result": "ok",
+            "state": true,
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "storage",
+            "result": "ok",
+            "state": {
+              "frames": 0,
+              "headers": 0,
+              "snapshots": 0,
+              "grants": 0,
+              "stages": 0,
+              "challenges": 0,
+              "published": false
+            },
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "accountErase",
+            "result": "ok",
+            "state": true,
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "ERASED",
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "reject",
+            "error": "ERASED",
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "refresh",
+            "result": "reject",
+            "error": "ERASED",
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "ERASED",
+            "pin": null,
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "stale-rebase-lost-ack-compaction",
+      "description": "A stale attempt can rebase. An accepted byte-identical retry survives competing writes and compaction",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitBStale",
+            "credential": "b1",
+            "error": "STALE_HEAD"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitAChanged",
+            "credential": "a1",
+            "error": "COUNTER_REUSED"
+          },
+          {
+            "call": "segments",
+            "data": [
+              1,
+              32
+            ]
+          },
+          {
+            "call": "publishSnapshot",
+            "data": "staleSnapshot",
+            "credential": "a1",
+            "error": "STALE_HEAD"
+          },
+          {
+            "call": "publishSnapshot",
+            "data": "snapshot"
+          },
+          {
+            "call": "prune",
+            "data": "snapshot",
+            "credential": "a1",
+            "error": "SNAPSHOT_UNCONFIRMED"
+          },
+          {
+            "call": "confirmSnapshot",
+            "data": "snapshot",
+            "credential": "a1",
+            "error": "SNAPSHOT_UNCONFIRMED"
+          },
+          {
+            "call": "downloadSnapshot",
+            "data": "snapshot"
+          },
+          {
+            "call": "confirmSnapshot",
+            "data": "snapshot"
+          },
+          {
+            "call": "prune",
+            "data": "snapshot"
+          },
+          {
+            "call": "segments",
+            "data": [
+              0,
+              32
+            ],
+            "credential": "b1",
+            "error": "PRUNED"
+          },
+          {
+            "call": "commitments",
+            "data": [
+              "genesis",
+              "commitB"
+            ]
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitAChanged",
+            "credential": "a1",
+            "error": "COUNTER_REUSED"
+          },
+          {
+            "call": "head"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "STALE_HEAD",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "COUNTER_REUSED",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "ok",
+            "state": [
+              {
+                "epoch": 1,
+                "seq": 2,
+                "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+              },
+              {
+                "epoch": 1,
+                "seq": 3,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+              },
+              {
+                "epoch": 1,
+                "seq": 4,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+              }
+            ],
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishSnapshot",
+            "result": "reject",
+            "error": "STALE_HEAD",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishSnapshot",
+            "result": "ok",
+            "state": "cb74275b871ea26c36765f984ff2557c64899f038604af646e18b9e1e82680bd",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "prune",
+            "result": "reject",
+            "error": "SNAPSHOT_UNCONFIRMED",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "confirmSnapshot",
+            "result": "reject",
+            "error": "SNAPSHOT_UNCONFIRMED",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "downloadSnapshot",
+            "result": "ok",
+            "state": "cb74275b871ea26c36765f984ff2557c64899f038604af646e18b9e1e82680bd",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "confirmSnapshot",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "prune",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "reject",
+            "error": "PRUNED",
+            "state": "cb74275b871ea26c36765f984ff2557c64899f038604af646e18b9e1e82680bd",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "commitments",
+            "result": "ok",
+            "state": [
+              {
+                "epoch": 1,
+                "seq": 2,
+                "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+              },
+              {
+                "epoch": 1,
+                "seq": 3,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+              },
+              {
+                "epoch": 1,
+                "seq": 4,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+              }
+            ],
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "COUNTER_REUSED",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 4,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": "cb74275b871ea26c36765f984ff2557c64899f038604af646e18b9e1e82680bd",
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "revocation-read-append-race",
+      "description": "Reads and appends before revoke succeed. Delivery or commit after the fence checks authorization again",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "segments",
+            "data": [
+              2,
+              1
+            ],
+            "credential": "b1"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "revoke",
+            "data": false,
+            "credential": "a1",
+            "error": "OWNER_AUTH"
+          },
+          {
+            "call": "revoke"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "b1",
+            "error": "REVOKED"
+          },
+          {
+            "call": "segments",
+            "data": [
+              2,
+              1
+            ],
+            "credential": "b1",
+            "error": "REVOKED"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1",
+            "error": "REVOKED"
+          },
+          {
+            "call": "append",
+            "data": "commitRevoked",
+            "credential": "b1",
+            "error": "REVOKED"
+          },
+          {
+            "call": "append",
+            "data": "commitFrozen",
+            "credential": "a1",
+            "error": "FROZEN"
+          },
+          {
+            "call": "registerLink",
+            "data": null,
+            "credential": "a1",
+            "error": "FROZEN"
+          },
+          {
+            "call": "head"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "segments",
+            "result": "ok",
+            "state": [
+              {
+                "epoch": 1,
+                "seq": 3,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+              }
+            ],
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "revoke",
+            "result": "reject",
+            "error": "OWNER_AUTH",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "revoke",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "REVOKED",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "segments",
+            "result": "reject",
+            "error": "REVOKED",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "REVOKED",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "REVOKED",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "FROZEN",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "registerLink",
+            "result": "reject",
+            "error": "FROZEN",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "rotation-interruption",
+      "description": "Each replayable stage preserves the frozen pointer. Publish switches epoch and data atomically",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "revoke"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a1",
+            "error": "ROTATION_STAGE"
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "transition"
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": []
+            }
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a1",
+            "error": "ROTATION_STAGE"
+          },
+          {
+            "call": "confirmRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            },
+            "credential": "a1",
+            "error": "ROTATION_STAGE"
+          },
+          {
+            "call": "downloadStage",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            },
+            "credential": "b1",
+            "error": "REVOKED"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": null,
+              "wrappers": [
+                "wrapperA2"
+              ]
+            }
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "transition"
+          },
+          {
+            "call": "downloadStage",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            }
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a1",
+            "error": "ROTATION_STAGE"
+          },
+          {
+            "call": "confirmRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            }
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "a1",
+            "error": "EPOCH"
+          },
+          {
+            "call": "refresh",
+            "data": null,
+            "credential": "b1",
+            "error": "MEMBER"
+          },
+          {
+            "call": "refresh",
+            "data": null,
+            "credential": "a2"
+          },
+          {
+            "call": "wrapper",
+            "data": null,
+            "credential": "a2"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a1",
+            "error": "EPOCH"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a2"
+          },
+          {
+            "call": "append",
+            "data": "commitA",
+            "credential": "a1",
+            "error": "EPOCH"
+          },
+          {
+            "call": "append",
+            "data": "commitA",
+            "credential": "a2",
+            "error": "UNAUTH_EPOCH"
+          },
+          {
+            "call": "append",
+            "data": "commitEpoch2",
+            "credential": "a2"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a2"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "a2"
+          },
+          {
+            "call": "erase",
+            "data": false,
+            "credential": "a2",
+            "error": "OWNER_AUTH"
+          },
+          {
+            "call": "erase",
+            "data": true,
+            "credential": "a2"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "a2",
+            "error": "ERASED"
+          },
+          {
+            "call": "append",
+            "data": "genesis",
+            "credential": "a1",
+            "error": "ERASED"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "revoke",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "publishRotation",
+            "result": "reject",
+            "error": "ROTATION_STAGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "prepareRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "stageRotation",
+            "result": "ok",
+            "state": {
+              "snapshot": true,
+              "wrappers": 0
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "publishRotation",
+            "result": "reject",
+            "error": "ROTATION_STAGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "confirmRotation",
+            "result": "reject",
+            "error": "ROTATION_STAGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "downloadStage",
+            "result": "reject",
+            "error": "REVOKED",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "stageRotation",
+            "result": "ok",
+            "state": {
+              "snapshot": true,
+              "wrappers": 1
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "prepareRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "downloadStage",
+            "result": "ok",
+            "state": {
+              "snapshot": "0beef69eced0c1c1f4619e41e4f42a5b42525a77f009768554a62b24bc6ca9e8",
+              "wrappers": [
+                "00000000-0000-4000-8000-00000000000b"
+              ]
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "publishRotation",
+            "result": "reject",
+            "error": "ROTATION_STAGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "confirmRotation",
+            "result": "ok",
+            "state": true,
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "publishRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "EPOCH",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "refresh",
+            "result": "reject",
+            "error": "MEMBER",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "refresh",
+            "result": "ok",
+            "state": {
+              "install": "00000000-0000-4000-8000-00000000000b",
+              "epoch": 2
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "wrapper",
+            "result": "ok",
+            "state": "e325642d832e3425d833b818a5dc292194c2e386303ba7c04cb804d71f8dbb29",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishRotation",
+            "result": "reject",
+            "error": "EPOCH",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "EPOCH",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "UNAUTH_EPOCH",
+            "pin": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 7,
+              "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 7,
+              "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 7,
+              "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 2,
+                "seq": 7,
+                "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": "0beef69eced0c1c1f4619e41e4f42a5b42525a77f009768554a62b24bc6ca9e8",
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 7,
+              "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+            },
+            "frozen": false
+          },
+          {
+            "call": "erase",
+            "result": "reject",
+            "error": "OWNER_AUTH",
+            "pin": {
+              "epoch": 2,
+              "seq": 7,
+              "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+            },
+            "frozen": false
+          },
+          {
+            "call": "erase",
+            "result": "ok",
+            "state": true,
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "ERASED",
+            "pin": null,
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "reject",
+            "error": "ERASED",
+            "pin": null,
+            "frozen": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "rotation-bad-stage",
+      "description": "Wrong wrapper and checkpoint cannot replace a live pointer",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "revoke"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "transition"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "rotationSnapshot",
+              "wrappers": [
+                "wrapperB2"
+              ]
+            },
+            "credential": "a1",
+            "error": "WRAPPER_TARGET"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000041",
+              "snapshot": "recoverySnapshot",
+              "wrappers": [
+                "wrapperA2"
+              ]
+            },
+            "credential": "a1",
+            "error": "MEMBER"
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "publishRotation",
+            "data": "transition",
+            "credential": "a1",
+            "error": "ROTATION_STAGE"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "revoke",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "prepareRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 6,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "stageRotation",
+            "result": "reject",
+            "error": "WRAPPER_TARGET",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "stageRotation",
+            "result": "reject",
+            "error": "MEMBER",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "publishRotation",
+            "result": "reject",
+            "error": "ROTATION_STAGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "53833929e59e024708252b207e21fbc0b5564cb96f93d462dd1fe7d63c113db5"
+            },
+            "frozen": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "second-revoke-during-freeze",
+      "description": "Another lost install can be fenced without publishing its staged wrapper",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "registerLink",
+            "data": "second"
+          },
+          {
+            "call": "consumeLink",
+            "data": "second"
+          },
+          {
+            "call": "revoke",
+            "data": "branchRevoke"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "branchTransition"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000043",
+              "snapshot": "branchSnapshot",
+              "wrappers": [
+                "wrapperA2",
+                "wrapperC2"
+              ]
+            }
+          },
+          {
+            "call": "revoke",
+            "data": "branchRevokeC"
+          },
+          {
+            "call": "head"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "branchTransition",
+            "credential": "a1",
+            "error": "STALE_HEAD"
+          },
+          {
+            "call": "downloadStage",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000043"
+            },
+            "credential": "a1",
+            "error": "ROTATION_STAGE"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "56c72bc6b8b117e3c3cc33a6530c1391f1855d683e6b81744f833e34830095c9",
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "e36de8b0b5269a2f10b2fea9f746e386b473b6894cff97b40fc48c4915533b74"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "e36de8b0b5269a2f10b2fea9f746e386b473b6894cff97b40fc48c4915533b74"
+            },
+            "frozen": false
+          },
+          {
+            "call": "revoke",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "2536d2d7746949b786cb745f1484ced04f06ab360dd3b8075b60f01599727ee8"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "2536d2d7746949b786cb745f1484ced04f06ab360dd3b8075b60f01599727ee8"
+            },
+            "frozen": true
+          },
+          {
+            "call": "prepareRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "de9e23a6c0ae8f73754cfde4157617c148fbeb065f67fa2bd064743529a2ca9a"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "2536d2d7746949b786cb745f1484ced04f06ab360dd3b8075b60f01599727ee8"
+            },
+            "frozen": true
+          },
+          {
+            "call": "stageRotation",
+            "result": "ok",
+            "state": {
+              "snapshot": true,
+              "wrappers": 2
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "2536d2d7746949b786cb745f1484ced04f06ab360dd3b8075b60f01599727ee8"
+            },
+            "frozen": true
+          },
+          {
+            "call": "revoke",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 1,
+                "seq": 5,
+                "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": null,
+              "frozen": true
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "prepareRotation",
+            "result": "reject",
+            "error": "STALE_HEAD",
+            "state": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+            },
+            "frozen": true
+          },
+          {
+            "call": "downloadStage",
+            "result": "reject",
+            "error": "ROTATION_STAGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 5,
+              "head": "a94b84fede90a28ff7812f1f85c05a61c84dd5e464a1bb849cbd1675c7674af5"
+            },
+            "frozen": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "recovery-no-survivor",
+      "description": "Challenge, staging, consume, rekey and replace every prior install atomically",
+      "input": {
+        "kind": "relay",
+        "steps": [
+          {
+            "call": "append",
+            "data": "genesis"
+          },
+          {
+            "call": "registerLink"
+          },
+          {
+            "call": "consumeLink"
+          },
+          {
+            "call": "append",
+            "data": "commitA"
+          },
+          {
+            "call": "append",
+            "data": "commitB",
+            "credential": "b1"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "recoveryTransition",
+            "credential": "none",
+            "error": "RECOVERY_CHALLENGE"
+          },
+          {
+            "call": "recoveryRead",
+            "data": {
+              "type": "head"
+            },
+            "credential": "none",
+            "error": "RECOVERY_CHALLENGE"
+          },
+          {
+            "call": "issueRecovery",
+            "credential": "none"
+          },
+          {
+            "call": "recoveryRead",
+            "data": {
+              "type": "head"
+            },
+            "credential": "none"
+          },
+          {
+            "call": "prepareRotation",
+            "data": "recoveryTransition",
+            "credential": "none",
+            "error": "RECOVERY_EXPIRED",
+            "at": 1796342700000
+          },
+          {
+            "call": "prepareRotation",
+            "data": "recoveryTransition",
+            "credential": "none"
+          },
+          {
+            "call": "stageRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000042",
+              "snapshot": "recoverySnapshot",
+              "wrappers": [
+                "wrapperC2"
+              ],
+              "recovery": true
+            },
+            "credential": "none"
+          },
+          {
+            "call": "downloadStage",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000042",
+              "snapshot": "recoverySnapshot",
+              "wrappers": [
+                "wrapperC2"
+              ],
+              "recovery": true
+            },
+            "credential": "none"
+          },
+          {
+            "call": "confirmRotation",
+            "data": {
+              "rotation": "00000000-0000-4000-8000-000000000042",
+              "snapshot": "recoverySnapshot",
+              "wrappers": [
+                "wrapperC2"
+              ],
+              "recovery": true
+            },
+            "credential": "none"
+          },
+          {
+            "call": "publishRotation",
+            "data": "recoveryTransition",
+            "credential": "none"
+          },
+          {
+            "call": "publishRotation",
+            "data": "recoveryTransition",
+            "credential": "none"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "a1",
+            "error": "MEMBER"
+          },
+          {
+            "call": "head",
+            "data": null,
+            "credential": "c2"
+          },
+          {
+            "call": "wrapper",
+            "data": null,
+            "credential": "c2"
+          }
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": [
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "registerLink",
+            "result": "ok",
+            "state": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+            "pin": {
+              "epoch": 1,
+              "seq": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+            },
+            "frozen": false
+          },
+          {
+            "call": "consumeLink",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 2,
+              "head": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 3,
+              "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+            },
+            "frozen": false
+          },
+          {
+            "call": "append",
+            "result": "ok",
+            "state": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "prepareRotation",
+            "result": "reject",
+            "error": "RECOVERY_CHALLENGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "recoveryRead",
+            "result": "reject",
+            "error": "RECOVERY_CHALLENGE",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "issueRecovery",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "epoch": 1,
+              "nonce": "Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4",
+              "anchor": {
+                "epoch": 1,
+                "seq": 4,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+              },
+              "replacement": {
+                "id": "00000000-0000-4000-8000-00000000000d",
+                "sign": "kaKKC3Q4FZOk2UaVeSCJJq_IrYLIg5t2RDWbnrqaSzo",
+                "wrap": "age1pq13greynr33fte5qg2x6jrnf5hpsjs50k8pq76c9fz09ngzdf2x4rzu9a58agsf3uyy2r7pvgsrcyxe56tcazckesljdc6k5f7yc7874yywmk8dyzay5clu7ra4zttnpyvfu3tstfn7usdtughkatfv9ksjvp9dquwddcam6agd0vtu9gkdhcuxjrck43c94ermk39vm8vgr922jh4gd5t5dcc3a33r0zgetprfx9uv6vkyqkrzz5fy60prjzc2caesxwqear7gdjj5305fmnd4dk6v2e2s2accceps9d40vhvh095a9kz55xqs9j8r9k5nrdwgz2cljnltzyc7l4zgeqcwysmdf5cwpzj57nk7p4cuadf5tdpfgfuw4kc75wz9wcjws4qxjcs49mypffp47qzvwcep4c43r4f0qefegqgz2yvw9ap5x84cpqlnqnj6gjwf6vcaf39qxqhnaglrxpjnsrkdz6mnvv683mtfammk3x2udu2w4ccu6zjelxhjtlgkaa8tfwalrzspjcg0fe4z0nc545lnsm5avuu8zt8008mq5hv28c9w4vkhp6ljtug9np2ft8gs23vefyw26epcfmqvhxfkm4lx4rjgp7t3weu5kanj3ucv3s8ctdh5hqd5pjzp5y6m0rj23m4dvnhpg9dcrxsdtn64gx9gaujcwuxvyhg8cqpxxj4ja65cvsjj6p0c42zy5v0c6dnefevpjevkhd6rs8qrp9c4qag28ztcgktq8dawshrtp37wy6vxda4df0ufnstcwum4cme5evvgwuewhd39jq0y3x6wxtlj8nsg6f4re3f0xyjzs6vgafntqut9f83ckaevr5v5ddk8pns6et2a3hver9nfsyq0jw67kjkkuzm6j25xsfvn8ufsc2355jnc2ch3533fdegnwtyrdyldwqpewt4ekxfw9r6vzxsz5g75nqaqd5mhsemyncgke9td93ug0ruk0wyfxypw6eyt2n8g2nt9zs720akk4eudmea3gzv27k4g76hfsjky5he0pufy5alva0r63stteph2dknf6feygpaw5fgy3edd2rz8aajjqdkvfdrrtxekxrewaqclgrqt45thzsxwnxg0sfzdrvp2jkcjlhazfgxscjl24fx7ud4y0ykjvphxtzyy5vgmdgyt6ugctfnn2hm8tjwnfcef6xpdxzyqngqt5lagqm5yy38ptzkjvg4d6vxfzukhw6kx8yzhcanafjjrzuf06fghfph3gqju7c7klmcfpan09cyqjtxqjhz7x5ntka6chy3f5s4q8gz4vu907t0erp4d7lqk50hsfxqskmhzv9yy46p9usrnsj5jm5yfgglp235wgspv23qwa3dn0qrdx6nxkqs342ctqxn5r6qv3wnrz9pwyj0al9tqvevtc82h06pd93y644q0p9spq624dl5srwzagjqx6x8kpagwevjjwjgk0tewpqwl09ludajvegnvxh4vsfyfzvm4c6uv9xyq8r5pd5dvq85j25amv9w88q8znrn5svfeyezes9e85mvzdzmfg3xygl92zsl2vuuf7ajdkkx85q2j56rtfvlsaw50gav0lpkd0ms0nrep0m6rnzrwpjfx6tmzkn4q7gdqwq2d2dlm4n9l7ahmr9ewwutypz80wk80jf47dmrvml4xetf92dwa950p6f4424u5wv5nyc952vquk6mxq7ye0g5ynjkv2sqxfu04pc8p4as4ympkzvm4zxnryudzs8p9ya9ukqssq5f5y8y29du9qn4c7yykgfye49xdtk8czfuxa09qyur8d2fkh7gwqh7sj4v4fzhj464lkkyzsuxcw4e74ar5mag4jyfp7gahnmv9yf6zck7qf8de9mkfpv3mmcruak9sp7ztddx9u7g7uckm7g0xsvyfesp0k9hzdtd2ysd9d7r",
+                "status": "active"
+              },
+              "expires": 1796342700000
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "recoveryRead",
+            "result": "ok",
+            "state": {
+              "pin": {
+                "epoch": 1,
+                "seq": 4,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+              },
+              "snapshot": null
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "prepareRotation",
+            "result": "reject",
+            "error": "RECOVERY_EXPIRED",
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "prepareRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "stageRotation",
+            "result": "ok",
+            "state": {
+              "snapshot": true,
+              "wrappers": 1
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "downloadStage",
+            "result": "ok",
+            "state": {
+              "snapshot": "0e6d36878362b8885136f417addb33be19624561a90f8220fd57a9b520172761",
+              "wrappers": [
+                "00000000-0000-4000-8000-00000000000d"
+              ]
+            },
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "confirmRotation",
+            "result": "ok",
+            "state": true,
+            "pin": {
+              "epoch": 1,
+              "seq": 4,
+              "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "frozen": false
+          },
+          {
+            "call": "publishRotation",
+            "result": "ok",
+            "state": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "reject",
+            "error": "MEMBER",
+            "pin": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "frozen": false
+          },
+          {
+            "call": "head",
+            "result": "ok",
+            "state": {
+              "v": "bleib-sync/1",
+              "suite": "bleib-sync-suite/1",
+              "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+              "vault": "00000000-0000-4000-8000-000000000001",
+              "pin": {
+                "epoch": 2,
+                "seq": 5,
+                "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+              },
+              "minimum": "bleib-sync/1",
+              "snapshot": "0e6d36878362b8885136f417addb33be19624561a90f8220fd57a9b520172761",
+              "frozen": false
+            },
+            "pin": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "frozen": false
+          },
+          {
+            "call": "wrapper",
+            "result": "ok",
+            "state": "96da5e7862845faca29f6df1f7666d780f7523381bfdcc395e6680e5f0ee4972",
+            "pin": {
+              "epoch": 2,
+              "seq": 5,
+              "head": "bd0d37bbb6bb2027e1e561e4dd4ea0cc040e1663dc7317a5928dfdb7efe293bc"
+            },
+            "frozen": false
+          }
+        ]
+      }
+    }
+  ]
+}

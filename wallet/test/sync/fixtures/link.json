@@ -1,0 +1,325 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "owner-code",
+      "description": "One 128-bit claim with grouped Crockford digits and checksum",
+      "input": {
+        "kind": "link-code"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "claim": "AT09PT09PT09PT09PT09PQ",
+          "locator": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+          "claimKey": "SN7qYUkil2_vSgTmOjWUnngVjC-Cy-ezLSj80sAXuTM"
+        }
+      }
+    },
+    {
+      "id": "confusable-code",
+      "description": "Lowercase and I/L/O confusables resolve to 1/1/0",
+      "input": {
+        "kind": "link-code",
+        "code": "oi7my-ktf9x-7mykt-f9x7m-yktf9xr"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "claim": "AT09PT09PT09PT09PT09PQ",
+          "locator": "0c1c4ee27dc3445ca45eb9682468ee9a777715868383663004e7cd58fe7eb5da",
+          "claimKey": "SN7qYUkil2_vSgTmOjWUnngVjC-Cy-ezLSj80sAXuTM"
+        }
+      }
+    },
+    {
+      "id": "checksum",
+      "description": "Mistyped checksum fails before looking up the request",
+      "input": {
+        "kind": "link-code",
+        "code": "017MY-KTF9X-7MYKT-F9X7M-YKTF9X0"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "LINK_CODE"
+      }
+    },
+    {
+      "id": "request",
+      "description": "The approving screen authenticates the request before showing the receiving device name",
+      "input": {
+        "kind": "link-request",
+        "now": 1796342400000
+      },
+      "expect": {
+        "result": "ok",
+        "state": "Fictional Receiver"
+      }
+    },
+    {
+      "id": "wrong-code",
+      "description": "A different valid code fails to match the pending request",
+      "input": {
+        "kind": "link-request",
+        "code": "01995-4MJJA-9954M-JJA99-54MJJAT",
+        "now": 1796342400000
+      },
+      "expect": {
+        "result": "reject",
+        "error": "LINK_UNKNOWN"
+      }
+    },
+    {
+      "id": "fresh-name-nonces",
+      "description": "Two real name-box encryptions use different random nonces",
+      "input": {
+        "kind": "link-random-nonces"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "distinctNonces": true
+        }
+      }
+    },
+    {
+      "id": "request-key-substitution",
+      "description": "A substituted receiver signing key invalidates the request MAC",
+      "input": {
+        "kind": "link-request",
+        "patch": {
+          "receiver": {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "sign": "kaKKC3Q4FZOk2UaVeSCJJq_IrYLIg5t2RDWbnrqaSzo",
+            "wrap": "age1pq1avv4072nzhzqs3v9y6mhx2ahc7es6wrephp6es4k2gq9m0qm5aughksxn2canzsthxnvkuwqruexy37tv8gk0jc4yectuc9kv5v3qc3x3nxqjg77epxg4p3hrruve8me0ggg983scar6exep0dcue6z3ea4twxstywl6v32yg4pxv2z2pudw8pl4dg7f8usm4e4rwekp2ylxwjguxk8dhj9l9l5pr9855vz5d83xyead66tafkd5wwdre0qyys9hg24ps9zjl2e5e3u6nef3ygmm3gzjn4257anqw5mvnlxpqd7lqkvw4s67e9x9s5rmzf9qpzt2a995g3j49stcsszyst0cndqt7w93wzucqmcyudr8yxcxzdnztdz52nqsqmkxggyf3jctw8knzsvvcw9vmg4ccjg9schpj2jhy5gukrpwrapm3hjfxjpadxahcwh3p72hyg34pd4cp6mddnlssqddljyxh6asgu0tdqtc2y0ks4ut3pdeaca324yggzf3qgazs5pusvtngpjnsleh8sqqqs9jxjpz2cvklfc53k2fv3q9dtv976wmpwy8mgw808drd7sqejxkc9smxd248wtxr4l69wgz5h77je59vu5th2upx74ted7h28rtk6z6pk6hg8jmk86t52ls09hpzfwfrcjkx3z3ph3nggly3y4npwt5vvt4hswfflvmnvvejnksks7ph4fk6m7qkrj8cgau90zh4fvjcejkt6cfg2lfx3apjleghxy83np9aqvuhd8nxz90hnkmcwnyk9vpchvelw46q3txcxajvy8u3e33mzgxtj3ppfdd3j22hq87krrqwr7ftqa8c7uupycc2vjkjpe5qgdj8q9zsnyfyx9y7xu7656pq97y592v8lrz5sucsvl6v8py8j2qca989smdvsdaw087duru4qmjnd7fqkadqhvxeqsjgyrg0kj3jv6y2txwexkpnxfc59uqapwyd2ye8sd5wl440zve46u63cc3p0msszyaytncqp6zrway2cusvkq5nkntv54kzfl9lvszgkxqr6v33845v5pvzx92tztrefqgyd5u055qrtfyrp8uly7tfaj8lx89yqysv3vnl3n5sug5fafy6cakcy6vxwtgfjdnwspd7s9phlgqfwkesglgfg0rzz65s0qqcd2585y9gutm6d7l7wrt5hg37xmcc3jey6tax67rfz9tvxtttss4e8x5vn7vjyy4463rz0w2dtr5vfdarfh55q55acrywu3euwa8szr6d9r9fquw6c3xkm9e5dakgp0mkwv0wggux6ztu6jv90endrafxvejlgj05wemqg45es8x54u9q3782s80s9t52gj6tmppjx8uk3u3vk6thgehrwjk892mc5jht92j7jy03mrmsmys7wee2692h2zp79vcujfyw0230jcc84swgwnwvqy7rgyw7synvj4j3hmr24r2uawncsjqd5purjzjngfzk65jpqkyumqgeemk34sg4yskqd8ptspexgpwpkt5x655n79f2rqykk02q4p79092pm7jt2tlndvjysg82zry6nyu4x5s5j3xfppmj4tv6a6symy4hcssfc0l9pngh24ah096q2kzrf34tmzc9guzuzeaq8rxcsprtpx9gmvq0wmlkg2tdp58z5ak6tkkcw8ljjdwwjpqnv3sc4pjm4qcy5yrj2u9v5ce69zc62nk2aft2x74zdsdrzj777dehqm9pdvvs2ya4xuqjrpuudx8p3yqhmlg3mygsqn52clu77f3mvduc8zs0yl6wfqlnxf9suy2uequ7ftvxynzhszghfjsdqtjms44kfhlq2rmykj6tzpc4qm0ha0z8ec62aktgy7u9mk5uv5fwen8qvm38cj6j3jrgyjm3wzva0zx327lwe486wk5jfvxeqr3wypcmew3",
+            "status": "active"
+          }
+        },
+        "now": 1796342400000
+      },
+      "expect": {
+        "result": "reject",
+        "error": "MAC"
+      }
+    },
+    {
+      "id": "grant",
+      "description": "The receiving screen authenticates grant signature and MAC before opening the identity",
+      "input": {
+        "kind": "link",
+        "frame": "grant"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "identity": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+          "pin": {
+            "epoch": 1,
+            "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d",
+            "seq": 1
+          },
+          "approverName": "Fictional Approver",
+          "header": 5328,
+          "body": 1864,
+          "frame": 7196,
+          "digest": "08020ecac75f40aff22a46066b4156df82b8ad729596e5b38499635a9613ed61"
+        }
+      }
+    },
+    {
+      "id": "outsider-grant",
+      "description": "A valid signature by a non-member conveys no authority",
+      "input": {
+        "kind": "link",
+        "frame": "grantNonMember"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "MEMBER"
+      }
+    },
+    {
+      "id": "member-without-claim",
+      "description": "A member signature without the claim MAC cannot open a grant",
+      "input": {
+        "kind": "link",
+        "frame": "grantMemberWithoutClaim"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "MAC"
+      }
+    },
+    {
+      "id": "expired",
+      "description": "At expiry the grant is unusable",
+      "input": {
+        "kind": "link",
+        "frame": "grant",
+        "now": 1796342700000
+      },
+      "expect": {
+        "result": "reject",
+        "error": "LINK_EXPIRED"
+      }
+    },
+    {
+      "id": "moved",
+      "description": "A data-only ancestor proof keeps the grant usable",
+      "input": {
+        "kind": "link",
+        "frame": "grant",
+        "before": "moved",
+        "ancestry": [
+          "moveCommit"
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "identity": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+          "pin": {
+            "epoch": 1,
+            "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d",
+            "seq": 1
+          },
+          "approverName": "Fictional Approver",
+          "header": 5328,
+          "body": 1864,
+          "frame": 7196,
+          "digest": "08020ecac75f40aff22a46066b4156df82b8ad729596e5b38499635a9613ed61"
+        }
+      }
+    },
+    {
+      "id": "moved-no-proof",
+      "description": "A higher head with no ancestry evidence requires a fresh ceremony",
+      "input": {
+        "kind": "link",
+        "frame": "grant",
+        "before": "moved"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "LINK_MISMATCH"
+      }
+    },
+    {
+      "id": "changed-epoch",
+      "description": "An epoch change requires a fresh ceremony",
+      "input": {
+        "kind": "link",
+        "frame": "grant",
+        "before": "rotated"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "LINK_MISMATCH"
+      }
+    },
+    {
+      "id": "link-grant-classical-only",
+      "description": "Authenticated raw age negative at link-grant",
+      "input": {
+        "kind": "link",
+        "frame": {
+          "source": "grant",
+          "age": "classical-only.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "link-grant-mixed-classical-first",
+      "description": "Authenticated raw age negative at link-grant",
+      "input": {
+        "kind": "link",
+        "frame": {
+          "source": "grant",
+          "age": "mixed-classical-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "link-grant-mixed-hybrid-first",
+      "description": "Authenticated raw age negative at link-grant",
+      "input": {
+        "kind": "link",
+        "frame": {
+          "source": "grant",
+          "age": "mixed-hybrid-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "link-grant-duplicate-hybrid",
+      "description": "Authenticated raw age negative at link-grant",
+      "input": {
+        "kind": "link",
+        "frame": {
+          "source": "grant",
+          "age": "duplicate-hybrid.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "link-grant-classical-identity",
+      "description": "Classical identity cannot be used at link-grant",
+      "input": {
+        "kind": "link",
+        "frame": "grant",
+        "identity": "classical"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "IDENTITY"
+      }
+    },
+    {
+      "id": "link-grant-classical-recipient",
+      "description": "Classical recipient cannot be used at link-grant",
+      "input": {
+        "kind": "sealClassical",
+        "ingress": "link-grant"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "RECIPIENT"
+      }
+    }
+  ]
+}
