@@ -303,7 +303,7 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     const pane = await settingsBackup(owner);
     await pane.getByRole('button', { name: 'Restore from Backup…', exact: true }).click();
     const sheet = owner.getByRole('dialog', { name: 'Restore a Backup' });
-    // 0.9.11 P2: each file is read before it gets its tick, and a file that isn't one says what it isn't.
+    // Each picker validates the file before showing its tick and names the required format on failure.
     const notes = join(path, '..', 'notes.txt');
     await writeFile(notes, 'Shopping: oat milk, lemons.\n');
     const pick = async (name, file) => {
@@ -313,12 +313,12 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     const notice = sheet.locator('.file-notice');
     const ticks = () => sheet.locator('.file-selection').evaluateAll(nodes => nodes.map(node => node.textContent));
     await pick('Choose Encrypted Backup…', notes);
-    await notice.getByText('This isn’t a bleib backup.', { exact: true }).waitFor();
+    await notice.getByText('Choose a bleib backup file that uses hybrid encryption.', { exact: true }).waitFor();
     assert.deepEqual(await ticks(), ['', ''], 'a file that isn’t a backup got its tick');
     await pick('Choose Encrypted Backup…', files.download);
     await waitFor(async () => (await ticks())[0] === 'backup.age' && await notice.textContent() === '', 'the backup got no tick');
     await pick('Choose Recovery Kit…', files.download);
-    await notice.getByText('This isn’t a recovery kit.', { exact: true }).waitFor();
+    await notice.getByText('Choose a recovery kit file from a bleib that uses hybrid encryption.', { exact: true }).waitFor();
     assert.deepEqual(await ticks(), ['backup.age', ''], 'a backup chosen as the recovery kit got its tick');
     assert.equal(await sheet.getByRole('button', { name: 'Open Backup', exact: true }).isDisabled(), true);
     await chooseFiles(owner, sheet, files.download, files.kit);
