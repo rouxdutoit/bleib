@@ -55,7 +55,7 @@ Use the same details with ChatGPT, Claude and Gemini, decide what to share and s
 - Payments and agent mandates for purchases — later, building on AP2 / EUDI delegation
 - Native phone apps and a Safari extension at launch. Phones use the hosted web wallet and the Claude and ChatGPT apps through connectors. Safari needs a separate Apple build and comes later.
 - The companion on Windows at launch. It follows soon after (it needs native work).
-- The Gemini consumer app at launch. Gemini CLI is supported at launch; the consumer app follows where Google allows custom apps.
+- A connector inside the Gemini consumer app at launch. The extension works on gemini.google.com and Gemini CLI is supported at launch; a Gemini app connector follows where Google allows custom apps.
 - Keyboard, sealed server, simultaneous phone apps and public relay infrastructure.
 - Promising anonymity or legal compliance — we promise evidence only
 
@@ -101,7 +101,7 @@ Use the same details with ChatGPT, Claude and Gemini, decide what to share and s
 | Launch everywhere at once, free for users: extensions, companion and CLIs and encrypted sync in wave 1; the Claude and ChatGPT connectors and the phone web wallet in wave 2 | A complete launch across every surface, like a password manager's, is more credible than a pilot; free keeps trust ahead of funded closed rivals | ✓ Decided 4 Dec 2026 |
 | D1 Browsers at launch: Chrome, Edge and Firefox. Safari later | Safari needs a separate Apple extension build and App Store account | ✓ Decided 4 Dec 2026 |
 | D2 Companion at launch: Linux and macOS (signed and notarised). Windows soon after | Windows needs native work | ✓ Decided 4 Dec 2026 |
-| D3 Gemini: Gemini CLI at launch. The consumer Gemini app after launch, or as a preview only where Google allows custom apps | Google limits custom apps by country, age, language and developer mode | ✓ Decided 4 Dec 2026 |
+| D3 Gemini: the extension on gemini.google.com and Gemini CLI at launch. A connector inside the consumer Gemini app after launch, or as a preview only where Google allows custom apps | Google limits custom apps by country, age, language and developer mode | ✓ Decided 4 Dec 2026 |
 | D4 Phones at launch: the hosted web wallet (installable) plus the Claude and ChatGPT apps through connectors. Native phone apps later | Reaches phones without two native apps and their store reviews | ✓ Decided 4 Dec 2026 |
 | D5 A deletion on one device and an offline edit on another: the detail stays out of use until the owner restores it | Never share something the owner deleted | ✓ Decided 4 Dec 2026 |
 | D6 Hosting: the Cloudflare Workers paid plan; bleib carries the cost | The free plan's CPU limit is too tight for hybrid encryption on multi-item requests, and sync is free for users | ✓ Decided 4 Dec 2026 |
