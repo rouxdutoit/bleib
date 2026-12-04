@@ -63,12 +63,12 @@ const sync: Record<Lang, DocPage> = {
       },
       {
         h: 'If you lose a device',
-        blocks: [{ p: 'Choose “Remove and protect” on another unlocked device. bleib cuts off the lost device and moves your other devices to new keys.' }],
+        blocks: [{ p: 'Choose “Remove and protect” on another unlocked device. bleib cuts off the lost device and moves your other devices to new keys. Your old sync recovery kit then stops working, so save the new one bleib offers.' }],
       },
       {
         h: 'If every device is gone',
         blocks: [
-          { p: 'Download your sync recovery kit and keep it offline. You can also print it. Use it to recover your synced memory on a new device if you lose all your old devices.' },
+          { p: 'Download your sync recovery kit and keep it offline. You can also print it. Use it to recover your synced memory on a new device if you lose all your old devices. After you recover, save the new kit bleib offers, because the old one stops working.' },
           { p: 'Your encrypted backup and its recovery kit can still restore your memory offline, without a bleib server.' },
         ],
       },
@@ -117,12 +117,12 @@ const sync: Record<Lang, DocPage> = {
       },
       {
         h: 'Wenn du ein Gerät verlierst',
-        blocks: [{ p: 'Wähle auf einem anderen entsperrten Gerät „Entfernen und schützen“. bleib trennt das verlorene Gerät von der Synchronisierung und stellt deine anderen Geräte auf neue Schlüssel um.' }],
+        blocks: [{ p: 'Wähle auf einem anderen entsperrten Gerät „Entfernen und schützen“. bleib trennt das verlorene Gerät von der Synchronisierung und stellt deine anderen Geräte auf neue Schlüssel um. Dein bisheriges Wiederherstellungspaket für die Synchronisierung funktioniert danach nicht mehr. Speichere das neue, das bleib dir anbietet.' }],
       },
       {
         h: 'Wenn alle Geräte verloren sind',
         blocks: [
-          { p: 'Lade dein Wiederherstellungspaket für die Synchronisierung herunter und bewahre es offline auf. Du kannst es auch ausdrucken. Damit holst du dein synchronisiertes Gedächtnis auf einem neuen Gerät zurück, wenn du alle bisherigen Geräte verlierst.' },
+          { p: 'Lade dein Wiederherstellungspaket für die Synchronisierung herunter und bewahre es offline auf. Du kannst es auch ausdrucken. Damit holst du dein synchronisiertes Gedächtnis auf einem neuen Gerät zurück, wenn du alle bisherigen Geräte verlierst. Speichere danach das neue Paket, das bleib dir anbietet, denn das alte funktioniert dann nicht mehr.' },
           { p: 'Mit deiner verschlüsselten Sicherung und dem dazugehörigen Wiederherstellungspaket kannst du dein Gedächtnis weiterhin offline wiederherstellen, ganz ohne bleib-Server.' },
         ],
       },
