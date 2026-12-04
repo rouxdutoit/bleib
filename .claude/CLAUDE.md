@@ -89,12 +89,9 @@ Do not make direct repo edits outside a GSD workflow unless the user explicitly 
 > This section is managed by `generate-claude-profile` -- do not edit manually.
 <!-- GSD:profile-end -->
 
-## Build Workflow (founder instruction, 24 Nov 2026)
+## Build workflow
 
-- **Codex builds, Claude supervises.** Implementation is done by the Codex CLI with model `gpt-6.2-sol` at reasoning effort `high`:
-  `codex exec -m gpt-6.2-sol -c model_reasoning_effort="high" -s workspace-write -c sandbox_workspace_write.network_access=true -C /home/roux/Documents/bleib --skip-git-repo-check "<brief>"`
-  (the binary is at `~/.local/opt/node-v24.22.2-linux-x64/bin/codex`; it is not on PATH).
-- Claude coordinates: turns each GSD plan into a self-contained brief (scope, files, acceptance criteria, what not to touch), runs Codex in the background, reviews every diff, verifies in the browser (desktop, 360px, reduced motion, keyboard, contrast), then commits or sends specific fixes back.
-- One Codex builder per set of files at a time.
+- Follow the [shared engineering workflow](../docs/engineering-workflow.md). Claude coordinates by default. Codex and Claude can each implement or independently review. Record ownership, the exact commit, verification and the next step on the pull request so either can take over.
+- Give each implementer a self-contained brief with scope, files and acceptance criteria. Use one writer per overlapping file set. The reviewer checks the diff and relevant acceptance evidence, including desktop, 360 px, reduced motion, keyboard and contrast for website UI changes.
 - Website: follow roze.ai's structure and pacing closely, but never copy its text, images, code or brand assets. Use bleib's own mark (`_archive/bleib-v0/bleib-landing/dist/images/bleib-symbol.svg`), Inter (OFL) and licensed imagery with credits recorded.
 - `_archive/` holds the parked October 2026 site and is not tracked; copy assets out of it, never edit it.
