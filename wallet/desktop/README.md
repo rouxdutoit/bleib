@@ -2,7 +2,7 @@
 
 `npm run build:desktop` in `wallet/` builds the desktop app for the system it runs on. On Linux it writes `extension/dist/desktop/bleib-wallet_<version>_<arch>.deb`. An npm prerelease such as `1.0.0-beta.1` becomes the Debian version `1.0.0~beta.1`, so it sorts before `1.0.0`.
 
-The build copies the running Node.js binary into the app, so it stops unless Node.js is the version pinned at the top of `build.mjs`. It prints the SHA-256 of the copied binary.
+The build copies the running Node.js binary into the app, so it stops unless Node.js is the version pinned at the top of `build.mjs`. Use the official build from nodejs.org: download `node-v24.22.2-linux-x64.tar.xz`, check it against that release's `SHASUMS256.txt`, and run the build with its `bin/node`. The build prints the SHA-256 of the copied binary. For linux-x64 it must be `904a6d3484241d466989f9df9ba3aab822b1496191bdb28230eb491a55c32a52`.
 
 ## Reproducible Linux package
 
@@ -24,7 +24,7 @@ Both lines must show the same SHA-256. If they differ, extract both with `dpkg-d
 Then check the package:
 
 - `dpkg-deb --info` shows the control fields.
-- `dpkg-deb --contents` lists every path as `root/root` with the same date, directories and programs as `rwxr-xr-x` and other files as `rw-r--r--`.
+- `dpkg-deb --contents` lists every path as `root/root` with the same date. Directories and programs show `rwxr-xr-x`, other files `rw-r--r--`. npm's command links in `node_modules/.bin` stay relative symlinks and show `rwxrwxrwx`, as every symlink does.
 - In a tree extracted with `dpkg-deb -R`, `md5sum -c DEBIAN/md5sums` passes.
 - `lintian bleib-wallet_*.deb` reports policy problems. A self-contained app in `/opt/bleib` expects some tags, such as `dir-or-file-in-opt`.
 

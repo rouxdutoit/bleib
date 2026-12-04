@@ -2,7 +2,7 @@ import { cp, mkdir, writeFile, chmod, rm, readdir, readFile, lstat, lutimes, ope
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { resolve, join } from 'node:path';
+import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { noticeFile } from '../tools/bundled-licences.mjs';
@@ -41,7 +41,7 @@ for (const line of (await readFile(join(pickAssets, 'SHA256SUMS'), 'utf8')).trim
   const [expected, name] = line.split(/\s+/u);
   if (await fileHash(join(pickAssets, name), 'sha256') !== expected) throw new Error(`Picker checksum did not match for ${name}.`);
 }
-await cp(join(wallet, 'picker'), join(resources, 'picker'), { recursive: true });
+await cp(join(wallet, 'picker'), join(resources, 'picker'), { recursive: true, filter: source => basename(source) !== '.gitattributes' });
 const extension = resolve(wallet, '../extension');
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit', env: { ...process.env, BLEIB_DESKTOP_OWNER: '1' } });
