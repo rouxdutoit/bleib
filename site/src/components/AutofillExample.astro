@@ -13,8 +13,8 @@ const preferences = lang === 'de'
   ? [hero.memory, 'Vegetarisch', 'Flüge am Morgen']
   : [hero.memory, 'Vegetarian', 'Morning flights'];
 const summary = lang === 'de'
-  ? `Du tippst „${hero.prompt}“ Dein bleib ergänzt die freigegebenen Vorlieben für einen Gangplatz, vegetarisches Essen und Flüge am Morgen.`
-  : `You type “${hero.prompt}” Your bleib adds your approved preferences for an aisle seat, vegetarian meals, and morning flights.`;
+  ? `Du tippst „${hero.prompt}“ und wählst „Hinzufügen“. Deine Vorlieben für einen Gangplatz, vegetarisches Essen und Flüge am Morgen kommen in die Nachricht.`
+  : `You type “${hero.prompt}” and choose Add. Your preferences for an aisle seat, vegetarian meals and morning flights go into the message.`;
 ---
 
 <div class="autofill-example" aria-describedby="autofill-example-summary" data-autofill-example>

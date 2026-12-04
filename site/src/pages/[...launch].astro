@@ -1,0 +1,19 @@
+---
+import type { GetStaticPaths } from 'astro';
+import Doc from '../layouts/Doc.astro';
+import { launchRoutes, routes, type Lang } from '../i18n/strings';
+
+export const getStaticPaths = (() => {
+  const keys = ['sync', 'install'] as const;
+  const languages = ['en', 'de'] as const satisfies readonly Lang[];
+  return keys.filter((page) => launchRoutes[page]).flatMap((page) =>
+    languages.map((lang) => ({
+      params: { launch: routes[page][lang].slice(1, -1) },
+      props: { lang, page },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+const { lang, page } = Astro.props;
+---
+<Doc {lang} {page} />

@@ -26,4 +26,20 @@ export const INSTALL = {
   /** Where those two links go (the bleib connector in each AI's own directory). */
   chatgptConnectorUrl: '',
   claudeConnectorUrl: '',
+  /** Download links for the released companion builds. */
+  linuxCompanionUrl: '',
+  macosCompanionUrl: '',
+  /** The installable web app, once LAUNCH.phone is on. */
+  phoneAppUrl: '',
+  /** Show a desktop app only after it passes release acceptance. */
+  desktopApps: [
+    { name: 'Claude Code', accepted: false },
+    { name: 'Codex CLI', accepted: false },
+    { name: 'Gemini CLI', accepted: false },
+    { name: 'Claude Desktop', accepted: false },
+    { name: 'Cursor', accepted: false },
+    { name: 'Antigravity CLI', accepted: false },
+    { name: 'OpenClaw', accepted: false },
+    { name: 'Hermes', accepted: false },
+  ],
 } as const;

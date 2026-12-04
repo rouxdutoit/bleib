@@ -1,11 +1,11 @@
 ---
 import Logo from './Logo.astro';
 import { INSTALL } from '../config/install';
-import { GITHUB_URL, routes, t, type Lang, type RouteKey } from '../i18n/strings';
+import { GITHUB_URL, launchRoutes, routes, t, type Lang, type RouteKey } from '../i18n/strings';
 
 interface Props { lang: Lang; page?: RouteKey }
 const { lang, page } = Astro.props;
-const { nav: copy, hero, launch, story } = t(lang);
+const { nav: copy, footer, story } = t(lang);
 const links = [
   { key: 'why', label: copy.why, href: routes.why[lang] },
   { key: 'how', label: page ? copy.how : story.label, href: page ? routes.how[lang] : '#features' },
@@ -27,10 +27,11 @@ const links = [
   <div class="opening-menu" id="opening-menu" popover="auto">
     <ul class="opening-menu-links" role="list">
       {links.map(({ key, label, href }) => <li><a href={href} aria-current={page === key ? 'page' : undefined}>{label}</a></li>)}
-      {page && (
+      {launchRoutes.sync && <li><a href={routes.sync[lang]} aria-current={page === 'sync' ? 'page' : undefined}>{footer.links.sync}</a></li>}
+      {(page || INSTALL.launched) && (
         <li class="opening-menu-action">
           {INSTALL.launched
-            ? <a href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</a>
+            ? <a href={routes.install[lang]} aria-current={page === 'install' ? 'page' : undefined}>{copy.early}</a>
             : <a href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</a>}
         </li>
       )}
@@ -40,7 +41,7 @@ const links = [
 
 <script>
   const nav = document.querySelector<HTMLElement>('[data-opening-nav]');
-  if (import.meta.env.BLEIB_SITE_LAUNCHED && (nav?.querySelector('[data-install]') || document.querySelector('[data-launch]'))) {
+  if (import.meta.env.BLEIB_SITE_LAUNCHED && document.querySelector('[data-launch], [data-open-installed]')) {
     void import('../scripts/launch').then((module) => module.initLaunch());
   }
 

@@ -1,3 +1,6 @@
+import { INSTALL } from '../config/install';
+import { LAUNCH } from '../config/launch';
+
 export type Lang = 'en' | 'de';
 
 /**
@@ -21,9 +24,17 @@ export const routes = {
   receipts: { en: '/receipts/', de: '/de/belege/' },
   standards: { en: '/standards/', de: '/de/standards/' },
   security: { en: '/security/', de: '/de/sicherheit/' },
+  sync: { en: '/sync/', de: '/de/sync/' },
+  install: { en: '/install/', de: '/de/installieren/' },
 } as const;
 
 export type RouteKey = keyof typeof routes;
+
+export const launchRoutes = { sync: LAUNCH.sync, install: INSTALL.launched };
+
+export const publishedRoutes = (Object.keys(routes) as RouteKey[]).filter(
+  (key) => key !== 'sync' && key !== 'install' || launchRoutes[key],
+);
 
 const en = {
   meta: {
@@ -174,7 +185,7 @@ const en = {
   footer: {
     dictionary: { language: 'German', pronounced: 'pronounced', meaning: 'stay; remain.' },
     cols: { product: 'Product', project: 'Project', legal: 'Legal' },
-    fine: 'AGPL-3.0-or-later · Spec Apache-2.0 · No cookies or analytics',
+    fine: 'AGPL-3.0-or-later · Specs Apache-2.0 · No cookies or analytics',
     label: 'Footer navigation',
     links: {
       why: 'Why bleib',
@@ -184,6 +195,8 @@ const en = {
       receipts: 'Receipts',
       standards: 'Standards',
       security: 'Security',
+      sync: 'Sync',
+      install: 'Install',
       developers: 'Developers',
       pricing: 'Pricing',
       privacy: 'Privacy',
@@ -343,7 +356,7 @@ const de: Strings = {
   footer: {
     dictionary: { language: 'Deutsch', pronounced: 'Aussprache', meaning: 'dableiben; erhalten bleiben.' },
     cols: { product: 'Produkt', project: 'Projekt', legal: 'Rechtliches' },
-    fine: 'AGPL-3.0-or-later · Spezifikation Apache-2.0 · Keine Cookies, keine Analyse',
+    fine: 'AGPL-3.0-or-later · Spezifikationen Apache-2.0 · Keine Cookies, keine Analyse',
     label: 'Fußzeilennavigation',
     links: {
       why: 'Warum bleib',
@@ -353,6 +366,8 @@ const de: Strings = {
       receipts: 'Belege',
       standards: 'Standards',
       security: 'Sicherheit',
+      sync: 'Synchronisieren',
+      install: 'Installieren',
       developers: 'Entwickler',
       pricing: 'Preise',
       privacy: 'Datenschutz',

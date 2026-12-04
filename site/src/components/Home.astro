@@ -14,7 +14,7 @@ const { lang } = Astro.props;
 const startLabel = INSTALL.launched
   ? (lang === 'de' ? 'Loslegen' : 'Get started')
   : (lang === 'de' ? 'So funktioniert bleib' : 'See how it works');
-const startHref = INSTALL.launched ? routes.how[lang] : '#memory-import';
+const startHref = INSTALL.launched ? routes.install[lang] : '#memory-import';
 const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const copy = lang === 'de' ? {
   openingLead: 'Wem gehört',
