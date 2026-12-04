@@ -2,7 +2,7 @@
 
 The person confirms the backup and recovery kit, picks an AI, sends the draft bleib placed in a fresh chat, copies the answer and reviews it locally. The saved memories stay in the encrypted wallet. bleib then offers to guide the person to the provider's Memory switch, followed by a practice draft. The normal Add path writes a receipt before inserting the person's details. The next provider uses the shorter import flow. The five questions appear only for gaps.
 
-The [import format](../bleib-import-format.md) and [provider boundaries](../provider-import-boundaries.md) document the format, portability path, and provider terms. The [design spec](apple-spec.md#import-as-setup-practice) documents component reuse.
+The [import format](../../spec/import-format.md) and [provider boundaries](../provider-import-boundaries.md) document the format, portability path, and provider terms. The [design spec](apple-spec.md#import-as-setup-practice) documents component reuse.
 
 ## Action counts
 
@@ -31,7 +31,7 @@ A complete gap questionnaire uses up to 16 actions with one option per field gro
 
 The provider's Copy action and local paste keep automatic reply extraction outside the tour. The file picker grants access to an export after the browser reports that it arrived. Gemini's Google Takeout steps appear as numbered guidance because Takeout is a separate origin under the existing permissions. The picker starts with no AI selected because sign-in cannot be determined reliably without additional access.
 
-The board contains 576 captures across 59 states. It was generated locally at [phase07/ap/index.html](../../extension/test/artifacts/phase07/ap/index.html); its generator was retired with the lean pass (git history has it). The test suite uses synthetic provider pages and never enters a real account.
+The board was generated locally and contains 576 captures across 59 states. Its generator was retired with the lean pass and is available in Git history. The test suite uses synthetic provider pages and never enters a real account.
 
 ## Verification
 
