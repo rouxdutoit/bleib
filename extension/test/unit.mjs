@@ -2772,6 +2772,11 @@ test('locking preserves the import step and discards every answer; continuing re
 test('import status shows provider-specific Send instructions and a restart after expiry', () => {
   for (const [site, name] of Object.entries({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' })) {
     const waiting = { site, stage: 'waiting', expires: 200 };
+    const occupied = { ...waiting, stage: 'occupied', since: -20_000 };
+    assert.deepEqual(importStatus('en', occupied, 199), { notice: `Send or clear your unsent message in ${name} so bleib can ask right after.` });
+    assert.deepEqual(importStatus('de', occupied, 199), { notice: `Sende oder lösche deine ungesendete Nachricht in ${name}, damit bleib gleich danach fragen kann.` });
+    assert.equal(importStatus('en', occupied, 200).action, 'Ask Again');
+    assert.equal(importInterruption(interruptImport(occupied, 199), 199), 'locked');
     assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}, then come back here.` });
     assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden und komm dann hierher zurück.` });
     assert.deepEqual(importStatus('en', { ...waiting, stage: 'sent' }, 199), {});

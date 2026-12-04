@@ -1563,6 +1563,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function onInput(event: Event, settledBeforeInput = false) {
     pendingInput = undefined;
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
+    if (event.isTrusted) tour.edited(page.editor);
     // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
     // as it changes; the draft is checked once it is committed, so nothing interrupts the composition.
     const composing = event instanceof InputEvent && event.isComposing;
@@ -1739,7 +1740,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab) return;
     if (message?.action === 'tour-suspended') { tour.suspend(); return; }
-    if (message?.action === 'tour-refresh') { tour.refresh(); return; }
+    if (message?.action === 'tour-refresh') { tour.refresh(); return respond({ ok: true }); }
     if (message?.action === 'tour-recover-answer' && !muted && typeof message.until === 'number') {
       void tour.recoverAnswer(message.promptId, message.until, message.href, message.language === 'de' ? 'de' : 'en').then(respond, () => respond(undefined));
       return true;

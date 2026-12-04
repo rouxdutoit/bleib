@@ -73,9 +73,7 @@ async function start(owner, ai, t, enabled) {
     'Eine Frage, die Import-Anfrage von bleib, in einem neuen Chat mit jeder KI, die du wählst. bleib sendet sie für dich aus deinem eigenen Konto, sobald du „Weiter“ wählst.')).waitFor();
   assert.deepEqual(await ai.evaluate(() => window.events), [], 'opening the data sheet did not send the prompt');
   await button(data, t('Done', 'Fertig')).click();
-  const loaded = ai.waitForEvent('load');
   await button(picker, t('Continue', 'Weiter')).click();
-  await loaded;
   await ai.locator('.tour-card').waitFor();
 }
 

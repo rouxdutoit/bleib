@@ -254,12 +254,26 @@ async function retryInterrupted(owner, t) {
   const replacement = await created;
   await replacement.waitForURL(origin + fixturePaths.claude.chat);
   await text(owner, t.wait('Claude')).waitFor();
-  await owner.evaluate(async () => {
-    const { importTourV1 } = await chrome.storage.session.get('importTourV1');
-    await chrome.storage.session.set({ importTourV1: { ...importTourV1, expires: Date.now() - 1 } });
-  });
-  await text(owner, 'The import took too long in Claude.').waitFor();
-  await button(owner, t.retry).click();
+  const retryAfterTimeout = async () => {
+    await owner.evaluate(async () => {
+      const { importTourV1 } = await chrome.storage.session.get('importTourV1');
+      await chrome.storage.session.set({ importTourV1: { ...importTourV1, expires: Date.now() - 1 } });
+    });
+    await text(owner, 'The import took too long in Claude.').waitFor();
+    await button(owner, t.retry).click();
+  };
+  await retryAfterTimeout();
+  await text(owner, t.wait('Claude')).waitFor();
+  const editor = replacement.getByRole('textbox', { name: 'Message' });
+  const prompt = await editor.innerText();
+  await editor.press('End');
+  await editor.press('Space');
+  await editor.press('Backspace');
+  assert.equal(await editor.innerText(), prompt, 'the person ended up with the same words');
+  await retryAfterTimeout();
+  await text(owner, 'Send or clear your unsent message in Claude so bleib can ask right after.').waitFor();
+  assert.equal(await editor.innerText(), prompt, 'Ask Again left the edited draft alone');
+  await editor.fill('');
   await text(owner, t.wait('Claude')).waitFor();
   console.log('PASS missing-tab fallback and one-action retry after timeout');
 }

@@ -17,7 +17,13 @@ const stallAfter = 10_000;
 export const stalled = (run: LiveRun | undefined, now: number) =>
   Boolean(run && !importInterruption(run, now) && run.stage === 'draft' && !run.heard && run.since !== undefined && now - run.since >= stallAfter);
 export const running = (run: LiveRun | undefined, now: number) =>
-  Boolean(run && (run.expires === undefined || run.expires > now) && !run.interruption && ['draft', 'waiting', 'sent', 'checking'].includes(run.stage));
+  Boolean(run && (run.expires === undefined || run.expires > now) && !run.interruption && ['draft', 'occupied', 'waiting', 'sent', 'checking'].includes(run.stage));
+
+export function occupiedDraftLine(language: 'en' | 'de', site: Site) {
+  const name = providers[site].name;
+  return language === 'de' ? `Sende oder lösche deine ungesendete Nachricht in ${name}, damit bleib gleich danach fragen kann.`
+    : `Send or clear your unsent message in ${name} so bleib can ask right after.`;
+}
 
 export function copyAnswerLine(language: 'en' | 'de', site: Site) {
   const name = providers[site].name;
@@ -37,6 +43,7 @@ export function importStatus(language: 'en' | 'de', run: LiveRun | undefined, no
     case 'ask-again': return { notice: t(`bleib couldn’t read a complete answer in ${name}.`, `bleib konnte in ${name} keine vollständige Antwort lesen.`),
       action: t('Ask Again', 'Noch einmal fragen') };
   }
+  if (run.stage === 'occupied') return { notice: occupiedDraftLine(language, run.site) };
   if (!autoReadReply[run.site] && ['sent', 'review'].includes(run.stage)) return { notice: copyAnswerLine(language, run.site) };
   return run.stage === 'waiting' ? { notice: t(`Press Send in ${name}, then come back here.`, `Drück in ${name} auf Senden und komm dann hierher zurück.`) } : {};
 }
@@ -61,6 +68,7 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
   }
   if (step?.unread) return { text: live ? t('Paste the answer in bleib', 'Antwort in bleib einfügen') : t('Couldn’t read the answer', 'Antwort nicht lesbar') };
   if (step?.skipped || !checklist.selected.includes(site) || !live && checklist.skipped.includes(site)) return { text: t('Not used', 'Nicht genutzt') };
+  if (live?.site === site && live.stage === 'occupied') return {};
   if (live?.site === site && live.stage === 'waiting') return { text: t('Waiting for Send', 'Wartet auf Senden') };
   if (live?.site === site && live.stage !== 'draft') return { text: t('Reading…', 'Wird gelesen …') };
   if (live?.site === site) return stalled(live, now) ? { text: t('Didn’t start', 'Nicht gestartet'), stalled: true } : { text: t('Opening…', 'Wird geöffnet …') };

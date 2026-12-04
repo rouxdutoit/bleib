@@ -1,7 +1,7 @@
 export type ImportInterruption = 'locked' | 'timeout' | 'ask-again';
 
 type Run = { stage: string; expires?: number; interruption?: ImportInterruption };
-const importing = ['draft', 'waiting', 'sent', 'checking', 'review', 'settings'];
+const importing = ['draft', 'occupied', 'waiting', 'sent', 'checking', 'review', 'settings'];
 
 export function importInterruption(run: Run | undefined, now: number): ImportInterruption | undefined {
   return run?.interruption ?? (run && importing.includes(run.stage) && (run.expires ?? Infinity) <= now ? 'timeout' : undefined);

@@ -1535,13 +1535,17 @@ async function importEdges(owner) {
     for (const name of brands) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);
     const label = byName(owner, 'Continue');
     mockModes.set(site, mode);
-    const existing = new Set(context.pages());
     const [first] = await Promise.all([context.waitForEvent('page'), label.click()]);
 
-    let ai = first;
+    const ai = first;
     if (mode === 'occupied') {
-      ai = context.pages().find(page => page !== first && !existing.has(page)) ?? await context.waitForEvent('page', page => page !== first);
-      assert.equal(await first.getByRole('textbox', { name: 'Message' }).innerText(), 'My unrelated draft');
+      const editor = first.getByRole('textbox', { name: 'Message' });
+      const line = 'Send or clear your unsent message in Claude so bleib can ask right after.';
+      await first.getByText(line, { exact: true }).waitFor();
+      await owner.getByText(line, { exact: true }).waitFor();
+      assert.equal(await editor.innerText(), 'My unrelated draft');
+      assert.equal(await scriptSends(first), 0);
+      await editor.fill('');
     } else if (mode === 'signed-out') {
       await first.getByText('Sign in, and bleib will pick up from here.', { exact: true }).waitFor();
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
@@ -1569,11 +1573,10 @@ async function importEdges(owner) {
     // bleib sends its prompt itself, once, in the regular chat it waited for, never in the person's own draft.
     await ai.getByText(`Reading ${brands[places.indexOf(site)]}’s answer…`, { exact: true }).waitFor({ timeout: 15_000 });
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send its prompt (${mode})`);
-    if (ai !== first) assert.equal(await scriptSends(first), 0, 'bleib sent the person’s own draft');
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
     // The card's × leaves this AI out; with nothing else to ask, the run ends and bleib closes the tabs it opened.
     await ai.getByRole('button', { name: 'Skip This AI', exact: true }).click();
-    await waitFor(() => ai.isClosed() && first.isClosed(), `bleib left its tabs open after Skip (${mode})`);
+    await waitFor(() => ai.isClosed(), `bleib left its tabs open after Skip (${mode})`);
     await finishSkippedImport();
     flows++;
   }
