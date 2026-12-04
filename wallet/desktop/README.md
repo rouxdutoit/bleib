@@ -1,0 +1,29 @@
+# Desktop builds
+
+`npm run build:desktop` in `wallet/` builds the desktop app for the system it runs on. On Linux it writes `extension/dist/desktop/bleib-wallet_<version>_<arch>.deb`.
+
+The build copies the running Node.js binary into the app, so it stops unless Node.js is the version pinned at the top of `build.mjs`. It prints the SHA-256 of the copied binary.
+
+## Reproducible Linux package
+
+Every file in the `.deb` carries the date in `SOURCE_DATE_EPOCH`. Without it, the build uses the time of the last commit, and refuses to guess outside a bleib Git checkout. Two builds of one commit with the same Node.js, npm and dpkg-deb versions produce the same file. To check, build twice from clean exports and compare:
+
+```sh
+BUILDS="$(mktemp -d)"
+export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+for slot in a b; do
+  mkdir -p "$BUILDS/$slot" && git archive HEAD | tar -x -C "$BUILDS/$slot"
+  (cd "$BUILDS/$slot/wallet" && npm ci) && (cd "$BUILDS/$slot/extension" && npm ci)
+  node "$BUILDS/$slot/wallet/desktop/build.mjs"
+done
+sha256sum "$BUILDS"/*/extension/dist/desktop/bleib-wallet_*.deb
+```
+
+Both lines must show the same SHA-256. If they differ, extract both with `dpkg-deb -R` and compare the trees, or run `diffoscope` on the two files.
+
+Then check the package:
+
+- `dpkg-deb --info` shows the control fields.
+- `dpkg-deb --contents` lists every path as `root/root` with the same date, directories and programs as `rwxr-xr-x` and other files as `rw-r--r--`.
+- In a tree extracted with `dpkg-deb -R`, `md5sum -c DEBIAN/md5sums` passes.
+- `lintian bleib-wallet_*.deb` reports policy problems. A self-contained app in `/opt/bleib` expects some tags, such as `dir-or-file-in-opt`.
