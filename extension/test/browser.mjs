@@ -833,7 +833,8 @@ async function providerDesignMatrix(t, locale) {
       de ? 'Kalter Tee' : 'Cold tea', false, 360, 'light', '?memoryOff=1', site);
     for (const color of ['light', 'dark']) await screenshot(quiet, locale, color, site + '-quiet-save');
     await quiet.getByRole('button', { name: `${t.undo}: ${de ? 'Kalter Tee' : 'Cold tea'}`, exact: true }).press('Enter');
-    await quiet.getByText(de ? 'Rückgängig gemacht.' : 'Undone.', { exact: true }).waitFor();
+    // The visible tell, not the hidden status that speaks the same words once (ui/announcer.ts).
+    await quiet.locator('.chat-tells').getByText(de ? 'Rückgängig gemacht.' : 'Undone.', { exact: true }).waitFor();
     await quiet.close();
 
     const sensitive = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
@@ -2180,7 +2181,8 @@ try {
       locale === 'en-US' ? 'Cold tea' : 'Kalter Tee', false);
     const beforeUndo = (await daemon.wallet.entries()).length;
     await saved.getByRole('button', { name: `${t.undo}: ${locale === 'en-US' ? 'Cold tea' : 'Kalter Tee'}`, exact: true }).press('Enter');
-    await saved.getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
+    // The visible tell, not the hidden status that speaks the same words once (ui/announcer.ts).
+    await saved.locator('.chat-tells').getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
     assert.equal((await daemon.wallet.entries()).length, beforeUndo - 1);
     flows++;
     await pauseAndWithdraw(t, options);
