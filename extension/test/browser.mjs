@@ -15,7 +15,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { probe } from './private-ask-helpers.mjs';
+import { arrivalSlack, privateFrameUrl, privateSettle, probe, recordFramePress, shareStandIn, shareUnder, watchFrameArrival } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic offline wallet test passphrase';
@@ -1973,9 +1973,44 @@ async function firefoxPrivateAsk(t, driver) {
   const shared = async editor => /asthma/iu.test(await editor.innerText());
   const centre = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
 
-  // At once: a press the moment the ask appears.
-  const early = await ask('?firefoxEarly');
-  await early.chat.mouse.click(...await centre(early.share));
+  // At once: a press the moment the ask shows. Share counts only privateSettle after the ask has settled, so the press
+  // proves that guard only if it reached Share and surely came before then. The page notes when bleib's frame came in
+  // (no later than the frame's own start) and reads its clock after the press (later than the press), so the time between
+  // is an upper bound on what the guard measured. The pointer waits over Share's place from the stand-in and goes down
+  // as soon as Share is under it in bleib's frame, as it glides in. A machine too busy to press in time, or a press that
+  // missed Share, gets a fresh ask; three of those fail the test, so the guard is checked on every run.
+  const pressEarly = async query => {
+    const chat = await context.newPage();
+    await chat.addInitScript(recordFramePress);
+    await chat.goto(url(fixturePaths.chatgpt.chat + query));
+    await sized(chat, 1280, 'light');
+    await bleibReady(chat);
+    await chat.evaluate(watchFrameArrival);
+    const framed = chat.waitForEvent('framenavigated', { predicate: frame => privateFrameUrl.test(frame.url()) });
+    const placed = chat.evaluate(shareStandIn);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('Plan a hike for this weekend.');
+    const [frame, place] = await Promise.all([framed, placed]);
+    await chat.mouse.move(...place.page);
+    await frame.waitForFunction(shareUnder, place.frame);
+    await chat.mouse.down();
+    await chat.mouse.up();
+    const since = await chat.evaluate(() => performance.now() - window.bleibFrameArrived);
+    const press = await frame.evaluate(() => window.bleibPress);
+    const early = press.trusted && press.onShare && since + arrivalSlack < privateSettle;
+    return { chat, editor, early, since, press };
+  };
+  let early;
+  const tries = [];
+  for (let attempt = 1; !early && attempt <= 3; attempt++) {
+    const tried = await pressEarly('?firefoxEarly' + (attempt > 1 ? attempt : ''));
+    tries.push({ since: Math.round(tried.since), ...tried.press });
+    console.log(`Firefox: the early press came at most ${Math.round(tried.since)} ms after bleib’s frame came in` +
+      `${tried.press.onShare ? '' : ' and missed Share'}; Share waits ${privateSettle} ms`);
+    if (tried.early) early = tried;
+    else await tried.chat.close();
+  }
+  assert.ok(early, `Firefox: no press reached Share within ${privateSettle - arrivalSlack} ms in 3 tries: ${JSON.stringify(tries)}`);
   await setTimeout(1200);
   assert.equal(await shared(early.editor), false, 'Firefox: a press as the private ask appeared shared it');
   // The page reads nothing of the words: not its DOM (bleib's root is open in this fixture build), not window.find,
