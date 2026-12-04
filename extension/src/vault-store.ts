@@ -1,5 +1,6 @@
 import { HybridFormatError, generateHybridIdentity, identityToRecipient, isHybridIdentity, seal, unseal } from '../../wallet/src/age';
 import { canonical, equal, sha256, UserError, type Entry } from '../../wallet/src/domain';
+import { templateRulesVersion } from '../../wallet/src/picker';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from '../../wallet/src/journal';
 import { phraseBytes, unwrap, wrap, type RegisteredPasskey, type Wrappers } from './vault-crypto';
 import { equalsRoot, readFile, readHistory, readRoot, rootVersion, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
@@ -38,7 +39,7 @@ export class BrowserStore extends JournalStore {
     const store = new BrowserStore(identity, { version: rootVersion, id, revision: 0, recipient, wrappers, checkpoint: new Uint8Array() }, false);
     try {
       if (backup) await store.restoreContents(backup.bytes);
-      else await store.commit({});
+      else await store.commit({ templateRulesVersion });
       return { id, identity };
     } finally {
       store.close();

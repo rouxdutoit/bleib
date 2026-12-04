@@ -33,6 +33,7 @@ export interface Change {
   reviewShownAt?: number;
   privateKinds?: Kind[];
   pickerLearning?: PickerLearning;
+  templateRulesVersion?: number;
   ruleLearning?: LearningRecord[];
 }
 export interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true; authorizationCheckpoint?: true }
@@ -75,6 +76,7 @@ export abstract class JournalStore {
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
   pickerLearning: PickerLearning = {};
+  templateRulesVersion = 0;
   ruleLearning: LearningRecord[] = [];
   lastReceipt: string | null = null;
   lastServerReceipt: string | null = null;
@@ -193,6 +195,7 @@ export abstract class JournalStore {
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
     if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
     if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
+    if (change.templateRulesVersion !== undefined) this.templateRulesVersion = change.templateRulesVersion;
     if (change.ruleLearning) this.ruleLearning = change.ruleLearning;
     if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
     for (const id of change.removedProposals ?? []) {
@@ -253,7 +256,7 @@ export abstract class JournalStore {
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
       receipts: [...this.receipts.values()], serverReceipts: [...this.serverReceipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
-      pickerLearning: this.pickerLearning,
+      pickerLearning: this.pickerLearning, templateRulesVersion: this.templateRulesVersion,
       ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
   }

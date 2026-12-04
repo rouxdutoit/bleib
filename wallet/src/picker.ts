@@ -13,6 +13,9 @@ export interface Picker {
   memory?(statement: string): Promise<SlotScore[]>;
 }
 
+// Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
+export const templateRulesVersion = 1;
+
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangplatz|fensterplatz)$/iu],
   ['work.role', /^(?:i (?:am|work as) an? |i['’]m an? |ich (?:bin|arbeite als) )(?:product designer|software (?:developer|engineer)|teacher|nurse|accountant|projektmanager(?:in)?|produktdesigner(?:in)?|softwareentwickler(?:in)?|lehrer(?:in)?|pflegefachkraft|buchhalter(?:in)?)$/iu],

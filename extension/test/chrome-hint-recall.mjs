@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { build } from 'esbuild';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
@@ -18,7 +19,8 @@ const training = 'I am training for a 10k run in spring.';
 const asthma = 'I have mild asthma.';
 const workouts = 'Please plan three easy runs for me next week, keeping my breathing comfortable.';
 const advice = 'Any breathing tips for my long run on Sunday?';
-const command = (owner, fields) => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), fields);
+const message = (owner, request) => owner.evaluate(request => window.bleibFixtureOwner(request), request);
+const command = (owner, fields) => message(owner, { action: 'owner', command: fields });
 const observe = process.argv.includes('--observe');
 
 async function importMemories(owner, sharedOnly) {
@@ -37,6 +39,30 @@ async function importMemories(owner, sharedOnly) {
   assert.equal(saved.state, 'owner_ok');
   const { items } = (await command(owner, { action: 'memory-index' })).value;
   assert.equal(items.find(item => item.title === asthma)?.privateEntry, true);
+}
+
+async function reopenLegacyMemories(owner) {
+  assert.equal((await command(owner, { action: 'lock' })).state, 'owner_ok');
+  await owner.evaluate(async ({ passphrase, title }) => {
+    const { BrowserStore, withProofDerivation, deriveInWorker } = await import(chrome.runtime.getURL('legacy-store.js'));
+    const { root, identity } = await withProofDerivation(deriveInWorker, () => BrowserStore.verify(passphrase));
+    const store = await BrowserStore.resume(identity, root.id);
+    try {
+      const row = [...store.entries.values()].find(entry => entry.title === title);
+      if (row?.slot !== 'activities.sport') throw new Error('The seed training note must have the current slot.');
+      // Match the encrypted index a pre-J33 save produced, keeping its body, origin and hints.
+      await store.commit({ entries: [{ ...row, slot: 'unclassified' }], templateRulesVersion: 0 });
+    } finally { store.close(); }
+  }, { passphrase: phrase, title: training });
+  await owner.reload();
+  await owner.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
+  assert.equal((await command(owner, { action: 'unlock', passphrase: phrase })).state, 'owner_ok');
+  await owner.waitForFunction(async title => {
+    const result = await window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } });
+    return result.value?.items.find(entry => entry.title === title)?.slot === 'activities.sport';
+  }, training);
+  const { items } = (await command(owner, { action: 'memory-index' })).value;
+  assert.equal(items.find(item => item.title === 'I prefer distances in kilometres.')?.slot, 'unclassified');
 }
 
 async function checkDraft(chat, address, prompt, name, sharedOnly) {
@@ -87,7 +113,10 @@ async function run(address, sharedOnly) {
     const chat = await context.newPage();
     await chat.setViewportSize({ width: 1280, height: 800 });
     await checkDraft(chat, address, workouts, 'easy-runs', sharedOnly);
-    if (!sharedOnly) await checkDraft(chat, address, advice, 'sunday-run', sharedOnly);
+    if (!sharedOnly) {
+      if (!observe) await reopenLegacyMemories(owner);
+      await checkDraft(chat, address, advice, 'sunday-run', sharedOnly);
+    }
   } finally { await close(); }
 }
 
@@ -102,6 +131,11 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit', env: { ...process.env,
     BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'fixture' } });
+  await build({
+    stdin: { contents: "export { BrowserStore } from './src/vault-store'; export { withProofDerivation } from './src/vault-crypto'; export { deriveInWorker } from './src/vault-proof';",
+      resolveDir: dir },
+    bundle: true, format: 'esm', outfile: join(dir, 'dist/fixture-chrome/legacy-store.js'),
+  });
   for (const sharedOnly of [false, true]) await run(origin + fixturePaths.claude.chat, sharedOnly);
   console.log(observe ? 'Three baseline observations' : 'Hint recall through the Claude content script and service worker: 3 passed');
 } finally {

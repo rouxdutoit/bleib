@@ -25,7 +25,7 @@ import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, asksEveryTime, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
-import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
+import { type LocalPicker, memorySlot, pickerAbstains, templateRulesVersion, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
 
@@ -296,6 +296,7 @@ export class WalletCore {
       this.#state = store;
       this.#absoluteDeadline = deadline;
       this.touch();
+      this.startTemplateMigration(store);
     });
   }
 
@@ -323,6 +324,7 @@ export class WalletCore {
         } else {
           this.#state = await this.verify(() => this.platform.unlock(passphrase));
           this.#absoluteDeadline = this.now() + (this.options.absoluteMs ?? Infinity);
+          this.startTemplateMigration(this.#state);
         }
         this.touch();
         return activated?.();
@@ -997,6 +999,37 @@ export class WalletCore {
       this.picker.failed();
       return 'unclassified';
     }
+  }
+
+  private startTemplateMigration(store: Store) {
+    if (store.templateRulesVersion >= templateRulesVersion) return;
+    const ids = store.entries.keys();
+    const batch = () => {
+      if (this.#state !== store) return;
+      void this.serial(() => this.#state === store && this.recheckTemplateSlots(store, ids))
+        .then(more => { if (more) schedule(batch, 0); }, () => {});
+    };
+    schedule(batch, 0);
+  }
+
+  private async recheckTemplateSlots(store: Store, ids: Iterator<string>) {
+    const entries: Entry[] = [];
+    let complete = false;
+    // Count inspected rows too, so a vault full of skipped or unmatched notes still yields between batches.
+    for (let scanned = 0; scanned < 32; scanned++) {
+      const next = ids.next();
+      if (next.done) { complete = true; break; }
+      const entry = store.entries.get(next.value);
+      if (!entry || entry.slot !== 'unclassified' || entry.supersededBy || entry.category || replacementSlot(entry)) continue;
+      const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+      const text = body.trim();
+      if (metadata.x_classification_confirmed === true || text.length > 240 || pickerAbstains(text)) continue;
+      const slot = templateSlot(text);
+      if (slot) entries.push({ ...entry, slot });
+    }
+    if (complete) await store.commit({ entries, templateRulesVersion });
+    else if (entries.length) await store.commit({ entries });
+    return !complete;
   }
 
   private startSlotMigration(store: Store) {
