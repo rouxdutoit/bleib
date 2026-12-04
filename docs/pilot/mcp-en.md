@@ -1,6 +1,6 @@
 # Connect bleib to your AI apps
 
-Use the MCP pilot build in Chrome or Microsoft Edge. Keep the browser open in the profile where your bleib lives. You’ll need Node.js 20 or newer and one of these apps.
+Use the MCP pilot build in Chrome or Microsoft Edge. Keep the browser open in the profile where your bleib lives. You’ll need Node.js 22.12 or newer and one of these apps.
 
 | App | Name for the install command |
 | --- | --- |
