@@ -22,6 +22,13 @@ const sendWait = 5000;
 const offShown = 2000;
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string; promptId?: string; expires?: number };
+// bleib's everyday asks, its restored-draft check and its saves wait only while the run acts on this AI's page: writing
+// its request ('draft') or waiting beside the person's unsent message ('occupied'), sending it ('waiting'), reading the
+// reply ('sent'), reading or switching off this AI's memory ('checking', 'settings'), pointing at its export ('export')
+// and writing the practice task ('example'). They go ahead while the run waits on the person somewhere else: a reveal
+// in the bleib window ('review'), an earlier AI's finished step ('read', 'empty', 'unread') and the summary's Done
+// ('done', live run F13: a finished import silenced bleib for up to 40 minutes). In 'practice' bleib's ask is the lesson.
+const pageFreeStages = ['practice', 'review', 'read', 'empty', 'unread', 'done'];
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 // The built-in practice task, used only when nothing the person brought in fits a better one.
 const fallbackExample = ['Plan a weekend in Lisbon.', 'Plane ein Wochenende in Lissabon.'] as const;
@@ -512,7 +519,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     },
     ready: () => !pending && !refreshNeeded,
     practice: () => current?.stage === 'practice',
-    blocking: () => current && !['practice', 'review', 'read', 'empty', 'unread'].includes(current.stage),
+    blocking: () => current && !pageFreeStages.includes(current.stage),
+    // The run may still show a card or outline here. A finished run leaves the page to the person until Done.
+    guiding: () => current !== undefined && current.stage !== 'done',
   };
 }
 

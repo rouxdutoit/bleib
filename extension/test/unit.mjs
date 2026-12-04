@@ -2638,6 +2638,43 @@ test('practice starts from what the person brought in, then every other everyday
   assert.ok(!seat.some(task => /Lisbon|Lissabon/u.test(task.text)), 'the built-in fallback is not a candidate');
 });
 
+test('a run holds bleib’s asks and saves on the AI’s page only while it acts there (live run F13)', async t => {
+  const { importTourContent } = await bundle('import-tour-content', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const globals = ['chrome', 'location', 'document'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  t.after(() => { for (const [name, value] of globals) value ? Object.defineProperty(globalThis, name, value) : delete globalThis[name]; });
+  let status;
+  globalThis.chrome = { runtime: { lastError: undefined, sendMessage: (message, respond) =>
+    respond(message.action === 'tour-status' ? status : { state: 'denied' }) } };
+  globalThis.location = { href: 'https://claude.ai/chat/own-conversation' };
+  // A tab in the background: paint learns where the run stands and leaves the page as it is.
+  globalThis.document = { hidden: true };
+  const holds = {
+    draft: true, occupied: true, waiting: true, sent: true, checking: true, settings: true, export: true, example: true,
+    practice: false, review: false, read: false, empty: false, unread: false, done: false,
+  };
+  for (const [stage, held] of Object.entries(holds)) {
+    status = { state: 'owner_ok', value: { stage, language: 'en', expires: Date.now() + 60_000 } };
+    const controls = { querySelector: () => null, replaceChildren: () => {} };
+    const tour = importTourContent(controls, { hidden: true }, new AbortController().signal, () => false, async () => {}, () => {}, () => true);
+    assert.equal(tour.blocking(), undefined, `${stage}: nothing is held before the page hears of a run`);
+    assert.equal(tour.guiding(), false);
+    await tour.paint();
+    assert.equal(tour.blocking(), held, `${stage} ${held ? 'holds' : 'leaves'} the everyday ask, restored drafts and saves`);
+    // A finished run shows nothing here, so the page repaints as an ordinary chat and checks a restored draft.
+    assert.equal(tour.guiding(), stage !== 'done', `${stage} guiding`);
+    // The lock suspends the run in the page, whatever its stage.
+    tour.suspend();
+    assert.equal(tour.blocking(), undefined, `${stage} after the lock`);
+    assert.equal(tour.guiding(), false);
+  }
+  // A page the run has no step in hears nothing and holds nothing.
+  status = { state: 'denied' };
+  const elsewhere = importTourContent({ querySelector: () => null, replaceChildren: () => {} }, { hidden: true }, new AbortController().signal,
+    () => false, async () => {}, () => {}, () => true);
+  await elsewhere.paint();
+  assert.equal(elsewhere.blocking(), undefined);
+});
+
 test('Gemini’s location setting is a place it read, not a memory, in English and German (LOOPFIX 6 finding 25)', async () => {
   const { fromLocationSetting, locationSettingNote } = await ts('import-reveal-copy');
   assert.equal(fromLocationSetting('gemini', 'I am currently located in Freiburg, Germany.'), true);

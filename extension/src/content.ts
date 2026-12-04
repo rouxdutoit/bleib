@@ -676,7 +676,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (touring()) tour.position();
   }
 
-  const touring = () => tour.blocking() !== undefined || !outline.hidden;
+  const touring = () => tour.guiding() || !outline.hidden;
 
   function positionBanner() {
     const frame = page.state === 'chat' ? composerFrame(page.editor, sendSelector) : undefined;
