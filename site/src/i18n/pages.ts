@@ -1,6 +1,8 @@
-import { GITHUB_URL, type Lang, type RouteKey } from './strings';
+import { GITHUB_URL, routes, type Lang, type RouteKey } from './strings';
 import type { IconName } from '../components/icons';
 import { INSTALL } from '../config/install';
+import { LAUNCH } from '../config/launch';
+import { connectorSection, desktopConnectCommands, launchPages, phoneSection, postQuantum, syncFeature } from './launch-pages';
 import { legalDe, legalEn } from './legal-pages';
 
 /**
@@ -14,7 +16,7 @@ import { legalDe, legalEn } from './legal-pages';
  *   memory  a sample of what an AI remembers: grouped details, each with the everyday question it came from
  */
 /** `ai` shows that AI's own logo beside the title and detail (ProviderLogo). */
-export type Tile = { t: string; d: string; icon?: IconName; tag?: string; ai?: string };
+export type Tile = { t: string; d: string; icon?: IconName; tag?: string; ai?: string; href?: string };
 export type Block =
   | { p: string }
   | { list: string[] }
@@ -49,12 +51,19 @@ export interface PlansBlock {
 
 export interface Section {
   id?: string;
-  /** 'before': until the paid plan exists; 'paid': once it does (config/install.ts `launched` and `connectors`,
-   *  through the launch configuration). Unset: always. */
-  when?: 'before' | 'paid';
+  /** Use a switch value (or its negation), or one of the legacy pricing conditions. Unset means always. */
+  when?: boolean | 'before' | 'paid';
   h: string;
   blocks: Block[];
   visual?: 'chat' | 'memory-off';
+}
+
+export function showSection({ when }: Section): boolean {
+  if (when === undefined) return true;
+  if (typeof when === 'boolean') return when;
+
+  const paid = INSTALL.launched && INSTALL.connectors;
+  return !LAUNCH.free && when === (paid ? 'paid' : 'before');
 }
 
 export interface DocPage {
@@ -73,6 +82,7 @@ type Docs = Record<Exclude<RouteKey, 'home'>, DocPage>;
 const SECURITY_MAIL = 'mailto:security@bleib.dev?subject=bleib%20security';
 
 const en: Docs = {
+  ...launchPages.en,
   why: {
     title: 'Why bleib',
     description: 'What AI assistants learn about you from a year of everyday questions, and why that memory should be yours.',
@@ -162,12 +172,12 @@ const en: Docs = {
     description: 'Keep your memory on your device and share only what each request needs.',
     intro: [
       'bleib keeps your memory on your device. Each AI gets only what it needs for the request.',
-      'bleib is in development.',
+      ...(!INSTALL.launched ? ['bleib is in development.'] : []),
     ],
     hub: [
       { to: 'permissions', t: 'Permissions', d: 'When bleib asks before sharing.', icon: 'check' },
       { to: 'receipts', t: 'Receipts', d: 'What bleib shared and with whom.', icon: 'fingerprint' },
-      { to: 'works', t: 'Works with', d: 'ChatGPT, Claude and Gemini.', icon: 'code' },
+      { to: 'works', t: 'Works with', d: INSTALL.launched ? 'ChatGPT and Claude.' : 'ChatGPT, Claude and Gemini.', icon: 'code' },
       { to: 'standards', t: 'Standards', d: 'The open formats bleib uses.', icon: 'verified_user' },
     ],
     sections: [
@@ -175,6 +185,12 @@ const en: Docs = {
         id: 'memory',
         h: 'Your memory',
         blocks: [{ p: 'Your preferences and the things you want your AIs to know, all in one place. Your memory is encrypted on your device, and it’s always yours to read and change.' }],
+      },
+      {
+        id: 'devices',
+        when: LAUNCH.sync,
+        h: 'On your other devices',
+        blocks: [{ p: syncFeature.en }],
       },
       {
         id: 'proposals',
@@ -232,7 +248,7 @@ const en: Docs = {
             head: 'bleib',
             yes: 'Yes',
             rows: [
-              'One memory for ChatGPT, Claude and Gemini',
+              INSTALL.launched ? 'One memory for ChatGPT and Claude' : 'One memory for ChatGPT, Claude and Gemini',
               'Encrypted on your device',
               'You choose per chat',
               'A receipt for every share',
@@ -244,15 +260,15 @@ const en: Docs = {
       {
         id: 'recovery',
         h: 'Get your memory back',
-        blocks: [{ p: 'When bleib offers to protect your bleib, save both files: your recovery kit and an encrypted backup. Keep them somewhere other than this computer. You need both to restore your bleib in a new browser. The recovery kit is plain text that opens your bleib, so keep it private. Until you’ve saved them, your memories live only on this device.' }],
+        blocks: [{ p: `When bleib offers to protect your bleib, save both files: your recovery kit and an encrypted backup. Keep them somewhere other than this computer. You need both to restore your bleib in a new browser. The recovery kit is plain text that opens your bleib, so keep it private.${LAUNCH.sync ? '' : ' Until you’ve saved them, your memories live only on this device.'}` }],
       },
     ],
   },
   works: {
     title: 'Works with your AI',
-    visual: 'portability',
-    description: 'Use your memory in ChatGPT, Claude and Gemini.',
-    intro: ['The bleib browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later, on a computer. Passkeys in Firefox need version 150 or later. It works on recognised pages on these three sites, and it works in the EU.'],
+    visual: INSTALL.launched ? undefined : 'portability',
+    description: INSTALL.launched ? 'Use your memory in ChatGPT, Claude and supported AI apps.' : 'Use your memory in ChatGPT, Claude and Gemini.',
+    intro: [INSTALL.launched ? 'Use the bleib extension on a computer with Chrome or Edge 116 or later, or Firefox 140 or later. Passkeys in Firefox need version 150 or later. Safari is coming later.' : 'The bleib browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later, on a computer. Passkeys in Firefox need version 150 or later. It works on recognised pages on these three sites, and it works in the EU.'],
     sections: [
       {
         h: 'In your browser',
@@ -261,16 +277,34 @@ const en: Docs = {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
               { t: 'Claude', d: 'claude.ai', ai: 'Claude' },
-              { t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' },
+              ...(!INSTALL.launched ? [{ t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' }] : []),
             ],
           },
           { p: 'On these sites bleib can save everyday preferences, each with a × to undo, and suggest a line about you for each new chat. If a site changes, bleib pauses until it recognises the page again.' },
+          ...(INSTALL.launched ? [
+            { p: 'Support for the Gemini consumer app is coming later.' },
+            { p: `[Install bleib](${routes.install.en}).` },
+          ] : []),
         ],
       },
       {
+        when: INSTALL.walletCli,
+        h: 'AI apps on your computer',
+        blocks: [
+          { p: 'The bleib companion connects supported AI apps to the extension on the same computer. Each app starts on Ask, and you decide what it may see.' },
+          ...(LAUNCH.sync ? [{ p: 'Connected apps use your synced memory through the extension on that computer. They never get your sync credentials.' }] : []),
+          { p: INSTALL.launched
+            ? `[See supported apps and how to set them up.](${routes.install.en}#desktop-apps)`
+            : `[See how to connect an app.](${routes.developers.en})` },
+        ],
+      },
+      {
+        when: !INSTALL.walletCli,
         h: 'In pilot: AI apps on your computer',
         blocks: [{ p: 'With the bleib command-line tool, Claude Desktop, Claude Code, Codex, Cursor and Gemini CLI can ask your bleib for what a task needs. Each app starts on Ask, and your memory stays in your bleib. The tool isn’t published yet.' }],
       },
+      phoneSection('en'),
+      connectorSection('en'),
     ],
   },
   permissions: {
@@ -337,11 +371,11 @@ const en: Docs = {
     sections: [
       {
         h: 'Connecting AI',
-        blocks: [{ p: 'AI apps on your computer connect to bleib through the Model Context Protocol (MCP), using the bleib command-line tool, now in pilot.' }],
+        blocks: [{ p: INSTALL.walletCli ? 'AI apps on your computer connect to the bleib extension through the Model Context Protocol (MCP), using the bleib command-line tool.' : 'AI apps on your computer connect to bleib through the Model Context Protocol (MCP), using the bleib command-line tool, now in pilot.' }],
       },
       {
         h: 'Storing your memory',
-        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age (X25519), in your browser. The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
+        blocks: [{ p: `${LAUNCH.postQuantum ? postQuantum.en.storage : 'bleib seals each memory, your receipts and your backups with age (X25519), in your browser.'} The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.` }],
       },
       {
         h: 'Exporting receipts',
@@ -353,12 +387,20 @@ const en: Docs = {
     title: 'Security and privacy',
     visual: 'wallet',
     description: 'How bleib keeps your memory yours: encryption, passkeys, receipts and backups, in plain words.',
-    intro: ['The browser extension keeps your wallet encrypted on your device and works without a bleib server. The hosted wallet is a separate service. Both keep receipts for information cleared for sharing.'],
+    intro: [LAUNCH.sync ? 'The browser extension keeps your memory encrypted on your device and works without a bleib server. You can turn on encrypted sync between your devices. The hosted web app is a separate service. Both the extension and the web app keep receipts for information cleared for sharing.' : 'The browser extension keeps your wallet encrypted on your device and works without a bleib server. The hosted wallet is a separate service. Both keep receipts for information cleared for sharing.'],
     cta: { label: 'Report a vulnerability', href: SECURITY_MAIL },
     sections: [
       {
         h: 'Encrypted on your device',
-        blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. The extension keeps these records in your browser profile. Your recovery kit can open a backup. If you choose Always Unlocked, anyone with access to that browser profile may be able to open the wallet.' }],
+        blocks: [{ p: `${LAUNCH.postQuantum ? `bleib seals each memory, your permissions, your receipts and your backups in your browser with age, an open encryption format, using post-quantum hybrid keys (ML-KEM-768 together with X25519). They are designed to stay sealed even if someone copies them today and a quantum computer arrives later. ${postQuantum.en.why}` : 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser.'} The extension keeps these records in your browser profile. Your recovery kit can open a backup. If you choose Always Unlocked, anyone with access to that browser profile may be able to open the wallet.${LAUNCH.postQuantum ? ` ${postQuantum.en.connections}` : ''}` }],
+      },
+      {
+        when: LAUNCH.sync,
+        h: 'Sync',
+        blocks: [
+          { p: 'The sync server cannot see your private keys, memories, which memory is which, receipt contents or device names. It can see that your account exists, your devices’ public keys, the size, timing and order of encrypted changes, and network details such as your IP address while you’re connected.' },
+          { p: `[See how sync works](${routes.sync.en}).` },
+        ],
       },
       {
         h: 'Passphrase or passkey',
@@ -374,7 +416,7 @@ const en: Docs = {
       },
       {
         h: 'If bleib disappears',
-        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, so the free age tool can open it with your recovery kit. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.' }],
+        blocks: [{ p: `${LAUNCH.sync ? 'If bleib stopped tomorrow, sync would stop. Everything in the extension on your devices would keep working.' : 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working.'} Export everything saves your memories and receipts as a readable file. Your backup uses age, so the free age tool can open it with your recovery kit. ${INSTALL.launched ? 'The site, the extension and the docs are on GitHub.' : 'The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.'}` }],
       },
       {
         h: 'What bleib trusts',
@@ -393,15 +435,16 @@ const en: Docs = {
   developers: {
     title: 'Developers',
     description: 'Connect AI apps on your computer, MCP and open formats.',
-    intro: ['bleib is free, open source and in development. It starts as a browser extension. AI apps on your computer can connect through MCP, in pilot.'],
+    intro: [INSTALL.walletCli ? 'bleib is free and open source. AI apps on your computer can use MCP to connect to the bleib browser extension.' : INSTALL.launched ? 'bleib is a free, open-source browser extension. AI apps on your computer can connect through MCP, in pilot.' : 'bleib is free, open source and in development. It starts as a browser extension. AI apps on your computer can connect through MCP, in pilot.'],
     cta: { label: 'View on GitHub', href: GITHUB_URL },
     sections: [
       // Once @bleib/wallet is on npm (INSTALL.walletCli), the desktop apps connect with one line instead.
       INSTALL.walletCli ? {
         h: 'Connect your desktop AI apps',
         blocks: [
-          { p: 'Run one line in your terminal to connect an AI app on your computer to your bleib. You choose what each app may see.' },
-          { commands: ['npx @bleib/wallet connect claude-desktop', 'npx @bleib/wallet connect claude-code', 'npx @bleib/wallet connect codex', 'npx @bleib/wallet connect cursor', 'npx @bleib/wallet connect gemini'] },
+          { p: 'Run the matching command on Linux or macOS with Node.js 22.12 or later. Setup prepares a local MCP connector over stdio, registers a Native Messaging host and prints a code.' },
+          { commands: desktopConnectCommands },
+          { p: 'Enter that code in your bleib extension under Settings → AIs and tools → Connect an app. The extension owns the encrypted wallet, asks for approval and records receipts. You choose what each app may see.' },
         ],
       } : {
         h: 'In pilot: connect your AI apps',
@@ -480,9 +523,17 @@ const en: Docs = {
   },
   pricing: {
     title: 'Pricing',
-    description: 'The extension is free and stays free. A paid plan for every AI app and your phone is coming.',
-    intro: ['bleib is free and open source. Your memory, AI connections, permissions, receipts, imports and backups are free.'],
+    description: LAUNCH.free ? 'Everything in bleib is free, including sync.' : 'The extension is free and stays free. A paid plan for every AI app and your phone is coming.',
+    intro: [LAUNCH.free ? 'Everything in bleib is free, including sync. There’s no paid plan and no trial.' : 'bleib is free and open source. Your memory, AI connections, permissions, receipts, imports and backups are free.'],
     sections: [
+      {
+        when: LAUNCH.free,
+        h: 'Our promises',
+        blocks: [
+          { never: ['Free never limits your privacy.', 'You can always export your memory.', 'bleib is open source.'] },
+          ...(LAUNCH.postQuantum ? [{ p: postQuantum.en.short }] : []),
+        ],
+      },
       {
         when: 'paid',
         h: 'Plans',
@@ -500,7 +551,7 @@ const en: Docs = {
               per: 'a year',
               alt: 'or €5 a month',
               lede: 'bleib inside every AI app, and on your phone.',
-              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', 'Encrypted on your device. Only your key opens it'],
+              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', LAUNCH.postQuantum ? postQuantum.en.short : 'Encrypted on your device. Only your key opens it'],
               how: 'Try it free for 14 days in bleib, no card needed. bleib asks when you first use it.',
             },
           },
@@ -551,6 +602,7 @@ const en: Docs = {
 };
 
 const de: Docs = {
+  ...launchPages.de,
   why: {
     title: 'Warum bleib',
     description: 'Was KI-Assistenten aus einem Jahr alltäglicher Fragen über dich lernen, und warum dieses Gedächtnis dir gehören sollte.',
@@ -640,12 +692,12 @@ const de: Docs = {
     description: 'Dein Gedächtnis bleibt auf deinem Gerät. Du teilst nur, was die KI für die Anfrage braucht.',
     intro: [
       'bleib bewahrt dein Gedächtnis auf deinem Gerät auf. Jede KI bekommt nur das, was sie für die jeweilige Anfrage braucht.',
-      'bleib ist in Entwicklung.',
+      ...(!INSTALL.launched ? ['bleib ist in Entwicklung.'] : []),
     ],
     hub: [
       { to: 'permissions', t: 'Berechtigungen', d: 'Wann bleib dich vor dem Teilen fragt.', icon: 'check' },
       { to: 'receipts', t: 'Belege', d: 'Was bleib mit wem geteilt hat.', icon: 'fingerprint' },
-      { to: 'works', t: 'Kompatibilität', d: 'ChatGPT, Claude und Gemini.', icon: 'code' },
+      { to: 'works', t: 'Kompatibilität', d: INSTALL.launched ? 'ChatGPT und Claude.' : 'ChatGPT, Claude und Gemini.', icon: 'code' },
       { to: 'standards', t: 'Standards', d: 'Die offenen Formate von bleib.', icon: 'verified_user' },
     ],
     sections: [
@@ -653,6 +705,12 @@ const de: Docs = {
         id: 'memory',
         h: 'Dein Gedächtnis',
         blocks: [{ p: 'Deine Vorlieben und alles, was deine KIs über dich wissen sollen, an einem Ort. Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und du kannst es jederzeit lesen und ändern.' }],
+      },
+      {
+        id: 'devices',
+        when: LAUNCH.sync,
+        h: 'Auf deinen anderen Geräten',
+        blocks: [{ p: syncFeature.de }],
       },
       {
         id: 'proposals',
@@ -710,7 +768,7 @@ const de: Docs = {
             head: 'bleib',
             yes: 'Ja',
             rows: [
-              'Ein Gedächtnis für ChatGPT, Claude und Gemini',
+              INSTALL.launched ? 'Ein Gedächtnis für ChatGPT und Claude' : 'Ein Gedächtnis für ChatGPT, Claude und Gemini',
               'Verschlüsselt auf deinem Gerät',
               'Du entscheidest pro Chat',
               'Ein Beleg für jede Freigabe',
@@ -722,15 +780,15 @@ const de: Docs = {
       {
         id: 'recovery',
         h: 'Dein Gedächtnis zurückholen',
-        blocks: [{ p: 'Wenn bleib anbietet, dein bleib zu schützen, speichere beide Dateien: dein Wiederherstellungspaket und eine verschlüsselte Sicherung. Bewahre sie außerhalb dieses Computers auf. Um dein bleib in einem neuen Browser wiederherzustellen, brauchst du beide. Das Wiederherstellungspaket ist eine lesbare Textdatei, die dein bleib öffnet, also halte es privat. Bis du beide gespeichert hast, liegen deine Erinnerungen nur auf diesem Gerät.' }],
+        blocks: [{ p: `Wenn bleib anbietet, dein bleib zu schützen, speichere beide Dateien: dein Wiederherstellungspaket und eine verschlüsselte Sicherung. Bewahre sie außerhalb dieses Computers auf. Um dein bleib in einem neuen Browser wiederherzustellen, brauchst du beide. Das Wiederherstellungspaket ist eine lesbare Textdatei, die dein bleib öffnet, also halte es privat.${LAUNCH.sync ? '' : ' Bis du beide gespeichert hast, liegen deine Erinnerungen nur auf diesem Gerät.'}` }],
       },
     ],
   },
   works: {
     title: 'Funktioniert mit deiner KI',
-    visual: 'portability',
-    description: 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
-    intro: ['Die Browser-Erweiterung ist in Entwicklung, für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer. Passkeys in Firefox brauchen Version 150 oder neuer. Sie funktioniert auf Seiten dieser drei Anbieter, die bleib erkennt, auch in der EU.'],
+    visual: INSTALL.launched ? undefined : 'portability',
+    description: INSTALL.launched ? 'Nutze dein Gedächtnis in ChatGPT, Claude und unterstützten KI-Apps.' : 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
+    intro: [INSTALL.launched ? 'Nutze die bleib-Erweiterung auf dem Computer in Chrome oder Edge ab Version 116 oder in Firefox ab Version 140. Für Passkeys in Firefox brauchst du mindestens Version 150. Safari kommt später.' : 'Die Browser-Erweiterung ist in Entwicklung, für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer. Passkeys in Firefox brauchen Version 150 oder neuer. Sie funktioniert auf Seiten dieser drei Anbieter, die bleib erkennt, auch in der EU.'],
     sections: [
       {
         h: 'Im Browser',
@@ -739,16 +797,34 @@ const de: Docs = {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
               { t: 'Claude', d: 'claude.ai', ai: 'Claude' },
-              { t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' },
+              ...(!INSTALL.launched ? [{ t: 'Gemini', d: 'gemini.google.com', ai: 'Gemini' }] : []),
             ],
           },
           { p: 'Auf diesen Seiten kann bleib alltägliche Vorlieben speichern, jede mit einem × zum Rückgängigmachen, und für jeden neuen Chat eine Zeile über dich vorschlagen. Ändert sich eine Seite, pausiert bleib, bis es sie wieder erkennt.' },
+          ...(INSTALL.launched ? [
+            { p: 'Unterstützung für die Gemini-App folgt später.' },
+            { p: `[bleib installieren](${routes.install.de}).` },
+          ] : []),
         ],
       },
       {
+        when: INSTALL.walletCli,
+        h: 'KI-Apps auf deinem Computer',
+        blocks: [
+          { p: 'Die Begleitsoftware verbindet unterstützte KI-Apps mit der bleib-Erweiterung auf demselben Computer. Anfangs fragt bleib bei jeder Freigabe nach. Du entscheidest, was jede App sehen darf.' },
+          ...(LAUNCH.sync ? [{ p: 'Verbundene Apps nutzen dein synchronisiertes Gedächtnis über die Erweiterung auf diesem Computer. Sie bekommen keine Zugangsdaten für die Synchronisierung.' }] : []),
+          { p: INSTALL.launched
+            ? `[Sieh nach, welche Apps du verbinden kannst und wie das geht.](${routes.install.de}#desktop-apps)`
+            : `[So verbindest du eine App.](${routes.developers.de})` },
+        ],
+      },
+      {
+        when: !INSTALL.walletCli,
         h: 'Im Pilotbetrieb: KI-Apps auf deinem Rechner',
         blocks: [{ p: 'Mit dem Befehlszeilenprogramm von bleib können Claude Desktop, Claude Code, Codex, Cursor und Gemini CLI bei deinem bleib anfragen, was eine Aufgabe braucht. Anfangs fragt bleib bei jeder App jedes Mal nach, und dein Gedächtnis bleibt in deinem bleib. Das Programm ist noch nicht veröffentlicht.' }],
       },
+      phoneSection('de'),
+      connectorSection('de'),
     ],
   },
   permissions: {
@@ -815,11 +891,11 @@ const de: Docs = {
     sections: [
       {
         h: 'KI verbinden',
-        blocks: [{ p: 'KI-Apps auf deinem Rechner verbinden sich über das Model Context Protocol (MCP) mit bleib, mit dem Befehlszeilenprogramm von bleib, das gerade im Pilotbetrieb ist.' }],
+        blocks: [{ p: INSTALL.walletCli ? 'KI-Apps auf deinem Computer verbinden sich über das Model Context Protocol (MCP) mit der bleib-Erweiterung. Dafür nutzen sie das Befehlszeilenprogramm von bleib.' : 'KI-Apps auf deinem Rechner verbinden sich über das Model Context Protocol (MCP) mit bleib, mit dem Befehlszeilenprogramm von bleib, das gerade im Pilotbetrieb ist.' }],
       },
       {
         h: 'Dein Gedächtnis speichern',
-        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age (X25519). Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
+        blocks: [{ p: `${LAUNCH.postQuantum ? postQuantum.de.storage : 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age (X25519).'} Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.` }],
       },
       {
         h: 'Belege exportieren',
@@ -831,12 +907,20 @@ const de: Docs = {
     title: 'Sicherheit und Datenschutz',
     visual: 'wallet',
     description: 'Wie bleib dein Gedächtnis bei dir hält: Verschlüsselung, Passkeys, Belege und Sicherungen, in einfachen Worten.',
-    intro: ['Die Browser-Erweiterung speichert dein Wallet verschlüsselt auf deinem Gerät und funktioniert ohne bleib-Server. Das Online-Wallet ist ein eigener Dienst. Beide speichern Belege für Angaben, die zur Weitergabe freigegeben wurden.'],
+    intro: [LAUNCH.sync ? 'Die Browser-Erweiterung speichert dein Gedächtnis verschlüsselt auf deinem Gerät und funktioniert ohne bleib-Server. Du kannst die verschlüsselte Synchronisierung zwischen deinen Geräten einschalten. Die Web-App ist ein eigener Dienst. Sowohl die Erweiterung als auch die Web-App speichern Belege für freigegebene Angaben.' : 'Die Browser-Erweiterung speichert dein Wallet verschlüsselt auf deinem Gerät und funktioniert ohne bleib-Server. Das Online-Wallet ist ein eigener Dienst. Beide speichern Belege für Angaben, die zur Weitergabe freigegeben wurden.'],
     cta: { label: 'Sicherheitslücke melden', href: SECURITY_MAIL },
     sections: [
       {
         h: 'Verschlüsselt auf deinem Gerät',
-        blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Die Erweiterung behält diese Daten in deinem Browserprofil. Mit deinem Wiederherstellungspaket kannst du eine Sicherung öffnen. Wählst du „Immer entsperrt“, können auch andere mit Zugriff auf dieses Browserprofil das Wallet möglicherweise öffnen.' }],
+        blocks: [{ p: `${LAUNCH.postQuantum ? `bleib versiegelt jede Erinnerung, deine Berechtigungen, deine Belege und deine Sicherungen in deinem Browser mit age, einem offenen Verschlüsselungsformat, und Post-Quanten-Hybridschlüsseln (ML-KEM-768 zusammen mit X25519). Sie sind so gebaut, dass sie verschlossen bleiben, auch wenn jemand sie heute kopiert und später ein Quantencomputer kommt. ${postQuantum.de.why}` : 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert.'} Die Erweiterung behält diese Daten in deinem Browserprofil. Mit deinem Wiederherstellungspaket kannst du eine Sicherung öffnen. Wählst du „Immer entsperrt“, können auch andere mit Zugriff auf dieses Browserprofil das Wallet möglicherweise öffnen.${LAUNCH.postQuantum ? ` ${postQuantum.de.connections}` : ''}` }],
+      },
+      {
+        when: LAUNCH.sync,
+        h: 'Synchronisierung',
+        blocks: [
+          { p: 'Der Sync-Server kann weder deine privaten Schlüssel noch deine Erinnerungen, ihre Zuordnung, die Inhalte deiner Belege oder die Gerätenamen sehen. Er sieht, dass es dein Konto gibt, die öffentlichen Schlüssel deiner Geräte, die Menge, den Zeitpunkt und die Reihenfolge verschlüsselter Änderungen sowie Netzwerkdaten wie deine IP-Adresse, solange du verbunden bist.' },
+          { p: `[So funktioniert die Synchronisierung](${routes.sync.de}).` },
+        ],
       },
       {
         h: 'Passphrase oder Passkey',
@@ -852,7 +936,7 @@ const de: Docs = {
       },
       {
         h: 'Wenn es bleib nicht mehr gibt',
-        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, deshalb öffnet das freie Programm age sie mit deinem Wiederherstellungspaket. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.' }],
+        blocks: [{ p: `${LAUNCH.sync ? 'Gäbe es bleib morgen nicht mehr, würde die Synchronisierung aufhören. In der Erweiterung auf deinen Geräten würde alles weiter funktionieren.' : 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter.'} „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, deshalb öffnet das freie Programm age sie mit deinem Wiederherstellungspaket. ${INSTALL.launched ? 'Die Website, die Erweiterung und die Dokumentation liegen auf GitHub.' : 'Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.'}` }],
       },
       {
         h: 'Worauf bleib sich verlässt',
@@ -871,15 +955,16 @@ const de: Docs = {
   developers: {
     title: 'Für Entwickler',
     description: 'KI-Apps auf deinem Rechner verbinden, MCP und offene Formate.',
-    intro: ['bleib ist kostenlos, quelloffen und in Entwicklung. Es startet als Browser-Erweiterung. KI-Apps auf deinem Rechner können sich über MCP verbinden, im Pilotbetrieb.'],
+    intro: [INSTALL.walletCli ? 'bleib ist kostenlos und quelloffen. KI-Apps auf deinem Computer können sich über MCP mit der bleib-Erweiterung verbinden.' : INSTALL.launched ? 'bleib ist eine kostenlose, quelloffene Browser-Erweiterung. KI-Apps auf deinem Computer können sich über MCP verbinden, im Pilotbetrieb.' : 'bleib ist kostenlos, quelloffen und in Entwicklung. Es startet als Browser-Erweiterung. KI-Apps auf deinem Rechner können sich über MCP verbinden, im Pilotbetrieb.'],
     cta: { label: 'Auf GitHub anzeigen', href: GITHUB_URL },
     sections: [
       // Once @bleib/wallet is on npm (INSTALL.walletCli), the desktop apps connect with one line instead.
       INSTALL.walletCli ? {
         h: 'KI-Apps auf deinem Rechner verbinden',
         blocks: [
-          { p: 'Mit einer Zeile im Terminal verbindest du eine KI-App auf deinem Rechner mit deinem bleib. Was jede App sehen darf, entscheidest du.' },
-          { commands: ['npx @bleib/wallet connect claude-desktop', 'npx @bleib/wallet connect claude-code', 'npx @bleib/wallet connect codex', 'npx @bleib/wallet connect cursor', 'npx @bleib/wallet connect gemini'] },
+          { p: 'Führe unter Linux oder macOS mit Node.js ab Version 22.12 den passenden Befehl aus. Die Einrichtung bereitet einen lokalen MCP-Connector über stdio vor, registriert einen Native-Messaging-Host und zeigt einen Code an.' },
+          { commands: desktopConnectCommands },
+          { p: 'Gib den Code in der bleib-Erweiterung ein unter Einstellungen → KIs und Tools → App verbinden. Die Erweiterung verwaltet das verschlüsselte Wallet, fragt nach deiner Freigabe und schreibt Belege. Du entscheidest, was jede App sehen darf.' },
         ],
       } : {
         h: 'Im Pilotbetrieb: KI-Apps verbinden',
@@ -958,9 +1043,17 @@ const de: Docs = {
   },
   pricing: {
     title: 'Preise',
-    description: 'Die Erweiterung ist kostenlos und bleibt es. Ein Bezahltarif für jede KI-App und dein Handy kommt später.',
-    intro: ['bleib ist kostenlos und quelloffen. Dein Gedächtnis, KI-Verbindungen, Berechtigungen, Belege, Importe und Sicherungen sind kostenlos.'],
+    description: LAUNCH.free ? 'In bleib ist alles kostenlos, auch die Synchronisierung.' : 'Die Erweiterung ist kostenlos und bleibt es. Ein Bezahltarif für jede KI-App und dein Handy kommt später.',
+    intro: [LAUNCH.free ? 'In bleib ist alles kostenlos, auch die Synchronisierung. Es gibt weder einen Bezahltarif noch eine Testphase.' : 'bleib ist kostenlos und quelloffen. Dein Gedächtnis, KI-Verbindungen, Berechtigungen, Belege, Importe und Sicherungen sind kostenlos.'],
     sections: [
+      {
+        when: LAUNCH.free,
+        h: 'Was wir versprechen',
+        blocks: [
+          { never: ['Alle Datenschutzfunktionen sind kostenlos.', 'Du kannst dein Gedächtnis jederzeit exportieren.', 'bleib ist quelloffen.'] },
+          ...(LAUNCH.postQuantum ? [{ p: postQuantum.de.short }] : []),
+        ],
+      },
       {
         when: 'paid',
         h: 'Tarife',
@@ -978,7 +1071,7 @@ const de: Docs = {
               per: 'im Jahr',
               alt: 'oder 5 € im Monat',
               lede: 'bleib in jeder KI-App und auf deinem Handy.',
-              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', 'Auf deinem Gerät verschlüsselt. Nur dein Schlüssel öffnet es'],
+              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', LAUNCH.postQuantum ? postQuantum.de.short : 'Auf deinem Gerät verschlüsselt. Nur dein Schlüssel öffnet es'],
               how: 'Teste es 14 Tage kostenlos in bleib, ohne Karte. bleib fragt, wenn du es zum ersten Mal nutzt.',
             },
           },

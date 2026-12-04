@@ -42,13 +42,18 @@ export async function initLaunch(): Promise<void> {
     root.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void share(root)));
   }
 
-  const header = document.querySelector<HTMLAnchorElement>('header a[data-install], .opening-nav a[data-install]');
-  const primaries = [...document.querySelectorAll<HTMLAnchorElement>('[data-l-primary]'), ...(header ? [header] : [])];
+  const openButton = document.querySelector<HTMLButtonElement>('[data-open-installed]');
+  const installation = store?.url || openButton ? installed() : Promise.resolve(false);
+  if (openButton && await installation) {
+    openButton.hidden = false;
+    openButton.addEventListener('click', openBleib);
+  }
+
+  const primaries = document.querySelectorAll<HTMLAnchorElement>('[data-l-primary]');
   if (!store?.url) {
     primaries.forEach((a) => { a.hidden = true; });
     return;
   }
-  if (header) header.hidden = false;
   // The browser's own colour logo beside its name (browser-logos; see CREDITS.md).
   const logo = ({ Chrome: '/browsers/chrome.svg', Edge: '/browsers/edge.svg', Firefox: '/browsers/firefox.svg' } as Record<string, string>)[store.browser];
   /** Writes the label; with a logo, it sits just before the browser's name: "Add to [logo] Chrome". */
@@ -67,7 +72,7 @@ export async function initLaunch(): Promise<void> {
     a.rel = 'noopener';
     label(a, a.dataset.add ?? 'Add to {browser}');
   }
-  if (!(await installed())) return;
+  if (!(await installation)) return;
   for (const a of primaries) {
     a.removeAttribute('href');
     a.setAttribute('role', 'button');

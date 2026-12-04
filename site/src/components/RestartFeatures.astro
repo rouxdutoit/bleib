@@ -2,6 +2,8 @@
 import ProductDemo from './ProductDemo.astro';
 import RichText from './RichText.astro';
 import { icon } from './icons';
+import { LAUNCH } from '../config/launch';
+import { postQuantum, syncFeature } from '../i18n/launch-pages';
 import { routes, t, type Lang } from '../i18n/strings';
 
 interface Props { lang: Lang }
@@ -25,7 +27,7 @@ const copy = lang === 'de' ? {
   memoryOff: ['Keep your own copy.', 'Import your memories, then turn built-in memory off.'],
 };
 const features = [
-  { kind: 'import', eyebrow: 'Wallet', title: copy.scattered[0], detail: copy.scattered[1] },
+  { kind: 'import', eyebrow: 'Wallet', title: copy.scattered[0], detail: LAUNCH.postQuantum ? postQuantum[lang].short : copy.scattered[1] },
   { kind: 'chat', eyebrow: 'Autofill', title: copy.chat[0], detail: copy.chat[1] },
   { kind: 'memory-off', eyebrow: 'Import', title: copy.memoryOff[0], detail: copy.memoryOff[1] },
   { kind: 'portability', eyebrow: lang === 'de' ? 'Wechseln' : 'Switch', title: copy.portability[0], detail: copy.portability[1] },
@@ -41,6 +43,7 @@ const features = [
       <header class="feature-caption">
         <span class="feature-eyebrow">{eyebrow}</span>
         <h3 id={`restart-${kind}-title`}>{title}</h3>{' '}<p><RichText text={detail} /></p>
+        {LAUNCH.sync && kind === 'portability' && <>{' '}<p><RichText text={syncFeature[lang]} /></p></>}
       </header>
       <div class="feature-stage" data-feature-replay>
         <div class="feature-demo">

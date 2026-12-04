@@ -1,3 +1,6 @@
+import { INSTALL } from '../config/install';
+import { LAUNCH } from '../config/launch';
+
 export type Lang = 'en' | 'de';
 
 /**
@@ -21,9 +24,17 @@ export const routes = {
   receipts: { en: '/receipts/', de: '/de/belege/' },
   standards: { en: '/standards/', de: '/de/standards/' },
   security: { en: '/security/', de: '/de/sicherheit/' },
+  sync: { en: '/sync/', de: '/de/sync/' },
+  install: { en: '/install/', de: '/de/installieren/' },
 } as const;
 
 export type RouteKey = keyof typeof routes;
+
+export const launchRoutes = { sync: LAUNCH.sync, install: INSTALL.launched };
+
+export const publishedRoutes = (Object.keys(routes) as RouteKey[]).filter(
+  (key) => key !== 'sync' && key !== 'install' || launchRoutes[key],
+);
 
 const en = {
   meta: {
@@ -184,6 +195,8 @@ const en = {
       receipts: 'Receipts',
       standards: 'Standards',
       security: 'Security',
+      sync: 'Sync',
+      install: 'Install',
       developers: 'Developers',
       pricing: 'Pricing',
       privacy: 'Privacy',
@@ -353,6 +366,8 @@ const de: Strings = {
       receipts: 'Belege',
       standards: 'Standards',
       security: 'Sicherheit',
+      sync: 'Synchronisieren',
+      install: 'Installieren',
       developers: 'Entwickler',
       pricing: 'Preise',
       privacy: 'Datenschutz',

@@ -3,7 +3,7 @@
 import Logo from './Logo.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { icon } from './icons';
-import { GITHUB_URL, routes, t, otherLang, type Lang, type RouteKey } from '../i18n/strings';
+import { GITHUB_URL, launchRoutes, routes, t, otherLang, type Lang, type RouteKey } from '../i18n/strings';
 interface Props { lang: Lang; page: RouteKey }
 const { lang, page } = Astro.props;
 const s = t(lang);
@@ -13,7 +13,12 @@ const other = otherLang(lang);
 type Item = { label: string; href: string; key?: RouteKey };
 const r = (key: RouteKey, label: string): Item => ({ key, label, href: routes[key][lang] });
 const cols: { h: string; items: Item[] }[] = [
-  { h: s.footer.cols.product, items: [r('why', L.why), r('how', L.how), r('works', L.works), r('permissions', L.permissions), r('receipts', L.receipts), r('standards', L.standards), r('security', L.security)] },
+  { h: s.footer.cols.product, items: [
+    r('why', L.why), r('how', L.how), r('works', L.works),
+    ...(launchRoutes.install ? [r('install', L.install)] : []),
+    ...(launchRoutes.sync ? [r('sync', L.sync)] : []),
+    r('permissions', L.permissions), r('receipts', L.receipts), r('standards', L.standards), r('security', L.security),
+  ] },
   { h: s.footer.cols.project, items: [r('developers', L.developers), r('pricing', L.pricing), { label: L.github, href: GITHUB_URL || routes.developers[lang] }] },
   { h: s.footer.cols.legal, items: [r('privacy', L.privacy), r('appPrivacy', L.appPrivacy), r('terms', L.terms), r('impressum', L.impressum)] },
 ];

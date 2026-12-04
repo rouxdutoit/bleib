@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { APIRoute } from 'astro';
-import { routes } from '../i18n/strings';
+import { publishedRoutes, routes } from '../i18n/strings';
 
 export const GET: APIRoute = ({ site }) => {
   const escapeUrl = (path: string) => new URL(path, site).href
     .replaceAll('&', '&amp;')
     .replaceAll('"', '&quot;');
 
-  const entries = Object.values(routes).flatMap(({ en, de }) => {
+  const entries = publishedRoutes.flatMap((key) => {
+    const { en, de } = routes[key];
     const alternates = [
       ['en', escapeUrl(en)],
       ['de', escapeUrl(de)],
