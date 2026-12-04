@@ -58,7 +58,7 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 
 - `libc6`, `libgcc-s1` and `libstdc++6` supply the bundled Linux Node binary’s system runtime.
 - `zenity` supplies the Linux desktop confirmation dialog.
-- `libsecret-tools` reads and removes prototype keyring items only during an owner-confirmed migration; Linux does not store new unlock or recovery secrets there.
+- `python3-gi`, `gir1.2-gtk-3.0` and `gir1.2-webkit2-4.1` show the Linux owner window (`wallet/desktop/owner.py`) in an ephemeral WebKitGTK view. Linux keeps no unlock or recovery secrets in the system keyring.
 - `xdg-utils` opens the local wallet in the user's Linux browser.
 - `dpkg` and `dpkg-deb` produce an installable Linux package with declared runtime dependencies.
 - The macOS build uses Apple's Swift compiler, Security, LocalAuthentication, AppKit and AppleScript for the signed companion and system dialogs.
