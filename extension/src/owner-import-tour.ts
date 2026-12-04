@@ -266,7 +266,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
     if (run && ['example', 'practice', 'done'].includes(run.stage)) await tourMessage('finish');
     close();
-    if (nothingAnywhere(checklist) && !sites.some(site => empty[site] === 'on')) {
+    if (nothingAnywhere(checklist) && !sites.some(site => empty[site] === 'on') &&
+      (await ownerMessage({ action: 'protection-after-import' })).state === 'tip') {
       const status = await ownerMessage({ action: 'vault-status' });
       if (status.state === 'owner_ok') protectWallet(view, status.value as VaultStatus);
     } else await finishTour(view);

@@ -19,7 +19,10 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
   dialog(view, protectionTitle(view.language), sheet => {
     const signal = dialogSignal(sheet);
     const steps = element('div', '', 'stack');
-    const close = button(t('Not Now', 'Später'), () => requestDialogClose(sheet));
+    const close = button(t('Not Now', 'Später'), async () => {
+      await ownerMessage({ action: 'protection-defer' });
+      requestDialogClose(sheet);
+    });
     const footer = element('div');
     const actions = (primary?: HTMLButtonElement) => footer.replaceChildren(close, ...(primary ? [primary] : []));
     const proofMethod = initial.viaRecovery ? 'recovery' : undefined;

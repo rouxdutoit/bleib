@@ -33,6 +33,7 @@ export function recoveryIdentity(kit: unknown) {
 // The persisted ready flag records a verified recovery kit in older installs.
 type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string;
   protectionNotice?: number; protectionPopup?: number; protectionContextShown?: true };
+const protectionDeferredKey = 'protectionDeferredMemoryCount';
 const day = 24 * 60 * 60_000;
 type ProofThrottle = { attempts: number; retryAt: number };
 // A proof refused for the throttle says until when, so the lock card can say how long and dim Unlock until then.
@@ -356,6 +357,23 @@ export class BrowserVault {
     await this.activate(id, identity);
   }
 
+  async deferProtection() {
+    const wallet = await this.ready();
+    if (wallet) await memoryStorage.set({ [protectionDeferredKey]: (await wallet.entries()).length });
+  }
+
+  private async protectionDeferred(wallet: WalletCore) {
+    const { [protectionDeferredKey]: count } = await memoryStorage.get(protectionDeferredKey);
+    return typeof count === 'number' && (await wallet.entries()).length <= count;
+  }
+
+  async protectionAfterImport() {
+    const marker = await this.recovery();
+    if (!marker || marker.ready && marker.backupAt) return false;
+    const wallet = await this.ready();
+    return Boolean(wallet && !await this.protectionDeferred(wallet));
+  }
+
   // Whether the Protect offer is due on this surface. `record` marks it offered; the window asks without it and records
   // only once its tip is actually on screen, so an offer the person never saw is never used up.
   async protectionNotice(surface: 'owner' | 'popup' | 'chat', record = true) {
@@ -366,7 +384,7 @@ export class BrowserVault {
     if (now - (marker.protectionNotice ?? 0) < day ||
         (surface === 'popup' ? now - lastPopup < 7 * day : marker.protectionContextShown)) return;
     const wallet = await this.ready();
-    if (!wallet || !await wallet.needsProtectionNotice() || !this.activeNow()) return;
+    if (!wallet || await this.protectionDeferred(wallet) || !await wallet.needsProtectionNotice() || !this.activeNow()) return;
     const root = await readRoot();
     if (root?.id !== marker.id || this.active?.id !== root.id) return;
     if (record) await this.saveRecovery({ ...marker, protectionNotice: now, protectionContextShown: true,

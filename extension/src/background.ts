@@ -873,6 +873,13 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return ownerTab && message.action === 'vault-status' ? { state: 'owner_ok', value: { phase: 'erasing', unlocked: false } }
       : reply('erase_pending');
   }
+  if (ownerTab && message.action === 'protection-defer') {
+    await vault.deferProtection();
+    return reply('owner_ok');
+  }
+  if (ownerTab && message.action === 'protection-after-import') {
+    return reply(await vault.protectionAfterImport() ? 'tip' : 'quiet');
+  }
   // The window asks whether Protect is due without using it up, and says when its tip actually showed.
   if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
     const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
