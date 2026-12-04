@@ -20,9 +20,10 @@ Each AI sees only what it needs.
 
 bleib works with ChatGPT, Claude and Gemini in Chrome. Install and open the free bleib desktop app, then connect this browser. bleib is in development.
 
-- Tell an AI an everyday preference, like “I prefer aisle seats.” bleib can save it as you type. Choose **Undo** to take back a save. Other things you tell an AI can wait in your review list.
+- Tell an AI an everyday preference, like “I prefer aisle seats.” bleib can save it as you type. To take back a save, choose **Undo** under **Recently Saved** in the bleib toolbar menu. Other things you tell an AI can wait in your review list.
 - Bring over visible memories from the three AI sites. Review what you want to keep.
 - Start typing in a new chat. bleib uses your draft to find what fits on this device and can add a short line about you. Nothing goes in until you tap Add, and that tap is the consent for an everyday detail. It asks every time for health, money, people, contact and ID details and anything you mark private, in bleib's own black notice that the site can't read; one tap on Share is your yes, and a place goes in only when you tap Add.
+- For the first everyday detail, choose **Add** to put it in this draft once. After two confirmed one-time additions of the same eligible kind, **Always Add** can appear on the next matching suggestion if bleib can still verify the same account. If you choose it, bleib can add the selected details when they fit a later draft in that account. If bleib cannot verify the account, choose **Add** each time. Private details always ask.
 - Your memory is shared when added. The AI site can read the added text right away. You decide when to press Send. Undo can remove the automatic addition from an unchanged draft. The receipt stays.
 - If bleib can’t recognize the page, it pauses.
 
@@ -48,9 +49,10 @@ Jede KI sieht nur, was sie braucht.
 
 bleib funktioniert mit ChatGPT, Claude und Gemini in Chrome. Installiere und öffne die kostenlose bleib-App auf deinem Computer. Verbinde dann diesen Browser. bleib ist in Entwicklung.
 
-- Sag einer KI zum Beispiel: „Ich bevorzuge einen Gangplatz.“ bleib kann solche Vorlieben schon beim Tippen speichern. Mit **Rückgängig** nimmst du das Speichern zurück. Andere Angaben kannst du später prüfen.
+- Sag einer KI zum Beispiel: „Ich bevorzuge einen Gangplatz.“ bleib kann solche Vorlieben schon beim Tippen speichern. Mit **Rückgängig** unter **Kürzlich gespeichert** im bleib-Menü der Symbolleiste nimmst du das Speichern zurück. Andere Angaben kannst du später prüfen.
 - Übernimm sichtbare Erinnerungen von den drei KI-Websites. Du entscheidest, was du behältst.
-- Schreib etwas in einen neuen Chat. bleib sucht auf deinem Gerät nach passenden Angaben und kann sie als kurze Zeile über dich ergänzen. Beim ersten Teilen mit jeder KI fragt bleib nach. Bei Gesundheit, Geld, Personen und Aufenthaltsorten fragt bleib jedes Mal. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann.
+- Schreib etwas in einen neuen Chat. bleib sucht auf deinem Gerät nach passenden Angaben und kann sie als kurze Zeile über dich ergänzen. Bei Gesundheit, Geld, Personen und Aufenthaltsorten fragt bleib jedes Mal. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann.
+- Wähle bei der ersten alltäglichen Angabe **Hinzufügen**. Damit fügst du sie einmal in diesen Entwurf ein. Wenn du passende Angaben derselben Art zweimal einzeln hinzugefügt hast, kann bleib beim nächsten passenden Vorschlag **Immer hinzufügen** anbieten. Dafür muss bleib dasselbe Konto weiterhin eindeutig erkennen. Wenn du die Option wählst, kann bleib die ausgewählten Angaben in späteren Entwürfen in diesem Konto ergänzen, wenn sie zur Aufgabe passen. Ist das Konto unklar, wählst du jedes Mal **Hinzufügen**. Bei privaten Angaben fragt bleib immer nach.
 - Sobald bleib etwas einfügt, ist es geteilt. Die KI-Website kann es sofort lesen. Du entscheidest, wann du den Entwurf abschickst. Solange der Entwurf unverändert ist, kannst du die automatische Ergänzung rückgängig machen. Der Beleg bleibt.
 - Wenn bleib die Seite nicht erkennt, pausiert es.
 

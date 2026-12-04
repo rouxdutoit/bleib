@@ -4,9 +4,9 @@ Capture real release builds with synthetic preferences and dedicated demo accoun
 
 | Order | Screen to capture | English caption | Deutsche Bildunterschrift |
 | --- | --- | --- | --- |
-| 1 | In a recognized new chat, show the short line about you above an unsent “Plan a flight” draft, with the automatic addition’s Undo control visible. | A preference that fits this chat. Shared when added. | Eine Vorliebe, die zu diesem Chat passt. Beim Einfügen geteilt. |
-| 2 | In a different supported site, type “I prefer aisle seats” (“Ich bevorzuge einen Gangplatz” for DE). Wait for the quiet-save confirmation and Undo. | Saved as you type. Undo with a click. | Beim Tippen gespeichert. Mit einem Klick rückgängig. |
-| 3 | Show the desktop approval screen reached from the browser’s first-share prompt. Keep the destination and exact proposed words visible. | You approve the first share with each AI. | Du entscheidest, was eine KI beim ersten Teilen sieht. |
+| 1 | In a recognized new chat, show the short line about you above an unsent “Plan a flight” draft, with the automatic addition’s Undo control visible. Choose Details in Settings → Appearance first: the default Quiet shows nothing on the page. | A preference that fits this chat. Shared when added. | Eine Vorliebe, die zu diesem Chat passt. Beim Einfügen geteilt. |
+| 2 | In a different supported site, send “I prefer aisle seats” (“Ich bevorzuge einen Gangplatz” for DE). Nothing appears on the page. Open the bleib toolbar menu and show the save under Recently Saved (Kürzlich gespeichert) with its Undo. | Saved as you chat. Undo with a click. | Beim Chatten gespeichert. Mit einem Klick rückgängig. |
+| 3 | Show the first everyday Add ask above the message box, with its pills and one pill’s exact preview open. Keep the AI and the draft visible. | You choose what goes into this draft. | Du entscheidest, was in diesen Entwurf kommt. |
 | 4 | Show the desktop app’s review list after a browser import, with distinct provider labels and synthetic entries. | Bring your memories over. Keep what you choose. | Nimm deine Erinnerungen mit. Du entscheidest, was bleibt. |
 | 5 | Show the desktop receipt for the example in image one. Keep the shared excerpt and destination visible. | See what was shared and with which AI. | Sieh, was du mit welcher KI geteilt hast. |
 
