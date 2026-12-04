@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { callBrowser, callOwner, startDaemon } from '../../dist/daemon.js';
+import { requireHybridAgeHeader } from '../../dist/age.js';
 import { prepareKit } from '../../dist/store.js';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from '../../../extension/test/design-check.mjs';
 import { installedClients } from '../../dist/client-connect.js';
@@ -310,7 +311,7 @@ async function check(browser, width, colorScheme) {
     await page.locator('[data-settings-link="backup"]').press('Enter');
     await control('Back Up Now').click();
     await control('Backup verified').waitFor();
-    assert.match((await readFile(files.backup)).toString(), /^age-encryption.org\/v1/);
+    requireHybridAgeHeader(await readFile(files.backup));
     await control('Back to Settings').click();
     await control('Delete everything').click();
     await audit(page, width, 'Typed deletion confirmation');

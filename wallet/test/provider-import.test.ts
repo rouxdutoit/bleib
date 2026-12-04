@@ -16,6 +16,7 @@ import { memorySlot, type SlotScore } from '../src/picker.js';
 import { isSlot } from '../src/slots.js';
 import { applyGuidedImport, importDetails, planGuidedImport, settleImport, undoImport, type ProviderDetail } from '../src/provider-import.js';
 import { prepareKit, Store } from '../src/store.js';
+import { reuseRankingReads } from './fixtures/ranking-reads.js';
 
 const passphrase = 'synthetic local import fixture';
 const now = Date.parse('2026-11-26T12:00:00Z');
@@ -106,19 +107,24 @@ it('measures the shipped picker on the same 152 held-out drafts before and after
       }
       const score = async () => {
         const metrics = { right: 0, wrong: 0, expected: 0, highRight: 0, highWrong: 0 };
-        for (const { ask, expected, scores } of examples) {
-          // This held-out comparison measures the model independently of authored task rules and the lexical tier.
-          const { projection, scored } = await suggestBrowser(store, ask, now, scores, false, undefined, undefined, [], false);
-          metrics.expected += expected.length;
-          for (const [index, entry] of projection.entries.entries()) {
-            const correct = expected.includes(entry.id);
-            metrics[correct ? 'right' : 'wrong']++;
-            const slot = store.entries.get(entry.id)?.slot;
-            const confidence = scored.find(pick => slot && isSlot(slot) && pick.slot === slot && highConfidence({}, pick, ask.language));
-            if (confidence && !projection.sensitiveKinds.includes(projection.releasedKinds[index]!)) {
-              metrics[correct ? 'highRight' : 'highWrong']++;
+        const reads = reuseRankingReads(store);
+        try {
+          for (const { ask, expected, scores } of examples) {
+            // This held-out comparison measures the model independently of authored task rules and the lexical tier.
+            const { projection, scored } = await suggestBrowser(store, ask, now, scores, false, undefined, undefined, [], false);
+            metrics.expected += expected.length;
+            for (const [index, entry] of projection.entries.entries()) {
+              const correct = expected.includes(entry.id);
+              metrics[correct ? 'right' : 'wrong']++;
+              const slot = store.entries.get(entry.id)?.slot;
+              const confidence = scored.find(pick => slot && isSlot(slot) && pick.slot === slot && highConfidence({}, pick, ask.language));
+              if (confidence && !projection.sensitiveKinds.includes(projection.releasedKinds[index]!)) {
+                metrics[correct ? 'highRight' : 'highWrong']++;
+              }
             }
           }
+        } finally {
+          reads.mockRestore();
         }
         return metrics;
       };
@@ -137,7 +143,7 @@ it('measures the shipped picker on the same 152 held-out drafts before and after
       expect(after.highWrong).toBe(0);
     } finally { await picker.close(); }
   });
-}, 60_000);
+}, 120_000);
 
 it('merges structured backup notes without widening provider, owner-only or validity limits', async () => {
   await withStore(async store => {

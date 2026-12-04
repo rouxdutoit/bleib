@@ -1,3 +1,4 @@
+import { parseRecoveryKit } from '../src/age.js';
 import { createHmac } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,7 +20,7 @@ async function walletForTest(run: (wallet: Wallet, home: string, identity: strin
   const setup = await prepareKit(home, kit);
   const contents = await readFile(kit, 'utf8');
   await setup.confirm(/Confirmation word: (\S+)/.exec(contents)![1]!, passphrase);
-  const identity = /Recovery key: (\S+)/.exec(contents)![1]!;
+  const identity = parseRecoveryKit(contents)!;
   const wallet = new Wallet(home, 'http://127.0.0.1:8847', { idleMs: 60_000 });
   try {
     await run(wallet, home, identity);

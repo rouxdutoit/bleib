@@ -1,3 +1,4 @@
+import { parseRecoveryKit } from '../src/age.js';
 import { mkdtemp, readFile, rm, mkdir, writeFile, symlink, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,7 +35,7 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, phrase);
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 3_600_000, now: () => now });
   await daemon.wallet.unlock(phrase);
   credential = await daemon.wallet.connectBrowser(() => true);
 });
@@ -266,6 +267,9 @@ it('refuses stale or symlinked configuration and never overwrites an existing bl
 
 it('keeps owner commands off the public port and requires fresh recovery authentication', async () => {
   const home = join(root, 'wallet');
+  await daemon.close();
+  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now });
+  await daemon.wallet.unlock(phrase);
   const paths = ['/', '/recovery', '/owner', '/browser-owner', '/extension', '/proposals', '/extension-connect'];
   for (const path of paths) {
     for (const method of ['GET', 'POST']) {
@@ -277,7 +281,7 @@ it('keeps owner commands off the public port and requires fresh recovery authent
   await expect(callOwner(home, { action: 'recovery-kit', passphrase: 'wrong synthetic passphrase' })).rejects.toThrow('passphrase');
   now += 1001;
   const kit = await callOwner(home, { action: 'recovery-kit', passphrase: phrase }) as string;
-  expect(kit).toContain(/Recovery key: (.+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]);
+  expect(kit).toContain(parseRecoveryKit(await readFile(join(root, 'kit'), 'utf8'))!);
 });
 
 it('rejects the retired approval choice without writing a receipt or changing approval', async () => {

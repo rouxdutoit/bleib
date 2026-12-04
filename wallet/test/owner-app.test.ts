@@ -1,3 +1,4 @@
+import { parseRecoveryKit, requireHybridAgeHeader } from '../src/age.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,7 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, passphrase);
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
   await owner({ action: 'unlock', passphrase });
   await owner({ action: 'import', dialect: 'openclaw', path: fixture });
 });
@@ -177,7 +178,7 @@ it('exports exact receipts with fingerprints and verifies an age backup before r
   expect((await stat(plaintext)).mode & 0o777).toBe(0o600);
   await expect(owner({ action: 'export-all', path: plaintext, passphrase })).rejects.toThrow('new file');
   const ciphertext = await readFile(backup);
-  expect(ciphertext.toString()).toMatch(/^age-encryption.org\/v1\n/);
+  expect(() => requireHybridAgeHeader(ciphertext)).not.toThrow();
   expect(ciphertext.includes('jasmine')).toBe(false);
   const tampered = join(root, 'tampered.age');
   ciphertext[ciphertext.length - 1] = ciphertext[ciphertext.length - 1]! ^ 1;
@@ -189,7 +190,7 @@ it('exports exact receipts with fingerprints and verifies an age backup before r
   await other.confirm(/Confirmation word: (\S+)/.exec(other.contents)![1]!, secondPhrase);
   await expect(restoreBackupFile(second, backup, join(root, 'wrong-kit'), secondPhrase)).rejects.toThrow('could not be opened');
   await restoreBackupFile(second, backup, kit, secondPhrase);
-  const destination = await startDaemon(second, { idleMs: 10_000 });
+  const destination = await startDaemon(second, { localOnly: true, idleMs: 10_000 });
   try {
     await callOwner(second, { action: 'unlock', passphrase: secondPhrase });
     expect(await callOwner(second, { action: 'receipts' })).toEqual(original);
@@ -221,7 +222,7 @@ it('requires explicit typed confirmation and fresh proof before replacing all wa
   expect(await daemon.wallet.status(tool)).toEqual({ state: 'denied' });
   expect(await readdir(home)).not.toContain('journal');
   expect(await readdir(home)).not.toContain('entries');
-  expect(await readFile(kit, 'utf8')).toContain('Recovery key:');
+  expect(await readFile(kit, 'utf8')).toContain('Recovery key\nAGE-SECRET-KEY-PQ-1');
 });
 
 it('stores only the explicit desktop language override and resets it to the device language', async () => {
@@ -292,7 +293,7 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
     await store.commit({ deletions: [{ id: paris!.id, expires: now + 10 * 60_000 }] });
     store.close();
     expect(await stat(join(home, 'entries', berlinEdit.file))).toBeDefined();
-    daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+    daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
     await owner({ action: 'unlock', passphrase });
   } else {
     if (boundary === 'expiry') {
@@ -312,7 +313,7 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
     }
   }
   const files = await readdir(join(home, 'entries'));
-  const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+  const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
   const journal = await storedTransactions(home, identity);
   for (const entry of [berlin!, munich!, paris!]) {
     expect(files.some(file => file.startsWith(entry.id))).toBe(false);
@@ -334,7 +335,7 @@ it('cleans up predecessors left by an older compaction', async () => {
   const restarted = await Store.unlock(home, passphrase);
   try {
     const files = await readdir(join(home, 'entries'));
-    const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+    const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
     const journal = await storedTransactions(home, identity);
     for (const entry of [oldest, middle]) {
       expect(restarted.entries.has(entry.id)).toBe(false);
@@ -351,7 +352,7 @@ it('purges all versions and approval text after ten minutes while preserving rec
   await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
   await daemon.wallet.ask(tool, ask);
   const receipts = await owner({ action: 'receipts' });
-  const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+  const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
   const record = (await entries()).find(item => item.kind === 'preferences')!;
   const title = 'Title to purge from journal';
   const secret = 'I prefer peppermint tea.';
@@ -448,7 +449,7 @@ it('replays an interrupted deletion and removes its encrypted record at the next
   await store.commit({ deletions: [{ id: entry!.id, expires: now - 1 }] });
   store.close();
   expect(await stat(join(home, 'entries', entry!.file))).toBeDefined();
-  daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
   await owner({ action: 'unlock', passphrase });
   expect((await entries()).map(item => item.id)).not.toContain(entry!.id);
   await expect(stat(join(home, 'entries', entry!.file))).rejects.toMatchObject({ code: 'ENOENT' });

@@ -1,3 +1,4 @@
+import { parseRecoveryKit } from '../src/age.js';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const recoveryKey = async () => (await readFile(join(root, 'kit'), 'utf8')).match(/Recovery key: (\S+)/u)![1]!;
+const recoveryKey = async () => parseRecoveryKit(await readFile(join(root, 'kit'), 'utf8'))!;
 
 async function backupBytes(source = wallet) {
   let bytes: Uint8Array | undefined;

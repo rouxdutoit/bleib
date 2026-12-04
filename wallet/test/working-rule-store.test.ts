@@ -1,3 +1,4 @@
+import { parseRecoveryKit } from '../src/age.js';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -176,7 +177,7 @@ it('prepares consented local updates after unlock without scoped, private or tea
   expect((await wallet.workingRuleFiles(seen))[0]).toMatchObject({ content: '' });
   await wallet.markPrivateKinds([]);
   await wallet.observeBrowserRule('Always write concise replies', 'backup-test', 'scope');
-  const recovery = (await readFile(join(root, 'kit'), 'utf8')).match(/Recovery key: (\S+)/u)![1]!;
+  const recovery = parseRecoveryKit(await readFile(join(root, 'kit'), 'utf8'))!;
   await wallet.backup(() => true, async data => {
     const decoded = await openBackup(recovery, data);
     const backup = parseBackup(decoded);
