@@ -3,12 +3,12 @@ import { utf8 } from '../primitives.js';
 import type {
   Accepted, Challenge, Checkpoint, CommitHeader, ContinuityProof, EraseRequest, ErrorCode, GenesisHeader, Header,
   HeadResponse, Install, JournalHeader, Kit, LedgerItem, LinkClear, LinkConsume, LinkGrantHeader, LinkRequest,
-  LinkTranscript, LocalReceipt, Operation, PageRequest, Payload, Pin, Projection, Receipt, RecoveryProof, Roster,
-  RosterHeader, Scope, SnapshotHeader, TransitionHeader, WrapperClear, WrapperHeader,
+  LinkTranscript, LocalReceipt, Operation, PageRequest, Payload, Pin, Projection, Protocol, Receipt, RecoveryProof, Roster,
+  RosterHeader, Scope, Suite, SnapshotHeader, TransitionHeader, WrapperClear, WrapperHeader,
 } from './types.js';
 
-export const protocol = 'bleib-sync/1';
-export const suite = 'bleib-sync-suite/1';
+export const protocol: Protocol = 'bleib-sync/1';
+export const suite: Suite = 'bleib-sync-suite/1';
 export const limits = {
   header: 8192, commit: 1048576, note: 131072, operations: 64,
   page: 32, pageBytes: 4194304, roster: 12, snapshot: 33554432,
