@@ -10,7 +10,7 @@ Dein KI-Gedächtnis gehört dir. bleib bewahrt, was deine KIs über dich wissen,
 
 ChatGPT, Claude und Gemini führen jeweils ihr eigenes Gedächtnis über dich, in ihren eigenen Konten. Mit bleib hast du in Microsoft Edge ein Gedächtnis für alle drei, und es gehört dir.
 
-Hol es zu dir. Übernimm, was ChatGPT, Claude und Gemini über dich wissen, aus einer Datei oder aus einer Antwort, die du selbst kopierst. Schreib eine Erinnerung direkt in dein bleib oder lass bleib eine klare Alltagsvorliebe aus deinem Entwurf behalten. Das kannst du jederzeit rückgängig machen. Private oder unklare Angaben warten auf dein Ja.
+Hol es zu dir. bleib führt dich durch den Import aus ChatGPT, Claude und Gemini. Prüfe, was jede KI über dich gespeichert hat. Du kannst die Stichwörter ändern, mit denen bleib passende Erinnerungen vorschlägt. Bei Vermutungen ist das Häkchen zunächst aus. Du kannst auch aus einer Datei oder aus einer kopierten Antwort importieren. Schreib eine Erinnerung direkt in dein bleib oder lass bleib eine klare Alltagsvorliebe aus deinem Entwurf behalten. Das kannst du jederzeit rückgängig machen. Private oder unklare Angaben warten auf dein Ja.
 
 Schalte ihr Gedächtnis aus. Sind deine Erinnerungen in deinem bleib, tippst du einmal auf „Ausschalten“, und bleib öffnet die Einstellungen der KI vor deinen Augen und schaltet ihr eigenes Gedächtnis dort sichtbar für dich aus und prüft den Schalter; klappt das nicht, zeigt bleib dir den Schalter der KI zum Antippen. Ausschalten ist nicht löschen: Was die KI schon gespeichert hat, bleibt dort in deinem Konto, bis du es in ihren Einstellungen löschst. bleib löscht nie etwas für dich.
 
@@ -21,6 +21,8 @@ Hinweise im Chat sind standardmäßig leise. Unter „Darstellung“ kannst du �
 Ein Hinweis vor dem Abschicken. Sieht dein Entwurf nach einem Geheimnis aus, etwa einem API-Schlüssel, sagt bleib dir Bescheid und bietet dir stattdessen einen Platzhalter an.
 
 Verschlüsselt auf deinem Gerät. Dein bleib, die Prüfung vor dem Abschicken und dein Import bleiben auf deinem Gerät. Kein Server von bleib hält dein Gedächtnis. bleib liest Entwürfe nur auf den KI-Seiten, die du erlaubst. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt. Bei einem Import, den du startest, liest es nur die bleib-import-Liste in der Antwort der KI auf die Import-Anfrage von bleib, sobald diese Antwort fertig ist, nie eine andere Antwort und nie deine eigenen Nachrichten. Auf bleib.dev hat es ab der Installation Zugriff, damit dein Passkey funktioniert, und liest dort nichts. Mit deiner verschlüsselten Sicherung und dem Wiederherstellungspaket nimmst du dein bleib in ein anderes Browserprofil mit.
+
+Du wechselst von einer älteren Version? In 0.10.0 lassen sich dein bisheriges bleib und seine Sicherung nicht öffnen. Du fängst mit einem neuen bleib an. Bewahre die neue verschlüsselte Sicherung und das Wiederherstellungspaket auf.
 
 Du kannst auch ein KI-Programm auf deinem Computer verbinden, etwa eins zum Coden, und entscheidest, was es bekommt, auch die Arbeitsregeln, die du freigibst.
 

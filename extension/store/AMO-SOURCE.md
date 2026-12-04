@@ -19,7 +19,7 @@ npm --prefix extension run package
 npm --prefix extension run test:package
 ```
 
-The unsigned AMO upload is `extension/dist/store/bleib-0.9.14-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root. Every archive, including the source ZIP, carries `THIRD-PARTY-NOTICES.txt` with the licence of each bundled package, font, icon set and the Granite model credit. `npm run test:package` fails if a notice is missing or the checked-in copy is stale.
+The unsigned AMO upload is `extension/dist/store/bleib-0.10.0-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root. Every archive, including the source ZIP, carries `THIRD-PARTY-NOTICES.txt` with the licence of each bundled package, font, icon set and the Granite model credit. `npm run test:package` fails if a notice is missing or the checked-in copy is stale.
 
 ## WebAssembly and data files
 
@@ -42,7 +42,7 @@ bleib does not collect telemetry, crash reports, site-wide browsing history or a
 ## Reviewer walkthrough
 
 1. Open the toolbar action and create your bleib in one step. Use a passkey in Firefox 150 or later with a compatible provider, or use the passphrase bleib suggests (Use This Passphrase), or Choose My Own. Add a fictional memory from **Your bleib** with **+**.
-2. For the chat flow, use a dedicated ChatGPT, Claude or Gemini test account supplied privately with the submission. Open **Settings → AIs and tools**, allow the provider and enable draft access. In a new chat, type a related question and inspect **About me** and **Activity** after adding a suggestion. A draft is enough to test this feature.
+2. Open **Bring your memories** and choose **Paste Memories**. Paste a fictional preference such as “I prefer aisle seats” and review it before saving. There is no bleib account to create. The full repository includes offline provider fixtures for the chat and import flows.
 3. Open **Settings → Backup and recovery** and choose **Set up protection**. Save both files in that sheet and restore them in a fresh Firefox profile. If Firefox asks where to save, choose a folder and wait for the completed download before continuing.
 
 Switch Off changes only the person's own memory preference in their own AI account, on that AI's own settings page, after the person taps Switch Off in bleib. bleib brings the page to the front, outlines the switch, flips it in view with a one-line card and reads it back before returning to the bleib window. It never acts in a background tab, never deletes anything (Claude's question is answered with Pause memory, never Reset memory) and never bypasses a limit, sign-in, verification or safety measure of the AI service; on a changed page it clicks nothing and asks the person to tap the outlined switch.

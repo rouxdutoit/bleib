@@ -158,6 +158,18 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: Routine chat feedback is now quiet by default. Choose Quiet, Icon or Details in Appearance.',
     de: 'Geändert: Hinweise im Chat sind standardmäßig leise. Unter „Darstellung“ kannst du „Leise“, „Symbol“ oder „Details“ wählen.',
   } },
+  { id: 'guided-import-hints', version: '0.10.0', kind: 'new', text: {
+    en: 'New: Review what ChatGPT, Claude and Gemini remember, including the hints bleib uses to suggest a memory. Guesses start unticked.',
+    de: 'Neu: Prüfe, was ChatGPT, Claude und Gemini über dich gespeichert haben, und sieh dir die Stichwörter für bleibs Vorschläge an. Bei Vermutungen ist das Häkchen zunächst aus.',
+  } },
+  { id: 'guided-import-draft-return', version: '0.10.0', kind: 'default-changed', text: {
+    en: 'Changed: After an interruption, bleib brings back an unsent import question for you to send. When you finish, the tab returns to your earlier chat if there was one.',
+    de: 'Geändert: Nach einer Unterbrechung stellt bleib die ungesendete Import-Anfrage wieder her. Du kannst sie dann abschicken. Wenn du fertig bist, kehrt der Tab zu deinem vorherigen Chat zurück, falls einer offen war.',
+  } },
+  { id: 'hybrid-recovery-kit', version: '0.10.0', kind: 'default-changed', settings: 'settings/backup', text: {
+    en: 'Changed: bleib uses hybrid keys (ML-KEM-768 together with X25519). A bleib made by an older version can’t be opened. Start a new bleib and save its encrypted backup and recovery kit.',
+    de: 'Geändert: bleib nutzt Hybridschlüssel (ML-KEM-768 zusammen mit X25519). Ein bleib aus einer älteren Version lässt sich nicht mehr öffnen. Lege ein neues an und sichere es mit einer verschlüsselten Sicherung und einem Wiederherstellungspaket.',
+  } },
 ];
 
 const whatsNewKey = 'whatsNewV1';

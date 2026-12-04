@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 3 December 2026 for version `0.9.14`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 4 December 2026 for version `0.10.0`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -30,7 +30,7 @@ Updated 3 December 2026 for version `0.9.14`. The package supplies the name and 
 
 **What it never does** It never acts in a hidden or background tab, never changes any other setting, never deletes anything (Claude's "Turn off memory" question is answered with Pause memory, never Reset memory), and never bypasses a limit, a sign-in, a verification step, a usage restriction or any safety measure of the AI service. Where the page has changed, the switch can't be found, the page asks something else, or the switch doesn't read off, bleib clicks nothing more: it outlines the switch with "Tap this switch to turn ChatGPT's memory off." and carries on once the person's own tap shows the switch off. The person can always choose Leave ChatGPT's Memory On instead. [Chrome Web Store program policy updates 2026](https://developer.chrome.com/blog/cws-policy-updates-2026)
 
-**To review** Create a bleib, open **Bring your memories**, run an import with a test account, and choose **Switch Off ChatGPT's Memory** in the reveal. ChatGPT's Personalization page comes to the front while the switch flips.
+**To review without an account** Create a bleib with a passphrase. In **Bring your memories**, choose **Paste Memories** and review a fictional preference. Test backup and recovery in a fresh browser profile. The source checkout includes offline provider fixtures for the guided chat flow and the Memory switch.
 
 ## Privacy practices
 
@@ -60,12 +60,16 @@ With existing draft access, the extension can offer to save a repeated everyday 
 
 ## Files to upload
 
-- **Package** Use `dist/store/bleib-0.9.14-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
+- **Package** Use `dist/store/bleib-0.10.0-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). The white mark sits on a rounded charcoal tile.
 - **Screenshots and promo artwork** Use the [real Chrome captures](store/art/). Upload the four numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
 
 Follow the [release checklist](../docs/release-checklist.md) for signing, review and publication. See the [changelog](CHANGELOG.md) for version history.
+
+## Release history
+
+- **0.10.0 · 4 December 2026** Includes the unreleased 0.9.14 changes. The guided import adds reviewable hints and resumes after an interruption. This release requires a new bleib if you used an older version.
 
 ## Optional package review
 

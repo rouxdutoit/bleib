@@ -16,7 +16,7 @@ Own your AI memory. bleib keeps what your AIs know about you encrypted on your d
 
 ChatGPT, Claude and Gemini each keep their own memory of you, in their own accounts. bleib gives you one memory for all three, and it belongs to you.
 
-Bring it in. Import what ChatGPT, Claude and Gemini remember about you, from an export or an answer you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo each one. Anything private or unclear waits for your yes.
+Bring it in. bleib guides you through importing from ChatGPT, Claude and Gemini. Review what each AI remembers and adjust the hints that help bleib suggest a memory when it fits. Guesses start unticked. You can also import from a file or a reply you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo each one. Anything private or unclear waits for your yes.
 
 Switch their memory off. Once your memories are in your bleib, one tap on Switch Off and bleib opens that AI’s own settings in front of you and switches its memory off there, in view, then checks the switch; if bleib can’t, it points at the AI’s switch for you to tap. Switching off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.
 
@@ -29,6 +29,8 @@ bleib checks the start of your draft on your device for likely secrets and can r
 Choose Neutral, Graphite or Slate in Settings → Appearance. Neutral is the default.
 
 Encrypted on your device. Your bleib, the before-you-send check and your imports stay on your device. No bleib server holds your memory. bleib reads drafts only on the AI sites you allow. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through. During an import you start, it reads only the bleib-import list in the AI’s reply to bleib’s import prompt, once that reply is finished, never another answer or your own messages. It has access to bleib.dev from install, so your passkey works, and reads nothing there. Save an encrypted backup and recovery kit, and you can bring your bleib to a new browser profile.
+
+Updating from an older version? Your existing bleib and its old backup can’t be opened in 0.10.0. You’ll start over with a new bleib. Save its encrypted backup and recovery kit.
 
 You can also connect an AI app on your computer, such as a coding tool, and decide what it may receive, including the working rules you approve.
 

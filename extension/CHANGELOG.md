@@ -1,5 +1,15 @@
 # bleib extension changelog
 
+## 0.10.0 · 4 December 2026
+
+This release includes 0.9.14, which never reached a store.
+
+Bring your memories guides you through ChatGPT, Claude and Gemini. Review the details, uncheck what you want to leave out and adjust the hints that help bleib suggest a memory when it fits. The AI’s guesses start unticked.
+
+Private details ask every time. bleib shows the exact words in its own card, and your tap on Share adds them to the draft. If a guided import pauses with the question still unsent, bleib brings back the draft for you to send. When you finish, bleib returns the tab to the conversation you started from, if there was one.
+
+Save your encrypted backup and recovery kit so you can restore this bleib in another profile. bleib seals each memory, your receipts and your backups in your browser with age, using hybrid keys (ML-KEM-768 together with X25519). A bleib made by an older version can’t be opened, including from its backup and recovery kit. You’ll start over with a new bleib.
+
 ## 0.9.14 · 3 December 2026
 
 Routine chat feedback is quiet by default. Choose Quiet, Icon or Details in Appearance. Private details still require approval each time. The import review explains when it saves, and Escape discards an unsaved review.
