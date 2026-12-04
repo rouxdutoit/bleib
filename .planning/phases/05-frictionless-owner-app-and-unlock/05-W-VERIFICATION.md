@@ -1,5 +1,7 @@
 # Phase 5 · Run W verification
 
+> **Note, 4 December 2026:** these tests describe the recorded run. For current browser first-share and Always Add acceptance, see [founder decision 9](../../PROJECT.md#key-decisions) and the [release checklist](../../../docs/release-checklist.md). The recorded inputs and results are unchanged.
+
 The founder reversed “Automatic off at launch” on 26 November 2026. The ordinary first-share card offers **Always add for {AI}**, **Just this once** and **Not now**. Each AI needs its own choice. The primary action turns yellow with a drawn tick and reads **Always on**. The owner can switch Automatic off and choose up to four everyday memories to always add.
 
 | Change | Implementation and checks |

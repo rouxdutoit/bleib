@@ -1,5 +1,7 @@
 # Phase 5, step 1 verification
 
+> **Note, 4 December 2026:** these tests describe the recorded run. For current browser first-share and Always Add acceptance, see [founder decision 9](../../PROJECT.md#key-decisions) and the [release checklist](../../../docs/release-checklist.md). The recorded inputs and results are unchanged.
+
 The [Run W verification](05-W-VERIFICATION.md) records the updated first-share Automatic policy, chat cards, provider import and picker measurements. The [Run U verification](05-U-VERIFICATION.md) records the previous implementation and comparison baseline.
 
 ## What moved

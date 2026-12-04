@@ -1,5 +1,7 @@
 # Phase 05 · Run R · Suggest first
 
+> **Note, 4 December 2026:** these tests describe the recorded run. For current browser first-share and Always Add acceptance, see [founder decision 9](../../PROJECT.md#key-decisions) and the [release checklist](../../../docs/release-checklist.md). The recorded inputs and results are unchanged.
+
 Implementation commit `c57b530` on `extension`.
 
 ## What changed
