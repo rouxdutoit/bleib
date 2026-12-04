@@ -41,6 +41,17 @@ export function lockHead(title: string, resting = ''): LockHead {
   return { nodes: [symbol, heading, line], heading, line, resting };
 }
 
+export function unsupportedLock(panel: HTMLElement, language: 'en' | 'de', label: string, run: () => void) {
+  const copy = vaultCopy(language);
+  const head = lockHead(copy.unsupportedTitle, copy.wallet_format);
+  const primary = button(label, run, true);
+  primary.autofocus = true;
+  const methods = element('div', '', 'unlock-methods');
+  methods.append(setupActions(primary));
+  panel.replaceChildren(...head.nodes, methods);
+  panel.setAttribute('aria-labelledby', head.heading.id);
+}
+
 function phraseUnlock(surface: LockSurface, other: HTMLElement | undefined, missed: () => void) {
   const copy = surface.language === 'de' ? deutsch : english;
   const words = vaultCopy(surface.language);

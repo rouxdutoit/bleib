@@ -5,7 +5,7 @@ import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
 import { offerPasskey } from './passkey';
 import { offerNewPassphrase } from './owner-unlock-settings';
-import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
+import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { showRecovery } from './vault-recovery-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
@@ -254,9 +254,15 @@ function unlockFor() {
   return !desktop && page === 'unlock' && sites.includes(target as Site) ? target as Site : undefined;
 }
 
-function unlockCard(view: OwnerView, vault?: VaultStatus) {
+function unlockCard(view: OwnerView, vault?: VaultStatus, unsupported = false) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
+  if (unsupported) {
+    const words = vaultCopy(view.language);
+    document.title = words.unsupportedTitle;
+    unsupportedLock(panel, view.language, words.eraseUnsupported, () => eraseAndStartOver(view, undefined, true));
+    return panel;
+  }
   const site = unlockFor();
   // Passwords names its lock screen for the state it is in: "Passwords Is Locked".
   const head = lockHead(site ? copy.unlockToAdd(providers[site].name) : copy.lockedTitle, site ? copy.unlockToAddLine : copy.locked);
@@ -306,7 +312,7 @@ function forgotPassphrase(view: OwnerView, ways: { passkey?: () => void; recover
   });
 }
 
-function eraseAndStartOver(view: OwnerView, first?: string) {
+function eraseAndStartOver(view: OwnerView, first?: string, unsupported = false) {
   const copy = vaultCopy(view.language);
   showAlert(document.body, copy.eraseTitle, shell => {
     const output = alert();
@@ -319,7 +325,7 @@ function eraseAndStartOver(view: OwnerView, first?: string) {
       startOverHere();
     });
     erase.classList.add('destructive');
-    return { object: first, message: copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
+    return { object: first, message: unsupported ? copy.unsupportedEraseMessage : copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
   });
 }
 
@@ -448,13 +454,14 @@ async function render() {
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
     const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
     if (revision !== version) return;
+    const unsupported = result?.state === 'wallet_format';
     const panel = settingUp
       ? welcome(view, vault.phase === 'storage_lost', passkeyOffered)
-      : unlockCard(view, vault);
+      : unlockCard(view, vault, unsupported);
     app.classList.toggle('lock-screen', !settingUp);
     app.replaceChildren(info, flash, panel);
     if (!settingUp) focusLockDefault(panel);
-    if (result && result.state !== 'owner_ok') view.report(result);
+    if (result && result.state !== 'owner_ok' && !unsupported) view.report(result);
     return;
   }
   const reconnecting = reconnectFor();

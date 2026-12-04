@@ -88,7 +88,6 @@ const labels = {
   'en-US': {
     kitFormat: 'Choose a recovery kit file from a bleib that uses hybrid encryption.',
     backupFormat: 'Choose a bleib backup file that uses hybrid encryption.',
-    walletFormat: 'Your bleib uses an unsupported encryption format.',
     other: 'Other Options', back: 'Back', passkey: 'Continue with Passkey', fallback: 'Use a Passphrase Instead', passkeyError: /passkey wasn’t set up/u, passkeyUnlock: 'Unlock with Passkey', openKit: 'Open with Recovery Kit',
     passkeyHelp: 'Create a passkey, for example with your device PIN.', cancel: 'Cancel',
     create: 'Create Your bleib', kit: 'Save Recovery Kit',
@@ -101,7 +100,6 @@ const labels = {
   'de-DE': {
     kitFormat: 'Wähle die Datei eines Wiederherstellungspakets für ein bleib mit hybrider Verschlüsselung aus.',
     backupFormat: 'Wähle eine bleib-Sicherungsdatei mit hybrider Verschlüsselung aus.',
-    walletFormat: 'Dein bleib verwendet ein Verschlüsselungsformat, das diese Version nicht öffnen kann.',
     other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Passkey wurde nicht eingerichtet/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
     passkeyHelp: 'Erstelle einen Passkey, zum Beispiel mit deiner Geräte‑PIN.', cancel: 'Abbrechen',
     create: 'Dein bleib erstellen',
@@ -988,7 +986,10 @@ async function rejectOldRoot(page, locale) {
       cases++;
     }
     await page.reload();
-    await page.getByRole('alert').filter({ hasText: labels[locale].walletFormat }).waitFor();
+    await page.getByText(locale === 'de-DE'
+      ? 'Dieses bleib wurde mit einer älteren Version erstellt und lässt sich mit dieser Version nicht öffnen.'
+      : 'This bleib was made by an older version and can’t be opened by this one.', { exact: true }).waitFor();
+    assert.equal(await page.locator('input[type=password]').count(), 0);
     await picture(page, locale, 'wallet-format-rejected');
   } finally { await putRoot(page, original); }
 }

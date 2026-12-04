@@ -789,8 +789,9 @@ async function openRequestedSite(site: Site) {
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
     case 'setup-status': {
-      if (!(await vault.recovery())) return reply('setup_required');
-      return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
+      if (await vault.recovery()) return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
+      const status = await vault.status();
+      return status.phase === 'new' ? reply('setup_required') : { state: 'ready', value: { unlocked: status.unlocked } };
     }
     case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
     case 'import-start': return openWallet('bring');
@@ -861,7 +862,10 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const startOver = ownerTab && message.action === 'vault-start-over' && message.confirmed === true;
   const erasing = await erasePending();
   if (startOver) {
-    if (!erasing && await vault.ready()) return reply('denied');
+    if (!erasing && await vault.ready().catch(error => {
+      if (error instanceof UserError && error.message === 'wallet_format') return;
+      throw error;
+    })) return reply('denied');
     await eraseEverything().catch(() => { throw new UserError('erase_pending'); });
     return reply('owner_ok');
   }

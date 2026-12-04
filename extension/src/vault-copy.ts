@@ -13,6 +13,9 @@ const en = {
   eraseOffer: 'Erase bleib…', eraseTitle: 'Erase bleib and start over?',
   eraseMessage: 'Without your passphrase, a passkey or your recovery kit, your memories can’t be recovered. Erasing removes everything bleib keeps in this browser.',
   eraseButton: 'Erase bleib and Start Over',
+  eraseUnsupported: 'Erase and Start Over',
+  unsupportedTitle: 'This bleib can’t be opened',
+  unsupportedEraseMessage: 'Erasing removes everything bleib keeps in this browser.',
   created: 'That’s it. Your bleib is yours, and only yours.',
   passkeyWelcome: 'Just your face or fingerprint from now on.',
   unlocked: 'Unlocked',
@@ -89,7 +92,7 @@ const en = {
   restore_failed: 'Check that the backup and recovery kit belong together.',
   backup_format: 'Choose a bleib backup file that uses hybrid encryption.',
   recovery_kit_format: 'Choose a recovery kit file from a bleib that uses hybrid encryption.',
-  wallet_format: 'Your bleib uses an unsupported encryption format.',
+  wallet_format: 'This bleib was made by an older version and can’t be opened by this one.',
 };
 const de: typeof en = {
   setupPasskey: 'Erstelle dein bleib',
@@ -106,6 +109,9 @@ const de: typeof en = {
   eraseOffer: 'bleib löschen …', eraseTitle: 'bleib löschen und neu beginnen?',
   eraseMessage: 'Ohne deine Passphrase, einen Passkey oder dein Wiederherstellungspaket lassen sich deine Erinnerungen nicht wiederherstellen. Beim Löschen wird alles entfernt, was bleib in diesem Browser speichert.',
   eraseButton: 'bleib löschen und neu beginnen',
+  eraseUnsupported: 'Löschen und neu beginnen',
+  unsupportedTitle: 'Dieses bleib lässt sich nicht öffnen',
+  unsupportedEraseMessage: 'Beim Löschen wird alles entfernt, was bleib in diesem Browser speichert.',
   created: 'Das war’s. Dein bleib gehört dir, nur dir.',
   passkeyWelcome: 'Ab jetzt reicht dein Gesicht oder dein Fingerabdruck.',
   unlocked: 'Entsperrt',
@@ -180,7 +186,7 @@ const de: typeof en = {
   restore_failed: 'Prüfe, ob die Sicherung und das Wiederherstellungspaket zusammengehören.',
   backup_format: 'Wähle eine bleib-Sicherungsdatei mit hybrider Verschlüsselung aus.',
   recovery_kit_format: 'Wähle die Datei eines Wiederherstellungspakets für ein bleib mit hybrider Verschlüsselung aus.',
-  wallet_format: 'Dein bleib verwendet ein Verschlüsselungsformat, das diese Version nicht öffnen kann.',
+  wallet_format: 'Dieses bleib wurde mit einer älteren Version erstellt und lässt sich mit dieser Version nicht öffnen.',
 };
 export const vaultCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
 
