@@ -167,7 +167,7 @@ async function check(browser, width, colorScheme) {
     await wallet.importWorkspace(fixture, 'openclaw');
     const browserRequest = await callBrowser(home, { action: 'begin-connect' });
     await nav('Settings').click();
-    await control('AIs and tools').click();
+    await control('AIs and Tools').click();
     await page.getByRole('heading', { name: 'Firefox', exact: true }).waitFor();
     await page.getByText(`Code ${browserRequest.code}`, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Claude Code' }).waitFor();
@@ -289,7 +289,7 @@ async function check(browser, width, colorScheme) {
     await auditGerman(page, width, wallet, credential);
 
     await nav('Settings').click();
-    await control('AIs and tools').click();
+    await control('AIs and Tools').click();
     await page.locator('.ai-settings-row').filter({ hasText: 'Fixture AI' }).press('Enter');
     assert.equal(await page.getByRole('switch', { name: 'Share everyday details automatically' }).count(), 0);
     await control('Disconnect').click();
