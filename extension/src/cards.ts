@@ -60,7 +60,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   // leaves a detail out; the last one dismisses the ask, and so does Escape.
   const { row, heading, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss, true, undefined, copy.privateAsk.needsOk);
   row.classList.add('chat-add');
-  shortAskLabel(heading.querySelector<HTMLElement>('.chat-title-text')!, language === 'de' ? 'Zum Entwurf?' : 'Add details?', heading);
+  shortAskLabel(heading.querySelector<HTMLElement>('.chat-title-text')!, language === 'de' ? 'Zum Entwurf?' : 'Add to draft?', heading);
   row.toggleAttribute('data-first-share', first);
   let privacyNote = '';
   const describe = () => row.setAttribute('aria-description', [copy.exactFor(provider), privacyNote,

@@ -961,9 +961,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
       });
       for (const item of items) {
-        const node = pill(item.detail ?? '', item.kind);
+        // The same compact label the ask and the Added tell use.
+        const detail = compactLabel(item.detail ?? '', item.kind, language, item.slot);
+        const node = pill(item.detail ?? '', item.kind, detail);
         const entry = appendCardPill(list, node);
-        const undo = pillRemove(node, copy.undoDetail(shortLabel(item.detail ?? '', item.kind, language).text), async () => {
+        const undo = pillRemove(node, copy.undoDetail(detail.text), async () => {
           const focused = shadow.activeElement === undo;
           if (!await drop(item.index)) return;
           entry.remove();
@@ -1229,7 +1231,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       function addedTell(include: number[]) {
         const added = cardPills();
         for (const item of pills.filter(entry => include.includes(entry.index))) {
-          const detail = item.privateDetail ? { text: copy.privateDetail, symbol: 'lock' as const } : shortLabel(item.detail ?? '', item.kind, language);
+          const detail = item.privateDetail ? { text: copy.privateDetail, symbol: 'lock' as const } : compactLabel(item.detail ?? '', item.kind, language, item.slot);
           const node = pill('', item.privateDetail ? 'private' : item.kind, detail);
           const entry = appendCardPill(added, node);
           pillRemove(node, copy.undoDetail(detail.text), async () => {

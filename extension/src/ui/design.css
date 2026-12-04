@@ -1138,6 +1138,8 @@ html:has(> body.popup) { overflow: hidden; }
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   column-gap: var(--bleib-card-gap); min-inline-size: 0;
 }
+/* A literal on purpose: custom properties can't be used in a container query's condition. It is the width under which
+   the full question no longer fits beside its actions (checkDesignRules reads declarations, not query conditions). */
 @container (max-width: 24rem) {
   .chat-ask-head .chat-ask-full-label { display: none; }
   .chat-ask-head .chat-ask-short-label { display: inline; }
@@ -1151,6 +1153,13 @@ html:has(> body.popup) { overflow: hidden; }
   color: var(--notice-title); font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
 }
 .chat-suggestion > .chat-ask-info { display: grid; min-inline-size: 0; padding: 0; gap: var(--bleib-card-gap); }
+.chat-suggestion .chat-ask-info > [role="status"]:empty { display: none; }
+.chat-suggestion .chat-ask-info > [role="status"]:not(:empty) {
+  position: absolute; inset: auto 0 100%; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control);
+  background: var(--tell-fill); color: var(--notice-ink);
+}
+/* A two-line tab prompt (decision 17) has no details band. */
+.tour-card.chat-suggestion .chat-ask-info:empty { display: none; }
 .chat-suggestion .chat-ask-button.primary { padding-inline: var(--notice-header-primary-inline); }
 .chat-suggestion .private-waiting { min-inline-size: 0; max-inline-size: 100%; text-align: start; }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
@@ -1176,6 +1185,7 @@ html:has(> body.popup) { overflow: hidden; }
 .compact-pills :is(.compact-more, .compact-more summary) { flex: none; }
 .compact-more summary { cursor: pointer; list-style: none; }
 .compact-more summary::-webkit-details-marker { display: none; }
+.compact-more details[open] > summary { position: relative; z-index: 2; }
 .compact-overflow {
   position: absolute; inset: auto 0 calc(100% + var(--space-1)); z-index: 1;
   max-block-size: var(--pill-detail-max-height); overflow: auto;
@@ -1188,7 +1198,8 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .private-notice:has(.compact-more details[open]) .private-head { visibility: hidden; }
 .private-notice:has(.compact-pills) { position: relative; }
-.private-pills.compact-pills { position: static; }
+.private-pills.compact-pills { position: static; flex-wrap: nowrap; }
+.private-notice .compact-pills > li > .pill { min-block-size: var(--target-accessory); }
 .private-notice .pill-detail {
   inset: auto var(--private-inset) var(--private-inset); margin: 0;
   inline-size: auto; max-block-size: calc(100% - 2 * var(--private-inset));
@@ -3142,14 +3153,3 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .feedback-preview-draft, .feedback-preview-send { border: var(--rule) solid CanvasText; }
   .chat-feedback-preview .segmented input:checked + span { background: Highlight; color: HighlightText; }
 }
-
-.tour-card.chat-suggestion .chat-ask-sub { grid-column: 2 / 4; }
-.tour-card.chat-suggestion .chat-ask-info:empty { display: none; }
-.chat-suggestion .chat-ask-info > [role="status"]:empty { display: none; }
-.chat-suggestion .chat-ask-info > [role="status"]:not(:empty) {
-  position: absolute; inset: auto 0 100%; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control);
-  background: var(--tell-fill); color: var(--notice-ink);
-}
-.private-pills.compact-pills { flex-wrap: nowrap; }
-.private-notice .compact-pills > li > .pill { min-block-size: var(--target-accessory); }
-.compact-more details[open] > summary { position: relative; z-index: 2; }
