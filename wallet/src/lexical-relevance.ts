@@ -309,13 +309,18 @@ export function lexicalRelevance(draft: string, docs: readonly LexicalDoc[], lan
     matches.add(id);
     hintMatches.set(key, matches);
   }
-  // An ambiguous cue cannot independently offer a set of memories. Each unique cue has one lower-weight vote.
   const hinted = new Map<string, number>();
+  const addHint = (id: string) => hinted.set(id, Math.min(1, (hinted.get(id) ?? 0) + 0.25));
   for (const ids of hintMatches.values()) {
-    if (ids.size !== 1) continue;
-    for (const id of ids) {
-      hinted.set(id, Math.min(1, (hinted.get(id) ?? 0) + 0.25));
-    }
+    if (ids.size === 1) for (const id of ids) addHint(id);
+  }
+  // Shared cues cannot start an offer. When their other matches already have distinct cues, a single
+  // remaining memory can use the shared cue as a manual hint. Two unresolved matches are still ambiguous.
+  const independent = new Set(hinted.keys());
+  for (const ids of hintMatches.values()) {
+    if (ids.size < 2) continue;
+    const unresolved = [...ids].filter(id => !independent.has(id));
+    if (unresolved.length === 1) addHint(unresolved[0]!);
   }
   return { scores: new Map(hits.map(hit => [hit.id, hit.score])), relevant, hinted };
 }

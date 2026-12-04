@@ -17,14 +17,16 @@ const training = 'I am training for a 10k run in spring.';
 const asthma = 'I have mild asthma.';
 const vegetarian = 'I am vegetarian.';
 const core = [
-  { text: training, source: 'told', hints: ['Training', 'easy runs'] },
-  { text: asthma, sensitive: 'health', since: '2025-01', hints: ['breathing'] },
+  { text: training, source: 'told', hints: ['Training', 'easy runs', 'breathing'] },
+  { text: asthma, sensitive: 'health', since: '2025-01', hints: ['breathing', 'running', 'exercise', 'atmung', 'sport'] },
   { text: vegetarian, hints: ['dinner', 'recipe', 'Abendessen'] },
 ];
 const probes = [
   ['training and asthma', 'Please plan three easy runs for me next week, keeping my breathing comfortable.', 'en'],
   ['dinner', 'Suggest a dinner for tonight.', 'en'],
   ['German compound', 'Was soll ich vor meinem 10-km-Lauftraining morgen essen?', 'de'],
+  ['running advice', 'Any breathing tips for my long run on Sunday?', 'en'],
+  ['German running advice', 'Hast du Atemtipps für meinen langen Lauf am Sonntag?', 'de'],
   ['code', 'const dinner = { breathing: "easy runs" };', 'en'],
   ['world question', 'What is the capital of France?', 'en'],
   ['long paste', 'dinner '.repeat(128) + 'long', 'en'],
@@ -77,15 +79,23 @@ it('recalls imported v2 facts on the live prompts while keeping hints out of off
   const review = await load(core.map(value => ({ ...value, hints: undefined })));
   const baseline = await Promise.all(probes.map(([, request, language]) => draft(request, language)));
   await wallet.undoProviderImport(review.saved.id);
+  const sharedOnly = await load(core.map(fact => fact.text === asthma ? { ...fact, hints: ['breathing'] } : fact));
+  const shared = await draft(probes[0][1], 'en');
+  process.stdout.write('J33 shared breathing cue ' + JSON.stringify(shared) + '\n');
+  await wallet.undoProviderImport(sharedOnly.saved.id);
+  expect(shared.offered).toEqual(expect.arrayContaining([training.slice(0, -1), asthma + ' (Private)']));
   const imported = await load(core);
   expect(imported.plan.rows.find(row => row.content === asthma)?.sensitive).toBe(true);
   const results = await Promise.all(probes.map(([, request, language]) => draft(request, language)));
-  process.stdout.write('J29 recall ' + JSON.stringify(probes.map(([name], index) => ({ name,
+  process.stdout.write('J33 recall ' + JSON.stringify(probes.map(([name], index) => ({ name,
     baseline: baseline[index], withHints: results[index] }))) + '\n');
   expect(results[0]!.offered).toEqual(expect.arrayContaining([training.slice(0, -1), asthma + ' (Private)']));
   expect(results[1]!.offered).toEqual([vegetarian.slice(0, -1)]);
   expect(results[2]!.offered).toContain(training.slice(0, -1));
-  expect(results.slice(3)).toEqual(baseline.slice(3));
+  expect(baseline[3]!.offered).toContain(training.slice(0, -1));
+  expect(results[3]!.offered).toEqual(expect.arrayContaining([training.slice(0, -1), asthma + ' (Private)']));
+  expect(results[4]!.offered).toContain(training.slice(0, -1));
+  for (const row of [...baseline.slice(5), ...results.slice(5)]) expect(row.offered).toEqual([]);
   expect(results.every(row => row.automatic.length === 0)).toBe(true);
   const selected = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: probes[1][1], language: 'en' });
   expect(selected.state).toBe('suggested');
@@ -110,7 +120,7 @@ it('recalls imported v2 facts on the live prompts while keeping hints out of off
   const backup = parseBackup(await openBackup(kit, bytes!));
   const asthmaNote = backup.entries.find(({ entry }) => entry.title === asthma)!;
   expect(splitMarkdown(asthmaNote.markdown).metadata.x_import).toMatchObject({
-    details: { hints: ['breathing'], sensitive: 'health', since: '2025-01' },
+    details: { hints: ['breathing', 'running', 'exercise', 'atmung', 'sport'], sensitive: 'health', since: '2025-01' },
   });
   expect(JSON.stringify(backup.receipts.map(receipt => receipt.content))).not.toMatch(/breathing|recipe|hints/u);
   await wallet.lock();
@@ -118,8 +128,8 @@ it('recalls imported v2 facts on the live prompts while keeping hints out of off
   try {
     const notes = await Promise.all([...store.entries.values()].map(entry => store.readEntry(entry)));
     expect(notes.map(note => splitMarkdown(note).metadata.x_import)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ details: { hints: ['breathing'], sensitive: 'health', since: '2025-01' } }),
-      expect.objectContaining({ details: { hints: ['training', 'easy runs'], source: 'told' } }),
+      expect.objectContaining({ details: { hints: ['breathing', 'running', 'exercise', 'atmung', 'sport'], sensitive: 'health', since: '2025-01' } }),
+      expect.objectContaining({ details: { hints: ['training', 'easy runs', 'breathing'], source: 'told' } }),
     ]));
   } finally { store.close(); }
 });

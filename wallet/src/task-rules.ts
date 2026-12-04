@@ -96,8 +96,8 @@ const families = [
   }, {
     label: { en: 'Training plan', de: 'Trainingsplanung' },
     intent: {
-      en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k|10k|half[- ]marathon)\b|\b(?:workout|running|fitness|training) plan\b/u,
-      de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b|\b(?:training|workouts?|lauftraining)\b.{0,55}\b(?:zu )?(?:planen|erstellen)\b/u,
+      en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k|10k|half[- ]marathon)\b|\b(?:workout|running|fitness|training) plan\b|^(?:any )?(?:breathing |running )?(?:tips|advice) for (?:my|our) (?:long |training )?run(?: (?:on \p{L}{3,12}|tomorrow|today))?\??$/u,
+      de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b|\b(?:training|workouts?|lauftraining)\b.{0,55}\b(?:zu )?(?:planen|erstellen)\b|^(?:hast du )?(?:atemtipps|tipps(?: zum atmen)?) für (?:meinen|unseren) (?:langen )?lauf(?: (?:am \p{L}{3,12}|morgen|heute))?\??$/u,
     },
     slots: ['activities.sport', 'health.injury', 'health.condition'],
     when: [
