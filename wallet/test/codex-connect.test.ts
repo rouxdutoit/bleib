@@ -9,6 +9,8 @@ import { codexApprovalBlock, codexToolSettings } from '../src/client-connect.js'
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
 // A stand-in for the Codex CLI. It only ever works on $CODEX_HOME/config.toml and refuses to run without it.
+// Like Codex 0.173, add and remove rewrite every mcp_servers table: comments inside them go, tool tables
+// are sorted, an empty args list is dropped, and the section is written back where it first began.
 const fakeCodex = String.raw`'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,69 +23,126 @@ let text = '';
 try { text = fs.readFileSync(file, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 const fail = message => { process.stderr.write(message + '\n'); process.exit(1); };
 const loadError = 'Error: failed to load bootstrap configuration';
-const norm = line => line.trim().replace(/^\[\[?/, '').replace(/\]\]?$/, '').replace(/\s+/g, '');
 const isHeader = line => line.trim().startsWith('[');
-const lines = text.split('\n');
+// Multi-line strings are blanked out for reading, so text inside them is never a table.
+const masked = text.replace(/"""(?:\\[\s\S]|[^\\])*?"""|'''[\s\S]*?'''/g, match => match.replace(/[^\n]/g, ' ')).split('\n');
+const value = source => JSON.parse(source.replace(/'([^']*)'/g, (_, inner) => JSON.stringify(inner)));
+// Quoted and bare spellings of one table compare equal, as they do in TOML.
+const tableName = line => line.trim().replace(/^\[\[?/, '').replace(/\]\]?\s*(#.*)?$/, '').replace(/\s+/g, '').replace(/["']/g, '');
+const tables = [{ name: '', header: null, body: [] }];
+text.split('\n').forEach((raw, index) => {
+  if (isHeader(masked[index])) tables.push({ name: tableName(raw), header: raw, body: [] });
+  else tables[tables.length - 1].body.push(raw);
+});
 const seen = new Set();
-for (const raw of lines) {
-  const line = raw.trim();
-  if (isHeader(line)) {
-    if (seen.has(line)) fail(loadError);
-    seen.add(line);
-    if (process.env.FAKE_CODEX_REJECT_TOOLS === '1' && line.includes('.tools.bleib_')) fail(loadError);
+for (const table of tables.slice(1)) {
+  if (seen.has(table.name)) fail(loadError);
+  seen.add(table.name);
+  if (process.env.FAKE_CODEX_REJECT_TOOLS === '1' && table.name.includes('.tools.bleib_')) fail(loadError);
+  for (const raw of table.body) {
+    const mode = /^\s*approval_mode\s*=\s*"([^"]*)"/.exec(raw);
+    if (mode && !['auto', 'prompt', 'writes', 'approve'].includes(mode[1])) fail(loadError);
   }
-  const mode = /^approval_mode\s*=\s*"([^"]*)"/.exec(line);
-  if (mode && !['auto', 'prompt', 'writes', 'approve'].includes(mode[1])) fail(loadError);
+}
+function serversIn(list) {
+  const found = new Map();
+  for (const table of list) {
+    const match = /^mcp_servers\.([A-Za-z0-9_-]+)$/.exec(table.name);
+    if (!match) continue;
+    let program = null;
+    let args = [];
+    for (const raw of table.body) {
+      const field = /^(command|args)\s*=\s*(.*)$/.exec(raw.trim());
+      if (field && field[1] === 'command') program = value(field[2]);
+      if (field && field[1] === 'args') args = value(field[2]);
+    }
+    if (typeof program !== 'string') fail(loadError);
+    found.set(match[1], { command: program, args });
+  }
+  return found;
+}
+const servers = serversIn(tables);
+// A tool table without its server doesn't load, as in Codex.
+for (const table of tables) {
+  const match = /^mcp_servers\.([A-Za-z0-9_-]+)\./.exec(table.name);
+  if (match && !servers.has(match[1])) fail(loadError);
+}
+// Like Codex, a trusted project's .codex/config.toml in the working directory adds servers (read-only here).
+const project = path.join(process.cwd(), '.codex', 'config.toml');
+const merged = new Map(servers);
+if (fs.existsSync(project)) {
+  const extra = [{ name: '', body: [] }];
+  for (const raw of fs.readFileSync(project, 'utf8').split('\n')) {
+    if (isHeader(raw)) extra.push({ name: tableName(raw), body: [] });
+    else extra[extra.length - 1].body.push(raw);
+  }
+  for (const [key, server] of serversIn(extra)) merged.set(key, server);
+}
+const transport = server => ({ type: 'stdio', command: server.command, args: server.args, env: null, env_vars: [], cwd: null });
+function rewrite(change) {
+  const order = [];
+  const groups = new Map();
+  const kept = [];
+  let first = -1;
+  for (const table of tables) {
+    const match = /^mcp_servers\.([A-Za-z0-9_-]+)(\..*)?$/.exec(table.name);
+    if (!match) { kept.push(table); continue; }
+    if (first < 0) first = kept.length;
+    if (!groups.has(match[1])) { groups.set(match[1], []); order.push(match[1]); }
+    groups.get(match[1]).push(table);
+  }
+  if (first < 0) first = kept.length;
+  change(order, groups);
+  const section = [];
+  for (const server of order) {
+    const own = 'mcp_servers.' + server;
+    const list = groups.get(server).slice().sort((a, b) => a.name === own ? -1 : b.name === own ? 1 : a.name < b.name ? -1 : 1);
+    for (const table of list) {
+      if (section.length) section.push('');
+      section.push('[' + table.name + ']');
+      for (const raw of table.body) {
+        const line = raw.trim();
+        if (line && !line.startsWith('#') && line !== 'args = []') section.push(line);
+      }
+    }
+  }
+  const lines = [];
+  const chunk = table => table.header === null ? table.body : [table.header, ...table.body];
+  const trim = () => { while (lines.length && lines[lines.length - 1] === '') lines.pop(); };
+  kept.forEach((table, index) => {
+    if (index === first && section.length) { trim(); if (lines.length) lines.push(''); lines.push(...section, ''); }
+    lines.push(...chunk(table));
+  });
+  if (first === kept.length && section.length) { trim(); if (lines.length) lines.push(''); lines.push(...section); }
+  trim();
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(file, lines.length ? lines.join('\n') + '\n' : '');
 }
 const [group, command, name, ...rest] = argv;
-if (group !== 'mcp' || !name) process.exit(2);
-const header = '[mcp_servers.' + name + ']';
-const index = lines.findIndex(line => line.trim() === header);
+if (group !== 'mcp') process.exit(2);
+if (command === 'list' && name === '--json' && rest.length === 0) {
+  process.stdout.write(JSON.stringify([...merged].map(([key, server]) => ({ name: key, enabled: true, transport: transport(server) }))) + '\n');
+  process.exit(0);
+}
+if (!name) process.exit(2);
 if (command === 'get' && rest.length === 1 && rest[0] === '--json') {
-  if (index < 0) fail("Error: No MCP server named '" + name + "' found.");
-  let program = null;
-  let args = [];
-  for (let line = index + 1; line < lines.length && !isHeader(lines[line]); line++) {
-    const match = /^\s*(command|args)\s*=\s*(.*)$/.exec(lines[line]);
-    if (match && match[1] === 'command') program = JSON.parse(match[2]);
-    if (match && match[1] === 'args') args = JSON.parse(match[2]);
-  }
-  process.stdout.write(JSON.stringify({ name, enabled: true,
-    transport: { type: 'stdio', command: program, args, env: null, env_vars: [], cwd: null } }) + '\n');
+  const server = merged.get(name);
+  if (!server) fail("Error: No MCP server named '" + name + "' found.");
+  process.stdout.write(JSON.stringify({ name, enabled: true, transport: transport(server) }) + '\n');
   process.exit(0);
 }
 if (command === 'add' && rest[0] === '--' && rest.length >= 2) {
-  if (index >= 0) fail('Error: MCP server already exists.');
-  let out = text;
-  if (out && !out.endsWith('\n')) out += '\n';
-  if (out) out += '\n';
-  out += header + '\n' + 'command = ' + JSON.stringify(rest[1]) + '\n' +
-    'args = [' + rest.slice(2).map(value => JSON.stringify(value)).join(', ') + ']\n';
-  fs.mkdirSync(home, { recursive: true });
-  fs.writeFileSync(file, out);
+  if (servers.has(name)) fail('Error: MCP server already exists.');
+  rewrite((order, groups) => {
+    order.push(name);
+    groups.set(name, [{ name: 'mcp_servers.' + name, body: ['command = ' + JSON.stringify(rest[1]),
+      'args = [' + rest.slice(2).map(value => JSON.stringify(value)).join(', ') + ']'] }]);
+  });
   process.exit(0);
 }
 if (command === 'remove' && rest.length === 0) {
-  if (index < 0) fail("Error: No MCP server named '" + name + "' found.");
-  const trailing = text.endsWith('\n');
-  const body = (trailing ? text.slice(0, -1) : text).split('\n');
-  const drop = body.map(() => false);
-  const target = 'mcp_servers.' + name;
-  for (let line = 0; line < body.length; line++) {
-    if (!isHeader(body[line])) continue;
-    const table = norm(body[line]);
-    if (table !== target && !table.startsWith(target + '.')) continue;
-    let start = line;
-    while (start > 0 && body[start - 1].trim() === '') start--;
-    let next = line + 1;
-    while (next < body.length && !isHeader(body[next])) next++;
-    let stop = next;
-    while (stop > line + 1 && body[stop - 1].trim() === '') stop--;
-    for (let k = start; k < stop; k++) drop[k] = true;
-  }
-  let out = body.filter((_, k) => !drop[k]).join('\n');
-  if (out && trailing) out += '\n';
-  fs.writeFileSync(file, out);
+  if (!servers.has(name)) fail("Error: No MCP server named '" + name + "' found.");
+  rewrite((order, groups) => { order.splice(order.indexOf(name), 1); groups.delete(name); });
   process.exit(0);
 }
 process.exit(2);
@@ -98,6 +157,7 @@ const original = [
   'model = "gpt-work"',
   '',
   '[mcp_servers.other]',
+  '# A helper the person keeps for reading files',
   'command = "/usr/bin/other"',
   'args = []',
   '',
@@ -107,27 +167,32 @@ const original = [
 ].join('\n');
 
 const block = (server: string) =>
-  `[mcp_servers.${server}.tools.bleib_status]\napproval_mode = "approve"\n\n` +
   `[mcp_servers.${server}.tools.bleib_context_request]\napproval_mode = "approve"\n\n` +
-  `[mcp_servers.${server}.tools.bleib_propose_memory]\napproval_mode = "approve"\n`;
+  `[mcp_servers.${server}.tools.bleib_propose_memory]\napproval_mode = "approve"\n\n` +
+  `[mcp_servers.${server}.tools.bleib_status]\napproval_mode = "approve"\n`;
 
 const differing = [
   ['a prompting subtable', '\n[mcp_servers.bleib-extension.tools.bleib_status]\napproval_mode = "prompt"\n'],
   ['a dotted key under mcp_servers', '\n[mcp_servers]\nbleib-extension.tools.bleib_context_request.approval_mode = "approve"\n'],
   ['a quoted server name', '\n[mcp_servers."bleib-extension".tools.bleib_status]\napproval_mode = "approve"\n'],
+  ['a quoted server-wide default', '\n[mcp_servers.bleib-extension]\n"default_tools_approval_mode" = "prompt"\n'],
+  ['a quoted tools segment', '\n[mcp_servers.bleib-extension.\'tools\'.bleib_status]\napproval_mode = "approve"\n'],
+  ['an inline tools table', '\n[mcp_servers.bleib-extension]\ntools = { bleib_status = { approval_mode = "prompt" } }\n'],
 ] as const;
 
 type Context = { root: string; home: string; codexHome: string; bin: string; log: string; config: string };
 let ctx: Context;
 
-function serverTable(server: 'bleib-extension' | 'bleib-edge') {
-  const connector = join(ctx.home, server === 'bleib-edge' ? '.bleib-mcp-edge' : '.bleib-mcp');
+function serverTable(server: 'bleib-extension' | 'bleib-edge', home = ctx.home) {
+  const connector = join(home, server === 'bleib-edge' ? '.bleib-mcp-edge' : '.bleib-mcp');
   const args = [join(connector, 'connector.cjs'), 'stdio', connector, 'codex'];
-  return `\n[mcp_servers.${server}]\ncommand = ${JSON.stringify(process.execPath)}\n` +
-    `args = [${args.map(value => JSON.stringify(value)).join(', ')}]\n`;
+  // Codex writes a string with a backslash in literal quotes.
+  const quote = (value: string) => value.includes('\\') ? `'${value}'` : JSON.stringify(value);
+  return `\n[mcp_servers.${server}]\ncommand = ${quote(process.execPath)}\n` +
+    `args = [${args.map(quote).join(', ')}]\n`;
 }
 
-function run(args: string[], extraEnv: Record<string, string> = {}) {
+function run(args: string[], extraEnv: Record<string, string> = {}, cwd = ctx.root) {
   return new Promise<{ stdout: string; stderr: string; code: number }>(resolve => {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -145,12 +210,17 @@ function run(args: string[], extraEnv: Record<string, string> = {}) {
     if (!('FAKE_CODEX_REJECT_TOOLS' in extraEnv)) delete env.FAKE_CODEX_REJECT_TOOLS;
     const inside = relative(ctx.root, env.CODEX_HOME!);
     expect(inside.startsWith('..') || isAbsolute(inside)).toBe(false);
-    execFile(process.execPath, [cli, ...args], { env, cwd: ctx.root, timeout: 30_000 },
+    execFile(process.execPath, [cli, ...args], { env, cwd, timeout: 30_000 },
       (error, stdout, stderr) => resolve({ stdout, stderr, code: error ? 1 : 0 }));
   });
 }
 
 const read = () => readFile(ctx.config, 'utf8');
+// Runs the stand-in Codex itself, as the person would, against the same CODEX_HOME.
+const codexCli = (args: string[]) => new Promise<{ code: number }>(resolve => {
+  execFile(join(ctx.bin, 'codex'), args, { env: { ...process.env, CODEX_HOME: ctx.codexHome }, timeout: 30_000 },
+    error => resolve({ code: error ? 1 : 0 }));
+});
 const logged = () => readFile(ctx.log, 'utf8').catch(() => '');
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
@@ -189,7 +259,8 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(second.code).toBe(0);
     expect(second.stdout).toBe(first.stdout);
     expect(await read()).toBe(connected);
-    expect(count(await logged(), 'mcp add ')).toBe(1);
+    // bleib writes its own entry in one go and never asks Codex to rewrite the file.
+    expect(await logged()).not.toMatch(/mcp (add|remove)/u);
 
     // (c) disconnect restores the original bytes; a second one finds nothing.
     const removed = await run(['disconnect', 'codex']);
@@ -200,6 +271,74 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(again.code).toBe(0);
     expect(again.stdout).toContain('Codex CLI has no matching bleib connector.');
     expect(await read()).toBe(original);
+    expect(await logged()).not.toMatch(/mcp (add|remove)/u);
+  });
+
+  // (h) Codex rewrites its MCP server list whenever the person adds a server; bleib's entry survives it.
+  it('stays idempotent and removable after Codex rewrites the file', async () => {
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect((await codexCli(['mcp', 'add', 'zz-new', '--', '/bin/true'])).code).toBe(0);
+    const rewritten = await read();
+    expect(rewritten).not.toContain('# A helper the person keeps');
+    expect(rewritten).toContain(serverTable('bleib-extension').slice(1) + '\n' + block('bleib-extension'));
+
+    const again = await run(['connect', 'codex']);
+    expect(again.code).toBe(0);
+    expect(await read()).toBe(rewritten);
+    expect((await run(['connect', 'codex', '--browser', 'edge', '--extension-id', 'abcdefghijklmnopabcdefghijklmnop'])).code).toBe(0);
+    const withEdge = await read();
+    expect(withEdge).toBe(rewritten + serverTable('bleib-edge') + '\n' + block('bleib-edge'));
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(withEdge);
+
+    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex', '--browser', 'edge'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    const left = await read();
+    expect(left).not.toContain('bleib');
+    expect(left).toContain('[mcp_servers.zz-new]\ncommand = "/bin/true"\n');
+    expect(left.startsWith(original.slice(0, original.indexOf('[mcp_servers.other]')))).toBe(true);
+    expect((await codexCli(['mcp', 'list', '--json'])).code).toBe(0);
+    expect(count(await logged(), 'mcp remove')).toBe(0);
+  });
+
+  // (i) a server entry from an earlier bleib, without approvals, gets them; disconnect still restores the bytes.
+  it('adds approvals to an earlier bleib entry and removes both', async () => {
+    const earlier = original + serverTable('bleib-extension');
+    await writeFile(ctx.config, earlier);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(earlier + '\n' + block('bleib-extension'));
+    expect((await run(['disconnect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(original);
+
+    await writeFile(ctx.config, earlier);
+    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect(await read()).toBe(original);
+    expect(await logged()).not.toMatch(/mcp (add|remove)/u);
+  });
+
+  // (j) disconnect refuses, and changes nothing, while someone else's tool setting sits on bleib's server.
+  it('refuses to disconnect when bleib\'s server has tool settings bleib did not write', async () => {
+    const mixed = original + serverTable('bleib-extension') + '\n' + block('bleib-extension') +
+      '\n[mcp_servers.bleib-extension.tools.bleib_working_rules]\napproval_mode = "prompt"\n';
+    await writeFile(ctx.config, mixed);
+    const result = await run(['disconnect', 'codex']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Review the existing bleib client configuration first.');
+    expect(await read()).toBe(mixed);
+    expect(await logged()).not.toMatch(/mcp (add|remove)/u);
+  });
+
+  // (k) an entry the person edited is left to Codex's own remove, which still keeps their other settings.
+  it('lets Codex remove an edited bleib entry', async () => {
+    const edited = original + serverTable('bleib-extension') + 'startup_timeout_sec = 20\n';
+    await writeFile(ctx.config, edited);
+    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    const left = await read();
+    expect(left).not.toContain('bleib');
+    expect(left).toContain('approval_policy = "never"');
+    expect(left).toContain('[mcp_servers.other.tools.read]\napproval_mode = "prompt"\n');
+    expect(count(await logged(), 'mcp remove bleib-extension')).toBe(1);
   });
 
   // (d) differing tool settings for bleib's server are refused before Codex runs.
@@ -243,6 +382,105 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(result.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
     expect(await read()).toBe(original);
     expect(await readdir(ctx.codexHome)).toEqual(['config.toml']);
+
+    // With no configuration before, the rollback removes the file bleib made.
+    await rm(ctx.config);
+    const fresh = await run(['connect', 'codex'], { FAKE_CODEX_REJECT_TOOLS: '1' });
+    expect(fresh.code).toBe(1);
+    expect(await readdir(ctx.codexHome)).toEqual([]);
+  });
+
+  // (l) Codex merges a trusted project's settings from its working directory; bleib only looks at the person's own file.
+  it('ignores a project\'s .codex settings in the working directory', async () => {
+    await writeFile(ctx.config, original);
+    const project = join(ctx.root, 'project');
+    await mkdir(join(project, '.codex'), { recursive: true });
+    await writeFile(join(project, '.codex', 'config.toml'), serverTable('bleib-extension').slice(1));
+    const result = await run(['connect', 'codex'], {}, project);
+    expect(result.code).toBe(0);
+    expect(await read()).toBe(original + serverTable('bleib-extension') + '\n' + block('bleib-extension'));
+    expect((await codexCli(['mcp', 'list', '--json'])).code).toBe(0);
+    expect((await run(['disconnect', 'codex'], {}, project)).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect(await read()).toBe(original);
+  });
+
+  // (m) CRLF files, files without a final newline, and files converted to CRLF later all round-trip.
+  it('keeps line endings and a missing final newline', async () => {
+    const crlf = original.replaceAll('\n', '\r\n');
+    await writeFile(ctx.config, crlf);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    const connected = await read();
+    expect(connected).toBe((original + serverTable('bleib-extension') + '\n' + block('bleib-extension')).replaceAll('\n', '\r\n'));
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(connected);
+    expect((await run(['disconnect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(crlf);
+
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    await writeFile(ctx.config, (await read()).replaceAll('\n', '\r\n'));
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect((await run(['disconnect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(crlf);
+
+    const unterminated = original.trimEnd();
+    await writeFile(ctx.config, unterminated);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect((await run(['disconnect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(unterminated);
+  });
+
+  // (n) a table the person added under bleib's server would be orphaned by a cut, so Codex removes the entry.
+  it('lets Codex remove an entry with a table the person added', async () => {
+    const withEnv = original + serverTable('bleib-extension') + '\n' + block('bleib-extension') +
+      '\n[mcp_servers.bleib-extension.env]\nA = "1"\n';
+    await writeFile(ctx.config, withEnv);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(withEnv);
+    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect(await read()).not.toContain('bleib');
+    expect(count(await logged(), 'mcp remove bleib-extension')).toBe(1);
+  });
+
+  // (o) a path with a backslash, as on Windows, is written the way Codex writes it, so it survives a rewrite.
+  it('spells backslash paths the way Codex does', async () => {
+    const home = join(ctx.root, 'win\\home');
+    await mkdir(home);
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex'], { HOME: home })).code).toBe(0);
+    expect(await read()).toBe(original + serverTable('bleib-extension', home) + '\n' + block('bleib-extension'));
+    expect((await codexCli(['mcp', 'add', 'zz-new', '--', '/bin/true'])).code).toBe(0);
+    const rewritten = await read();
+    expect((await run(['connect', 'codex'], { HOME: home })).code).toBe(0);
+    expect(await read()).toBe(rewritten);
+    expect((await run(['disconnect', 'codex'], { HOME: home })).code).toBe(0);
+    expect(await read()).not.toContain('bleib');
+    expect(await logged()).not.toContain('mcp remove');
+  });
+
+  // (p) text inside a multi-line string is never taken for settings, escaped quotes included.
+  it('leaves a multi-line string that quotes bleib\'s block alone', async () => {
+    const quoted = original + '\n[profiles.notes]\ndeveloper_instructions = """Quote: \\"""\n' +
+      serverTable('bleib-extension').slice(1) + '\n' + block('bleib-extension') + '[my notes]\n"""\n';
+    await writeFile(ctx.config, quoted);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(quoted + serverTable('bleib-extension') + '\n' + block('bleib-extension'));
+    expect((await run(['disconnect', 'codex'])).code).toBe(0);
+    expect(await read()).toBe(quoted);
+  });
+
+  it('asks for a working Codex CLI before changing anything', async () => {
+    const broken = original + '\n[mcp_servers.other]\ncommand = "/twice"\n';
+    await writeFile(ctx.config, broken);
+    const result = await run(['connect', 'codex']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Codex CLI can’t read its configuration. Run codex mcp list to see why, then try again.');
+    expect(await read()).toBe(broken);
+
+    const missing = await run(['connect', 'codex'], { PATH: join(ctx.root, 'no-codex-here') });
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain('Codex CLI isn’t installed. Install it, then run this command again.');
+    expect(await read()).toBe(broken);
   });
 
   // (g) Edge gets its own server and approvals, and each disconnect removes only its own.
@@ -274,6 +512,13 @@ describe('Codex tool settings classifier', () => {
     const connected = original + '\n' + block('bleib-extension');
     expect(codexToolSettings(connected, 'bleib-extension')).toBe('present');
     expect(codexToolSettings(connected, 'bleib-edge')).toBe('absent');
+    // Inside a multi-line string the block is only text.
+    expect(codexToolSettings(original + 'notes = """\n' + block('bleib-extension') + '"""\n', 'bleib-extension')).toBe('absent');
+    expect(codexToolSettings(original + "notes = '''\n" + block('bleib-extension') + "'''\n", 'bleib-extension')).toBe('absent');
+    expect(codexToolSettings(original + 'notes = """\n[x]"""\nmcp_servers.bleib-extension.tools.bleib_status.approval_mode = "prompt"\n',
+      'bleib-extension')).toBe('absent');
+    expect(codexToolSettings('mcp_servers.bleib-extension.tools.bleib_status.approval_mode = "prompt"\n' + original + 'notes = """\n[x]\n"""\n',
+      'bleib-extension')).toBe('conflict');
   });
 
   it.each([
@@ -283,6 +528,7 @@ describe('Codex tool settings classifier', () => {
     ['a root-level dotted tool key', 'mcp_servers.bleib-extension.tools.bleib_status.approval_mode = "approve"\n' + original],
     ['a server-wide default', original + '\n[mcp_servers.bleib-extension]\ndefault_tools_approval_mode = "approve"\n'],
     ['a key added to bleib\'s last tool table', original + '\n' + block('bleib-extension') + 'approval_mode_extra = "x"\n'],
+    ['an escaped server name', original + '\n[mcp_servers."bleib\\u002dextension".tools.bleib_status]\napproval_mode = "approve"\n'],
   ])('reports %s as a conflict', (_label, text) => {
     expect(codexToolSettings(text, 'bleib-extension')).toBe('conflict');
   });
