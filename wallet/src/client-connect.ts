@@ -106,7 +106,7 @@ export async function writeClientConnection(client: ReturnType<typeof clientName
   await writeConfig(path, root, digest, after);
 }
 
-async function writeConfig(path: string, root: string, digest: string, after: string) {
+async function writeConfig(path: string, root: string, digest: string, after: string | Uint8Array) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const actual = await realpath(dirname(path));
   if (actual !== dirname(path)) throw new UserError('The client configuration directory changed.');
@@ -142,23 +142,119 @@ export async function updateClientJson(root: string, file: string, update: (sett
   return true;
 }
 
-type ExtensionServer = 'bleib-extension' | 'bleib-edge';
+export type ExtensionServer = 'bleib-extension' | 'bleib-edge';
+
+export const codexTools = ['bleib_status', 'bleib_context_request', 'bleib_propose_memory'] as const;
+
+// The only Codex settings bleib writes: per-tool approval on bleib's own server, never server-wide or global.
+export function codexApprovalBlock(server: ExtensionServer) {
+  return codexTools.map(tool => `[mcp_servers.${server}.tools.${tool}]\napproval_mode = "approve"\n`).join('\n');
+}
+
+function blockStarts(text: string, block: string) {
+  const starts: number[] = [];
+  for (let index = text.indexOf(block); index !== -1; index = text.indexOf(block, index + 1)) {
+    if (index === 0 || text[index - 1] === '\n') starts.push(index);
+  }
+  return starts;
+}
+
+// Line-based and deliberately strict: any other mention of tool settings for bleib's server is a conflict.
+export function codexToolSettings(text: string, server: ExtensionServer): 'absent' | 'present' | 'conflict' {
+  const block = codexApprovalBlock(server);
+  const starts = blockStarts(text, block);
+  if (starts.length > 1) return 'conflict';
+  const prefix = `mcp_servers.${server}`;
+  const tools = prefix + '.tools';
+  const within = (path: string) => path === tools || path.startsWith(tools + '.') || path === prefix + '.default_tools_approval_mode';
+  const conflicting = (part: string, table: string) => {
+    for (const raw of part.split('\n')) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      if (line.includes(`"${server}"`) || line.includes(`'${server}'`)) return true;
+      if (line.startsWith('[')) {
+        table = line.replace(/^\[\[?/u, '').split(']')[0]!.replace(/\s+/gu, '');
+        if (within(table)) return true;
+        continue;
+      }
+      const equals = line.indexOf('=');
+      if (equals < 0) continue;
+      const key = line.slice(0, equals).replace(/\s+/gu, '');
+      const path = table ? table + '.' + key : key;
+      if (within(path)) return true;
+      if (path === prefix && line.slice(equals + 1).includes('tools')) return true;
+    }
+    return false;
+  };
+  const start = starts[0];
+  if (start === undefined) return conflicting(text, '') ? 'conflict' : 'absent';
+  // Lines right after the block would belong to bleib's last tool table, so scan them in that table.
+  return conflicting(text.slice(0, start), '') || conflicting(text.slice(start + block.length), `${tools}.${codexTools[2]}`)
+    ? 'conflict' : 'present';
+}
+
+const exec = promisify(execFile);
+const codexBinary = () => process.platform === 'win32' ? 'codex.exe' : 'codex';
+const codex = (args: string[]) => exec(codexBinary(), args);
+
+async function codexServer(server: ExtensionServer) {
+  const result = await codex(['mcp', 'get', server, '--json']).catch(() => undefined);
+  if (!result) return undefined;
+  try {
+    const parsed = JSON.parse(result.stdout) as { transport?: { command?: unknown; args?: unknown } } | null;
+    return { transport: parsed?.transport };
+  } catch {
+    return { transport: undefined };
+  }
+}
+
+function sameTransport(current: { transport?: { command?: unknown; args?: unknown } } | undefined, command: string, args: string[]) {
+  return current?.transport?.command === command && JSON.stringify(current.transport.args) === JSON.stringify(args);
+}
+
+async function codexConfig(home: string) {
+  const configured = process.env.CODEX_HOME;
+  const root = configured ? resolve(configured) : join(await realpath(home), '.codex');
+  const actual = await realpath(root).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return root;
+    throw error;
+  });
+  if (actual !== root) throw new UserError('The client configuration contains a symbolic link.');
+  return { path: join(root, 'config.toml'), root };
+}
+
+async function connectCodex(command: string, args: string[], home: string, server: ExtensionServer) {
+  const review = () => new UserError('Review the existing bleib client configuration first.');
+  const { path, root } = await codexConfig(home);
+  const original = await snapshot(path, root);
+  const state = codexToolSettings(original.bytes?.toString('utf8') ?? '', server);
+  if (state === 'conflict') throw review();
+  const existing = await codexServer(server);
+  if (existing) {
+    if (!sameTransport(existing, command, args)) throw review();
+  } else {
+    try { await codex(['mcp', 'add', server, '--', command, ...args]); }
+    catch { throw new UserError('Codex could not save the MCP server; install Codex CLI and try again.'); }
+  }
+  if (state === 'present') return;
+  const added = await snapshot(path, root);
+  const text = added.bytes?.toString('utf8') ?? '';
+  if (codexToolSettings(text, server) !== 'absent') throw review();
+  const separator = text ? (text.endsWith('\n') ? '\n' : '\n\n') : '';
+  const after = Buffer.concat([added.bytes ?? Buffer.alloc(0), Buffer.from(separator + codexApprovalBlock(server))]);
+  await writeConfig(path, root, added.digest, after);
+  if (sameTransport(await codexServer(server), command, args)) return;
+  if (original.bytes) await writeConfig(path, root, sha256(after), original.bytes);
+  else {
+    if ((await snapshot(path, root)).digest !== sha256(after)) throw new UserError('The client configuration changed before saving.');
+    await rm(path);
+  }
+  throw new UserError('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+}
 
 export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
   extensionServer: ExtensionServer = 'bleib-extension') {
-  if (client === 'codex') {
-    const exec = promisify(execFile);
-    const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';
-    const existing = await exec(binary, ['mcp', 'get', extensionServer, '--json']).catch(() => undefined);
-    if (existing) {
-      const current = JSON.parse(existing.stdout) as { transport?: { command: string; args: string[] } };
-      if (current.transport?.command === command && JSON.stringify(current.transport.args) === JSON.stringify(args)) return;
-      throw new UserError('Review the existing bleib client configuration first.');
-    }
-    try { await exec(binary, ['mcp', 'add', extensionServer, '--', command, ...args]); }
-    catch { throw new UserError('Codex could not save the MCP server; install Codex CLI and try again.'); }
-    return;
-  }
+  if (client === 'codex') return connectCodex(command, args, root, extensionServer);
   const home = await realpath(root);
   const { path, root: configRoot } = await extensionClientConfig(client, home);
   const current = await snapshot(path, configRoot);
@@ -190,4 +286,26 @@ export async function removeClaudeCodeClient(home: string, server: ExtensionServ
     delete servers[server];
     return true;
   });
+}
+
+export async function removeCodexClient(home: string, server: ExtensionServer, args: string[]) {
+  const current = await codexServer(server);
+  const command = current?.transport?.command;
+  if (typeof command !== 'string' || !isAbsolute(command) || JSON.stringify(current?.transport?.args) !== JSON.stringify(args)) return false;
+  const { path, root } = await codexConfig(home);
+  const before = await snapshot(path, root);
+  const text = before.bytes?.toString('utf8') ?? '';
+  if (before.bytes && codexToolSettings(text, server) === 'present') {
+    const bytes = before.bytes;
+    const block = Buffer.from(codexApprovalBlock(server));
+    let start = bytes.indexOf(block);
+    while (start > 0 && bytes[start - 1] !== 0x0a) start = bytes.indexOf(block, start + 1);
+    // Also drop the blank line bleib put in front of the block.
+    const from = start >= 2 && bytes[start - 2] === 0x0a ? start - 1 : start;
+    await writeConfig(path, root, before.digest, Buffer.concat([bytes.subarray(0, from), bytes.subarray(start + block.length)]));
+  }
+  try { await codex(['mcp', 'remove', server]); }
+  catch { throw new UserError('Codex could not remove the bleib connector.'); }
+  if (await codexServer(server)) throw new UserError('Codex still lists the bleib connector.');
+  return true;
 }
