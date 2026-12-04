@@ -25,6 +25,8 @@ The local [review board](../../extension/test/artifacts/phase07/ax/index.html) h
 | 15 Sheets, alerts and menus | `5c0b022` | Shared native footer, safe default focus, guarded cancellation and focus return. Existing popover placement and browser fallback are reused. |
 | 16 Feedback | `caffb23` | Setup, import, chat and the owner window use the shared site card. Popup search shows inline progress after 200 ms. Existing owner lists retain their local loading and error paths. |
 
+**Current rule, 5 December 2026.** Row 13 records the AX build. The first everyday ask now offers Add once, with no separate Always add confirmation; a later eligible ask offers Always Add in its … menu after two confirmed one-time insertions of the same eligible kind, for a stable, verified account ([founder decision 9](blueprints/00-founder-decisions.md)). Under [founder decision 17](blueprints/00-founder-decisions.md), the default Quiet page shows nothing after an add or save: an add's receipt is in Activity, and Remove added details in the toolbar popup takes it back out while the draft still holds it; a save's Undo is under Recently Saved in the toolbar popup and in Activity.
+
 The virtual authenticator exercised Chrome passkey creation and credential use. The vault suite separately exercised the two WebAuthn errors for cancellation and unsupported setup. Chrome’s password manager did not list this virtual credential. Its display on a physical authenticator remains to be verified. Provider permissions, first-share consent and receipts before release were exercised in offline fixtures.
 
 ## Chrome benchmarks

@@ -25,6 +25,8 @@ Counts start with a relevant draft already typed and count the person’s choice
 
 The draft card and toolbar preserve the user’s own Send action. Receipts precede insertion. The first share requires the person’s decision, sensitive details always ask, and a failed receipt prevents insertion. Provider replies enter review through the existing user-directed transfer. [Provider boundaries](../provider-import-boundaries.md).
 
+**Current rule, 5 December 2026.** The counts above are AQ's. Automatic adding starts only after the person chooses Always Add, which a later eligible ask offers after two confirmed one-time insertions of the same eligible kind, for a stable, verified account ([founder decision 9](blueprints/00-founder-decisions.md)). Under [founder decision 17](blueprints/00-founder-decisions.md), the default Quiet page shows nothing after an add or save: an add's receipt is in Activity, and Remove added details in the toolbar popup takes it back out while the draft still holds it; a save's Undo is under Recently Saved in the toolbar popup and in Activity.
+
 ## Chrome install reproduction
 
 A headless stable Chrome 158 profile loaded the original `7eff70a` build via `Extensions.loadUnpacked`. The setup tab was absent in three probes. The native dark popup measured 110 × 510 px and used a 26 px consent heading with words split over lines. AQ opens setup on a clean install, and can recover an unopened setup after an update. A failed attempt in the current window is logged and retried in a regular window. The popup always keeps the setup action available while setup is incomplete.

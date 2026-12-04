@@ -34,10 +34,10 @@ The popover variant adds the shadow and the arrow at its control; the inline var
 | Install, setup | Setup Assistant, then the wallet | Library tips: chat access first, then answers and Try it in a chat |
 | First visit to an AI | Nothing until the composer is focused and empty: Use from bleib rests there (AutoFill's key) | After three visits, Use from bleib and Alt+Shift+U |
 | First ask (first share) | The compact ask, 8 px above the composer | Add puts it in your message; removing a pill leaves that detail out |
-| First Add | A brief Added notice above the message box with Undo per detail | Which details went into the draft and how to take them out |
-| Second one-time Add of a kind | Always add appears in the ask (decision 9) | What Always add does and where to turn it off |
-| Automatic add | A compact bleib logo above the message box at the right edge | Opening it shows the details and Undo |
-| First quiet save | Saved. It's yours now. with × on the pill | × takes it back out of your bleib |
+| First Add | In the default Quiet, nothing on the page: the draft changes and the receipt is in Activity (decision 17). Details, an explicit choice, shows a brief Added notice with Undo per detail | Which details went into the draft and where to take them out |
+| Next matching ask after two confirmed one-time Adds of an eligible kind | For a stable, verified account, the ask's … menu offers Always Add (decision 9). After a third manual Add of a category, a one-time Always add these? ask can follow | What Always Add does and where to turn it off |
+| Automatic add | In Quiet, nothing on the page; the receipt is in Activity. Icon keeps a compact bleib mark above the message box at the right edge; Details shows the added details | Opening the mark shows the details and Undo |
+| First quiet save | No card on the page; the toolbar badge ticks (decision 17) | Recently Saved in the toolbar popup and Activity hold its Undo |
 | First private save | Save to bleib? at the composer | Private things ask first and only you can open them |
 | First secret in a draft | The before-you-send row: Replace, … and × | bleib checks before you send; the site can read the box even before you press Send |
 | A repeated instruction | Make it a rule? at the composer | A rule goes to every AI when it fits |

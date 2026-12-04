@@ -31,6 +31,8 @@ The rules recognise English and German requests and common forms such as â€œCVâ€
 
 Rule suggestions and picker suggestions are deduplicated by slot. Restricted, stale, ambiguous and unrelated existing facts stay behind the existing filters. Rule confidence orders the proposals. It cannot qualify a detail for automatic adding. A matching model score can independently qualify under the existing policy after consent. The receipt explains the task and the slots actually released using fixed labels. It keeps the existing origin checks, encrypted storage and receipt-before-release ordering.
 
+**Current rule, 5 December 2026.** A rule or model match decides only relevance. Automatic adding first needs the person's Always Add choice, which a later eligible ask offers after two confirmed one-time insertions of the same eligible kind, for a stable, verified account ([founder decision 9](blueprints/00-founder-decisions.md)). Under [founder decision 17](blueprints/00-founder-decisions.md), the default Quiet page shows nothing after an add or save: an add's receipt is in Activity, and Remove added details in the toolbar popup takes it back out while the draft still holds it; a save's Undo is under Recently Saved in the toolbar popup and in Activity.
+
 The six website drafts are tested through the projection with a matching wallet and an unrelated memory. Location still requires approval on the cover-letter example. Authored tests cover each family in both languages. The held-out model comparison keeps its own evaluation path and data.
 
 ## Development evidence
