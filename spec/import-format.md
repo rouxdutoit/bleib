@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # bleib import v1
 
 A bleib import file is UTF-8 JSON. It can be opened locally from a file or pasted from an AI's own Copy control. Keep each fact in a short first-person sentence. Sections describe the content. A kind hint is informational and has no effect on privacy or sharing.
