@@ -1,3 +1,4 @@
+// Attribution and MIT permission notice: ../docs/LICENSE-BIP39.txt.
 // The BIP-39 English wordlist (MIT, bitcoin/bips), as the first four letters of each of its 2048 words in order, a
 // three-letter word padded with "_". Four letters name a BIP-39 word uniquely, which is how wallets accept them too.
 export const bip39Prefixes = new Set((
