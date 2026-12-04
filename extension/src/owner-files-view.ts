@@ -47,7 +47,7 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
   if (!id && !desktop) {
     const recent = element('div');
     stage.append(recent);
-    void showRecentSaves(recent, view.language);
+    void showRecentSaves(recent, view.language, 'window');
   }
   if (id) {
     const result = await ownerCall({ action: 'receipts', id, offset: 0 });

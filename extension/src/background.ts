@@ -29,7 +29,7 @@ import { isMemorySettings, memorySettingsUrl } from './memory-guide';
 import { releaseImportClipboard } from './import-clipboard';
 import { handleTour, openAiTab, pauseImportTour, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
-import { recentChatSaves } from './recent-chat-saves';
+import { ownerUndo, recentChatSaves } from './recent-chat-saves';
 import { forgetTab, pushStatuses, recordPage, statusFor, paintTabBadge } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
 import { skillReply } from './skill-service';
@@ -1003,11 +1003,19 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const wallet = await vault.ready();
     const generation = vault.sessionGeneration();
     if (!wallet || !generation) return reply('locked');
+    const guard = () => vault.activeNow();
     return message.action === 'recent-chat-saves'
-      ? recentSaves.read(generation, async id => (await wallet.memoryDetail(id, () => vault.activeNow())).body)
-      : recentSaves.undo(message.id, generation, save => save.ruleScope
-        ? ruleChoice({ ticket: save.ticket, mode: 'undo' }, save.ruleScope)
-        : walletRequest({ action: 'undo-save', id: save.id, ticket: save.ticket }, save.scope));
+      ? recentSaves.read(generation, async id => (await wallet.memoryDetail(id, guard)).body)
+      : recentSaves.undo(message.id, generation, async save => {
+        const result = save.ruleScope ? await ruleChoice({ ticket: save.ticket, mode: 'undo' }, save.ruleScope)
+          : await walletRequest({ action: 'undo-save', id: save.id, ticket: save.ticket }, save.scope);
+        if (result.state !== 'stale') return result;
+        // The worker stopped while idle and the wallet's one-time ticket went with it (recent-chat-saves.ts).
+        const owned = await ownerUndo(save, { entry: id => wallet.entry(id, guard), changes: () => wallet.memoryChanges(guard),
+          remove: id => wallet.deleteEntry(id, 1, guard) });
+        if (owned.state === 'undone' && save.ruleScope) await mcp.syncRules().catch(() => {});
+        return owned;
+      });
   }
   if (ownerTab) {
     const result = await withProofDerivation(FIREFOX ? deriveInWorker : derive,
