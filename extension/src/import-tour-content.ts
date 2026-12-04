@@ -319,7 +319,11 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
     if (marked) card(t(`Memory in ${nameOf(site)}`, `Gedächtnis in ${nameOf(site)}`),
       t('Switch it off here.', 'Schalte es hier aus.'));
-    else clearNotice();
+    // bleib can't see the switch on this page, so it can't tell when it is off: the person switches it off and says Done,
+    // which bleib believes (import-checklist.ts), and the run goes on. bleib's window says it couldn't switch it off.
+    else card(t(`Memory in ${nameOf(site)}`, `Gedächtnis in ${nameOf(site)}`),
+      t('Switch it off here, then choose Done.', 'Schalte es hier aus und wähle dann Fertig.'),
+      { label: t('Done', 'Fertig'), run: async () => { await sendTour('continue', { off: memoryState(site) === 'off' }); } });
   }
 
   // The import's own chat: signed in, the composer there, a regular new chat with nothing else in it. Until then the card
