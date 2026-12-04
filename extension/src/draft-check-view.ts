@@ -29,7 +29,7 @@ export const isSendControl = (target: EventTarget | null) => target instanceof E
 function draftSelection(editor: HTMLElement): Span | undefined {
   if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };
   const selection = document.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return;
+  if (!selection?.rangeCount || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return;
   const selected = selection.getRangeAt(0);
   const range = document.createRange();
   range.selectNodeContents(editor);
@@ -39,11 +39,13 @@ function draftSelection(editor: HTMLElement): Span | undefined {
 }
 
 export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
-  present: (node: HTMLElement, resolved?: boolean) => void, clear: (node: HTMLElement) => void, scope: () => string,
+  present: (node: HTMLElement, resolved?: boolean) => void, clear: (node: HTMLElement) => void,
   request: (action: string, values?: Record<string, unknown>) => Promise<Reply>) {
   const provenance = new DraftProvenance();
   const exceptions = new Set<string>();
-  const dismissed = new Map<string, Set<SecretKind>>();
+  const dismissed = new Set<number>();
+  let dismissedDraft: string | undefined;
+  let partialDismissed = false;
   let salt: string = crypto.randomUUID();
   const preferences = request('draft-guard-preferences').then(({ value }) => {
     const prefs = value as { salt: string; digests: string[] } | undefined;
@@ -74,6 +76,9 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   // Only an exact, already-proven typed draft may keep its owned spans across a carried route; transient UI always ends.
   function reset(keepOwned = false) {
     revision++;
+    dismissed.clear();
+    dismissedDraft = undefined;
+    partialDismissed = false;
     before = undefined;
     pasted = null;
     clearTimeout(eraseClipboard);
@@ -90,6 +95,8 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
 
   function input(editor: HTMLElement, event: InputEvent) {
     revision++;
+    dismissed.clear();
+    dismissedDraft = undefined;
     if (showing?.isConnected) discardNotice();
     if (!event.isTrusted || !before || event.isComposing && event.inputType !== 'insertCompositionText' || event.inputType !== before.type) {
       provenance.clear();
@@ -105,11 +112,11 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
     const value = draft(editor);
     const observed = ++revision;
     const findings = inspectDraft(value);
-    if (!findings.length) return false;
+    if (dismissedDraft !== value) dismissed.clear();
     await preferences;
-    const chat = scope();
+    if (signal.aborted || revision !== observed || !current() || draft(editor) !== value) return true;
     for (const item of findings) {
-      if (dismissed.get(chat)?.has(item.kind) || !provenance.owns(value, item)) continue;
+      if (dismissed.has(item.start) || !provenance.owns(value, item)) continue;
       const secret = value.slice(item.start, item.end);
       const digest = exceptions.size ? await hash(secret) : undefined;
       if (signal.aborted || revision !== observed || !current() || draft(editor) !== value) return true;
@@ -120,10 +127,8 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
       const valid = () => !signal.aborted && current() && revision === observed && draft(editor) === value;
       dismissKind = () => {
         if (!valid()) return false;
-        const ignored = dismissed.get(chat) ?? new Set();
-        ignored.add(item.kind);
-        if (!dismissed.has(chat) && dismissed.size >= 32) dismissed.delete(dismissed.keys().next().value!);
-        dismissed.set(chat, ignored);
+        dismissedDraft = value;
+        dismissed.add(item.start);
         discardNotice();
         return true;
       };
@@ -171,8 +176,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         clearTimeout(expireUndo);
         expireUndo = setTimeout(() => { undoText = undefined; undo.remove(); }, 10_000);
         dismissKind = () => { undoText = undefined; discardNotice(); return true; };
-        showing = notification(item.kind === 'token' ? t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.')
-          : t('Replaced in your draft.', 'Im Entwurf ersetzt.'), cardPills(memory));
+        showing = notification(t('Replaced in this draft.', 'In diesem Entwurf ersetzt.'), cardPills(memory));
         showing.classList.add('draft-warning');
         present(showing, true);
       }, true);
@@ -191,7 +195,17 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
       present(showing);
       return true;
     }
-    return true;
+    if (value.length > inspectionLimit && !partialDismissed) {
+      dismissKind = () => { partialDismissed = true; discardNotice(); return true; };
+      const ask = chatAsk(t('Only the start of this long draft was checked.', 'Nur der Anfang dieses langen Entwurfs wurde geprüft.'),
+        t('Dismiss', 'Schließen'), () => { dismissKind?.(); editor.focus({ preventScroll: true }); }, true, materialSymbol('warning'));
+      showing = ask.row;
+      showing.classList.add('draft-warning');
+      present(showing);
+      return true;
+    }
+    if (value.length <= inspectionLimit) partialDismissed = false;
+    return findings.length > 0;
   }
 
   signal.addEventListener('abort', () => reset(), { once: true });
@@ -199,12 +213,11 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
     visible: () => showing?.isConnected === true,
     dismiss: () => showing?.isConnected && dismissKind?.() === true,
     beforeInput(editor: HTMLElement, event: InputEvent, text: string) {
-      if (text.length > inspectionLimit) { before = undefined; return; }
       const type = event.inputType;
       // Compare the actual edit with the browser payload captured before the page edits the DOM. Text counts as pasted
       // only on a real paste; a composed or dictated key is the person's typing and is checked the same way.
       const payload = type === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data : inputPayload(event);
-      before = { text, type, payload, selection: draftSelection(editor) };
+      before = { text: text.slice(0, inspectionLimit + 1), type, payload: payload?.slice(0, inspectionLimit + 1) ?? null, selection: text.length <= 2 * inspectionLimit ? draftSelection(editor) : undefined };
     },
     shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix),
     changePrefix: (before: string, oldPrefix: string, newPrefix: string, after: string) =>

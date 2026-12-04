@@ -1,4 +1,6 @@
+import { hybridIdentityRequired, isHybridIdentity } from './age.js';
 import { importItemsLimit } from './provider-reply.js';
+import { importHintLimit, importSensitiveKinds, importV2ItemsLimit, type ImportMetadata } from './import-metadata.js';
 import { byteLength } from './primitives.js';
 import * as z from 'zod';
 import { pairingCode } from './browser-memory.js';
@@ -22,13 +24,20 @@ const body = z.string().max(128 * 1024);
 const offset = z.number().int().min(0).max(1_000_000).optional();
 const language = z.enum(['en', 'de']);
 const confirmation = z.enum(['DELETE EVERYTHING', 'ALLES LÖSCHEN']);
-const recoveryIdentity = z.string().regex(/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/);
+const recoveryIdentity = z.string().refine(isHybridIdentity, hybridIdentityRequired.en);
 
 const guidedFacts = z.array(z.string().trim().min(2).max(500)
   .refine(text => !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text))).min(1).max(importItemsLimit)
   .refine(facts => byteLength(JSON.stringify(facts)) <= 96 * 1024);
 // The facts a restored backup kept Private stay Private, whatever their words suggest.
 const privateFacts = z.array(z.int().min(0).max(importItemsLimit - 1)).max(importItemsLimit).optional();
+
+const guidedMetadata = z.array(z.strictObject({
+  hints: z.array(z.string().min(2).max(32)).max(importHintLimit).optional(),
+  source: z.enum(['told', 'inferred']).optional(),
+  since: z.string().max(10).optional(),
+  sensitive: z.enum(Object.keys(importSensitiveKinds) as [NonNullable<ImportMetadata['sensitive']>]).optional(),
+}).nullable()).max(importV2ItemsLimit).optional();
 
 export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('owner-status') }),
@@ -72,10 +81,10 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('keep-all') }),
   z.strictObject({ action: z.literal('decide-proposal'), id, choice: z.enum(['save', 'dismiss']),
     share: z.boolean().optional(), edit: z.strictObject({ title, content: body, kind: kindSchema }).optional() }),
-  z.strictObject({ action: z.literal('guided-import-preview'), facts: guidedFacts, private: privateFacts }),
+  z.strictObject({ action: z.literal('guided-import-preview'), facts: guidedFacts, private: privateFacts, metadata: guidedMetadata }),
   z.strictObject({ action: z.literal('practice-task'), site: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
     tasks: z.array(z.strictObject({ text: z.string().trim().min(3).max(120), language: z.enum(['en', 'de']) })).min(1).max(12) }),
-  z.strictObject({ action: z.literal('guided-import-save'), facts: guidedFacts, private: privateFacts, revision: digest,
+  z.strictObject({ action: z.literal('guided-import-save'), facts: guidedFacts, private: privateFacts, metadata: guidedMetadata, revision: digest,
     provider: z.enum(['ChatGPT', 'Claude', 'Gemini', 'bleib']),
     selection: z.array(z.strictObject({ index: z.number().int().min(0).max(importItemsLimit - 1), replace: z.boolean().optional() })).max(importItemsLimit) }),
   z.strictObject({ action: z.literal('import-provider-export'), provider: z.enum(['ChatGPT', 'Claude', 'Gemini']),
@@ -118,7 +127,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('export-receipts'), id: receiptId.optional(), path: path.optional(), passphrase }),
   z.strictObject({ action: z.literal('export-all'), path, passphrase }),
   z.strictObject({ action: z.literal('backup'), path, passphrase }),
-  z.strictObject({ action: z.literal('recovery-kit'), passphrase }),
+  z.strictObject({ action: z.literal('recovery-kit'), passphrase, language: language.optional() }),
   z.strictObject({ action: z.literal('recover'), identity: recoveryIdentity, passphrase }),
   z.strictObject({ action: z.literal('migrate'), identity: recoveryIdentity, oldPassphrase: passphrase, newPassphrase: passphrase }),
   z.strictObject({ action: z.literal('finish-migration') }),
@@ -181,9 +190,9 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'review-seen': return wallet.markReviewSeen(allowed);
     case 'keep-all': return wallet.keepAllProposals(allowed);
     case 'decide-proposal': return wallet.decideProposal(cmd.id, cmd.choice, cmd.edit, allowed, cmd.share);
-    case 'guided-import-preview': return wallet.guidedImportPreview(cmd.facts, allowed, cmd.private);
+    case 'guided-import-preview': return wallet.guidedImportPreview(cmd.facts, allowed, cmd.private, cmd.metadata);
     case 'practice-task': return wallet.practiceTask(cmd.tasks, cmd.site, allowed);
-    case 'guided-import-save': return wallet.saveGuidedImport(cmd.provider, cmd.facts, cmd.selection, cmd.revision, allowed, cmd.private);
+    case 'guided-import-save': return wallet.saveGuidedImport(cmd.provider, cmd.facts, cmd.selection, cmd.revision, allowed, cmd.private, cmd.metadata);
     case 'import-provider-export': return wallet.importProviderExport(cmd.provider, cmd.entries, allowed);
     case 'pending-imports': return wallet.pendingImports(allowed);
     case 'import-review': return page(await wallet.importReview(cmd.id, allowed), cmd.offset);

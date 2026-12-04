@@ -1,3 +1,4 @@
+import { parseRecoveryKit } from '../src/age.js';
 import { mkdtemp, readFile, rm, mkdir, writeFile, symlink, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,11 +35,11 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, phrase);
   now = Date.now();
-  daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 3_600_000, now: () => now });
+  daemon = await startDaemon(home, { localOnly: true, idleMs: 3_600_000, now: () => now });
   await daemon.wallet.unlock(phrase);
   credential = await daemon.wallet.connectBrowser(() => true);
 });
-afterEach(async () => { await daemon?.close(); await rm(root, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllEnvs(); await daemon?.close(); await rm(root, { recursive: true, force: true }); });
 
 it('requires approval for each AI and releases only locally relevant ordinary facts', async () => {
   expect(await capture('I prefer aisle seats')).toMatchObject({ state: 'saved' });
@@ -228,6 +229,7 @@ it('installs a private login entry without expanding paths or re-enabling a disa
 });
 
 it('detects and connects all supported config formats while preserving other entries', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
   await mkdir(join(root, '.config/Claude'), { recursive: true });
   await mkdir(join(root, '.cursor'));
   await mkdir(join(root, '.hermes'));
@@ -247,6 +249,7 @@ it('detects and connects all supported config formats while preserving other ent
 });
 
 it('refuses stale or symlinked configuration and never overwrites an existing bleib entry', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
   await writeFile(join(root, '.claude.json'), '{}');
   const [tool] = await installedClients(root, []);
   const options = { home: root, origin: 'http://127.0.0.1:8847', credential: 'secret', executable: '/node', cli: '/bleib' };
@@ -264,6 +267,9 @@ it('refuses stale or symlinked configuration and never overwrites an existing bl
 
 it('keeps owner commands off the public port and requires fresh recovery authentication', async () => {
   const home = join(root, 'wallet');
+  await daemon.close();
+  daemon = await startDaemon(home, { ephemeralPort: true, idleMs: 3_600_000, now: () => now });
+  await daemon.wallet.unlock(phrase);
   const paths = ['/', '/recovery', '/owner', '/browser-owner', '/extension', '/proposals', '/extension-connect'];
   for (const path of paths) {
     for (const method of ['GET', 'POST']) {
@@ -275,7 +281,7 @@ it('keeps owner commands off the public port and requires fresh recovery authent
   await expect(callOwner(home, { action: 'recovery-kit', passphrase: 'wrong synthetic passphrase' })).rejects.toThrow('passphrase');
   now += 1001;
   const kit = await callOwner(home, { action: 'recovery-kit', passphrase: phrase }) as string;
-  expect(kit).toContain(/Recovery key: (.+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]);
+  expect(kit).toContain(parseRecoveryKit(await readFile(join(root, 'kit'), 'utf8'))!);
 });
 
 it('rejects the retired approval choice without writing a receipt or changing approval', async () => {
@@ -407,8 +413,8 @@ it('queues changes to owner-protected captured slots and retains their privacy t
   await daemon.wallet.keepAllProposals();
   const [replacement] = await daemon.wallet.entries();
   expect(replacement).toMatchObject({ sensitive: true, ownerOnly: true });
-  // Still Private: offered only with an ask, never added by itself.
-  expect((await quiet('Plan a flight')).state).toBe('approval_required');
+  // The explicit owner-only flag excludes the note from all AI offers.
+  expect((await quiet('Plan a flight')).state).toBe('no_match');
 });
 
 it('binds manual approval to its exact browser tab scope and drops pending decisions on lock', async () => {

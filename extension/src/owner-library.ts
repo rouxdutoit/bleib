@@ -405,7 +405,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
     const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
       // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
-      'chat-access': Boolean(access), 'passkey-domain': false, protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
+      'chat-access': Boolean(access), protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
       answers: !band && entries.length > 0,
       // Try it in a chat retires once bleib has added something in a chat.
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,

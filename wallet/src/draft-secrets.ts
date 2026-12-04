@@ -45,7 +45,7 @@ function jwt(value: string) {
 
 const rules: Rule[] = [
   // bleib's own recovery key and any other age identity, in plain and plugin form.
-  { kind: 'key', pattern: /\b(AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}|AGE-PLUGIN-[A-Z0-9-]{1,40}-1[02-9AC-HJ-NP-Z]{20,600})(?![A-Za-z0-9])/gu },
+  { kind: 'key', pattern: /\b(AGE-SECRET-KEY-(?:PQ-)?1[02-9AC-HJ-NP-Z]{58}|AGE-PLUGIN-[A-Z0-9-]{1,40}-1[02-9AC-HJ-NP-Z]{20,600})(?![A-Za-z0-9])/gu },
   // Known formats checked against the MIT Gitleaks rules. No network validation.
   { kind: 'token', pattern: /\b((?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}|AIza[A-Za-z0-9_-]{35}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,128}|sk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{20,180}|xox[baprs]-[A-Za-z0-9-]{16,120}|npm_[A-Za-z0-9]{36}))(?![A-Za-z0-9_-])/gu, valid: token },
   { kind: 'token', pattern: /\b((?:glpat-[A-Za-z0-9_-]{20}|ya29\.[A-Za-z0-9_-]{30,400}|whsec_[A-Za-z0-9+/]{32,88}|hf_[A-Za-z]{34}|SK[0-9a-fA-F]{32}|SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}|shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}|\d{8,10}:AA[A-Za-z0-9_-]{33}))(?![A-Za-z0-9_-])/gu, valid: token },
@@ -169,6 +169,14 @@ const secretKinds = new Set<SecretKind>(['token', 'password', 'key', 'iban', 'ca
 const labelledSecret = /^\s*(?:[-*•]\s*)?(?:(?:wi-?fi|wlan|e-?mail|bank|account|login|sign-in|admin|root)[ -]?)?(?:password|passwort|kennwort|passphrase|passcode|pin(?: code)?|pin-code|api[ -]?key|access[ -]?token|secret(?: key)?|recovery[ -]?code|backup[ -]?code|wiederherstellungscode|username|user name|benutzername|login|zugangsdaten|cvv|cvc|security code|card(?: number)?|kartennummer|kreditkarte|iban)\s*[:=]\s*\S/iu;
 export function secretLine(text: string) {
   return labelledSecret.test(text) || inspectDraft(text).some(finding => secretKinds.has(finding.kind));
+}
+
+export function canHandOffContext(text: string) {
+  if (text.length > inspectionLimit || secretLine(text)) return false;
+  for (const boundary of text.matchAll(/(?:[:.!?;]\s+|\r?\n)/gu)) {
+    if (labelledSecret.test(text.slice(boundary.index + boundary[0].length))) return false;
+  }
+  return true;
 }
 
 // A line that steers an AI rather than describing the person: the known memory-poisoning shapes ("ignore previous

@@ -1,6 +1,6 @@
 import { randomUUID, sha256 } from './primitives.js';
 import { canonical, UserError, type Entry, type Kind, type Proposal } from './domain.js';
-import { memoryDefaults, pastQuestion } from './memory-assistance.js';
+import { memoryDefaults, pastQuestion, placedMemory } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { secretLine, steeringLine } from './draft-secrets.js';
@@ -8,12 +8,13 @@ import { formatMemory, splitMarkdown } from './memory.js';
 import type { MemoryApp } from './paste.js';
 import { equivalentAnswer, exclusiveAnswer } from './guided-answers.js';
 import { templateSlot } from './picker.js';
+import { importDateRange, importMetadata, importSensitiveKinds, mergeImportMetadata, type ImportMetadata } from './import-metadata.js';
 import type { JournalStore as Store } from './journal.js';
 
 // The pasted-answer parser is pure, so the hosted app can import it without the store; it is re-exported here with the rest of import.
 export * from './provider-reply.js';
 
-export type ProviderDetail = { content: string; source: 'memory' | 'chat'; observedAt?: number };
+export type ProviderDetail = { content: string; source: 'memory' | 'chat'; observedAt?: number; metadata?: ImportMetadata };
 export type ImportSummary = { id: string; found: number; kept: number; sensitive: number; merged: number };
 export type ImportUndo = { entries: Entry[]; previous: Entry[]; scoped?: { before: Entry; after: Entry }[]; expires: number };
 type Classify = (content: string) => Promise<string>;
@@ -25,7 +26,7 @@ const durableChat = /^(?:I (?:prefer|like|always|usually|am|live in|moved to|hav
 
 function classify(store: Store, content: string) {
   const { kind, sensitive } = memoryDefaults(content);
-  return { kind, sensitive: sensitive || store.privateKinds.has(kind) };
+  return { kind, sensitive: sensitive || !placedMemory(content) || store.privateKinds.has(kind) };
 }
 
 function newest(a: ProviderDetail, b: ProviderDetail) {
@@ -40,11 +41,12 @@ async function writeDetails(store: Store, app: MemoryApp | 'bleib', group: Group
     const title = detail.content.slice(0, 80);
     const time = new Date(now).toISOString();
     const metadata = { source: { origin: 'import', basis: 'provided', at: new Date(detail.observedAt ?? now).toISOString() },
-      x_import: { format: app, source: detail.source, observed_at: detail.observedAt } };
+      x_import: { format: app, source: detail.source, observed_at: detail.observedAt,
+        ...(detail.metadata && { details: detail.metadata }) } };
     const markdown = formatMemory(detail.content, metadata, { id, title, kind: group.kind,
       sensitive: group.sensitive, updated: time, created: time });
     next = await store.putEntry({ id, title, kind: group.kind, sensitive: group.sensitive, addedAt: now, version: 1,
-      ...(group.sensitive ? { ownerOnly: true } : {}), ...(providerScope ? { providerScope } : {}), ...(next ? { supersededBy: next.id } : {}),
+      ...(providerScope ? { providerScope } : {}), ...(next ? { supersededBy: next.id } : {}),
       slot: await classifySlot(detail.content) }, markdown);
     entries.push(next);
   }
@@ -182,16 +184,22 @@ function sourceSite(app: unknown): BrowserSite | undefined {
 }
 
 // `kept` lists the facts their source kept Private (a restored backup); they stay Private.
-export async function planGuidedImport(store: Store, facts: string[], kept: readonly number[] = []) {
+export async function planGuidedImport(store: Store, facts: string[], kept: readonly number[] = [],
+  details: readonly (ImportMetadata | null)[] = [], now = Date.now()) {
   const requestedSlots = new Set(facts.map(exclusiveAnswer).filter(Boolean));
-  const existing: { entry: Entry; content: string; site?: BrowserSite }[] = [];
+  const existing: { entry: Entry; content: string; site?: BrowserSite; latest?: number }[] = [];
   const known = new Set<number>();
   for (const entry of store.entries.values()) {
     if (entry.supersededBy) continue;
     const { body, metadata } = splitMarkdown(await store.readEntry(entry));
     const content = body.trim();
     for (const [index, fact] of facts.entries()) if (equivalentAnswer(content, fact)) known.add(index);
-    if (requestedSlots.has(exclusiveAnswer(content))) existing.push({ entry, content, site: sourceSite((metadata.x_import as { format?: unknown } | undefined)?.format) });
+    if (requestedSlots.has(exclusiveAnswer(content))) {
+      const imported = metadata.x_import as { format?: unknown; details?: ImportMetadata; observed_at?: number } | undefined;
+      const latest = (entry.version === 1 ? importDateRange(imported?.details?.since)?.[1] ?? imported?.observed_at : undefined) ??
+        Date.parse(String(metadata.updated ?? metadata.recorded_at));
+      existing.push({ entry, content, site: sourceSite(imported?.format), latest: Number.isFinite(latest) ? latest : undefined });
+    }
   }
   const unique: string[] = [];
   // What the answer holds that the wallet already keeps: counted and listed with the answer, never saved again.
@@ -199,12 +207,18 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
   const rows = facts.flatMap((content, index) => {
     if (unique.some(text => equivalentAnswer(text, content))) return [];
     unique.push(content);
-    if (known.has(index)) {
+    const detail = details.reduce<ImportMetadata | undefined>((combined, incoming, other) =>
+      incoming && other < facts.length && equivalentAnswer(content, facts[other]!)
+        ? mergeImportMetadata(combined, importMetadata(incoming, now)) : combined, undefined);
+    const slot = exclusiveAnswer(content);
+    const conflicts = slot ? existing.filter(row => exclusiveAnswer(row.content) === slot) : [];
+    const earliest = importDateRange(detail?.since)?.[0];
+    const newer = earliest !== undefined && conflicts.length > 0 &&
+      conflicts.every(row => row.latest !== undefined && earliest > row.latest);
+    if (known.has(index) && !newer) {
       already.push({ index, content, ...classify(store, content) });
       return [];
     }
-    const slot = exclusiveAnswer(content);
-    const conflicts = slot ? existing.filter(row => exclusiveAnswer(row.content) === slot) : [];
     const choiceNeeded = !!slot && (conflicts.length > 0 || facts.some((other, ref) =>
       ref !== index && exclusiveAnswer(other) === slot && !equivalentAnswer(content, other)));
     const { kind, sensitive } = classify(store, content);
@@ -214,15 +228,19 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     const steering = !secret && steeringLine(content);
     // "I have asked about …" is chat history, rarely useful as context: it waits unticked in its own group.
     const asked = !secret && !steering && pastQuestion(content);
-    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret, steering, pastQuestion: asked }];
+    // A provider category is a privacy vote. The local kind still decides where the note belongs and how it is used.
+    const aiPrivate = detail?.sensitive !== undefined && Boolean(importSensitiveKinds[detail.sensitive]);
+    const priorPrivate = newer && conflicts.some(({ entry }) => entry.sensitive || entry.ownerOnly || store.privateKinds.has(entry.kind));
+    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index) || aiPrivate || priorPrivate,
+      conflicts, choiceNeeded, secret, steering, pastQuestion: asked, ...(detail && { metadata: detail }), ...(newer && { newer }) }];
   });
   const revision = sha256(JSON.stringify(rows));
   return { rows, revision, already };
 }
 
 export async function applyGuidedImport(store: Store, app: GuidedSource, facts: string[], selected: GuidedSelection[],
-  revision: string, now: number, classifySlot: Classify, kept: readonly number[] = []) {
-  const plan = await planGuidedImport(store, facts, kept);
+  revision: string, now: number, classifySlot: Classify, kept: readonly number[] = [], details: readonly (ImportMetadata | null)[] = []) {
+  const plan = await planGuidedImport(store, facts, kept, details, now);
   if (plan.revision !== revision) throw new UserError('review_changed');
   const checked = new Map(selected.map(item => [item.index, item]));
   const rows = plan.rows.filter(row => checked.has(row.index));
@@ -242,7 +260,11 @@ export async function applyGuidedImport(store: Store, app: GuidedSource, facts: 
       row.conflicts.every(item => item.site && item.site !== scope) &&
       selectedSlots.filter(slot => slot && slot === exclusiveAnswer(row.content)).length === 1;
     const entries = await writeDetails(store, app, { kind: row.kind, sensitive: row.sensitive,
-      details: [{ content: row.content, source: 'memory' }] }, now, classifySlot, perProvider ? scope : undefined);
+      details: [{ content: row.content, source: 'memory', metadata: row.metadata }] }, now, classifySlot, perProvider ? scope : undefined);
+    // Replacing a prior owner-only note must preserve that restriction even when the new text is ordinary.
+    if (row.newer && replace && row.conflicts.some(({ entry }) => entry.ownerOnly || Object.values(entry.sharing ?? {}).includes('ask'))) {
+      entries[0] = { ...entries[0]!, ownerOnly: true };
+    }
     undo.entries.push(...entries);
     for (const conflict of row.conflicts) {
       if (replace) {

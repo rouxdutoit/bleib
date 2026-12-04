@@ -6,7 +6,7 @@ import { plainQuotes } from './plain-text.js';
 // concept table, so "Finde einen Hersteller für eine Kleinserie" meets "I want a manufacturer for a small run". Pure:
 // no store, no model, nothing leaves the device.
 
-export type LexicalDoc = { id: string; text: string };
+export type LexicalDoc = { id: string; text: string; hints?: readonly string[] };
 export type LexicalHit = { id: string; score: number; terms: string[]; qualified: boolean };
 
 // Words that carry no topic: grammar, the person, the task's verbs and fillers, in both languages.
@@ -90,6 +90,18 @@ const concepts: Record<string, string[]> = {
 // A time of day is a theme, never a shared word on its own: "tonight" and "before bed" meet, but "heute Abend kochen"
 // doesn't meet "Ich lese abends gern Krimis" by the evening alone.
 const themeOnly: Record<string, string> = { tonight: 'evening', evening: 'evening', evenings: 'evening', bed: 'evening', bedtime: 'evening', abend: 'evening', abends: 'evening' };
+
+export function hintStopWord(word: string) {
+  return stopWords.has(word) || stopWords.has(stem(fold(word)));
+}
+
+function hintWords(text: string) {
+  return (plainQuotes(text).toLowerCase().match(/[\p{L}\p{Nd}]+(?:'[\p{L}]+)?/gu) ?? []).filter(word => !hintStopWord(word));
+}
+
+export function hintKey(hint: string) {
+  return hintWords(hint).map(word => stem(fold(word))).join(' ');
+}
 
 // German umlauts and ß fold so "Gepäck" and "Gepack" meet; accents fold too.
 function fold(word: string) {
@@ -267,12 +279,48 @@ export function lexicalAbstains(draft: string) {
 export const lexicalFloor = 2.2;
 const lexicalRatio = 0.6;
 
-export function lexicalRelevance(draft: string, docs: readonly LexicalDoc[]) {
-  const hits = lexicalAbstains(draft) ? [] : rankLexical(draft, docs);
+const germanCueContext = /(?<![\p{L}])(?:ich|meine[nmsr]?|wir|unser[e]?|für|über|vor|nach|zum|zur|und|morgen)(?![\p{L}])/iu;
+
+// A hint asks for its own words in order. A German compound can contain a substantive word at either edge.
+function hintMatch(draft: readonly string[], cue: readonly string[], german: boolean) {
+  return draft.some((_, index) => cue.every((word, offset) => {
+    const token = draft[index + offset];
+    if (!token) return false;
+    if (token === word) return true;
+    if (word.length < 5 || token.length < word.length + 3) return false;
+    if (token.endsWith(word)) return german || translationIndex.has(token.slice(0, -word.length));
+    return german && token.startsWith(word);
+  }));
+}
+
+export function lexicalRelevance(draft: string, docs: readonly LexicalDoc[], language?: 'en' | 'de') {
+  const abstains = lexicalAbstains(draft);
+  const hits = abstains ? [] : rankLexical(draft, docs);
   const qualified = hits.filter(hit => hit.qualified);
   const best = qualified[0]?.score ?? 0;
-  return {
-    scores: new Map(hits.map(hit => [hit.id, hit.score])),
-    relevant: qualified.filter(hit => hit.score >= lexicalFloor && hit.score >= best * lexicalRatio),
-  };
+  const relevant = qualified.filter(hit => hit.score >= lexicalFloor && hit.score >= best * lexicalRatio);
+  const terms = !abstains && docs.some(doc => doc.hints?.length) ? hintWords(draft).map(word => stem(fold(word))) : [];
+  const german = language === 'de' || germanCueContext.test(draft);
+  const hintMatches = new Map<string, Set<string>>();
+  if (terms.length) for (const { id, hints } of docs) for (const hint of hints ?? []) {
+    const key = hintKey(hint);
+    if (!key || !hintMatch(terms, key.split(' '), german)) continue;
+    const matches = hintMatches.get(key) ?? new Set<string>();
+    matches.add(id);
+    hintMatches.set(key, matches);
+  }
+  const hinted = new Map<string, number>();
+  const addHint = (id: string) => hinted.set(id, Math.min(1, (hinted.get(id) ?? 0) + 0.25));
+  for (const ids of hintMatches.values()) {
+    if (ids.size === 1) for (const id of ids) addHint(id);
+  }
+  // Shared cues cannot start an offer. When their other matches already have distinct cues, a single
+  // remaining memory can use the shared cue as a manual hint. Two unresolved matches are still ambiguous.
+  const independent = new Set(hinted.keys());
+  for (const ids of hintMatches.values()) {
+    if (ids.size < 2) continue;
+    const unresolved = [...ids].filter(id => !independent.has(id));
+    if (unresolved.length === 1) addHint(unresolved[0]!);
+  }
+  return { scores: new Map(hits.map(hit => [hit.id, hit.score])), relevant, hinted };
 }

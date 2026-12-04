@@ -170,7 +170,7 @@ describe('local extension boundary', () => {
     expect(await daemon.wallet.proposals()).toEqual([]);
     expect(await daemon.wallet.entries()).toHaveLength(1);
     await callOwner(daemon.wallet.home, { action: 'decide-import', id: summary.id, choice: 'keep' });
-    expect(await daemon.wallet.entries()).toContainEqual(expect.objectContaining({ kind: 'health', ownerOnly: true }));
+    expect(await daemon.wallet.entries()).toContainEqual(expect.objectContaining({ kind: 'health', sensitive: true }));
     await callOwner(daemon.wallet.home, { action: 'undo-import', id: summary.id });
     expect(await daemon.wallet.entries()).toHaveLength(0);
     expect(await preview(credential)).toMatchObject({ state: 'no_match' });

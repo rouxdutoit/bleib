@@ -77,7 +77,7 @@ function placement(root, state) {
   const tells = root.querySelector('.chat-tells');
   const shown = [...tells.children].filter(node => node.checkVisibility());
   if (shown.filter(node => node.matches('.bleib-card')).length > 1) issues.push('more than one tell shows');
-  const tell = root.querySelector('.chat-receipt-tell:popover-open') ?? (tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined);
+  const tell = tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined;
   if (tell) {
     // A tell takes the ask's place, 8 px above the composer on its leading edge, never the top of the window (real-site
     // finding 23). One that comes while a card still shows there (a tip beside Save to bleib?, a warning's tip) sits 8 px
@@ -102,43 +102,7 @@ function placement(root, state) {
   for (const node of [ask, tell].filter(item => item?.checkVisibility())) {
     for (const own of page) if (overlaps(rect(node), rect(own))) issues.push('bleib covers the account controls');
   }
-  if (state === 'receipt') {
-    const panel = root.querySelector('.chat-receipt-tell:popover-open');
-    if (!panel) issues.push('the receipt did not open');
-    else {
-      const focused = root.activeElement;
-      if (getComputedStyle(panel).outlineStyle !== 'none' || focused && getComputedStyle(focused).outlineStyle !== 'none' && focused.matches('.chat-title')) {
-        issues.push('the receipt outlines its container');
-      }
-      if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
-      if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
-      // One yellow card: the exact text is plain secondary text on it, never a bordered field, and no panel shows
-      // around the card (loop-2 P2-3).
-      const exact = getComputedStyle(panel.querySelector('.save-exact'));
-      if (exact.borderTopStyle !== 'none' || exact.backgroundColor !== 'rgba(0, 0, 0, 0)') issues.push(`the receipt draws its text in a box (${exact.borderTopStyle}, ${exact.backgroundColor})`);
-      const behind = getComputedStyle(panel);
-      if (behind.backgroundColor !== 'rgba(0, 0, 0, 0)' || behind.borderTopStyle !== 'none' || behind.backdropFilter !== 'none') issues.push('the receipt panel shows a second edge around its card');
-      if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
-      // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
-      if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
-    }
-  }
-  if (state === 'use-tip') {
-    // TipKit's popover tip points at the key it teaches and never takes it away (loop-1 P0-1).
-    const tip = root.querySelector('.tip-popover:popover-open');
-    const key = [...root.querySelectorAll('.composer-use')].find(node => node.checkVisibility());
-    if (!tip) issues.push('the Use from bleib tip did not show');
-    else if (!key) issues.push('the tip took the Use from bleib key away');
-    else {
-      if (tip.closest('aside.surface')) issues.push('the tip sits inside the composer surface');
-      const box = rect(tip);
-      const target = rect(key);
-      const centre = target.left + target.width / 2;
-      if (box.bottom > target.top || target.top - box.bottom > 16) issues.push(`the tip is ${target.top - box.bottom} px above its key, not beside it`);
-      if (centre < box.left || centre > box.right) issues.push('the tip is not over its key');
-      if (Math.abs(box.left + parseFloat(tip.style.getPropertyValue('--tip-arrow')) - centre) > 1) issues.push('the tip’s arrow does not point at its key');
-    }
-  }
+  if (root.querySelector('.receipt-popover')) issues.push('the chat exposes a receipt action');
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
     if (offer.querySelector('.save-exact') || !offer.querySelector('.pill .pill-preview-trigger[aria-controls]')) issues.push('Save to bleib? has no full-detail preview');
@@ -205,7 +169,7 @@ export async function chatMoments({ color, locale, output, found }) {
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
-    await skipFirstImport(owner);
+    await skipFirstImport(owner, { feedback: 'full' });
     const command = async value => {
       const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
       assert.equal(reply.state, 'owner_ok', value.action);
@@ -298,10 +262,10 @@ export async function chatMoments({ color, locale, output, found }) {
 
       await chat.goto(sites[site]);
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-      // Use from bleib rests at the composer only while it is focused and empty.
+      // Focusing the empty composer leaves it visually unchanged, even in Full mode.
       await editor.focus();
-      await waitShadow('.composer-use');
-      await capture('composer-use');
+      await waitShadow('.composer-use', true);
+      await capture('composer-idle');
       await editor.pressSequentially('P');
       await waitShadow('.composer-use', true);
 
@@ -326,14 +290,12 @@ export async function chatMoments({ color, locale, output, found }) {
       await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
       const receipt = async () => {
-        await clickShadow('.chat-tells .receipt-popover > button');
-        await waitShadow('.chat-receipt-tell .save-exact');
-        // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
-        const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()); }');
-        if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
-          (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
-        await capture('receipt');
-        await chat.keyboard.press('Escape');
+        const actions=await inShadow('function(root){return root.querySelectorAll(".receipt-popover").length;}');
+        if(actions) (found[`${color} ${locale} ${site} receipt`]??=[]).push('the chat still exposes a receipt action');
+        const stored=(await command({action:'receipts',offset:0})).items[0];
+        if(!stored||stored.insertion!=='unsent'||stored.content!==say.aboutLine)
+          (found[`${color} ${locale} ${site} receipt`]??=[]).push('the exact unsent receipt was not stored');
+        await capture('receipt-stored');
       };
       if (site === 'chatgpt') {
         // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
@@ -356,9 +318,9 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
           (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
-        // The Added card carries View Receipt and the pill's × itself, so no tip repeats it (design loop 4 P2-8). It
+        // The Added card carries the pill's × itself, so no tip repeats it (design loop 4 P2-8). It
         // keeps its Undo until Send or the next edit, and always 8 s first (real-site findings 17 and 23): typing at once
-        // leaves it for those 8 s, and it goes then. Its receipt is opened on the next add.
+        // leaves it for those 8 s, and it goes then. Its stored receipt is checked on the next add.
         await delay(600);
         const tipOnAdded = await inShadow('function (root) { return root.querySelector(".chat-tells .guidance-tip")?.dataset.tip ?? null; }');
         if (tipOnAdded) (found[`${color} ${locale} ${site} added`] ??= []).push(`the Added tell carries the ${tipOnAdded} tip`);
@@ -812,28 +774,6 @@ export async function chatMoments({ color, locale, output, found }) {
         } else await delay(800);
       }
 
-      if (site === 'gemini') {
-        // From the third chat visit, the first focused empty composer of a later day teaches Use from bleib once: a
-        // popover tip beside the key, in its own layer, that keeps the key and leaves when the key does (loop-1 P0-1).
-        // Moving the clock back is a new generation of the record, so no open tab merges its later times back in.
-        await owner.evaluate(async () => {
-          const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
-          for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
-          await chrome.storage.local.set({ bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
-        });
-        await chat.reload();
-        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-        await editor.focus();
-        await waitShadow('.tip-popover:popover-open [data-tip="use-from-bleib"]');
-        await delay(600);
-        // One shortcut, one name: the tip calls it what Keyboard Shortcuts and the browser call it (loop 2 P2-11).
-        const useTitle = await inShadow('function (root) { return root.querySelector(\'.tip-popover:popover-open [data-tip="use-from-bleib"] h2\')?.textContent.trim() ?? ""; }');
-        const useName = locale === 'de-DE' ? 'Aus bleib einfügen' : 'Add from bleib';
-        await capture('use-tip', useTitle === useName ? [] : [`the Use from bleib tip is titled ${JSON.stringify(useTitle)}, not ${useName}`]);
-        await editor.pressSequentially('P');
-        await waitShadow('.tip-popover:popover-open', true);
-      }
-
       // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.
       await chat.reload();
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
@@ -914,21 +854,18 @@ export async function chatMoments({ color, locale, output, found }) {
             return trigger && menu ? menu.bottom <= trigger.top + 1 : null; }`);
           await capture('ask-greeting-centred-menu', away ? [] : ['the ask’s … menu opened over the composer']);
           await chat.keyboard.press('Escape');
-          // Add, then View Receipt: the receipt stays on the upper side of the composer too.
+          // Added remains above the composer without an in-chat receipt action.
           await waitShadow('.menu-items:popover-open', true);
           await clickShadow('.chat-add .share-confirm');
-          await waitShadow('.chat-tells .receipt-popover > button');
-          await clickShadow('.chat-tells .receipt-popover > button');
-          await waitShadow('.chat-receipt-tell .save-exact');
-          const above = await inShadow(`function (root) {
-            const tells = root.querySelector('.chat-tells');
-            const panel = root.querySelector('.chat-receipt-tell:popover-open')?.getBoundingClientRect();
-            if (!tells || !panel || tells.dataset.dock === 'below') return null;
-            const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
-            const composer = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor;
-            return panel.bottom <= composer.getBoundingClientRect().top - 8 + 1; }`);
-          await capture('ask-greeting-centred-receipt', above !== true ? ['the receipt opened below the composer'] : []);
-          await chat.keyboard.press('Escape');
+          await waitShadow('.chat-tells > .bleib-card');
+          await receipt();
+          const above=await inShadow(`function(root){
+            const tell=root.querySelector('.chat-tells > .bleib-card')?.getBoundingClientRect();
+            const editor=document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
+            const composer=editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea')??editor;
+            return tell&&tell.bottom<=composer.getBoundingClientRect().top-8+1;}`);
+          await capture('ask-greeting-centred-added',above!==true?['the Added tell is below the composer']:[]);
+
         }
       }
       if (site === 'chatgpt') {
@@ -983,7 +920,7 @@ export async function siteDemo({ locale, found }) {
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
-    await skipFirstImport(owner);
+    await skipFirstImport(owner, { feedback: 'full' });
     const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
     // Told to bleib, as Tell bleib sends it: everything saves at once, the health note Private.
     const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];

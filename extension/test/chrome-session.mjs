@@ -56,6 +56,14 @@ export async function extensionErrors(context, id) {
   } finally { await page.close(); }
 }
 
+// Playwright delivers keys to the page. Invoke the extension's tab message for the browser-level command.
+export function invokeAddDetails(extension, page) {
+  return extension.evaluate(async href => {
+    const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+    return chrome.tabs.sendMessage(tab.id, { action: 'add-shortcut', href }, { frameId: 0 });
+  }, page.url());
+}
+
 export async function attachPopup(protocol, url) {
   const matches = (await protocol.send('Target.getTargets')).targetInfos.filter(target => target.url === url && !target.attached);
   if (matches.length !== 1) throw new Error('Expected one native action popup');

@@ -117,15 +117,10 @@ export async function registerAndUse(message: Record<string, unknown>, send = ow
 
 export async function passkeyAction(passkey: RegisteredPasskey, message: Record<string, unknown>, signal?: AbortSignal) {
   try {
-    if (passkey.rpId && !await requestPasskeyPermission()) return { state: 'cancelled' };
-    let challenge = randomBytes(32);
-    const legacy = !passkey.publicKey && message.action === 'vault-passkey-unlock';
-    if (!legacy) {
-      const start = await ownerMessage({ action: 'vault-passkey-challenge', digest: actionDigest(message), unlock: message.action === 'vault-passkey-unlock' });
-      if (start.state !== 'owner_ok') return start;
-      challenge = Uint8Array.from(start.value as number[]);
-    }
-    const proof = await assertion(passkey, challenge, signal);
+    if (!await requestPasskeyPermission()) return { state: 'cancelled' };
+    const start = await ownerMessage({ action: 'vault-passkey-challenge', digest: actionDigest(message), unlock: message.action === 'vault-passkey-unlock' });
+    if (start.state !== 'owner_ok') return start;
+    const proof = await assertion(passkey, Uint8Array.from(start.value as number[]), signal);
     try {
       if (signal?.aborted) return { state: 'cancelled' };
       return await ownerMessage({ ...message, proof });

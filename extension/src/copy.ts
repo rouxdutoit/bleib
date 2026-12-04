@@ -10,7 +10,6 @@ const en = {
   privateWaiting: 'Open bleib to share your private detail', privateDetail: 'Private detail',
   remembered: 'bleib remembered', justWhat: (name: string) => `Just what ${name} needs`,
   alwaysOffer: (category: string, name: string) => `Add ${category} details in ${name} by yourself from now on?`,
-  accountQuestion: (name: string) => `Is this your personal or work ${name}?`, personal: 'Personal', work: 'Work',
   ordinaryScope: (name: string) => `Allow bleib to add details from these categories in this ${name} account. It still asks about private details.`,
   exactFor: (name: string) => `Only these details go into this ${name} draft.`,
   shortcut: (keys: string) => `Add with ${keys}`,
@@ -72,9 +71,7 @@ const en = {
   pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
   updated: 'bleib was updated.', reload: 'Reload',
   offFor: (name: string) => `bleib is off for ${name}`, turnOn: 'Turn On', onFor: (name: string) => `bleib is on for ${name}.`,
-  receipt: (provider: string) => ({ button: 'View Receipt', title: 'Added for ' + provider, loading: 'Opening receipt…',
-    unavailable: 'Open Activity to see this receipt.', state: 'Added to a draft · not sent', sent: 'Sent with your message',
-    activity: 'Open Activity' }),
+
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
@@ -85,7 +82,6 @@ const de: typeof en = {
   privateWaiting: 'Öffne bleib, um deine private Angabe zu teilen', privateDetail: 'Private Angabe',
   remembered: 'bleib hat’s gemerkt', justWhat: (name: string) => `Nur das Nötige für ${name}`,
   alwaysOffer: (category: string, name: string) => `Angaben zu ${category} in ${name} ab jetzt von selbst hinzufügen?`,
-  accountQuestion: (name: string) => `Nutzt du dieses ${name} privat oder für die Arbeit?`, personal: 'Privat', work: 'Arbeit',
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
   exactFor: (name: string) => `Nur diese Angaben kommen in deinen Entwurf bei ${name}.`,
   shortcut: (keys: string) => `Mit ${keys} hinzufügen`,
@@ -147,10 +143,7 @@ const de: typeof en = {
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
   updated: 'bleib wurde aktualisiert.', reload: 'Neu laden',
   offFor: (name: string) => `bleib ist für ${name} ausgeschaltet`, turnOn: 'Einschalten', onFor: (name: string) => `bleib ist für ${name} eingeschaltet.`,
-  // A link names where it goes, as Apple's "Show in Finder": no quoted destination.
-  receipt: (provider: string) => ({ button: 'Beleg ansehen', title: 'Für ' + provider + ' hinzugefügt', loading: 'Beleg wird geöffnet …',
-    unavailable: 'Öffne „Aktivität“, um den Beleg zu sehen.', state: 'Zu einem Entwurf hinzugefügt · nicht gesendet',
-    sent: 'Mit deiner Nachricht gesendet', activity: 'In Aktivität öffnen' }),
+
 };
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
 

@@ -27,12 +27,13 @@
     await scan();
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
+    await chrome.storage.local.set({ chatFeedback: 'full' });
     const created = await send({ action: 'vault-status' });
     check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
     const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });
     check(recovery?.state === 'owner_ok', 'Get recovery kit: ' + recovery?.state);
     const { kit, ticket } = recovery.value;
-    check(kit.includes('Recovery key:'), 'Recovery kit');
+    check(/^Recovery key\nAGE-SECRET-KEY-PQ-1[A-Z0-9]{58}$/mu.test(kit), 'Recovery kit');
     const kitUrl = URL.createObjectURL(new Blob([kit], { type: 'text/plain' }));
     check((await send({ action: 'vault-recovery-bind', ticket, url: kitUrl })).state === 'owner_ok', 'Bind recovery kit download');
     check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing recovery download');
@@ -49,7 +50,7 @@
     check((await browser.downloads.search({ id: kitDownloadId })).length === 0, 'Download history erased');
     const archive = await send({ action: 'owner-file', file: 'backup', passphrase: phrase });
     check(archive?.state === 'owner_ok', 'Backup: ' + archive?.state);
-    check(atob(archive.value.data).startsWith('age-encryption.org/v1'), 'Encrypted backup format');
+    check(atob(archive.value.data).startsWith('age-encryption.org/v1\n-> mlkem768x25519 '), 'Encrypted backup format');
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
     check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
     check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');

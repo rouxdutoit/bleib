@@ -129,7 +129,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site 
     assert.deepEqual(await rows(sheet), facts, `${locale} ${name}: every fact is a ticked row`);
     assert.equal(await sheet.getByRole('button', { name: t('Show Unread Line', 'Ungelesene Zeile anzeigen') }).count(), 0, `${locale} ${name}: nothing left unread`);
     assert.equal(await figure.textContent(), String(facts.length));
-    assert.equal(await sheet.locator('.sheet-note').textContent(), words.line);
+    assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
     await nothingSaved(page, sheet);
   }
 

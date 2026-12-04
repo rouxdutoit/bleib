@@ -1,3 +1,4 @@
+import { importHintDisclosure } from './import-metadata';
 import { emptyTipState, resetTips, showTip, useTipStore, type TipRule } from './tips';
 import { copyPill } from './copy-pill';
 import { cardPills, exactPill, pillRemove } from './bleib-card';
@@ -18,8 +19,6 @@ import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows,
   notification, providerIcon, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
-import { receiptPopover } from './receipt-popover';
-import { providerCopy } from '../copy';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -317,7 +316,8 @@ function sheetStates() {
   // The one success primitive is the window's tell: the founder's line in the bleib card (decisions 4 and 6).
   const success = notification(...successTell(text('That’s it. Your bleib is yours, and only yours.', 'Das war’s. Dein bleib gehört dir, nur dir.')));
   success.classList.add('gallery-success');
-  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll, nextStep), outcome,
+  const cues = importHintDisclosure(german ? ['abendessen', 'rezept'] : ['dinner', 'recipe'], german ? 'de' : 'en', () => {});
+  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll, nextStep), outcome, cues,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),
@@ -364,9 +364,6 @@ function displayStates() {
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);
-  const receipt = receiptPopover(providerCopy(german ? 'de' : 'en').receipt('ChatGPT'), async () => ({ date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
-    pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'airline_seat')],
-    exact: text('About me: I prefer aisle seats.', 'Über mich: Ich bevorzuge einen Gangplatz.') }), async () => {});
   const backDemo = detailHeading(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
@@ -443,7 +440,7 @@ function displayStates() {
       measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
     spec(guard.row, measure(() => guard.row, '--chat-ask-height', 'height', height)),
     spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root,
-    spec(searchRoot, measure(() => searchSheet.panel, '--composer-search-width', 'width', width)), receipt, pair,
+    spec(searchRoot, measure(() => searchSheet.panel, '--composer-search-width', 'width', width)), pair,
     spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

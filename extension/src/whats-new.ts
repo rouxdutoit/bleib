@@ -45,8 +45,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Neu: Entsperren aus einem Chat öffnet ein kleines Fenster und bringt dich direkt zu deinem Entwurf zurück.',
   } },
   { id: 'sent-receipts', version: '0.9.6', kind: 'default-changed', text: {
-    en: 'Changed: An AI counts as having seen a detail only once you send your message. Activity says when an add wasn’t sent.',
-    de: 'Geändert: Eine KI hat eine Angabe erst gesehen, wenn du deine Nachricht sendest. Die Aktivität zeigt, wenn etwas nicht gesendet wurde.',
+    en: 'Changed: Activity distinguishes an insertion into a draft from an observed Send. An AI site can read its own draft before you send.',
+    de: 'Geändert: Die Aktivität zeigt getrennt, was im Entwurf stand und wann bleib das Senden erkannt hat. Die KI-Website kann ihren Entwurf schon vor dem Senden lesen.',
   } },
   { id: 'save-after-send', version: '0.9.6', kind: 'default-changed', text: {
     en: 'Changed: bleib offers to save what you said only after you send it, never while you type.',
@@ -153,6 +153,22 @@ export const whatsNew: readonly WhatsNewEntry[] = [
   { id: 'select-delete', version: '0.9.11', kind: 'new', text: {
     en: 'New: Select several memories in Your bleib and delete them in one step, with one Undo. Search Your bleib searches in place at the chat.',
     de: 'Neu: Wähle in deinem bleib mehrere Erinnerungen aus und lösche sie in einem Schritt, mit einem Rückgängig. „In deinem bleib suchen“ sucht direkt im Chat.',
+  } },
+  { id: 'quiet-chat-feedback', version: '0.9.14', kind: 'default-changed', settings: 'settings/appearance', text: {
+    en: 'Changed: Routine chat feedback is now quiet by default. Choose Quiet, Icon or Details in Appearance.',
+    de: 'Geändert: Hinweise im Chat sind standardmäßig leise. Unter „Darstellung“ kannst du „Leise“, „Symbol“ oder „Details“ wählen.',
+  } },
+  { id: 'guided-import-hints', version: '0.10.0', kind: 'new', text: {
+    en: 'New: Review what ChatGPT, Claude and Gemini remember, including the hints bleib uses to suggest a memory. Guesses start unticked.',
+    de: 'Neu: Prüfe, was ChatGPT, Claude und Gemini über dich gespeichert haben, und sieh dir die Stichwörter für bleibs Vorschläge an. Bei Vermutungen ist das Häkchen zunächst aus.',
+  } },
+  { id: 'guided-import-draft-return', version: '0.10.0', kind: 'default-changed', text: {
+    en: 'Changed: After an interruption, bleib brings back an unsent import question for you to send. When you finish, the tab returns to your earlier chat if there was one.',
+    de: 'Geändert: Nach einer Unterbrechung stellt bleib die ungesendete Import-Anfrage wieder her. Du kannst sie dann abschicken. Wenn du fertig bist, kehrt der Tab zu deinem vorherigen Chat zurück, falls einer offen war.',
+  } },
+  { id: 'hybrid-recovery-kit', version: '0.10.0', kind: 'default-changed', settings: 'settings/backup', text: {
+    en: 'Changed: bleib uses hybrid keys (ML-KEM-768 together with X25519). A bleib made by an older version can’t be opened. Start a new bleib and save its encrypted backup and recovery kit.',
+    de: 'Geändert: bleib nutzt Hybridschlüssel (ML-KEM-768 zusammen mit X25519). Ein bleib aus einer älteren Version lässt sich nicht mehr öffnen. Lege ein neues an und sichere es mit einer verschlüsselten Sicherung und einem Wiederherstellungspaket.',
   } },
 ];
 

@@ -1,16 +1,17 @@
+import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { recordTipEvent, showTip, tipActionPerformed, type TipPresentation } from './ui/tips';
-import { chatSessionTips, countsTowardSessionCap, importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
+import { chatSessionTips, countsTowardSessionCap, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl, sendSelector } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
-import { currentRecipient, matchesChat, observeAccount, rememberAnswer, unansweredProfile, type AccountWatch, type ChatGptAnswer, type ChatScope } from './chat-scope';
+import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
 import { automaticAddNotice } from './ui/automatic-add-notice';
+import { watchChatFeedback, type ChatFeedback } from './chat-feedback';
 import { appendCardPill, cardPills, exactPill, pillRemove } from './ui/bleib-card';
-import { receiptPopover } from './ui/receipt-popover';
 import { guardHost } from './ui/click-guard';
 import { shortLabel } from './short-label';
 import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
@@ -35,14 +36,14 @@ import { challengePage } from './page-challenge';
 import { activeSwitch, isMemorySettings, memoryState, pauseAdvice, settingsGuide, settledMemoryState, switchMemoryOff, tapSwitchLine } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
-import { destination, providers, sites, surface, type Site } from './providers';
+import { destination, providers, surface, type Site } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
 import { aboutFacts, aboutLine } from '../../wallet/src/about-line';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
 import { cycleChoices, detailKey, nextCycleStep, shortcutAction, tabAdds, watchTabAdds } from './ask-keys';
 import { watchTabStatus } from './tab-status';
-import { claimTab, extensionLive, openShadow, orphanHosts } from './content-instance';
+import { claimTab, openShadow, orphanHosts } from './content-instance';
 import { afterPaint } from './after-paint';
 import { typingPauses } from './typing-pause';
 
@@ -60,27 +61,25 @@ type SentReceipt = { id: string; kept?: number[] };
 // receipts whose text it still held.
 type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; facts?: string[]; receipts?: SentReceipt[] };
 
-// The one question for a ChatGPT account bleib can't name: the profile it is about, and the answer that scopes it.
-type AccountQuestion = { unanswered: () => string | undefined; answer: (fingerprint: string, answer: ChatGptAnswer) => Promise<boolean> };
-
-function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean,
-  accountQuestion: AccountQuestion) {
+function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
   const mutedKey = `muted:${initialRoute.site}`;
   const label = (en: string, de: string) => language === 'de' ? de : en;
+  let feedback: ChatFeedback = 'quiet';
+  let latestAutomatic: ReturnType<typeof automaticAddNotice> | undefined;
   const muteChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
     if (area === 'local' && changes[mutedKey]) {
       muted = changes[mutedKey].newValue === true;
       if (muted) { clearTimeout(timer); clearTimeout(ruleTimer); privacy.reset(); tells.clear(); }
     }
-    if (area !== 'local' || document.hidden || muted) return;
+    if (area !== 'local' || document.hidden || muted || feedback !== 'full') return;
     const exports = changes.waitingExportsV1 as { oldValue?: Record<string, { arrived?: boolean }>; newValue?: Record<string, { arrived?: boolean }> } | undefined;
     const name = providers[initialRoute.site].name;
     if (exports?.newValue?.[initialRoute.site]?.arrived && !exports.oldValue?.[initialRoute.site]?.arrived) {
-      tells.show(notification(label(`Your ${name} export arrived.`, `Dein Export von ${name} ist da.`)));
+      showRoutineTell(notification(label(`Your ${name} export arrived.`, `Dein Export von ${name} ist da.`)));
     }
     if (changes.backupPausedV1?.newValue === true) {
-      tells.show(notification(label('Backup paused.', 'Sicherung pausiert.')));
+      showRoutineTell(notification(label('Backup paused.', 'Sicherung pausiert.')));
     }
   };
   chrome.storage.onChanged.addListener(muteChanged);
@@ -100,8 +99,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   composerKeys.node.lang = language;
   const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card => {
     positionBanner();
-    live.say(card.matches('.automatic-add-notice') ? `${copy.remembered}. ${copy.keysNotice(keysLabel)}`
-      : [cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' '));
+    if (card === latestAutomatic?.root) {
+      if (tells.region.hasAttribute('data-no-room')) latestAutomatic.collapse();
+      live.say(`${copy.remembered}. ${copy.keysNotice(keysLabel)}`);
+    } else live.say([cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' '));
   });
   tells.region.lang = language;
   const anchor = composerAnchor(controls, tells.region);
@@ -113,10 +114,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const noRoomUse = composerUse(copy.wallet, 'Alt+Shift+U', openNoRoom);
   noRoom.append(noRoomUse);
   const noRoomAnchor = composerAnchor(noRoom);
-  // Popover tips live in their own layer, never inside `controls`, whose children decide what rests at the composer.
-  const tipLayer = element('div', '', 'chat-tip-layer');
-  tipLayer.lang = language;
-  shadow.append(anchor.proxy, noRoomAnchor.proxy, controls, noRoom, outline, tells.region, tipLayer, live.node);
+  shadow.append(anchor.proxy, noRoomAnchor.proxy, controls, noRoom, outline, tells.region, live.node);
   document.documentElement.append(host);
   host.showPopover?.();
   guardHost(host);
@@ -136,6 +134,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Whether this chat session (this page, until it reloads) already showed a capped teaching tip.
   let sessionTipShown = false;
   let attempted = '';
+  let restoreEligible = true;
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
   // A typed fact waits here until its message is sent, and goes the moment the draft changes.
@@ -152,7 +151,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const afterInput = afterPaint();
   const pauses = typingPauses();
   let insertion: Insertion | undefined;
-  let activeOffer: { ticket: string; at: string } | undefined;
+  let activeOffer: { ticket: string; at: string; restored?: boolean } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
   // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
   let adding: { editor: HTMLElement; base: string } | undefined;
@@ -192,13 +191,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const tabState = watchTabStatus(signal, request, status => {
     controls.dataset.status = status;
     tabStatus = status;
-    syncUse();
+    if (status === 'active') paint();
+    else if (activeOffer?.restored) resting();
   });
 
-  // Manual fill rests at the composer only while it is focused and empty; the popup and Alt+Shift+U reach it too.
-  const use = composerUse(copy.use, 'Alt+Shift+U', async () => { await manualFill(); });
-  // With memories that fit this AI, the same key opens them as a menu at the composer, as AutoFill's key lists what it
-  // can fill; one choice adds it. Searching all of bleib stays the last item.
+  // The keyboard command opens a menu at the composer. Searching all of bleib stays the last item.
   type Pick = { id: string; kind: string; category: string; detail?: string; private: boolean };
   const pickEntries: MenuEntry[] = [];
   const picksMenu = menuButton('', pickEntries, copy.use, 'plain');
@@ -208,18 +205,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   picksMenu.trigger.title = copy.use;
   picksMenu.trigger.replaceChildren(mark());
   picksMenu.trigger.addEventListener('pointerdown', event => event.preventDefault());
-  // Opening the key's menu is what the Use from bleib tip teaches, so it retires the tip.
-  picksMenu.trigger.addEventListener('click', () => { void tipActionPerformed('manual-fill'); });
   picksMenu.root.classList.add('composer-status-anchor');
-  let picksFor: string | undefined;
-  // The key settles once its picks are known, so a tip never points at a key that is about to be swapped.
-  let picksLoaded: string | undefined;
-  async function loadPicks() {
-    const at = href;
-    const result = await request('composer-picks');
-    if (at !== href || signal.aborted) return;
-    picksFor = at;
-    picksLoaded = at;
+  function loadPicks(result: Reply) {
     const picks = result.state === 'picks' ? (result as Reply & { picks?: Pick[] }).picks ?? [] : [];
     pickEntries.splice(0, pickEntries.length, ...(!picks.length ? [] : [
       { heading: copy.fromBleib },
@@ -228,7 +215,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       'separator' as const,
       { label: copy.searchBleib, run: () => searchSheet.open(picksMenu.trigger) },
     ]));
-    syncUse();
   }
   // Search Your bleib searches in place, in a sheet at the key: a result is offered exactly as a pick is.
   const pickRow = (pick: Pick) => pick.private ? { id: pick.id, label: copy.privatePick(categoryName(pick.category).name) }
@@ -244,20 +230,41 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       else showStatus(result.state);
     },
     choose: id => { void usePick(id); },
-    closed: () => syncUse(),
+    closed: () => clearClosedPicker(),
   });
   picksMenu.root.append(searchSheet.panel);
   // Alt+Shift+U at an empty composer opens the same menu at the key; with nothing to list, the search window.
-  async function openPicks() {
-    if (picksFor !== href) await loadPicks();
-    if (switchedOff()) {
-      if (!statusMark.root.isConnected) { controls.replaceChildren(restingControl()); positionBanner(); }
+  async function openPicks(siteQuiet = false) {
+    if (page.state !== 'chat') return;
+    if (siteQuiet || switchedOff() || pausedHere()) {
+      const site = destination(href)?.site;
+      if (!site) return;
+      const disconnected = switchedOff();
+      const label = disconnected ? copy.offFor(providers[site].name) : copy.pausedHere;
+      statusMark.trigger.dataset.status = disconnected ? 'disconnected' : 'paused-on-site';
+      statusMark.trigger.setAttribute('aria-label', label);
+      statusMark.trigger.title = label;
+      const resume = async () => {
+        if (siteQuiet || muted) await request('open-place', { place: 'ais' });
+        else await request('ask-exclude', { change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
+      };
+      statusEntries.splice(0, statusEntries.length, { heading: label },
+        disconnected ? { label: copy.turnOn, run: turnOn } : { label: copy.resumeHere, run: resume }, 'separator',
+        { label: copy.wallet, run: async () => { await request('wallet'); } });
+      controls.replaceChildren(statusMark.root);
+      positionBanner();
       statusMark.open(false);
       return;
     }
-    if (!pickEntries.length || pausedHere()) { await manualFill(); return; }
+    const { editor } = page;
+    const at = href;
+    const result = await request('composer-picks');
+    if (!sameEditor(editor, at) || !emptyDraft(editor)) return;
+    loadPicks(result);
+    if (!pickEntries.length) { await manualFill(); return; }
     if (!picksMenu.root.isConnected) { controls.replaceChildren(picksMenu.root); positionBanner(); }
     picksMenu.open(false);
+    void tipActionPerformed('manual-fill');
   }
   let picking = false;
   async function usePick(id: string) {
@@ -279,14 +286,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) walletUnavailable(result.state, () => usePick(id));
     else showStatus(result.state);
   }
-  // L3: paused on this site, the same key at the composer turns grey and opens a menu that says so and resumes,
-  // as Safari's AutoFill key stays where it is and only changes what it offers.
+  // The same command on a paused or disconnected site offers to resume or reconnect it.
   const statusEntries: MenuEntry[] = [];
   const statusMark = menuButton('', statusEntries, copy.pausedHere, 'plain');
   statusMark.trigger.classList.remove('plain');
   statusMark.trigger.classList.add('composer-use', 'composer-status');
   statusMark.trigger.replaceChildren(mark());
-  statusMark.trigger.dataset.status = 'paused-on-site';
+  statusMark.trigger.dataset.status = 'disconnected';
   statusMark.trigger.addEventListener('pointerdown', event => event.preventDefault());
   statusMark.root.classList.add('composer-status-anchor');
   const pausedHere = () => tabStatus === 'paused-on-site' || muted;
@@ -318,61 +324,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     show(copy.offFor(providers[site].name), button(copy.turnOn, turnOn, true));
     positionBanner();
   }
-  function restingControl() {
-    const site = destination(href)?.site;
-    const label = switchedOff() && site ? copy.offFor(providers[site].name) : copy.pausedHere;
-    statusMark.trigger.dataset.status = switchedOff() ? 'disconnected' : 'paused-on-site';
-    statusMark.trigger.setAttribute('aria-label', label);
-    statusMark.trigger.title = label;
-    if (switchedOff()) {
-      statusEntries.splice(0, statusEntries.length, { heading: label }, { label: copy.turnOn, run: turnOn }, 'separator',
-        { label: copy.wallet, run: async () => { await request('wallet'); } });
-      return statusMark.root;
-    }
-    if (!pausedHere()) return pickEntries.length ? picksMenu.root : use;
-    statusEntries.splice(0, statusEntries.length,
-      { label: copy.resumeHere, run: async () => {
-        if (muted) await request('open-place', { place: 'ais' });
-        else if (site) await request('ask-exclude', { change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
-      } },
-      { label: copy.use, run: async () => { await manualFill(); } },
-      'separator',
-      { label: copy.wallet, run: async () => { await request('wallet'); } });
-    return statusMark.root;
-  }
-  let nudged = false;
   let codeSeen = false;
-  const editorFocused = () => page.state === 'chat' && (document.activeElement === page.editor || page.editor.contains(document.activeElement));
-  function syncUse() {
-    const key = restingControl();
-    const shown = [use, statusMark.root, picksMenu.root].find(item => item.isConnected);
-    const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
-    const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
-      (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
-    // An update this tab missed leaves this script without bleib: the mark's place says so, with a one-tap reload.
-    if (wanted && !extensionLive()) {
-      if (!controls.querySelector('.bleib-updated')) {
-        const notice = notification(copy.updated, actions(button(copy.reload, () => location.reload(), true)));
-        notice.classList.add('bleib-updated');
-        controls.replaceChildren(notice);
-        positionBanner();
-      }
-      return;
-    }
-    if (wanted && picksFor !== href && !pausedHere() && !switchedOff()) { picksFor = href; void loadPicks(); }
-    if (wanted !== Boolean(shown) || wanted && shown !== key) {
-      if (wanted) controls.replaceChildren(key);
-      else shown?.remove();
+  function clearClosedPicker() {
+    const shown = [statusMark.root, picksMenu.root].find(item => item.isConnected);
+    if (shown && (page.state !== 'chat' || shown === picksMenu.root && !emptyDraft(page.editor) ||
+        !shown.contains(shadow.activeElement) && !pickerOpen(shown))) {
+      shown.remove();
       positionBanner();
     }
-    const point = key === use ? use : key === picksMenu.root ? picksMenu.trigger : undefined;
-    if (wanted && point && picksLoaded === href && !nudged) {
-      nudged = true;
-      const site = destination(href)?.site;
-      void chatTip(undefined, ['use-from-bleib', ...sites.map(importTip)], id =>
-        id === 'use-from-bleib' || id === importTip(site ?? 'chatgpt') ? { anchor: point, above: true, layer: tipLayer } : undefined, {},
-        Object.fromEntries(sites.map(item => [importTip(item), async () => { await request('import-start'); }])));
-    }
+  }
+
+  function pickerOpen(picker: HTMLElement) {
+    return Boolean(picker.querySelector(':popover-open, .anchored-popover:not([popover],[hidden])'));
   }
 
   const tour = importTourContent(controls, outline, signal, (editor, text) => {
@@ -394,6 +357,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     else controls.replaceChildren(node);
   }
 
+  function showRoutineTell(node: HTMLElement, merge?: string, keep = false) {
+    if (feedback !== 'full') return;
+    node.dataset.routineTell = '';
+    tells.show(node, merge, keep);
+  }
+
   const privacy = draftCheck(signal, language, (node, resolved) => {
     if (resolved) { resting(); tells.show(node); void tipActionPerformed('draft-replaced'); }
     else {
@@ -408,7 +377,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, node => {
     if (node.parentElement === tells.region) tells.clear();
     else resting();
-  }, () => scopeOf(href), request);
+  }, request);
 
   // A locked bleib offers Unlock in place, in the compact ask row, and runs the same draft again once it opens,
   // so nothing is retyped.
@@ -448,9 +417,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // One teaching tip per chat session; the exempt tips still come at once.
   function chatTip(event: string | undefined, ids: string[], place: (id: string) => TipPresentation | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
-    if (muted) return Promise.resolve(undefined);
+    if (muted || feedback !== 'full') return Promise.resolve(undefined);
     const recorded = event ? recordTipEvent(event) : Promise.resolve();
-    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place,
+    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), id => feedback === 'full' ? place(id) : undefined,
       { ...onlyTips(...ids), ...parameters, ...chatSessionTips(sessionTipShown) })).then(node => {
       if (node?.dataset.tip && countsTowardSessionCap(node.dataset.tip)) sessionTipShown = true;
       return node;
@@ -500,7 +469,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function retireSentTell() {
     if (!insertion) return;
     insertion = undefined;
+    retireAutomaticTell();
     if (tells.region.querySelector('.pill-remove')) tells.clear();
+  }
+
+  function retireAutomaticTell() {
+    if (!latestAutomatic) return;
+    const { root } = latestAutomatic;
+    latestAutomatic = undefined;
+    if (tells.discard(card => card === root) && !tells.region.firstElementChild) live.say('');
   }
 
   // Passwords offers to save after you submit, never while you type (§16): bleib acts on a message only once it is seen
@@ -576,6 +553,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function afterSend(sent: SentDraft) {
     heldFact = undefined;
+    restoreEligible = false;
+    if (tabStatus === 'active') void requestFrom(sent, 'restored-draft-clear');
     startOver();
     retireSentTell();
     if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
@@ -629,7 +608,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
     } else if (page.state === 'chat') {
       controls.replaceChildren();
-      syncUse();
     } else {
       // A "Verify you are human" or consent step: bleib waits quietly and carries on once the chat box appears. A new
       // address (ChatGPT's temporary chat moving to /c/…) drops the composer for a moment, so "paused" waits until the
@@ -643,6 +621,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function showPaused() {
     const route = destination(href);
     if (signal.aborted || page.state === 'chat' || route && isMemorySettings(route) || challengePage()) return;
+    if (feedback !== 'full' && !tour.blocking()) return;
     // Report a Page Change opens bleib's own small window, which can't fail: what happened, the details, Copy.
     const site = route?.site ?? initialRoute.site;
     show(copy.paused, button(copy.reportChange, async () => { await request('page-report', { site, step: tour.blocking() ? 'import' : 'chat' }); }));
@@ -703,6 +682,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // identity is still available; Saved feedback about the first message can keep following the composer.
       if (carried) retireSentTell();
       if (!carried) { tells.clear(); live.say(''); }
+      latestAutomatic = undefined;
       resumeAfterUnlock = undefined;
       heldFact = undefined;
       href = location.href;
@@ -715,6 +695,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       filled = false;
       attempted = '';
       lastCapture = '';
+      restoreEligible = !carried;
       if (!keepTyped) typed = new TypedDraft();
       privacy.reset(keepTyped);
       observedMemory = undefined;
@@ -733,7 +714,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       else if (!/^#settings/iu.test(route.hash) && !document.querySelector('[role="dialog"], dialog[open]') && !challengePage()) tabState.observe(false);
     }
     if (changed || placement() !== placedFor) positionControls();
-    void tour.paint().then(() => { if (touring()) positionControls(); });
+    void tour.paint().then(() => {
+      if (touring()) positionControls();
+      else checkRestoredDraft();
+    });
   }
 
   // Placing bleib's layer writes styles and costs the page a frame, so a repaint only places it again when the
@@ -795,7 +779,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         resting();
         if (focused && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       }
-      if (done && sameEditor(editor, at)) { tells.show(done, 'saved'); void tipActionPerformed('rule-saved'); }
+      if (done && sameEditor(editor, at)) { showRoutineTell(done, 'routine-saved'); void tipActionPerformed('rule-saved'); }
       else if (!showing) tells.clear();
     }, unlockRule);
     awaitingDraft = true;
@@ -815,20 +799,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
     if (signal.aborted || (await send({ action: 'chat-access-status' })).state !== 'allowed') return;
     if (result.state === 'saved' && result.id) {
-      showSaved(sent, note, result);
+      if (feedback === 'full') showSaved(sent, note, result, true);
     } else if (result.state === 'duplicate') {
-      tells.show(savedCard(note, result.kind), undefined, true);
+      if (feedback === 'full') showRoutineTell(savedCard(note, result.kind), undefined, true);
     } else if (result.state === 'confirm_save' && result.ticket) {
       confirmSave(sent, note, result.ticket, result.kind, result.replaces, result.everyday);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
-      walletUnavailable(result.state, () => saveFact(sent, note));
+      if (feedback === 'full') walletUnavailable(result.state, () => saveFact(sent, note));
     }
   }
 
   const focusDraft = () => { if (page.state === 'chat') page.editor.focus({ preventScroll: true }); };
 
-  function showSaved(sent: SentDraft, note: string, result: Reply) {
+  function showSaved(sent: SentDraft, note: string, result: Reply, routine = false) {
     const id = result.id;
     const saved = savedCard(note, result.kind, id ? async () => {
       if (signal.aborted) return;
@@ -846,7 +830,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
     } : undefined);
     const memoryButton = saved.querySelector<HTMLButtonElement>('.pill-remove')!;
-    tells.show(saved, id ? 'saved' : undefined, true);
+    if (routine) showRoutineTell(saved, id ? 'routine-saved' : undefined, true);
+    else tells.show(saved, id ? 'saved' : undefined, true);
     // Protection rides on a save when the background says it is due (decision 12); the tip carries its action.
     const protect = async () => { await request('protect-wallet'); };
     if (id) tellTip('chat-saved', ['protect', 'first-saved'], saved, memoryButton, { protect: Boolean(result.suggestProtection) },
@@ -875,7 +860,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       awaitingDraft = false;
       resting();
       focusDraft();
-      showSaved(sent, note, result);
+      if (!everyday || feedback === 'full') showSaved(sent, note, result, Boolean(everyday));
     }, true);
     const skip = button(copy.notNow, dismissSave);
     skip.classList.add('plain');
@@ -902,7 +887,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return route && providers[route.site].route.test(route.path) ? route : undefined;
   };
 
-  async function quietFill(editor: HTMLElement, original: string, at: string) {
+  function checkRestoredDraft() {
+    if (!restoreEligible || !tour.ready() || tour.blocking() || muted || signal.aborted || tabStatus !== 'active' || document.hidden ||
+        page.state !== 'chat' || !sameEditor(page.editor, href) || filled || editing) return;
+    const text = draft(page.editor);
+    if (!text.trim()) return;
+    restoreEligible = false;
+    // Provider-restored text can get an offer. It does not establish trusted typing or permission to add anything.
+    if (!candidateFact(text) || taskFacts(text, language).length) void quietFill(page.editor, text, href, false, true);
+  }
+
+  async function quietFill(editor: HTMLElement, original: string, at: string, requested = false, restored = false) {
     if (inspectDraft(original).length) return;
     const route = chatRoute();
     // bleib's line taken out by hand leaves nothing filled, however the page emptied the box.
@@ -910,8 +905,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const recipient = currentRecipient();
-    const result = await request('quiet-fill', { request: original, language });
-    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at) || recipient !== currentRecipient()) {
+    const result = await request('quiet-fill', { request: original, language, restored });
+    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at) || recipient !== currentRecipient() ||
+        restored && (muted || tabStatus !== 'active' || tour.blocking())) {
       if (attempted === original) attempted = '';
       if (result.ticket && location.href === at && !signal.aborted) {
         void request('quiet-choice', { ticket: result.ticket, mode: 'cancel', include: [] });
@@ -919,11 +915,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       return;
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
-      await offerChoice(route.site, editor, original, at, recipient, result);
+      await offerChoice(route.site, editor, original, at, recipient, result, undefined, restored);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       if (attempted === original) attempted = '';
-      walletUnavailable(result.state, () => quietFill(editor, draft(editor), at));
-    } else if (result.state === 'denied') void offerTurnOn();
+      if (!restored && (requested || feedback === 'full')) walletUnavailable(result.state, () => quietFill(editor, draft(editor), at, requested));
+    } else if (result.state === 'denied' && !restored && (requested || feedback === 'full')) void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
   }
 
@@ -931,21 +927,22 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   async function showWhatFits(editor: HTMLElement, text: string) {
     const showing = controls.querySelector<HTMLElement>(':scope > .chat-add:not([data-refreshing]) .share-confirm');
     if (showing) { showing.focus({ preventScroll: true }); return; }
+    const before = insertion;
     attempted = '';
-    await quietFill(editor, text, location.href);
-    if (!signal.aborted && !controls.querySelector(':scope > .chat-card:not(.tour-card)') && !tells.region.childElementCount) {
+    await quietFill(editor, text, location.href, true);
+    if (before === insertion && !signal.aborted && !controls.querySelector(':scope > .chat-card:not(.tour-card)') && !tells.region.childElementCount) {
       tells.show(notification(copy.nothingFits));
     }
   }
 
   async function offerChoice(site: NonNullable<ReturnType<typeof chatRoute>>['site'], editor: HTMLElement,
     original: string, at: string, recipient: string | undefined, result: Reply,
-    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }) {
+    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }, restored = false) {
     const ticket = result.ticket!;
-    activeOffer = { ticket, at };
+    activeOffer = { ticket, at, restored };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
-    const matches = () => !signal.aborted && !muted && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
+    const matches = () => !signal.aborted && !muted && (!restored || tabStatus === 'active') && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
       recipient === currentRecipient();
     const scope = scopeOf(at);
     const keyOf = (item: NonNullable<Reply['pills']>[number]) => item.privateDetail ? 'private' : item.kind;
@@ -955,6 +952,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       for (const key of keys) known.add(key);
       if (dismissed.size >= 32 && !dismissed.has(scope)) dismissed.delete(dismissed.keys().next().value!);
       dismissed.set(scope, known);
+      void request('restored-draft-dismiss', { draft: expected, kinds: keys });
     };
     const dismiss = async () => {
       rememberDismissal(pills.map(keyOf));
@@ -993,24 +991,29 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
         return;
       }
-      // Automatic keeps a quiet logo at the composer; opening it reveals the same exact details, receipt and per-pill
-      // Undo as the full notice. Collapsing changes presentation only, never the draft or its committed receipt.
+      if (feedback !== 'quiet') showAutomatic(pills.filter(item => auto.includes(item.index)), drop);
+      expected = draft(editor);
+      pills = pills.filter(item => !auto.includes(item.index));
+    }
+
+    function showAutomatic(items: NonNullable<Reply['pills']>, drop: (index: number) => Promise<boolean>) {
+      // The compact and full views share the same details and Undo. Quiet does not create a notice.
       const list = cardPills();
-      const added = card(copy.remembered, list, ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
+      const added = card(copy.remembered, list);
       let taught = false;
-      const notice = automaticAddNotice(added, copy.remembered, expanded => {
+      const notice = automaticAddNotice(added, copy.remembered, (expanded, fromUser) => {
         positionBanner();
         if (expanded && tells.region.hasAttribute('data-no-room')) {
           notice.collapse();
-          void request('wallet');
+          if (fromUser) void request('wallet');
           return;
         }
-        if (expanded && !taught) {
+        if (feedback === 'full' && expanded && !taught) {
           taught = true;
           tellTip('chat-automatic', ['first-automatic'], added, added.querySelector<HTMLElement>('.pill-remove'));
         }
       });
-      for (const item of pills.filter(item => auto.includes(item.index))) {
+      for (const item of items) {
         const node = pill(item.detail ?? '', item.kind);
         const entry = appendCardPill(list, node);
         const undo = pillRemove(node, copy.undoDetail(shortLabel(item.detail ?? '', item.kind, language).text), async () => {
@@ -1023,10 +1026,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       added.querySelector('.chat-title-text')?.append(document.createElement('br'), copy.justWhat(providers[site].name));
       added.classList.add('chat-remembered');
+      latestAutomatic = notice;
+      notice.setExpanded(feedback === 'full');
       tells.show(notice.root, undefined, true);
-      expected = draft(editor);
-      pills = pills.filter(item => !auto.includes(item.index));
     }
+
     const cycling = cycleChoice?.editor === editor && cycleChoice.original === original && cycleChoice.at === at ? cycleChoice : undefined;
     cycleChoice = undefined;
     if (cycling) pills = pills.filter(item => cycling.choices[cycling.step]?.includes(detailKey(item)));
@@ -1040,7 +1044,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       return;
     }
     const firstMessage = result.first ? copy.firstAdded(providers[site].name) : undefined;
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient) && !filled,
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, !restored && stableAccount(recipient) && !filled,
       async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
@@ -1052,7 +1056,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (!remove) return;
           const fromRow = controls.contains(shadow.activeElement);
           offer.done({ remove, firstMessage,
-            receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined,
             continued: tour.practice() ? tour.continued() : undefined });
           if (fromRow) offer.focusResult();
           return true;
@@ -1071,7 +1074,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!remove) return;
       if (mode === 'introduce') void tipActionPerformed('always-add-chosen');
       void tipActionPerformed('chat-added');
-      return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined,
+      return { remove, firstMessage,
         continued: tour.practice() ? tour.continued() : undefined, extra: afterAdd(site, outcome, recipient) };
     }, index => {
       const removed = pills.find(item => item.index === index);
@@ -1085,7 +1088,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       activeOffer = undefined;
       const focused = controls.contains(shadow.activeElement);
       controls.replaceChildren();
-      tells.show(node, undefined, true);
+      if (waiting || !original || tour.practice()) tells.show(node, undefined, true);
+      else if (node.querySelector('.added-question')) {
+        if (feedback !== 'full') keepPermissionQuestion(node);
+        tells.show(node, undefined, true);
+      } else showRoutineTell(node, undefined, true);
       if ((keyboard || focused) && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       positionControls();
     }, change => { void excludeFromAsk(change, dismiss); });
@@ -1236,7 +1243,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
             ask.stop();
             privateSession = undefined;
             void close();
-            void offerChoice(site, editor, expected, at, recipient, { ...result, pills, automaticIndices: [] });
+            void offerChoice(site, editor, expected, at, recipient, { ...result, pills, automaticIndices: [] }, undefined, restored);
           }
           return true;
         },
@@ -1304,7 +1311,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const everyday = pills.filter(item => !item.privateDetail);
       if (everyday.length) {
         await offerChoice(site, editor, expected, at, recipient, { ...result, pills: everyday, automaticIndices: [] },
-          { open: openBleib, placed: card => placed?.(card) });
+          { open: openBleib, placed: card => placed?.(card) }, restored);
         return controls.querySelector<HTMLElement>(':scope > .chat-add') ?? undefined;
       }
       const line = button(copy.privateWaiting, openBleib, true);
@@ -1319,31 +1326,34 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
   }
 
-  // After an Add, the Added tell may ask one more thing: for a ChatGPT account bleib can't name, once per page, whether it
-  // is personal or work; after the third Add of a category in a known account, once ever, whether bleib may add that
-  // category by itself from now on.
-  let accountAsked = false;
+  function keepPermissionQuestion(node: HTMLElement) {
+    const question = node.querySelector<HTMLElement>(':scope > .added-question');
+    if (!question) return;
+    const restoreDraft = node.contains(shadow.activeElement) && !question.contains(shadow.activeElement);
+    node.dataset.permissionOnly = '';
+    node.setAttribute('aria-label', question.querySelector('p')?.textContent ?? copy.added);
+    for (const child of [...node.children]) if (child !== question) child.remove();
+    if (restoreDraft) focusDraft();
+  }
+
+  function closePermissionQuestion(section: HTMLElement) {
+    const notice = section.closest<HTMLElement>('[data-permission-only]');
+    if (!notice) return false;
+    const focused = notice.contains(shadow.activeElement);
+    tells.discard(card => card === notice);
+    if (focused) focusDraft();
+    positionBanner();
+    return true;
+  }
+
+  // After repeated adds of a category, a reliably identified account can offer Always Add.
   function afterAdd(site: Site, outcome: Reply, recipient: string | undefined) {
-    const fingerprint = site === 'chatgpt' && !accountAsked ? accountQuestion.unanswered() : undefined;
-    if (fingerprint) {
-      accountAsked = true;
-      const choose = (answer: ChatGptAnswer) => async () => {
-        for (const control of section.querySelectorAll('button')) control.disabled = true;
-        await accountQuestion.answer(fingerprint, answer);
-        section.remove();
-      };
-      const personal = button(copy.personal, choose('personal'));
-      const work = button(copy.work, choose('work'));
-      const section = element('div', '', 'added-question');
-      section.dataset.question = 'account';
-      section.append(element('p', copy.accountQuestion(providers[site].name), 'secondary'), actions(personal, work));
-      return section;
-    }
     const offer = outcome.alwaysOffer;
     if (!offer || !stableAccount(recipient)) return;
     const answer = (accept: boolean) => async () => {
       for (const control of section.querySelectorAll('button')) control.disabled = true;
       const result = await request('always-offer', { ticket: offer.ticket, accept });
+      if (closePermissionQuestion(section)) return;
       if (accept && result.state === 'updated') section.replaceChildren(element('p', copy.alwaysOn, 'secondary'));
       else section.remove();
     };
@@ -1420,14 +1430,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     shortcutAdd = undefined;
     dismissOffer = undefined;
     if (result.state !== 'released' || !result.content) {
-      showStatus(result.state);
+      if (!automatic || feedback === 'full') showStatus(result.state);
       return;
     }
     const at = href;
     const authorized = () => !signal.aborted && !muted && sameEditor(editor, at) &&
       writeInScope(recipient, currentRecipient(), result.writeUntil) && (!automatic || stableAccount(recipient));
     if (!authorized() || !sameDraft(editor, original, at)) {
-      show(copy.released_but_changed);
+      if (!automatic || feedback === 'full' && sameEditor(editor, at)) show(copy.released_but_changed);
       return;
     }
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
@@ -1438,6 +1448,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const earlier = previous?.parts?.map(part => part.text);
     const prefix = (previous ? earlier && facts ? aboutLine(language, [...earlier, ...facts])
       : previous.prefix.trimEnd() + ' ' + result.content.slice(result.content.indexOf(': ') + 2) : result.content) + '\n';
+    if (!canHandOffContext(prefix)) {
+      show(label('bleib kept a possible credential out of this draft.', 'bleib hat mögliche Zugangsdaten aus diesem Entwurf herausgehalten.'));
+      return;
+    }
     const focusedControl = shadow.activeElement;
     editing = true;
     let inserted = false;
@@ -1446,7 +1460,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       inserted = ready && await prependDraftSettled(editor, userDraft, prefix, document, authorized);
     } finally { editing = false; }
     if (!inserted) {
-      show(copy.released_but_changed);
+      if (!automatic || feedback === 'full' && sameEditor(editor, at)) show(copy.released_but_changed);
       return;
     }
     filled = true;
@@ -1466,37 +1480,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const part = newParts[indices.indexOf(index)];
       return part ? removeInserted(added, part) : false;
     };
-  }
-
-  function receiptAction(id: string, site: keyof typeof providers) {
-    const provider = providers[site].name;
-    const words = copy.receipt(provider);
-    return receiptPopover(words, async () => {
-      const result = await request('receipt-meta', { id });
-      if (result.state !== 'ready') return;
-      badge();
-      void tipActionPerformed('receipt-opened');
-      const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[]; sent: boolean };
-      const { details, exact } = meta.sent ? meta : unsentReceipt(id, meta);
-      // The same labels as the ask's pills: "Gangplatz", not the kind "Vorlieben".
-      // Until the message goes, the receipt says the AI has not received it.
-      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
-        state: meta.sent ? words.sent : words.state,
-        exact, pills: details.map(({ kind, detail }) => pill('', kind, shortLabel(detail ?? '', kind, language))) };
-    }, async () => {
-      if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
-    }, true);
-  }
-
-  // Before Send, a receipt shows what the draft still holds: a detail taken out with its × or edited away leaves its pill
-  // and its sentence, as the sent receipt does.
-  function unsentReceipt(id: string, meta: { exact: string; details: { kind: string; detail?: string }[] }) {
-    const receipt = insertion?.receipts.find(item => item.id === id);
-    if (!receipt?.facts || receipt.facts.length !== meta.details.length || page.state !== 'chat' || insertion?.editor !== page.editor) return meta;
-    const kept = keptFacts(receipt, draft(page.editor));
-    if (kept.length === receipt.facts.length) return meta;
-    return { details: meta.details.filter((_, index) => kept.includes(index)),
-      exact: kept.length ? aboutLine(language, kept.map(index => receipt.facts![index]!)) : '' };
   }
 
   function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts: InsertedPart[] | undefined, receipts: InsertedReceipt[]) {
@@ -1580,6 +1563,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function onInput(event: Event, settledBeforeInput = false) {
     pendingInput = undefined;
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
+    if (event.isTrusted) tour.edited(page.editor);
     // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
     // as it changes; the draft is checked once it is committed, so nothing interrupts the composition.
     const composing = event instanceof InputEvent && event.isComposing;
@@ -1599,7 +1583,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     shortcutDraft = undefined;
     keyCycle = undefined;
     // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask.
-    if (emptyDraft(page.editor)) startOver();
+    if (event.isTrusted) restoreEligible = false;
+    if (emptyDraft(page.editor)) {
+      if (event.isTrusted && tabStatus === 'active') void request('restored-draft-clear');
+      startOver();
+    }
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
     if (awaitingDraft) {
@@ -1651,6 +1639,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function startOver() {
     filled = false;
     attempted = '';
+    retireAutomaticTell();
   }
 
   // Reading the draft now would make the page lay out mid-keystroke; it is read once the edit is drawn.
@@ -1686,7 +1675,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     let ok = false;
     editing = true;
     try {
-      ok = prefix.endsWith('\n') && content.length <= 4096 && await prependDraftSettled(editor, '', content, document, authorized);
+      ok = prefix.endsWith('\n') && canHandOffContext(content) && content.length <= 4096 && await prependDraftSettled(editor, '', content, document, authorized);
     } finally { editing = false; }
     filled = ok;
     if (ok) {
@@ -1695,9 +1684,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const added = trackInsertion(editor, prefix, [], undefined, write.receipt_id ? [{ id: write.receipt_id, line: line.slice(line.indexOf(': ') + 2) }] : []);
       const detail = pill('', undefined, { text: copy.aboutMe, symbol: 'badge' });
       pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
-      const site = destination(href)?.site;
       controls.replaceChildren();
-      const tell = card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : []));
+      const tell = card(copy.added, cardPills(detail));
       tells.show(tell, undefined, true);
       void recordTipEvent('chat-added');
     }
@@ -1710,8 +1698,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       noRoomUse.focus({ preventScroll: true });
       return true;
     }
-    const shown = controls.firstElementChild;
-    const card = shown instanceof HTMLElement && shown.matches('.chat-card') && !controls.hasAttribute('data-no-room') ? shown : undefined;
+    const card = controls.hasAttribute('data-no-room') ? null
+      : controls.querySelector<HTMLElement>(':scope > .chat-card:not([inert])');
     const tell = tells.region.firstElementChild;
     const target = card ?? (tell instanceof HTMLElement ? tell : undefined);
     if (!target) return false;
@@ -1751,12 +1739,25 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab) return;
+    if (message?.action === 'tour-suspended') { tour.suspend(); return; }
+    if (message?.action === 'tour-refresh') { tour.refresh(); return respond({ ok: true }); }
+    if (message?.action === 'tour-recover-answer' && !muted && typeof message.until === 'number') {
+      void tour.recoverAnswer(message.promptId, message.until, message.href, message.language === 'de' ? 'de' : 'en').then(respond, () => respond(undefined));
+      return true;
+    }
     void send({ action: 'chat-access-status' }).then(async access => {
-      if (access.state !== 'allowed' || signal.aborted) return respond({ ok: false });
+      if (signal.aborted) return respond({ ok: false });
+      const addCommand = message?.action === 'add-shortcut' && message.href === href && href === location.href;
+      // The command can open pause controls on a muted page without reading its draft.
+      if (addCommand && (access.state === 'quiet' || access.state === 'allowed' && (pausedHere() || switchedOff()))) {
+        await openPicks(access.state === 'quiet');
+        return respond({ ok: true });
+      }
+      if (access.state !== 'allowed') return respond({ ok: false });
       if (message?.action === 'manual-fill' && message.href === href && href === location.href) {
         return respond({ ok: await manualFill() });
       }
-      if (message?.action === 'add-shortcut' && message.href === href && href === location.href) {
+      if (addCommand) {
         afterInput.settle();
         if (!noRoom.hidden) {
           await openNoRoom();
@@ -1772,7 +1773,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (text && !candidateFact(text) && !filled) {
             shortcutDraft = { editor: page.editor, text, at: href };
             clearTimeout(timer);
-            await quietFill(page.editor, text, href);
+            await quietFill(page.editor, text, href, true);
           }
         }
         return respond({ ok: true });
@@ -1822,10 +1823,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   };
   chrome.runtime.onMessage.addListener(onMessage);
 
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(records => {
+    if (records.every(record => record.type === 'characterData' &&
+      (!restoreEligible || page.state !== 'chat' || !page.editor.contains(record.target)))) return;
     repaint ??= setTimeout(() => { repaint = undefined; paint(); }, 200);
   });
-  observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'aria-hidden', 'aria-checked', 'aria-label', 'aria-labelledby', 'contenteditable', 'disabled', 'readonly'] });
   const listening = { capture: true, signal };
   const noteActivity = activityReporter(() => request('vault-activity'));
@@ -1871,7 +1874,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       return;
     }
     if (leaveForComposer(event)) return;
-    const shown = controls.firstElementChild;
+    const shown = controls.querySelector<HTMLElement>(':scope > .chat-card') ?? controls.firstElementChild;
     if (shown instanceof HTMLElement && moveInToolbar(event, shown)) return;
     if (!dismissOffer && !privacy.visible()) return;
     if (event.key === 'Escape') { event.preventDefault(); if (!privacy.dismiss()) void dismissOffer?.(); }
@@ -1916,6 +1919,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!(event instanceof InputEvent)) return;
     if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' &&
         event.target instanceof Node && page.editor.contains(event.target)) {
+      restoreEligible = false;
       const text = draft(page.editor);
       if (emptyDraft(page.editor)) startOver();
       privacy.beforeInput(page.editor, event, text);
@@ -1946,16 +1950,22 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, listening);
   document.addEventListener('input', onInput, listening);
   // The person's own Send also tells the import tour that its prompt has left.
-  const tourSend = () => { const site = destination(location.href)?.site; if (site && page.state === 'chat') tour.sending(site, page.editor); };
+  const tourSend = () => { if (!muted && page.state === 'chat') tour.sending(page.editor); };
   document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
   document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
       page.editor.contains(event.target as Node)) { tourSend(); watchSend(); }
   }, listening);
-  document.addEventListener('input', syncUse, listening);
-  document.addEventListener('focusin', syncUse, listening);
-  document.addEventListener('focusout', event => { if (event.relatedTarget !== host) queueMicrotask(syncUse); }, listening);
-  controls.addEventListener('focusout', () => queueMicrotask(syncUse), { signal });
+  document.addEventListener('input', clearClosedPicker, listening);
+  document.addEventListener('focusin', clearClosedPicker, listening);
+  document.addEventListener('focusin', checkRestoredDraft, listening);
+  controls.addEventListener('focusout', () => queueMicrotask(clearClosedPicker), { signal });
+  controls.addEventListener('toggle', () => queueMicrotask(clearClosedPicker), listening);
+  controls.addEventListener('keydown', event => {
+    if (!event.isTrusted || event.key !== 'Escape' || !(event.target instanceof Node)) return;
+    const picker = [statusMark.root, picksMenu.root].find(item => item.contains(event.target as Node));
+    if (picker) queueMicrotask(() => { if (!pickerOpen(picker)) focusDraft(); });
+  }, listening);
   document.addEventListener('compositionend', onInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });
   // Back from the bleib window, a share that was approved there goes in without another click.
@@ -1963,12 +1973,31 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
+  window.addEventListener('pageshow', paint, { signal });
   const bannerSize = new ResizeObserver(positionControls);
   bannerSize.observe(controls);
   bannerSize.observe(tells.region);
   window.addEventListener('scroll', positionControls, { signal, capture: true });
   window.addEventListener('resize', positionControls, { signal });
+  const stopFeedbackWatch = watchChatFeedback(next => {
+    if (feedback === next) return;
+    feedback = next;
+    const shown = tells.region.firstElementChild;
+    if (feedback !== 'full') {
+      for (const tip of shadow.querySelectorAll('.ask-tip, .card-tip')) tip.remove();
+      if (shown instanceof HTMLElement && shown.querySelector('.added-question')) keepPermissionQuestion(shown);
+      const focused = Boolean(shown?.contains(shadow.activeElement));
+      const removed = tells.discard(card => card.hasAttribute('data-routine-tell') ||
+        feedback === 'quiet' && card.matches('.automatic-add-notice'));
+      if (removed && focused) focusDraft();
+      if (removed && !tells.region.firstElementChild && !controls.firstElementChild) live.say('');
+    }
+    if (feedback === 'quiet') latestAutomatic = undefined;
+    else latestAutomatic?.setExpanded(feedback === 'full');
+    positionBanner();
+  });
   signal.addEventListener('abort', () => {
+    stopFeedbackWatch();
     clearTimeout(timer);
     clearTimeout(ruleTimer);
     clearTimeout(repaint);
@@ -2021,7 +2050,7 @@ async function startControls() {
     accountState = 'ask_account';
     if (snapshotSent && !active.signal.aborted) void accountMessage('account-changed');
   };
-  // A ChatGPT profile that appears after the load, or that the person's answer scopes, settles the account for this page.
+  // A ChatGPT profile that appears after load can settle the account for this page.
   const accountSettled = async () => {
     settled = true;
     if (!snapshotSent || active.signal.aborted || changed) return false;
@@ -2029,8 +2058,6 @@ async function startControls() {
     if (result.state === 'stable_account' && !changed) accountState = 'stable_account';
     return accountState === 'stable_account';
   };
-  // The answers to "Is this your personal or work ChatGPT?" given in this browser session, fetched before the page is read.
-  const answered = route.site === 'chatgpt' ? send({ action: 'account-answers', href: location.href, document: documentKey }) : undefined;
   const languageLoaded = loadLanguage();
   let watch: AccountWatch = { stable: () => false, watching: () => false };
   const stopWatching = onConsentWithdrawn(() => active.abort(), route.site);
@@ -2038,13 +2065,9 @@ async function startControls() {
   try {
     // The registered script starts before the page loads. A late permission grant can only offer manual sharing.
     if (document.readyState === 'loading') watch = await new Promise<AccountWatch>(resolve => {
-      const loaded = async (event: Event) => {
+      const loaded = (event: Event) => {
         if (!event.isTrusted) return;
         document.removeEventListener('DOMContentLoaded', loaded);
-        const remembered = (await answered?.catch(() => undefined))?.value as Record<string, unknown> | undefined;
-        for (const [fingerprint, answer] of Object.entries(remembered ?? {})) {
-          if (answer === 'personal' || answer === 'work') rememberAnswer(fingerprint, answer);
-        }
         resolve(active.signal.aborted ? watch : observeAccount(active.signal, accountChanged, () => { void accountSettled(); }));
       };
       document.addEventListener('DOMContentLoaded', loaded);
@@ -2068,15 +2091,7 @@ async function startControls() {
     chrome.storage.onChanged.addListener(languageChanged);
     active.signal.addEventListener('abort', () => chrome.storage.onChanged.removeListener(languageChanged), { once: true });
     if (!active.signal.aborted) initialize(active.signal, access.state === 'quiet', documentKey,
-      recipient => accountState === 'stable_account' && watch.stable(recipient), {
-        unanswered: () => accountState === 'pending_account' ? unansweredProfile() : undefined,
-        async answer(fingerprint, answer) {
-          if (unansweredProfile() !== fingerprint) return false;
-          await send({ action: 'account-answer', href: location.href, document: documentKey, fingerprint, answer });
-          rememberAnswer(fingerprint, answer);
-          return accountSettled();
-        },
-      });
+      recipient => accountState === 'stable_account' && watch.stable(recipient));
   } catch { active.abort(); }
 }
 // One instance per extension version: a second injection of this version does nothing, and an

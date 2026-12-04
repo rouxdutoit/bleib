@@ -63,7 +63,7 @@ export async function expectComposerAsk(page, selector) {
 export async function expectSeparateChatOverlays(page) {
   const issues = await page.locator('aside.surface:not(.chat-tells)').evaluate(controls => {
     const root = controls.getRootNode();
-    const boxes = [...root.querySelectorAll('aside.surface > .chat-card, .chat-receipt-tell:popover-open')]
+    const boxes = [...root.querySelectorAll('aside.surface > .chat-card')]
       .filter(node => node.checkVisibility({ visibilityProperty: true }));
     return boxes.flatMap((node, i) => boxes.slice(i + 1).flatMap(other => {
       const a = node.getBoundingClientRect(), b = other.getBoundingClientRect();
@@ -86,7 +86,7 @@ export async function expectDockedTell(page, selector) {
 }
 
 export async function expectNoticePalette(item) {
-  const { colors, dark, frosted } = await item.evaluate(node => {
+  const { colors, dark, frosted, everydayDetail } = await item.evaluate(node => {
     const card = node.matches('.bleib-card') ? node : node.querySelector('.bleib-card');
     const style = getComputedStyle(card);
     const pill = card.querySelector('.pill');
@@ -96,10 +96,13 @@ export async function expectNoticePalette(item) {
         pill && getComputedStyle(pill).color, getComputedStyle(mark).backgroundColor, getComputedStyle(mark).color],
       dark: matchMedia('(prefers-color-scheme: dark)').matches,
       frosted: style.backdropFilter !== 'none',
+      everydayDetail: pill?.matches('.context-pill:not([data-privacy="health"])'),
     };
   });
   const background = frosted ? dark ? 'rgba(226, 226, 226, 0.87)' : 'rgba(222, 222, 222, 0.94)' : 'rgb(222, 222, 222)';
-  assert.deepEqual(colors, [background, 'rgb(30, 30, 30)', colors[2] === null ? null : 'rgb(37, 37, 37)',
+  const detailInk = dark ? 'rgb(247, 247, 247)' : 'rgb(40, 40, 40)';
+  const pillInk = everydayDetail ? detailInk : 'rgb(37, 37, 37)';
+  assert.deepEqual(colors, [background, 'rgb(30, 30, 30)', colors[2] === null ? null : pillInk,
     dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)', dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)'],
   'Notices use neutral glass, ink text and theme-aware mark tiles');
 }

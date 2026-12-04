@@ -1,16 +1,19 @@
+import { importMetadata, type ImportMetadata } from './import-metadata.js';
+import { canHandOffContext } from './draft-secrets.js';
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { parsePersonalRule, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
 import { ruleFlag } from './rule-flag.js';
 import { importRuleFile } from './skill-file.js';
-import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict, workingRulesFor } from './working-rule-store.js';
+import { packKey, projectWorkingRules, putWorkingRule, workingConflict, workingRulesFor } from './working-rule-store.js';
 import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
-import { validKept } from './backup-records.js';
+import { validKept, type BackupContents } from './backup-records.js';
+import { mergeBackup, planBackupMerge } from './backup-merge.js';
 import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
@@ -22,7 +25,7 @@ import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, asksEveryTime, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
-import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
+import { type LocalPicker, memorySlot, pickerAbstains, templateRulesVersion, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
 
@@ -107,7 +110,7 @@ type OwnerGuard = () => boolean | Promise<boolean>;
 export interface WalletPlatform {
   unlock(passphrase: string): Promise<Store>;
   verify(passphrase: string): Promise<void>;
-  recoveryKit(passphrase: string): Promise<string>;
+  recoveryKit(passphrase: string, language?: 'en' | 'de'): Promise<string>;
   recover?(identity: string, passphrase: string): Promise<void>;
   migrate?(identity: string, passphrase: string, replacement: string): Promise<void>;
   finishMigration?(): Promise<void>;
@@ -293,6 +296,7 @@ export class WalletCore {
       this.#state = store;
       this.#absoluteDeadline = deadline;
       this.touch();
+      this.startTemplateMigration(store);
     });
   }
 
@@ -320,6 +324,7 @@ export class WalletCore {
         } else {
           this.#state = await this.verify(() => this.platform.unlock(passphrase));
           this.#absoluteDeadline = this.now() + (this.options.absoluteMs ?? Infinity);
+          this.startTemplateMigration(this.#state);
         }
         this.touch();
         return activated?.();
@@ -338,8 +343,8 @@ export class WalletCore {
     };
   }
 
-  exportRecovery(passphrase: string, authorize?: OwnerGuard) {
-    return this.owner(() => this.platform.recoveryKit(passphrase), authorize);
+  exportRecovery(passphrase: string, authorize?: OwnerGuard, language?: 'en' | 'de') {
+    return this.owner(() => this.platform.recoveryKit(passphrase, language), authorize);
   }
 
   lock(authorize?: OwnerGuard) {
@@ -487,7 +492,7 @@ export class WalletCore {
 
   private reviewOverview(store: Store) {
     const count = [...store.proposals.values()].filter(item => !item.status && !item.importId).length;
-    const summary = summarize(this.sharedReceipts(store), this.now());
+    const summary = this.sharingSummary(store, this.now());
     return { state: 'ready' as const, count: this.now() - store.reviewShownAt >= 7 * 24 * 60 * 60_000 ? count : 0,
       summary: summary.summary + ' ' + summary.reassurance, week: { agents: summary.agents, facts: summary.facts, privacy: summary.privacy } };
   }
@@ -680,6 +685,7 @@ export class WalletCore {
         if (used.length) await store.commit({ grants: used.map(grant => this.usedGrant(grant, now, false)) });
         return { state: 'no_match', ...(limits.length ? { constraints: limits } : {}) };
       }
+      if (!canHandOffContext(projection.content)) return { state: 'denied' };
       if (agent.destination.proxy) {
         return this.prepareReference(store, agent, ask, fingerprint, grants, now, limits);
       }
@@ -706,17 +712,14 @@ export class WalletCore {
       if (!eligible.length) return [];
       const ask: Ask = { purpose: 'Update the local working rules file', kinds: [workingRulesKind] };
       const clientOf = (agent: Agent) => Object.entries(mcpClients).find(([, name]) => name === agent.name)?.[0];
-      // Codex and Gemini CLI both read ~/.agents/skills, so it skips app-only rules and stays empty while either app is blocked.
-      const sharedBlocked = [...store.agents.values()].some(agent => !agent.revoked && agent.mcpKey &&
-        ['codex', 'gemini'].includes(clientOf(agent) ?? '') && blocked(store.rules.values(), agent, ask));
       const updates = [];
       for (const agent of eligible) {
         const projection = await projectWorkingRules(store, now, [], 'coding', true, agent.id);
         const client = clientOf(agent);
         if (!client || client === 'claude-desktop') continue;
-        const allowed = !projection.sensitiveKinds.length && !blocked(store.rules.values(), agent, ask);
+        const allowed = !projection.sensitiveKinds.length && canHandOffContext(projection.content) && !blocked(store.rules.values(), agent, ask);
         const content = allowed ? projection.content : '';
-        const skill = client === 'claude-code' ? content : allowed && !sharedBlocked ? sharedRuleContent(store, projection) : '';
+        const skill = client === 'claude-code' || client === 'gemini' ? content : '';
         const digest = sha256(canonical([content, skill]));
         if (seen[agent.id] === digest) continue;
         if (content) {
@@ -743,6 +746,7 @@ export class WalletCore {
       const now = this.now();
       const projection = await this.workingProjection(store, now, scope, agent);
       if (!projection.content) return { state: 'no_match' };
+      if (!canHandOffContext(projection.content)) return { state: 'denied' };
       const metadata = projection.entries.map(({ id }) => store.entries.get(id)?.workingRule);
       const packs = [...new Set(metadata.flatMap(meta => meta?.pack ? [canonical([packKey(meta), meta.pack.revision, meta.pack.edition])] : []))].sort();
       const matchedProjects = scope.mode === 'session'
@@ -766,7 +770,7 @@ export class WalletCore {
       if (scope.mode === 'session') return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content };
       const remove = scope.mode === 'remove';
       return { state: 'released', receipt_id: receipt.receipt_id, content: remove ? '' : receipt.content,
-        skill: remove ? '' : sharedRuleContent(store, projection) };
+        skill: '' };
     });
   }
 
@@ -997,6 +1001,37 @@ export class WalletCore {
     }
   }
 
+  private startTemplateMigration(store: Store) {
+    if (store.templateRulesVersion >= templateRulesVersion) return;
+    const ids = store.entries.keys();
+    const batch = () => {
+      if (this.#state !== store) return;
+      void this.serial(() => this.#state === store && this.recheckTemplateSlots(store, ids))
+        .then(more => { if (more) schedule(batch, 0); }, () => {});
+    };
+    schedule(batch, 0);
+  }
+
+  private async recheckTemplateSlots(store: Store, ids: Iterator<string>) {
+    const entries: Entry[] = [];
+    let complete = false;
+    // Count inspected rows too, so a vault full of skipped or unmatched notes still yields between batches.
+    for (let scanned = 0; scanned < 32; scanned++) {
+      const next = ids.next();
+      if (next.done) { complete = true; break; }
+      const entry = store.entries.get(next.value);
+      if (!entry || entry.slot !== 'unclassified' || entry.supersededBy || entry.category || replacementSlot(entry)) continue;
+      const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+      const text = body.trim();
+      if (metadata.x_classification_confirmed === true || text.length > 240 || pickerAbstains(text)) continue;
+      const slot = templateSlot(text);
+      if (slot) entries.push({ ...entry, slot });
+    }
+    if (complete) await store.commit({ entries, templateRulesVersion });
+    else if (entries.length) await store.commit({ entries });
+    return !complete;
+  }
+
   private startSlotMigration(store: Store) {
     if (this.#slotMigration === store) return;
     this.#slotMigration = store;
@@ -1039,7 +1074,7 @@ export class WalletCore {
       this.startSlotMigration(store);
       const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id, this.options.kindScopedBrowserAutomatic);
       const automaticEnabled = !input.confirmedOnly && !first && this.isAutomatic(store, agent, now);
-      const { projection, privateEntries, scored, pinned, tasks } = input.entry
+      const { projection, privateEntries, scored, pinned, tasks, hinted } = input.entry
         ? await chosenBrowser(store, ask, now, input.entry, input.site)
         : await suggestBrowser(store, ask, now, scores, first || automaticEnabled || input.confirmedOnly === true, entry => this.pinScope(entry, agent), input.site);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
@@ -1062,7 +1097,7 @@ export class WalletCore {
       // Kind-scoped Always Add adds by itself only what this draft's task needs, so the receipt can name the task.
       const scoped = this.options.kindScopedBrowserAutomatic;
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
-        !privateEntries.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
+        !privateEntries.has(ref.id) && !hinted?.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
           (pinned.has(ref.id) || tasks.has(ref.id) || projection.releasedKinds[index] === workingRulesKind)) &&
           this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
@@ -1698,7 +1733,7 @@ export class WalletCore {
         const { ask } = reference;
         const projection = await project(store, ask, now);
         const fingerprint = previewKey(projection);
-        if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) || fingerprint !== reference.fingerprint) return { state: 'reference_unavailable' } as const;
+        if (!canHandOffContext(projection.content) || blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) || fingerprint !== reference.fingerprint) return { state: 'reference_unavailable' } as const;
         const consent = this.consent(store, agent, ask, projection, now);
         if (!consent || consent.needed.length) return { state: 'reference_unavailable' } as const;
         const { grants } = consent;
@@ -1778,12 +1813,12 @@ export class WalletCore {
 
   timeline(authorize?: OwnerGuard) {
     return this.owner((store, now) => ({
-      receipts: [...store.receipts.values()].reverse(), report: summarize(this.sharedReceipts(store), now),
+      receipts: [...store.receipts.values()].reverse(), report: this.sharingSummary(store, now),
     }), authorize);
   }
 
   summary(authorize?: OwnerGuard) {
-    return this.owner((store, now) => summarize(this.sharedReceipts(store), now), authorize);
+    return this.owner((store, now) => this.sharingSummary(store, now), authorize);
   }
 
   approve(id: string, choice: 'once' | 'always' | 'introduce' | 'no', _confirmed: boolean, authorize?: OwnerGuard, fresh?: OwnerGuard) {
@@ -1973,9 +2008,9 @@ export class WalletCore {
     }, authorize);
   }
 
-  guidedImportPreview(facts: string[], authorize?: OwnerGuard, kept: number[] = []) {
-    return this.owner(async store => {
-      const plan = await planGuidedImport(store, facts, kept);
+  guidedImportPreview(facts: string[], authorize?: OwnerGuard, kept: number[] = [], details: (ImportMetadata | null)[] = []) {
+    return this.owner(async (store, now) => {
+      const plan = await planGuidedImport(store, facts, kept, details, now);
       return { revision: plan.revision, rows: plan.rows.map(({ conflicts, ...row }) => ({
         ...row, conflicts: conflicts.map(item => item.content), conflictSites: conflicts.map(item => item.site ?? null),
       })), already: plan.already };
@@ -2002,9 +2037,9 @@ export class WalletCore {
     }, authorize);
   }
 
-  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard, kept: number[] = []) {
+  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard, kept: number[] = [], details: (ImportMetadata | null)[] = []) {
     return this.owner(async (store, now) => {
-      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content), kept);
+      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content), kept, details);
       this.rememberImportUndo(summary.id, undo);
       return { ...summary, canUndo: this.#importUndo.has(summary.id) };
     }, authorize);
@@ -2585,7 +2620,7 @@ export class WalletCore {
       const { metadata } = splitMarkdown(await store.readEntry(entry));
       const updated = new Date(now).toISOString();
       const sensitive = input.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind) || sensitiveMemory(input.body);
-      const markdown = formatMemory(input.body, metadata, {
+      const markdown = formatMemory(input.body, { ...metadata, x_classification_confirmed: true }, {
         id, title, kind, sensitive, updated, created: String(metadata.recorded_at ?? updated),
       });
       const saved = await store.putEntry({ ...entry, title, kind, sensitive, version: version + 1,
@@ -2667,16 +2702,33 @@ export class WalletCore {
     return Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy).map(async entry => {
       const { metadata, body } = splitMarkdown(await store.readEntry(entry));
       const source = metadata.source as { origin?: unknown; at?: unknown } | undefined;
-      const app = (metadata.x_import as { format?: unknown } | undefined)?.format ??
-        (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
+      const imported = metadata.x_import as { format?: unknown; details?: unknown } | undefined;
+      const app = imported?.format ?? (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
       const text = (value: unknown) => typeof value === 'string' && value ? value : undefined;
       return {
         id: entry.id, text: body.trim(), kind: entry.kind, category: memoryCategory(entry),
         private: privateMemory(entry, store.privateKinds),
         source: { origin: text(source?.origin) ?? 'user', app: text(app), at: text(source?.at) },
         created: text(metadata.recorded_at ?? metadata.x_created), updated: text(metadata.updated),
+        importDetails: importMetadata(imported?.details),
       };
     }));
+  }
+
+  previewBackupMerge(contents: BackupContents) {
+    return this.owner(async store => {
+      const { rows, revision, omitted } = await planBackupMerge(store, contents);
+      return { revision, omitted, titles: rows.map(({ entry }) => entry.title) };
+    });
+  }
+
+  saveBackupMerge(contents: BackupContents, revision: string) {
+    return this.owner(async (store, now) => {
+      const entries = await mergeBackup(store, contents, revision, now);
+      const id = randomUUID();
+      this.rememberImportUndo(id, { entries, previous: [], expires: now + tenMinutes });
+      return { id, count: entries.length };
+    });
   }
 
   backup(authorize: OwnerGuard, save: (value: Uint8Array) => Promise<void>) {
@@ -2725,6 +2777,14 @@ export class WalletCore {
       if (!store.sentBrowserReceipts.has(receipt.receipt_id)) return [];
       const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
       return [kept ? { ...receipt, entries: kept.map(index => receipt.entries[index]!), kinds: kept.map(index => receipt.kinds[index]!) } : receipt];
+    });
+  }
+
+  private sharingSummary(store: Store, now: number) {
+    return summarize(this.sharedReceipts(store), now, {
+      inserted: this.confirmedReceipts(store),
+      uncertain: [...store.receipts.values()].filter(receipt =>
+        receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)),
     });
   }
 

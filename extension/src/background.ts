@@ -1,9 +1,11 @@
+import { erasePending, erasePendingKey } from './erase-state';
 import { secretLine } from '../../wallet/src/draft-secrets';
 import { vaultWriter } from './vault-store';
 import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
 import { appConnectionsKey } from './mcp-command';
 import { McpBridge } from './mcp-bridge';
+import { clearRestoredDraft, dismissRestoredDraft, restoredDraftKey, restoredOffer } from './restored-draft';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
 import { learningDraftLimit } from '../../wallet/src/rule-learning';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
@@ -12,7 +14,6 @@ import { runBrowserCore } from '../../wallet/src/browser-route';
 import { browserSearchQuery } from '../../wallet/src/browser-search';
 import { UserError } from '../../wallet/src/domain';
 import { relevance } from '../../wallet/src/local-memory';
-import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
@@ -25,7 +26,8 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { isMemorySettings, memorySettingsUrl } from './memory-guide';
-import { handleTour, openAiTab, watchExport, tourTabClosed } from './import-tour-state';
+import { releaseImportClipboard } from './import-clipboard';
+import { handleTour, openAiTab, pauseImportTour, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
@@ -45,11 +47,10 @@ const receiptLife = 3 * 60 * 60_000;
 const identifier = /^[0-9a-f-]{36}$/u;
 const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
-const vault = new BrowserVault();
+const vault = new BrowserVault(() => invalidateReleases(), pauseImportTour);
 const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
-// `pending`: a page bleib has watched since its load whose ChatGPT account it can't name yet; the person's answer to the
-// one question, or the profile control drawing late, settles it for that page. `before` is the tab's earlier account.
+// `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
 type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
 type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
@@ -92,24 +93,6 @@ async function trackTabAccount(target: Target, message: Record<string, unknown>)
   await memoryStorage.set({ [key]: { document: target.document, marker, blocked,
     ...(pending && { pending, before: prior?.marker }) } satisfies TabAccount });
   return reply(pending ? 'pending_account' : blocked ? 'ask_account' : 'stable_account');
-}
-
-// "Is this your personal or work ChatGPT?" is remembered for this browser session only, per profile look and container.
-const answersKey = 'chatgptAnswersV1';
-type Answers = Record<string, Record<string, 'personal' | 'work'>>;
-async function accountAnswers(target: Target) {
-  const saved = (await memoryStorage.get(answersKey))[answersKey] as Answers | undefined;
-  return saved?.[target.container ?? ''] ?? {};
-}
-async function rememberAccountAnswer(target: Target, fingerprint: unknown, answer: unknown) {
-  if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/u.test(fingerprint) || answer !== 'personal' && answer !== 'work') return reply('invalid');
-  const prior = await tabAccount(target);
-  if (prior?.document !== target.document || !prior.pending) return reply('changed');
-  const saved = (await memoryStorage.get(answersKey))[answersKey] as Answers | undefined ?? {};
-  const container = target.container ?? '';
-  const answers = Object.entries({ ...saved[container], [fingerprint]: answer }).slice(-32);
-  await memoryStorage.set({ [answersKey]: { ...saved, [container]: Object.fromEntries(answers) } });
-  return reply('ready');
 }
 
 async function stableTabAccount(target: Target) {
@@ -427,23 +410,6 @@ function rememberReceipt(id: string | undefined, target: Target) {
   Object.assign(tickets.get(id)!, { receipt: true, expires: Date.now() + receiptLife });
 }
 
-async function chatReceipt(target: Target, id: unknown, action: unknown) {
-  if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt || !await activeChat(target, 'chat-check')) return reply('stale');
-  if (action === 'receipt-open') return openWallet('receipt', id);
-  const generation = releaseGeneration;
-  const wallet = await vault.ready();
-  if (!wallet) return reply('locked');
-  const allowed = () => generation === releaseGeneration && vault.activeNow();
-  const [receipt] = await wallet.activityReceipts(id, allowed);
-  if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
-  // Each detail as the ask named it; a detail that asked first is named by its kind only, as in the ask.
-  const facts = aboutFacts(receipt.content, receipt.entries.length);
-  const details = receipt.kinds.map((kind, index) => ({ kind,
-    ...(facts?.[index] && !receipt.sensitive_kinds?.includes(kind) && { detail: aboutDetail(facts[index]) }) }));
-  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details,
-    sent: receipt.insertion === 'sent' } };
-}
-
 function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
   const tab = sender.tab?.id;
   if (sender.frameId !== 0 || tab === undefined || typeof message.href !== 'string' ||
@@ -458,6 +424,7 @@ function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageS
 }
 
 const privateAsk = privateAsks({
+  generation: () => vault.backupGeneration(),
   async words(target, ticket) {
     const result = await walletRequest({ action: 'ask-words', ticket }, target as Target) as Reply & { words?: AskWords };
     return result.state === 'words' ? result.words : undefined;
@@ -515,19 +482,17 @@ const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, 
 
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it.
-const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
+const afterSend = new Set(['capture', 'undo-save', 'composer-sent', 'restored-draft-clear']);
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
   const target = scope(message, sender, url);
   const sent = message.sent === true && afterSend.has(String(message.action));
   if (!target || !sent && (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
   const { site, href } = target;
-  if (['account-document', 'account-changed', 'account-settled', 'account-answers', 'account-answer'].includes(String(message.action))) {
+  if (['account-document', 'account-changed', 'account-settled'].includes(String(message.action))) {
     if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
     const access = await providerTextAccess(site);
     if (access !== 'allowed' && access !== 'quiet') return reply(access);
-    if (message.action === 'account-answers') return site === 'chatgpt' ? { state: 'ready', value: await accountAnswers(target) } : reply('denied');
-    if (message.action === 'account-answer') return site === 'chatgpt' ? rememberAccountAnswer(target, message.fingerprint, message.answer) : reply('denied');
     return trackTabAccount(target, message);
   }
   // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).
@@ -573,15 +538,29 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
           (sent || await activeChat(target, 'chat-check'))
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
+    case 'restored-draft-dismiss': {
+      const { draft, kinds } = message;
+      if (typeof draft !== 'string' || draft.length > 500 || !Array.isArray(kinds) || kinds.length > 20 ||
+          !kinds.every(kind => typeof kind === 'string' && /^[a-z_-]{1,48}$/u.test(kind)) || !await vault.ready() ||
+          !await activeChat(target, 'chat-check', { draft })) return reply('changed');
+      await dismissRestoredDraft(target, draft, kinds as string[]);
+      return reply('updated');
+    }
+    case 'restored-draft-clear':
+      if (await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('quiet');
+      await clearRestoredDraft(target);
+      return reply('updated');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
       const preferences = await loadAskPreferences();
       if (quietOnSite(preferences, site)) return reply('quiet');
       const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
       if (!check) return reply('changed');
+      const restored = message.restored === true;
       const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
-        ...(!check.stableAccount && { confirmedOnly: true }) }, target);
-      const result = withCategories(withoutExcludedKinds(offered, preferences));
+        ...((restored || !check.stableAccount) && { confirmedOnly: true }) }, target);
+      const filtered = withCategories(withoutExcludedKinds(offered, preferences));
+      const result = restored ? await restoredOffer(target, message.request, filtered) : filtered;
       // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
       if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
@@ -668,8 +647,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await wallet.acknowledgeBrowserWrite(id, () => generation === releaseGeneration && vault.activeNow());
       return reply('ready');
     }
-    case 'receipt-meta':
-    case 'receipt-open': return chatReceipt(target, message.id, message.action);
     case 'approval': {
       if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
         return reply('invalid');
@@ -812,8 +789,9 @@ async function openRequestedSite(site: Site) {
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
     case 'setup-status': {
-      if (!(await vault.recovery())) return reply('setup_required');
-      return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
+      if (await vault.recovery()) return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
+      const status = await vault.status();
+      return status.phase === 'new' ? reply('setup_required') : { state: 'ready', value: { unlocked: status.unlocked } };
     }
     case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
     case 'import-start': return openWallet('bring');
@@ -881,6 +859,27 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  const startOver = ownerTab && message.action === 'vault-start-over' && message.confirmed === true;
+  const erasing = await erasePending();
+  if (startOver) {
+    if (!erasing && await vault.ready().catch(error => {
+      if (error instanceof UserError && error.message === 'wallet_format') return;
+      throw error;
+    })) return reply('denied');
+    await eraseEverything().catch(() => { throw new UserError('erase_pending'); });
+    return reply('owner_ok');
+  }
+  if (erasing) {
+    return ownerTab && message.action === 'vault-status' ? { state: 'owner_ok', value: { phase: 'erasing', unlocked: false } }
+      : reply('erase_pending');
+  }
+  if (ownerTab && message.action === 'protection-defer') {
+    await vault.deferProtection();
+    return reply('owner_ok');
+  }
+  if (ownerTab && message.action === 'protection-after-import') {
+    return reply(await vault.protectionAfterImport() ? 'tip' : 'quiet');
+  }
   // The window asks whether Protect is due without using it up, and says when its tip actually showed.
   if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
     const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
@@ -893,7 +892,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         !await vault.ready()) return reply('owner_locked');
-    return handleTour(message, sender, ownerTab, panel);
+    return handleTour(message, sender, ownerTab, panel, () => vault.unlockDeadline());
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
@@ -921,18 +920,11 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();
-    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey]);
+    const draftKeys = Object.keys(await memoryStorage.get()).filter(key => key.startsWith('restored-draft:'));
+    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey, ...draftKeys]);
     await syncProviderScripts(false);
     await vault.renewConsent();
     return reply('consent_required');
-  }
-  // Forgot Passphrase? with no other way in: erase everything bleib keeps in this browser and start over, only from the
-  // bleib window and only while locked (founder). It reveals nothing; whoever can use the browser could remove
-  // the extension just the same.
-  if (ownerTab && message.action === 'vault-start-over' && message.confirmed === true) {
-    if (await vault.ready()) return reply('denied');
-    await eraseEverything();
-    return reply('owner_ok');
   }
   if ((panel || ownerTab) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
@@ -1009,6 +1001,7 @@ function popupUnlockRequest(message: Record<string, unknown>) {
 function invalidateReleases() {
   releaseGeneration++;
   composerReleases.invalidate();
+  privateAsk.closeAll();
 }
 
 function interruptRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
@@ -1042,42 +1035,45 @@ async function recordSignIn(site: Site, href: string, account: boolean, recognis
   if (seen[site] !== now) await chrome.storage.session.set({ [signedInKey]: { ...seen, [site]: now } });
 }
 
-// Empties every IndexedDB database the extension keeps (the vault, the lock and policy store, the backup folder handle).
-// Clearing their stores, rather than deleting the databases, never waits on a connection another bleib page holds open.
-// Erase bleib and Start Over (LOOPFIX 8, P0): everything bleib keeps in this browser, as its alert promises. The bleib
-// window clears its own localStorage and sessionStorage and opens again on Create.
+// Revoke optional provider access and verify erasure before the owner window returns to Create.
 async function eraseEverything() {
+  await storage.set({ [erasePendingKey]: true });
   tickets.clear();
-  privateAsk.closeAll();
   invalidateReleases();
-  // Chat Access: the scripts it registered and the sites the browser granted for it.
+  await vault.lock();
+  mcp.stop();
   await syncProviderScripts(false);
-  await chrome.permissions.remove({ origins: sites.map(sitePattern) }).catch(() => false);
-  await chrome.alarms?.clearAll().catch(() => {});
+  const optionalOrigins = chrome.runtime.getManifest().optional_host_permissions ?? [];
+  const origins = [...new Set(sites.map(sitePattern))].filter(origin => optionalOrigins.includes(origin));
+  if (origins.length) {
+    await chrome.permissions.remove({ origins });
+    const granted = (await chrome.permissions.getAll()).origins ?? [];
+    if (origins.some(origin => granted.includes(origin))) throw new Error('Chat access remains.');
+  }
+  await chrome.alarms?.clearAll();
   await chrome.storage.session.clear();
-  await chrome.storage.local.clear();
+  const keys = Object.keys(await storage.get()).filter(key => key !== erasePendingKey);
+  await storage.remove(keys);
   await eraseDatabases();
-  for (const name of await caches?.keys().catch(() => []) ?? []) await caches.delete(name).catch(() => false);
+  if (typeof caches !== 'undefined') {
+    for (const name of await caches.keys()) await caches.delete(name);
+    if ((await caches.keys()).length) throw new Error('Cache data remains.');
+  }
+  if (Object.keys(await chrome.storage.session.get()).length ||
+      Object.keys(await storage.get()).some(key => key !== erasePendingKey)) throw new Error('Browser data remains.');
   vault.forgetSettings();
+  await storage.remove(erasePendingKey);
 }
 
 async function eraseDatabases() {
-  const names = (await indexedDB.databases?.().catch(() => []) ?? []).flatMap(database => database.name ? [database.name] : []);
+  const names = (await indexedDB.databases?.() ?? []).flatMap(database => database.name ? [database.name] : []);
   for (const name of new Set([...names, 'bleib-vault', 'bleib-lock', 'bleib-backup-folder'])) {
-    const db = await new Promise<IDBDatabase | undefined>(resolve => {
-      const request = indexedDB.open(name);
-      request.onupgradeneeded = () => request.transaction?.abort();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = request.onblocked = () => resolve(undefined);
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Database deletion is blocked.'));
     });
-    if (!db) continue;
-    const stores = [...db.objectStoreNames];
-    if (stores.length) await new Promise<void>(resolve => {
-      const tx = db.transaction(stores, 'readwrite');
-      for (const store of stores) tx.objectStore(store).clear();
-      tx.oncomplete = tx.onabort = tx.onerror = () => resolve();
-    });
-    db.close();
   }
 }
 
@@ -1166,6 +1162,7 @@ if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
 });
 
 async function restoreProviderScripts() {
+  if (await erasePending()) return;
   await syncProviderScripts();
   if (FIREFOX) await serialize(syncSiteMarker);
 }
@@ -1194,6 +1191,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
     .catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
+  void releaseImportClipboard();
   void showLockMenu();
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
@@ -1219,7 +1217,7 @@ if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: k
 // and a deadline that moved since gets its alarm again.
 function checkDeadline() {
   return serialize(async () => {
-    if (await vault.ready().catch(() => undefined)) await scheduleLock(vault.unlockDeadline());
+    if (!await erasePending() && await vault.ready().catch(() => undefined)) await scheduleLock(vault.unlockDeadline());
   });
 }
 chrome.alarms?.onAlarm.addListener(({ name }) => {
@@ -1236,9 +1234,9 @@ function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, 
 }
 // The worker owns Chat Access consent, the pauses and the ask's exclusions from its first start,
 // and puts their storage.local mirror back whenever anything else rewrites it.
-void adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', ...sites.map(site => `muted:${site}`)]).catch(() => {});
+void erasePending().then(pending => pending ? undefined : adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', ...sites.map(site => `muted:${site}`)])).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local') void restoreMirror(changes).catch(() => {});
+  if (area === 'local') void erasePending().then(pending => pending ? undefined : restoreMirror(changes)).catch(() => {});
   if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
   if (area === 'session' && changes.vaultUnlock && Boolean(changes.vaultUnlock.newValue) !== Boolean(changes.vaultUnlock.oldValue)) {
     updateLockMenu(Boolean(changes.vaultUnlock.newValue));
@@ -1248,7 +1246,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     void serialize(returnAfterUnlock).catch(() => {});
   }
   if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) {
-    composerReleases.invalidate();
+    invalidateReleases();
     void serialize(() => mcp.refresh()).catch(() => {});
   }
 });
@@ -1268,8 +1266,11 @@ chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
   if (!affected.length) return;
   invalidateReleases();
   tickets.clear();
-  const changed = Promise.all(affected.map(renewProviderScope));
-  queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
+  void serialize(async () => {
+    if (await erasePending()) return;
+    await Promise.all(affected.map(renewProviderScope));
+    await providerPermissionsChanged();
+  }).catch(() => {});
 });
 chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
   if (FIREFOX && origins?.includes(passkeyOriginPermission)) void serialize(syncSiteMarker).catch(() => {});
@@ -1305,7 +1306,7 @@ chrome.windows.onRemoved.addListener(id => {
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
   privateAsk.close(tab);
-  void memoryStorage.remove(sites.map(site => tabAccountKey(tab, site))).catch(() => {});
+  void memoryStorage.remove([...sites.map(site => tabAccountKey(tab, site)), restoredDraftKey(tab)]).catch(() => {});
   void forgetTab(tab).catch(() => {});
-  void tourTabClosed(tab).catch(() => {});
+  void serialize(() => tourTabClosed(tab)).catch(() => {});
 });

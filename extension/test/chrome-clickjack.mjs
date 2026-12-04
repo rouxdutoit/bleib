@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome } from './chrome-session.mjs';
+import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
@@ -82,7 +82,7 @@ export async function checkClickjacking(dist) {
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
-    await skipFirstImport(owner);
+    await skipFirstImport(owner, { feedback: 'full' });
     const call = command => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
     const saved = {};
     for (const [body, category] of [['I prefer aisle seats.', 'travel'], ['I am vegetarian.', 'food']]) {
@@ -209,9 +209,8 @@ export async function checkClickjacking(dist) {
     assert.equal(await disconnected(), true, `the content-script world reconnected ChatGPT: ${JSON.stringify(reconnectForge.result?.value)}`);
     for (const page of reconnectWindows()) await page.close();
     await editor.click();
-    const mark = await waitFor(() => control('button', 'bleib is off for ChatGPT'), 'the composer mark does not say bleib is off');
-    const markAt = await centre(mark);
-    await chat.mouse.click(markAt.x, markAt.y);
+    assert.equal(await control('button', 'bleib is off for ChatGPT'), undefined, 'the disconnected composer shows an idle mark');
+    await invokeAddDetails(owner, chat);
     const turnOn = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the mark has no Turn On'));
     await cover(turnOn);
     await delay(400);
@@ -221,7 +220,7 @@ export async function checkClickjacking(dist) {
     assert.equal(await disconnected(), true, 'a click on the decoy turned bleib on through the covered menu');
     await uncover();
     await delay(400);
-    if (!await control('menuitem', 'Turn On')) await chat.mouse.click(markAt.x, markAt.y);
+    if (!await control('menuitem', 'Turn On')) await invokeAddDetails(owner, chat);
     const visible = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the menu is gone'));
     const asked = browser.context.waitForEvent('page');
     await chat.mouse.click(visible.x, visible.y);

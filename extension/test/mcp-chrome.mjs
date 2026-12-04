@@ -24,7 +24,11 @@ import { extensionRequest } from '../../wallet/dist/mcp-extension-client.js';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
+// The fixture supplies its own home and Claude Code configuration.
+delete process.env.CLAUDE_CONFIG_DIR;
+
 const directory = fileURLToPath(new URL('..', import.meta.url));
+const { version: walletVersion } = JSON.parse(await readFile(resolve(directory, '../wallet/package.json'), 'utf8'));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');
 const browserType = process.env.BLEIB_MCP_TEST_BROWSER ?? 'chrome';
 assert.ok(['chrome', 'edge'].includes(browserType));
@@ -99,7 +103,7 @@ async function pair(browser, page, base, t, code, client) {
   const id = new URL(base).hostname;
   const command = dialog.locator('[data-copy-command]').first();
   assert.equal(await command.textContent(),
-    `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser ${browserType} --extension-id ${id}`);
+    `npx @bleib/wallet@${walletVersion} connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser ${browserType} --extension-id ${id}`);
   const copy = dialog.getByRole('button', { name: t('Copy', 'Kopieren'), exact: true });
   await copy.click();
   // The glyph turns into the yellow tick and "Copied" is announced.

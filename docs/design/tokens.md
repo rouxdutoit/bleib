@@ -425,3 +425,4 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--window-btn2-ink` | `var(--btn2-ink)` |
 | `--window-on-card-muted` | `var(--on-card-muted)` |
 | `--toggle-overhang` | `calc((var(--target-accessory) - var(--bleib-card-tile)) / 2)` |
+| `--feedback-preview-offset` | `calc(-1 * var(--space-3))`, `calc(-1 * var(--space-2))` |

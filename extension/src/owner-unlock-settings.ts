@@ -12,15 +12,14 @@ import { vaultCopy } from './vault-copy';
 import type { VaultStatus } from './vault-onboarding';
 import { menuButton } from './ui/menu';
 
-type Change = 'vault-passkey-enroll' | 'vault-passkey-migrate' | 'vault-set-passphrase' | 'vault-change-passphrase' | 'vault-remove-passkey' |
+type Change = 'vault-passkey-enroll' | 'vault-set-passphrase' | 'vault-change-passphrase' | 'vault-remove-passkey' |
   'vault-remove-passphrase';
 
 function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title: string, done: string) {
   return () => { dialog(view, title, shell => {
     const signal = dialogSignal(shell);
-    const migration = action === 'vault-passkey-migrate';
-    const enroll = migration || action === 'vault-passkey-enroll';
-    const method = migration || action === 'vault-remove-passphrase' ? 'passkey' : vault.viaRecovery ? 'recovery' : undefined;
+    const enroll = action === 'vault-passkey-enroll';
+    const method = action === 'vault-remove-passphrase' ? 'passkey' : vault.viaRecovery ? 'recovery' : undefined;
     const output = alert();
     const proof = ownerVerification(view, vault, method, signal, output);
     const changing = action === 'vault-change-passphrase';
@@ -96,11 +95,6 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
   }); };
 }
 
-export function offerPasskeyMove(view: OwnerView, vault: VaultStatus) {
-  const copy = vaultCopy(view.language);
-  changeMethod(view, vault, 'vault-passkey-migrate', copy.movePasskey, copy.enrolled)();
-}
-
 // "Choose a new passphrase?" after the kit opened bleib: Not Now, or the Change Passphrase sheet at once.
 export function offerNewPassphrase(view: OwnerView, vault: VaultStatus) {
   const copy = vaultCopy(view.language);
@@ -120,10 +114,8 @@ export function unlockMethods(view: OwnerView, vault: VaultStatus) {
   const inUse = (active: unknown) => active ? (view.language === 'de' ? 'Wird verwendet' : 'In use') : undefined;
   const rows: [HTMLElement, HTMLElement][] = [];
   if (canRegisterPasskey || vault.passkey) {
-    const legacy = vault.passkey?.publicKey && !vault.passkey.rpId;
-    rows.push([textPair('Passkey', inUse(vault.passkey)), !canRegisterPasskey ? element('span') : legacy
-      ? button(copy.movePasskey, () => offerPasskeyMove(view, vault))
-      : change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)]);
+    rows.push([textPair('Passkey', inUse(vault.passkey)), !canRegisterPasskey ? element('span') :
+      change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)]);
   }
   rows.push([textPair(view.copy.passphrase, inUse(vault.passphrase)), vault.passphrase
     ? button(copy.changePassphrase, changeMethod(view, vault, 'vault-change-passphrase', copy.changeTitle, copy.passphraseChanged))

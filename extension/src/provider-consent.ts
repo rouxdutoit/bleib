@@ -1,3 +1,4 @@
+import { erasePending } from './erase-state';
 import { destination, providers, sites, type Site } from './providers';
 import { policyArea, readMirrored } from './policy-mirror';
 
@@ -17,6 +18,7 @@ export async function requestSite(site: Site) {
 }
 
 export async function providerTextAccess(site?: Site) {
+  if (await erasePending()) return 'consent_required';
   // The extension's own copy decides (policy-mirror.ts); storage.local only mirrors it for open AI tabs.
   if (await readMirrored(consentKey) !== true) return 'consent_required';
   if (site && !await chrome.permissions?.contains({ origins: [sitePattern(site)] })) return 'consent_required';

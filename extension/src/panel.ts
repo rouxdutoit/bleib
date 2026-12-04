@@ -1,5 +1,5 @@
 import { deutsch, english, kindLabels } from './owner-copy';
-import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
+import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { vaultError } from './vault-copy';
 import type { VaultStatus } from './vault-onboarding';
 import { watchActivity } from './vault-activity';
@@ -267,6 +267,13 @@ async function lockedPopup(module: HTMLElement) {
     if (reply.state !== 'cancelled') setLines(output, vaultError(language, reply.state) ?? vaultError(language, 'request_failed')!);
     return false;
   };
+  if (found.state === 'wallet_format') {
+    unsupportedLock(module, language, language === 'de' ? 'In bleib neu beginnen' : 'Start Over in bleib', () => {
+      void send({ action: 'wallet' }).then(result => { if (result.state === 'opened') window.close(); });
+    });
+    focusLockDefault(module);
+    return;
+  }
   vaultUnlockControls({
     language, report,
     unlocked: async () => { if (module.isConnected) await popup(true, true); },
@@ -646,8 +653,8 @@ async function openPanel() {
   const ready = popupPage ? send({ action: 'setup-status' }) : undefined;
   const current = await send({ action: 'consent-status' });
   const state = await ready;
-  const initialized = state?.state === 'ready';
-  const unlocked = initialized && (state.value as { unlocked?: boolean })?.unlocked === true;
+  const initialized = state?.state === 'ready' || state?.state === 'wallet_format';
+  const unlocked = state?.state === 'ready' && (state.value as { unlocked?: boolean })?.unlocked === true;
   const showPanel = () => popupPage ? popup(initialized, unlocked) : options();
   // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone.
   if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();

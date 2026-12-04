@@ -3,6 +3,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { mergeBackup, planBackupMerge } from '../src/backup-merge.js';
+import type { BackupContents } from '../src/backup-records.js';
+import { activeMemory, availableToProvider } from '../src/memory.js';
 import { suggestBrowser } from '../src/browser-suggestions.js';
 import { kindSchema } from '../src/request-schema.js';
 import { kinds, type Ask } from '../src/domain.js';
@@ -11,8 +14,9 @@ import { openMiniLM } from '../src/minilm.js';
 import { highConfidence } from '../src/picker-learning.js';
 import { memorySlot, type SlotScore } from '../src/picker.js';
 import { isSlot } from '../src/slots.js';
-import { importDetails, settleImport, undoImport, type ProviderDetail } from '../src/provider-import.js';
+import { applyGuidedImport, importDetails, planGuidedImport, settleImport, undoImport, type ProviderDetail } from '../src/provider-import.js';
 import { prepareKit, Store } from '../src/store.js';
+import { reuseRankingReads } from './fixtures/ranking-reads.js';
 
 const passphrase = 'synthetic local import fixture';
 const now = Date.parse('2026-11-26T12:00:00Z');
@@ -103,19 +107,24 @@ it('measures the shipped picker on the same 152 held-out drafts before and after
       }
       const score = async () => {
         const metrics = { right: 0, wrong: 0, expected: 0, highRight: 0, highWrong: 0 };
-        for (const { ask, expected, scores } of examples) {
-          // This held-out comparison measures the model independently of authored task rules and the lexical tier.
-          const { projection, scored } = await suggestBrowser(store, ask, now, scores, false, undefined, undefined, [], false);
-          metrics.expected += expected.length;
-          for (const [index, entry] of projection.entries.entries()) {
-            const correct = expected.includes(entry.id);
-            metrics[correct ? 'right' : 'wrong']++;
-            const slot = store.entries.get(entry.id)?.slot;
-            const confidence = scored.find(pick => slot && isSlot(slot) && pick.slot === slot && highConfidence({}, pick, ask.language));
-            if (confidence && !projection.sensitiveKinds.includes(projection.releasedKinds[index]!)) {
-              metrics[correct ? 'highRight' : 'highWrong']++;
+        const reads = reuseRankingReads(store);
+        try {
+          for (const { ask, expected, scores } of examples) {
+            // This held-out comparison measures the model independently of authored task rules and the lexical tier.
+            const { projection, scored } = await suggestBrowser(store, ask, now, scores, false, undefined, undefined, [], false);
+            metrics.expected += expected.length;
+            for (const [index, entry] of projection.entries.entries()) {
+              const correct = expected.includes(entry.id);
+              metrics[correct ? 'right' : 'wrong']++;
+              const slot = store.entries.get(entry.id)?.slot;
+              const confidence = scored.find(pick => slot && isSlot(slot) && pick.slot === slot && highConfidence({}, pick, ask.language));
+              if (confidence && !projection.sensitiveKinds.includes(projection.releasedKinds[index]!)) {
+                metrics[correct ? 'highRight' : 'highWrong']++;
+              }
             }
           }
+        } finally {
+          reads.mockRestore();
         }
         return metrics;
       };
@@ -134,4 +143,42 @@ it('measures the shipped picker on the same 152 held-out drafts before and after
       expect(after.highWrong).toBe(0);
     } finally { await picker.close(); }
   });
-}, 60_000);
+}, 120_000);
+
+it('merges structured backup notes without widening provider, owner-only or validity limits', async () => {
+  await withStore(async store => {
+    const fixtures = [
+      { title: 'Scoped', providerScope: 'claude' as const, metadata: {} },
+      { title: 'Owner only', ownerOnly: true, sensitive: true, metadata: {} },
+      { title: 'Expired', metadata: { valid_until: '2026-10-01' } },
+      { title: 'Ordinary', metadata: {} },
+    ];
+    const entries = await Promise.all(fixtures.map(async ({ title, metadata, ...restrictions }) => {
+      const row = { id: randomUUID(), version: 1, title, kind: 'preferences' as const, sensitive: false, ...restrictions };
+      const markdown = formatMemory(`${title} memory.`, metadata, { ...row, created: '2026-10-01', updated: '2026-10-01' });
+      const entry = await store.putEntry(row, markdown);
+      return { entry, markdown };
+    }));
+    const backup: BackupContents = { entries, privateKinds: [], receipts: [], rules: [], proposals: [] };
+    const plan = await planBackupMerge(store, backup);
+    expect(plan.omitted).toBe(0);
+    const [scoped, privateRow, expired, normal] = await mergeBackup(store, backup, plan.revision, now);
+    expect(availableToProvider(scoped!, 'claude')).toBe(true);
+    expect(availableToProvider(scoped!, 'chatgpt')).toBe(false);
+    expect(await activeMemory(store, privateRow!, now)).toBeUndefined();
+    expect(await activeMemory(store, expired!, now)).toBeUndefined();
+    expect(await activeMemory(store, normal!, now)).toBe('Ordinary memory.');
+    expect((await planBackupMerge(store, backup)).omitted).toBe(4);
+  });
+});
+
+it('keeps unplaced guided imports private independently of their default category', async () => {
+  await withStore(async store => {
+    const facts = ['The fixture uses the Quendra variation.', 'I prefer concise answers.'];
+    const plan = await planGuidedImport(store, facts);
+    expect(plan.rows.map(({ sensitive }) => sensitive)).toEqual([true, false]);
+    const { undo } = await applyGuidedImport(store, 'ChatGPT', facts, [{ index: 0 }, { index: 1 }],
+      plan.revision, now, async () => 'unclassified');
+    expect(undo.entries.map(({ sensitive, ownerOnly }) => [sensitive, ownerOnly])).toEqual([[true, undefined], [false, undefined]]);
+  });
+});

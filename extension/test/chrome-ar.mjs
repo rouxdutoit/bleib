@@ -106,13 +106,13 @@ export async function automaticFolder(page, worker, german, picture) {
     const files = [];
     for await (const handle of dir.values()) {
       const file = await handle.getFile();
-      files.push({ name: file.name, header: await file.slice(0, 22).text() });
+      files.push({ name: file.name, header: await file.slice(0, 64).text() });
     }
     return files;
   });
   assert.equal(files.length, 1);
   assert.match(files[0].name, /^bleib-.*\.age$/u);
-  assert.match(files[0].header, /^age-encryption\.org\/v1/u);
+  assert.match(files[0].header, /^age-encryption\.org\/v1\n-> mlkem768x25519 /u);
   await page.reload();
   await backup.getByText('ar-test', { exact: true }).waitFor();
   const timestamp = backup.getByText(german ? /^Letzte Sicherung/u : /^Last backup/u);

@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 2 December 2026 for version `0.9.12`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 4 December 2026 for version `0.10.0`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -30,7 +30,7 @@ Updated 2 December 2026 for version `0.9.12`. The package supplies the name and 
 
 **What it never does** It never acts in a hidden or background tab, never changes any other setting, never deletes anything (Claude's "Turn off memory" question is answered with Pause memory, never Reset memory), and never bypasses a limit, a sign-in, a verification step, a usage restriction or any safety measure of the AI service. Where the page has changed, the switch can't be found, the page asks something else, or the switch doesn't read off, bleib clicks nothing more: it outlines the switch with "Tap this switch to turn ChatGPT's memory off." and carries on once the person's own tap shows the switch off. The person can always choose Leave ChatGPT's Memory On instead. [Chrome Web Store program policy updates 2026](https://developer.chrome.com/blog/cws-policy-updates-2026)
 
-**To review** Create a bleib, open **Bring your memories**, run an import with a test account, and choose **Switch Off ChatGPT's Memory** in the reveal. ChatGPT's Personalization page comes to the front while the switch flips.
+**To review without an account** Create a bleib with a passphrase. In **Bring your memories**, choose **Paste Memories** and review a fictional preference. Test backup and recovery in a fresh browser profile. The source checkout includes offline provider fixtures for the guided chat flow and the Memory switch.
 
 ## Privacy practices
 
@@ -51,7 +51,7 @@ Disclose the following even when processing takes place on the device. [Chrome W
 | User activity | Yes. Draft edits and choices about suggestions are handled locally to support the wallet. bleib does not log keystrokes or track activity for analytics. |
 
 - **Storage and processing.** Memories, review entries and receipts are encrypted in the browser. Draft checks and imports are processed on-device. The draft check does not store raw detected values. An explicit exception uses a salted hash for the browser session. Backup and export files go to the destination the person chooses.
-- **Sale and transfer.** bleib does not sell data or transfer it to advertisers, analytics services or a bleib server. The chosen AI provider can read permitted details as soon as bleib inserts them into its composer, before Send. The first share with each observed account and workspace asks. Every sensitive or uncertain share asks. Always add is offered only after two confirmed one-time additions of the same category in the same account and workspace. A browser draft then gets everyday details automatically only for categories the person chose and while the account and workspace hints stay consistent. The encrypted receipt records that it was automatic and stores a hashed account hint. Connected local AI apps may receive eligible everyday details automatically after an explicit choice. The provider or a connected AI app may retain or forward what it receives.
+- **Sale and transfer.** bleib does not sell data or transfer it to advertisers, analytics services or a bleib server. The chosen AI provider can read permitted details as soon as bleib inserts them into its composer, before Send. The first share with each observed account and workspace asks. Every sensitive or uncertain share asks. Always add is offered after two confirmed one-time additions of the same category when bleib can verify the same account and workspace. A browser draft then gets everyday details automatically only for the chosen categories and while bleib can still verify that recipient. If the recipient is unclear, Add remains manual. The encrypted receipt records that it was automatic and stores a hashed account hint. Connected local AI apps may receive eligible everyday details automatically after an explicit choice. The provider or a connected AI app may retain or forward what it receives.
 - **Limited Use certification.** Confirm all three dashboard statements. Data use and any transfer are limited to the stated purpose. No sale or transfer outside approved use cases, no use or transfer for an unrelated purpose, and no use or transfer for creditworthiness or lending. [Privacy fields and certification](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy).
 
 Working-rule imports use a file the person chooses, with on-device parsing and review. The existing native messaging permission covers approved delivery to paired apps. The receipt records the tool, optional project hint and number of rules. The separate CLI file-sync command shows its diff and writes a local copy only after browser and terminal confirmation. [Working rules](../spec/rule-packs.md)
@@ -60,12 +60,16 @@ With existing draft access, the extension can offer to save a repeated everyday 
 
 ## Files to upload
 
-- **Package** Use `dist/store/bleib-0.9.12-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs. The original signed 0.9.11 draft used the archived upload with SHA-256 `a88858086babf6978d8530bc1526944f1dbfbdf6922332bc99405a7a7bf70f47`.
+- **Package** Use `dist/store/bleib-0.10.0-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). The white mark sits on a rounded charcoal tile.
-- **Screenshots and promo artwork** Use the [artwork directory](store/art/). Upload the five numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
+- **Screenshots and promo artwork** Use the [real Chrome captures](store/art/). Upload the four numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
 
 Follow the [release checklist](../docs/release-checklist.md) for signing, review and publication. See the [changelog](CHANGELOG.md) for version history.
+
+## Release history
+
+- **0.10.0 · 4 December 2026** Includes the unreleased 0.9.14 changes. The guided import adds reviewable hints and resumes after an interruption. This release requires a new bleib if you used an older version.
 
 ## Optional package review
 

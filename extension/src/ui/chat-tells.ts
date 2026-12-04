@@ -35,6 +35,15 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
     generation++;
     pending = undefined;
   };
+  function discard(matches: (card: HTMLElement) => boolean) {
+    if (pending && matches(pending.card)) pending = undefined;
+    const current = region.firstElementChild;
+    if (!(current instanceof HTMLElement) || !matches(current)) return false;
+    const next = pending;
+    clear();
+    if (next) show(next.card, next.merge, next.keep);
+    return true;
+  }
   const resume = () => {
     if (hovered || focused || held || timer !== undefined || !region.firstChild) return;
     started = performance.now();
@@ -114,5 +123,5 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
     if (due && !hovered && !focused && !held) clear();
   }
 
-  return { region, show, clear, hold, lengthen, draftEdited };
+  return { region, show, clear, discard, hold, lengthen, draftEdited };
 }

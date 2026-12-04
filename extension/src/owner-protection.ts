@@ -19,7 +19,10 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
   dialog(view, protectionTitle(view.language), sheet => {
     const signal = dialogSignal(sheet);
     const steps = element('div', '', 'stack');
-    const close = button(t('Not Now', 'Später'), () => requestDialogClose(sheet));
+    const close = button(t('Not Now', 'Später'), async () => {
+      await ownerMessage({ action: 'protection-defer' });
+      requestDialogClose(sheet);
+    });
     const footer = element('div');
     const actions = (primary?: HTMLButtonElement) => footer.replaceChildren(close, ...(primary ? [primary] : []));
     const proofMethod = initial.viaRecovery ? 'recovery' : undefined;
@@ -77,7 +80,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
     sheet.addEventListener('close', () => {
       if (kitSaved !== initial.kitSaved || backupAt !== initial.backupAt) void view.reload();
     }, { once: true });
-    return { body: [steps], subtitle: t('Save your recovery kit and an encrypted copy of your memories.',
-      'Speichere dein Wiederherstellungspaket und eine verschlüsselte Kopie deiner Erinnerungen.'), footer, initialFocus: 'title' };
+    return { body: [steps], subtitle: t('Save your recovery kit file and an encrypted copy of your memories.',
+      'Speichere die Datei mit deinem Wiederherstellungspaket und eine verschlüsselte Kopie deiner Erinnerungen.'), footer, initialFocus: 'title' };
   }, view.copy.close);
 }

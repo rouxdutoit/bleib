@@ -3,11 +3,9 @@ import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
-import { canRegisterPasskey, offerPasskey } from './passkey';
-import { offerNewPassphrase, offerPasskeyMove } from './owner-unlock-settings';
-import { showTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
-import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
+import { offerPasskey } from './passkey';
+import { offerNewPassphrase } from './owner-unlock-settings';
+import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { showRecovery } from './vault-recovery-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
@@ -256,9 +254,15 @@ function unlockFor() {
   return !desktop && page === 'unlock' && sites.includes(target as Site) ? target as Site : undefined;
 }
 
-function unlockCard(view: OwnerView, vault?: VaultStatus) {
+function unlockCard(view: OwnerView, vault?: VaultStatus, unsupported = false) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
+  if (unsupported) {
+    const words = vaultCopy(view.language);
+    document.title = words.unsupportedTitle;
+    unsupportedLock(panel, view.language, words.eraseUnsupported, () => eraseAndStartOver(view, undefined, true));
+    return panel;
+  }
   const site = unlockFor();
   // Passwords names its lock screen for the state it is in: "Passwords Is Locked".
   const head = lockHead(site ? copy.unlockToAdd(providers[site].name) : copy.lockedTitle, site ? copy.unlockToAddLine : copy.locked);
@@ -308,17 +312,20 @@ function forgotPassphrase(view: OwnerView, ways: { passkey?: () => void; recover
   });
 }
 
-function eraseAndStartOver(view: OwnerView, first?: string) {
+function eraseAndStartOver(view: OwnerView, first?: string, unsupported = false) {
   const copy = vaultCopy(view.language);
   showAlert(document.body, copy.eraseTitle, shell => {
     const output = alert();
     const erase = button(copy.eraseButton, async () => {
-      if (!view.report(await ownerMessage({ action: 'vault-start-over', confirmed: true }), output)) return;
+      erase.disabled = true;
+      const result = await ownerMessage({ action: 'vault-start-over', confirmed: true });
+      erase.disabled = false;
+      if (!view.report(result, output)) return;
       shell.close();
       startOverHere();
     });
     erase.classList.add('destructive');
-    return { object: first, message: copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
+    return { object: first, message: unsupported ? copy.unsupportedEraseMessage : copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
   });
 }
 
@@ -435,16 +442,26 @@ async function render() {
     return;
   }
   if (!unlocked) {
+    if (vault?.phase === 'erasing') {
+      app.classList.add('lock-screen');
+      const retry = button(copy.eraseRetry, () => eraseAndStartOver(view), true);
+      const panel = element('section', '', 'card lock-card');
+      panel.append(element('p', copy.erase_pending), retry);
+      app.replaceChildren(info, flash, panel);
+      retry.focus();
+      return;
+    }
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
     const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
     if (revision !== version) return;
+    const unsupported = result?.state === 'wallet_format';
     const panel = settingUp
       ? welcome(view, vault.phase === 'storage_lost', passkeyOffered)
-      : unlockCard(view, vault);
+      : unlockCard(view, vault, unsupported);
     app.classList.toggle('lock-screen', !settingUp);
     app.replaceChildren(info, flash, panel);
     if (!settingUp) focusLockDefault(panel);
-    if (result && result.state !== 'owner_ok') view.report(result);
+    if (result && result.state !== 'owner_ok' && !unsupported) view.report(result);
     return;
   }
   const reconnecting = reconnectFor();
@@ -544,11 +561,6 @@ async function render() {
   toolbar.append(lock);
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
-  if (vault?.passkey?.publicKey && !vault.passkey.rpId && canRegisterPasskey) {
-    // Only the passkey move is offered here; the library's own tips stay in its list band with their actions.
-    void showTip(tipRules.filter(rule => rule.id === 'passkey-domain'), 'library', tipContents(view.language, { 'passkey-domain': () => offerPasskeyMove(view, vault) }),
-      { mount: node => flash.append(node) });
-  }
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
   // Opened with the recovery kit after Forgot Passphrase?: bleib offers a new passphrase once (LOOPFIX 8), so the kit
   // isn't needed every time.

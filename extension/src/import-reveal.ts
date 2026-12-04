@@ -28,7 +28,9 @@ type Reveal = {
   // Lines of the answer bleib couldn't read and the person didn't add; `complete` is false when anything the AI kept
   // isn't in bleib (an unread line, a row left unticked), so the closing line never says "all".
   unread?: string[];
-  complete?: boolean | (() => boolean);
+  complete?: boolean;
+  // Previewed rows are saved only by an explicit footer action.
+  staged?: boolean;
   // Lines bleib itself left out for safety (a secret, an instruction to an AI), still unticked, and the first one's tick.
   held?: () => { secrets: number; instructions: number; first?: HTMLElement };
   // An editable list of the unread lines (the review's own), shown in place of the read-only one.
@@ -55,7 +57,6 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const markCounted = () => {
     for (const item of reveal.items) if (item.counted) item.control?.closest('.import-reveal-row')?.toggleAttribute('data-uncounted', !item.counted());
   };
-  const complete = () => typeof reveal.complete === 'function' ? reveal.complete() : reveal.complete !== false && !unread.length;
   const countText = () => {
     const items = counted();
     const preferences = items.filter(item => item.group === 'preferences').length;
@@ -64,11 +65,11 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const title = revealTitle(view.language, reveal.name);
   const count = countText();
   const unread = reveal.unread ?? [];
-  const line = revealLine(view.language, complete(), !counted().length);
+  const line = reveal.staged ? t(view, 'Either button saves your selection.', 'Beide Schaltflächen speichern deine Auswahl.')
+    : revealLine(view.language, reveal.complete !== false && !unread.length, !counted().length);
   const output = alert();
   const spoken = announcer();
-  // Escape answers the sheet as Not Now does (HIG: Escape is the dismissal), so it never strands the person mid-tour.
-  // Where the browser lets the sheet close anyway (no recent user activation), Not Now still runs.
+  // For a completed import, Escape leaves provider Memory as it is. A staged review simply closes.
   const dismiss = (event: Event) => {
     if (!event.defaultPrevented && pressButton(reveal.footer[0], event)) event.preventDefault();
   };
@@ -117,7 +118,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
     body: [output, ...revealGroups(view, reveal.items, reveal.name), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');
-  shell.addEventListener('cancel', dismiss);
+  if (!reveal.staged) shell.addEventListener('cancel', dismiss);
   markCounted();
   // Focus goes to the primary, so the sheet's own title is spoken from the polite status instead. bleib moved it, so it
   // shows no ring until the keyboard is used (founder item 6), even when the reveal follows an Escape on the last one.
@@ -129,9 +130,6 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
     figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
     const description = shell.querySelector('.sheet-description-row > p');
     if (description) description.textContent = countText();
-    const note = shell.querySelector('.sheet-note');
-    note?.replaceChildren(...revealSentences(revealLine(view.language, complete(), !counted().length))
-      .flatMap((sentence, index) => [...(index ? [' '] : []), element('span', sentence, 'sheet-note-line')]));
   } });
   // Where the footer's actions report a problem while the reveal shows.
   return output;

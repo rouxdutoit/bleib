@@ -107,7 +107,7 @@ export async function session(build, { passkey = false, locale = 'en-US', memory
     await owner.getByLabel(de ? 'Bestätigen' : 'Confirm').fill(phrase);
     await owner.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create Your bleib', exact: true }).click();
   }
-  await skipFirstImport(owner);
+  await skipFirstImport(owner, { feedback: 'full' });
   const call = command => owner.evaluate(value => chrome.runtime.sendMessage({ action: 'owner', command: value }), command);
   const titles = async () => {
     const all = [];
@@ -179,7 +179,7 @@ export async function checkImportRead(build) {
     for (const line of prose) assert.ok(!text.includes(line), `P1-2: prose around the JSON was read: "${line}"`);
     assert.equal((text.match(/Reads like an instruction to an AI, so bleib leaves it out unless you tick it\./gu) ?? []).length, steering.length);
     // Journey P2-1: only bleib's own safety holds are left out, so the founder's line keeps "all", with a quiet line.
-    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now they’re yours.');
+    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Either button saves your selection.');
     assert.equal(await reveal.locator('.reveal-held-back > .secondary').textContent(), '1 secret, 4 instructions left out');
     await reveal.locator('.reveal-held-back').getByRole('button', { name: 'Show', exact: true }).click();
     assert.equal(await reveal.evaluate(dialog => dialog.ownerDocument.activeElement?.closest('label')?.textContent?.trim().startsWith('In every answer') ||
@@ -228,7 +228,7 @@ export async function checkPopupTell(build) {
       ['No Results', 'Save “zebra” to bleib'], 'a search with no results offers only to save it');
     await field.fill('');
     const secrets = ['My GitHub token is ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8.',
-      'AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSHEJW0S', 'My password is Hunter2Hunter2!'];
+      'AGE-SECRET-KEY-PQ-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSHEJW0S', 'My password is Hunter2Hunter2!'];
     for (const text of secrets) {
       await field.fill(text);
       await popup.locator('.popup-tell').waitFor();
@@ -752,8 +752,11 @@ export async function checkPasteMemories(build, locale = 'en-US') {
     memories: [kept[2], kept[3], 'I have asked about cheap flights to Malta.'] }, null, 2);
   try {
     await s.owner.goto(`${s.base}/owner.html#review`);
-    await s.owner.getByRole('button', { name: 'Import', exact: true }).click();
-    await s.owner.getByRole('menuitem', { name: t('Paste Memories', 'Erinnerungen einfügen'), exact: true }).click();
+    const openPaste = async () => {
+      await s.owner.getByRole('button', { name: 'Import', exact: true }).click();
+      await s.owner.getByRole('menuitem', { name: t('Paste Memories', 'Erinnerungen einfügen'), exact: true }).click();
+    };
+    await openPaste();
     const sheet = s.owner.getByRole('dialog', { name: t('Paste memories', 'Erinnerungen einfügen'), exact: true });
     const review = sheet.getByRole('button', { name: t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen'), exact: true });
     assert.equal(await review.isDisabled(), true, 'the primary goes before anything is pasted');
@@ -770,6 +773,12 @@ export async function checkPasteMemories(build, locale = 'en-US') {
     const rows = await reveal.locator('.import-reveal-row').allInnerTexts();
     for (const line of [...kept, 'I have asked about cheap flights to Malta.']) assert.ok(rows.some(row => row.includes(line)), `the reveal doesn’t show "${line}"`);
     assert.deepEqual(await s.titles(), [], 'Paste Memories saved before the person decided');
+    await s.owner.keyboard.press('Escape');
+    await reveal.waitFor({ state: 'detached' });
+    assert.deepEqual(await s.titles(), [], 'Escape saved an unapproved paste');
+    await openPaste();
+    await box.fill(pasted);
+    await review.click();
     await reveal.getByRole('button', { name: t('Leave Claude’s Memory On', 'Gedächtnis von Claude anlassen'), exact: true }).click();
     await reveal.waitFor({ state: 'detached', timeout: 15_000 });
     const titles = await waitFor(async () => { const list = await s.titles(); return list.length >= kept.length && list; }, 'the kept lines never reached the library');
@@ -787,8 +796,15 @@ export async function checkPageChange(build) {
     await giveChatAccess(s.owner);
     const challenge = await s.context.newPage();
     await challenge.goto('https://chatgpt.com/?challenge');
+    await challenge.getByRole('heading', { name: 'Verify you are human', exact: true }).waitFor();
     await delay(5000);
     assert.doesNotMatch(await chatCardText(challenge), /paused here|page changed/u, 'a Cloudflare check page reads as a page change');
+    assert.equal(await challenge.getByRole('textbox').count(), 0, 'a composer appeared on the verification page');
+    // The test runner supplies the post-verification page. bleib leaves the verification itself alone.
+    await challenge.goto('https://chatgpt.com/');
+    await challenge.locator('html > div[popover]').waitFor({ state: 'attached' });
+    assert.equal((await challenge.getByRole('textbox', { name: 'Message', exact: true }).innerText()).trim(), '');
+    console.log('ChatGPT human-check fixture: bleib stayed clear of the verification page and attached to the empty composer after it cleared');
     await challenge.close();
     const changed = await s.context.newPage();
     await changed.setViewportSize({ width: 1280, height: 800 });

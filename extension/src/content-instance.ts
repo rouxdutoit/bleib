@@ -29,7 +29,7 @@ export function orphanHosts(root: ParentNode, shadowOf: (host: HTMLElement) => S
 }
 
 export function openShadow(host: HTMLElement) {
-  // Firefox gives content scripts the element's own method; Chrome has chrome.dom.
-  const firefox = (host as HTMLElement & { openOrClosedShadowRoot?: () => ShadowRoot | null }).openOrClosedShadowRoot;
-  return firefox ? firefox.call(host) : chrome.dom?.openOrClosedShadowRoot(host);
+  // Firefox exposes a read-only property to content scripts. Each build uses its browser's own API.
+  if (FIREFOX) return (host as HTMLElement & { readonly openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot;
+  return chrome.dom?.openOrClosedShadowRoot(host);
 }

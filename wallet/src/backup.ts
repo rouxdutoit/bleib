@@ -1,4 +1,4 @@
-import { seal, unseal } from './age.js';
+import { HybridFormatError, requireHybridIdentity, seal, unseal } from './age.js';
 import { byteLength, journalKey, macHex } from './primitives.js';
 import { equal, UserError } from './domain.js';
 
@@ -24,12 +24,14 @@ export async function openBackup(identity: string, ciphertext: Uint8Array) {
       throw new Error('Backup authentication failed');
     }
     return wrapper.data;
-  } catch {
+  } catch (error) {
+    if (error instanceof HybridFormatError) throw error;
     throw new UserError('This backup could not be opened with your recovery kit.');
   }
 }
 
 export async function createBackup(identity: string, recipient: string, data: string) {
+  requireHybridIdentity(identity);
   if (byteLength(data) > backupLimit) throw new UserError('Your bleib is too large for one backup file.');
   const ciphertext = await seal(recipient, JSON.stringify({ format: 'bleib-backup/1', data, mac: fingerprint(identity, data) }));
   if (ciphertext.byteLength > backupLimit) throw new UserError('Your bleib is too large for one backup file.');

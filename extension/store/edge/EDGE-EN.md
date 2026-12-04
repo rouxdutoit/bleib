@@ -10,15 +10,19 @@ Own your AI memory. bleib keeps what your AIs know about you encrypted on your d
 
 ChatGPT, Claude and Gemini each keep their own memory of you, in their own accounts. bleib gives you one memory for all three in Microsoft Edge, and it belongs to you.
 
-Bring it in. Import what ChatGPT, Claude and Gemini remember about you, from a file you choose or an answer you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo each one. Anything private or unclear waits for your yes.
+Bring it in. bleib guides you through importing from ChatGPT, Claude and Gemini. Review what each AI remembers and adjust the hints that help bleib suggest a memory when it fits. Guesses start unticked. You can also import from a file or a reply you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo each one. Anything private or unclear waits for your yes.
 
 Switch their memory off. Once your memories are in your bleib, one tap on Switch Off and bleib opens that AI’s own settings in front of you and switches its memory off there, in view, then checks the switch; if bleib can’t, it points at the AI’s switch for you to tap. Switching off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.
 
-Just enough, with a receipt. In any chat, bleib suggests the details that fit, like your aisle seat for a trip. You choose what to add: your tap on Add is the consent, and anything private always asks. In an empty message box, the bleib key lists your memories, and one click adds the one you pick. After you’ve added the same kind of detail twice in the same account and workspace, bleib offers Always add for those everyday details. From then on it adds them for you whenever a chat needs them, and you can switch that off on the memory. Private details, like health notes, ask every time, in bleib’s own black notice that the site can’t read; one tap on Share is your yes. Every share leaves a receipt in Activity, so you see exactly what each AI got. You always press Send yourself. The site can read what bleib adds as soon as it’s in your message box.
+Just enough, with a receipt. In any chat, bleib suggests the details that fit, like your aisle seat for a trip. You choose what to add: your tap on Add is the consent, and anything private always asks. Use the bleib toolbar menu or the Add from bleib shortcut to pick a memory yourself. Always Add is available after two confirmed additions of the same kind for an account and workspace bleib can verify. You can turn it off on the memory. If the recipient is unclear, Add stays manual. Private details, like health notes, ask every time, in bleib’s own approval card that the site can’t read; one tap on Share is your yes. Every share leaves a receipt in Activity, so you see exactly what each AI got. You always press Send yourself. The site can read what bleib adds as soon as it’s in your message box.
 
-A warning before you send. If your draft looks like it holds a secret, such as an API key, bleib tells you and offers a placeholder instead.
+Routine chat feedback is quiet by default. Choose Quiet, Icon or Details in Settings → Appearance. Private details still ask for your approval.
+
+bleib checks the start of your draft on your device for likely secrets and can replace a detected value with a placeholder. The AI website can read its own editor as soon as you type or paste.
 
 Encrypted on your device. Your bleib, the before-you-send check and your imports stay on your device. No bleib server holds your memory. bleib reads drafts only on the AI sites you allow. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through. During an import you start, it reads only the bleib-import list in the AI’s reply to bleib’s import prompt, once that reply is finished, never another answer or your own messages. It has access to bleib.dev from install, so your passkey works, and reads nothing there. Keep an encrypted backup and a recovery kit so you can restore your bleib in another browser profile.
+
+Updating from an older version? Your existing bleib and its old backup can’t be opened in 0.10.0. You’ll start over with a new bleib. Save its encrypted backup and recovery kit.
 
 You can also connect an AI app on your computer, such as a coding tool, and decide what it may receive, including the working rules you approve.
 

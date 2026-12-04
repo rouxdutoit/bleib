@@ -1,3 +1,4 @@
+import { version as walletVersion } from '../../wallet/package.json';
 import type { McpBrowser, McpClient } from '../../wallet/src/mcp-protocol';
 
 export const appConnectionsKey = 'mcpConnectedV1';
@@ -14,5 +15,5 @@ export function appConnectBrowser(firefox: boolean, browser: BrowserIdentity): M
 
 export function appConnectCommand(client: McpClient, browser: McpBrowser, extensionId: string) {
   if (browser === 'firefox' ? extensionId !== 'bleib@bleib.dev' : !/^[a-p]{32}$/u.test(extensionId)) return;
-  return `npx @bleib/wallet connect ${client} --browser ${browser} --extension-id ${extensionId}`;
+  return `npx @bleib/wallet@${walletVersion} connect ${client} --browser ${browser} --extension-id ${extensionId}`;
 }

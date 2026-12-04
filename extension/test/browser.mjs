@@ -90,7 +90,7 @@ async function localWallet(locale, target) {
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await ownerTab.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(passphrase);
   await create.click();
-  await skipFirstImport(ownerTab);
+  await skipFirstImport(ownerTab, { feedback: 'full' });
   if (selected && ['owner', locale].includes(selected)) {
     await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
@@ -439,11 +439,9 @@ async function openSearch(page) {
 async function fill(t, site, width, color, textarea = false, abandon = false) {
   const chat = await pageAt(url(fixturePaths[site].chat + (textarea ? '?textarea=1' : '')));
   await bleibReady(chat);
-  // Use from bleib rests at the composer only while it is focused and empty (AutoFill's key).
+  // The empty composer has no resting bleib button. The popup command still opens the fill window.
   await chat.getByRole('textbox', { name: 'Message' }).focus();
-  await chat.getByRole('button', { name: t.use }).waitFor();
-  await axe(chat, `${site} chat button`, width, color, 'aside');
-  // With memories that fit, the key opens them as a menu (journey A P0-4); the search window is its last item.
+  assert.equal(await chat.getByRole('button', { name: t.use }).count(), 0);
   const panel = await clickNew(chat, () => openSearch(chat));
   await panel.getByLabel(t.question).fill('Plan a flight');
   await panel.getByRole('button', { name: t.preview, exact: true }).click();
@@ -709,17 +707,10 @@ async function inPageAsk(t, locale) {
   assert.match(kept, new RegExp(`^${say('About me', 'Über mich')}: [^\n]+\n${task}$`, 'u'));
   assert.notEqual(kept.split('\n')[0], line);
   assert.doesNotMatch(kept, /aisle|Gang/iu);
-  // Finding 18: the receipt before Send shows what the draft still holds.
-  await chat.locator('.chat-tells').getByRole('button', { name: t.receipt, exact: true }).click();
-  const receipt = chat.locator('.chat-receipt-tell');
-  await receipt.locator('.save-exact').waitFor();
-  // On an AI's page a pill's label is generated content, kept as its data-label (loop 4 security P2-2).
-  assert.deepEqual(await receipt.locator('.pill .pill-preview-label.page-label').evaluateAll(nodes => nodes.map(node => ({
-    text: node.dataset.label, visible: node.checkVisibility({ visibilityProperty: true }),
-  }))), [{ text: say('Vegetarian', 'Vegan'), visible: true }]);
-  assert.deepEqual(await receipt.locator('.pill .pill-detail-words.page-label').evaluateAll(nodes => nodes.map(node => node.dataset.label)), [say('Vegetarian', 'Vegan')]);
-  assert.equal(await receipt.locator('.save-exact').innerText(), kept.split('\n')[0]);
-  await chat.keyboard.press('Escape');
+  assert.equal(await chat.locator('.chat-tells').getByRole('button',{name:t.receipt,exact:true}).count(),0);
+  assert.equal(await chat.locator('.receipt-popover').count(),0,'Added still exposes a receipt preview');
+  // The committed record stays available through Activity; per-pill Undo still edits the draft.
+  assert.ok((await daemon.wallet.receipts()).some(receipt=>receipt.content===line),'the committed receipt was lost');
   await pillRemove(say('Vegetarian', 'Vegan')).click();
   assert.equal(await editor.innerText(), task);
 
@@ -902,7 +893,8 @@ async function automaticAndShortcut(t, locale) {
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await chat.locator('.automatic-add-details').evaluate(node => node.inert), false);
     assert.equal(await editor.innerText(), before, 'opening automatic details changed the draft');
-    await chat.locator('.automatic-add-details .receipt-popover > button').waitFor();
+    assert.equal(await chat.locator('.automatic-add-details .receipt-popover').count(),0);
+    assert.ok((await daemon.wallet.receipts()).length,'the automatic notice lost its committed receipt');
   };
   for (let attempt = 0; attempt < 3; attempt++) {
     const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
@@ -941,6 +933,7 @@ async function automaticAndShortcut(t, locale) {
   await settings.waitForFunction(label => [...document.querySelectorAll('input[role="switch"]')].some(item =>
     item.getAttribute('aria-label') === label && item.checked && !item.disabled),
     locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
+  await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
@@ -969,6 +962,7 @@ async function automaticAndShortcut(t, locale) {
   const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');
   await mixed.close();
+  await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'full' }));
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
   const geminiRow = settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' })
@@ -1374,9 +1368,7 @@ async function ownerScreenData(locale) {
   }
   const chat = await pageAt(url(fixturePaths.claude.chat));
   await bleibReady(chat);
-  // Use from bleib rests at the composer only while it is focused and empty.
   await chat.getByRole('textbox', { name: 'Message' }).focus();
-  await chat.getByRole('button', { name: tFor(locale).use }).waitFor();
   const panel = await clickNew(chat, () => openSearch(chat));
   await panel.getByLabel(tFor(locale).question).fill('Asthma');
   await panel.getByRole('button', { name: tFor(locale).preview, exact: true }).click();
@@ -1958,11 +1950,7 @@ async function firefoxPrivateAsk(t, driver) {
     await sized(chat, 1280, 'light');
     await bleibReady(chat);
     const editor = chat.getByRole('textbox', { name: 'Message' });
-    await editor.focus();
-    // The key opens its menu once it knows its picks.
-    await chat.locator('aside button.composer-use[aria-haspopup="menu"]').waitFor();
-    await chat.getByRole('button', { name: t.use }).click();
-    await chat.getByRole('menuitem', { name: 'Health · Private' }).click();
+    await editor.pressSequentially('Plan a hike for this weekend.');
     const frame = chat.locator('aside .private-ask-frame');
     await frame.waitFor();
     // Share's place, from the unseen stand-in that lays the frame out (it holds no words).

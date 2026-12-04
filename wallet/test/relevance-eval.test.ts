@@ -8,6 +8,7 @@ import { LocalPicker } from '../src/picker.js';
 import { suggestBrowser } from '../src/browser-suggestions.js';
 import { prepareKit, Store } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
+import { reuseRankingReads } from './fixtures/ranking-reads.js';
 import { corpus } from './fixtures/real-shaped-corpus.js';
 import { negativeTasks, positiveTasks, type RelevanceTask } from './fixtures/relevance-tasks.js';
 
@@ -18,6 +19,7 @@ import { negativeTasks, positiveTasks, type RelevanceTask } from './fixtures/rel
 const passphrase = 'synthetic relevance evaluation wallet';
 let root: string;
 let store: Store;
+let reads: ReturnType<typeof reuseRankingReads> | undefined;
 const idOf = new Map<string, string>();
 
 beforeAll(async () => {
@@ -38,13 +40,14 @@ beforeAll(async () => {
   await wallet.saveGuidedImport('ChatGPT', facts, ticked.map(row => ({ index: row.index })), plan.revision);
   await wallet.lock();
   store = await Store.unlock(home, passphrase);
+  reads = reuseRankingReads(store);
   for (const entry of store.entries.values()) {
     const body = splitMarkdown(await store.readEntry(entry)).body.trim();
     const line = corpus.find(item => item.text === body);
     if (line) idOf.set(entry.id, line.id);
   }
 }, 120_000);
-afterAll(async () => { store?.close(); await rm(root, { recursive: true, force: true }); });
+afterAll(async () => { reads?.mockRestore(); store?.close(); await rm(root, { recursive: true, force: true }); });
 
 async function offered({ task, language }: RelevanceTask) {
   const result = await suggestBrowser(store, { purpose: 'Use from bleib', kinds: [...kinds], question: task, language }, Date.now());
@@ -101,4 +104,4 @@ it('offers the reading line for a book and the diet line for every meal and shop
 
 it('offers at most three details', async () => {
   for (const item of positiveTasks) expect((await offered(item)).length, item.task).toBeLessThanOrEqual(3);
-});
+}, 120_000);

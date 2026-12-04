@@ -67,7 +67,7 @@ export async function runOwner(wallet: Wallet, connections: BrowserConnections, 
     }
     case 'export-all': return wallet.exportEverything(fresh, save(cmd.path));
     case 'backup': return wallet.backup(fresh, save(cmd.path));
-    case 'recovery-kit': return wallet.exportRecovery(cmd.passphrase, fresh);
+    case 'recovery-kit': return wallet.exportRecovery(cmd.passphrase, fresh, cmd.language);
     case 'recover': return wallet.recover(cmd.identity, cmd.passphrase);
     case 'migrate': return wallet.migrate(cmd.oldPassphrase, cmd.identity, cmd.newPassphrase);
     case 'finish-migration': return wallet.finishMigration();

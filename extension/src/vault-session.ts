@@ -1,4 +1,5 @@
-import { identityToRecipient, recoveryKeyLine, recoveryText } from '../../wallet/src/age';
+import { erasePending } from './erase-state';
+import { identityToRecipient, parseRecoveryKit, recoveryText } from '../../wallet/src/age';
 import { closeModels } from './model-client';
 import { canonical, UserError } from '../../wallet/src/domain';
 import { LocalPicker } from '../../wallet/src/picker';
@@ -10,12 +11,11 @@ import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
 import { unwrap, type Wrappers } from './vault-crypto';
 import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
-import { passkeyRp } from './passkey-rp';
 import { lockDeadline, noTimer, type LockSettings } from './lock-settings';
 import { forgetIdentity, keepIdentity, keptIdentity, readLockSettings, readPolicy, saveLockSettings, writePolicy } from './lock-store';
 import { cancelLock, scheduleLock } from './lock-alarm';
 
-type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
+type Session = { id: string; recipient: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
 // The moving idle deadline has its own key, so pages that watch unlock and lock never see ordinary use.
 const idleKey = 'vaultIdle';
@@ -24,11 +24,16 @@ const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
 // bleib locks after the chosen idle time (ten minutes unless the person chose otherwise), when the device locks, and
 // when the browser quits; "Never" alone survives a restart (lock-store.ts).
-export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? recoveryKeyLine.exec(kit)?.[1] : undefined;
+export function recoveryIdentity(kit: unknown) {
+  const identity = typeof kit === 'string' ? parseRecoveryKit(kit) : undefined;
+  if (!identity) throw new UserError('recovery_kit_format');
+  return identity;
+}
 
 // The persisted ready flag records a verified recovery kit in older installs.
 type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string;
   protectionNotice?: number; protectionPopup?: number; protectionContextShown?: true };
+const protectionDeferredKey = 'protectionDeferredMemoryCount';
 const day = 24 * 60 * 60_000;
 type ProofThrottle = { attempts: number; retryAt: number };
 // A proof refused for the throttle says until when, so the lock card can say how long and dim Unlock until then.
@@ -61,6 +66,8 @@ export async function renewProviderScope(site: Site) {
 }
 
 export class BrowserVault {
+  constructor(private readonly onLocked: () => void = () => {}, private readonly beforeLock = async () => {}) {}
+
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
   private readonly picker = new LocalPicker(openPicker);
@@ -74,7 +81,8 @@ export class BrowserVault {
     closeModels();
     this.picker.release();
     this.active = undefined;
-    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()]).catch(() => {});
+    this.onLocked();
+    void this.beforeLock().finally(() => Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity(), cancelLock()])).catch(() => {});
   } });
   private policy?: LockSettings;
   private restoreTried = false;
@@ -102,7 +110,7 @@ export class BrowserVault {
     this.active = { ...unlocked, expires };
     await memoryStorage.set({ [sessionKey]: this.active, [idleKey]: { generation: unlocked.generation, expires } satisfies IdleDeadline });
     await Promise.all([this.wallet.extend(expires), scheduleLock(expires)]);
-    if (next.after === 'never') await keepIdentity(unlocked.id, unlocked.identity, unlocked.viaRecovery === true);
+    if (next.after === 'never') await keepIdentity(unlocked.id, unlocked.recipient, unlocked.identity, unlocked.viaRecovery === true);
     else await forgetIdentity();
     return next;
   }
@@ -125,8 +133,16 @@ export class BrowserVault {
     await chrome.storage.local.set({ [markersKey]: value });
   }
 
+  private async checkedRoot() {
+    try { return await readRoot(); }
+    catch (error) {
+      await this.lock();
+      throw error;
+    }
+  }
+
   async status() {
-    const [root, marker, storagePersistence] = await Promise.all([readRoot(), this.recovery(), vaultPersistence()]);
+    const [root, marker, storagePersistence] = await Promise.all([this.checkedRoot(), this.recovery(), vaultPersistence()]);
     if (!root || (marker && root.id !== marker.id)) await this.lock();
     if (!root) return { phase: marker ? 'storage_lost' : 'new', unlocked: false, storagePersistence };
     if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false, storagePersistence };
@@ -147,12 +163,12 @@ export class BrowserVault {
     const store = await BrowserStore.resume(identity, id);
     await this.wallet.resume(store, expires);
     if (!(await this.wallet.ownerStatus()).unlocked) throw new UserError('owner_locked');
-    this.active = { id, identity, expires, generation: generation ?? crypto.randomUUID(), viaRecovery };
+    this.active = { id, recipient: store.vaultRecipient, identity, expires, generation: generation ?? crypto.randomUUID(), viaRecovery };
     try {
       await trusted;
       // Have the built-in picker ready for the first draft after unlock or a background restart.
       await Promise.all([memoryStorage.set({ [sessionKey]: this.active }), scheduleLock(expires), this.picker.load()]);
-      if (generation === undefined && after === 'never') await keepIdentity(id, identity, viaRecovery);
+      if (generation === undefined && after === 'never') await keepIdentity(id, store.vaultRecipient, identity, viaRecovery);
     } catch (error) {
       await this.lock();
       throw error;
@@ -185,15 +201,20 @@ export class BrowserVault {
 
   async ready() {
     await trusted;
-    if (this.active?.expires && this.active.expires > Date.now() && (await this.wallet.ownerStatus()).unlocked) {
-      const root = await readRoot();
-      if (root?.id === this.active?.id) return this.wallet;
+    if (await erasePending()) return;
+    const stored = await memoryStorage.get([sessionKey, idleKey]);
+    const session = stored[sessionKey] as Session | undefined;
+    if (!session) {
+      if (this.active) await this.lock();
+      return this.restoreKept();
+    }
+    if (this.active?.generation === session.generation && this.active.expires > Date.now() &&
+        (await this.wallet.ownerStatus()).unlocked) {
+      const root = await this.checkedRoot();
+      if (root?.id === this.active.id && root.recipient === this.active.recipient) return this.wallet;
       await this.lock();
       throw new UserError('storage_lost');
     }
-    const stored = await memoryStorage.get([sessionKey, idleKey]);
-    const session = stored[sessionKey] as Session | undefined;
-    if (!session) return this.restoreKept();
     const idle = stored[idleKey] as IdleDeadline | undefined;
     const saved = idle?.generation === session.generation ? { ...session, expires: Math.max(session.expires, idle.expires) } : session;
     if (saved.expires <= Date.now()) {
@@ -213,13 +234,10 @@ export class BrowserVault {
     if (this.restoreTried) return;
     this.restoreTried = true;
     if ((await this.lockSettings()).after !== 'never') return;
-    const [kept, root] = await Promise.all([keptIdentity(), readRoot()]);
-    if (!kept) return;
-    if (root?.id !== kept.id) {
-      await forgetIdentity();
-      return;
-    }
-    try { return await this.activate(kept.id, kept.identity, undefined, undefined, kept.viaRecovery); }
+    const root = await this.checkedRoot();
+    const kept = await keptIdentity(root);
+    if (!kept || !root) return;
+    try { return await this.activate(root.id, kept.identity, undefined, undefined, kept.viaRecovery); }
     catch {
       await this.lock();
       return undefined;
@@ -227,6 +245,7 @@ export class BrowserVault {
   }
 
   private async closeSession() {
+    if (this.active) this.onLocked();
     this.active = undefined;
     closeModels();
     this.picker.release();
@@ -235,8 +254,9 @@ export class BrowserVault {
   }
 
   async lock() {
-    try { await this.closeSession(); }
-    finally { await Promise.all([this.passkeys.clear(), forgetIdentity()]); }
+    try {
+      try { await this.beforeLock(); } finally { await this.closeSession(); }
+    } finally { await Promise.all([this.passkeys.clear(), forgetIdentity()]); }
   }
 
   private async verify<T>(work: () => Promise<T>) {
@@ -264,7 +284,7 @@ export class BrowserVault {
   }
 
   async unlock(passphrase: string) {
-    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase, true));
+    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase));
     if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
   }
 
@@ -274,8 +294,10 @@ export class BrowserVault {
       if (!key) throw new UserError('passkey_failed');
       const prf = await readProof();
       try {
-        const identity = await unwrap(root.recipient, key.envelope, prf.slice(), { ...key, vaultId: root.id, rp: passkeyRp(key) })
-          .catch(() => { throw new UserError('passkey_failed'); });
+        const identity = await unwrap(root.recipient, root.id, key.envelope, prf.slice(), key).catch(error => {
+          if (error instanceof UserError && error.message === 'wallet_format') throw error;
+          throw new UserError('passkey_failed');
+        });
         if (use) {
           const { id, rpId, evaluation, algorithm, publicKey } = key;
           await use(passkeyAccess({ id, rpId, evaluation, algorithm, publicKey }, prf));
@@ -297,7 +319,7 @@ export class BrowserVault {
   async proveRecovery(root: VaultRoot | undefined, kit: unknown) {
     return this.verify(async () => {
       const identity = recoveryIdentity(kit);
-      if (!root || !identity || await identityToRecipient(identity).catch(() => undefined) !== root.recipient) {
+      if (!root || await identityToRecipient(identity) !== root.recipient) {
         throw new UserError('recovery_proof_failed');
       }
       return identity;
@@ -335,6 +357,23 @@ export class BrowserVault {
     await this.activate(id, identity);
   }
 
+  async deferProtection() {
+    const wallet = await this.ready();
+    if (wallet) await memoryStorage.set({ [protectionDeferredKey]: (await wallet.entries()).length });
+  }
+
+  private async protectionDeferred(wallet: WalletCore) {
+    const { [protectionDeferredKey]: count } = await memoryStorage.get(protectionDeferredKey);
+    return typeof count === 'number' && (await wallet.entries()).length <= count;
+  }
+
+  async protectionAfterImport() {
+    const marker = await this.recovery();
+    if (!marker || marker.ready && marker.backupAt) return false;
+    const wallet = await this.ready();
+    return Boolean(wallet && !await this.protectionDeferred(wallet));
+  }
+
   // Whether the Protect offer is due on this surface. `record` marks it offered; the window asks without it and records
   // only once its tip is actually on screen, so an offer the person never saw is never used up.
   async protectionNotice(surface: 'owner' | 'popup' | 'chat', record = true) {
@@ -345,7 +384,7 @@ export class BrowserVault {
     if (now - (marker.protectionNotice ?? 0) < day ||
         (surface === 'popup' ? now - lastPopup < 7 * day : marker.protectionContextShown)) return;
     const wallet = await this.ready();
-    if (!wallet || !await wallet.needsProtectionNotice() || !this.activeNow()) return;
+    if (!wallet || await this.protectionDeferred(wallet) || !await wallet.needsProtectionNotice() || !this.activeNow()) return;
     const root = await readRoot();
     if (root?.id !== marker.id || this.active?.id !== root.id) return;
     if (record) await this.saveRecovery({ ...marker, protectionNotice: now, protectionContextShown: true,

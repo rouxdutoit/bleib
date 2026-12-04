@@ -1,3 +1,5 @@
+import type { ImportMetadata } from '../../wallet/src/import-metadata';
+import { shortImportDate } from './ui/import-metadata';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import type { ActivityReceipt } from '../../wallet/src/domain';
 import { aboutFacts } from '../../wallet/src/about-line';
@@ -9,7 +11,7 @@ import { reply, type Reply } from './messages';
 
 type ReadableMemory = {
   id: string; text: string; kind: string; category: MemoryCategory; private: boolean;
-  source: { origin: string; app?: string; at?: string }; created?: string; updated?: string;
+  source: { origin: string; app?: string; at?: string }; created?: string; updated?: string; importDetails?: ImportMetadata;
 };
 type ReadableExport = { memories: ReadableMemory[]; receipts: ActivityReceipt[] };
 export type ReadableFormat = 'markdown' | 'json';
@@ -29,6 +31,7 @@ const words = {
     shared: 'What was shared', notShared: 'Not shared', state: 'State', onDevice: 'On this device', chat: (name: string) => `${name}’s chat`,
     states: { sent: 'Sent with your message', sent_automatically: 'Added automatically · sent', not_sent: 'Added to a draft · not sent', not_confirmed: 'Insertion not confirmed',
       shared: 'Shared', nothing_shared: 'Nothing was shared.' },
+    importDetails: { told: 'Told to the AI', inferred: 'AI’s guess', since: 'Since', sensitive: 'AI marked private', hints: 'Offered when you talk about' },
     from: { user: 'You added it', import: 'Imported', chat: 'Saved from a chat', agent: 'Saved by an AI',
       connector: 'Saved by a connected app', consolidation: 'Combined from other memories' },
     fromApp: { import: (app: string) => `Imported from ${app}`, chat: (app: string) => `Saved from ${app}`,
@@ -38,6 +41,7 @@ const words = {
     shared: 'Was geteilt wurde', notShared: 'Nicht geteilt', state: 'Status', onDevice: 'Auf diesem Gerät', chat: (name: string) => `Chat in ${name}`,
     states: { sent: 'Mit deiner Nachricht gesendet', sent_automatically: 'Automatisch hinzugefügt · gesendet', not_sent: 'Zu einem Entwurf hinzugefügt · nicht gesendet', not_confirmed: 'Einfügen nicht bestätigt',
       shared: 'Geteilt', nothing_shared: 'Es wurde nichts geteilt.' },
+    importDetails: { told: 'Der KI mitgeteilt', inferred: 'Vermutung der KI', since: 'Seit', sensitive: 'Von der KI als privat markiert', hints: 'Stichwörter' },
     from: { user: 'Von dir hinzugefügt', import: 'Importiert', chat: 'Aus einem Chat gespeichert', agent: 'Von einer KI gespeichert',
       connector: 'Von einer verbundenen App gespeichert', consolidation: 'Aus anderen Erinnerungen zusammengefasst' },
     fromApp: { import: (app: string) => `Importiert aus ${app}`, chat: (app: string) => `Aus ${app} gespeichert`,
@@ -119,8 +123,14 @@ export function readableMarkdown(value: readonly ReadableMemory[] | ReadableExpo
     lines.push('', `### ${categoryName(category, language)}`, '');
     for (const memory of items) {
       const [first = '', ...rest] = memory.text.split(/\r?\n/u);
+      const details = memory.importDetails;
+      const labels = text.importDetails;
+      const imported = details && [
+        details.source && labels[details.source], details.since && `${labels.since} ${shortImportDate(details.since, language)}`,
+        details.sensitive && labels.sensitive, details.hints?.length && `${labels.hints} · ${details.hints.join(', ')}`,
+      ].filter(Boolean).join(' · ');
       lines.push(`- ${first}${memory.private ? ` (${text.private})` : ''}`, ...rest.map(line => line ? `  ${line}` : ''),
-        `  _${sourceLine(memory, language)}_`);
+        `  _${sourceLine(memory, language)}_`, ...(imported ? [`  _${imported}_`] : []));
     }
   }
   lines.push('', `## ${text.receipts}`);
@@ -140,8 +150,8 @@ export function readableJson(value: readonly ReadableMemory[] | ReadableExport, 
   const { memories, receipts } = normalized(value);
   return JSON.stringify({
     format: 'bleib-readable-export', version: 2, exportedAt: exportedAt.toISOString(), encrypted: false,
-    memories: memories.map(({ id, text, kind, category, private: privateMemory, source, created, updated }) =>
-      ({ id, text, kind, category, private: privateMemory, source, created, updated })),
+    memories: memories.map(({ id, text, kind, category, private: privateMemory, source, created, updated, importDetails }) =>
+      ({ id, text, kind, category, private: privateMemory, source, created, updated, importDetails })),
     receipts: receipts.map(receipt => readableReceipt(receipt, language)),
   }, null, 2) + '\n';
 }

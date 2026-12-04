@@ -40,7 +40,7 @@ export const nativeRuleUpdate = z.strictObject({ type: z.literal('working-rule-f
   client: codingClient, content: z.string().max(rulesDeliveryLimit) });
 // Hosts that also keep the bleib-rules skill announce it before `working-rule-file-ready`. Extensions that do not
 // know the frame ignore it and keep sending `working-rule-file`; older hosts never receive `working-rule-files`.
-export const nativeSkillReady = z.strictObject({ type: z.literal('working-rule-skills-ready') });
+export const nativeSkillReady = z.strictObject({ type: z.literal('working-rule-private-skills-ready') });
 export const nativeRuleFiles = nativeRuleUpdate.extend({ type: z.literal('working-rule-files'), skill: z.string().max(rulesDeliveryLimit) });
 export const nativeRuleStatus = z.union([
   z.strictObject({ type: z.literal('working-rule-file-ready') }),

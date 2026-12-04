@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
-import { installMcp } from './mcp-install.js';
+import { disconnectMcp, installMcp } from './mcp-install.js';
 import { desktop } from './desktop.js';
-import { readFile, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -11,11 +11,10 @@ import { parseArgs } from 'node:util';
 import { callOwner, startDaemon } from './daemon.js';
 import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
-import { clientName, setupSnippet } from './setup.js';
-import { recoveryKeyLine } from './age.js';
+import { clientConfigLocation, clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
-import { restoreBackupFile } from './owner-files.js';
+import { readRecoveryKitFile, restoreBackupFile } from './owner-files.js';
 import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
 import { codingClient } from './mcp-protocol.js';
 import { skillFolderPath } from './skill-folder.js';
@@ -24,7 +23,7 @@ const help = `bleib — a local wallet for what you share with your AI
 
 Usage: bleib [--home <directory>] <command>
 
-  init [--recovery-kit <file>]            Set up a wallet and save a recovery kit
+  init --recovery-kit <file>            Set up a wallet and save a recovery kit
   serve [--idle-minutes <minutes>]       Run the wallet locally (default 15 minutes)
   unlock                                Unlock with a passphrase
   lock                                  Lock now
@@ -37,6 +36,8 @@ Usage: bleib [--home <directory>] <command>
                                         Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
+  disconnect claude-code [--browser chrome|edge|firefox]
+                                        Remove the browser connector from Claude Code
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -101,7 +102,8 @@ async function main(argv: string[]) {
   const home = await realpath(directory).catch(() => directory);
   switch (command) {
     case 'init': {
-      const kit = resolve(values['recovery-kit'] ?? join(homedir(), `bleib-recovery-${Date.now()}.txt`));
+      if (!values['recovery-kit']) throw new UserError('Choose a separate recovery file with --recovery-kit.');
+      const kit = resolve(values['recovery-kit']);
       const setup = await prepareKit(home, kit);
       console.log(`Recovery kit saved to ${kit}. Save a separate copy now.`);
       await prompt(async ask => {
@@ -131,9 +133,7 @@ async function main(argv: string[]) {
       break;
     case 'recover': {
       if (!first) throw new UserError('Usage: bleib recover <kit-file>');
-      const file = await readFile(resolve(first), 'utf8').catch(() => { throw new UserError('That recovery kit could not be opened.'); });
-      const identity = recoveryKeyLine.exec(file)?.[1];
-      if (!identity) throw new UserError('That file does not contain a bleib recovery key.');
+      const identity = await readRecoveryKitFile(resolve(first));
       await prompt(async ask => { await callOwner(home, { action: 'recover', identity, passphrase: await newPassphrase(ask) }); });
       console.log('Passphrase reset. Run bleib unlock to open the wallet.');
       break;
@@ -168,6 +168,12 @@ async function main(argv: string[]) {
       console.log(JSON.stringify(settings(home, result.credential), null, 2));
       break;
     }
+    case 'disconnect': {
+      if (first !== 'claude-code') throw new UserError('Usage: bleib disconnect claude-code [--browser chrome|edge|firefox]');
+      const removed = await disconnectMcp(values.browser);
+      console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
+      break;
+    }
     case 'sync':
       await prompt(ask => syncWorkingRules(first, values, ask));
       break;
@@ -178,9 +184,8 @@ async function main(argv: string[]) {
       const client = clientName(first);
       const credential = values.paired ? await prompt(ask => ask('Agent credential: ')) : '<credential from bleib connect>';
       if (values.paired && !credentialPattern.test(credential)) throw new UserError('Enter the credential from bleib connect.');
-      const { location, snippet } = setupSnippet(
-        client, home, credential, process.execPath, await realpath(process.argv[1]!),
-      );
+      const location = await clientConfigLocation(client, homedir());
+      const snippet = setupSnippet(client, home, credential, process.execPath, await realpath(process.argv[1]!));
       process.stderr.write(`Merge the bleib entry into ${location}. Keep your other entries and store the credential privately.\n`);
       console.log(snippet);
       break;

@@ -1,12 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { hybridFileRequired, hybridIdentityRequired, hybridWalletRequired } from './age.js';
 import { browserCommand } from './browser-memory.js';
 import { callBrowser, callBrowserOwner } from './daemon.js';
 import { UserError } from './domain.js';
 import { desktopFile, Keyring } from './keyring.js';
 import { browserOwnerRequest } from './owner-commands.js';
-import { requirePrivateHome } from './store.js';
+import { requirePrivateHome, verifyHome } from './store.js';
 import { restoreWithDialogs } from './owner-files.js';
 
 const name = 'dev.bleib.wallet';
@@ -97,6 +98,7 @@ async function ownerReply(home: string, caller: string, request: ReturnType<type
     }
     if (request.action === 'owner-device-unlock') {
       if (process.platform !== 'darwin') return { state: 'denied' };
+      await verifyHome(home);
       const passphrase = await new Keyring(home).read('unlock').catch(() => '');
       if (!passphrase) return { state: 'cancelled' };
       const value = await callBrowserOwner(home, caller, { action: 'unlock', passphrase });
@@ -128,6 +130,8 @@ export function ownerError(error: unknown) {
   if (/^Choose a (?:new file|file outside)/.test(error.message)) return 'choose_file';
   if (/^Share something/.test(error.message)) return 'share_first';
   if (/^Restore your backup in a new bleib/.test(error.message)) return 'restore_new';
-  if (/^This backup could not be opened|^Choose your bleib recovery kit/.test(error.message)) return 'restore_invalid';
+  if (error.message === hybridWalletRequired) return 'wallet_format';
+  if (error.message === hybridFileRequired || error.message === hybridIdentityRequired.en ||
+      error.message === hybridIdentityRequired.de || error.message.startsWith('This backup could not be opened')) return 'restore_invalid';
   return 'unavailable';
 }

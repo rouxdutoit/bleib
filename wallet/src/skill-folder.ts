@@ -6,9 +6,9 @@ import { readRuleFile, writeRuleFile } from './rules-file.js';
 import { isSkillFolderName, parseSkill, renderRulesSkill, rulesFromContent, rulesSkillBody, rulesSkillName, rulesSkillRevision } from './skill-file.js';
 import { ruleFileLimit } from './working-rules.js';
 
-// Claude Code reads only `.claude/skills`. Codex reads `.agents/skills`, which Gemini CLI also reads.
+// Use app-specific skill folders. Codex's .agents/skills folder is also read by Gemini CLI.
 const skillBases: Record<CodingClient, string | undefined> = {
-  'claude-code': '.claude/skills', codex: '.agents/skills', gemini: '.agents/skills', cursor: undefined,
+  'claude-code': '.claude/skills', codex: undefined, gemini: '.gemini/skills', cursor: undefined,
 };
 const skillSources = [
   { base: '.claude/skills', tool: 'Claude Code' },

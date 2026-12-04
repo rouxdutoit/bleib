@@ -33,15 +33,18 @@ function operations(wallet: Wallet, credential: string): AgentOperations {
 }
 
 function format(result: ToolReply): CallToolResult {
+  // Keep the text payload intact for text-only clients and the proxy's exact reference match.
   if (result.state === 'proxy_ready') {
-    const { reference, ...status } = result;
-    return { content: [{ type: 'text', text: reference }], structuredContent: status };
+    return { content: [{ type: 'text', text: result.reference }], structuredContent: result };
   }
   if (result.state === 'released') {
     const { content, ...status } = result;
-    return { content: [{ type: 'text', text: content }], structuredContent: status };
+    return { content: [{ type: 'text', text: content }], structuredContent: { ...status, excerpt: content } };
   }
-  if (result.state === 'locked') return { content: [{ type: 'text', text: 'bleib is locked; open bleib to continue' }], structuredContent: { state: 'locked' } };
+  if (result.state === 'locked') {
+    const message = 'bleib is locked; open bleib to continue';
+    return { content: [{ type: 'text', text: message }], structuredContent: { state: 'locked', message } };
+  }
   const status = { ...result };
   if ('fresh' in status) delete status.fresh;
   return { content: [{ type: 'text', text: JSON.stringify(status) }], structuredContent: status };

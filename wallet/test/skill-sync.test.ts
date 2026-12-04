@@ -35,7 +35,7 @@ afterEach(async () => { await wallet?.lock(); await rm(root, { recursive: true, 
 
 const fileFor = async (name: string, seen = {}) => (await wallet.workingRuleFiles(seen)).find(file => file.name === name);
 
-it('prepares skill content after a rule change and after unlock, without app-only rules in the shared folder', async () => {
+it('prepares skill content after a rule change and after unlock, with no shared Codex skill output', async () => {
   const saved = await wallet.saveWorkingRule('Use human language.', { target: 'all' });
   for (const app of (await wallet.grants()).agents) await wallet.configureMcpRules(app.id, { learn: false, sync: true }, () => true);
   await wallet.requestWorkingImport(codexKey, 'SKILL.md', '---\nname: testing\ndescription: Tests.\n---\n- Run the focused tests first.\n');
@@ -43,7 +43,7 @@ it('prepares skill content after a rule change and after unlock, without app-onl
   await wallet.saveWorkingImport(plan!.token, [0]);
   const codex = (await fileFor('Codex CLI'))!;
   expect(codex.content).toBe('- Use human language.\n- Run the focused tests first.');
-  expect(codex.skill).toBe('- Use human language.');
+  expect(codex.skill).toBe('');
   const claude = (await fileFor('Claude Code'))!;
   expect(claude).toMatchObject({ content: '- Use human language.', skill: '- Use human language.' });
   const seen = { [claude.id]: claude.digest, [codex.id]: codex.digest };
@@ -53,7 +53,7 @@ it('prepares skill content after a rule change and after unlock, without app-onl
   expect(await wallet.workingRuleFiles(seen)).toEqual([]);
   await wallet.unlock(passphrase);
   expect((await wallet.workingRuleFiles(seen)).map(file => [file.name, file.skill])).toEqual(
-    expect.arrayContaining([['Claude Code', '- Write in plain language.'], ['Codex CLI', '- Write in plain language.']]));
+    expect.arrayContaining([['Claude Code', '- Write in plain language.'], ['Codex CLI', '']]));
   await wallet.markPrivateKinds(['working-rules']);
   expect((await fileFor('Codex CLI', seen))).toMatchObject({ content: '', skill: '' });
 });
@@ -65,7 +65,7 @@ it('returns the skill content with an approved manual sync and an empty one for 
   if (need.state !== 'approval_required') throw new Error(need.state);
   await wallet.approve(need.grant_request_id, 'once', false);
   expect(await wallet.mcpWorkingRules(codexKey, { ...sync, projects: [] }, 'generation'))
-    .toMatchObject({ state: 'released', content: '- Use human language.', skill: '- Use human language.' });
+    .toMatchObject({ state: 'released', content: '- Use human language.', skill: '' });
   const session = await wallet.mcpWorkingRules(codexKey, { mode: 'session', projects: [] }, 'generation');
   expect(session).not.toHaveProperty('skill');
 });
@@ -111,7 +111,7 @@ it('keeps the skill folders current through the native host, like the managed bl
     host = started.child;
     const { frames } = started;
     await until(() => frames.length >= 2);
-    expect(frames.slice(0, 2)).toEqual([{ type: 'working-rule-skills-ready' }, { type: 'working-rule-file-ready' }]);
+    expect(frames.slice(0, 2)).toEqual([{ type: 'working-rule-private-skills-ready' }, { type: 'working-rule-file-ready' }]);
     const send = (frame: object) => {
       const id = randomUUID();
       host!.stdin.write(encodeNativeFrame({ ...frame, id }));
@@ -121,13 +121,13 @@ it('keeps the skill folders current through the native host, like the managed bl
     const write = send({ type: 'working-rule-files', client: 'codex', content: '- Use plain words.\n- Codex only.', skill: '- Use plain words.' });
     await until(() => Boolean(done(write)));
     expect(done(write)?.outcome).toBe('written');
-    const shared = await readFile(join(managed, '.agents/skills/bleib-rules/SKILL.md'), 'utf8');
-    expect(parseSkill(shared, 'bleib-rules').body).toContain('- Use plain words.\n');
-    expect(shared).not.toContain('Codex only');
+    await expect(stat(join(managed, '.agents/skills/bleib-rules'))).rejects.toThrow();
     expect(await readFile(join(managed, '.codex/AGENTS.md'), 'utf8')).toContain('- Codex only.');
     const again = send({ type: 'working-rule-files', client: 'gemini', content: '- Use plain words.', skill: '- Use plain words.' });
     await until(() => Boolean(done(again)));
-    expect(await readFile(join(managed, '.agents/skills/bleib-rules/SKILL.md'), 'utf8')).toBe(shared);
+    const gemini = await readFile(join(managed, '.gemini/skills/bleib-rules/SKILL.md'), 'utf8');
+    expect(parseSkill(gemini, 'bleib-rules').body).toContain('- Use plain words.');
+    await expect(stat(join(managed, '.agents/skills/bleib-rules'))).rejects.toThrow();
     const legacy = send({ type: 'working-rule-file', client: 'claude-code', content: '- Use plain words.' });
     await until(() => Boolean(done(legacy)));
     expect(await readFile(join(managed, '.claude/skills/bleib-rules/SKILL.md'), 'utf8')).toContain('- Use plain words.');

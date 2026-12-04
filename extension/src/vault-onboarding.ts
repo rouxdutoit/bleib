@@ -6,7 +6,7 @@ import { doneAction, type OwnerView } from './owner-controls';
 import { alert, field, input, revealToggle } from './ui/forms';
 import { copyForAWhile, suggestPassphrase } from './passphrase-suggest';
 import { strongPassphrase } from './passphrase-strength';
-import { newPassphrase, readKit } from './owner-proof-view';
+import { isBackup, isKit, newPassphrase, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
 import { ownerMessage } from './owner-transport';
 import { fileBase64 } from './vault-files';
@@ -19,7 +19,7 @@ export { setupActions, setupPanel, setupStep };
 // Set when a new bleib is created, so the first unlocked view goes straight to bringing memories in.
 export const firstImportKey = 'bleib-first-import';
 
-export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost'; unlocked: boolean;
+export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost' | 'erasing'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
@@ -41,19 +41,22 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
   const copy = vaultCopy(view.language);
   const output = alert();
   output.classList.add('file-notice');
-  const clearError = () => { output.textContent = ''; refresh(); };
-  const archive = filePicker(copy.chooseBackup, '.age', clearError);
-  const kit = filePicker(copy.chooseKit, '.txt', clearError);
+  const changed = () => {
+    setLines(output, archive.refused ? copy.backup_format : kit.refused ? copy.recovery_kit_format : '');
+    refresh();
+  };
+  const archive = filePicker(copy.chooseBackup, '.age', changed, undefined, isBackup);
+  const kit = filePicker(copy.chooseKit, '.txt', changed, undefined, isKit);
   async function restore(passphrase: string) {
     const file = archive.file;
     const recovery = kit.file;
-    if (!file || !recovery || file.size > 32 * 1024 ** 2 || recovery.size > 8192) {
+    if (!file || !recovery) {
       view.report({ state: 'restore_failed' }, output);
       return;
     }
     await requestVaultPersistence();
     const [backup, text] = await Promise.all([fileBase64(file).catch(() => undefined), readKit(recovery)]);
-    const reply = backup && text ? await ownerMessage({ action: 'owner-restore', backup, kit: text, passphrase }) : { state: 'restore_failed' };
+    const reply = backup && text ? await ownerMessage({ action: 'owner-restore', backup, kit: text, passphrase }) : { state: text ? 'backup_format' : 'recovery_kit_format' };
     if (view.report(reply, output)) await view.reload();
   }
   const filesChosen = () => Boolean(archive.file && kit.file);

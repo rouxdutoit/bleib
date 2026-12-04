@@ -2,14 +2,15 @@
 // Each check reproduces the step a person took and fails on the behaviour the review found.
 // node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 65430; harness ports stay in 65000–65535).
 import assert from 'node:assert/strict';
+import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome } from './chrome-session.mjs';
+import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
@@ -17,7 +18,7 @@ import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mj
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
-const origin = `http://127.0.0.1:${port}`;
+let origin;
 const phrase = 'offline journey fixture passphrase';
 const only = process.argv.find(value => value.startsWith('--only='))?.slice(7).split(',');
 const results = [];
@@ -68,13 +69,26 @@ function serve() {
   };
   refresh();
   addEventListener('hashchange', refresh);
+  if (new URL(location.href).searchParams.has('feedbackDock')) {
+    document.addEventListener('keydown', event => {
+      const editor = event.target;
+      if (!event.isTrusted || event.key !== 'Enter' || event.shiftKey || !editor.matches('.composer-dock [contenteditable]')) return;
+      event.preventDefault();
+      window.events.push({ type: 'user-enter', value: editor.innerText });
+      editor.replaceChildren();
+      editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      document.querySelectorAll('.greeting, .greeting-note').forEach(node => node.remove());
+      document.querySelector('.composer-dock').classList.remove('centred');
+      history.pushState({}, '', '/chatgpt/c/feedback-dock');
+    });
+  }
 </script></main>`));
   });
   server.listen(port, '127.0.0.1');
   return server;
 }
 
-async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light' } = {}) {
+async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light', beforeImport } = {}) {
   const de = locale === 'de-DE';
   const browser = await brandedChrome(locale, color, true);
   await browser.context.route(/^https?:\/\//u, route =>
@@ -88,6 +102,8 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await byName(owner, de ? 'Dein bleib erstellen' : 'Create Your bleib').click();
+  if (beforeImport) await beforeImport(owner);
+  else await chooseChatFeedback(owner, 'full');
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring your memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
@@ -99,12 +115,347 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   return { browser, context: browser.context, owner, base, call };
 }
 
-async function chat(context, site = 'chatgpt') {
+async function chat(context, site = 'chatgpt', query = '') {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(origin + fixturePaths[site].chat);
+  await page.goto(origin + fixturePaths[site].chat + query);
   await page.locator('html > div[popover]').waitFor({ state: 'attached' });
   return page;
+}
+
+const feedbackWords = {
+  en: { opener: 'Preview Chat Notifications', dialog: 'Chat notifications', done: 'Done', cancel: 'Cancel',
+    quiet: 'Quiet', logo: 'Icon', full: 'Details', context: 'I usually cook for two.' },
+  de: { opener: 'Hinweise im Chat ansehen', dialog: 'Hinweise im Chat', done: 'Fertig', cancel: 'Abbrechen',
+    quiet: 'Leise', logo: 'Symbol', full: 'Details', context: 'Ich koche meistens für zwei.' },
+};
+
+const savedFeedback = owner => owner.evaluate(async () => (await chrome.storage.local.get('chatFeedback')).chatFeedback);
+
+async function openFeedbackPreview(page, words, scope = page) {
+  const opener = byName(scope, words.opener);
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: words.dialog, exact: true });
+  await dialog.waitFor();
+  return { opener, dialog };
+}
+
+async function checkFeedbackPreview(dialog, words, mode) {
+  const stage = dialog.locator(`[data-feedback-preview][data-mode="${mode}"]`);
+  await stage.waitFor();
+  const selector = dialog.getByRole('group', { name: words.dialog, exact: true });
+  assert.equal(await selector.getByRole('radio', { name: words[mode], exact: true }).isChecked(), true);
+  const [controls, sample] = await Promise.all([selector.boundingBox(), stage.boundingBox()]);
+  assert.ok(controls && sample && controls.y + controls.height <= sample.y, 'the selector is not above the sample');
+  assert.equal(await stage.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+      .every(width => width === '0px');
+  }), true, 'the sample background still has an outline');
+  const draft = stage.locator('[data-feedback-draft]');
+  const notice = stage.locator('.automatic-add-notice');
+  await draft.waitFor();
+  const context = draft.locator('[data-feedback-context]');
+  assert.ok((await context.innerText()).includes(words.context), 'the preview is missing the added context');
+  const reduced = await context.evaluate(node => ({
+    active: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    animations: node.getAnimations().length,
+    opacity: Number(getComputedStyle(node).opacity),
+  }));
+  if (reduced.active) {
+    assert.equal(reduced.animations, 0, 'the context animates with reduced motion');
+    assert.equal(reduced.opacity, 1, 'reduced motion does not show the context immediately');
+  }
+  if (mode === 'quiet') {
+    assert.equal(await notice.count(), 0, 'quiet preview contains a notification');
+  } else {
+    const expanded = mode === 'full';
+    await notice.waitFor();
+    if (reduced.active) {
+      const arrival = stage.locator('.feedback-preview-arrival');
+      assert.deepEqual(await arrival.evaluate(node => ({
+        opacity: Number(getComputedStyle(node).opacity), animations: node.getAnimations().length,
+      })), { opacity: 1, animations: 0 }, 'reduced motion does not show the notice immediately');
+    }
+    const toggle = notice.locator('.automatic-add-toggle');
+    const details = notice.locator('.automatic-add-details .bleib-card');
+    assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded));
+    assert.equal(await details.isVisible(), expanded, 'the preview disagrees with its expanded state');
+    const [above, below] = await Promise.all([(expanded ? details : toggle).boundingBox(), draft.boundingBox()]);
+    assert.ok(above && below && above.y + above.height <= below.y, 'the notification preview is not above the draft');
+  }
+  return { text: await draft.innerText(), bounds: await draft.boundingBox() };
+}
+
+function chooseOnboardingFeedback(mode, locale) {
+  return async owner => {
+    const de = locale === 'de-DE';
+    const words = de ? feedbackWords.de : feedbackWords.en;
+    const step = owner.getByRole('region', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories', exact: true });
+    await byName(step, words.opener).waitFor();
+    assert.equal(await step.getByRole('radio').count(), 0, 'the import page contains inline notification choices');
+    assert.equal(await owner.getByRole('dialog', { name: words.dialog, exact: true }).count(), 0, 'notification choices opened automatically');
+    assert.equal(await savedFeedback(owner), undefined, 'onboarding wrote a preference before any choice');
+    if (mode === 'quiet') {
+      await shot(owner, `feedback-onboarding-${locale}-${mode}`);
+      return;
+    }
+
+    const { opener, dialog } = await openFeedbackPreview(owner, words, step);
+    assert.equal(await dialog.getByRole('radio').count(), 3);
+    const draft = await checkFeedbackPreview(dialog, words, 'quiet');
+    await shot(owner, `feedback-preview-${locale}-quiet`);
+    await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
+    await owner.keyboard.press('ArrowRight');
+    assert.deepEqual(await checkFeedbackPreview(dialog, words, 'logo'), draft, 'switching to Icon shifted or edited the draft');
+    await shot(owner, `feedback-preview-${locale}-logo`);
+    await owner.keyboard.press('ArrowRight');
+    assert.deepEqual(await checkFeedbackPreview(dialog, words, 'full'), draft, 'switching to Details shifted or edited the draft');
+    await shot(owner, `feedback-preview-${locale}-full`);
+
+    const viewport = owner.viewportSize();
+    await owner.setViewportSize({ width: 360, height: 640 });
+    const panel = await dialog.boundingBox();
+    assert.ok(panel && panel.x >= 0 && panel.x + panel.width <= 360, 'the preview is clipped in a narrow window');
+    await checkFeedbackPreview(dialog, words, 'full');
+    const audit = await new AxeBuilder({ page: owner }).include('dialog[open]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    assert.deepEqual(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], 'notification preview accessibility');
+    await shot(owner, `feedback-preview-${locale}-narrow`);
+    await owner.setViewportSize(viewport);
+
+    assert.equal(await savedFeedback(owner), undefined, 'previewing a mode changed the preference');
+    await owner.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await waitFor(() => opener.evaluate(button => button === document.activeElement), 'the preview did not restore focus');
+    assert.equal(await savedFeedback(owner), undefined, 'Escape saved a preview choice');
+
+    await opener.dblclick();
+    await checkFeedbackPreview(dialog, words, 'quiet');
+    assert.equal(await dialog.count(), 1, 'repeated activation opened more than one preview');
+    await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
+    await byName(dialog, words.done).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await savedFeedback(owner), mode, 'Done did not save the selected notification mode');
+    results.push(`${locale}: the optional preview shows three visuals, keeps the sample draft, and Escape discards the choice`);
+  };
+}
+
+async function checkFeedbackSetting(owner, words, mode) {
+  const { dialog } = await openFeedbackPreview(owner, words);
+  await checkFeedbackPreview(dialog, words, mode);
+  await byName(dialog, words.cancel).click();
+  await dialog.waitFor({ state: 'hidden' });
+}
+
+async function openFeedbackSettings({ owner, base }, words, mode) {
+  await owner.goto(base + '/owner.html#settings/appearance');
+  await checkFeedbackSetting(owner, words, mode);
+}
+
+async function checkFeedbackChoice(session, mode, words) {
+  await openFeedbackSettings(session, words, mode);
+  const { owner } = session;
+  await owner.getByRole('button', { name: /^(?:Back to Settings|Zurück zu den Einstellungen)$/u }).click();
+  await owner.locator('[data-settings-pane="overview"] [data-settings-link="appearance"]').click();
+  const { dialog } = await openFeedbackPreview(owner, words);
+  await checkFeedbackPreview(dialog, words, mode);
+  await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
+  await checkFeedbackPreview(dialog, words, 'quiet');
+  await byName(dialog, words.cancel).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await savedFeedback(owner), mode, 'Cancel saved a new choice in Appearance');
+  await owner.reload();
+  await checkFeedbackSetting(owner, words, mode);
+  results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
+}
+
+async function checkFeedbackMotion({ owner, base }) {
+  const words = feedbackWords.en;
+  await owner.goto(base + '/owner.html#settings/appearance');
+  await owner.emulateMedia({ reducedMotion: 'no-preference' });
+  const { dialog } = await openFeedbackPreview(owner, words);
+  const stage = dialog.locator('[data-feedback-preview]');
+  const draft = stage.locator('[data-feedback-draft]');
+  const context = draft.locator('[data-feedback-context]');
+  await context.waitFor();
+  const bounds = await draft.boundingBox();
+  const checkAnimation = async mode => {
+    assert.equal(await stage.getAttribute('data-mode'), mode);
+    const motion = await stage.evaluate(node => {
+      const read = selector => [...node.querySelectorAll(selector)].flatMap(element => element.getAnimations().map(animation => {
+        const { delay, duration, iterations } = animation.effect.getTiming();
+        const frames = animation.effect.getKeyframes();
+        return { delay, duration, iterations, from: Number(frames[0].opacity), to: Number(frames.at(-1).opacity) };
+      }).filter(animation => Number.isFinite(animation.from) && Number.isFinite(animation.to)));
+      return { context: read('[data-feedback-context]'), arrival: read('.feedback-preview-arrival') };
+    });
+    assert.equal(motion.context.length, 1, `${mode} should animate the context once`);
+    const [addition] = motion.context;
+    assert.ok(addition.duration > 0 && addition.iterations === 1 && addition.from === 0 && addition.to === 1,
+      `${mode} does not reveal the context once`);
+    if (mode === 'quiet') assert.equal(motion.arrival.length, 0, 'Quiet still animates a notification');
+    else {
+      assert.equal(motion.arrival.length, 1, `${mode} should animate the notice once`);
+      const [arrival] = motion.arrival;
+      assert.ok(arrival.duration > 0 && arrival.iterations === 1 && arrival.from === 0 && arrival.to === 1,
+        `${mode} does not reveal the notice once`);
+      assert.ok(arrival.delay < addition.delay, `${mode} shows the context before the notice`);
+    }
+    assert.deepEqual(await draft.boundingBox(), bounds, 'the animation shifts the draft');
+  };
+  const contextVisible = () => context.evaluate(node => Number(getComputedStyle(node).opacity) === 1);
+  await checkAnimation('quiet');
+  await waitFor(contextVisible, 'the context did not finish appearing in Quiet');
+  await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
+  await owner.keyboard.press('ArrowRight');
+  await checkAnimation('logo');
+  const leaving = await context.elementHandle();
+  await owner.keyboard.press('ArrowRight');
+  assert.equal(await leaving.evaluate(node => node.isConnected), false, 'a previous animation can still affect the draft');
+  await checkAnimation('full');
+  await waitFor(contextVisible, 'the latest context did not finish appearing after a rapid switch');
+  await checkFeedbackPreview(dialog, words, 'full');
+  await byName(dialog, words.cancel).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await savedFeedback(owner), undefined, 'previewing and canceling motion saved a choice');
+
+  await owner.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+  await checkFeedbackSetting(owner, words, 'quiet');
+  results.push('Notification preview: the selector is above a borderless sample, motion replays in sequence, and reduced motion shows the complete draft immediately');
+}
+
+async function checkChatFeedback(session) {
+  const { owner, context, call } = session;
+  const editorFor = page => page.getByRole('textbox', { name: 'Message', exact: true });
+  const words = feedbackWords.en;
+  await openFeedbackSettings(session, words, 'quiet');
+  const setFeedback = async mode => {
+    const { dialog } = await openFeedbackPreview(owner, words);
+    await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
+    await byName(dialog, words.done).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await savedFeedback(owner), mode, `Appearance did not save ${mode}`);
+  };
+  await owner.reload();
+  await checkFeedbackSetting(owner, words, 'quiet');
+
+  // Follow the existing authorization path so the automatic draft and its receipt exercise the real policy.
+  const plans = ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May', 'Plan a weekend in Copenhagen'];
+  for (const [index, plan] of plans.entries()) {
+    const ai = await chat(context);
+    const editor = editorFor(ai);
+    await editor.click();
+    await ai.keyboard.type(plan, { delay: 15 });
+    const add = byName(ai, index === 2 ? 'Always Add' : 'Add');
+    await add.click({ timeout: 8000 }).catch(async error => {
+      throw new Error(`Missing authorization for ${plan}: ${await ai.locator('aside.surface').allInnerTexts()}`, { cause: error });
+    });
+    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), 'the approved travel context stayed out of the draft');
+    await ai.close();
+  }
+  assert.equal((await call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
+
+  for (const mode of ['quiet', 'logo', 'full']) {
+    if (mode !== 'quiet') {
+      await setFeedback(mode);
+      await owner.reload();
+      await checkFeedbackSetting(owner, words, mode);
+    }
+
+    const ai = await chat(context, 'chatgpt', '?feedbackDock=1&greeting=centred');
+    const editor = editorFor(ai);
+    const notice = ai.locator('.automatic-add-notice');
+    const toggle = notice.locator('.automatic-add-toggle');
+    const details = notice.locator('.automatic-add-details');
+    const composer = ai.locator('form[data-type="unified-composer"]');
+    await editor.focus();
+    assert.equal(await ai.locator('.composer-use:visible').count(), 0, `${mode} has a resting icon`);
+    const checkNotice = async () => {
+      if (mode === 'quiet') {
+        assert.equal(await notice.count(), 0, 'quiet renders automatic feedback');
+        assert.equal(await ai.locator('.composer-use:visible').count(), 0, 'quiet renders a logo');
+        return;
+      }
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'), String(mode === 'full'));
+      if (mode === 'logo') {
+        assert.equal(await details.evaluate(node => node.inert), true);
+        await toggle.click();
+      }
+      const card = details.locator('.bleib-card');
+      await card.waitFor();
+      const [shown, input] = await Promise.all([card.boundingBox(), composer.boundingBox()]);
+      assert.ok(Math.abs(input.y - shown.y - shown.height - 8) < 1, `${mode} feedback is not 8px above the composer`);
+      assert.ok(Math.abs(input.x - shown.x) < 1 && Math.abs(input.width - shown.width) < 1, `${mode} feedback does not align with the composer`);
+      assert.equal(await card.getByRole('button', { name: 'View Receipt', exact: true }).count(), 0);
+      if (mode === 'logo') await toggle.press('Escape');
+    };
+    await editor.pressSequentially('Plan a long weekend in Amsterdam.');
+    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), `${mode} did not add opted-in context`);
+    await checkNotice();
+    await shot(ai, `feedback-${mode}-centred`);
+    const before = await composer.boundingBox();
+    await editor.press('Enter');
+    await ai.waitForURL(/\/chatgpt\/c\/feedback-dock$/u);
+    assert.ok((await composer.boundingBox()).y > before.y + 100, 'pressing Enter did not dock the composer');
+    assert.equal(await editor.innerText(), '');
+    assert.deepEqual(await ai.evaluate(() => window.events.filter(event => event.type === 'user-enter' || event.type === 'script-send').map(event => event.type)), ['user-enter']);
+    await waitFor(async () => receiptList(await call({ action: 'receipts', offset: 0 }))[0]?.insertion === 'sent', 'the trusted Enter did not mark the receipt sent');
+    await editor.pressSequentially('Plan a weekend in Vienna.');
+    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), `${mode} lost automatic context after Enter`);
+    await checkNotice();
+    await shot(ai, `feedback-${mode}-docked`);
+    if (mode === 'full') {
+      const draft = await editor.innerText();
+      const latest = async () => receiptList(await call({ action: 'receipts', offset: 0 }))[0];
+      const { receipt_id: receipt } = await latest();
+      await setFeedback('logo');
+      await waitFor(async () => await toggle.getAttribute('aria-expanded') === 'false', 'changing to Small icon did not collapse the open notice');
+      assert.equal(await details.evaluate(node => node.inert), true);
+      await setFeedback('quiet');
+      await notice.waitFor({ state: 'detached' });
+      await setFeedback('full');
+      assert.equal(await notice.count(), 0, 'returning to Full revived old feedback');
+      assert.equal(await editor.innerText(), draft, 'changing notifications altered the open draft');
+      assert.equal((await latest()).receipt_id, receipt, 'changing notifications altered the Activity receipt');
+      results.push('An open notification collapses or disappears immediately; changing modes keeps the draft and Activity receipt');
+    }
+    await ai.close();
+
+    const privateChat = await chat(context);
+    const privateDraft = editorFor(privateChat);
+    await privateDraft.pressSequentially('Plan a hike for this weekend.');
+    const frame = await askFrame(privateChat);
+    await frame.getByRole('button', { name: 'Share', exact: true }).waitFor();
+    assert.doesNotMatch(await privateDraft.innerText(), /asthma/u, `${mode} touched private content before consent`);
+    await shot(privateChat, `feedback-${mode}-private`);
+    await privateDraft.fill('');
+    await waitFor(() => frame.isDetached(), `${mode} did not cancel its private ask after clearing the composer`);
+    await privateDraft.pressSequentially('My key is ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');
+    const keyWarning = privateChat.getByRole('heading', { name: 'Possible API key', exact: true });
+    await keyWarning.waitFor();
+    assert.doesNotMatch(await privateDraft.innerText(), /^(?:About me|I have asthma)/u, `${mode} mixed saved context into a credential draft`);
+    if (mode === 'full') {
+      await byName(privateChat, 'Not Now').click();
+      await keyWarning.waitFor({ state: 'hidden' });
+      await privateDraft.press('Control+a');
+      await privateChat.keyboard.insertText('My other key is ghp_' + 'z1Y2x3W4v5U6t7S8r9Q0p1O2n3M4l5K6j7I8' + ' ordinary'.repeat(2500));
+      await keyWarning.waitFor();
+      await byName(privateChat, 'Not Now').click();
+      await privateDraft.press('End');
+      await privateChat.keyboard.type('!');
+      await keyWarning.waitFor();
+      await byName(privateChat, 'Replace with Placeholder').click();
+      await privateChat.getByText('Replaced in this draft.', { exact: true }).waitFor();
+      assert.match(await privateDraft.innerText(), /\[API key removed\]/u);
+      await privateDraft.press('End');
+      await privateChat.keyboard.type('?');
+      await privateChat.getByRole('heading', { name: 'Only the start of this long draft was checked.', exact: true }).waitFor();
+      results.push('A second synthetic API key still warns after dismissal, including in the checked start of a long draft');
+    }
+    await privateChat.close();
+    results.push(`${mode}: automatic sharing before and after trusted Enter, private cancellation, and API-key warning`);
+  }
 }
 
 const rows = owner => owner.locator('.memory-row');
@@ -335,17 +686,19 @@ async function e3({ owner, context, base, call }) {
   assert.equal(after.run.expires, before.run.expires, 'the expiry regression changed storage instead of advancing the owner clock');
   assert.ok(after.now > after.run.expires);
   assert.doesNotMatch(await sheet.innerText(), /Reading…|Waiting/u, 'the expired owner sheet kept its running copy');
-  await byName(sheet, 'Continue').waitFor();
-  await byName(sheet, 'Not Now').waitFor();
-  assert.equal(await byName(sheet, 'Close').count(), 0, 'expiry still offers the active-run Close action');
+  await sheet.getByText('The import took too long in ChatGPT.', { exact: true }).waitFor();
+  const retry = byName(sheet, 'Ask Again');
+  await retry.waitFor();
+  await byName(sheet, 'Close').waitFor();
+  assert.equal(await byName(sheet, 'Continue').count(), 0, 'expiry still offers the old Continue action');
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a no-answer expiry saved memories');
   assert.doesNotMatch(await sheet.innerText(), /Your AIs remember nothing about you\./u, 'no answer became an empty success');
   const settledCopy = await sheet.locator('.import-checklist-row .cell-copy').first().elementHandle();
-  await byName(sheet, 'Continue').focus();
+  await retry.focus();
   await owner.clock.fastForward(5000);
   assert.equal(await settledCopy.evaluate(node => node.isConnected), true, 'the expired sheet kept rebuilding its rows');
-  assert.equal(await byName(sheet, 'Continue').evaluate(node => document.activeElement === node), true, 'the expired sheet lost keyboard focus');
-  results.push('An unchanged no-answer deadline retires Reading and Close, offers Continue/Not Now and saves no memories');
+  assert.equal(await retry.evaluate(node => document.activeElement === node), true, 'the expired sheet lost keyboard focus');
+  results.push('An unchanged no-answer deadline retires Reading, explains the timeout and offers Ask Again without saving memories');
 }
 
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
@@ -675,6 +1028,9 @@ async function p19({ owner, context, base }) {
   await ai.close();
   await owner.reload();
   await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  const weekly = owner.locator('.weekly-widget');
+  await weekly.getByText('AI websites could read content from 1 draft insertion.', { exact: true }).waitFor();
+  assert.equal(await weekly.locator('.weekly-total').count(), 0, 'an unsent insertion appears in the sent total');
   const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
     const box = item.getBoundingClientRect();
     return [box.height, box.y + box.height / 2];
@@ -774,7 +1130,7 @@ async function c16({ owner, base }) {
 }
 
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
-async function a4({ context, call }) {
+async function a4({ context, owner, call }) {
   const first = await chat(context, 'chatgpt');
   await first.getByRole('textbox', { name: 'Message' }).click();
   await first.keyboard.type('What should I cook tonight?', { delay: 15 });
@@ -786,11 +1142,8 @@ async function a4({ context, call }) {
   context.on('page', page => opened.push(page));
   const editor = ai.getByRole('textbox', { name: 'Message' });
   await editor.click();
-  const key = ai.locator('aside .composer-use');
-  await key.waitFor();
-  await waitFor(async () => (await key.getAttribute('aria-haspopup')) !== null || await ai.locator('aside .composer-status-anchor .composer-use').count(),
-    'A P0-4: Use from bleib has nothing to list in place');
-  await key.click();
+  assert.equal(await ai.locator('aside .composer-use:visible').count(), 0);
+  await invokeAddDetails(owner, ai);
   const menu = ai.getByRole('menu');
   await menu.getByText('From Your bleib', { exact: true }).waitFor();
   await shot(ai, 'a4-menu');
@@ -906,9 +1259,8 @@ async function a8({ context, base, call }) {
     return text;
   };
   const sent = await add('chatgpt', 'What should I cook tonight?');
-  await byName(sent, 'View Receipt').click();
-  await sent.getByText('Added to a draft · not sent', { exact: true }).waitFor();
-  await sent.keyboard.press('Escape');
+  assert.equal(await byName(sent, 'View Receipt').count(),0,'Added still exposes a receipt action');
+  assert.equal(receiptList(await call({action:'receipts'}))[0]?.insertion,'unsent');
   await sent.locator('#provider-send').click();
   await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'sent', 'P1-8: Send is never recorded');
   await sent.close();
@@ -1056,6 +1408,13 @@ async function f16({ context }) {
 }
 
 const checks = {
+  'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
+    memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
+  'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }),
+    run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
+  'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
+    run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
+  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US') }), run: checkFeedbackMotion },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },
@@ -1086,6 +1445,7 @@ const checks = {
 
 const server = serve();
 await once(server, 'listening');
+origin = `http://127.0.0.1:${server.address().port}`;
 try {
   if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit',
     env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'fixture' } });

@@ -1,14 +1,15 @@
 import { element, iconButton } from './elements';
 import { mark } from './icons';
 
-export function automaticAddNotice(card: HTMLElement, label: string, changed: (expanded: boolean) => void = () => {}) {
+export function automaticAddNotice(card: HTMLElement, label: string,
+  changed: (expanded: boolean, fromUser: boolean) => void = () => {}) {
   const root = element('div', '', 'automatic-add-notice');
   const details = element('div', '', 'automatic-add-details');
   details.id = `automatic-add-details-${crypto.randomUUID()}`;
   details.append(card);
 
   const toggle = iconButton(label, mark(), () => {
-    if (!collapse()) setExpanded(true);
+    setExpanded(details.inert, true);
   });
   toggle.classList.add('automatic-add-toggle');
   toggle.setAttribute('aria-controls', details.id);
@@ -18,18 +19,18 @@ export function automaticAddNotice(card: HTMLElement, label: string, changed: (e
     if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape' && collapse()) event.preventDefault();
   });
 
-  function setExpanded(expanded: boolean) {
+  function setExpanded(expanded: boolean, fromUser = false) {
+    if (!expanded && details.matches(':focus-within')) toggle.focus({ preventScroll: true });
     toggle.setAttribute('aria-expanded', String(expanded));
     details.inert = !expanded;
-    if (root.isConnected) changed(expanded);
+    if (root.isConnected) changed(expanded, fromUser);
   }
 
   function collapse() {
     if (details.inert) return false;
-    if (details.matches(':focus-within')) toggle.focus({ preventScroll: true });
     setExpanded(false);
     return true;
   }
 
-  return { root, toggle, collapse };
+  return { root, toggle, setExpanded, collapse };
 }

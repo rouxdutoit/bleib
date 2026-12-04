@@ -56,7 +56,7 @@ export class McpBridge {
   private starting = false;
   private queued = 0;
   private fileWriter = false;
-  // A host that announces skills also keeps ~/.agents/skills/bleib-rules current for Codex and Gemini CLI.
+  // A compatible host can update an app-specific skill folder.
   private skillWriter = false;
   private synced: Record<string, string> = {};
   private writing = new Map<string, { agent: string; digest: string; name: string }>();

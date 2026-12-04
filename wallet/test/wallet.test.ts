@@ -1,3 +1,4 @@
+import { parseRecoveryKit, requireHybridAgeHeader } from '../src/age.js';
 import { constants } from 'node:fs';
 import { lstat, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -59,7 +60,7 @@ describe('crypto and wallet storage', { timeout: 15_000 }, () => {
     expect(await unwrapIdentity(envelope, passphrase)).toBe(identity);
     await expect(unwrapIdentity(envelope, 'synthetic wrong passphrase')).rejects.toThrow('could not unlock');
     const ciphertext = await seal(await identityToRecipient(identity), 'A private synthetic sentence.');
-    expect(Buffer.from(ciphertext).toString('utf8')).toMatch(/^age-encryption.org\/v1\n/);
+    expect(() => requireHybridAgeHeader(ciphertext)).not.toThrow();
     expect(await unseal(identity, ciphertext)).toBe('A private synthetic sentence.');
     await expect(unseal(await generateIdentity(), ciphertext)).rejects.toThrow();
     ciphertext[ciphertext.length - 1]! ^= 1;
@@ -72,7 +73,7 @@ describe('crypto and wallet storage', { timeout: 15_000 }, () => {
       expect((await lstat(x.home)).mode & 0o777).toBe(0o700);
       expect((await lstat(x.kit)).mode & 0o777).toBe(0o600);
       await x.wallet.importWorkspace(fixture('openclaw'), 'openclaw');
-      const kitIdentity = /Recovery key: (\S+)/.exec(x.recovery)![1]!;
+      const kitIdentity = parseRecoveryKit(x.recovery)!;
       const newPassphrase = 'fresh synthetic sesame phrase';
       await expect(x.wallet.recover(await generateIdentity(), newPassphrase)).rejects.toThrow('does not belong');
       await x.wallet.recover(kitIdentity, newPassphrase);
@@ -117,7 +118,7 @@ describe('crypto and wallet storage', { timeout: 15_000 }, () => {
       const files = await filesBelow(x.home);
       expect(files.filter(file => file.endsWith('.md.age'))).toHaveLength(5);
       const secrets = [passphrase, 'The release is named Cedar', 'MEMORY-PAPAYA-618', 'jasmine',
-        'AGENT-MARKER', 'SUGGESTION-CLOVE', credential, code, 'AGE-SECRET-KEY-1'];
+        'AGENT-MARKER', 'SUGGESTION-CLOVE', credential, code, 'AGE-SECRET-KEY-PQ-1'];
       for (const file of files) {
         expect((await lstat(file)).mode & 0o777).toBe(0o600);
         const bytes = await readFile(file);

@@ -19,6 +19,7 @@ import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-
 import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { chooseChatFeedback } from './first-import.mjs';
 
 const places = ['chatgpt', 'claude', 'gemini'];
 const brands = ['ChatGPT', 'Claude', 'Gemini'];
@@ -212,6 +213,7 @@ async function openOwner(locale) {
   // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
   await page.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
+  if (axOwner !== '7') await chooseChatFeedback(page, 'full');
   return page;
 }
 
@@ -392,11 +394,18 @@ async function importRun(page, locale) {
     }
     // Finding 3: bleib sends its question itself, once, at a person's pace, and the person never presses Send.
     const card = ai.locator('aside > .tour-card');
-    await card.getByText(t(`Asking ${provider} what it remembers…`, `bleib fragt ${provider}, was es sich gemerkt hat …`), { exact: true })
+    await card.getByText(t(`Press Send, and bleib reads ${provider}’s answer.`, `Drück auf Senden. Dann liest bleib die Antwort von ${provider}.`), { exact: true })
       .or(card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true })).waitFor({ timeout: 15_000 });
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send the prompt in ${site}`, 10_000);
     const sent = await ai.evaluate(() => window.events.filter(event => event.type === 'input' && event.value).at(-1)?.value ?? '');
     assert.match(sent, /bleib-import/u, `${site}: bleib sent something other than its prompt`);
+    assert.match(sent, de ? /Ausnahmen/u : /exceptions/u, `${site}: the prompt preserves exceptions`);
+    const example = JSON.parse(sent.slice(sent.indexOf('{')));
+    assert.equal(example.version, 2, `${site}: the prompt asks for v2`);
+    assert.deepEqual(example.memories, [{
+      text: t('I have asthma.', 'Ich habe Asthma.'), hints: ['breathing', 'Atmung'],
+      source: 'told', since: '2024', sensitive: 'health',
+    }]);
     assert.equal(await ai.evaluate(() => window.events.some(event => event.type === 'user-send')), false);
     await card.getByText(t(`Reading ${provider}’s answer…`, `bleib liest die Antwort von ${provider} …`), { exact: true }).waitFor();
     await checkTourCard(ai, site);
@@ -425,8 +434,9 @@ async function importRun(page, locale) {
       const sheet = fresh.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
       await row(sheet, names[0]).getByText(primary ? t('1 found', '1 gefunden') : t('Paste the answer in bleib', 'Antwort in bleib einfügen'), { exact: true }).waitFor();
       await row(sheet, names.at(-1)).getByText(t('Waiting', 'Wartet'), { exact: true }).waitFor();
-      assert.equal(await sheet.getByText(t('Reading…', 'Wird gelesen …'), { exact: true }).count() + await sheet.getByText(t('Opening…', 'Wird geöffnet …'), { exact: true }).count(), 1,
-        'only the AI bleib is asking says so');
+      const active = sheet.getByText(t(/^(?:Reading…|Opening…|Waiting for Send)$/u, /^(?:Wird gelesen …|Wird geöffnet …|Wartet auf Senden)$/u));
+      await active.waitFor();
+      assert.equal(await active.count(), 1, 'only the AI bleib is asking says so');
       await capture(fresh, locale, 'ap-run-progress');
       await fresh.close();
     }
@@ -463,8 +473,8 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     assert.equal(await sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.'), exact: true }).isChecked(), true);
     assert.equal(await sheet.getByRole('checkbox', { name: answer.preferences[0], exact: true }).isChecked(), true);
     if (!primary) {
-      // The line bleib couldn't read waits behind Show Unread Line; fixing it in place adds it, and the line says all is in.
-      assert.equal(await sheet.locator('.sheet-note').textContent(), words.partLine);
+      // A line bleib couldn't read waits behind Show Unread Line. Fixing it adds it to the staged selection.
+      assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
       await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
       await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
       assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
@@ -499,20 +509,19 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
   for (const items of Object.values(expected.groups)) for (const item of items) {
     if (!(expected.known ?? []).includes(item)) assert.ok(!waiting.includes(item), `the reveal saved "${item}" before the person chose`);
   }
-  // Not Now carries on for one AI per language (Gemini in English, Claude in German, by Escape); the rest switch off.
+  // Gemini in English saves without switching off Memory. Escape in German skips Claude's unsaved review.
   const later = !primary && (de ? site === 'claude' : site === 'gemini');
   clicks.bringIn++;
   if (later) {
     if (de) await page.keyboard.press('Escape');
     else await byName(sheet, words.notNow).click();
     await sheet.waitFor({ state: 'detached' });
-    assert.equal((await memoryChoices(page))[site], 'later', 'Not Now leaves that AI’s Memory as it was');
-    assert.doesNotMatch(ai.url(), /settings|personalization|saved-info/iu, 'Not Now never opens the AI’s settings');
+    assert.equal((await memoryChoices(page))[site], de ? undefined : 'later', 'The AI’s Memory setting was left alone');
+    assert.doesNotMatch(ai.url(), /settings|personalization|saved-info/iu, 'Leaving Memory on never opens the AI’s settings');
     const kept = await titles();
-    // Exactly the ticked rows: a past question waits unticked (finding 8), and Claude's conflict keeps what bleib had.
-    for (const [group, items] of Object.entries(expected.groups)) for (const item of items) {
-      const ticked = group !== 'asked' && item !== (site === 'claude' ? answer.memories[0] : undefined);
-      assert.equal(kept.includes(item), ticked, `Not Now ${ticked ? 'left out' : 'saved'} "${item}"`);
+    if (de) assert.deepEqual(kept, waiting, 'Escape leaves the wallet as it was');
+    else for (const [group, items] of Object.entries(expected.groups)) for (const item of items) {
+      assert.equal(kept.includes(item), group !== 'asked', `Leave Memory On respects the selection for “${item}”`);
     }
     flows++;
     return;
@@ -566,6 +575,7 @@ async function importSummary(page, locale, run, names, tabs, own, ownClaude, cli
   for (const [index, site] of run.entries()) {
     const switched = primary || !(de ? site === 'claude' : site === 'gemini');
     if (switched) await row(names[index]).getByText(new RegExp(t(`(?:kept|Nothing new) · ${names[index]}’s memory is off$`, `(?:behalten|Nichts Neues) · Das Gedächtnis von ${names[index]} ist aus$`), 'u')).waitFor();
+    else if (de) await row(names[index]).getByText('Nicht genutzt', { exact: true }).waitFor();
     else await row(names[index]).getByRole('button', { name: revealWords(locale, names[index]).primary, exact: true }).waitFor();
   }
   await capture(page, locale, 'ap-summary');
@@ -759,8 +769,12 @@ async function firefoxStatus(match) {
     for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
       // A tab the run closes (bleib gives its tabs back at the end) can vanish between the list and the switch.
       if (!await driver.call('WebDriver:SwitchToWindow', { handle }).then(() => true, () => false)) continue;
-      const { value: href } = await driver.call('WebDriver:GetCurrentURL');
-      const url = new URL(href);
+      const address = await driver.call('WebDriver:GetCurrentURL').catch(error => {
+        if (/Browsing context has been discarded/u.test(error.message)) return undefined;
+        throw error;
+      });
+      if (!address) continue;
+      const url = new URL(address.value);
       const text = url.protocol !== 'moz-extension:' ? null : url.hash.startsWith('#ap-fixture=')
         ? decodeURIComponent(url.hash.slice('#ap-fixture='.length)) : url.searchParams.get('fixture');
       if (!text) continue;
@@ -934,7 +948,7 @@ async function draftGuard(ai, editor, prefix) {
   await replace.click();
   const placeholder = t('[API key removed]', '[API-Schlüssel entfernt]');
   assert.equal(await editor.innerText(), placeholder);
-  await ai.getByRole('heading', { name: t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.'), exact: true }).waitFor();
+  await ai.getByRole('heading', { name: t('Replaced in this draft.', 'In diesem Entwurf ersetzt.'), exact: true }).waitFor();
   await ai.screenshot({ path: join(output, 'guard', prefix + '-replaced.png') });
   await byName(ai, t('Undo', 'Rückgängig')).click();
   assert.equal(await editor.innerText(), token);
@@ -1095,34 +1109,27 @@ async function dailyMoments(owner, locale) {
     if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
     await ai.screenshot({ path: join(output, 'moments', id + '-added.png') });
     if (axDaily === '14' || !axDaily && width === 1280) {
-      const view = byName(ai, t('View Receipt', 'Beleg ansehen'));
-      await view.press('Enter');
-      const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
-      await peek.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
-      await expectDockedTell(ai, '.chat-receipt-tell:popover-open');
-      if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
-      await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      // What was added shows inline, with no disclosure to open (loop 1 P1-5).
-      const disclosed = await editor.innerText();
-      await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
-      if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
-      const receiptAudit = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-      assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
-      scans++;
-      await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await ai.keyboard.press('Escape');
-      assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
-      await view.click();
-      const chip = peek;
-      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'In Aktivität öffnen') }).click());
-      const activity = opened.page;
-      await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
+      assert.equal(await byName(ai,t('View Receipt','Beleg ansehen')).count(),0);
+      assert.equal(await ai.locator('.receipt-popover').count(),0);
+      const stored=(await command(owner,{action:'receipts',offset:0})).value.items[0];
+      assert.equal(stored.insertion,'unsent');
+      assert.equal(stored.content,(await editor.innerText()).split('\n')[0]);
+      // Activity remains the owner route for the exact committed receipt.
+      const activity=await context.newPage();
+      await activity.goto(new URL('#receipt/'+stored.receipt_id,owner.url()).href);
       await activity.emulateMedia({ colorScheme: color });
       await activity.setViewportSize({ width, height });
       await activity.locator('.receipt-card').waitFor();
       assert.equal(await activity.locator('.receipt-card').count(), 1);
+      await activity.getByText(t('Added to a draft · not sent','Zu einem Entwurf hinzugefügt · nicht gesendet'),{exact:true}).waitFor();
+      const exact=activity.locator('.receipt-disclosure').filter({has:activity.locator('.receipt-exact')});
+      await exact.locator('summary').click();
+      assert.equal(await exact.locator('.receipt-exact').textContent(),stored.content);
+      const receiptAudit=await new AxeBuilder({page:activity}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+      assert.deepEqual(receiptAudit.violations.map(item=>item.id),[]);
+      scans++;
       await activity.screenshot({ path: join(output, 'moments', id + '-activity.png') });
-      await leaveOwner(opened);
+      await activity.close();
       await ai.bringToFront();
       if (axDaily === '14') { await ai.close(); continue; }
     }
@@ -1516,20 +1523,29 @@ async function dialogFixture(page, locale) {
 }
 
 async function importEdges(owner) {
+  const finishSkippedImport = async () => {
+    const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+    await sheet.getByText('No memories were imported.', { exact: true }).waitFor();
+    await byName(sheet, 'Done').click();
+    await sheet.waitFor({ state: 'detached' });
+  };
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out'], ['chatgpt', 'stall'], ['chatgpt', 'temporary']]) {
-    await owner.evaluate(() => localStorage.removeItem('bleib-import-checklist-v2'));
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
     for (const name of brands) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);
     const label = byName(owner, 'Continue');
     mockModes.set(site, mode);
-    const existing = new Set(context.pages());
     const [first] = await Promise.all([context.waitForEvent('page'), label.click()]);
 
-    let ai = first;
+    const ai = first;
     if (mode === 'occupied') {
-      ai = context.pages().find(page => page !== first && !existing.has(page)) ?? await context.waitForEvent('page', page => page !== first);
-      assert.equal(await first.getByRole('textbox', { name: 'Message' }).innerText(), 'My unrelated draft');
+      const editor = first.getByRole('textbox', { name: 'Message' });
+      const line = 'Send or clear your unsent message in Claude so bleib can ask right after.';
+      await first.getByText(line, { exact: true }).waitFor();
+      await owner.getByText(line, { exact: true }).waitFor();
+      assert.equal(await editor.innerText(), 'My unrelated draft');
+      assert.equal(await scriptSends(first), 0);
+      await editor.fill('');
     } else if (mode === 'signed-out') {
       await first.getByText('Sign in, and bleib will pick up from here.', { exact: true }).waitFor();
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
@@ -1549,6 +1565,7 @@ async function importEdges(owner) {
       assert.doesNotMatch(await first.getByRole('textbox', { name: 'Message' }).innerText(), /bleib-import/u, 'bleib wrote into a temporary chat');
       await first.getByRole('button', { name: 'Skip This AI', exact: true }).click();
       await waitFor(() => first.isClosed(), 'bleib left its tab open after Skip (temporary)');
+      await finishSkippedImport();
       mockModes.delete(site);
       flows++;
       continue;
@@ -1556,12 +1573,11 @@ async function importEdges(owner) {
     // bleib sends its prompt itself, once, in the regular chat it waited for, never in the person's own draft.
     await ai.getByText(`Reading ${brands[places.indexOf(site)]}’s answer…`, { exact: true }).waitFor({ timeout: 15_000 });
     await waitFor(async () => await scriptSends(ai) === 1, `bleib did not send its prompt (${mode})`);
-    if (ai !== first) assert.equal(await scriptSends(first), 0, 'bleib sent the person’s own draft');
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
     // The card's × leaves this AI out; with nothing else to ask, the run ends and bleib closes the tabs it opened.
     await ai.getByRole('button', { name: 'Skip This AI', exact: true }).click();
-    await waitFor(() => ai.isClosed() && first.isClosed(), `bleib left its tabs open after Skip (${mode})`);
-    await owner.getByRole('navigation').waitFor();
+    await waitFor(() => ai.isClosed(), `bleib left its tabs open after Skip (${mode})`);
+    await finishSkippedImport();
     flows++;
   }
 }

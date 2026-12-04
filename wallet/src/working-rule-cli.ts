@@ -22,12 +22,12 @@ function browserChoice(value?: string): McpBrowser {
 }
 
 type Ask = (label: string) => Promise<string>;
-type Released = { content: string; skill?: string };
+type Released = { content: string };
 
-// Claude Code alone reads its skill folder, so it gets the block's rules; the shared folder gets only rules for every app.
+// The skill is written only if this app has its own discovery folder.
 function skillContent(client: CodingClient, result: Released, remove?: boolean) {
   if (remove) return '';
-  return client === 'claude-code' ? result.content : result.skill;
+  return client === 'claude-code' || client === 'gemini' ? result.content : undefined;
 }
 
 async function skillChange(client: CodingClient, home: string, project: string | undefined, content: string | undefined) {

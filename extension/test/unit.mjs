@@ -568,8 +568,9 @@ test('production manifests require the passkey host and keep AI sites optional',
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
-    // Re-test of 0.9.11, N20: no clipboard permission; the paste box takes ⌘V or Ctrl+V by itself.
-    assert.deepEqual(manifest.optional_permissions, ['nativeMessaging']);
+    const modes = JSON.parse(await readFile(new URL('../src/import-reply-modes.json', import.meta.url)));
+    const copyOnly = browser === 'chrome' && Object.values(modes).includes(false);
+    assert.deepEqual(manifest.optional_permissions, copyOnly ? ['nativeMessaging', 'clipboardRead'] : ['nativeMessaging']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
@@ -624,7 +625,7 @@ test('Edge listings and artwork meet Partner Center upload limits', async () => 
     ['edge/logo-300.png', 300, 300], ['art/promo-small-440x280.png', 440, 280], ['art/promo-large-1400x560.png', 1400, 560],
   ];
   for (const locale of ['en', 'de']) {
-    for (const screenshot of ['01-your-bleib', '02-import', '03-add', '04-saved', '05-before-you-send']) {
+    for (const screenshot of ['01-your-bleib', '02-import', '03-add', '04-added']) {
       images.push([`art/${locale}/${screenshot}.png`, 1280, 800]);
     }
   }
@@ -693,22 +694,16 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
   globalThis.getComputedStyle = () => ({ visibility: 'visible' });
   try {
     const chatgpt = 'accounts-profile-button';
-    const one = profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_123' });
-    assert.ok(scope('chatgpt', '/', [one]));
-    assert.equal(scope('chatgpt', '/c/thread-a', [one]), scope('chatgpt', '/c/thread-b', [one]));
-    assert.notEqual(scope('chatgpt', '/', [one]), scope('chatgpt', '/', [
-      profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_456' }),
-    ]));
-    assert.equal(scope('chatgpt', '/', [one, one]), undefined);
-    assert.equal(scope('chatgpt', '/g/custom-gpt', [profile(chatgpt, { accountId: 'account_123' })]), undefined);
     const active = { email: 'owner@example.test' };
-    const personal = scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/u/owner')]);
-    const team = scope('chatgpt', '/', [profile(chatgpt, active, '/w/team/owner')]);
-    assert.ok(personal && team);
-    assert.notEqual(personal, team);
-    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, '/u/owner')]), undefined);
-    assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/w/team/owner')]), undefined);
-    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, 'https://example.test/u/owner')]), undefined);
+    const canonical = { accountId: 'owner-1234', workspaceId: 'workspace_123' };
+    const ownLink = profile(chatgpt, canonical, '/w/workspace_123/owner-1234');
+    assert.ok(scope('chatgpt', '/', [ownLink]));
+    assert.equal(scope('chatgpt', '/c/thread-a', [ownLink]), scope('chatgpt', '/c/thread-b', [ownLink]));
+    assert.equal(scope('chatgpt', '/', [ownLink, ownLink]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, canonical, '/w/workspace_456/owner-1234')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, canonical, 'https://example.test/w/workspace_123/owner-1234')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/u/owner')]), undefined);
+    assert.ok(scope('chatgpt', '/', [profile(chatgpt, { accountId: 'owner-1234', workspaceType: 'personal' }, '/u/owner-1234')]));
 
     const claude = 'user-menu-button';
     assert.equal(scope('claude', '/new', [profile(claude, active)]), undefined);
@@ -731,63 +726,32 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
   } finally { globalThis.getComputedStyle = previous; }
 });
 
-// 30 Nov 2026: real ChatGPT carries no account id on its profile button, so bleib reads what the page already draws:
-// the address in the profile control or the account menu it controls, and the workspace switcher's name. An account it
-// still can't name has no recipient (the one question or plain Add), and the answer scopes it to that profile's look.
-test('ChatGPT accounts are told apart by their drawn address, workspace name or the person\'s answer', async () => {
+test('ChatGPT grants require corroborated canonical identity even when workspace names match', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/chat-scope.ts', import.meta.url).pathname],
     bundle: true, format: 'esm', target: 'es2022', define: { FIXTURE_ORIGIN: '""' }, write: false });
-  const { providerRecipient, singleEmail, workspaceName, rememberAnswer } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
-  const node = (selector, { text = '', label = null, controls = null, avatar = null, items = [] } = {}) => ({
-    selector, dataset: {}, tagName: 'BUTTON', isConnected: true, getClientRects: () => [{}], closest: () => null, textContent: text,
-    getAttribute: name => name === 'aria-label' ? label : name === 'aria-controls' ? controls : null,
-    querySelector: () => avatar && { getAttribute: () => avatar },
-    querySelectorAll: () => items,
+  const { providerRecipient } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const control = (id, dataset, href = null) => ({
+    id, dataset, tagName: href ? 'A' : 'BUTTON', isConnected: true, getClientRects: () => [{}], closest: () => null,
+    textContent: 'Same workspace', contains: () => false,
+    getAttribute: name => name === 'data-testid' ? id : name === 'aria-label' ? 'mika@example.test' : name === 'href' ? href : null,
   });
-  const scope = (nodes, menus = {}) => providerRecipient('chatgpt', new URL('https://chatgpt.com/'),
-    { querySelectorAll: selector => nodes.filter(item => selector.includes(item.selector)), getElementById: id => menus[id] });
+  const scope = nodes => providerRecipient('chatgpt', new URL('https://chatgpt.com/'),
+    { querySelectorAll: selector => nodes.filter(item => selector.includes(item.id)) });
+  const primary = 'profile-button', secondary = 'accounts-profile-button';
   const previous = globalThis.getComputedStyle;
   globalThis.getComputedStyle = () => ({ visibility: 'visible' });
   try {
-    assert.equal(singleEmail(['Mika Example', 'mika@example.test', 'MIKA@example.test']), 'mika@example.test');
-    assert.equal(singleEmail(['mika@example.test', 'sam@example.test']), undefined, 'two addresses name no account');
-    assert.equal(singleEmail(['Mika Example', null]), undefined);
-    assert.equal(workspaceName('  Acme   Corp '), 'acme corp');
-    assert.equal(workspaceName('x'.repeat(81)), undefined);
-    const button = 'accounts-profile-button';
-    const mika = scope([node(button, { text: 'Mika Example', controls: 'menu-1' })], { 'menu-1': node('', { text: 'mika@example.test Settings Log out' }) });
-    const sam = scope([node(button, { text: 'Mika Example', controls: 'menu-1' })], { 'menu-1': node('', { text: 'sam@example.test Settings' }) });
-    assert.ok(mika && sam, 'an address in the controlled account menu names the account');
-    assert.notEqual(mika, sam, 'two accounts share a scope');
-    assert.equal(scope([node(button, { label: 'Open profile menu for mika@example.test' })]),
-      scope([node(button, { text: 'mika@example.test' })]), 'the same address read from the label or the text is one account');
-    const acme = scope([node(button, { text: 'mika@example.test' }), node('workspace-switcher', { text: 'Acme Corp' })]);
-    assert.ok(acme);
-    assert.notEqual(acme, scope([node(button, { text: 'mika@example.test' })]), 'work and personal share a scope');
-    assert.notEqual(acme, scope([node(button, { text: 'mika@example.test' }), node('workspace-switcher', { text: 'Other Co' })]));
-    // The workspace named in the account menu's checked item counts as the switcher does.
-    assert.equal(scope([node(button, { text: 'mika@example.test', controls: 'menu-2' })],
-      { 'menu-2': node('', { text: '', items: [{ textContent: 'Acme Corp' }] }) }), acme);
-    // No address: a named workspace scopes by the profile's look; with neither, no account until the person answers.
-    const look = { text: 'Mika Example Plus', avatar: 'https://cdn.example.test/a.png?sig=1' };
-    assert.ok(scope([node(button, look), node('workspace-switcher', { text: 'Acme Corp' })]));
-    assert.equal(scope([node(button, look)]), undefined, 'an unnamed account got a scope without an answer');
-    assert.equal(scope([node(button, look), node(button, look)]), undefined);
-  } finally { globalThis.getComputedStyle = previous; }
-  // The answer is bound to the profile's look: it scopes that look only, and personal and work stay apart.
-  globalThis.getComputedStyle = () => ({ visibility: 'visible' });
-  try {
-    const look = node => ({ selector: 'accounts-profile-button', dataset: {}, tagName: 'BUTTON', isConnected: true, getClientRects: () => [{}],
-      closest: () => null, textContent: node, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] });
-    const root = nodes => ({ querySelectorAll: selector => nodes.filter(item => selector.includes(item.selector)), getElementById: () => undefined });
-    const { createHash } = await import('node:crypto');
-    const fingerprint = text => createHash('sha256').update('chatgpt-profile\0' + text + '\0').digest('hex');
-    rememberAnswer(fingerprint('Mika Example'), 'personal');
-    const personal = providerRecipient('chatgpt', new URL('https://chatgpt.com/'), root([look('Mika Example')]));
-    assert.ok(personal, 'the answer did not scope the account');
-    assert.equal(providerRecipient('chatgpt', new URL('https://chatgpt.com/'), root([look('Sam Other')])), undefined, 'the answer scoped another account');
-    rememberAnswer(fingerprint('Mika Example'), 'work');
-    assert.notEqual(providerRecipient('chatgpt', new URL('https://chatgpt.com/'), root([look('Mika Example')])), personal, 'personal and work share a scope');
+    assert.equal(scope([control(primary, {}), control(secondary, {})]), undefined);
+    assert.equal(scope([control(primary, { email: 'mika@example.test', workspaceId: 'workspace-A' })]), undefined);
+    const first = { accountId: 'mika-account', workspaceId: 'workspace-A' };
+    const second = { ...first, workspaceId: 'workspace-B' };
+    const bound = value => scope([control(primary, value), control(secondary, value)]);
+    assert.ok(bound(first));
+    assert.ok(bound(second));
+    assert.notEqual(bound(first), bound(second));
+    assert.equal(scope([control(primary, first), control(secondary, second)]), undefined);
+    assert.equal(scope([control(primary, first, '/w/workspace-A/other-account'), control(secondary, first)]), undefined);
+    assert.equal(scope([control(primary, { accountId: first.accountId }, '/w/workspace-A/mika-account'), control(secondary, first)]), bound(first));
   } finally { globalThis.getComputedStyle = previous; }
 });
 
@@ -1542,7 +1506,10 @@ for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en'
     assert.deepEqual(read(block(json.replace(memory, 'x'.repeat(501)))).unread, ['x'.repeat(501)]);
     assert.deepEqual(read((de ? 'Erinnerung' : 'memory') + ': <img src=x>'), { facts: [], unread: ['<img src=x>'] });
     assert.throws(() => read('x'.repeat(importLimit + 1)));
-    assert.throws(() => parseImportFile(json.replace('"version":1', '"version":2'), site));
+    const v2 = { ...envelope, version: 2, memories: [{ text: memory, hints: ['Breathing', 'Atmung'],
+      source: 'inferred', since: '2024', sensitive: 'health' }] };
+    assert.deepEqual(parseImportFile(JSON.stringify(v2), site).facts[1], { ...output[1],
+      metadata: { hints: ['breathing', 'atmung'], source: 'inferred', since: '2024', sensitive: 'health' } });
     assert.throws(() => parseImportFile(JSON.stringify({ ...envelope, memories: Array(1001).fill(memory) }), site));
     const prompt = importPrompt(site, language);
     assert.ok(prompt.includes(`"source":"${site}"`));
@@ -1735,7 +1702,8 @@ test('bleib.dev can learn only installation and version, through one exact messa
 });
 
 test('app connection commands use the selected app and this browser ID', async () => {
-  const { appConnectBrowser, appConnectCommand } = await ts('mcp-command');
+  const { appConnectBrowser, appConnectCommand } = await bundle('mcp-command');
+  const { version: walletVersion } = JSON.parse(await readFile(new URL('../../wallet/package.json', import.meta.url), 'utf8'));
   const edge = appConnectBrowser(false, { userAgent: 'Chromium', userAgentData: { brands: [{ brand: 'Microsoft Edge' }] } });
   assert.equal(edge, 'edge');
   assert.equal(appConnectBrowser(false, { userAgent: 'Mozilla/5.0 Chrome/158.0 Edg/158.0' }), 'edge');
@@ -1743,11 +1711,11 @@ test('app connection commands use the selected app and this browser ID', async (
   assert.equal(appConnectBrowser(true, { userAgent: 'Firefox' }), 'firefox');
   for (const app of ['claude-desktop', 'claude-code', 'codex', 'cursor', 'gemini']) {
     assert.equal(appConnectCommand(app, 'chrome', 'abcdefghijklmnopabcdefghijklmnop'),
-      `npx @bleib/wallet connect ${app} --browser chrome --extension-id abcdefghijklmnopabcdefghijklmnop`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser chrome --extension-id abcdefghijklmnopabcdefghijklmnop`);
     assert.equal(appConnectCommand(app, edge, 'ponmlkjihgfedcbaponmlkjihgfedcba'),
-      `npx @bleib/wallet connect ${app} --browser edge --extension-id ponmlkjihgfedcbaponmlkjihgfedcba`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser edge --extension-id ponmlkjihgfedcbaponmlkjihgfedcba`);
     assert.equal(appConnectCommand(app, 'firefox', 'bleib@bleib.dev'),
-      `npx @bleib/wallet connect ${app} --browser firefox --extension-id bleib@bleib.dev`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser firefox --extension-id bleib@bleib.dev`);
   }
   assert.equal(appConnectCommand('cursor', 'chrome', 'bleib@bleib.dev'), undefined);
   assert.equal(appConnectCommand('cursor', 'edge', ''), undefined);
@@ -1892,7 +1860,7 @@ test('tips follow their rules: events, counts, invalidation, one display and a p
 });
 
 test('a receipt shows each purpose task once, as a pill, and leaves the details to the kind pills', async () => {
-  const { purposeTasks } = await bundle('ui/receipt-popover');
+  const { purposeTasks } = await bundle('receipt-purpose');
   assert.deepEqual(purposeTasks('Trip planning → seat on a plane, diet · Dinner → diet · Trip planning → seat'), ['Trip planning', 'Dinner']);
   assert.deepEqual(purposeTasks(''), []);
   assert.deepEqual(purposeTasks(undefined), []);
@@ -1951,7 +1919,7 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['always-add-chosen'] = 1;
   state.events['chat-added'] = 1;
   assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
-  // The Added card already carries View Receipt and the pill's ×, so no tip repeats it (design loop 4 P2-8).
+  // The Added card already carries the pill's ×, so no tip repeats it (design loop 4 P2-8).
   assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
@@ -2163,7 +2131,7 @@ test('the popup drops Bring Your Memories once every AI is in, even after Done c
   assert.equal(checklist.everyAIImported(store, sites), true);
 });
 
-test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
+test('the MCP bridge forwards Gemini skill text only to a host that announced private skill paths', async t => {
   const previousChrome = globalThis.chrome;
   const previousDB = globalThis.indexedDB;
   t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
@@ -2189,7 +2157,7 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
     },
   };
   const { McpBridge } = await bundle('mcp-bridge', { FIREFOX: 'false', FIXTURE_ORIGIN: '""', GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]' });
-  const file = { client: 'codex', id: 'codex-agent', name: 'Codex CLI', digest: 'one', content: '- Rule.', skill: '- Rule.' };
+  const file = { client: 'gemini', id: 'gemini-agent', name: 'Gemini CLI', digest: 'one', content: '- Rule.', skill: '- Rule.' };
   const wallet = { workingRuleFiles: async seen => seen[file.id] === file.digest ? [] : [file] };
   const vault = { ready: async () => wallet, activeNow: () => true };
   const tasks = [];
@@ -2202,17 +2170,18 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   };
 
   const legacy = await connect();
+  await from(legacy, { type: 'working-rule-skills-ready' });
   await from(legacy, { type: 'working-rule-file-ready' });
-  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame), [{ type: 'working-rule-file', client: 'codex', content: '- Rule.' }]);
+  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame), [{ type: 'working-rule-file', client: 'gemini', content: '- Rule.' }]);
   legacy.stop();
 
   const current = await connect();
-  await from(current, { type: 'working-rule-skills-ready' });
+  await from(current, { type: 'working-rule-private-skills-ready' });
   await from(current, { type: 'working-rule-file-ready' });
   assert.deepEqual(host.sent.map(({ id, ...frame }) => frame),
-    [{ type: 'working-rule-files', client: 'codex', content: '- Rule.', skill: '- Rule.' }]);
+    [{ type: 'working-rule-files', client: 'gemini', content: '- Rule.', skill: '- Rule.' }]);
   await from(current, { type: 'working-rule-file-done', id: host.sent[0].id, outcome: 'written' });
-  assert.deepEqual(session['working-rule-files-updated'].names, ['Codex CLI']);
+  assert.deepEqual(session['working-rule-files-updated'].names, ['Gemini CLI']);
   file.digest = 'two';
   await current.syncRules();
   assert.equal(host.sent.at(-1).type, 'working-rule-files');
@@ -2255,7 +2224,7 @@ test('a page that writes storage.local cannot switch the app connection on (loop
   assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
 });
 
-test('Continue asks only for the AIs not yet allowed, never for the clipboard (re-test of 0.9.11, N20)', async t => {
+test('Continue asks for the missing AI sites and requests clipboard access only for a copy-only import', async t => {
   const previousChrome = globalThis.chrome;
   t.after(() => { globalThis.chrome = previousChrome; });
   const requests = [];
@@ -2272,8 +2241,52 @@ test('Continue asks only for the AIs not yet allowed, never for the clipboard (r
   assert.deepEqual(requests, [], 'Continue asked the browser although every chosen AI was already allowed');
   await askAccess(['chatgpt', 'claude', 'gemini'], allowed);
   assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'] }], 'Continue asked for more than the AI still missing');
-  const source = await readFile(new URL('../src/owner-import-tour.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /clipboardRead|clipboard\.readText|Paste Answer/u, 'the import still reads the clipboard itself');
+  requests.length = 0;
+  const fixture = { FIREFOX: 'false', FIXTURE_ORIGIN: '""', FIXTURE_COPY_ONLY_IMPORT: '"chatgpt"' };
+  const chromeCopyOnly = await bundle('import-access', fixture);
+  const firefoxCopyOnly = await bundle('import-access', { ...fixture, FIREFOX: 'true' });
+  assert.equal(await chromeCopyOnly.askAccess(['claude'], allowed), true);
+  assert.equal(await firefoxCopyOnly.askAccess(['chatgpt'], allowed), true);
+  assert.deepEqual(requests, []);
+  assert.equal(await chromeCopyOnly.askAccess(['chatgpt', 'gemini'], allowed), true);
+  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'], permissions: ['clipboardRead'] }]);
+});
+
+test('a clipboard return reads only an eligible import list for the copy-only AI', async t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const previous = { chrome: globalThis.chrome, document: globalThis.document };
+  t.after(() => {
+    Object.defineProperty(globalThis, 'navigator', descriptor);
+    Object.assign(globalThis, previous);
+  });
+  let granted = false;
+  let focused = true;
+  let reads = 0;
+  let copied = '';
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+    clipboard: { readText: async () => { reads++; return copied; } },
+  } });
+  globalThis.chrome = { permissions: { contains: async () => granted } };
+  globalThis.document = { hasFocus: () => focused };
+  const fixture = { FIREFOX: 'false', FIXTURE_COPY_ONLY_IMPORT: '"chatgpt"' };
+  const { copiedImportList } = await bundle('import-clipboard', fixture);
+  const firefox = await bundle('import-clipboard', { ...fixture, FIREFOX: 'true' });
+  assert.equal(await copiedImportList('chatgpt', 'en'), undefined);
+  granted = true;
+  assert.equal(await copiedImportList('claude', 'en'), undefined);
+  assert.equal(await firefox.copiedImportList('chatgpt', 'en'), undefined);
+  focused = false;
+  assert.equal(await copiedImportList('chatgpt', 'en'), undefined);
+  assert.equal(reads, 0);
+  focused = true;
+  const list = { format: 'bleib-import', source: 'chatgpt', about: [], preferences: ['I prefer aisle seats.'], memories: [] };
+  for (const invalid of ['Unrelated copied text', JSON.stringify({ ...list, source: 'claude' }),
+    JSON.stringify({ ...list, preferences: [] })]) {
+    copied = invalid;
+    assert.equal(await copiedImportList('chatgpt', 'en'), undefined);
+  }
+  copied = 'Text above the list.\n' + JSON.stringify(list) + '\nText below the list.';
+  assert.equal(await copiedImportList('chatgpt', 'en'), JSON.stringify(list));
 });
 
 test('every pop-up draws the same chevron.up.chevron.down', async () => {
@@ -2451,6 +2464,10 @@ test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a
   const fresh = () => ({ turns: new WeakSet(), blocks: new WeakSet() });
   const answer = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: ['I prefer short answers.'], memories: [] });
   const prompt = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] });
+  const objectOnly = JSON.stringify({ ...JSON.parse(prompt), version: 2, memories: [{ text: 'I am vegetarian.', hints: ['dinner'] }] });
+  const mixed = JSON.stringify({ ...JSON.parse(objectOnly), about: ['I work as a nurse.'] });
+  assert.equal(importAnswerText('chatgpt', reply([block(objectOnly)]), fresh()), objectOnly, 'an object-only v2 answer is read from the new reply');
+  assert.equal(importAnswerText('chatgpt', reply([block(mixed)]), fresh()), mixed);
   assert.equal(importAnswerText('chatgpt', reply([block(prompt), block(answer)]), fresh()), answer);
   // In the AI's own new reply an empty list is an answer: that AI remembers nothing (spike, 29 Nov 2026); a list with
   // something in it still wins over an empty one quoted beside it.
@@ -2718,4 +2735,53 @@ test('the accent follows local storage across open views and reopening', async t
   stopReopened();
   stopInitial();
   assert.equal(listeners.size, 0);
+});
+
+test('a long trusted paste retains only bounded credential provenance', async () => {
+  const { DraftProvenance } = await bundle('draft-provenance');
+  const { inspectDraft, canHandOffContext, inspectionLimit } = await bundle('draft-secrets');
+  const sample = 'API key: ' + ['sk', 'qT7gY2rF9pW5mX8zQ1dB4kA6vC'].join('-');
+  const text = sample + ' ordinary'.repeat(3000);
+  const [finding] = inspectDraft(text);
+  assert.equal(finding.kind, 'token');
+  const ownership = new DraftProvenance();
+  ownership.observe('', text, text.slice(0, inspectionLimit + 1), false);
+  assert.equal(ownership.owns(text, finding), true);
+  assert.equal(ownership.owns(text, { start: inspectionLimit - 4, end: inspectionLimit + 16 }), false);
+  assert.equal(canHandOffContext('About me: Password: 4821'), false);
+  assert.equal(canHandOffContext('About me: I prefer pears.'), true);
+});
+
+const { importInterruption, interruptImport, continueImport } = await ts('import-interruption');
+const { importStatus } = await bundle('import-progress');
+
+test('locking preserves the import step and discards every answer; continuing renews the deadline', () => {
+  for (const stage of ['draft', 'waiting', 'sent', 'checking', 'review', 'settings']) {
+    const run = { site: 'claude', tab: 4, stage, expires: 200, answer: 'legacy', example: 'private draft',
+      steps: [{ site: 'chatgpt', tab: 3, answer: 'earlier answer', count: 2 }, { site: 'claude', tab: 4, answer: 'current answer' }] };
+    const paused = interruptImport(run, 100);
+    assert.equal(importInterruption(paused, 300), 'locked');
+    assert.deepEqual([paused.site, paused.tab, paused.stage], [run.site, run.tab, stage]);
+    assert.deepEqual(JSON.parse(JSON.stringify(paused.steps)), [{ site: 'chatgpt', tab: 3, count: 2 }, { site: 'claude', tab: 4 }]);
+    assert.equal(paused.answer, undefined);
+    assert.equal(paused.example, undefined);
+    assert.equal(importInterruption(continueImport(paused, 500), 300), undefined);
+  }
+});
+
+test('import status shows provider-specific Send instructions and a restart after expiry', () => {
+  for (const [site, name] of Object.entries({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' })) {
+    const waiting = { site, stage: 'waiting', expires: 200 };
+    const occupied = { ...waiting, stage: 'occupied', since: -20_000 };
+    assert.deepEqual(importStatus('en', occupied, 199), { notice: `Send or clear your unsent message in ${name} so bleib can ask right after.` });
+    assert.deepEqual(importStatus('de', occupied, 199), { notice: `Sende oder lösche deine ungesendete Nachricht in ${name}, damit bleib gleich danach fragen kann.` });
+    assert.equal(importStatus('en', occupied, 200).action, 'Ask Again');
+    assert.equal(importInterruption(interruptImport(occupied, 199), 199), 'locked');
+    assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}, then come back here.` });
+    assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden und komm dann hierher zurück.` });
+    assert.deepEqual(importStatus('en', { ...waiting, stage: 'sent' }, 199), {});
+    assert.equal(importStatus('en', waiting, 200).action, 'Ask Again');
+    assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');
+    assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
+  }
 });

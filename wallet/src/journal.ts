@@ -1,7 +1,8 @@
+import { backupEntryRestrictions } from './backup-merge.js';
 import * as z from 'zod';
 import { createBackup, openBackup, unverifiedBackup } from './backup.js';
-import { parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
-import { canonical, equal, sha256, UserError } from './domain.js';
+import { backupVersion, parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
+import { canonical, equal, sha256, UserError, validReceiptChain } from './domain.js';
 import { authenticate, base64url, journalKey, macHex, randomUUID } from './primitives.js';
 import type { Rule } from './policy.js';
 import type { PickerLearning } from './picker-learning.js';
@@ -24,6 +25,7 @@ export interface Change {
   removedProposals?: string[];
   proposalEntries?: { proposalId: string; entryId: string }[];
   receipts?: Receipt[];
+  serverReceipts?: Receipt[];
   insertedBrowserReceipts?: string[];
   // A composer receipt whose message was seen to go; `kept` lists the receipt's entries still in it when some were removed.
   sentBrowserReceipts?: SentBrowserReceipt[];
@@ -31,9 +33,10 @@ export interface Change {
   reviewShownAt?: number;
   privateKinds?: Kind[];
   pickerLearning?: PickerLearning;
+  templateRulesVersion?: number;
   ruleLearning?: LearningRecord[];
 }
-export interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
+export interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true; authorizationCheckpoint?: true }
 
 function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
   const predecessors = new Map<string, string[]>();
@@ -52,6 +55,7 @@ function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
 
 export const receiptHeadSchema = z.object({
   count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+  authorization: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 export type ReceiptHead = z.infer<typeof receiptHeadSchema>;
 
@@ -65,14 +69,17 @@ export abstract class JournalStore {
   readonly approvals = new Map<string, Approval>();
   readonly proposals = new Map<string, Proposal>();
   readonly receipts = new Map<string, Receipt>();
+  readonly serverReceipts = new Map<string, Receipt>();
   readonly insertedBrowserReceipts = new Set<string>();
   readonly sentBrowserReceipts = new Map<string, number[] | undefined>();
   readonly memoryChanges = new Map<string, MemoryChange>();
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
   pickerLearning: PickerLearning = {};
+  templateRulesVersion = 0;
   ruleLearning: LearningRecord[] = [];
   lastReceipt: string | null = null;
+  lastServerReceipt: string | null = null;
   #proposalEntries = new Map<string, string>();
   #deleted = new Map<string, { entries: Entry[]; expires: number }>();
   protected sequence = 0;
@@ -107,13 +114,13 @@ export abstract class JournalStore {
   }
 
   protected async restoreContents(ciphertext: Uint8Array) {
-    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
+    const { entries, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
-      // Everything but the per-app sharing choices comes back: those name apps connected in the old browser only.
-      restored.push(await this.putEntry({ ...entry, sharing: undefined }, markdown));
+      // A restored backup cannot grant authority to a connected app.
+      restored.push(await this.putEntry(backupEntryRestrictions(entry), markdown));
     }
-    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
+    await this.commit({ entries: restored, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
   }
 
   async backup() {
@@ -124,8 +131,9 @@ export abstract class JournalStore {
       const entry = this.entries.get(id)!;
       return { entry, markdown: await this.readEntry(entry) };
     }));
-    const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
+    const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
+    if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()];
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
     if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
     if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
@@ -151,8 +159,23 @@ export abstract class JournalStore {
     return this.authenticate('bleib receipt checkpoint\0' + canonical(head));
   }
 
+  private validateReceipts({ receipts, serverReceipts }: Change) {
+    if ((receipts?.length && !validReceiptChain(receipts, 'device', this.lastReceipt, this.receipts)) ||
+        (serverReceipts?.length && !validReceiptChain(serverReceipts, 'server', this.lastServerReceipt, this.serverReceipts))) {
+      throw new Error('Receipt chain verification failed');
+    }
+  }
+
+  private recordReceipts({ receipts, serverReceipts }: Change) {
+    for (const receipt of receipts ?? []) this.receipts.set(receipt.receipt_id, receipt);
+    for (const receipt of serverReceipts ?? []) this.serverReceipts.set(receipt.receipt_id, receipt);
+    this.lastReceipt = receipts?.at(-1)?.hash ?? this.lastReceipt;
+    this.lastServerReceipt = serverReceipts?.at(-1)?.hash ?? this.lastServerReceipt;
+  }
+
   protected apply(transaction: Transaction, mac: string) {
     const { change } = transaction;
+    this.validateReceipts(change);
     for (const rule of change.rules ?? []) this.rules.set(rule.id, rule);
     for (const id of change.removedRules ?? []) this.rules.delete(id);
     for (const item of change.destinationBlocks ?? []) this.destinationBlocks.set(item.agentId, item.time);
@@ -172,6 +195,7 @@ export abstract class JournalStore {
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
     if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
     if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
+    if (change.templateRulesVersion !== undefined) this.templateRulesVersion = change.templateRulesVersion;
     if (change.ruleLearning) this.ruleLearning = change.ruleLearning;
     if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
     for (const id of change.removedProposals ?? []) {
@@ -186,13 +210,7 @@ export abstract class JournalStore {
       }
     }
     for (const { proposalId, entryId } of change.proposalEntries ?? []) this.#proposalEntries.set(proposalId, entryId);
-    for (const receipt of change.receipts ?? []) {
-      const { hash, ...body } = receipt;
-      if (this.receipts.has(receipt.receipt_id) || body.prev_hash !== this.lastReceipt || sha256(canonical(body)) !== hash ||
-          sha256(body.content) !== body.content_digest) throw new Error('Receipt chain verification failed');
-      this.receipts.set(receipt.receipt_id, receipt);
-      this.lastReceipt = hash;
-    }
+    this.recordReceipts(change);
     for (const id of change.insertedBrowserReceipts ?? []) {
       if (!this.receipts.get(id)?.browser_write) throw new Error('Unknown composer receipt');
       this.insertedBrowserReceipts.add(id);
@@ -237,8 +255,8 @@ export abstract class JournalStore {
       proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
-      pickerLearning: this.pickerLearning,
+      receipts: [...this.receipts.values()], serverReceipts: [...this.serverReceipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
+      pickerLearning: this.pickerLearning, templateRulesVersion: this.templateRulesVersion,
       ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
   }
@@ -279,6 +297,8 @@ class RestoreRehearsal extends JournalStore {
     try {
       await rehearsal.restoreContents(ciphertext);
       if (rehearsal.entries.size !== data.entries.length || rehearsal.receipts.size !== data.receipts.length ||
+          rehearsal.serverReceipts.size !== (data.serverReceipts?.length ?? 0) ||
+          rehearsal.sentBrowserReceipts.size !== (data.sentBrowserReceipts?.length ?? 0) ||
           rehearsal.proposals.size !== data.proposals.length || rehearsal.rules.size !== data.rules.length ||
           rehearsal.privateKinds.size !== data.privateKinds.length) throw new Error('Restore rehearsal lost records');
     } catch {

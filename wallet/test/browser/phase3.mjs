@@ -7,9 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { callBrowser, callOwner, startDaemon } from '../../dist/daemon.js';
+import { requireHybridAgeHeader } from '../../dist/age.js';
 import { prepareKit } from '../../dist/store.js';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from '../../../extension/test/design-check.mjs';
 import { installedClients } from '../../dist/client-connect.js';
+
+// The fixture supplies its own home and Claude Code configuration.
+delete process.env.CLAUDE_CONFIG_DIR;
 
 const extension = new URL('../../../extension/', import.meta.url);
 const ownerPage = new URL('dist/desktop-owner/owner.html', extension).href;
@@ -163,7 +167,7 @@ async function check(browser, width, colorScheme) {
     await wallet.importWorkspace(fixture, 'openclaw');
     const browserRequest = await callBrowser(home, { action: 'begin-connect' });
     await nav('Settings').click();
-    await control('AIs and tools').click();
+    await control('AIs and Tools').click();
     await page.getByRole('heading', { name: 'Firefox', exact: true }).waitFor();
     await page.getByText(`Code ${browserRequest.code}`, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Claude Code' }).waitFor();
@@ -285,7 +289,7 @@ async function check(browser, width, colorScheme) {
     await auditGerman(page, width, wallet, credential);
 
     await nav('Settings').click();
-    await control('AIs and tools').click();
+    await control('AIs and Tools').click();
     await page.locator('.ai-settings-row').filter({ hasText: 'Fixture AI' }).press('Enter');
     assert.equal(await page.getByRole('switch', { name: 'Share everyday details automatically' }).count(), 0);
     await control('Disconnect').click();
@@ -307,7 +311,7 @@ async function check(browser, width, colorScheme) {
     await page.locator('[data-settings-link="backup"]').press('Enter');
     await control('Back Up Now').click();
     await control('Backup verified').waitFor();
-    assert.match((await readFile(files.backup)).toString(), /^age-encryption.org\/v1/);
+    requireHybridAgeHeader(await readFile(files.backup));
     await control('Back to Settings').click();
     await control('Delete everything').click();
     await audit(page, width, 'Typed deletion confirmation');

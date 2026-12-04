@@ -18,6 +18,7 @@ import { chatPage, session } from './chrome-loop5.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { askFrame, pressFrameButton, pressShare, probe } from './private-ask-helpers.mjs';
 import { checkPrivateClickjack } from './chrome-clickjack.mjs';
+import { invokeAddDetails } from './chrome-session.mjs';
 
 async function waitFor(read, message, timeout = 15_000) {
   const expires = performance.now() + timeout;
@@ -192,9 +193,7 @@ export async function checkPrivateAskLeaks(build) {
       const view = await chatPage(t.context, 'https://chatgpt.com/' + query);
       await view.page.setViewportSize({ width: 360, height: 760 });
       await view.editor.click();
-      await waitFor(async () => (await view.nodes()).some(node => node.name?.value === 'Use from bleib' &&
-        node.properties?.some(item => item.name === 'hasPopup' && item.value.value === 'menu')), 'the key has no picks');
-      await view.click('button', 'Use from bleib');
+      await invokeAddDetails(t.owner, view.page);
       await view.click('menuitem', 'Health · Private');
       const frame = await askFrame(view.page);
       // The frame reports its drawn height through the worker after it loads. Compare the same settled state for
@@ -221,6 +220,24 @@ export async function checkPrivateAskLeaks(build) {
       assert.deepEqual(await long.view.page.evaluate(probe, 'coeliac'), { dom: false, find: false, framed: false, titled: false }, 'the page read the long words');
     } finally { await t.close(); }
   } finally { await s.close(); }
+}
+
+export async function checkPrivateAskLock(build) {
+  for (const end of ['lock', 'session']) {
+    const s = await session(build);
+    try {
+      await memories(s);
+      const { page, editor } = await chat(s, '?private-lock');
+      await editor.pressSequentially(hike);
+      const frame = await askFrame(page);
+      assert.match(await frame.locator('.private-notice').innerText(), /asthma/u);
+      if (end === 'lock') assert.equal((await s.call({ action: 'lock' })).state, 'owner_ok');
+      else await s.owner.evaluate(() => chrome.storage.session.remove('vaultUnlock'));
+      await waitFor(async () => frame.isDetached() || !(await frame.locator('body').textContent())?.includes('asthma'),
+        'the private words are still visible after ' + end);
+      assert.doesNotMatch(await editor.innerText(), /asthma/u);
+    } finally { await s.close(); }
+  }
 }
 
 // LOOPFIX 8 P0-1, as the real-site run met it: a fresh install, then Create, then Paste Memories with a Private line and
@@ -356,6 +373,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'leaks') { await checkPrivateAskLeaks(build); console.log('private ask: the page never reads the words'); }
   if (!only || only === 'clickjack') { await checkPrivateClickjack(build); console.log('private ask: only the person’s own press shares'); }
   if (!only || only === 'first-session') { await checkPrivateFirstSession(build); console.log('private ask: shows in the session the bleib was made in'); }
+  if (!only || only === 'lock') { await checkPrivateAskLock(build); console.log('private ask: cleared after lock and session loss'); }
   if (!only || only === 'fit') { await checkPrivateAskFit(build); console.log('private ask: the frame holds its whole notice'); }
   if (!only || only === 'language') { await checkChatLanguage(build); console.log('private ask: the chat follows bleib’s language'); }
   if (!only || only === 'unpaired') { await checkPrivateUnpaired(build); console.log('private ask: a frame that never pairs keeps the everyday ask'); }

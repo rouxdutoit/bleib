@@ -72,7 +72,7 @@ type PairedApp = { id: string; name: string; mcp: boolean; mcpRuleHook?: boolean
 // Skills 2: the bleib-rules skill follows the same automatic-file-updates choice as the rules file, so each connected
 // coding app shows where its skill lives and opens the app's sheet to change it. Cursor has no skill folder.
 const skillFolders: Partial<Record<McpClient, string>> = {
-  'claude-code': '~/.claude/skills/bleib-rules', codex: '~/.agents/skills/bleib-rules', gemini: '~/.agents/skills/bleib-rules',
+  'claude-code': '~/.claude/skills/bleib-rules', gemini: '~/.gemini/skills/bleib-rules',
 };
 
 function skillRows(view: OwnerView, paired: PairedApp[]) {

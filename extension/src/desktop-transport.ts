@@ -8,6 +8,7 @@ interface NativeWindow extends Window {
 const bridge = window as NativeWindow;
 const native = location.protocol === 'file:' ? bridge.webkit?.messageHandlers?.bleibOwner : undefined;
 export const desktop = Boolean(native);
+export const ownClient = crypto.randomUUID();
 let session: string | undefined;
 let request = 0;
 const waiting = new Map<number, (value: Reply) => void>();
@@ -25,7 +26,7 @@ export async function ownerMessage(message: Record<string, unknown>) {
     native.postMessage(JSON.stringify({ id, data: message }));
   });
   const authenticated = message.action === 'owner' || message.action === 'owner-file';
-  return send({ ...message, ...(authenticated && session ? { session } : {}) });
+  return send({ ...message, client: ownClient, ...(authenticated && session ? { session } : {}) });
 }
 
 export async function ownerCall(command: OwnerCommand) {

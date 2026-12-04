@@ -1,3 +1,4 @@
+import { hybridIdentityRequired } from './age.js';
 import { runBrowserCore } from './browser-route.js';
 import { chmod, lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -118,7 +119,10 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
       const body = await jsonBody(req, 768 * 1024);
       if (req.url === '/owner') {
         const parsed = ownerCommand.safeParse(body);
-        if (!parsed.success) throw new UserError('The wallet command was not understood.');
+        if (!parsed.success) {
+          const invalidKey = parsed.error.issues.some(issue => issue.message === hybridIdentityRequired.en);
+          throw new UserError(invalidKey ? hybridIdentityRequired.en : 'The wallet command was not understood.');
+        }
         return json(res, 200, { value: await runOwner(wallet, connections, parsed.data) ?? null });
       }
       const parsed = z.strictObject({ caller: browserCaller, session: z.string().regex(credentialPattern).optional(),

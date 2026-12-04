@@ -1,4 +1,9 @@
-declare global { const FIREFOX: boolean; }
+import replyModes from './import-reply-modes.json';
+
+declare global {
+  const FIREFOX: boolean;
+  const FIXTURE_COPY_ONLY_IMPORT: Site | '';
+}
 
 export const providers = {
   // Role and ARIA first, then each older layout (spike, 29 Nov 2026: ChatGPT's composer lost #prompt-textarea in main).
@@ -16,6 +21,11 @@ export const providers = {
 
 export type Site = keyof typeof providers;
 export const sites = Object.keys(providers) as Site[];
+
+// The build can exercise one copy-only provider in offline fixtures.
+export const autoReadReply: Readonly<Record<Site, boolean>> = typeof FIXTURE_COPY_ONLY_IMPORT !== 'undefined' && FIXTURE_COPY_ONLY_IMPORT
+  ? { ...replyModes, [FIXTURE_COPY_ONLY_IMPORT]: false }
+  : replyModes;
 
 // Each AI's own sign-in page, by its known address: bleib opens it and never points at or clicks the AI's own buttons
 // (founder). Google's sign-in returns to Gemini by itself.

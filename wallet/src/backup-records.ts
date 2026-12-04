@@ -2,7 +2,7 @@ import { byteLength } from './primitives.js';
 import * as z from 'zod';
 import { backupLimit } from './backup.js';
 import { kindSchema } from './request-schema.js';
-import { captureSlots, canonical, sha256, UserError } from './domain.js';
+import { captureSlots, UserError, validReceiptChain } from './domain.js';
 import { maxMemoryBytes, splitMarkdown } from './memory.js';
 import { ruleMeta } from './working-rules.js';
 
@@ -69,7 +69,7 @@ const ruleLearning = z.strictObject({
 });
 
 const receipt = z.strictObject({
-  receipt_id: id, time, agent: z.string().min(1).max(100), agent_id: id,
+  receipt_id: id, chain: z.enum(['device', 'server']).optional(), time, agent: z.string().min(1).max(100), agent_id: id,
   destination: z.string().min(1).max(115), destination_basis: z.enum(['declared', 'observed']),
   browser_site: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
   browser_account_hint: z.string().regex(/^[a-f0-9]{32}$/u).optional(),
@@ -98,9 +98,12 @@ const sentReceipt = z.strictObject({ id, kept: z.array(z.number().int().min(0)).
 
 const markdown = z.string().min(1).max(backupLimit)
   .refine(text => byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
+export const backupVersion = 2 as const;
 const backup = z.strictObject({
+  formatVersion: z.literal(backupVersion).optional(),
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
+  serverReceipts: z.array(receipt).optional(),
   insertedBrowserReceipts: z.array(id).optional(),
   sentBrowserReceipts: z.array(sentReceipt).optional(),
   ruleLearning: z.array(ruleLearning).max(256).optional(),
@@ -123,15 +126,6 @@ function validHistory(entries: BackupContents['entries']) {
   return rooted.size === entries.length;
 }
 
-function validReceiptChain(receipts: BackupContents['receipts']) {
-  let previous: string | null = null;
-  for (const { hash, ...body } of receipts) {
-    if (body.prev_hash !== previous || sha256(canonical(body)) !== hash || sha256(body.content) !== body.content_digest) return false;
-    previous = hash;
-  }
-  return unique(receipts.map(item => item.receipt_id));
-}
-
 export function parseBackup(data: string): BackupContents {
   try {
     const records = backup.parse(JSON.parse(data));
@@ -140,11 +134,12 @@ export function parseBackup(data: string): BackupContents {
     const sent = records.sentBrowserReceipts ?? [];
     const sizes = new Map(records.receipts.map(receipt => [receipt.receipt_id, receipt.entries.length]));
     if (!unique(inserted) || inserted.some(id => !prepared.has(id)) ||
-        !unique(sent.map(item => item.id)) || sent.some(({ id, kept }) => !prepared.has(id) || kept && !validKept(kept, sizes.get(id)!)) ||
+        !unique(sent.map(item => item.id)) || sent.some(({ id, kept }) => !inserted.includes(id) || kept && !validKept(kept, sizes.get(id)!)) ||
         !unique(records.entries.map(item => item.entry.id)) ||
         !unique(records.rules.map(item => item.id)) ||
         !unique(records.proposals.map(item => item.id)) ||
-        !validHistory(records.entries) || !validReceiptChain(records.receipts)) throw new Error('Invalid backup references');
+        !validHistory(records.entries) || !unique([...records.receipts, ...(records.serverReceipts ?? [])].map(receipt => receipt.receipt_id)) ||
+        !validReceiptChain(records.receipts, 'device') || !validReceiptChain(records.serverReceipts ?? [], 'server')) throw new Error('Invalid backup references');
     return records;
   } catch {
     throw new UserError('This backup contains invalid bleib data.');

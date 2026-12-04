@@ -1,21 +1,19 @@
-import { generateIdentity, identityToRecipient, seal, unseal } from '../../wallet/src/age';
+import { HybridFormatError, generateHybridIdentity, identityToRecipient, isHybridIdentity, seal, unseal } from '../../wallet/src/age';
 import { canonical, equal, sha256, UserError, type Entry } from '../../wallet/src/domain';
+import { templateRulesVersion } from '../../wallet/src/picker';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from '../../wallet/src/journal';
 import { phraseBytes, unwrap, wrap, type RegisteredPasskey, type Wrappers } from './vault-crypto';
-import { passkeyRp } from './passkey-rp';
-import { equalsRoot, readFile, readHistory, readRoot, upgradeEnvelope, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
+import { equalsRoot, readFile, readHistory, readRoot, rootVersion, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
 
 const vaultLimit = 16 * 1024 ** 2;
 const receiptReserve = 2 * 1024 ** 2;
 export type WrapAccess = (identity: string, recipient: string, vaultId: string) => Promise<Wrappers>;
-export const passphraseAccess = (passphrase: string): WrapAccess => async (identity, recipient) =>
-  ({ passphrase: await wrap(identity, recipient, phraseBytes(passphrase)) });
+export const passphraseAccess = (passphrase: string): WrapAccess => async (identity, recipient, vaultId) =>
+  ({ passphrase: await wrap(identity, recipient, vaultId, phraseBytes(passphrase)) });
 export const passkeyAccess = (passkey: RegisteredPasskey, prf: Uint8Array<ArrayBuffer>): WrapAccess =>
   async (identity, recipient, vaultId) => ({
-    passkey: { ...passkey, envelope: await wrap(identity, recipient, prf, { ...passkey, vaultId, rp: passkeyRp(passkey) }) },
+    passkey: { ...passkey, envelope: await wrap(identity, recipient, vaultId, prf, passkey) },
   });
-
-const recoveryKey = /^AGE-SECRET-KEY-1[A-Z0-9]{58}$/u;
 
 // The window whose request is being handled, so it can tell its own writes from saves made elsewhere.
 let writer: string | undefined;
@@ -29,40 +27,38 @@ export class BrowserStore extends JournalStore {
     super(identity, root.recipient);
   }
 
+  get vaultRecipient() { return this.root.recipient; }
+
   static async setup(access: WrapAccess, backup?: { identity: string; bytes: Uint8Array }) {
     if (await readRoot()) throw new UserError('vault_exists');
-    const identity = backup?.identity ?? await generateIdentity();
-    if (!recoveryKey.test(identity)) throw new UserError('restore_failed');
+    const identity = backup?.identity ?? await generateHybridIdentity();
+    if (!isHybridIdentity(identity)) throw new UserError('recovery_kit_format');
     const recipient = await identityToRecipient(identity);
     const id = crypto.randomUUID();
     const wrappers = await access(identity, recipient, id);
-    const store = new BrowserStore(identity, { version: 2, id, revision: 0, recipient, wrappers, checkpoint: new Uint8Array() }, false);
+    const store = new BrowserStore(identity, { version: rootVersion, id, revision: 0, recipient, wrappers, checkpoint: new Uint8Array() }, false);
     try {
       if (backup) await store.restoreContents(backup.bytes);
-      else await store.commit({});
+      else await store.commit({ templateRulesVersion });
       return { id, identity };
     } finally {
       store.close();
     }
   }
 
-  static async verify(passphrase: string, upgrade = false) {
+  static async verify(passphrase: string) {
     const root = await readRoot();
     if (!root) throw new UserError('storage_lost');
     if (!root.wrappers.passphrase) throw new UserError('proof_failed');
     // A passphrase too short or too long to be anyone's is simply not this bleib's: someone confirming it is told to
     // check it, never the rules for choosing a new one.
     const bytes = (() => { try { return phraseBytes(passphrase); } catch { throw new UserError('proof_failed'); } })();
-    const identity = await unwrap(root.recipient, root.wrappers.passphrase, bytes);
-    if (upgrade && root.wrappers.passphrase.version === undefined) {
-      const envelope = await wrap(identity, root.recipient, phraseBytes(passphrase));
-      await upgradeEnvelope(root, envelope);
-      root.wrappers.passphrase = envelope;
-    }
+    const identity = await unwrap(root.recipient, root.id, root.wrappers.passphrase, bytes);
     return { root, identity };
   }
 
   static async resume(identity: string, id: string) {
+    if (!isHybridIdentity(identity)) throw new UserError('wallet_format');
     const history = await readHistory();
     const root = history.root;
     if (!root || root.id !== id || await identityToRecipient(identity) !== root.recipient) throw new UserError('storage_lost');
@@ -73,6 +69,7 @@ export class BrowserStore extends JournalStore {
       return store;
     } catch (error) {
       store.close();
+      if (error instanceof HybridFormatError) throw new UserError('wallet_format');
       if (error instanceof UserError) throw error;
       throw new UserError('storage_lost');
     }
@@ -108,7 +105,8 @@ export class BrowserStore extends JournalStore {
     const copy = new BrowserStore(this.identity, history.root!);
     try {
       await copy.replay(history);
-      if (this.lastReceipt !== copy.lastReceipt || this.receipts.size !== copy.receipts.size) throw new Error('Vault receipts changed');
+      if (this.lastReceipt !== copy.lastReceipt || this.receipts.size !== copy.receipts.size ||
+          this.lastServerReceipt !== copy.lastServerReceipt || this.serverReceipts.size !== copy.serverReceipts.size) throw new Error('Vault receipts changed');
       return { count: copy.receipts.size, head: copy.lastReceipt };
     } finally {
       copy.close();
@@ -158,7 +156,7 @@ export class BrowserStore extends JournalStore {
       bytes, previous: mac, count: target.receipts.size + (change.receipts?.length ?? 0), hash: last?.hash ?? target.lastReceipt };
     const checkpoint = await seal(target.recipient, JSON.stringify({ data, mac: target.checkpointMac(data) }));
     const next = { ...target.root, revision: data.revision, checkpoint, wrappers: wrappers ?? target.root.wrappers };
-    await writeVault(this.published ? this.root : undefined, next, { sequence: transaction.sequence, segment, files, trim, clear: erase, replaceWrappers: Boolean(wrappers) });
+    await writeVault(this.published ? this.root : undefined, next, { sequence: transaction.sequence, segment, files, trim, clear: erase });
     target.accept(transaction, mac);
     this.root = next;
     target.bytes = bytes;
@@ -194,7 +192,7 @@ export class BrowserStore extends JournalStore {
   }
 
   async eraseWith(access: WrapAccess) {
-    const identity = await generateIdentity();
+    const identity = await generateHybridIdentity();
     const recipient = await identityToRecipient(identity);
     const wrappers = await access(identity, recipient, this.root.id);
     const target = new BrowserStore(identity, { ...this.root, recipient, wrappers });

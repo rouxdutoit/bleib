@@ -17,7 +17,7 @@ export class Wallet extends WalletCore {
     super(home, {
       unlock: passphrase => Store.unlock(home, passphrase, options.beforeCommit),
       verify: passphrase => verifyPassphrase(home, passphrase),
-      recoveryKit: passphrase => recoveryKit(home, passphrase),
+      recoveryKit: (passphrase, language) => recoveryKit(home, passphrase, language),
       recover: (identity, passphrase) => recover(home, identity, passphrase),
       migrate: (identity, passphrase, replacement) => Store.rotate(home, passphrase, identity, replacement),
       finishMigration: () => Store.eraseSupersededData(home),

@@ -29,6 +29,7 @@ import { checkComposerPlacement } from './composer-placement.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
+const { version: walletVersion } = JSON.parse(await readFile(resolve(dir, '../wallet/package.json'), 'utf8'));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
 const passkey = ['Continue with Passkey', 'Mit Passkey fortfahren'];
 const permissionDriver = process.env.BLEIB_NATIVE_PERMISSION_DRIVER;
@@ -216,7 +217,7 @@ async function appCommand(owner, locale, id, prefix) {
     await group.getByRole('button').filter({ hasText: name }).first().click();
     const sheet = owner.getByRole('dialog', { name, exact: true });
     assert.equal(await sheet.locator('[data-copy-command]').first().textContent(),
-      `npx @bleib/wallet connect ${app} --browser chrome --extension-id ${id}`);
+      `npx @bleib/wallet@${walletVersion} connect ${app} --browser chrome --extension-id ${id}`);
     assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), 0, 'the app sheet carries no Pilot badge');
     if (app !== 'claude-desktop') {
       const learning = sheet.getByRole('checkbox', { name: de ? 'Wiederholte Arbeitsregeln erkennen' : 'Notice repeated working rules' });

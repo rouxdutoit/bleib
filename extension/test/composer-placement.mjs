@@ -45,7 +45,7 @@ async function shadowTools(page, context) {
     assert.ok(point, selector);
     await page.mouse.click(...point);
   };
-  return { read, click, cdp };
+  return { read, click, cdp, ready: () => read('root => Boolean(root.querySelector("aside.surface"))') };
 }
 
 const measure = `(root,selector)=>{
@@ -119,7 +119,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           const previousReceipts=new Set(added?(await s.call({action:'receipts',offset:0})).value.items.map(item=>item.receipt_id):[]);
           let addedReceipt;
           await editor.focus();
-          await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),site+locale+' content ready');
+          await wait(tools.ready,site+locale+' content ready');
           if(added) {
             await editor.pressSequentially('What should I cook tonight?');
             await wait(()=>tools.read(measure,'.chat-suggestion:not([data-refreshing])'),site+locale+' first Add ask');
@@ -193,7 +193,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           await page.goto(sites[site]);
           const tools = await shadowTools(page, s.context);
           const editor = page.getByRole('textbox', { name: 'Message', exact: true });
-          const ready=async()=>{await editor.focus();await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),site+locale+' content ready');};
+          const ready=async()=>{await editor.focus();await wait(tools.ready,site+locale+' content ready');};
           await ready();
           const shot = async name => {
             if (locale === 'en-US' && theme === 'light' && width === 1280 || locale === 'de-DE' && theme === 'dark' && width === 360) {
@@ -245,11 +245,11 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           const added = await wait(() => tools.read(measure, '.chat-tells > .bleib-card'), key + ' Added');
           anchored(added, key + ' Added');
           assert.match(await editor.innerText(), /I like spicy food\./u);
-          await tools.click('.chat-tells .receipt-popover > button');
-          const receipt = await wait(() => tools.read(measure, '.chat-receipt-tell:popover-open'), key + ' receipt');
-          anchored(receipt, key + ' receipt');
-          await shot('bottom-receipt');
-          await page.keyboard.press('Escape');
+          assert.equal(await tools.read(`root=>root.querySelectorAll('.receipt-popover').length`),0,'Added still exposes a receipt action');
+          const storedReceipt=(await s.call({action:'receipts',offset:0})).value.items[0];
+          assert.equal(storedReceipt.insertion,'unsent');
+          assert.match(storedReceipt.content,/I like spicy food\./u);
+          await shot('bottom-added');
           await editor.focus();
           await editor.press('Enter');
           await wait(() => page.evaluate(() => window.enterSubmissions.length === 2), key + ' second Enter');
@@ -264,7 +264,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             await shot('bottom-private');
             results.push({ key, privateAsk });
           }
-          results.push({ key, initial, saved, next, added, receipt, trustedEnter: true });
+          results.push({ key, initial, saved, next, added, receipt: storedReceipt, trustedEnter: true });
           console.log(key + ': centred ask, trusted Enter → bottom notification, keyboard Add, receipt and Send cleanup passed');
           await page.close();
         }
@@ -274,7 +274,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           await page.goto(sites[site]);
           const tools = await shadowTools(page, s.context);
           const editor = page.getByRole('textbox', { name: 'Message', exact: true });
-          const ready=async()=>{await editor.focus();await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),site+locale+' content ready');};
+          const ready=async()=>{await editor.focus();await wait(tools.ready,site+locale+' content ready');};
           await ready();
           // A historical action can scroll behind the temporary card; it must not suppress the new suggestion.
           await editor.evaluate(editor=>{
@@ -369,7 +369,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             const tools=await shadowTools(page,s.context);
             const editor=page.getByRole('textbox',{name:'Message',exact:true});
             await editor.focus();
-            await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),locale+' help fixture ready');
+            await wait(tools.ready,locale+' help fixture ready');
             await editor.evaluate((editor,markup)=>{
               const frame=editor.closest('form,fieldset,rich-textarea').getBoundingClientRect();
               const paragraph=document.createElement('p');
@@ -395,7 +395,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             const page=await s.context.newPage();await page.goto(sites.gemini);
             const tools=await shadowTools(page,s.context);
             const editor=page.getByRole('textbox',{name:'Message',exact:true});
-            await editor.focus();await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),locale+' retype ready');
+            await editor.focus();await wait(tools.ready,locale+' retype ready');
             const task='What should I cook tonight?';
             await editor.pressSequentially(task);await wait(()=>tools.read(measure,'.chat-suggestion:not([data-refreshing])'),locale+' first retype ask');
             await editor.evaluate(node=>node.addEventListener('beforeinput',event=>{
@@ -420,7 +420,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             const tools=await shadowTools(page,s.context);
             const editor=page.getByRole('textbox',{name:'Message',exact:true});
             await editor.focus();
-            await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),locale+' delayed ready');
+            await wait(tools.ready,locale+' delayed ready');
             const previous=new Set((await s.call({action:'receipts',offset:0})).value.items.map(item=>item.receipt_id));
             await editor.pressSequentially('What should I cook tonight?');
             await wait(()=>tools.read(measure,'.chat-suggestion:not([data-refreshing])'),locale+' delayed first ask');
@@ -451,7 +451,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           const page=await s.context.newPage();await page.setViewportSize({width:1280,height:800});
           await page.goto(sites.claude);const tools=await shadowTools(page,s.context);
           const editor=page.getByRole('textbox',{name:'Message',exact:true});
-          await editor.focus();await wait(()=>tools.read(`root=>Boolean(root.querySelector('.composer-use')?.checkVisibility({visibilityProperty:true}))`),locale+' compact ready');
+          await editor.focus();await wait(tools.ready,locale+' compact ready');
           await editor.evaluate((editor,side)=>{
             const frame=editor.closest('fieldset').getBoundingClientRect();const button=document.createElement('button');
             button.textContent='X';button.setAttribute('aria-label','Provider control');

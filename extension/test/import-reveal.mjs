@@ -6,11 +6,11 @@ import { geometryIssues } from './geometry.mjs';
 // geometry gate expect of it, in English and German.
 const possessive = name => /s$/iu.test(name) ? `${name}’` : `${name}’s`;
 export const revealWords = (locale, name) => locale === 'de-DE' ? {
-  title: `Das hat ${name} über dich gespeichert.`, line: 'Jetzt gehören sie dir.', partLine: 'Jetzt gehören dir die, die du behalten hast.',
+  title: `Das hat ${name} über dich gespeichert.`, pending: 'Beide Schaltflächen speichern deine Auswahl.',
   primary: `Gedächtnis von ${name} ausschalten`, notNow: `Gedächtnis von ${name} anlassen`, undo: 'Import widerrufen', already: 'Schon in deinem bleib',
   groups: { about: 'Über dich', preferences: 'Wie KIs antworten sollen', memories: 'Erinnerungen', asked: `Was du ${name} gefragt hast` },
 } : {
-  title: `This is what ${name} kept about you.`, line: 'Now they’re yours.', partLine: 'Now the ones you kept are yours.',
+  title: `This is what ${name} kept about you.`, pending: 'Either button saves your selection.',
   primary: `Switch Off ${possessive(name)} Memory`, notNow: `Leave ${possessive(name)} Memory On`, undo: 'Undo Import', already: 'Already in your bleib',
   groups: { about: 'About you', preferences: 'How AIs should answer', memories: 'Memories', asked: `Things you asked ${name} about` },
 };
@@ -127,10 +127,10 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   await sheet.waitFor();
   assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), count, 'the reveal counts what came in');
   assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-description-row > p').getAttribute('id'));
-  assert.equal(await sheet.locator('.sheet-note').textContent(), words.line);
+  assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
   // The one hero figure: everything the AI kept, the count's total (reveal polish).
   if (figure) assert.equal(await sheet.locator('.sheet-header > .reveal-figure').textContent(), figure, 'the reveal’s hero figure');
-  assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), words.line.split(/(?<=\.) /u), 'the founder’s line, one sentence per line');
+  assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), [words.pending], 'the review explains when it saves');
   // The lines bleib couldn't read keep their own list (fixed there, they count in the figure and the count).
   const listed = await sheet.locator('.sheet-body .grouped-list:not(:has(.import-unread-rows))').evaluateAll(sections => sections.map(section => [
     section.querySelector('.group-heading')?.textContent, [...section.querySelectorAll('.import-reveal-row > .cell-copy')].map(node => node.textContent)]));

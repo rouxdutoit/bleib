@@ -1,3 +1,4 @@
+import { parseRecoveryKit } from '../src/age.js';
 import { createHmac } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,7 +20,7 @@ async function walletForTest(run: (wallet: Wallet, home: string, identity: strin
   const setup = await prepareKit(home, kit);
   const contents = await readFile(kit, 'utf8');
   await setup.confirm(/Confirmation word: (\S+)/.exec(contents)![1]!, passphrase);
-  const identity = /Recovery key: (\S+)/.exec(contents)![1]!;
+  const identity = parseRecoveryKit(contents)!;
   const wallet = new Wallet(home, 'http://127.0.0.1:8847', { idleMs: 60_000 });
   try {
     await run(wallet, home, identity);
@@ -87,5 +88,20 @@ it('opens a Phase 2 ledger and exports its evidence without inventing consent ti
       evidence: { projection: { encoding: 'utf-8', byte_length: 16, digest: { hex: body.content_digest } } },
     });
     expect(JSON.stringify(exported)).not.toMatch(/decided_at|I prefer apples/);
+  });
+}, 15_000);
+
+it('anchors revocation without waiting for another disclosure and keeps it after a normal restart', async () => {
+  await walletForTest(async (wallet, home) => {
+    await wallet.unlock(passphrase);
+    const { code } = await wallet.pair('Fixture agent', 'local');
+    const { credential } = await wallet.redeem(code);
+    const [agent] = (await wallet.grants()).agents;
+    const before = await readFile(join(home, 'receipt-head.age'));
+    await wallet.revoke(agent!.id);
+    expect((await readFile(join(home, 'receipt-head.age'))).equals(before)).toBe(false);
+    await wallet.lock();
+    await wallet.unlock(passphrase);
+    expect(await wallet.ask(credential, { purpose: 'Example', kinds: ['preferences'] })).toEqual({ state: 'denied' });
   });
 }, 15_000);

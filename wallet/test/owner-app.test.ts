@@ -1,3 +1,4 @@
+import { parseRecoveryKit, requireHybridAgeHeader } from '../src/age.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -177,7 +178,7 @@ it('exports exact receipts with fingerprints and verifies an age backup before r
   expect((await stat(plaintext)).mode & 0o777).toBe(0o600);
   await expect(owner({ action: 'export-all', path: plaintext, passphrase })).rejects.toThrow('new file');
   const ciphertext = await readFile(backup);
-  expect(ciphertext.toString()).toMatch(/^age-encryption.org\/v1\n/);
+  expect(() => requireHybridAgeHeader(ciphertext)).not.toThrow();
   expect(ciphertext.includes('jasmine')).toBe(false);
   const tampered = join(root, 'tampered.age');
   ciphertext[ciphertext.length - 1] = ciphertext[ciphertext.length - 1]! ^ 1;
@@ -221,7 +222,7 @@ it('requires explicit typed confirmation and fresh proof before replacing all wa
   expect(await daemon.wallet.status(tool)).toEqual({ state: 'denied' });
   expect(await readdir(home)).not.toContain('journal');
   expect(await readdir(home)).not.toContain('entries');
-  expect(await readFile(kit, 'utf8')).toContain('Recovery key:');
+  expect(await readFile(kit, 'utf8')).toContain('Recovery key\nAGE-SECRET-KEY-PQ-1');
 });
 
 it('stores only the explicit desktop language override and resets it to the device language', async () => {
@@ -312,7 +313,7 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
     }
   }
   const files = await readdir(join(home, 'entries'));
-  const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+  const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
   const journal = await storedTransactions(home, identity);
   for (const entry of [berlin!, munich!, paris!]) {
     expect(files.some(file => file.startsWith(entry.id))).toBe(false);
@@ -334,7 +335,7 @@ it('cleans up predecessors left by an older compaction', async () => {
   const restarted = await Store.unlock(home, passphrase);
   try {
     const files = await readdir(join(home, 'entries'));
-    const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+    const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
     const journal = await storedTransactions(home, identity);
     for (const entry of [oldest, middle]) {
       expect(restarted.entries.has(entry.id)).toBe(false);
@@ -351,7 +352,7 @@ it('purges all versions and approval text after ten minutes while preserving rec
   await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
   await daemon.wallet.ask(tool, ask);
   const receipts = await owner({ action: 'receipts' });
-  const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+  const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
   const record = (await entries()).find(item => item.kind === 'preferences')!;
   const title = 'Title to purge from journal';
   const secret = 'I prefer peppermint tea.';
@@ -501,7 +502,7 @@ it('keeps guided imports selective, private and reversible across AI providers',
   const items = await entries();
   expect(items.some(entry => entry.title === original[0])).toBe(false);
   expect(items.some(entry => entry.title === next[1])).toBe(true);
-  expect(items.find(entry => entry.kind === 'health')).toMatchObject({ sensitive: true, ownerOnly: true });
+  expect(items.find(entry => entry.kind === 'health')).toMatchObject({ sensitive: true });
   await expect(daemon.wallet.saveGuidedImport('Claude', next, [{ index: 1 }], plan.revision)).rejects.toThrow('review_changed');
   await daemon.wallet.undoProviderImport(saved.id);
   expect((await entries()).some(entry => entry.title === original[0])).toBe(true);

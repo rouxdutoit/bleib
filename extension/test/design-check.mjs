@@ -181,6 +181,15 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
+      if (control.matches('.reveal-field > .reveal-toggle')) {
+        const size = pixels('target');
+        const field = control.parentElement.querySelector('input');
+        if (control.offsetWidth !== size || control.offsetHeight !== size || !control.getAttribute('aria-label') ||
+            !control.querySelector('svg') || !field || parseFloat(style.borderTopLeftRadius) !== pixels('radius-control')) {
+          found(control, 'passphrase reveal must be a named accessory inside its field');
+        }
+        return;
+      }
       // A select's pop-up face fills its select, which carries the fill and the corner; geometry.mjs measures its title,
       // chevrons and insets against the select, as it does a menu pop-up.
       if (control.matches('.pop-up-face')) {
@@ -418,7 +427,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
       }
       if (node.matches('.setup-flow, .lock-card, .chat-card, .alert-panel')) {
-        const copy = [...node.querySelectorAll('h1, h2, p')].filter(child => visible(child) && child.textContent.trim());
+        // Setup centers its title and explanation. Hints within fields follow the field's leading edge.
+        const selector = node.matches('.setup-flow') ? '.setup-title h1, .setup-body > p:first-child, .setup-body > p.file-notice' : 'h1, h2, p';
+        const copy = [...node.querySelectorAll(selector)].filter(child => visible(child) && child.textContent.trim());
         const alignments = new Set(copy.map(child => getComputedStyle(child).textAlign.replace(/^(left|start)$/u, 'start')));
         if (alignments.size > 1) found(node, 'mixed text alignment');
       }
