@@ -244,6 +244,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--notice-frost` | `none`, `blur(14px)` |
 | `--hover-ink-mix` | `6%` |
 | `--notice-ink` | `#1e1e1e` |
+| `--notice-primary` | `#191817` |
+| `--notice-primary-ink` | `#ffffff` |
+| `--notice-primary-hover` | `#373430` |
 | `--notice-title` | `var(--notice-ink)` |
 | `--notice-secondary` | `#363636` |
 | `--notice-symbol` | `var(--notice-secondary)` |
@@ -295,9 +298,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--private-x-fill` | `var(--notice-x-fill)` |
 | `--private-x-hover` | `var(--notice-x-hover)` |
 | `--private-x-active` | `var(--notice-x-active)` |
-| `--private-button` | `var(--btn)` |
-| `--private-button-ink` | `var(--btn-ink)` |
-| `--private-button-hover` | `var(--button-primary-hover)` |
+| `--private-button` | `var(--notice-primary)` |
+| `--private-button-ink` | `var(--notice-primary-ink)` |
+| `--private-button-hover` | `var(--notice-primary-hover)`, `var(--button-primary-hover)` |
 | `--private-tile` | `var(--notice-header-tile)` |
 | `--private-tile-radius` | `var(--notice-header-tile-radius)` |
 | `--private-mark` | `var(--notice-header-mark)` |
@@ -339,7 +342,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--button-font-features` | `"ss01", "cv11"` |
 | `--button-icon-align` | `calc(.5ex + .04em - var(--button-icon-size) / 2)`, `calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2)` |
 | `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)`, `var(--notice-control)` |
-| `--button-primary-hover` | `#373430`, `#e2e2e2` |
+| `--button-primary-hover` | `#373430`, `#e2e2e2`, `var(--notice-primary-hover)` |
 | `--button-secondary-hover` | `color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%)` |
 | `--button-colour-time` | `200ms` |
 | `--button-opacity-time` | `100ms` |
@@ -382,7 +385,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--success-ink` | `#18492b`, `#c9efcf` |
 | `--system-green` | `#248a3d` |
 | `--caution` | `#c93400`, `#ff9f0a` |
-| `--btn` | `#191817`, `#ffffff`, `var(--window-btn)` |
+| `--btn` | `#191817`, `#ffffff`, `var(--notice-primary)` |
 | `--btn-ink` | `#ffffff`, `#141414` |
 | `--btn2` | `rgb(var(--ink-rgb) / .06)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
 | `--btn2-ink` | `var(--ink)` |

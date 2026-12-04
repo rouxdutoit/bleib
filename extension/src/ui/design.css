@@ -292,6 +292,11 @@
   --hover-ink-mix: 6%;
   /* The notice stays readable over either theme of the provider's page. */
   --notice-ink: #1e1e1e;
+  /* So does its primary button: the light-mode pair, near-black with white text, on the light notice in both themes
+     (a page's dark-mode white capsule all but vanishes on the notice glass). */
+  --notice-primary: #191817;
+  --notice-primary-ink: #ffffff;
+  --notice-primary-hover: #373430;
   --notice-title: var(--notice-ink);
   --notice-secondary: #363636;
   --notice-symbol: var(--notice-secondary);
@@ -352,9 +357,9 @@
   --private-x-fill: var(--notice-x-fill);
   --private-x-hover: var(--notice-x-hover);
   --private-x-active: var(--notice-x-active);
-  --private-button: var(--btn);
-  --private-button-ink: var(--btn-ink);
-  --private-button-hover: var(--button-primary-hover);
+  --private-button: var(--notice-primary);
+  --private-button-ink: var(--notice-primary-ink);
+  --private-button-hover: var(--notice-primary-hover);
   --private-tile: var(--notice-header-tile);
   --private-tile-radius: var(--notice-header-tile-radius);
   --private-mark: var(--notice-header-mark);
@@ -934,7 +939,8 @@ html:has(> body.popup) { overflow: hidden; }
   --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);
   --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
   --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
-  --btn: var(--window-btn); --btn-ink: var(--window-btn-ink); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
+  --btn: var(--notice-primary); --btn-ink: var(--notice-primary-ink); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
+  --button-primary-hover: var(--notice-primary-hover);
   --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
   /* A frosted notice stays light in both themes, where green reaches only 2.65:1 in dark mode: its switch keeps the
