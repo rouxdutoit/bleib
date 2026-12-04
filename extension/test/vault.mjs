@@ -770,8 +770,8 @@ async function passkeyOwnerActions(flow) {
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
   const savedKit = await download(page, kit, join(root, 'passkey-recheck.txt'), dialog);
   assert.ok(savedKit.includes(files.identity));
-  await dialog.getByRole('button', { name: 'Recovery kit saved', exact: true }).waitFor();
-  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText('Recovery kit saved', { exact: true }).waitFor();
   // The one export route: Backup and Recovery → Export Readable Copy…, the Passwords-style alert.
   await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
   const readable = page.getByRole('dialog', { name: 'Export a readable copy', exact: true });
@@ -1072,9 +1072,9 @@ async function browserArchive(page, identity, receipt, run) {
   const full = join(root, 'browser.age');
   const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: title, exact: true }).click()]);
   await file.saveAs(full);
-  await dialog.getByRole('button', { name: 'Backup verified', exact: true }).waitFor();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText(/^Last verified /u).waitFor();
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
-  await page.keyboard.press('Escape');
   await settingsRecoveryKit(page, identity);
   await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
   const readable = page.getByRole('dialog', { name: 'Export a readable copy', exact: true });
@@ -1121,10 +1121,10 @@ async function settingsRecoveryKit(page, identity) {
   const kit = join(root, 'settings-kit.txt');
   await file.saveAs(kit);
   assert.equal(age.parseRecoveryKit(await readFile(kit, 'utf8')), identity);
-  await saved.locator('svg').waitFor();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText('Recovery kit saved', { exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   await scan(page);
-  await page.keyboard.press('Escape');
   cases++;
 }
 

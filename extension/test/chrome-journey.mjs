@@ -18,7 +18,7 @@ import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mj
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
-const origin = `http://127.0.0.1:${port}`;
+let origin;
 const phrase = 'offline journey fixture passphrase';
 const only = process.argv.find(value => value.startsWith('--only='))?.slice(7).split(',');
 const results = [];
@@ -1443,6 +1443,7 @@ const checks = {
 
 const server = serve();
 await once(server, 'listening');
+origin = `http://127.0.0.1:${server.address().port}`;
 try {
   if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit',
     env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'fixture' } });
