@@ -165,7 +165,7 @@ const en = {
   footer: {
     dictionary: { language: 'German', pronounced: 'pronounced', meaning: 'stay; remain.' },
     cols: { product: 'Product', project: 'Project', legal: 'Legal' },
-    fine: 'AGPL-3.0-or-later · Spec Apache-2.0 · No cookies or analytics',
+    fine: 'AGPL-3.0-or-later · Specs Apache-2.0 · No cookies or analytics',
     label: 'Footer navigation',
     links: {
       why: 'Why bleib',
@@ -325,7 +325,7 @@ const de: Strings = {
   footer: {
     dictionary: { language: 'Deutsch', pronounced: 'Aussprache', meaning: 'dableiben; erhalten bleiben.' },
     cols: { product: 'Produkt', project: 'Projekt', legal: 'Rechtliches' },
-    fine: 'AGPL-3.0-or-later · Spezifikation Apache-2.0 · Keine Cookies, keine Analyse',
+    fine: 'AGPL-3.0-or-later · Spezifikationen Apache-2.0 · Keine Cookies, keine Analyse',
     label: 'Fußzeilennavigation',
     links: {
       why: 'Warum bleib',
