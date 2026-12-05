@@ -173,7 +173,8 @@ for (const locale of ['en-US', 'de-DE']) {
       // after the worker restarted.
       {
         const { page, editor, click, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=rule');
-        const rule = say('Always answer in plain language', 'Immer in einfacher Sprache antworten');
+        // English "plain language" reads as a fact to detect.ts (candidateFact), which waits for Send instead.
+        const rule = say('Always keep answers short', 'Immer in einfacher Sprache antworten');
         try {
           await editor.pressSequentially(rule);
           await expectApproval(page, cdp, say('For all your AIs and tools', 'Für alle deine KIs und Programme'), 'working-rule');
