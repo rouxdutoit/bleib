@@ -459,6 +459,22 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await readdir(ctx.codexHome)).toEqual([]);
   });
 
+  // A refusal after the prompt hook was written puts hooks.json back as it was, or removes the one bleib made.
+  it('puts the prompt hook back when Codex rejects the settings', async () => {
+    await writeFile(ctx.config, original);
+    const fresh = await run(['connect', 'codex', '--learn-rules'], { FAKE_CODEX_REJECT_TOOLS: '1' });
+    expect(fresh.code).toBe(1);
+    expect(fresh.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    expect(await read()).toBe(original);
+    expect(await readdir(ctx.codexHome)).toEqual(['config.toml']);
+
+    const hooks = '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/usr/bin/true"}]}]}}';
+    await writeFile(join(ctx.codexHome, 'hooks.json'), hooks);
+    expect((await run(['connect', 'codex', '--learn-rules'], { FAKE_CODEX_REJECT_TOOLS: '1' })).code).toBe(1);
+    expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toBe(hooks);
+    expect(await read()).toBe(original);
+  });
+
   // (l) Codex merges a trusted project's settings from its working directory; bleib only looks at the person's own file.
   it('ignores a project\'s .codex settings in the working directory', async () => {
     await writeFile(ctx.config, original);

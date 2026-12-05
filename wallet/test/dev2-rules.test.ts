@@ -62,6 +62,32 @@ it.each([
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+it.each([
+  ['claude-code', '.claude/settings.json', 'UserPromptSubmit'],
+  ['codex', '.codex/hooks.json', 'UserPromptSubmit'],
+  ['cursor', '.cursor/hooks.json', 'beforeSubmitPrompt'],
+  ['gemini', '.gemini/settings.json', 'BeforeAgent'],
+] as const)('moves the %s hook to the new Node.js after an update and leaves other hooks alone', async (client, path, event) => {
+  const root = await mkdtemp(join(tmpdir(), 'bleib-dev2-hook-update-'));
+  try {
+    // Another connector folder's hook, and one the person added, aren't this hook.
+    await installPromptHook(client, root, '/local/edge/connector.cjs', '/local/edge', '/old/node/bin/node');
+    await installPromptHook(client, root, '/local/connector.cjs', '/local/bleib', '/old/node/bin/node');
+    const settings = JSON.parse(await readFile(join(root, path), 'utf8'));
+    const own = client === 'cursor' ? { command: '/usr/bin/true' } : { hooks: [{ type: 'command', command: '/usr/bin/true' }] };
+    settings.hooks[event].unshift(own);
+    await writeFile(join(root, path), JSON.stringify(settings));
+    expect(await installPromptHook(client, root, '/local/connector.cjs', '/local/bleib', '/new/node/bin/node')).toBe(true);
+    const rows = JSON.parse(await readFile(join(root, path), 'utf8')).hooks[event];
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toEqual(own);
+    expect(JSON.stringify(rows[1])).toContain("'/old/node/bin/node' '/local/edge/connector.cjs'");
+    expect(JSON.stringify(rows[2])).toContain("'/new/node/bin/node' '/local/connector.cjs' 'prompt-hook' '/local/bleib'");
+    expect(JSON.stringify(rows[2])).not.toContain('/old/node');
+    expect(await installPromptHook(client, root, '/local/connector.cjs', '/local/bleib', '/new/node/bin/node')).toBe(false);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 it('puts the Codex hook in $CODEX_HOME, where Codex reads it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bleib-dev2-codex-home-'));
   try {

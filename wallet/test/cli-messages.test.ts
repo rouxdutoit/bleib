@@ -89,4 +89,7 @@ it.skipIf(process.platform !== 'linux')('prints the connection code alone on std
     'App verbinden → Claude Code und füge diesen Verbindungscode ein:\n\n\nStarte danach Claude Code neu. Behalte den Code für dich.\n');
   // LC_ALL wins over LANG, as in every gettext program.
   expect((await run(connect, { LC_ALL: 'C.UTF-8', LANG: 'de_DE.UTF-8' })).stderr).toBe(english.stderr);
+  expect((await run([...connect, '--rotate-key'], { LANG: 'de_DE.UTF-8' })).stderr.split('\n')[0]).toBe(
+    'Claude Code hat einen neuen Verbindungscode, deshalb funktioniert eine frühere Verbindung mit bleib nicht mehr. ' +
+    'Um sie zu ersetzen, öffne in bleib Einstellungen → KIs und Programme → App verbinden → Claude Code und füge diesen Verbindungscode ein:');
 });

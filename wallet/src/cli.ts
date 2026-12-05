@@ -154,10 +154,10 @@ async function main(argv: string[]) {
     }
     case 'connect': {
       if (first) {
-        const { client, code, change } = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
+        const { client, code, change, replacedKey } = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
           profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
         // The instructions go to standard error, so standard output carries the code alone.
-        const words = connectInstructions(terminalLanguage(), client, change);
+        const words = connectInstructions(terminalLanguage(), client, change, replacedKey);
         process.stderr.write(words.before);
         console.log(code);
         process.stderr.write(words.after);

@@ -119,7 +119,8 @@ export interface WalletPlatform {
   workspace?: typeof import('./workspace-import.js').readWorkspace;
   clientName?: (name: string) => string;
   clients?: typeof import('./client-connect.js').installedClients;
-  writeClient?: (name: string, digest: string, credential: string, cli: string) => Promise<unknown>;
+  writeClient?: (name: string, digest: string, credential: string, cli: string) =>
+    Promise<{ status: 'added' | 'updated' | 'unchanged'; replaced?: string } | void>;
 }
 
 type AppSource = { id: string; name: string };
@@ -423,13 +424,23 @@ export class WalletCore {
       const agent: Agent = { id: randomUUID(), name: detected.name, destination: destination(place),
         credentialHash: sha256(credential), revoked: false };
       await store.commit({ agents: [agent] });
+      let written;
       try {
-        await this.platform.writeClient(detected.client, digest, credential, cli);
+        written = await this.platform.writeClient(detected.client, digest, credential, cli);
       } catch (error) {
         await store.commit({ agents: [{ ...agent, revoked: true }] });
         throw error;
       }
-      return { name: agent.name, connectedAt: new Date(now).toISOString() };
+      // An update after a Node.js update took the old credential out of the app, so its agent is revoked with it.
+      const hash = written?.replaced;
+      const replaced = hash ? [...store.agents.values()].find(item => !item.revoked && equal(item.credentialHash, hash)) : undefined;
+      if (replaced) {
+        await store.commit({ agents: [{ ...replaced, mcpKey: undefined, revoked: true }],
+          approvals: [...store.approvals.values()].filter(item => item.agentId === replaced.id && !item.decided)
+            .map(item => ({ ...item, decided: true })) });
+      }
+      return { name: agent.name, connectedAt: new Date(now).toISOString(), status: written?.status ?? 'added',
+        ...(replaced && { replaced: replaced.name }) };
     }, authorize);
   }
 

@@ -8,7 +8,7 @@ export const extensionPlaces = {
 
 export type Language = keyof typeof extensionPlaces;
 
-// German when the terminal's message locale is German, as gettext picks it: LC_ALL, then LC_MESSAGES, then LANG.
+// German when the terminal's message locale is German: the first of LC_ALL, LC_MESSAGES and LANG that is set.
 export function terminalLanguage(env: NodeJS.ProcessEnv = process.env): Language {
   const locale = [env.LC_ALL, env.LC_MESSAGES, env.LANG].find(Boolean) ?? '';
   return locale.startsWith('de') ? 'de' : 'en';
