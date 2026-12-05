@@ -9,11 +9,11 @@ const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const de = lang === 'de';
 const prompt = de ? 'Wie werden Pfannkuchen fluffig?' : 'How do I make fluffy pancakes?';
 const memories = [
-  { label: de ? 'Laktosefrei' : 'Dairy-free', symbol: 'restaurant' },
+  { label: de ? 'Milchfrei' : 'Dairy-free', symbol: 'restaurant' },
   { label: de ? 'Für zwei kochen' : 'Cooking for two', symbol: 'group' },
 ] as const;
 const summary = de
-  ? `Beispiel: Du fragst ChatGPT „${prompt}“ bleib ergänzt laktosefrei und für zwei kochen. Wechselst du zu Claude oder Gemini, bleiben Frage und Erinnerungen gleich.`
+  ? `Beispiel: Du fragst ChatGPT „${prompt}“ bleib ergänzt milchfrei und für zwei kochen. Wechselst du zu Claude oder Gemini, bleiben Frage und Erinnerungen gleich.`
   : `Example: you ask ChatGPT “${prompt}” bleib adds dairy-free and cooking for two. Switch to Claude or Gemini and the question and memories stay the same.`;
 ---
 
@@ -60,6 +60,7 @@ const summary = de
     color: var(--ink);
   }
   .switch-example:focus { outline: none; }
+  .switch-example:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: .375rem; border-radius: 1.5rem; }
 
   .switch-tabs {
     position: relative;

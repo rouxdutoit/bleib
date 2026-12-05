@@ -98,4 +98,5 @@ addEventListener('popstate', () => {
 });
 
 const direct = sheets.get(location.hash.slice(1));
-if (direct) openSheet(direct, document.querySelector<HTMLElement>(`a[data-sheet="${direct.id.replace('sheet-', '')}"]`), false);
+// Opened from a direct link, focus stays where the page left it on close rather than jumping to an off-screen link.
+if (direct) openSheet(direct, null, false);
