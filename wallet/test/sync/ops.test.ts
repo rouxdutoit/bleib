@@ -68,6 +68,48 @@ describe('bleib-sync/1 journal operations', () => {
       [revision(1)], w.identities.wrapA, w.signing.a, start(w.scope, w.a.sign), time))).toBe('RECIPIENT_MISMATCH');
   });
 
+  // Each plan below would have been sealed and signed before planAppend applied the receivers' header gates.
+  it('refuses a genesis plan on an established journal or with an untrusted initial roster', async () => {
+    const w = await world();
+    const { state } = await genesis(w);
+    const fresh = start(w.scope, w.a.sign);
+    const plan = (overrides: object, prior: JournalState = fresh, previous = prior.pin, author = w.a.id) =>
+      planAppend({ ...fields(w.scope, 'genesis', author, previous), initial: w.roster, op: 1, ...overrides }, [revision(1)],
+        w.identities.epoch1, w.signing.a, prior, time);
+    expect(unpack(await plan({})).header.type).toBe('genesis');
+    expect(await codeOf(() => plan({}, state))).toBe('GENESIS');
+    expect(await codeOf(() => plan({}, start(w.scope, w.b.sign)))).toBe('GENESIS');
+    expect(await codeOf(() => plan({ op: 2 }))).toBe('GENESIS');
+    expect(await codeOf(() => plan({}, fresh, null, w.b.id))).toBe('GENESIS');
+    expect(await codeOf(() => plan({ initial: { ...w.roster, installs: [w.a, w.b] } }))).toBe('GENESIS');
+    expect(await codeOf(() => plan({ initial: { ...w.roster, installs: [] } }))).toBe('GENESIS');
+    expect(await codeOf(() => plan({ initial: { ...w.roster, installs: [{ ...w.a, status: 'revoked' }] } }))).toBe('GENESIS');
+  });
+
+  it('refuses a commit plan from a non-member or revoked author, on a frozen journal or out of counter order', async () => {
+    const w = await world();
+    const { state } = await genesis(w);
+    const ops = [revision(2, { parents: [revision(1).revision] })];
+    const plan = (prior: JournalState, who: 'a' | 'b' | 'c', op: number) =>
+      planAppend({ ...fields(w.scope, 'commit', w[who].id, prior.pin), op }, ops, w.identities.epoch1, w.signing[who], prior, time);
+    expect(unpack(await plan(state, 'a', 2)).header).toMatchObject({ author: w.a.id, op: 2 });
+    expect(await codeOf(() => plan(state, 'a', 1))).toBe('COUNTER');
+    expect(await codeOf(() => plan(state, 'a', 3))).toBe('COUNTER');
+    expect(await codeOf(() => plan(state, 'c', 1))).toBe('MEMBER');
+
+    const added = await addition(w, state, w.b);
+    expect(await codeOf(() => plan(added.state, 'b', 2))).toBe('COUNTER');
+    const byB = await verifyCommit(added.state, await plan(added.state, 'b', 1), w.identities.epoch1);
+    expect(byB.header).toMatchObject({ author: w.b.id, op: 1 });
+
+    const revoked = await revoke(w, byB.state, w.b.id);
+    expect(revoked.state.frozen).toBe(true);
+    expect(await codeOf(() => plan(revoked.state, 'a', 2))).toBe('FROZEN');
+    expect(await codeOf(() => plan(revoked.state, 'b', 2))).toBe('REVOKED');
+    expect(await codeOf(() => plan(revoked.state, 'c', 1))).toBe('MEMBER');
+    expect(await codeOf(() => plan(start(w.scope, w.a.sign), 'a', 1))).toBe('GENESIS');
+  });
+
   it('classifies relay heads', () => {
     const head = 'a'.repeat(64);
     const local = { epoch: 1, seq: 2, head };

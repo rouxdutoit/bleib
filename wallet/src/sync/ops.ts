@@ -61,7 +61,7 @@ export function established(state: JournalState) {
   return { pin, roster };
 }
 
-function initial(header: GenesisHeader, trusted: Base64url) {
+function initial(header: Pick<GenesisHeader, 'initial' | 'author'>, trusted: Base64url) {
   const roster = header.initial;
   const first = roster.installs[0];
   check(roster.installs.length === 1 && first && first.id === header.author && first.sign === trusted &&
@@ -109,9 +109,20 @@ export async function planAppend(fields: AppendFields, ops: Operation[], identit
   scoped(prior.scope, fields);
   check(fields.parent === (prior.pin?.head ?? null) && fields.seq === (prior.pin?.seq ?? 0) + 1 &&
     fields.epoch === (prior.pin?.epoch ?? 1), 'STALE_HEAD', prior.pin);
+  // The header gates receivers apply in verifyHeader and advanceHeader, so a refused plan is never sealed or signed.
+  if (fields.type === 'genesis') {
+    check(prior.pin === null && fields.op === 1, 'GENESIS');
+    initial(fields, prior.genesisKey);
+  } else {
+    active(established(prior).roster, fields.author);
+    check(!prior.frozen, 'FROZEN');
+  }
   const ledger = ledgerFrom(prior.ledger, ops, fields.author);
   validateSyncBatch(prior.ledger, ops, ledger, fields.author);
   validatePurgePlan(prior, ops, fields.author, now);
+  // A local policy refusal such as PRIVATE_SYNC_OFF outranks a stale operation counter, as the vectors fix.
+  const counter = prior.counters.find(item => item.install === fields.author);
+  check(fields.op === (counter?.op ?? 0) + 1, 'COUNTER');
   const content = { context: hash('payload-context', fields), ops };
   const secret = await deriveMac(identity, fields.vault, fields.epoch);
   // Seal to the authenticated epoch recipient, which the identity must derive.

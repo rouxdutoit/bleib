@@ -123,10 +123,9 @@ function revision(n: number, { memory = 100, parents = [] as string[], generatio
     title: 'Fictional astronomy ' + n, text, kind, time: time + n };
 }
 const smallOp = revision(1);
-// Fixture builders also make deliberately invalid journal headers. Pass a real state for policy cases.
-const planAppend = (fields: Any, ops: Any[], identity: string, key: CryptoKey, prior?: Any, now?: number) =>
-  planVerifiedAppend(fields, ops, identity, key, prior ?? { ...start({ account: fields.account, vault: fields.vault },
-    keyData.signingSeeds.a), pin: fields.parent === null ? null : { epoch: fields.epoch, seq: fields.seq - 1, head: fields.parent } }, now);
+// Cases build deliberately invalid operations, so they stay loosely typed. Every plan passes a real prior state.
+const planAppend = (fields: Any, ops: Any[], identity: string, key: CryptoKey, prior: Any, now?: number) =>
+  planVerifiedAppend(fields, ops, identity, key, prior, now);
 
 const privateNote = revision(54, { memory: 154, kind: 'health' });
 function makeReceipt(origin: string, id: number, index: number, previous: string | null, browser = false, details: Any = {}) {
@@ -517,8 +516,9 @@ async function evaluate(input: Any, context: Context): Promise<unknown> {
     case 'sealClassical': {
       const recipient = k.recipients.classical;
       const state = await genesisState(context);
+      // An empty journal that trusts install a, so planning reaches the genesis recipient gate.
       if (input.ingress === 'payload') return planAppend(fields('genesis', k.a.id, null, { initial: { ...state.roster, epochRecipient: recipient },
-        op: 1 }), [smallOp], k.identities.epoch1, k.signing.a);
+        op: 1 }), [smallOp], k.identities.epoch1, k.signing.a, start(scope, k.a.sign));
       if (input.ingress === 'wrapper') return makeWrapper(scope, 1, { ...k.a, wrap: recipient }, k.identities.epoch1, k.recipients.epoch1);
       if (input.ingress === 'link-grant') return makeGrant({ ...shared.transcript,
         request: { ...shared.request, receiver: { ...k.b, wrap: recipient } } }, k.identities.epoch1, k.signing.a, claim(61),
