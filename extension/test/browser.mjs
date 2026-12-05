@@ -1021,24 +1021,24 @@ async function automaticAndShortcut(t, locale) {
   // J39 review: the details behind "+N" belong to the tell's toolbar once it is open. An ask offers at most three details
   // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
   // details arrive together, so the Added tell is where "+N" shows, at 320 px where its row holds three. With the keyboard
-  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there.
+  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there. Train and
+  // carry-on join the two Always Add details already on (the diet, and the seat for travel tasks): Always Add's limit of four.
   {
     const de = locale !== 'en-US';
-    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck', 'Ich mag dunkle Schokolade', 'Ich trinke Sprudelwasser']
-      : ['I prefer travelling by train', 'I travel with carry-on only', 'I like dark chocolate', 'I drink sparkling water']) {
+    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck'] : ['I prefer travelling by train', 'I travel with carry-on only']) {
       const page = await capture(t, note);
       await page.close();
     }
     const extra = async () => {
       const entries = await daemon.wallet.entries();
-      return ['travel.transport', 'travel.luggage', 'food.dessert', 'food.drink'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1))
+      return ['travel.transport', 'travel.luggage'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1))
         .filter(Boolean);
     };
     for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
     const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(keys, 320, 'light');
     const field = keys.getByRole('textbox', { name: 'Message' });
-    await field.pressSequentially('Explain the tides');
+    await field.pressSequentially(draft);
     await openAutomatic(keys);
     const tell = keys.locator('.chat-tells .automatic-add-notice');
     const more = tell.locator('.compact-more:not([hidden]) > details > summary');
@@ -1081,7 +1081,7 @@ async function automaticAndShortcut(t, locale) {
       names.filter(name => name !== left).sort());
     const after = await field.innerText();
     assert.notEqual(after, before, 'leaving out the hidden detail left the draft as it was');
-    assert.ok(after.endsWith('Explain the tides'), after);
+    assert.ok(after.endsWith(draft), after);
     await keys.close();
     for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, false);
   }
