@@ -71,8 +71,11 @@ body.bleib-site.bleib-docs {
   position: relative;
   isolation: isolate;
   display: grid;
+  /* At least the full screen with toolbars retracted, so on iOS Safari the next
+     section stays hidden behind the floating toolbar until the person scrolls.
+     On phones the hero's content keeps to the visible 100svh (see below). */
   min-block-size: 100vh;
-  min-block-size: 100svh;
+  min-block-size: 100lvh;
 }
 
 .restart-hero-main {
