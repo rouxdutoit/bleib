@@ -28,7 +28,9 @@ In the desktop app or the browser tab, open **AIs and Tools → Installed tools*
 
 ### Claude Code browser connector
 
-Run `bleib connect claude-code` in the same environment as Claude Code. For Claude Code 2.1.334, unset an empty `CLAUDE_CONFIG_DIR` before starting Claude Code so it reads the same home config as bleib. To remove its MCP entry, run `bleib disconnect claude-code` with the same `CLAUDE_CONFIG_DIR` and browser option you used to connect. Disconnect the app under **Settings → AIs and Tools** in the extension to revoke its wallet access.
+Run `bleib connect claude-code` in the same environment as Claude Code. For Claude Code 2.1.334, unset an empty `CLAUDE_CONFIG_DIR` before starting Claude Code so it reads the same home config as bleib. To remove bleib from an app, run `bleib disconnect <app>` with `claude-desktop`, `claude-code`, `codex`, `cursor` or `gemini`. It takes out bleib’s entry, the prompt hook `--learn-rules` added and the app’s key, and leaves the rest of the settings as they were. Use the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME` and browser option you used to connect. Disconnect the app under **Settings → AIs and Tools** in the extension to revoke its wallet access.
+
+If an app can’t reach bleib, run `bleib doctor`. It reads your settings without changing anything. Each line marked Check names the one command that fixes it, such as running `bleib connect <app>` again after a Node.js update.
 
 `bleib connect codex` also lets Codex use bleib's three tools without asking. bleib asks you before Codex sees anything, unless you chose Always Add for Codex. It always asks before sharing private details like health or money. To remove both, run `bleib disconnect codex` with the same browser option you used to connect.
 

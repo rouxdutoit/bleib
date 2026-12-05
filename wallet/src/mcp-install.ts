@@ -74,6 +74,22 @@ async function registerHost(root: string, runtime: string, browser: McpBrowser, 
   }
 }
 
+// Checks an existing connection key without changing it: a private regular file of the user's with a valid key.
+// A missing key passes, and undefined comes back.
+async function checkConnectionKey(path: string) {
+  const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (!stat) return undefined;
+  if (!stat.isFile() || stat.size !== 43 || (process.getuid && (stat.uid !== process.getuid() || (stat.mode & 0o077)))) {
+    throw new UserError('The connection key file must be private.');
+  }
+  const stored = await readFile(path, 'utf8');
+  if (!/^[A-Za-z0-9_-]{43}$/u.test(stored)) throw new UserError('The connection key is invalid.');
+  return stored;
+}
+
 // The app's connection key; replaced says a key from an earlier connect gave way to a new one.
 async function connectionKey(path: string, rotate: boolean) {
   const key = randomBytes(32).toString('base64url');
@@ -83,12 +99,8 @@ async function connectionKey(path: string, rotate: boolean) {
     try { await writeFile(path, key, { flag: 'wx', mode: 0o600 }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
   }
-  const stat = await lstat(path);
-  if (!stat.isFile() || stat.size !== 43 || (process.getuid && (stat.uid !== process.getuid() || (stat.mode & 0o077)))) {
-    throw new UserError('The connection key file must be private.');
-  }
-  const stored = await readFile(path, 'utf8');
-  if (!/^[A-Za-z0-9_-]{43}$/u.test(stored)) throw new UserError('The connection key is invalid.');
+  const stored = await checkConnectionKey(path);
+  if (stored === undefined) throw new UserError('The connection key file must be private.');
   return { key: stored, replaced: earlier !== undefined && earlier !== stored };
 }
 
@@ -187,7 +199,12 @@ export async function installMcp(clientInput: string, options: {
   await privateConnector(root);
   await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
   await registerHost(root, runtime, browser, id, home, options.profile);
-  const { key, replaced } = await connectionKey(join(root, client + '.key'), options.rotate === true);
+  const keyFile = join(root, client + '.key');
+  // A new key is made only once the app's settings are saved, so a failed save leaves the earlier connection
+  // working instead of a dead one with no code to replace it. The earlier key is still checked before the app is touched.
+  let kept: Awaited<ReturnType<typeof connectionKey>> | undefined;
+  if (options.rotate === true) await checkConnectionKey(keyFile);
+  else kept = await connectionKey(keyFile, false);
   // The app's files last. If its settings can't be saved, the prompt hook goes back to how it was.
   await promptHook?.write();
   try {
@@ -198,6 +215,8 @@ export async function installMcp(clientInput: string, options: {
     await promptHook?.restore().catch(() => undefined);
     throw error;
   }
+  // replaceFile is atomic: if the rotation itself fails, the earlier key is still in place.
+  const { key, replaced } = kept ?? await connectionKey(keyFile, true);
   const change = { status: app.status, file: app.file };
   return { client, code: `bleib:${client}:${key}`, change, replacedKey: replaced };
 }

@@ -496,6 +496,23 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await readdir(ctx.codexHome)).toEqual([]);
   });
 
+  // --rotate-key makes the new key only after Codex took the settings, so a refusal keeps the earlier connection.
+  it('keeps the earlier key when Codex refuses the settings during --rotate-key', async () => {
+    await writeFile(ctx.config, original);
+    const connector = join(ctx.home, '.bleib-mcp');
+    await mkdir(connector, { mode: 0o700 });
+    const seeded = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE';
+    expect(seeded).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    await writeFile(join(connector, 'codex.key'), seeded, { mode: 0o600 });
+    const refused = await run(['connect', 'codex', '--rotate-key'], { FAKE_CODEX_REJECT_TOOLS: '1' });
+    expect(refused).toMatchObject({ code: 1, stdout: '', stderr: refusedAdd + '\n' });
+    expect(await readFile(join(connector, 'codex.key'), 'utf8')).toBe(seeded);
+    expect(await read()).toBe(original);
+    const plain = await run(['connect', 'codex']);
+    expect(plain.code).toBe(0);
+    expect(plain.stdout).toBe(`bleib:codex:${seeded}\n`);
+  });
+
   // A refusal after the prompt hook was written puts hooks.json back as it was, or removes the one bleib made.
   it('puts the prompt hook back when Codex rejects the settings', async () => {
     await writeFile(ctx.config, original);
