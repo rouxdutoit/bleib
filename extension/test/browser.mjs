@@ -1259,7 +1259,13 @@ async function memoryGuideEdges(t) {
   const settings = await pageAt(chatgpt.href);
   await authorisedSwitch(settings, 'chatgpt');
   await settings.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')].length === 2 &&
-    [...document.querySelectorAll('[role="switch"]')].every(control => control.getAttribute('aria-checked') === 'false'));
+    [...document.querySelectorAll('[role="switch"]')].every(control => control.getAttribute('aria-checked') === 'false')).catch(async error => {
+    await settings.screenshot({ path: join(artifacts, 'memory-guide-edges-chatgpt.png') }).catch(() => {});
+    const seen = await settings.evaluate(() => ({ visibility: document.visibilityState, events: window.events.map(event => event.type),
+      switches: [...document.querySelectorAll('[role="switch"]')].map(node => [node.getAttribute('aria-label') ?? node.textContent, node.getAttribute('aria-checked')]),
+      prompt: document.querySelector('aside')?.textContent?.trim().slice(0, 200) }));
+    throw new Error(`ChatGPT's two memory switches weren't both switched off: ${JSON.stringify(seen)}`, { cause: error });
+  });
   await settings.close();
   // J39 review: Switch It Off from bleib on a page whose switch bleib doesn't recognise. bleib presses nothing, and the
   // person who asked for it is told in decision 17's two-line prompt, with Done to put it away.
