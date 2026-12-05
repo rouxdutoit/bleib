@@ -55,8 +55,7 @@ export async function makeLinkRequest(scope: Scope, claim: Base64url, receiver: 
   checkName(name);
   const fields = { v: protocol, suite, account: scope.account, vault: scope.vault, locator: linkLocator(claim), receiver, expires };
   const key = await deriveClaimKey(scope, claim);
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const box = await gcmSeal(await nameKey(fields, claim), nonce, nameAad(fields), utf8(name));
+  const { nonce, box } = await gcmSeal(await nameKey(fields, claim), nameAad(fields), utf8(name));
   const core = { ...fields, receiverName: { nonce: as64(nonce), box: as64(box) } };
   const request = { ...core, consumeVerifier: consumeVerifier(mac('link-consume', key, core)) };
   const result: unknown = { ...request, requestMac: mac('link-request', key, request) };

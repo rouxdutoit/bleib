@@ -139,10 +139,12 @@ async function gcmKey(key: Uint8Array) {
   return crypto.subtle.importKey('raw', buffer(key), 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-export async function gcmSeal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array) {
+// Each seal draws a fresh random 96-bit nonce, so no caller can reuse one under the same key.
+export async function gcmSeal(key: Uint8Array, aad: Uint8Array, plaintext: Uint8Array) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
   const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buffer(nonce), additionalData: buffer(aad) },
     await gcmKey(key), buffer(plaintext));
-  return new Uint8Array(sealed);
+  return { nonce, box: new Uint8Array(sealed) };
 }
 
 export async function gcmOpen(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, sealed: Uint8Array) {

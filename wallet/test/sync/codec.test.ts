@@ -212,12 +212,23 @@ describe('domain-separated crypto', () => {
 
   it('authenticates AES-256-GCM data and its associated context', async () => {
     const key = crypto.getRandomValues(new Uint8Array(32));
-    const nonce = crypto.getRandomValues(new Uint8Array(12));
     const aad = new TextEncoder().encode('context');
-    const sealed = await gcmSeal(key, nonce, aad, new TextEncoder().encode('Fictional Device'));
-    expect(sealed).toHaveLength(16 + 16);
-    expect(new TextDecoder().decode(await gcmOpen(key, nonce, aad, sealed))).toBe('Fictional Device');
-    await expect(gcmOpen(key, nonce, new TextEncoder().encode('other'), sealed)).rejects.toThrow();
+    const { nonce, box } = await gcmSeal(key, aad, new TextEncoder().encode('Fictional Device'));
+    expect(nonce).toHaveLength(12);
+    expect(box).toHaveLength(16 + 16);
+    expect(new TextDecoder().decode(await gcmOpen(key, nonce, aad, box))).toBe('Fictional Device');
+    await expect(gcmOpen(key, nonce, new TextEncoder().encode('other'), box)).rejects.toThrow();
+    await expect(gcmOpen(key, new Uint8Array(12), aad, box)).rejects.toThrow();
+  });
+
+  it('draws a fresh nonce for every AES-256-GCM seal', async () => {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const aad = new TextEncoder().encode('context');
+    const plaintext = new TextEncoder().encode('Fictional Device');
+    const seals = await Promise.all(Array.from({ length: 8 }, () => gcmSeal(key, aad, plaintext)));
+    expect(new Set(seals.map(seal => Buffer.from(seal.nonce).toString('hex'))).size).toBe(8);
+    expect(new Set(seals.map(seal => Buffer.from(seal.box).toString('hex'))).size).toBe(8);
+    expect(gcmSeal.length).toBe(3);
   });
 
   it('keeps the error code as the message and carries optional detail', () => {
