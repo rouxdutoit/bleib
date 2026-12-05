@@ -37,6 +37,12 @@ import person from '@material-symbols/svg-400/rounded/person-fill.svg?raw';
 import badge from '@material-symbols/svg-400/rounded/badge-fill.svg?raw';
 import passkey from '@material-symbols/svg-400/rounded/passkey-fill.svg?raw';
 import backupRestore from '@material-symbols/svg-400/rounded/settings_backup_restore-fill.svg?raw';
+// Outline symbols for the menu drawer's rows.
+import lightbulb from '@material-symbols/svg-400/rounded/lightbulb.svg?raw';
+import route from '@material-symbols/svg-400/rounded/route.svg?raw';
+import shield from '@material-symbols/svg-400/rounded/shield.svg?raw';
+import terminal from '@material-symbols/svg-400/rounded/terminal.svg?raw';
+import sell from '@material-symbols/svg-400/rounded/sell.svg?raw';
 
 // The check is weight 700 (Material Symbols Rounded, Apache-2.0) so it stays legible inside small filled circles; it's
 // the only 700 symbol, so it lives here rather than in a second package.
@@ -79,6 +85,11 @@ const raw = {
   badge,
   passkey,
   settings_backup_restore: backupRestore,
+  lightbulb,
+  route,
+  shield,
+  terminal,
+  sell,
 } as const;
 
 export type IconName = keyof typeof raw;
