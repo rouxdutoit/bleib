@@ -1,17 +1,20 @@
 ---
-/** A borderless memory chip: a small symbol, the memory and its own remove button. Shared by the composer demos and Permissions. */
+/**
+ * A borderless memory chip: a small symbol, the memory and its own remove button. Shared by the composer demos and Permissions.
+ * `removable={false}` drops the button, as Activity lists what a receipt shared.
+ */
 import CloseButton from './CloseButton.astro';
 import { icon, type IconName } from './icons';
 import type { Lang } from '../i18n/strings';
 
-interface Props { lang: Lang; label: string; symbol: IconName; [key: `data-${string}`]: string | undefined }
-const { lang, label, symbol, ...attrs } = Astro.props;
+interface Props { lang: Lang; label: string; symbol: IconName; removable?: boolean; [key: `data-${string}`]: string | undefined }
+const { lang, label, symbol, removable = true, ...attrs } = Astro.props;
 const remove = lang === 'de' ? `${label} entfernen` : `Remove ${label}`;
 ---
-<span class="memory-pill" {...attrs}>
+<span class:list={['memory-pill', { 'memory-pill-fixed': !removable }]} {...attrs}>
   <span class="memory-pill-icon" set:html={icon(symbol)} />
   <span class="memory-pill-label">{label}</span>
-  <CloseButton label={remove} data-remove-memory />
+  {removable && <CloseButton label={remove} data-remove-memory />}
 </span>
 
 <style>
@@ -30,6 +33,7 @@ const remove = lang === 'de' ? `${label} entfernen` : `Remove ${label}`;
   }
   .memory-pill-icon { display: grid; flex: none; place-items: center; inline-size: .875rem; block-size: .875rem; color: var(--muted); }
   .memory-pill-icon :global(svg) { display: block; inline-size: 100%; block-size: 100%; }
+  .memory-pill-fixed { padding-inline-end: .625rem; }
   .memory-pill-label { min-inline-size: 0; overflow-wrap: anywhere; }
 
   @media (forced-colors: active) {

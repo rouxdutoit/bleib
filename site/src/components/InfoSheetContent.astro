@@ -1,0 +1,214 @@
+---
+/**
+ * The product screen inside each homepage info sheet, built from the extension's own layouts and words:
+ * `receipt` is an Activity receipt (extension/src/owner-files-view.ts: who, then Where, When, Why, what was shared,
+ * and the Receipt ID under More details), `permissions` is the homepage Permissions card, settled
+ * (SensitiveExample.astro), followed by the categories bleib always asks about, `encryption` is the Unlock methods group (owner-unlock-settings.ts).
+ * Example data only.
+ */
+import MemoryPill from './MemoryPill.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import SensitiveExample from './SensitiveExample.astro';
+import { icon, type IconName } from './icons';
+import type { Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
+
+interface Props { lang: Lang; kind: 'encryption' | 'permissions' | 'receipt' }
+const { lang, kind } = Astro.props;
+const de = lang === 'de';
+
+type Row = { symbol: IconName; title: string; text: string };
+
+const encryption = de ? {
+  protectTitle: 'So ist es geschützt',
+  protect: 'bleib verschlüsselt deine Erinnerungen auf deinem Gerät, bevor es sie speichert, mit hybriden Post-Quanten-Schlüsseln (ML-KEM-768 und X25519) im offenen Format age.',
+  unlockTitle: 'So öffnest du es',
+  unlock: 'Deine Passphrase, dein Passkey oder dein Wiederherstellungspaket öffnet dein bleib.',
+  group: 'Zugriff',
+  rows: [
+    { symbol: 'passkey', title: 'Passkey', text: 'Wird verwendet' },
+    { symbol: 'key', title: 'Passphrase', text: 'Wird verwendet' },
+    { symbol: 'settings_backup_restore', title: 'Wiederherstellungspaket', text: 'Gespeichert' },
+  ] as Row[],
+} : {
+  protectTitle: 'How it’s protected',
+  protect: 'bleib encrypts your memories on your device before it stores them, with hybrid post-quantum keys (ML-KEM-768 and X25519) in the open age format.',
+  unlockTitle: 'How you unlock it',
+  unlock: 'Your passphrase, passkey or recovery kit opens your bleib.',
+  group: 'Unlock methods',
+  rows: [
+    { symbol: 'passkey', title: 'Passkey', text: 'In use' },
+    { symbol: 'key', title: 'Passphrase', text: 'In use' },
+    { symbol: 'settings_backup_restore', title: 'Recovery kit', text: 'Saved' },
+  ] as Row[],
+};
+
+const permissions = de ? {
+  categories: 'Bei diesen Kategorien immer fragen',
+  rows: [
+    { symbol: 'person', title: 'Persönliche Angaben', text: 'Gesundheit, Finanzen, Beziehungen, Standort' },
+    { symbol: 'badge', title: 'Identität und Zugang', text: 'Kontakte, Ausweis, Anmeldung' },
+    { symbol: 'lock', title: 'Andere private Angaben', text: 'Als privat markiert oder unklar' },
+  ] as Row[],
+} : {
+  categories: 'Always ask for these categories',
+  rows: [
+    { symbol: 'person', title: 'Personal information', text: 'Health, finances, relationships, location' },
+    { symbol: 'badge', title: 'Identity and access', text: 'Contacts, ID, sign-in' },
+    { symbol: 'lock', title: 'Other private details', text: 'Marked private or uncertain' },
+  ] as Row[],
+};
+
+const receipt = de ? {
+  who: 'Wer', where: 'Wo', when: 'Wann', why: 'Warum', shared: 'Geteilt',
+  more: 'Weitere Details', account: 'Konto', receiptId: 'Beleg-ID',
+  destination: 'Chat in Gemini', time: 'Heute, 21:14', purpose: 'Reiseplanung',
+  pill: 'Kurze Antworten', exact: 'Du magst kurze Antworten.',
+} : {
+  who: 'Who', where: 'Where', when: 'When', why: 'Why', shared: 'Shared',
+  more: 'More details', account: 'Account', receiptId: 'Receipt ID',
+  destination: 'Gemini’s chat', time: 'Today, 21:14', purpose: 'Trip planning',
+  pill: 'Short answers', exact: 'You prefer short answers.',
+};
+const example = { account: '5c0e81d2', receiptId: 'a41f9c07' };
+---
+
+{kind === 'encryption' && (
+  <>
+  <section class="sheet-section" aria-labelledby="sheet-protect-title">
+    <h3 class="sheet-subhead" id="sheet-protect-title">{encryption.protectTitle}</h3>
+    <p class="sheet-text">{encryption.protect}</p>
+  </section>
+  <section class="sheet-section" aria-labelledby="sheet-unlock-title">
+    <h3 class="sheet-subhead" id="sheet-unlock-title">{encryption.unlockTitle}</h3>
+    <p class="sheet-text">{encryption.unlock}</p>
+    <p class="sheet-caption" id="sheet-unlock-group">{encryption.group}</p>
+    <ul class="sheet-group sheet-rows" role="list" aria-labelledby="sheet-unlock-group">
+      {encryption.rows.map(({ symbol, title, text }) => (
+        <li class="demo-row">
+          <span class="row-tile" set:html={icon(symbol)} />
+          <p class="row-text"><span class="row-title">{title}</span><span class="row-sub">{text}</span></p>
+        </li>
+      ))}
+    </ul>
+  </section>
+  </>
+)}
+
+{kind === 'permissions' && (
+  <>
+  <div class="sheet-stage"><SensitiveExample {lang} still /></div>
+  <section class="sheet-section" aria-labelledby="sheet-categories-title">
+    <h3 class="sheet-caption" id="sheet-categories-title">{permissions.categories}</h3>
+    <ul class="sheet-group sheet-rows" role="list">
+      {permissions.rows.map(({ symbol, title, text }) => (
+        <li class="demo-row">
+          <span class="row-tile" set:html={icon(symbol)} />
+          <p class="row-text"><span class="row-title">{title}</span><span class="row-sub">{text}</span></p>
+        </li>
+      ))}
+    </ul>
+  </section>
+  </>
+)}
+
+{kind === 'receipt' && (
+  <>
+  <dl class="sheet-group sheet-pairs">
+    <div><dt>{receipt.who}</dt><dd class="receipt-ai"><ProviderLogo name="Gemini" {lang} size={16} />Gemini</dd></div>
+    <div><dt>{receipt.where}</dt><dd>{receipt.destination}</dd></div>
+    <div><dt>{receipt.when}</dt><dd>{receipt.time}</dd></div>
+    <div><dt>{receipt.why}</dt><dd>{receipt.purpose}</dd></div>
+    <div>
+      <dt>{receipt.shared}</dt>
+      <dd class="receipt-shared"><MemoryPill {lang} label={receipt.pill} symbol="short_text" removable={false} /><span>{receipt.exact}</span></dd>
+    </div>
+  </dl>
+  <section class="sheet-section" aria-labelledby="sheet-receipt-more">
+    <h3 class="sheet-caption" id="sheet-receipt-more">{receipt.more}</h3>
+    <dl class="sheet-group sheet-pairs">
+      <div><dt>{receipt.account}</dt><dd><code>{example.account}</code></dd></div>
+      <div><dt>{receipt.receiptId}</dt><dd><code>{example.receiptId}</code></dd></div>
+    </dl>
+  </section>
+  </>
+)}
+
+<style>
+  .sheet-section { display: grid; gap: .375rem; min-inline-size: 0; }
+  .sheet-subhead { margin: 0; font-size: .9375rem; font-weight: 580; line-height: 1.35; }
+  .sheet-text { margin: 0; color: var(--muted); font-size: .9375rem; line-height: 1.45; }
+  .sheet-text + .sheet-caption { margin-block-start: .5rem; }
+
+  /* A grouped-list section header, as in the app's settings: small, muted, set in from the group's edge. */
+  .sheet-caption {
+    margin: 0;
+    padding-inline: .75rem;
+    color: var(--muted);
+    font-size: .8125rem;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  /* The app's grouped inset list: one rounded group, rows divided by hairlines that start after the leading tile. */
+  .sheet-group {
+    --row-title: .9375rem;
+    --row-sub: .8125rem;
+    --row-lh: 1.3;
+    --row-gap: .125rem;
+    --row-tile: calc((var(--row-title) + var(--row-sub)) * var(--row-lh) + var(--row-gap));
+    display: grid;
+    margin: 0;
+    padding: 0 .75rem;
+    border-radius: .75rem;
+    background: var(--restart-attachment);
+    color: var(--ink);
+    list-style: none;
+  }
+  .sheet-group > :is(li, div) { position: relative; padding-block: .625rem; }
+  .sheet-group > :is(li, div) + :is(li, div)::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    border-block-start: 1px solid var(--restart-attachment-edge);
+    content: '';
+  }
+  .sheet-rows > li + li::before { inset-inline-start: calc(var(--row-tile) + .625rem); }
+
+  /* Rows here carry the explanation, so their words wrap rather than trail off. */
+  .sheet-rows .demo-row { align-items: start; }
+  .sheet-rows .row-tile { background: var(--restart-input); color: var(--ink); }
+  .sheet-rows .row-tile :global(svg) { inline-size: 1.125rem; block-size: 1.125rem; }
+  .sheet-rows .row-text { margin: 0; }
+  .sheet-rows :is(.row-title, .row-sub) { overflow: visible; white-space: normal; }
+
+  /* Activity's receipt fields: the label leading, its value trailing in the secondary colour. */
+  .sheet-pairs > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1rem;
+    font-size: .9375rem;
+    line-height: 1.35;
+  }
+  .sheet-pairs dt { font-weight: 500; }
+  .sheet-pairs dd { margin: 0; color: var(--muted); text-align: end; overflow-wrap: anywhere; }
+  .sheet-pairs code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .875rem; }
+  .receipt-ai :global(.logo) { margin-inline-end: .375rem; }
+  .receipt-shared { display: grid; justify-items: end; gap: .375rem; }
+  .receipt-shared :global(.memory-pill) { --pill-surface: var(--restart-input); }
+
+  /* The homepage Permissions card, settled, on a stage as the homepage shows it. */
+  .sheet-stage {
+    display: grid;
+    justify-items: center;
+    margin: 0;
+    padding: 1rem .75rem;
+    border-radius: .75rem;
+    background: var(--restart-panel);
+  }
+
+  @media (forced-colors: active) {
+    .sheet-group, .sheet-stage { outline: 1px solid CanvasText; outline-offset: -1px; }
+  }
+</style>
