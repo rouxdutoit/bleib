@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sha256, UserError } from './domain.js';
 import type { McpBrowser } from './mcp-protocol.js';
+import { shownPath } from './shown-path.js';
 
 export const connectorHome = (browser?: McpBrowser) => join(homedir(), browser === 'edge' ? '.bleib-mcp-edge' : '.bleib-mcp');
 export const endpointId = () => randomBytes(8).toString('hex');
@@ -16,7 +17,7 @@ export async function privateConnector(root: string) {
   await mkdir(root, { recursive: true, mode: 0o700 });
   const stat = await lstat(root);
   if (!stat.isDirectory() || (process.getuid && (stat.uid !== process.getuid() || (stat.mode & 0o077)))) {
-    throw new UserError('The bleib connector directory must be private.');
+    throw new UserError(`bleib’s connector folder ${shownPath(root)} isn’t private, so make it readable only by you and try again.`);
   }
 }
 

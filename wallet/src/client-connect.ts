@@ -4,10 +4,11 @@ import { homedir, tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { parseDocument } from 'yaml';
+import { isNode, parseDocument } from 'yaml';
 import { claudeCodeConfigOverride, clientConfigLocation, clientName, clients, setupSnippet } from './setup.js';
 import type { McpClient } from './mcp-protocol.js';
 import { sha256, UserError } from './domain.js';
+import { shownPath } from './shown-path.js';
 
 const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', cursor: 'Cursor', openclaw: 'OpenClaw', hermes: 'Hermes' };
 
@@ -19,10 +20,19 @@ async function clientConfig(client: ReturnType<typeof clientName>, home: string)
   return { path, root };
 }
 
+// The home folder with links resolved; connect reads the app's settings before it creates anything, so it may not exist yet.
+const realHome = (home: string) => realpath(home).catch((error: NodeJS.ErrnoException) => {
+  if (error.code === 'ENOENT') return resolve(home);
+  throw error;
+});
+
+// One message for every app settings file bleib can't make sense of: it names the file and the way out.
+export const unreadableFile = (file: string) => new UserError(`bleib can’t read ${file}, so fix it or move it aside and try again.`);
+
 async function snapshot(path: string, root: string) {
   const tail = relative(root, path);
   const parts = tail.split(sep);
-  if (isAbsolute(tail) || parts.includes('..')) throw new UserError('The client configuration must be in your home directory.');
+  if (isAbsolute(tail) || parts.includes('..')) throw new UserError(`${shownPath(path)} is outside your home folder, so bleib won’t change it.`);
   let current = root;
   for (const part of parts) {
     current = join(current, part);
@@ -30,13 +40,13 @@ async function snapshot(path: string, root: string) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;
     });
-    if (info?.isSymbolicLink()) throw new UserError('The client configuration contains a symbolic link.');
+    if (info?.isSymbolicLink()) throw new UserError(`${shownPath(path)} goes through a symbolic link, so bleib won’t change it.`);
   }
   const bytes = await readFile(path).catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   });
-  if (bytes && bytes.length > 2 * 1024 * 1024) throw new UserError('The client configuration is too large.');
+  if (bytes && bytes.length > 2 * 1024 * 1024) throw new UserError(`${shownPath(path)} is too large for bleib to change.`);
   return { bytes, digest: sha256(bytes ?? '') };
 }
 
@@ -59,51 +69,111 @@ export async function installedClients(root = homedir(), executablePaths = (proc
   return detected;
 }
 
-function merged(client: ReturnType<typeof clientName> | 'gemini', before: string, snippet: string, name = 'bleib') {
+type Entry = Record<string, unknown>;
+// replaced is the digest of the credential an update took out of bleib's entry, so the wallet can revoke its agent.
+export type ConnectChange = { status: 'added' | 'updated' | 'unchanged'; file: string; replaced?: string };
+export type ConnectPlan = ConnectChange & { write: () => Promise<void> };
+
+const isEntry = (value: unknown): value is Entry => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const envOf = (entry: Entry) => isEntry(entry.env) ? entry.env : undefined;
+
+// bleib's own entry starts the same program with the same arguments for the same wallet. After a Node.js update only
+// the command differs, so bleib replaces it and keeps any keys the person added. Anything else isn't bleib's to change.
+function entryChange(existing: unknown, wanted: Entry) {
+  if (!isEntry(existing) || !sameValue(existing.args, wanted.args) ||
+      !sameValue(envOf(existing)?.BLEIB_HOME, envOf(wanted)?.BLEIB_HOME)) return undefined;
+  if (Object.keys(wanted).every(key => sameValue(existing[key], wanted[key]))) return 'unchanged' as const;
+  const moved = typeof existing.command === 'string' && isAbsolute(existing.command) && existing.command !== wanted.command;
+  return moved ? 'updated' as const : undefined;
+}
+
+// The entry after an update: bleib's keys and environment over the person's, so what they added stays.
+function updatedEntry(existing: unknown, wanted: Entry) {
+  const current = isEntry(existing) ? existing : {};
+  const env = envOf(current) && envOf(wanted) ? { env: { ...envOf(current), ...envOf(wanted) } } : {};
+  return { ...current, ...wanted, ...env };
+}
+
+function replacedCredential(existing: unknown, wanted: Entry) {
+  const old = isEntry(existing) ? envOf(existing)?.BLEIB_AGENT_TOKEN : undefined;
+  return typeof old === 'string' && old !== envOf(wanted)?.BLEIB_AGENT_TOKEN ? { replaced: sha256(old) } : {};
+}
+
+function foreignEntry(file: string, name: string) {
+  return new UserError(name === 'bleib' ? `${file} already has a “bleib” entry, so remove it and try again.`
+    : `${file} already has a “${name}” entry that bleib didn’t write, so remove it and run this command again.`);
+}
+
+function merged(client: ReturnType<typeof clientName> | 'gemini', before: string, snippet: string, file: string, name = 'bleib') {
   const route = client === 'openclaw' ? ['mcp', 'servers', name] : [client === 'hermes' ? 'mcp_servers' : 'mcpServers', name];
-  if (client === 'hermes') {
-    const document = parseDocument(before || '{}', { uniqueKeys: true });
-    const source = parseDocument(snippet);
-    if (document.errors.length || document.hasIn(route)) throw new UserError('Review the existing bleib client configuration first.');
-    document.setIn(route, source.getIn(route));
-    return document.toString();
-  }
-  let document: Record<string, unknown>;
+  if (client === 'hermes') return mergedYaml(before, snippet, file, route);
+  let document: unknown;
   try {
-    document = JSON.parse(before || '{}') as Record<string, unknown>;
+    document = JSON.parse(before || '{}');
   } catch {
-    throw new UserError('The client configuration could not be read.');
+    throw unreadableFile(file);
   }
-  if (!document || typeof document !== 'object' || Array.isArray(document)) {
-    throw new UserError('The client configuration must contain an object.');
-  }
-  const source = JSON.parse(snippet) as Record<string, unknown>;
+  if (!isEntry(document)) throw unreadableFile(file);
+  const source = JSON.parse(snippet) as Entry;
   let target = document;
   let value = source;
   for (const key of route.slice(0, -1)) {
     if (target[key] === undefined) target[key] = {};
-    if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) throw new UserError('The client configuration has an unexpected structure.');
-    target = target[key] as Record<string, unknown>;
-    value = value[key] as Record<string, unknown>;
+    const next = target[key];
+    if (!isEntry(next)) throw unreadableFile(file);
+    target = next;
+    value = value[key] as Entry;
   }
+  const wanted = value[name] as Entry;
+  let status: ConnectChange['status'] = 'added';
   if (Object.hasOwn(target, name)) {
-    if ((name === 'bleib-extension' || name === 'bleib-edge') &&
-        JSON.stringify(target[name]) === JSON.stringify(value[name])) return before;
-    throw new UserError('Review the existing bleib client configuration first.');
+    const change = entryChange(target[name], wanted);
+    if (!change) throw foreignEntry(file, name);
+    if (change === 'unchanged') return { text: before, status: change };
+    status = change;
   }
-  target[name] = value[name];
-  return JSON.stringify(document, null, 2) + '\n';
+  const replaced = replacedCredential(target[name], wanted);
+  target[name] = updatedEntry(target[name], wanted);
+  return { text: JSON.stringify(document, null, 2) + '\n', status, ...replaced };
+}
+
+const plain = (node: unknown): unknown => isNode(node) ? node.toJSON() : node;
+
+function mergedYaml(before: string, snippet: string, file: string, route: string[]) {
+  const document = parseDocument(before || '{}', { uniqueKeys: true });
+  if (document.errors.length) throw unreadableFile(file);
+  const wanted = plain(parseDocument(snippet).getIn(route, true)) as Entry;
+  let status: ConnectChange['status'] = 'added';
+  let replaced = {};
+  try {
+    const current = plain(document.getIn(route, true));
+    if (document.hasIn(route)) {
+      const change = entryChange(current, wanted);
+      if (!change) throw foreignEntry(file, route[route.length - 1]!);
+      if (change === 'unchanged') return { text: before, status: change };
+      status = change;
+    }
+    replaced = replacedCredential(current, wanted);
+    document.setIn(route, document.createNode(updatedEntry(current, wanted)));
+  } catch (error) {
+    if (error instanceof UserError) throw error;
+    throw unreadableFile(file);
+  }
+  return { text: document.toString(), status, ...replaced };
 }
 
 export async function writeClientConnection(client: ReturnType<typeof clientName>, digest: string, settings: {
   home: string; origin: string; credential: string; executable: string; cli: string;
-}, home = homedir()) {
+}, home = homedir()): Promise<ConnectChange> {
   const { path, root } = await clientConfig(client, home);
   const before = await snapshot(path, root);
   if (before.digest !== digest) throw new UserError('The client configuration changed while you were reviewing it.');
   const snippet = setupSnippet(client, settings.home, settings.credential, settings.executable, settings.cli);
-  const after = merged(client, before.bytes?.toString('utf8') ?? '', snippet);
-  await writeConfig(path, root, digest, after);
+  const file = shownPath(path, home);
+  const { text, ...change } = merged(client, before.bytes?.toString('utf8') ?? '', snippet, file);
+  if (change.status !== 'unchanged') await writeConfig(path, root, digest, text);
+  return { ...change, file };
 }
 
 function configLock(path: string) {
@@ -113,17 +183,19 @@ function configLock(path: string) {
   });
 }
 
+const changedWhileSaving = (path: string) => new UserError(`${shownPath(path)} changed while bleib was saving it, so run this command again.`);
+
 async function writeConfig(path: string, root: string, digest: string, after: string | Uint8Array) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const actual = await realpath(dirname(path));
-  if (actual !== dirname(path)) throw new UserError('The client configuration directory changed.');
+  if (actual !== dirname(path)) throw new UserError(`${shownPath(dirname(path))} goes through a symbolic link, so bleib won’t change it.`);
   const lock = await configLock(path);
   const temp = path + '.bleib-' + randomUUID();
   try {
-    if ((await snapshot(path, root)).digest !== digest) throw new UserError('The client configuration changed before saving.');
+    if ((await snapshot(path, root)).digest !== digest) throw changedWhileSaving(path);
     const handle = await open(temp, 'wx', 0o600);
     try { await handle.writeFile(after); await handle.sync(); } finally { await handle.close(); }
-    if ((await snapshot(path, root)).digest !== digest) throw new UserError('The client configuration changed before saving.');
+    if ((await snapshot(path, root)).digest !== digest) throw changedWhileSaving(path);
     await rename(temp, path);
     if (process.platform !== 'win32') {
       const directory = await open(dirname(path), 'r');
@@ -136,14 +208,24 @@ async function writeConfig(path: string, root: string, digest: string, after: st
   }
 }
 
-export async function updateClientJson(root: string, file: string, update: (settings: Record<string, unknown>) => boolean) {
+// Changes an app's JSON settings in memory only. write saves them if nobody changed the file in between, and restore
+// puts back the exact bytes from before, or removes the file if bleib created it. undefined when nothing changes.
+export async function planClientJson(root: string, file: string, update: (settings: Record<string, unknown>) => boolean) {
   const path = join(root, file);
   const before = await snapshot(path, root);
-  const settings: unknown = JSON.parse(before.bytes?.toString('utf8') ?? '{}');
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new UserError('Review the existing app settings first.');
-  if (!update(settings as Record<string, unknown>)) return false;
-  await writeConfig(path, root, before.digest, JSON.stringify(settings, null, 2) + '\n');
-  return true;
+  let settings: unknown;
+  try { settings = JSON.parse(before.bytes?.toString('utf8') ?? '{}'); }
+  catch { throw unreadableFile(shownPath(path)); }
+  if (!isEntry(settings)) throw unreadableFile(shownPath(path));
+  if (!update(settings)) return undefined;
+  const after = JSON.stringify(settings, null, 2) + '\n';
+  return { write: () => writeConfig(path, root, before.digest, after), restore: () => restoreConfig(path, root, after, before) };
+}
+
+export async function updateClientJson(root: string, file: string, update: (settings: Record<string, unknown>) => boolean) {
+  const plan = await planClientJson(root, file, update);
+  await plan?.write();
+  return Boolean(plan);
 }
 
 export type ExtensionServer = 'bleib-extension' | 'bleib-edge';
@@ -386,21 +468,28 @@ function sameTransport(current: { transport?: { command?: unknown; args?: unknow
   return current?.transport?.command === command && JSON.stringify(current.transport.args) === JSON.stringify(args);
 }
 
-async function codexConfig(home: string) {
+// Codex keeps its settings in $CODEX_HOME, by default ~/.codex.
+export async function codexHome(home: string) {
   const configured = process.env.CODEX_HOME;
-  const root = configured ? resolve(configured) : join(await realpath(home), '.codex');
+  const root = configured ? resolve(configured) : join(await realHome(home), '.codex');
   const actual = await realpath(root).catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return root;
     throw error;
   });
-  if (actual !== root) throw new UserError('The client configuration contains a symbolic link.');
-  return { path: join(root, 'config.toml'), root };
+  if (actual !== root) throw new UserError(`${shownPath(root)} goes through a symbolic link, so bleib won’t change it.`);
+  return root;
+}
+
+async function codexConfig(home: string) {
+  const root = await codexHome(home);
+  const path = join(root, 'config.toml');
+  return { path, root, file: shownPath(path, await realHome(home)) };
 }
 
 async function codexText(path: string, root: string) {
   const current = await snapshot(path, root);
   const text = current.bytes?.toString('utf8') ?? '';
-  if (current.bytes && !Buffer.from(text).equals(current.bytes)) throw new UserError('The client configuration could not be read.');
+  if (current.bytes && !Buffer.from(text).equals(current.bytes)) throw unreadableFile(shownPath(path));
   return { ...current, text };
 }
 
@@ -409,7 +498,7 @@ async function restoreConfig(path: string, root: string, written: string, before
   if (before.bytes) return writeConfig(path, root, sha256(written), before.bytes);
   const lock = await configLock(path);
   try {
-    if ((await snapshot(path, root)).digest !== sha256(written)) throw new UserError('The client configuration changed before saving.');
+    if ((await snapshot(path, root)).digest !== sha256(written)) throw changedWhileSaving(path);
     await rm(path);
   } finally {
     await lock.close();
@@ -423,42 +512,66 @@ function codexUnavailable(state: 'missing' | 'broken') {
     : 'Codex CLI can’t read its configuration. Run codex mcp list to see why, then try again.');
 }
 
-const connectCodex = (command: string, args: string[], home: string, server: ExtensionServer) => inNeutralFolder(async codex => {
-  const review = () => new UserError('Review the existing bleib client configuration first.');
-  const { path, root } = await codexConfig(home);
-  const before = await codexText(path, root);
-  const state = codexToolSettings(before.text, server);
-  if (state === 'conflict') throw review();
+const codexSettingsConflict = (file: string, server: ExtensionServer) =>
+  new UserError(`${file} has settings for “${server}” that bleib didn’t write, so remove them and run this command again.`);
+
+// bleib's entry plus its approvals, or the approvals alone for an entry from an earlier bleib, or a new entry in place of
+// bleib's old one after a Node.js update; undefined when bleib's entry is already as it should be.
+async function codexChange(codex: Codex, text: string, file: string, server: ExtensionServer, command: string, args: string[]) {
+  const state = codexToolSettings(text, server);
+  if (state === 'conflict') throw codexSettingsConflict(file, server);
   const loads = await codexLoads(codex);
   if (loads !== 'ok') throw codexUnavailable(loads);
   const existing = await codexServer(codex, server);
-  // Only a server table in the person's own file can take bleib's approvals.
-  if (existing && (!sameTransport(existing, command, args) || !codexTables(before.text).includes(`mcp_servers.${server}`))) throw review();
-  if (existing && state === 'present') return;
-  // Approvals without their server wouldn't load in Codex, so they aren't bleib's.
-  if (state === 'present') throw review();
-  // One write: bleib's server table unless Codex already has it, then the three approvals.
-  const eol = lineEnding(before.text);
-  const addition = existing ? codexApprovalBlock(server, eol) : codexEntry(server, command, args, eol);
+  const eol = lineEnding(text);
   // One line break: a blank line after a file that ends with one, and disconnect can tell which it was.
-  const after = before.text + (before.text ? eol : '') + addition;
-  await writeConfig(path, root, before.digest, after);
-  if (await codexLoads(codex) === 'ok' && sameTransport(await codexServer(codex, server), command, args)) return;
-  await restoreConfig(path, root, after, before);
-  throw new UserError('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+  const append = (base: string, addition: string) => base + (base ? eol : '') + addition;
+  if (!existing) {
+    // Approvals without their server wouldn't load in Codex, so they aren't bleib's.
+    if (state === 'present') throw codexSettingsConflict(file, server);
+    return { status: 'added' as const, after: append(text, codexEntry(server, command, args, eol)) };
+  }
+  // Only a server table in the person's own file can take bleib's approvals.
+  if (!codexTables(text).includes(`mcp_servers.${server}`)) {
+    throw new UserError(`Codex already has a “${server}” entry outside ${file}, so remove it and run this command again.`);
+  }
+  if (sameTransport(existing, command, args)) {
+    return state === 'present' ? undefined : { status: 'updated' as const, after: append(text, codexApprovalBlock(server, eol)) };
+  }
+  const old = existing.transport?.command;
+  if (typeof old !== 'string' || !isAbsolute(old) || !sameValue(existing.transport?.args, args)) throw foreignEntry(file, server);
+  // bleib's connector started by another Node.js: cut bleib's own text and write the new entry in its place.
+  const spans = codexEntrySpans(text, server, old, args);
+  if (!spans) throw new UserError(`bleib can’t update the “${server}” entry in ${file}, so remove it and run this command again.`);
+  return { status: 'updated' as const, after: append(cutSpans(text, spans), codexEntry(server, command, args, eol)) };
+}
+
+const planCodex = (command: string, args: string[], home: string, server: ExtensionServer) => inNeutralFolder(async (codex): Promise<ConnectPlan> => {
+  const { path, root, file } = await codexConfig(home);
+  const before = await codexText(path, root);
+  const change = await codexChange(codex, before.text, file, server, command, args);
+  if (!change) return { status: 'unchanged', file, write: async () => undefined };
+  // One locked write, then Codex itself must load the result, or the bytes from before come back.
+  return { status: change.status, file, write: () => inNeutralFolder(async codex => {
+    await writeConfig(path, root, before.digest, change.after);
+    if (await codexLoads(codex) === 'ok' && sameTransport(await codexServer(codex, server), command, args)) return;
+    await restoreConfig(path, root, change.after, before);
+    throw new UserError('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+  }) };
 });
 
-export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
-  extensionServer: ExtensionServer = 'bleib-extension') {
-  if (client === 'codex') return connectCodex(command, args, root, extensionServer);
-  const home = await realpath(root);
+// Reads the app's settings and decides what connect changes there, writing nothing until write is called.
+export async function planExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
+  extensionServer: ExtensionServer = 'bleib-extension'): Promise<ConnectPlan> {
+  if (client === 'codex') return planCodex(command, args, root, extensionServer);
+  const home = await realHome(root);
   const { path, root: configRoot } = await extensionClientConfig(client, home);
   const current = await snapshot(path, configRoot);
   const entry = { command, args, ...(client === 'claude-code' && { type: 'stdio' }) };
   const source = JSON.stringify({ mcpServers: { [extensionServer]: entry } });
-  const before = current.bytes?.toString('utf8') ?? '';
-  const after = merged(client, before, source, extensionServer);
-  if (before !== after) await writeConfig(path, configRoot, current.digest, after);
+  const file = shownPath(path, home);
+  const { text, status } = merged(client, current.bytes?.toString('utf8') ?? '', source, file, extensionServer);
+  return { status, file, write: async () => { if (status !== 'unchanged') await writeConfig(path, configRoot, current.digest, text); } };
 }
 
 async function extensionClientConfig(client: Exclude<McpClient, 'codex'>, home: string) {
@@ -488,12 +601,12 @@ export const removeCodexClient = (home: string, server: ExtensionServer, args: s
   const current = await codexServer(codex, server);
   const command = current?.transport?.command;
   if (typeof command !== 'string' || !isAbsolute(command) || JSON.stringify(current?.transport?.args) !== JSON.stringify(args)) return false;
-  const { path, root } = await codexConfig(home);
+  const { path, root, file } = await codexConfig(home);
   const before = await codexText(path, root);
   // Codex found it somewhere other than the person's own file, which bleib leaves alone.
   if (!codexTables(before.text).includes(`mcp_servers.${server}`)) return false;
   // Tool settings for bleib's server that bleib didn't write: the person reviews them, bleib changes nothing.
-  if (codexToolSettings(before.text, server) === 'conflict') throw new UserError('Review the existing bleib client configuration first.');
+  if (codexToolSettings(before.text, server) === 'conflict') throw codexSettingsConflict(file, server);
   const spans = codexEntrySpans(before.text, server, command, args);
   if (spans) {
     const after = cutSpans(before.text, spans);

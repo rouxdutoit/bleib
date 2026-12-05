@@ -23,7 +23,7 @@ See: .planning/PROJECT.md (updated 2026-11-24)
 Phase: 1 of 3 (Website)
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-12-05 - Completed quick task 261205-0ay: Reproducible Debian-policy .deb from wallet/desktop/build.mjs
+Last activity: 2026-12-05 - Completed quick task 261205-0us: CLI connect wording, own errors, rerun after a Node.js update, Codex hook in CODEX_HOME, docs
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -81,6 +81,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 1 | bleib connect codex pre-approves bleib's three tools; bleib disconnect codex | 2026-12-05 | ab67db08 | [261204-tku-codex-connect-pre-approves-bleib-tools-a](./quick/261204-tku-codex-connect-pre-approves-bleib-tools-a/) |
 | 2 | Reproducible Debian-policy .deb from wallet/desktop/build.mjs | 2026-12-05 | 84f84798 | [261205-0ay-reproducible-debian-policy-deb-from-wall](./quick/261205-0ay-reproducible-debian-policy-deb-from-wall/) |
+| 3 | CLI connect in the extension's words, own errors, rerun after a Node.js update, Codex hook in CODEX_HOME, docs | 2026-12-05 | 26eccbc3 | [261205-0us-fix-cli-connect-wording-errors-and-rerun](./quick/261205-0us-fix-cli-connect-wording-errors-and-rerun/) |
 
 ## Deferred Items
 
