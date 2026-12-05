@@ -553,14 +553,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // cover that card and stop the tour (seen with the AI tab in view).
       if (tour.blocking()) return;
       if (observedMemory === 'off') tour.point();
+      // A Switch It Off prompt stays until the person chooses Done or Memory is off: the page repaints for reasons
+      // of its own (a slower machine repaints after the prompt is up), and the prompt is all that tells them.
+      if (switchPrompt && observedMemory !== 'off') { controls.replaceChildren(switchPrompt); positionControls(); return; }
+      switchPrompt = undefined;
       controls.replaceChildren();
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
-    } else controls.replaceChildren();
+    } else { switchPrompt = undefined; controls.replaceChildren(); }
   }
 
   // Switch It Off from bleib opened this page, in front: bleib switches the memory off here in view and confirms it, or
   // outlines the switch for the person's own tap.
   let autoOffAsked = false;
+  let switchPrompt: HTMLElement | undefined;
   async function autoSwitchOff(site: Site) {
     if ((await request('memory-auto-off')).state !== 'ready') return;
     await settledMemoryState(site);
@@ -583,14 +588,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // The person asked for this in bleib and nothing else tells them it didn't happen: a switch bleib can't find is
     // theirs to turn off here (decision 17's two-line prompt), with Done to put the prompt away.
     if (!left && outcome !== 'unsafe') {
-      controls.replaceChildren(tabPrompt(title, label('bleib couldn’t switch it off. Turn it off here.', 'bleib konnte es nicht ausschalten. Schalte es hier aus.'),
-        { label: label('Done', 'Fertig'), run: () => { controls.replaceChildren(); } }));
+      switchPrompt = tabPrompt(title, label('bleib couldn’t switch it off. Turn it off here.', 'bleib konnte es nicht ausschalten. Schalte es hier aus.'),
+        { label: label('Done', 'Fertig'), run: () => { switchPrompt = undefined; controls.replaceChildren(); } });
+      controls.replaceChildren(switchPrompt);
       positionControls();
       return;
     }
     const line = outcome === 'unsafe' ? label('Confirm the switch here.', 'Bestätige die Änderung hier.')
       : label('Switch it off here.', 'Schalte es hier aus.');
-    controls.replaceChildren(tabPrompt(title, line));
+    switchPrompt = tabPrompt(title, line);
+    controls.replaceChildren(switchPrompt);
     positionControls();
   }
 

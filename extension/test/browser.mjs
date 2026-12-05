@@ -1299,7 +1299,17 @@ async function memoryGuideEdges(t) {
   const de = t.add !== 'Add';
   const prompt = unseen.locator('aside > .tour-card');
   const couldnt = de ? 'bleib konnte es nicht ausschalten. Schalte es hier aus.' : 'bleib couldn’t switch it off. Turn it off here.';
-  await prompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 });
+  await prompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 }).catch(async error => {
+    const seen = await unseen.evaluate(() => ({ aside: document.querySelector('aside')?.textContent?.trim().slice(0, 300),
+      cards: document.querySelectorAll('aside > .tour-card').length,
+      switches: [...document.querySelectorAll('[role="switch"]')].map(node => [node.getAttribute('aria-label') ?? node.textContent, node.getAttribute('aria-checked')]) }));
+    throw new Error(`No "couldn't switch it off" prompt: ${JSON.stringify(seen)}`, { cause: error });
+  });
+  // The page repainting on its own (here a same-page route change, on CI a late storage or route event) must not take
+  // the prompt away before the person has read it and chosen Done.
+  await unseen.evaluate(() => history.pushState(null, '', location.href + '#repaint'));
+  await setTimeout(800);
+  assert.equal(await prompt.getByText(couldnt, { exact: true }).isVisible(), true, 'A page repaint took the Switch It Off prompt away');
   const shape = await prompt.evaluate(node => ({ title: node.querySelector('.chat-title-text')?.textContent,
     buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).map(button => button.textContent),
     whole: [...node.querySelectorAll('.chat-title-text, .chat-ask-sub')].every(line => line.scrollWidth <= line.clientWidth + 0.5) }));
