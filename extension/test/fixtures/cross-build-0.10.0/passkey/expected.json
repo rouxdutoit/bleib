@@ -1,0 +1,73 @@
+{
+  "entries": [
+    {
+      "id": "cde45c97-87a3-4e1d-ad0a-5be750b6d178",
+      "title": "I prefer aisle seats.",
+      "kind": "preferences",
+      "sensitive": false,
+      "category": "travel",
+      "version": 1,
+      "addedAt": 1796414913680,
+      "slot": "travel.seat"
+    },
+    {
+      "id": "fd0e1ef6-1c3f-4534-a2a3-9350d2300e72",
+      "title": "I prefer quiet hotels.",
+      "kind": "preferences",
+      "sensitive": true,
+      "version": 1,
+      "addedAt": 1796414913723,
+      "slot": "travel.room"
+    }
+  ],
+  "receipts": [
+    {
+      "receipt_id": "0699f25a-74ca-47b5-a312-359710a6de12",
+      "time": "2026-12-04T20:08:34.167Z",
+      "agent": "ChatGPT",
+      "agent_id": "058a904b-517a-4c42-9e16-095ceb64c61e",
+      "destination": "provider:ChatGPT/e27e782bdf237320b84975fee0b116f1",
+      "destination_basis": "declared",
+      "browser_site": "chatgpt",
+      "browser_write": "acknowledge",
+      "provider": "ChatGPT",
+      "model": null,
+      "purpose": "Trip planning → seat on a plane or long-distance vehicle",
+      "kinds": [
+        "preferences"
+      ],
+      "grant_id": "3ec52e1f-7267-470c-9182-8d005ea292c8",
+      "not_shared_kinds": [],
+      "grant_ids": [
+        "3ec52e1f-7267-470c-9182-8d005ea292c8"
+      ],
+      "content": "About me: I prefer aisle seats.",
+      "content_digest": "f8800b15fac07b42c4c30e38457a0be079288c2ba00e709a0040856fca61a881",
+      "decisions": [
+        {
+          "kind": "preferences",
+          "grant_id": "3ec52e1f-7267-470c-9182-8d005ea292c8",
+          "mode": "once",
+          "decided_at": "2026-12-04T20:08:34.167Z"
+        }
+      ],
+      "sensitive_kinds": [],
+      "entries": [
+        {
+          "id": "cde45c97-87a3-4e1d-ad0a-5be750b6d178",
+          "version": 1
+        }
+      ],
+      "prev_hash": null,
+      "hash": "ec8e71350c1003cf820a8564e43b8e700b1bfd2c456b1c269d60588798fcfb06",
+      "insertion": "sent"
+    }
+  ],
+  "proposals": [],
+  "privacy": {
+    "I prefer quiet hotels.": true,
+    "I prefer aisle seats.": false
+  },
+  "privateKinds": [],
+  "rules": []
+}

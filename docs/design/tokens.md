@@ -353,6 +353,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--press` | `120ms` |
 | `--glass-filter` | `blur(22px) saturate(1.25)`, `none` |
 | `--page` | `#f7f7f7`, `#1b1b1b` |
+| `--setup-page` | `#F6F4F0`, `#000000` |
 | `--tray` | `#eeeeee`, `#232323` |
 | `--card` | `#f6f6f6`, `#272727` |
 | `--cell` | `#ffffff`, `#242424`, `var(--notice-pill)` |

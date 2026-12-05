@@ -1,0 +1,17 @@
+{
+  "credential": {
+    "credentialId": "xSU8bn2iQ5XO11+gGm/yQpL6oElnnLHHWz/X3r984wk=",
+    "isResidentCredential": true,
+    "rpId": "bleib.dev",
+    "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIrP1v6GRkzp4fCLwAcZWVjcUdbydYi5g5FZJ3413BbehRANCAAQAuneF/IDNgnsjqSiv4sg1s4XrFsdZBXbly+D0ouM8jecjQiEVgO91ptoaHRQ5PTpIo6Z1O7HyrQe+DYkHi6fN",
+    "userHandle": "xPPAHV37Vdpwg3vFg6XQyCKFO+phH9Y5xczcKgCbOgY=",
+    "signCount": 3,
+    "backupEligibility": false,
+    "backupState": false
+  },
+  "prf": {
+    "id": "xSU8bn2iQ5XO11-gGm_yQpL6oElnnLHHWz_X3r984wk",
+    "input": "YIdpkc+u2ac0OKKLy9iTu1MaKBBOhWi2EV5lQbwWPUs=",
+    "output": "uGMKMTql2tkJDufFcuj3FSY3/nHkddZB39+aZ+8IYSU="
+  }
+}
