@@ -1,7 +1,8 @@
-import { cp, mkdir, writeFile, chmod, rm, readdir, readFile, lstat, lutimes, open } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, writeFile, chmod, rm, readdir, readFile, lstat, lutimes, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { createReadStream, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -9,6 +10,10 @@ import { noticeFile } from '../tools/bundled-licences.mjs';
 
 // The package ships the running Node binary, so one pinned version keeps builds identical.
 const pinnedNode = 'v24.22.2';
+// ONNX Runtime 1.31.1's Mac libraries are built for macOS 14.0 (Node.js 24 needs 13.5, the Swift helpers 12).
+const macMinimum = '14.0';
+// Node.js and Apple name the Intel architecture differently.
+const appleArchitecture = { arm64: 'arm64', x64: 'x86_64' };
 const maintainer = 'bleib <hello@bleib.dev>';
 // npm licences the package may ship; Debian keeps full texts of the second list in /usr/share/common-licenses.
 const allowedLicences = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'CC0-1.0'];
@@ -23,7 +28,11 @@ if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or 
 if (process.version !== pinnedNode) throw new Error(`Build with Node.js ${pinnedNode}, not ${process.version}.`);
 const epoch = platform === 'linux' ? sourceDateEpoch() : undefined;
 // Child builds get one locale and timezone, so their output cannot depend on the builder's settings.
-Object.assign(process.env, { LC_ALL: 'C.UTF-8', TZ: 'UTC' });
+// macOS has no C.UTF-8 locale, and every Mac has en_US.UTF-8.
+Object.assign(process.env, { LC_ALL: platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8', TZ: 'UTC' });
+// The universal Mac app, the release build, joins the official arm64 and x64 Node.js releases.
+const universal = platform === 'darwin' ? await universalNode() : undefined;
+const architectures = universal ? ['arm64', 'x64'] : [process.arch];
 const chrome = process.env.BLEIB_CHROME_EXTENSION_ID;
 if (chrome && !/^[a-p]{32}$/.test(chrome)) throw new Error('Enter the published Chrome extension ID.');
 const nodeLicencePath = process.env.BLEIB_NODE_LICENSE ?? resolve(process.execPath, '../../LICENSE');
@@ -62,19 +71,29 @@ const binaries = join(resources, 'node_modules/onnxruntime-node/bin/napi-v6');
 for (const target of await readdir(binaries)) {
   if (target !== platform) await rm(join(binaries, target), { recursive: true });
 }
-for (const architecture of await readdir(join(binaries, platform))) {
-  if (architecture !== process.arch) await rm(join(binaries, platform, architecture), { recursive: true });
+const shipped = await readdir(join(binaries, platform));
+for (const architecture of shipped) {
+  if (!architectures.includes(architecture)) await rm(join(binaries, platform, architecture), { recursive: true });
 }
-await cp(process.execPath, join(resources, 'node'));
+if (universal) {
+  for (const architecture of architectures.filter(name => !shipped.includes(name))) {
+    console.warn(`onnxruntime-node has no ${platform} ${architecture} library, so the local picker stays off on those Macs.`);
+  }
+  execFileSync('lipo', ['-create', universal.arm64, universal.x64, '-output', join(resources, 'node')]);
+  await rm(universal.folder, { recursive: true, force: true });
+} else {
+  await cp(process.execPath, join(resources, 'node'));
+}
 await chmod(join(resources, 'node'), 0o755);
-console.log(`Bundled Node.js ${process.version}, SHA-256 ${await fileHash(join(resources, 'node'), 'sha256')}`);
+console.log(`Bundled Node.js ${process.version}${universal ? ' for arm64 and x86_64' : ''}, SHA-256 ${await fileHash(join(resources, 'node'), 'sha256')}`);
 const launcher = `#!/bin/sh\nBLEIB_DESKTOP_RESOURCES="$(CDPATH= cd -- "$(dirname -- "$0")/${platform === 'darwin' ? '../Resources' : 'resources'}" && pwd)"\nexport BLEIB_DESKTOP_RESOURCES\n${chrome ? `BLEIB_CHROME_EXTENSION_ID='${chrome}'\nexport BLEIB_CHROME_EXTENSION_ID\n` : ''}exec "$BLEIB_DESKTOP_RESOURCES/node" "$BLEIB_DESKTOP_RESOURCES/dist/cli.js" desktop\n`;
 if (platform === 'darwin') {
   await mkdir(join(app, 'MacOS'));
   await writeFile(join(app, 'MacOS/bleib'), launcher, { mode: 0o755 });
-  execFileSync('swiftc', [join(wallet, 'desktop/keychain.swift'), '-o', join(resources, 'bleib-keychain')]);
-  execFileSync('swiftc', [join(wallet, 'desktop/owner.swift'), '-o', join(resources, 'bleib-owner')]);
-  await writeFile(join(app, 'Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.bleib.wallet</string><key>CFBundleName</key><string>bleib</string><key>CFBundleExecutable</key><string>bleib</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>${version}</string><key>CFBundleVersion</key><string>${version}</string></dict></plist>`);
+  await swiftTool('keychain.swift', join(resources, 'bleib-keychain'));
+  await swiftTool('owner.swift', join(resources, 'bleib-owner'));
+  await writeFile(join(app, 'Info.plist'), await infoPlist());
+  execFileSync('plutil', ['-lint', join(app, 'Info.plist')], { stdio: 'inherit' });
 } else {
   await cp(join(wallet, 'desktop/owner.py'), join(resources, 'owner.py'));
   await writeFile(join(app, 'bleib'), launcher, { mode: 0o755 });
@@ -119,6 +138,66 @@ Description: Encrypted local AI memory wallet
     { stdio: 'inherit', env: { ...process.env, SOURCE_DATE_EPOCH: epoch } });
 }
 console.log(root);
+
+// SHASUMS256.txt must already be checked with gpgv against the Node.js release keys (README).
+async function universalNode() {
+  const tarballs = { arm64: process.env.BLEIB_NODE_ARM64, x64: process.env.BLEIB_NODE_X64 };
+  const sums = process.env.BLEIB_NODE_SHASUMS;
+  if (!tarballs.arm64 && !tarballs.x64 && !sums) return undefined;
+  if (!tarballs.arm64 || !tarballs.x64 || !sums) throw new Error('Set BLEIB_NODE_ARM64, BLEIB_NODE_X64 and BLEIB_NODE_SHASUMS together, or none of them.');
+  const listed = new Map((await readFile(resolve(sums), 'utf8')).trim().split('\n').map(line => line.split(/\s+/u).reverse()));
+  const folder = await mkdtemp(join(tmpdir(), 'bleib-node-'));
+  // The extracted binaries are only needed until lipo joins them, so they go however the build ends.
+  process.once('exit', () => rmSync(folder, { recursive: true, force: true }));
+  const nodes = { folder };
+  try {
+    for (const [architecture, input] of Object.entries(tarballs)) {
+      const name = `node-${pinnedNode}-darwin-${architecture}`;
+      const tarball = resolve(input);
+      if (basename(tarball) !== `${name}.tar.gz`) throw new Error(`Point BLEIB_NODE_${architecture.toUpperCase()} at the official ${name}.tar.gz.`);
+      const hash = await fileHash(tarball, 'sha256');
+      if (listed.get(`${name}.tar.gz`) !== hash) throw new Error(`${name}.tar.gz does not match SHASUMS256.txt.`);
+      console.log(`${name}.tar.gz SHA-256 ${hash} matches SHASUMS256.txt`);
+      execFileSync('tar', ['-xzf', tarball, '-C', folder, `${name}/bin/node`]);
+      const node = join(folder, name, 'bin/node');
+      const found = execFileSync('lipo', ['-archs', node], { encoding: 'utf8' }).trim();
+      if (found !== appleArchitecture[architecture]) throw new Error(`${name}.tar.gz holds ${found}, not ${appleArchitecture[architecture]}.`);
+      // Node.js signs its Mac releases. The build prints who signed, for the release record, instead of trusting a fixed team.
+      if (spawnSync('codesign', ['--verify', '--strict', node]).status !== 0) throw new Error(`The node in ${name}.tar.gz has no valid signature.`);
+      const signer = spawnSync('codesign', ['-dvv', node], { encoding: 'utf8' }).stderr.split('\n').filter(line => /^(?:Authority|TeamIdentifier)=/u.test(line));
+      console.log(`${name}/bin/node SHA-256 ${await fileHash(node, 'sha256')}, signed by ${signer.join('; ')}`);
+      nodes[architecture] = node;
+    }
+  } catch (error) {
+    await rm(folder, { recursive: true, force: true });
+    throw error;
+  }
+  return nodes;
+}
+
+// Each helper is built for every architecture the app ships and for the oldest macOS it supports.
+async function swiftTool(source, output) {
+  const slices = await mkdtemp(join(tmpdir(), 'bleib-swift-'));
+  try {
+    const built = [];
+    for (const architecture of architectures) {
+      built.push(join(slices, architecture));
+      execFileSync('swiftc', ['-target', `${appleArchitecture[architecture]}-apple-macos${macMinimum}`, join(wallet, 'desktop', source), '-o', built.at(-1)]);
+    }
+    if (built.length === 1) await cp(built[0], output);
+    else execFileSync('lipo', ['-create', ...built, '-output', output]);
+  } finally {
+    await rm(slices, { recursive: true, force: true });
+  }
+}
+
+// CFBundleShortVersionString takes three numbers, so a prerelease shows its release's numbers.
+async function infoPlist() {
+  const bundleVersion = version.replace(/[-+].*$/u, '');
+  if (!/^\d+\.\d+\.\d+$/u.test(bundleVersion)) throw new Error(`Give the wallet a version of three numbers, not ${version}.`);
+  return (await readFile(join(wallet, 'desktop/macos/Info.plist.in'), 'utf8'))
+    .replaceAll('@VERSION@', bundleVersion).replaceAll('@MACOS_MINIMUM@', macMinimum);
+}
 
 async function fileHash(path, algorithm) {
   const hash = createHash(algorithm);

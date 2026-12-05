@@ -1,4 +1,4 @@
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, rm, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { callOwner, startDaemon } from './daemon.js';
 import { hasWallet, prepareRecovery, verifyHome } from './store.js';
@@ -48,17 +48,61 @@ async function integrations(home: string, cli: string) {
   if (process.platform === 'linux') await installStartup(home, cli);
 }
 
+// The browser connection records the folder the app runs from. A Mac app opened from its disk image, or moved
+// to a random read-only folder by Gatekeeper's app translocation, runs from a folder that later disappears.
+// The volume name is the one desktop/macos/sign.sh gives the disk image.
+export function temporaryAppLocation(resources: string | undefined, platform: NodeJS.Platform = process.platform) {
+  return platform === 'darwin' && resources !== undefined
+    && (/^\/Volumes\/bleib(?: \d+)?\/bleib\.app\//u.test(resources) || resources.includes('/AppTranslocation/'));
+}
+
 const rememberedUnlock = 'desktop-security-v3';
+// Records the app version whose Keychain refused the unlock, so that version stops asking for Touch ID to save it.
+// A new version of the app tries once more.
+const refusedUnlock = 'desktop-keychain-refused';
+
+async function appVersion() {
+  const resources = process.env.BLEIB_DESKTOP_RESOURCES;
+  if (!resources) return '';
+  return readFile(join(resources, 'package.json'), 'utf8')
+    .then(text => String((JSON.parse(text) as { version?: unknown }).version ?? ''), () => '');
+}
+
+async function refusedBefore(home: string) {
+  const recorded = await readFile(join(home, refusedUnlock), 'utf8').then(text => text.trim(), () => undefined);
+  return recorded !== undefined && recorded === await appVersion();
+}
+
+// The wallet stays usable when the Keychain refuses the item: the person types the passphrase next time.
+async function rememberUnlock(home: string, keyring: Keyring, passphrase: string) {
+  try {
+    await keyring.store('unlock', passphrase);
+  } catch {
+    await writeFile(join(home, refusedUnlock), `${await appVersion()}\n`, { mode: 0o600 });
+    console.warn('bleib could not save your unlock in the Keychain, so it will ask for your passphrase next time.');
+    return;
+  }
+  await writeFile(join(home, rememberedUnlock), '3\n', { mode: 0o600 });
+  await rm(join(home, refusedUnlock), { force: true });
+}
 
 async function unlockDetails(home: string, keyring: Keyring, exists: boolean) {
-  const secured = exists && process.platform === 'darwin' && await stat(join(home, rememberedUnlock)).then(() => true, () => false);
-  const remembered = secured ? await keyring.read('unlock') : '';
+  const mac = process.platform === 'darwin';
+  const secured = exists && mac && await stat(join(home, rememberedUnlock)).then(() => true, () => false);
+  // Cancelling Touch ID, or a Keychain that won't answer, falls back to the passphrase. The saved unlock stays as it is.
+  let unanswered = false;
+  const remembered = secured ? await keyring.read('unlock').catch(() => { unanswered = true; return ''; }) : '';
   const passphrase = remembered || await (exists ? desktopPassphrase() : initialize(home));
   if (!passphrase) throw new UserError('Enter your passphrase to unlock the wallet.');
-  return { passphrase, saveSystemUnlock: !remembered && process.platform === 'darwin' };
+  return { passphrase, saveSystemUnlock: mac && !remembered && !unanswered && !await refusedBefore(home) };
 }
 
 export async function desktop(home: string, cli: string, background = false) {
+  if (temporaryAppLocation(process.env.BLEIB_DESKTOP_RESOURCES)) {
+    throw new UserError(/^de/i.test(process.env.LANG || '')
+      ? 'Ziehe bleib in den Ordner „Programme“ und öffne es dann erneut.'
+      : 'Move bleib to your Applications folder, then open it again.');
+  }
   const keyring = new Keyring(home);
   const exists = await hasWallet(home);
   if (background && !exists) return;
@@ -82,10 +126,7 @@ export async function desktop(home: string, cli: string, background = false) {
   try {
     if (!connected && passphrase) await callOwner(home, { action: 'unlock', passphrase });
     if (!background) {
-      if (saveSystemUnlock && passphrase) {
-        await keyring.store('unlock', passphrase);
-        await writeFile(join(home, rememberedUnlock), '3\n', { mode: 0o600 });
-      }
+      if (saveSystemUnlock && passphrase) await rememberUnlock(home, keyring, passphrase);
       passphrase = undefined;
       await integrations(home, cli);
       await desktopView(home);

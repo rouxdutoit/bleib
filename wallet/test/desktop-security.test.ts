@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Encrypter, generateX25519Identity, identityToRecipient as ageRecipient } from 'age-encryption';
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { generateHybridIdentity, hybridFileRequired, hybridIdentityRequired, hybridWalletRequired, parseRecoveryKit, unseal } from '../src/age.js';
 import { parseEnvelope } from '../src/crypto.js';
 import { callOwner, startDaemon } from '../src/daemon.js';
-import { desktop } from '../src/desktop.js';
+import { desktop, temporaryAppLocation } from '../src/desktop.js';
 import { restoreWithDialogs } from '../src/owner-files.js';
 import { prepareKit, prepareRecovery, Store } from '../src/store.js';
 
@@ -191,4 +191,79 @@ it.each(['linux', 'darwin'])('opens the %s owner view after unlocking without re
   expect(mocks.store.mock.calls).toHaveLength(platform === 'darwin' ? 1 : 0);
   expect(await readEnvelope()).toEqual(envelope);
   await expect(callOwner(home, { action: 'recover', identity: await walletIdentity(), passphrase: oldPhrase })).resolves.toBeNull();
+});
+
+it('opens the Mac wallet without remembering the unlock when the Keychain refuses it', async () => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+  mocks.store.mockRejectedValue(new Error('Your system keyring could not finish that step.'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await desktop(home, cli);
+    expect(mocks.store).toHaveBeenCalledOnce();
+    expect(mocks.view).toHaveBeenCalledExactlyOnceWith(home);
+    expect(warn).toHaveBeenCalledExactlyOnceWith('bleib could not save your unlock in the Keychain, so it will ask for your passphrase next time.');
+    await expect(stat(join(home, 'desktop-security-v3'))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('stops asking the Keychain to save the unlock after it refused, until the app is updated', async () => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+  const resources = join(root, 'Resources');
+  await mkdir(resources);
+  await writeFile(join(resources, 'package.json'), '{"version":"0.10.1"}');
+  vi.stubEnv('BLEIB_DESKTOP_RESOURCES', resources);
+  mocks.store.mockRejectedValue(new Error('Your system keyring could not finish that step.'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await desktop(home, cli);
+    expect(await readFile(join(home, 'desktop-keychain-refused'), 'utf8')).toBe('0.10.1\n');
+    await desktop(home, cli);
+    expect(mocks.store).toHaveBeenCalledOnce();
+    expect(mocks.phrase).toHaveBeenCalledTimes(2);
+    await writeFile(join(resources, 'package.json'), '{"version":"0.10.2"}');
+    mocks.store.mockResolvedValue(undefined);
+    await desktop(home, cli);
+    expect(mocks.store).toHaveBeenCalledTimes(2);
+    expect(await readFile(join(home, 'desktop-security-v3'), 'utf8')).toBe('3\n');
+    await expect(stat(join(home, 'desktop-keychain-refused'))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('asks for the passphrase when Touch ID is cancelled, and keeps the saved unlock as it is', async () => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+  await writeFile(join(home, 'desktop-security-v3'), '3\n', { mode: 0o600 });
+  mocks.read.mockRejectedValue(new Error('Your system keyring could not finish that step.'));
+  await desktop(home, cli);
+  expect(mocks.read).toHaveBeenCalledOnce();
+  expect(mocks.phrase).toHaveBeenCalledOnce();
+  expect(mocks.store).not.toHaveBeenCalled();
+  expect(mocks.view).toHaveBeenCalledExactlyOnceWith(home);
+  expect(await readFile(join(home, 'desktop-security-v3'), 'utf8')).toBe('3\n');
+});
+
+const dmg = '/Volumes/bleib/bleib.app/Contents/Resources';
+const translocated = '/private/var/folders/x1/k2/T/AppTranslocation/6F1C2A9E-1B3D-4E5F-8A7B-0C9D8E7F6A5B/d/bleib.app/Contents/Resources';
+
+it.each([
+  [dmg, 'en_US.UTF-8', 'Move bleib to your Applications folder, then open it again.'],
+  [translocated, 'de_DE.UTF-8', 'Ziehe bleib in den Ordner „Programme“ und öffne es dann erneut.'],
+])('asks to move the Mac app to Applications before anything else when it runs from %s', async (resources, language, message) => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+  vi.stubEnv('BLEIB_DESKTOP_RESOURCES', resources);
+  vi.stubEnv('LANG', language);
+  await expect(desktop(home, cli)).rejects.toThrow(message);
+  for (const mock of [mocks.dialog, mocks.phrase, mocks.read, mocks.store, mocks.host, mocks.view]) expect(mock).not.toHaveBeenCalled();
+});
+
+it('keeps the browser connection in lasting Mac folders and on Linux', () => {
+  for (const resources of ['/Applications/bleib.app/Contents/Resources', '/Users/sam/Applications/bleib.app/Contents/Resources',
+    '/Volumes/Work/Applications/bleib.app/Contents/Resources', undefined]) {
+    expect(temporaryAppLocation(resources, 'darwin')).toBe(false);
+  }
+  expect(temporaryAppLocation('/Volumes/bleib 1/bleib.app/Contents/Resources', 'darwin')).toBe(true);
+  expect(temporaryAppLocation(dmg, 'linux')).toBe(false);
 });
