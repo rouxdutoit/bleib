@@ -247,7 +247,9 @@ const links = [
     translate: 0 calc(-1 * var(--opening-stroke-offset));
     rotate: var(--opening-menu-turn);
   }
-  .opening-menu-button:focus, .opening-menu:focus { outline: none; }
+  .opening-menu-button:focus:not(:focus-visible), .opening-menu:focus { outline: none; }
+  /* The same keyboard ring as the logo beside it; the thicker glyph stays as a second cue. */
+  .opening-menu-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
   .opening-menu-button:focus-visible .opening-menu-glyph::before,
   .opening-menu-button:focus-visible .opening-menu-glyph::after { block-size: 2.5px; }
   .opening-menu-glyph::after {
