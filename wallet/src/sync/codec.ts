@@ -220,7 +220,7 @@ const receipt = {
   entries: arr(ref('entryRef'), 256), hash: h,
 };
 
-// The published JSON Schema in spec/bleib-sync-1.md is exactly schemaDocument.
+// schemaDocument is the protocol's JSON Schema. The written protocol specification is published with the next protocol revision.
 export const schemas = {
   uuid: pattern('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
   hash: pattern('^[0-9a-f]{64}$'), account: b64(32), signature: b64(64), publicKey: b64(32),
