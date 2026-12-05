@@ -17,7 +17,8 @@ export async function bundledPackages(metafiles) {
     return { folder, name: manifest.name, version: manifest.version, license: manifest.license,
       source: typeof manifest.repository === 'string' ? manifest.repository : manifest.repository?.url ?? manifest.homepage };
   }));
-  return packages.sort((a, b) => a.name.localeCompare(b.name));
+  // Code-point order: localeCompare would make the notices depend on the builder's locale.
+  return packages.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
 
 async function licenceText(component) {
