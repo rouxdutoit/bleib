@@ -37,7 +37,9 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
   <div class="opening-menu" id="opening-menu" popover="auto">
     <!-- The open drawer covers the menu button, so its close mark is repeated here, in the same spot, above the drawer. -->
     <button class="opening-menu-close" type="button" popovertarget="opening-menu" popovertargetaction="hide" aria-label={closeLabel}><CloseMark /></button>
-    <div class="opening-drawer" data-opening-drawer>
+    <!-- On phones the drawer covers the logo too, so it is repeated here, crisp, in the same spot. -->
+    <div class="opening-menu-logo"><Logo {lang} markOnly={page === undefined} /></div>
+    <div class="opening-drawer" data-opening-drawer tabindex="-1">
       <div class="opening-drawer-content">
         <ul class="opening-menu-links" role="list">
           {links.map(({ key, label, href, symbol }) => (
@@ -113,10 +115,16 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
     }
     const isOpen = () => nativePopover ? menu.matches(':popover-open') : menu.hasAttribute('data-open');
     const firstLink = () => menu.querySelector<HTMLAnchorElement>('.opening-menu-links a');
+    const drawerEl = menu.querySelector<HTMLElement>('[data-opening-drawer]');
+    // Opened by keyboard, focus goes to the first link. Opened by tap or click, it goes to the drawer itself,
+    // so Safari draws no focus ring on a link the person didn't choose; Tab still reaches the first link next.
+    let openedByKeyboard = false;
+    trigger.addEventListener('click', (event) => { openedByKeyboard = event.detail === 0; });
+    const focusInto = () => (openedByKeyboard ? firstLink() : drawerEl ?? firstLink())?.focus({ preventScroll: true });
     const setFallbackOpen = (open: boolean) => {
       trigger.setAttribute('aria-expanded', String(open));
       menu.toggleAttribute('data-open', open);
-      if (open) firstLink()?.focus({ preventScroll: true });
+      if (open) focusInto();
     };
     const close = () => nativePopover ? menu.hidePopover() : setFallbackOpen(false);
     trigger.setAttribute('aria-expanded', 'false');
@@ -141,7 +149,7 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
       menu.addEventListener('toggle', (event) => {
         const open = (event as ToggleEvent).newState === 'open';
         trigger.setAttribute('aria-expanded', String(open));
-        if (open) firstLink()?.focus({ preventScroll: true });
+        if (open) focusInto();
         else if (focusInside && (document.activeElement === document.body || menu.contains(document.activeElement))) {
           trigger.focus({ preventScroll: true });
         }
@@ -329,6 +337,17 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
     -webkit-tap-highlight-color: transparent;
   }
   .opening-menu:not(:popover-open):not([data-open]) .opening-menu-close { visibility: hidden; }
+  .opening-drawer:focus { outline: none; }
+  .opening-menu-logo {
+    position: fixed;
+    z-index: 1;
+    inset-block-start: var(--opening-nav-inset);
+    inset-inline-start: var(--opening-nav-inline-inset);
+    display: none;
+    align-items: center;
+    block-size: var(--opening-nav-control-size);
+    color: inherit;
+  }
   .opening-nav[data-menu-fallback] .opening-menu-close { display: none; }
 
   @media (forced-colors: none) {
@@ -370,6 +389,13 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
       background: var(--opening-glass-fill);
       -webkit-backdrop-filter: var(--opening-glass-blur);
       backdrop-filter: var(--opening-glass-blur);
+    }
+    /* Full screen on phones: the same tint with a much heavier blur, so dark shapes behind diffuse into the frost. */
+    @media (width < 48rem) {
+      .opening-drawer {
+        -webkit-backdrop-filter: blur(56px);
+        backdrop-filter: blur(56px);
+      }
     }
 
     @media (prefers-reduced-transparency: reduce) {
@@ -505,6 +531,11 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
   @media (width < 48rem) {
     :global(:root:has(#opening-menu:popover-open)) { overflow: hidden; }
     :global(:root:has(#opening-menu[data-open])) { overflow: hidden; }
+    /* The logo stays crisp above the glass: the copy in the drawer shows, the page's own logo hides. */
+    .opening-menu-logo { display: flex; }
+    .opening-menu:not(:popover-open):not([data-open]) .opening-menu-logo { visibility: hidden; }
+    .opening-nav:has(.opening-menu:popover-open) > :global(.logo) { visibility: hidden; }
+    .opening-nav:has(.opening-menu[data-open]) > :global(.logo) { visibility: hidden; }
   }
 
   /* Wider screens: a full-height panel from the right edge to where the menu column starts, fading into the page. */
