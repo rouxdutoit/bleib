@@ -36,6 +36,12 @@ const { href, class: className, ...attrs } = Astro.props;
   .cta-button:active { background-color: color-mix(in srgb, currentColor 28%, transparent); }
   .cta-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
+  /* In light mode the main calls to action take a slightly deeper neutral fill. Dark mode is unchanged. */
+  /* :where() keeps these at the base rules' weight, so reduced transparency and forced colours below still win. */
+  :global(:where(:root:not([data-theme='dark']))) .cta-button { background-color: color-mix(in srgb, currentColor 20%, transparent); }
+  :global(:where(:root:not([data-theme='dark']))) .cta-button:hover { background-color: color-mix(in srgb, currentColor 26%, transparent); }
+  :global(:where(:root:not([data-theme='dark']))) .cta-button:active { background-color: color-mix(in srgb, currentColor 32%, transparent); }
+
   @media (prefers-reduced-transparency: reduce) {
     .cta-button {
       background-color: color-mix(in srgb, currentColor 14%, var(--page, Canvas));
@@ -44,6 +50,9 @@ const { href, class: className, ...attrs } = Astro.props;
     }
     .cta-button:hover { background-color: color-mix(in srgb, currentColor 22%, var(--page, Canvas)); }
     .cta-button:active { background-color: color-mix(in srgb, currentColor 28%, var(--page, Canvas)); }
+    :global(:where(:root:not([data-theme='dark']))) .cta-button { background-color: color-mix(in srgb, currentColor 20%, var(--page, Canvas)); }
+    :global(:where(:root:not([data-theme='dark']))) .cta-button:hover { background-color: color-mix(in srgb, currentColor 26%, var(--page, Canvas)); }
+    :global(:where(:root:not([data-theme='dark']))) .cta-button:active { background-color: color-mix(in srgb, currentColor 32%, var(--page, Canvas)); }
   }
 
   @media (forced-colors: active) {

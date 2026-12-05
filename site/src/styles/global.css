@@ -9,7 +9,9 @@
 
 /* ---------- Shared foundation ---------- */
 :root {
-  --button-radius: .5rem;
+  /* A labelled button is a capsule, as in the app (`--capsule` in the extension's design.css). */
+  --capsule: 999px;
+  --button-radius: var(--capsule);
   color-scheme: light;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --inset: clamp(20px, 5vw, 72px);
