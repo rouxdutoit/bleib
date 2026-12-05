@@ -11,8 +11,9 @@
 }
 
 .settings-card {
+  --card-gap: .5rem;
   display: grid;
-  gap: .5rem;
+  gap: var(--card-gap);
   inline-size: min(100%, 22rem);
   min-inline-size: 0;
   margin: 0;
@@ -32,7 +33,8 @@
   font-weight: 560;
   line-height: 1.3;
 }
-.settings-caption { margin-block-start: .25rem; color: var(--muted); font-size: .75rem; font-weight: 500; }
+/* A grouped-list section header: more space above it than between it and its first row. */
+.settings-caption { margin-block: var(--card-gap) calc(-.5 * var(--card-gap)); color: var(--muted); font-size: .75rem; font-weight: 500; }
 
 .settings-summary {
   padding: .625rem;
