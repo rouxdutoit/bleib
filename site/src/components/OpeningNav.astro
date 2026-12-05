@@ -49,8 +49,8 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
         {page && (
           <div class="opening-menu-action">
             {INSTALL.launched
-              ? <CtaButton href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</CtaButton>
-              : <CtaButton href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</CtaButton>}
+              ? <CtaButton primary href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</CtaButton>
+              : <CtaButton primary href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</CtaButton>}
           </div>
         )}
       </div>
