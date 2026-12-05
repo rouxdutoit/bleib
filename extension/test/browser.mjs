@@ -1020,7 +1020,8 @@ async function automaticAndShortcut(t, locale) {
 
   // J39 review: the details behind "+N" belong to the tell's toolbar once it is open. An ask offers at most three details
   // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
-  // details arrive together, so the Added tell is where "+N" shows, at 320 px where its row holds three. With the keyboard
+  // details arrive together, so the Added tell is where "+N" shows, under a composer narrower than 22rem, where its row
+  // holds three (ChatGPT's at 360 px; the fixture's Gemini composer is set that narrow here). With the keyboard
   // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there. Train and
   // carry-on join the two Always Add details already on (the diet, and the seat for travel tasks): Always Add's limit of four.
   {
@@ -1036,7 +1037,8 @@ async function automaticAndShortcut(t, locale) {
     };
     for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
     const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
-    await sized(keys, 320, 'light');
+    await sized(keys, 360, 'light');
+    await keys.addStyleTag({ content: '.composer-dock rich-textarea { inline-size: 20rem; max-inline-size: 20rem; }' });
     const field = keys.getByRole('textbox', { name: 'Message' });
     await field.pressSequentially(draft);
     await openAutomatic(keys);
