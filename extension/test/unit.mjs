@@ -1598,7 +1598,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // progress, stall message and summary sheet, the practice task, Claude's Pause question, Select and bulk Delete, and
     // the open-text classifier; the suggested passphrase's own word lists, 4,096 English and 4,096 German words so six
     // give 72 bits, add about 50 KB.
-    for (const [file, maximum] of [['owner.js', 664 * 1024], ['background.js', 900 * 1024]]) {
+    // Activity adds the shared Recently Saved renderer and its one-tap Undo (J39), and a save Undo can no longer take back
+    // says where to change it instead, in English and German (J39 review): about 0.3 KB more.
+    for (const [file, maximum] of [['owner.js', 667 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2784,4 +2786,117 @@ test('import status shows provider-specific Send instructions and a restart afte
     assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');
     assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
   }
+});
+
+test('compact chips use known bilingual labels and shorten unknown local text without changing its preview', async () => {
+  const { compactLabel } = await bundle('short-label');
+  const label = (text, kind, lang, slot) => compactLabel(text, kind, lang, slot).text;
+  assert.equal(label('I am training for a 10k run in spring.', 'activities', 'en'), '10k run · spring');
+  assert.equal(label('Ich trainiere für einen 10-km-Lauf im Frühling.', 'activities', 'de'), '10-km-Lauf · Frühling');
+  assert.equal(label('I have asthma.', 'health', 'en'), 'Asthma');
+  assert.equal(label('Ich habe Asthma.', 'health', 'de'), 'Asthma');
+  assert.equal(label('I am unusually ready to get going.', 'preferences', 'en'), 'Unusually ready to…');
+  assert.equal(label('Ich bevorzuge eine außergewöhnlich lange Beschreibung.', 'preferences', 'de'), 'Eine außergewöhnlich…');
+  assert.equal(label('My hiking equipment is bulky.', 'activities', 'en', 'food.equipment'), 'Kitchen equipment…');
+  // A category in front is cut at a word too, without a separator left before the ellipsis.
+  assert.equal(compactLabel('Mein Partner heißt Sam.', 'relationships', 'de', undefined, 'Personen').text, 'Personen · Sam…');
+});
+
+test('the page policy distinguishes consent, in-tab actions and opted-in feedback in all modes', async () => {
+  const { chatSurface } = await bundle('chat-surface');
+  const surfaces = ['permission', 'credential', 'tab-action', 'requested', 'automatic-added', 'manual-added', 'status'];
+  for (const mode of ['quiet', 'logo', 'full']) {
+    assert.deepEqual(surfaces.filter(kind => chatSurface('consent_required', mode, kind)), []);
+    assert.deepEqual(surfaces.filter(kind => chatSurface('quiet', mode, kind)), ['credential', 'requested']);
+    assert.deepEqual(surfaces.filter(kind => chatSurface('allowed', mode, kind)),
+      ['permission', 'credential', 'tab-action', 'requested', ...(mode === 'quiet' ? [] : ['automatic-added']),
+        ...(mode === 'full' ? ['manual-added'] : [])]);
+  }
+});
+
+// Recently Saved (J39 P1): references only, for ten minutes, in this unlocked session, at most five.
+test('Recently Saved keeps five references for ten minutes in the current session and drops undone and stale ones', async () => {
+  const { recentChatSaves, recentChatSavesKey } = await bundle('recent-chat-saves');
+  const stored = {};
+  const storage = {
+    get: async key => ({ [key]: stored[key] }),
+    set: async values => { Object.assign(stored, structuredClone(values)); },
+  };
+  let clock = 1_000_000;
+  const recent = recentChatSaves(storage, () => clock);
+  const scope = { site: 'chatgpt', recipient: 'account-a1' };
+  const ids = async generation => (await recent.read(generation, async id => `text ${id}`)).value.map(item => item.id);
+  for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await recent.add(id, 'ticket-' + id, scope, 'g1');
+  assert.deepEqual(await ids('g1'), ['f', 'e', 'd', 'c', 'b'], 'the newest five, newest first');
+  assert.ok(stored[recentChatSavesKey].every(save => !('text' in save)), 'only references are stored');
+  await recent.add('c', 'ticket-c2', scope, 'g1');
+  assert.deepEqual(await ids('g1'), ['c', 'f', 'e', 'd', 'b'], 'saving the same memory again moves it to the top once');
+  // Another unlock is another session: nothing from the last one shows or undoes.
+  assert.deepEqual(await ids('g2'), []);
+  assert.equal((await recent.undo('c', 'g2', async () => { throw new Error('ran in another session'); })).state, 'stale');
+  // An item whose memory text can't be read is left out of the list.
+  assert.deepEqual((await recent.read('g1', async id => id === 'f' ? undefined : 'x')).value.map(item => item.id), ['c', 'e', 'd', 'b']);
+  // Undone and stale results leave the list; any other answer (locked) keeps the item for another try.
+  assert.equal((await recent.undo('e', 'g1', async save => ({ state: save.ticket === 'ticket-e' ? 'undone' : 'invalid' }))).state, 'undone');
+  assert.equal((await recent.undo('d', 'g1', async () => ({ state: 'stale' }))).state, 'stale');
+  assert.equal((await recent.undo('b', 'g1', async () => ({ state: 'locked' }))).state, 'locked');
+  assert.deepEqual(await ids('g1'), ['c', 'f', 'b']);
+  assert.equal((await recent.undo('missing', 'g1', async () => ({ state: 'undone' }))).state, 'stale');
+  // Ten minutes after a save, it is gone from the list and from Undo.
+  clock += 10 * 60_000 - 1;
+  assert.deepEqual(await ids('g1'), ['c', 'f', 'b']);
+  clock += 1;
+  assert.deepEqual(await ids('g1'), []);
+  assert.equal((await recent.undo('c', 'g1', async () => ({ state: 'undone' }))).state, 'stale');
+  // Locking (both paths) and Delete Everything (passkey and passphrase) end the session these references belong to.
+  // A resume after a worker restart closes the old session (closeSession) but keeps the list; only a lock clears it.
+  const session = await readFile(new URL('../src/vault-session.ts', import.meta.url), 'utf8');
+  assert.equal(session.match(/memoryStorage\.remove\(\[sessionKey, idleKey, recentChatSavesKey\]\)/gu)?.length, 1, 'the timed lock clears the list');
+  assert.match(session, /async lock\(\) \{[^]*?memoryStorage\.remove\(recentChatSavesKey\)[^]*?\n  \}/u, 'lock() clears the list');
+  assert.match(session, /private async closeSession\(\) \{[^]*?memoryStorage\.remove\(\[sessionKey, idleKey\]\)/u, 'a resume keeps the list');
+  const owner = await readFile(new URL('../src/vault-owner.ts', import.meta.url), 'utf8');
+  assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey\]\)/gu)?.length, 2,
+    'Delete Everything clears the list');
+});
+
+test('after the worker restarts, Recently Saved undoes a Private save or chat rule with the owner’s Delete, never more', async () => {
+  const { ownerUndo } = await bundle('recent-chat-saves');
+  const save = (fields = {}) => ({ id: 'm1', ticket: 't1', scope: { site: 'claude' }, expires: Infinity, generation: 'g', ...fields });
+  const owner = (entry, changes = [], fail = false) => {
+    const removed = [];
+    return { removed, entry: async () => { if (!entry) throw new Error('That note was not found.'); return entry; },
+      changes: async () => changes, remove: async id => { if (fail) throw new Error('This memory changed.'); removed.push(id); } };
+  };
+  const privateSave = { version: 1, sensitive: true };
+  const saved = [{ action: 'saved', entry: { id: 'm1', version: 1 } }];
+  let wallet = owner(privateSave, saved);
+  assert.equal((await ownerUndo(save(), wallet)).state, 'undone');
+  assert.deepEqual(wallet.removed, ['m1']);
+  wallet = owner({ version: 1, kind: 'working-rules', workingRule: { target: 'all' } });
+  assert.equal((await ownerUndo(save({ ruleScope: 'scope' }), wallet)).state, 'undone');
+  assert.deepEqual(wallet.removed, ['m1']);
+  const stale = [
+    [save({ ticket: undefined }), owner(privateSave, saved), 'an everyday save keeps its own Undo'],
+    [save(), owner(undefined), 'a memory already deleted'],
+    [save(), owner({ ...privateSave, version: 2 }, saved), 'a memory edited since'],
+    [save(), owner({ ...privateSave, supersededBy: 'm2' }, saved), 'a memory replaced since'],
+    [save(), owner({ ...privateSave, supersededBy: 'undone' }, saved), 'a save already undone'],
+    [save(), owner({ version: 1, automaticCapture: true }, saved), 'an everyday capture'],
+    [save(), owner(privateSave, [{ action: 'superseded', entry: { id: 'm1', version: 1 }, previous: { id: 'm0', version: 1 } }]), 'a save that replaced another'],
+    [save(), owner(privateSave, [...saved, { action: 'undo', entry: { id: 'm1', version: 1 } }]), 'a save undone in the change log'],
+    [save({ ruleScope: 'scope' }), owner(privateSave), 'a rule Undo that points at a memory'],
+    [save({ ruleScope: 'scope' }), owner({ version: 1, workingRule: { pack: { name: 'Team' } } }), 'a rule from a pack'],
+    [save(), owner(privateSave, saved, true), 'a Delete the wallet refuses'],
+  ];
+  for (const [item, wallet, why] of stale) {
+    assert.equal((await ownerUndo(item, wallet)).state, 'stale', why);
+    assert.deepEqual(wallet.removed, [], why);
+  }
+});
+
+test('a tab’s badge shows only its own state and otherwise hands the tab back to the global badge', async () => {
+  const { tabBadgeText } = await bundle('tab-status-service');
+  assert.equal(tabBadgeText('page-changed'), '!');
+  assert.equal(tabBadgeText('paused-on-site'), 'Ⅱ');
+  for (const status of ['active', 'locked', 'needs-access', 'disconnected', undefined]) assert.equal(tabBadgeText(status), null, String(status));
 });

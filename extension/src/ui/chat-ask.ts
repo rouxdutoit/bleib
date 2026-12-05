@@ -41,6 +41,13 @@ export function chatAsk(label: string, dismissLabel: string | undefined, dismiss
   return { row, heading, info, close, addAction(control: HTMLElement) { if (close) close.before(control); else row.append(control); } };
 }
 
+export function tabPrompt(title: string, line: string, action?: { label: string; run: Action }) {
+  const ask = chatAsk(title, undefined, () => {}, true, undefined, line);
+  ask.row.classList.add('tour-card');
+  if (action) ask.addAction(askButton(action.label, action.run, true));
+  return ask.row;
+}
+
 // Safari AutoFill's key at the field: the only resting bleib control, shown while the composer is focused and empty.
 // Pressing it keeps the caret in the provider's editor.
 export function composerUse(label: string, shortcut: string, action: Action) {
@@ -61,10 +68,10 @@ export function askButton(label: string, action: Action, prominent = false) {
   return control;
 }
 
-export function shortAskLabel(node: HTMLElement, short: string) {
+export function shortAskLabel(node: HTMLElement, short: string, named = node) {
   const full = node.textContent ?? '';
   const narrow = element('span', short, 'chat-ask-short-label');
   narrow.setAttribute('aria-hidden', 'true');
-  node.setAttribute('aria-label', full);
+  named.setAttribute('aria-label', full);
   node.replaceChildren(element('span', full, 'chat-ask-full-label'), narrow);
 }

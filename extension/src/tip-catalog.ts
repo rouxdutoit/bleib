@@ -24,7 +24,8 @@ export const tipRules: TipRule[] = [
   // of ask retires only that ask's tip (`add-ask-used`, `warning-used`, …), as TipKit invalidates one tip per action.
   { id: 'protect', surface: 'chat', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'first-warning', surface: 'chat', after: { 'draft-warning': 1 }, invalidatedBy: ['draft-replaced', 'warning-used'], cooldown: 0 },
-  // Always add is offered after two confirmed one-time adds of a kind (decision 9); its first offer is taught.
+  // Always Add is offered after two confirmed one-time insertions of the same eligible kind, for a stable, verified
+  // account (decision 9); its first offer is taught.
   { id: 'always-add', surface: 'chat', after: { 'always-add-offered': 1 }, invalidatedBy: ['always-add-chosen', 'always-used'], cooldown: 0 },
   // The first ask's tip goes on first use of the ask: Add, a pill's × or Escape.
   { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },

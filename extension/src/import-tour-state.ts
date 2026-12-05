@@ -312,11 +312,16 @@ async function ownerStep(tour: Tour, message: Record<string, unknown>, unlockedU
     }
     return switchOff(decided);
   }
+  if (action === 'tour-skip' && asking.includes(tour.stage)) return skipRead(tour);
   if (action === 'tour-skip' && tour.stage === 'review') {
     return nextReveal(withStep(tour, { answer: undefined, count: undefined, unread: undefined, skipped: true }), true);
   }
   // Switch Off was verified on the AI's page: the bleib window said so, and the run goes on to the next reveal.
   if (action === 'tour-next' && tour.stage === 'settings' && tour.switched?.site === tour.site && tour.switched.outcome === 'off') return nextReveal(tour, true);
+  if (action === 'tour-continue' && tour.stage === 'settings' && tour.switched && tour.switched.outcome !== 'off') {
+    await recordMemoryChoice(tour.site, 'later');
+    return nextReveal(tour, true);
+  }
   if (action === 'tour-retry' && tour.stage === 'draft') {
     return retryTour(tour);
   }
@@ -408,15 +413,7 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     await focusWindowOf(tour.owner);
     return reply('opened');
   }
-  // The card's × while bleib asks this AI: this AI is left out and the run goes on with the next one.
-  if (action === 'tour-skip' && asking.includes(tour.stage)) {
-    const skipped = withStep(tour, { skipped: true });
-    if (tour.stage === 'occupied') {
-      skipped.opened = skipped.opened?.filter(tab => tab !== here);
-      skipped.restore = skipped.restore?.filter(item => item.tab !== here);
-    }
-    return nextRead(skipped);
-  }
+  if (action === 'tour-skip' && asking.includes(tour.stage)) return skipRead(tour);
   if (action === 'tour-skip' && tour.stage === 'export') {
     await session.remove(tourKey);
     await chrome.tabs.update(tour.owner, { url: ownerUrl(message.next === true ? 'next-ai' : 'tour-skipped'), active: true });
@@ -444,6 +441,16 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
   }
   if (action === 'tour-full' && (normal || signIn) && ['draft', 'occupied', 'waiting', 'sent'].includes(tour.stage)) return requestExport(tour.site, tour.owner, tour.language, tour.tab);
   return reply('denied');
+}
+
+function skipRead(tour: Tour) {
+  const skipped = withStep(tour, { skipped: true });
+  if (tour.stage === 'occupied') {
+    // This tab belongs to the person's own message and must survive an import skip.
+    skipped.opened = skipped.opened?.filter(tab => tab !== tour.tab);
+    skipped.restore = skipped.restore?.filter(item => item.tab !== tour.tab);
+  }
+  return nextRead(skipped);
 }
 
 async function openCopyReview(tour: Tour, inOwner = false): Promise<Reply> {

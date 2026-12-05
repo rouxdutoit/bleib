@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,8 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { arrivalSlack, privateFrameUrl, privateSettle, probe, recordFramePress, shareStandIn, shareUnder, watchFrameArrival } from './private-ask-helpers.mjs';
+import { arrivalSlack, askFrame, pressFrameButton, privateFrameUrl, privateSettle, probe, recordFramePress, shareStandIn, shareUnder, watchFrameArrival } from './private-ask-helpers.mjs';
+import { attachPopup } from './chrome-session.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic offline wallet test passphrase';
@@ -385,7 +386,8 @@ async function providerConsent(t) {
   await chat.reload();
   await bleibReady(chat);
   await memory.reload();
-  await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
+  await memory.locator('html > div[popover]').waitFor({ state: 'attached' });
+  assert.equal(await memory.locator('aside .chat-card').count(), 0, 'Unrequested provider settings remain quiet');
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await settings.reload();
   await settings.getByRole('button', { name: t.open }).waitFor();
@@ -410,15 +412,32 @@ async function readyOptions(t) {
   return options;
 }
 
+async function waitForEntry(note) {
+  const end = performance.now() + 8000;
+  do {
+    const entry = (await daemon.wallet.entries()).find(entry => entry.title === note);
+    if (entry) return entry;
+    await setTimeout(65);
+  } while (performance.now() < end);
+  throw new Error(`The sent memory did not save: ${note}`);
+}
+
+async function undoCapture(note, t) {
+  const popup = await pageAt(base + '/popup.html');
+  try {
+    await popup.locator('.recent-chat-saves').getByRole('button', { name: t.undo + ': ' + note, exact: true }).click();
+    await popup.getByText(t.undo === 'Undo' ? 'Save undone.' : 'Speichern rückgängig gemacht.', { exact: true }).waitFor();
+  } finally { await popup.close(); }
+}
+
 async function capture(t, note, label, save = true, width = 360, color = 'light', suffix = '', site = 'chatgpt') {
   const page = await pageAt(url(fixturePaths[site].chat + suffix));
   await sized(page, width, color);
   await bleibReady(page);
   await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
   await sendDraft(page);
-  await page.getByText(t.savedTo, { exact: true }).or(page.getByText(t.alreadySaved, { exact: true })).waitFor();
-  // On an AI's page the pill's label is generated content (loop 4 security P2-2), kept as its data-label.
-  await page.locator(`.pill .pill-preview-label.page-label[data-label=${JSON.stringify(label)}]`).waitFor();
+  await waitForEntry(note);
+  assert.equal(await page.locator('.chat-saved').count(), 0, 'An everyday capture drew page feedback');
   await axe(page, 'quiet saved note', width, color, 'aside');
   if (save) {
     assert.ok((await daemon.wallet.entries()).some(entry => entry.automaticCapture));
@@ -473,16 +492,21 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   const exact = await panel.locator('pre').textContent();
   await axe(panel, `${site} fill preview`, width, color);
   assert.equal(await chat.getByRole('textbox', { name: 'Message' }).evaluate(el => el.value ?? el.innerText.trim()), '');
-  if (abandon) await chat.getByRole('textbox', { name: 'Message' }).fill('existing draft');
   const before = await daemon.wallet.verifyReceipts();
-  await panel.bringToFront();
-  await insert.click();
   if (abandon) {
-    await panel.getByText(t.changed).waitFor();
+    await chat.getByRole('textbox', { name: 'Message' }).fill('existing draft');
+    await panel.bringToFront();
+    const changed = panel.getByText(t.changed);
+    // The preview's periodic check can revoke Add before the click reaches it.
+    await Promise.race([insert.click(), changed.waitFor()]);
+    await changed.waitFor();
+    await insert.waitFor({ state: 'detached' });
     assert.equal((await daemon.wallet.verifyReceipts()).count, before.count);
     assert.equal(await chat.getByRole('textbox', { name: 'Message' }).innerText(), 'existing draft');
     await panel.close();
   } else {
+    await panel.bringToFront();
+    await insert.click();
     await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
     const [receipt] = await daemon.wallet.timeline().then(result => result.receipts);
     assert.equal(receipt.content, exact.split('\n')[0]);
@@ -494,6 +518,37 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   }
   await chat.close();
   flows++;
+}
+
+// The toolbar popup over the chat, as the person opens it: its Remove Added Details takes bleib's line out of the draft.
+async function removeAddedInPopup(chat) {
+  await chat.bringToFront();
+  await worker.evaluate(() => chrome.action.openPopup());
+  const protocol = await context.browser().newBrowserCDPSession();
+  try {
+    let command;
+    for (let waited = 0; !command && waited < 8000; waited += 100) {
+      command = await attachPopup(protocol, base + '/popup.html').catch(() => undefined);
+      if (!command) await setTimeout(100);
+    }
+    assert.ok(command, 'the toolbar popup did not open');
+    const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+    const find = `[...document.querySelectorAll('button')].find(node => /^(?:Remove added details|Angaben entfernen)$/u.test(node.textContent))`;
+    let box;
+    for (let waited = 0; !box && waited < 8000; waited += 100) {
+      box = await read(`(() => { const node = ${find}; if (!node) return null; const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+      if (!box) await setTimeout(100);
+    }
+    assert.ok(box, 'the popup offers no Remove Added Details for the chat bleib just filled');
+    for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    let said = '';
+    for (let waited = 0; !said && waited < 8000; waited += 100) {
+      said = await read(`document.querySelector('.popup-feedback')?.textContent ?? ''`);
+      if (!said) await setTimeout(100);
+    }
+    assert.equal(await read(`Boolean(${find})`), false, 'Remove Added Details stayed after it was pressed');
+    await read('window.close()').catch(() => {});
+  } finally { await protocol.detach().catch(() => {}); }
 }
 
 async function quietFill(t, site, width, color) {
@@ -508,7 +563,10 @@ async function quietFill(t, site, width, color) {
   await add.waitFor();
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   await add.click();
-  await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
+  await chat.waitForFunction(({ field, expected }) => {
+    const text = field.value ?? field.innerText;
+    return /^(?:About me|Über mich): /u.test(text) && text.endsWith(expected);
+  }, { field: await editor.elementHandle(), expected: original });
   assert.equal(await chat.locator('main').getAttribute('data-provider-memory'), 'off');
   const combined = await editor.evaluate(el => el.value ?? el.innerText);
   assert.ok(combined.endsWith(original));
@@ -518,8 +576,14 @@ async function quietFill(t, site, width, color) {
   assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
   await axe(chat, 'manual Add and remove with Memory off', width, color, 'aside');
   const undo = chat.locator('.chat-tells .pill-remove');
-  await undo.first().waitFor();
-  while (await undo.count()) await undo.first().press('Enter');
+  if (await undo.count()) {
+    while (await undo.count()) await undo.first().press('Enter');
+  } else {
+    // The Always Add question takes the Added tell's place (content.ts): bleib's line comes out with the toolbar
+    // popup's Remove Added Details, pressed as a person would, never through a script's message.
+    assert.equal(await chat.locator('.chat-tells .added-question').count(), 1, 'Added left the page with no way to take its details out');
+    await removeAddedInPopup(chat);
+  }
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.close();
@@ -531,9 +595,7 @@ async function saveCards(t, locale, color) {
     ? (color === 'light' ? ['I always book an aisle seat', 'Aisle seat', 'airline_seat'] : ['I prefer budget hotels', 'Budget hotels', 'flight'])
     : (color === 'light' ? ['Ich buche immer einen Gangplatz', 'Gangplatz', 'airline_seat'] : ['Ich bevorzuge kurze Antworten', 'Kurze Antworten', 'tune']);
   const quiet = await capture(t, noteForQuietSave, label, true, 360, color, '?memoryOff=1');
-  await expectPills(quiet, [label], [symbol]);
-  await quiet.getByRole('button', { name: t.undo }).waitFor();
-  await screenshot(quiet, locale, color, 'quiet-save');
+  await screenshot(quiet, locale, color, 'quiet-save', 'html', 'aside.surface.quiet');
   await quiet.close();
   const page = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
   await sized(page, 360, color);
@@ -548,38 +610,44 @@ async function saveCards(t, locale, color) {
   await setTimeout(400);
   assert.equal(await page.getByRole('heading', { name: t.saveTitle }).count(), 0, 'Save to bleib? waits for Send');
   await sendByIcon(page);
-  await page.getByRole('heading', { name: t.saveTitle }).waitFor();
-  // A private save names what it saves, with the lock (review P2-4).
-  const detail = color === 'light' ? 'Asthma' : 'Sam · Partner';
-  await expectPills(page, [detail], ['lock']);
-  const material = await page.locator('aside .save-offer').evaluate(card => {
-    const style = getComputedStyle(card);
-    return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
+  const frame = await askFrame(page);
+  await frame.getByRole('heading', { name: t.saveTitle }).waitFor();
+  await frame.locator('.private-pill [data-symbol=lock]').waitFor();
+  assert.match(await frame.locator('.pill-detail').getAttribute('aria-label'), /asthma|Sam/iu);
+  // A private save names what it saves, in its compact form, with the lock (review P2-4), on the neutral card.
+  const shown = await frame.locator('.private-notice').first().evaluate(notice => {
+    const pill = notice.querySelector('.private-pill');
+    const words = pill?.querySelector('.private-words');
+    const style = getComputedStyle(notice);
+    return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
+      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  assert.equal(material.fill, color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', 'The save question uses the neutral card');
-  assert.equal(material.material, 'none');
-  assert.equal(material.filter, 'none');
+  assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^(?:\p{L}+ · )?Sam(?: · Partner|…)$/u, JSON.stringify(shown));
+  assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter },
+    { lock: true, save: true, fill: color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', material: 'none', filter: 'none' },
+    'The save question uses the neutral card');
+  assert.ok((await (await frame.frameElement()).boundingBox()).height <= 96);
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit save card', 360, color, 'aside');
   await screenshot(page, locale, color, 'save-offer');
-  await page.getByRole('button', { name: t.skip, exact: true }).press('Enter');
+  await pressFrameButton(page, t.skip, { settle: 800 });
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await page.reload();
   await bleibReady(page);
   await editor.pressSequentially(note);
   await sendDraft(page);
-  await page.getByRole('button', { name: t.save, exact: true }).press('Enter');
-  await page.locator('.chat-saved .pill-remove').waitFor();
-  const stored = (await daemon.wallet.entries()).find(entry => entry.title === note);
+  await pressFrameButton(page, t.save, { settle: 800 });
+  const stored = await waitForEntry(note);
+  assert.equal(await page.locator('.chat-saved').count(), 0);
   // Private and offered asking first, never kept from the AIs altogether (promise audit 2 N03).
   assert.ok(stored?.sensitive && !stored.ownerOnly);
   // It stays Private by its flag and gets a real category, never Private as a category (review P1-2).
   assert.equal(stored.kind, color === 'light' ? 'health' : 'relationships');
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit saved card', 360, color, 'aside');
-  await screenshot(page, locale, color, 'saved');
+  await screenshot(page, locale, color, 'saved', 'html', 'aside.surface.quiet');
   await page.close();
   flows += 2;
 }
@@ -604,10 +672,10 @@ async function shareOffer(t, locale, color) {
   // pills wrap within that second section; they never share the heading's row or hide its Add action.
   const anatomy = await card.evaluate(node => {
     const header = node.querySelector('.chat-ask-head').getBoundingClientRect();
-    const pills = [...node.querySelectorAll('.chat-ask-info .pill')].map(pill => pill.getBoundingClientRect());
-    return { title: node.querySelector('.chat-title').textContent, purpose: node.querySelector('.chat-ask-sub').textContent,
+    const pills = [...node.querySelectorAll('.chat-ask-info .pill')].filter(pill => pill.checkVisibility()).map(pill => pill.getBoundingClientRect());
+    return { title: node.querySelector('.chat-title').getAttribute('aria-label'), purpose: node.querySelector('.chat-ask-sub').textContent,
       tile: node.querySelector('.bleib-card-mark').getBoundingClientRect().width,
-      separate: pills.every(pill => pill.top >= header.bottom + 8 - 0.5) };
+      separate: pills.every(pill => pill.top >= header.bottom + 8 - 0.5 && Math.abs(pill.top - pills[0].top) < 1) };
   });
   assert.ok(anatomy.title && anatomy.purpose && anatomy.tile === 36 && anatomy.separate, JSON.stringify(anatomy));
   assert.equal(await editor.innerText(), task);
@@ -664,7 +732,7 @@ async function inPageAsk(t, locale) {
   const clearBox = async page => { await field(page).press('ControlOrMeta+a'); await field(page).press('Backspace'); await setTimeout(300); };
   const ask = page => page.locator('aside > .chat-add');
 
-  // Finding 11: with nothing in bleib that fits, Show What bleib Can Add says so instead of doing nothing.
+  // An unmatched practice task leaves the AI page quiet.
   {
     const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
     const href = chat.url();
@@ -673,12 +741,9 @@ async function inPageAsk(t, locale) {
       language, expires: Date.now() + 600_000 } }), { tab, language: de ? 'de' : 'en' });
     await chat.reload();
     await bleibReady(chat);
-    const show = chat.getByRole('button', { name: t.showWhatFits, exact: true });
-    await show.waitFor();
     await field(chat).pressSequentially(task);
     await setTimeout(600);
-    await show.click();
-    await chat.locator('.chat-tells').getByText(t.nothingFits, { exact: true }).waitFor();
+    assert.equal(await chat.locator('aside .chat-card').count(), 0);
     await mkdir(artifacts, { recursive: true });
     await chat.screenshot({ path: join(artifacts, `${locale}-nothing-fits.png`), animations: 'disabled' });
     await worker.evaluate(() => chrome.storage.session.remove('importTourV1'));
@@ -772,10 +837,9 @@ async function inPageAsk(t, locale) {
     await sendDraft(page);
     const offer = page.locator('aside > .save-offer');
     await offer.waitFor();
-    assert.equal(await offer.locator('.pill svg[data-symbol="lock"]').count(), 1, 'a Private fact is offered with the lock');
-    await offer.getByRole('button', { name: t.save, exact: true }).click();
-    await page.getByText(t.savedTo, { exact: true }).waitFor();
-    const entry = (await daemon.wallet.entries()).find(item => item.title === fact);
+    await (await askFrame(page)).locator('.private-pill svg[data-symbol="lock"]').waitFor();
+    await pressFrameButton(page, t.save, { settle: 800 });
+    const entry = await waitForEntry(fact);
     assert.ok(entry?.sensitive, `${fact} is saved Private`);
     await page.close();
   }
@@ -787,8 +851,7 @@ async function inPageAsk(t, locale) {
     await field(page).pressSequentially(like);
     await setTimeout(400);
     await sendDraft(page);
-    await page.getByText(t.savedTo, { exact: true }).waitFor();
-    const entry = (await daemon.wallet.entries()).find(item => item.title === like);
+    const entry = await waitForEntry(like);
     assert.ok(entry && !entry.sensitive && entry.kind === 'preferences', `${like} is kept as everyday: ${JSON.stringify(entry)}`);
     await page.close();
   }
@@ -831,22 +894,24 @@ async function providerDesignMatrix(t, locale) {
 
     const quiet = await capture(t, de ? 'Ich mag eiskalten Tee' : 'I prefer cold tea',
       de ? 'Kalter Tee' : 'Cold tea', false, 360, 'light', '?memoryOff=1', site);
-    for (const color of ['light', 'dark']) await screenshot(quiet, locale, color, site + '-quiet-save');
-    await quiet.getByRole('button', { name: `${t.undo}: ${de ? 'Kalter Tee' : 'Cold tea'}`, exact: true }).press('Enter');
-    // The visible tell, not the hidden status that speaks the same words once (ui/announcer.ts).
-    await quiet.locator('.chat-tells').getByText(de ? 'Rückgängig gemacht.' : 'Undone.', { exact: true }).waitFor();
+    for (const color of ['light', 'dark']) await screenshot(quiet, locale, color, site + '-quiet-save', 'html', 'aside.surface.quiet');
+    await undoCapture(de ? 'Ich mag eiskalten Tee' : 'I prefer cold tea', t);
     await quiet.close();
 
     const sensitive = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
+    await sized(sensitive, 360, 'light');
     await bleibReady(sensitive);
     await sensitive.getByRole('textbox', { name: 'Message' }).pressSequentially(de ? 'Ich habe Diabetes' : 'I have diabetes');
     await sendDraft(sensitive);
-    await sensitive.getByRole('heading', { name: t.saveTitle }).waitFor();
+    const frame = await askFrame(sensitive).catch(error => {
+      throw new Error(`${locale} ${site} did not show its Private Save ask`, { cause: error });
+    });
+    await frame.getByRole('heading', { name: t.saveTitle }).waitFor();
     for (const color of ['light', 'dark']) {
       await axe(sensitive, site + ' sensitive save card', 360, color, 'aside');
-      await screenshot(sensitive, locale, color, site + '-save-offer');
+      await screenshot(sensitive, locale, color, site + '-save-offer', '.private-ask', 'aside.surface.quiet');
     }
-    await sensitive.getByRole('button', { name: t.skip, exact: true }).press('Enter');
+    await pressFrameButton(sensitive, t.skip, { settle: 800 });
     await sensitive.close();
     flows++;
   }
@@ -854,7 +919,7 @@ async function providerDesignMatrix(t, locale) {
 
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
-  const pills = page.locator('aside .chat-ask-info .pill');
+  const pills = page.locator('aside .chat-ask-info span.pill:visible');
   // Each label whole, and every visible part (symbol, label, the × circle) inside its pill. The ×'s 28 px hit area is
   // invisible and may reach past the pill's end; the spoken exact sentence never adds width. On a narrow window the
   // pills wrap to another row instead of scrolling (LOOPFIX 8 P1-5: no scrollbar in a notice, ever).
@@ -913,17 +978,18 @@ async function automaticAndShortcut(t, locale) {
     await editor.pressSequentially(draft);
     const add = addAction(first, t);
     await add.waitFor();
-    const always = first.getByRole('button', { name: mode, exact: true });
-    assert.equal(await always.isVisible(), attempt === 2);
+    assert.equal(await first.locator('.chat-add').getAttribute('data-always-add') !== null, attempt === 2);
     if (attempt === 0) {
       for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'first-share');
       await sized(first, 360, 'light');
     }
-    await (attempt === 2 ? always : add).press('Enter');
+    if (attempt === 2) {
+      await first.locator('.chat-add .more-menu').click();
+      await first.getByRole('menuitem', { name: mode, exact: true }).click();
+    } else await add.press('Enter');
     const done = first.getByRole('heading', { name: t.added, exact: true });
     await done.waitFor();
     if (attempt === 2) {
-      await first.getByText(t.alwaysOn, { exact: true }).waitFor();
       // The tell takes the ask's place, 8 px above the composer (real-site finding 23).
       const tell = await first.locator('.chat-tells > .chat-card').boundingBox();
       const frame = await first.locator('rich-textarea').boundingBox();
@@ -960,6 +1026,77 @@ async function automaticAndShortcut(t, locale) {
   for (let left = await chips.count(); left > 0; left--) await chips.first().press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
+
+  // J39 review: the details behind "+N" belong to the tell's toolbar once it is open. An ask offers at most three details
+  // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
+  // details arrive together, so the Added tell is where "+N" shows, under a composer narrower than 22rem, where its row
+  // holds three (ChatGPT's at 360 px; the fixture's Gemini composer is set that narrow here). With the keyboard
+  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there. Train and
+  // carry-on join the two Always Add details already on (the diet, and the seat for travel tasks): Always Add's limit of four.
+  {
+    const de = locale !== 'en-US';
+    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck'] : ['I prefer travelling by train', 'I travel with carry-on only']) {
+      const page = await capture(t, note);
+      await page.close();
+    }
+    const extra = async () => {
+      const entries = await daemon.wallet.entries();
+      return ['travel.transport', 'travel.luggage'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1))
+        .filter(Boolean);
+    };
+    for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
+    const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+    await sized(keys, 360, 'light');
+    await keys.addStyleTag({ content: '.composer-dock rich-textarea { inline-size: 20rem; max-inline-size: 20rem; }' });
+    const field = keys.getByRole('textbox', { name: 'Message' });
+    await field.pressSequentially(draft);
+    await openAutomatic(keys);
+    const tell = keys.locator('.chat-tells .automatic-add-notice');
+    const more = tell.locator('.compact-more:not([hidden]) > details > summary');
+    await more.waitFor().catch(async error => {
+      await keys.screenshot({ path: join(artifacts, `${locale}-compact-more-missing.png`) }).catch(() => {});
+      const seen = await tell.evaluate(node => ({ details: [...node.querySelectorAll('.pill-remove')].map(button => button.getAttribute('aria-label')),
+        lists: [...node.querySelectorAll('ul')].map(list => [list.className, list.clientWidth, list.children.length]) }));
+      throw new Error(`No +N on the Added tell: ${JSON.stringify(seen)}`, { cause: error });
+    });
+    const names = await tell.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+    assert.ok(names.length >= 4, JSON.stringify(names));
+    const before = await field.innerText();
+    const active = () => tell.evaluate(node => {
+      const focused = node.getRootNode().activeElement;
+      return focused && node.contains(focused) ? { tag: focused.localName, name: focused.getAttribute('aria-label') ?? focused.textContent,
+        overflow: Boolean(focused.closest('.compact-overflow')), remove: focused.classList.contains('pill-remove') } : undefined;
+    });
+    const moveTo = async (want, label) => {
+      for (let step = 0; step < 12; step++) {
+        if (want(await active())) return;
+        await keys.keyboard.press('ArrowRight');
+      }
+      throw new Error(`The keyboard never reached ${label}: ${JSON.stringify(await active())}`);
+    };
+    // openAutomatic opened the tell with Enter on its toggle, so the keyboard is already in it.
+    assert.ok(await active(), 'the keyboard is in the Added tell');
+    await moveTo(item => item?.tag === 'summary', '+N');
+    await keys.keyboard.press('Enter');
+    assert.equal(await more.evaluate(node => node.parentElement.open), true, 'Enter opened +N');
+    await moveTo(item => item?.overflow && item.remove, 'a detail behind +N');
+    const { name: left } = await active();
+    assert.ok(names.includes(left), 'the focused detail is one of the tell’s');
+    await keys.keyboard.press('Enter');
+    await keys.waitForFunction(({ name }) => {
+      const host = document.querySelector('html > div[popover]');
+      return ![...host.shadowRoot.querySelectorAll('.chat-tells .pill-remove')].some(button => button.getAttribute('aria-label') === name);
+    }, { name: left });
+    assert.ok(await active(), 'focus stayed in the tell after leaving a detail out');
+    assert.deepEqual((await tell.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).sort(),
+      names.filter(name => name !== left).sort());
+    const after = await field.innerText();
+    assert.notEqual(after, before, 'leaving out the hidden detail left the draft as it was');
+    assert.ok(after.endsWith(draft), after);
+    await keys.close();
+    // Gone again, so the travel draft below meets only the two Always Add details it had before.
+    for (const { id, version } of await extra()) await owner({ action: 'delete', id, version });
+  }
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   await bleibReady(mixed);
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
@@ -999,7 +1136,10 @@ async function automaticAndShortcut(t, locale) {
     const tab = (await chrome.tabs.query({})).find(item => item.url === href);
     await chrome.tabs.sendMessage(tab.id, { action: 'add-shortcut', href }, { frameId: 0 });
   }, address);
-  await shortcut.getByRole('heading', { name: t.added, exact: true }).waitFor();
+  await shortcut.waitForFunction(task => {
+    const text = document.querySelector('[role="textbox"]')?.innerText ?? '';
+    return /^(?:About me|Über mich): /u.test(text) && text.endsWith(task);
+  }, draft);
   assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, false);
   await shortcut.close();
   flows += 4;
@@ -1020,6 +1160,12 @@ async function unlockInChat(t) {
   const draft = 'Plan a weekend in Lisbon';
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(draft);
+  await setTimeout(400);
+  assert.equal(await chat.locator('.chat-locked').count(), 0);
+  await worker.evaluate(async href => {
+    const tab = (await chrome.tabs.query({})).find(tab => tab.url === href);
+    await chrome.tabs.sendMessage(tab.id, { action: 'add-shortcut', href }, { frameId: 0 });
+  }, chat.url());
   const unlock = chat.getByRole('button', { name: t.owner.unlock, exact: true });
   await unlock.waitFor();
   const known = new Map(context.pages().map(page => [page, page.url()]));
@@ -1075,58 +1221,118 @@ const providerNames = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }
 // Each AI's memory settings as bleib opens them today (spike, 29 Nov 2026), on the fixture origin.
 const settingsPaths = Object.fromEntries(Object.entries(fixturePaths).map(([site, paths]) => [site, paths.memory]));
 
-// The guide on the AI's own memory settings (finding 21): never "Check in" the page the person is on. On, it offers one
-// Switch Off, which bleib does itself and confirms; off, it is one line with a tick and Done.
-async function memoryGuideFlow(t, site, width, color, locale) {
+// Seed the same one-use tab flag as the owner command, on a fixture with the desired provider response.
+async function authorisedSwitch(page, site) {
+  await worker.evaluate(async ({ site, href }) => {
+    const tab = (await chrome.tabs.query({})).find(tab => tab.url === href);
+    await chrome.storage.session.set({ autoSwitchOffV1: { site, tab: tab.id, expires: Date.now() + 60_000 } });
+  }, { site, href: page.url() });
+  await page.reload();
+}
+
+async function memoryGuideFlow(t, site, width, color, locale, authorize = authorisedSwitch) {
   const address = new URL(settingsPaths[site], origin);
   address.searchParams.set('memorySwitch', 'on');
   const page = await pageAt(address.href);
   await sized(page, width, color);
   const name = providerNames[site];
-  const guide = page.locator('aside > .chat-card');
-  await page.getByRole('heading', { name: t.guide(name) }).waitFor();
-  assert.equal(await page.getByRole('link', { name: t.checkMemory(name), exact: true }).count(), 0, 'the guide never sends you to the page you are on');
-  assert.equal(await guide.locator('ol').count(), 0, 'with the switch in view, the guide is one Switch Off, not steps');
-  const switchOff = guide.getByRole('button', { name: t.switchOff(name), exact: true });
-  assert.deepEqual(await guide.locator('button.primary').allTextContents(), [t.switchOff(name)]);
-  await axe(page, 'Memory guide with Switch Off', width, color, 'aside');
-  if (locale) await screenshot(page, locale, color, 'memory-guide');
-  await switchOff.click();
-  const off = guide.locator('.setup-success').filter({ hasText: t.memoryStatus(name, 'off') });
-  await off.waitFor();
-  assert.equal(await off.locator('.tick').count(), 1);
+  await bleibReady(page);
+  assert.equal(await page.locator('aside .chat-card').count(), 0, 'Unrequested provider settings show no notice');
+  assert.deepEqual(await page.getByRole('switch').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))),
+    memorySwitchLabels[site].map(() => 'true'));
+  await authorize(page, site);
+  await page.waitForFunction(count => {
+    const controls = [...document.querySelectorAll('[role="switch"]')];
+    return controls.length === count && controls.every(control => control.getAttribute('aria-checked') === 'false');
+  }, memorySwitchLabels[site].length);
   assert.deepEqual(await page.getByRole('switch').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))),
     memorySwitchLabels[site].map(() => 'false'), `bleib switched off every ${name} memory switch`);
   if (site === 'claude') {
-    // Claude asked "Turn off memory": bleib chose Pause memory, never Reset memory, which deletes (finding 20).
     assert.deepEqual(await page.evaluate(() => window.events.filter(event => event.type.startsWith('claude-memory-')).map(event => event.type)), ['claude-memory-pause']);
   }
-  await axe(page, 'Memory guide when memory is off', width, color, 'aside');
-  if (locale) await screenshot(page, locale, color, 'memory-guide-off');
-  await guide.getByRole('button', { name: t.done, exact: true }).click();
-  await guide.waitFor({ state: 'detached' });
+  await axe(page, 'Memory settings after Switch Off', width, color, 'aside');
+  assert.equal(await page.locator('aside .chat-card').count(), 0, 'Switch Off completion stays off the provider page');
+  if (locale) await screenshot(page, locale, color, 'memory-guide-off', 'html', 'aside.surface.quiet');
   await page.close();
   if (locale) flows++;
 }
 
-// Claude's question changed and offers no Pause memory: bleib presses nothing in it, leaves the switch on and says which
-// choice is safe. ChatGPT's newer "Reference record history" switch is read as a memory switch (finding 12).
 async function memoryGuideEdges(t) {
   const claude = new URL(settingsPaths.claude, origin);
   claude.searchParams.set('memorySwitch', 'on');
   claude.searchParams.set('claudeAsk', 'changed');
   const page = await pageAt(claude.href);
-  await page.locator('aside > .chat-card').getByRole('button', { name: t.switchOff('Claude'), exact: true }).click();
-  await page.locator('.chat-title-text').filter({ hasText: t.pauseAdvice }).waitFor({ timeout: 10_000 });
+  await authorisedSwitch(page, 'claude');
+  await page.locator('.tour-card').getByText(t.add === 'Add' ? 'Confirm the switch here.' : 'Bestätige die Änderung hier.', { exact: true })
+    .waitFor({ timeout: 10_000 }).catch(async error => {
+      await page.screenshot({ path: join(artifacts, 'memory-guide-edges-claude.png') }).catch(() => {});
+      const seen = await page.evaluate(() => ({ events: window.events.map(event => event.type),
+        switches: [...document.querySelectorAll('[role="switch"]')].map(node => [node.getAttribute('aria-label'), node.getAttribute('aria-checked')]),
+        dialog: document.querySelector('[role="dialog"], dialog')?.textContent?.trim().slice(0, 200) }));
+      throw new Error(`No "Confirm the switch here." prompt on Claude: ${JSON.stringify(seen)}`, { cause: error });
+    });
   assert.equal(await page.getByRole('switch', { name: 'Generate memory from chats' }).getAttribute('aria-checked'), 'true');
   assert.equal(await page.evaluate(() => window.events.some(event => /claude-memory-(?:reset|keep)/u.test(event.type))), false, 'bleib pressed a choice that isn’t Pause memory');
   await page.close();
   const chatgpt = new URL(settingsPaths.chatgpt, origin);
-  chatgpt.searchParams.set('memorySwitch', 'off');
+  chatgpt.searchParams.set('memorySwitch', 'on');
   chatgpt.searchParams.set('switchLabels', 'Reference saved memories|Reference record history');
   const settings = await pageAt(chatgpt.href);
-  await settings.locator('aside > .chat-card .setup-success').filter({ hasText: t.memoryStatus('ChatGPT', 'off') }).waitFor();
+  await authorisedSwitch(settings, 'chatgpt');
+  await settings.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')].length === 2 &&
+    [...document.querySelectorAll('[role="switch"]')].every(control => control.getAttribute('aria-checked') === 'false')).catch(async error => {
+    await settings.screenshot({ path: join(artifacts, 'memory-guide-edges-chatgpt.png') }).catch(() => {});
+    const seen = await settings.evaluate(() => ({ visibility: document.visibilityState, events: window.events.map(event => event.type),
+      switches: [...document.querySelectorAll('[role="switch"]')].map(node => [node.getAttribute('aria-label') ?? node.textContent, node.getAttribute('aria-checked')]),
+      prompt: document.querySelector('aside')?.textContent?.trim().slice(0, 200) }));
+    throw new Error(`ChatGPT's two memory switches weren't both switched off: ${JSON.stringify(seen)}`, { cause: error });
+  });
   await settings.close();
+  // J39 review: Switch It Off from bleib on a page whose switch bleib doesn't recognise. bleib presses nothing, and the
+  // person who asked for it is told in decision 17's two-line prompt, with Done to put it away.
+  const changed = new URL(settingsPaths.chatgpt, origin);
+  changed.searchParams.set('memorySwitch', 'on');
+  changed.searchParams.set('switchLabels', 'Let ChatGPT remember things (new)');
+  const unseen = await pageAt(changed.href);
+  await sized(unseen, 360, 'light');
+  await authorisedSwitch(unseen, 'chatgpt');
+  const de = t.add !== 'Add';
+  const prompt = unseen.locator('aside > .tour-card');
+  const couldnt = de ? 'bleib konnte es nicht ausschalten. Schalte es hier aus.' : 'bleib couldn’t switch it off. Turn it off here.';
+  await prompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 }).catch(async error => {
+    const seen = await unseen.evaluate(() => ({ aside: document.querySelector('aside')?.textContent?.trim().slice(0, 300),
+      cards: document.querySelectorAll('aside > .tour-card').length,
+      switches: [...document.querySelectorAll('[role="switch"]')].map(node => [node.getAttribute('aria-label') ?? node.textContent, node.getAttribute('aria-checked')]) }));
+    throw new Error(`No "couldn't switch it off" prompt: ${JSON.stringify(seen)}`, { cause: error });
+  });
+  // The page repainting on its own (here a same-page route change, on CI a late storage or route event) must not take
+  // the prompt away before the person has read it and chosen Done.
+  await unseen.evaluate(() => history.pushState(null, '', location.href + '#repaint'));
+  await setTimeout(800);
+  assert.equal(await prompt.getByText(couldnt, { exact: true }).isVisible(), true, 'A page repaint took the Switch It Off prompt away');
+  const shape = await prompt.evaluate(node => ({ title: node.querySelector('.chat-title-text')?.textContent,
+    buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).map(button => button.textContent),
+    whole: [...node.querySelectorAll('.chat-title-text, .chat-ask-sub')].every(line => line.scrollWidth <= line.clientWidth + 0.5) }));
+  assert.deepEqual(shape, { title: de ? 'Gedächtnis in ChatGPT' : 'Memory in ChatGPT', buttons: [de ? 'Fertig' : 'Done'], whole: true });
+  await axe(unseen, 'Switch It Off that bleib couldn’t do', 360, 'light', 'aside');
+  assert.equal(await unseen.getByRole('switch').getAttribute('aria-checked'), 'true', 'bleib pressed a control it does not recognise');
+  await prompt.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await prompt.waitFor({ state: 'detached' });
+  await unseen.close();
+  // J39 second review: with bleib paused on ChatGPT, Switch It Off from bleib still tells the person it couldn't.
+  const enable = enabled => panel.evaluate(enabled => chrome.runtime.sendMessage({ action: 'enable', site: 'chatgpt', enabled }), enabled);
+  const panel = await pageAt(base + '/options.html');
+  assert.equal((await enable(false)).state, 'updated');
+  const paused = await pageAt(changed.href);
+  await sized(paused, 360, 'light');
+  await authorisedSwitch(paused, 'chatgpt');
+  const pausedPrompt = paused.locator('aside > .tour-card');
+  await pausedPrompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 });
+  await pausedPrompt.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await pausedPrompt.waitFor({ state: 'detached' });
+  await paused.close();
+  assert.equal((await enable(true)).state, 'updated');
+  await panel.close();
 }
 
 async function checkQuietPaused(t, [fillChat, saveChat]) {
@@ -1192,7 +1398,8 @@ async function pauseAndWithdraw(t, options) {
   const open = await newChats();
   const memory = await pageAt(url(fixturePaths.claude.memory));
   await Promise.all(open.map(bleibReady));
-  await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
+  await bleibReady(memory);
+  assert.equal(await memory.locator('aside .chat-card').count(), 0);
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await options.bringToFront();
   await chatgpt.check();
@@ -1215,10 +1422,8 @@ async function pauseAndWithdraw(t, options) {
   assert.equal(await open[0].locator('html > div').count(), 0);
   await memory.bringToFront();
   await memory.reload();
-  await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor().catch(async error => {
-    throw new Error('Memory guide after granting access again: ' + await memory.locator('aside').allTextContents(),
-      { cause: error });
-  });
+  await bleibReady(memory);
+  assert.equal(await memory.locator('aside .chat-card').count(), 0);
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await Promise.all([...open, memory, inFlight].map(page => page.close()));
   await daemon.wallet.unlock(passphrase);
@@ -1902,11 +2107,10 @@ async function securityFixtures(t, locale) {
 async function paused(t, width, color) {
   for (const query of ['?unknown=1', '?ambiguous=1']) {
     const page = await pageAt(url(fixturePaths.chatgpt.chat + query));
-    await page.getByText(t.paused).waitFor();
+    await setTimeout(3200);
+    assert.equal(await page.getByText(t.paused).count(), 0);
     assert.equal(await page.getByRole('button', { name: t.use }).count(), 0);
-    // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
-    assert.equal(await page.locator('aside a[href*="github"]').count(), 0);
-    await page.locator('aside').getByRole('button', { name: /^(?:Report…|Melden …)$/u }).waitFor();
+    assert.equal(await page.locator('aside .chat-card').count(), 0);
     await axe(page, 'paused message', width, color, 'aside');
     await page.close();
   }
@@ -1944,9 +2148,9 @@ async function firefoxPrivateAsk(t, driver) {
   await bleibReady(told);
   await told.getByRole('textbox', { name: 'Message' }).pressSequentially('I have asthma');
   await sendByIcon(told);
-  await told.getByRole('heading', { name: t.saveTitle }).waitFor();
-  await told.locator('aside .save-offer').getByRole('button', { name: t.save, exact: true }).click();
-  await told.getByText(t.savedTo, { exact: true }).waitFor();
+  await (await askFrame(told)).getByRole('heading', { name: t.saveTitle }).waitFor();
+  await pressFrameButton(told, t.save, { settle: 800 });
+  await told.locator('.save-offer').waitFor({ state: 'detached' });
   await told.close();
   const bleibWindows = async () => {
     const found = [];
@@ -2069,6 +2273,14 @@ async function firefoxFixtures() {
   await cp(original, addon, { recursive: true });
   await cp(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), join(addon, 'axe.js'));
   await cp(join(dir, 'test/firefox-session-fixture.js'), join(addon, 'fixture-session.js'));
+  const manifestPath = join(addon, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.web_accessible_resources.push({ resources: ['fixture-switch.html'], matches: ['http://127.0.0.1/*'] });
+  manifest.background.scripts.push('fixture-switch-background.js');
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await writeFile(join(addon, 'fixture-switch.html'), '<!doctype html><meta charset="utf-8"><script defer src="fixture-switch.js"></script>');
+  await cp(join(dir, 'test/firefox-switch-fixture.js'), join(addon, 'fixture-switch.js'));
+  await cp(join(dir, 'test/firefox-switch-background.js'), join(addon, 'fixture-switch-background.js'));
   for (const name of ['owner', 'options']) {
     await cp(join(dir, `test/firefox-${name}-fixture.js`), join(addon, 'fixture-' + name + '.js'));
     if (name === 'owner') await appendFile(join(addon, name + '.html'), '<script defer src="axe.js"></script>\n');
@@ -2081,10 +2293,13 @@ async function firefoxFixtures() {
   context.setDefaultTimeout(8000);
   await context.route(/^https?:\/\//, route);
   const owner = firefoxOwner(loaded.driver);
+  let switchFixture;
   try {
     const first = await owner.statuses('/owner.html', result => result.ready);
     scans += first.scans;
     await owner.statuses('/options.html', status => status === 'consent_granted');
+    const { value: optionsUrl } = await loaded.driver.call('WebDriver:GetCurrentURL');
+    switchFixture = new URL('/fixture-switch.html', optionsUrl);
     const site = await context.newPage();
     const landing = 'https://bleib.dev/fin-fixture';
     await site.route(landing, route => route.fulfill({ contentType: 'text/html', body: '<title>Installation fixture</title>' }));
@@ -2099,7 +2314,7 @@ async function firefoxFixtures() {
     await bleibReady(captured);
     await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
     await sendDraft(captured);
-    await captured.getByText(t.savedTo, { exact: true }).waitFor();
+    assert.equal(await captured.locator('.chat-saved').count(), 0);
     await owner.statuses('/owner.html', result => result.entries === 1);
     const chat = await pageAt(url(fixturePaths.claude.chat));
     await bleibReady(chat);
@@ -2119,13 +2334,27 @@ async function firefoxFixtures() {
     await captured.close();
     await firefoxPrivateAsk(t, loaded.driver);
   } finally { owner.close(); }
+  const authorize = async (page, site) => {
+    switchFixture.search = new URLSearchParams({ site }).toString();
+    await page.evaluate(href => {
+      const frame = document.createElement('iframe');
+      frame.id = 'fixture-switch';
+      frame.hidden = true;
+      frame.src = href;
+      document.body.append(frame);
+    }, switchFixture.href);
+    const ready = page.frameLocator('#fixture-switch').locator('[data-result]');
+    await ready.waitFor({ state: 'attached' });
+    assert.equal(await ready.getAttribute('data-result'), 'authorized');
+    await page.reload();
+  };
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {
       const chat = await pageAt(url(fixturePaths[site].chat));
       await bleibReady(chat);
       await axe(chat, `Firefox ${site} use button`, width, color, 'aside');
       await chat.close();
-      await memoryGuideFlow(t, site, width, color);
+      await memoryGuideFlow(t, site, width, color, undefined, authorize);
     }
     await paused(t, width, color);
   }
@@ -2137,7 +2366,8 @@ async function firefoxFixtures() {
 try {
   await start();
   if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
-    if (selected && !['owner', 'automatic', 'composer', locale].includes(selected)) continue;
+    // `chromium` runs both languages' full Chromium matrix without the Firefox part (`firefox` runs that alone).
+    if (selected && !['owner', 'automatic', 'composer', 'chromium', locale].includes(selected)) continue;
     await launch(locale);
     await providerConsent(t);
     flows++;
@@ -2218,9 +2448,7 @@ try {
     const saved = await capture(t, locale === 'en-US' ? 'I prefer cold tea' : 'Ich mag eiskalten Tee',
       locale === 'en-US' ? 'Cold tea' : 'Kalter Tee', false);
     const beforeUndo = (await daemon.wallet.entries()).length;
-    await saved.getByRole('button', { name: `${t.undo}: ${locale === 'en-US' ? 'Cold tea' : 'Kalter Tee'}`, exact: true }).press('Enter');
-    // The visible tell, not the hidden status that speaks the same words once (ui/announcer.ts).
-    await saved.locator('.chat-tells').getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
+    await undoCapture(locale === 'en-US' ? 'I prefer cold tea' : 'Ich mag eiskalten Tee', t);
     assert.equal((await daemon.wallet.entries()).length, beforeUndo - 1);
     flows++;
     await pauseAndWithdraw(t, options);

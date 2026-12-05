@@ -987,8 +987,8 @@ async function rejectOldRoot(page, locale) {
     }
     await page.reload();
     await page.getByText(locale === 'de-DE'
-      ? 'Dieses bleib wurde mit einer älteren Version erstellt und lässt sich mit dieser Version nicht öffnen.'
-      : 'This bleib was made by an older version and can’t be opened by this one.', { exact: true }).waitFor();
+      ? 'Es wurde mit einer älteren Version von bleib erstellt.'
+      : 'It was made by an older version of bleib.', { exact: true }).waitFor();
     assert.equal(await page.locator('input[type=password]').count(), 0);
     await picture(page, locale, 'wallet-format-rejected');
   } finally { await putRoot(page, original); }

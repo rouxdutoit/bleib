@@ -7,6 +7,7 @@ import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
 import { secret } from '../../wallet/src/primitives';
 import type { WalletCore } from '../../wallet/src/wallet-core';
 import { reply, type Reply } from './messages';
+import { recentChatSavesKey } from './recent-chat-saves';
 import { completedDownload, localDownloadUrl, validDownloadId } from './vault-download';
 import { readRoot, type VaultRoot } from './vault-db';
 import { passkeyAccess, passphraseAccess } from './vault-store';
@@ -311,7 +312,7 @@ export class VaultOwner {
         }
         await this.vault.eraseWithPasskey(root, this.signedProof(root, message, caller));
         await stopFolderBackup();
-        await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey]);
         return ok();
       }
       case 'owner-file': {
@@ -357,7 +358,7 @@ export class VaultOwner {
     }
     const value = await runOwnerCore(wallet, cmd, { paginate: true });
     if (cmd.action === 'delete-all') {
-      await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+      await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey]);
       await stopFolderBackup();
       await this.vault.resetRecovery();
     }

@@ -326,6 +326,12 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     control.classList.add('small');
     return [control, report];
   };
+  const skipCurrent = button(t('Skip This AI', 'Diese KI überspringen'), async () => {
+    const result = await tourMessage('skip', { next: true });
+    if (result.state === 'opened') await refresh();
+    else view.report(result, output);
+  });
+  skipCurrent.classList.add('small');
   const paintFooter = () => {
     const now = Date.now();
     const live = running(run, now);
@@ -364,7 +370,8 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
         cell.trailing.replaceChildren(status);
       } else {
         statuses.delete(site);
-        cell.trailing.replaceChildren(...(running(run, now) || !offers ? [] : switchOff(site)));
+        const active = run?.site === site && running(run, now);
+        cell.trailing.replaceChildren(...(active ? [skipCurrent] : offers && !running(run, now) ? switchOff(site) : []));
       }
     }
     if (statuses.size) void paintAccounts(view, statuses, signedIn);
@@ -576,6 +583,12 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
     // reveal; it never ends it.
     const footerFor = (contents: string[]) => (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
       const move = (later: boolean) => async () => {
+        if (later && saved) {
+          const result = await tourMessage('continue', { off: false });
+          if (result.state === 'opened') carryOn(result.value);
+          else view.report(result, report);
+          return;
+        }
         if (saving) return;
         saving = true;
         try {
@@ -621,8 +634,10 @@ export async function importAnswer(view: OwnerView, leave: () => void, resume = 
         else view.report(result, report);
         return;
       }
-      if (outcome) setLines(report, outcome === 'unsafe' && site === 'claude' ? pauseAdvice[view.language]
+      if (!outcome) return;
+      setLines(report, outcome === 'unsafe' && site === 'claude' ? pauseAdvice[view.language]
         : t(`bleib couldn’t switch off ${possessive(name)} memory. Finish it in ${name}.`, `bleib konnte das Gedächtnis von ${name} nicht ausschalten. Mach es in ${name} fertig.`));
+      notNow.disabled = false;
     }
     async function review(text: string, jsonOnly = text === answer) {
       // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full.

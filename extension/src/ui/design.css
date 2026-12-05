@@ -152,6 +152,8 @@
   --memory-pill-max: 12rem;
   --pill-detail-width: 20rem;
   --pill-detail-max-height: 15rem;
+  --compact-pill-medium-width: 22;
+  --compact-pill-wide-width: 34;
   --pill-preview-delay: 200ms;
   --pill-preview-leave: 120ms;
   --memory-pill-inline-end: .625rem;
@@ -1027,33 +1029,11 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 /* A chat tip folds into the card it explains. Above an ask it leaves the row on the composer. On a tell it sits last. */
-.surface.quiet:has(> .ask-tip) {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; justify-items: stretch;
-  min-inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
-  border-radius: var(--radius-group); box-shadow: var(--shadow);
-}
-/* The tip takes the card's width rather than setting it. */
-.surface > .ask-tip { contain: inline-size; border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: var(--rule) solid var(--notice-hairline); }
-.surface > .ask-tip + :is(.chat-ask, .bleib-card, .card) { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: none; border-block-start: 0; }
-.surface > .ask-tip + .chat-ask > .chat-ask-info { flex: 1; }
-/* One × per card: over a row with its own × (the before-you-send warning), the folded tip has none. Using the row,
-   its × included, retires the tip. */
-.surface > .ask-tip:has(+ .chat-ask > .chat-ask-dismiss) > .tip-dismiss { display: none; }
-/* In a tell the tip runs to the card's edges, with its own symmetric insets, so its symbol lines up with the tell's. */
-.bleib-card > .card-tip {
-  margin: 0 calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-leading));
-  border-radius: 0 0 var(--bleib-card-radius) var(--bleib-card-radius); background: transparent;
-  border-block-start: var(--rule) solid var(--notice-hairline); backdrop-filter: none;
-}
-.queue-tip:empty { display: none; }
-/* The chat's popover tips hang in the top layer; their layer takes no room on the page. */
-.chat-tip-layer { display: contents; }
-.memory-list-header > .library-tip { padding-inline: var(--space-3); }
 .tour-card .tip-dismiss { margin-inline-start: auto; }
 .tour-card > :is(p, .memory-steps) { color: var(--notice-secondary); }
 .tour-card .primary.soft-disabled:disabled { background: var(--notice-disabled-fill); color: var(--notice-pill-symbol); }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
-.chat-tells > .bleib-card .bleib-card-pills { flex-wrap: wrap; }
+.chat-tells > .bleib-card .bleib-card-pills:not(.compact-pills) { flex-wrap: wrap; }
 @keyframes chat-tell-enter {
   from { opacity: 0; transform: translateY(calc(-1 * var(--space-2))); }
 }
@@ -1077,7 +1057,9 @@ html:has(> body.popup) { overflow: hidden; }
   font: var(--type-control); letter-spacing: var(--track-control);
 }
 .chat-ask .quiet-action { margin-inline: 0; }
-.surface.quiet:not([data-composer-attached]):has(> .chat-ask) {
+/* A tour prompt keeps the tour card's own width (.surface:has(> .tour-card)): its head is a size container, so sized to
+   its content it would measure nothing and shrink to the bleib mark (the Export Data prompt on a settings page). */
+.surface.quiet:not([data-composer-attached]):has(> .chat-ask:not(.tour-card)) {
   inline-size: max-content;
   max-inline-size: min(var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
 }
@@ -1094,7 +1076,6 @@ html:has(> body.popup) { overflow: hidden; }
   background: var(--card); color: var(--ink);
   box-shadow: inset 0 0 0 var(--rule) var(--line), var(--shadow);
 }
-.surface > .ask-tip + :is(.chat-ask:not(.chat-suggestion), .bleib-card.save-offer) { box-shadow: inset 0 0 0 var(--rule) var(--line); }
 .save-offer .chat-title-text { color: var(--muted); }
 .chat-ask:has(> .chat-ask-dismiss:last-child) { padding-inline-end: var(--chat-ask-close-inset); }
 .chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
@@ -1148,7 +1129,8 @@ html:has(> body.popup) { overflow: hidden; }
   .chat-ask-full-label { display: none; }
   .chat-ask-short-label { display: inline; }
 }
-.chat-ask-info .bleib-card-pills { flex: 0 1 auto; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
+.chat-ask-info .bleib-card-pills { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; }
+.chat-ask-info .bleib-card-pills:not(.compact-pills) { flex-wrap: wrap; }
 .chat-ask-info .bleib-card-pills > li { display: flex; min-inline-size: 0; }
 .chat-ask-info .pill { white-space: nowrap; min-inline-size: 0; }
 .chat-ask-info .pill > span:not(.chat-ask-label-hidden) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1170,21 +1152,36 @@ html:has(> body.popup) { overflow: hidden; }
   border-radius: var(--radius-chat-card);
 }
 .chat-ask-head {
+  container-type: inline-size;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   column-gap: var(--bleib-card-gap); min-inline-size: 0;
+}
+/* A literal on purpose: custom properties can't be used in a container query's condition. It is the width under which
+   the full question no longer fits beside its actions (checkDesignRules reads declarations, not query conditions). */
+@container (max-width: 24rem) {
+  .chat-ask-head .chat-ask-full-label { display: none; }
+  .chat-ask-head .chat-ask-short-label { display: inline; }
 }
 .chat-ask-head > .bleib-card-mark { grid-row: 1 / 3; }
 .chat-ask-head > .chat-title { grid-column: 2; grid-row: 1; }
 .chat-ask-head .chat-title-text { color: var(--notice-ink); font-weight: var(--weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-ask-actions { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: var(--chat-ask-gap); }
+/* The buttons share the title's row only; the approval line below has the full width beside the tile, so it never runs
+   under them (J39 second review). */
+.chat-ask-actions { grid-column: 3; grid-row: 1; align-self: start; display: flex; align-items: center; gap: var(--chat-ask-gap); }
 .chat-ask-sub {
   grid-column: 2 / 4; grid-row: 2; min-inline-size: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--notice-title); font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
 }
 .chat-suggestion > .chat-ask-info { display: grid; min-inline-size: 0; padding: 0; gap: var(--bleib-card-gap); }
-.chat-suggestion .chat-ask-info > .share-always { justify-self: start; }
+.chat-suggestion .chat-ask-info > [role="status"]:empty { display: none; }
+.chat-suggestion .chat-ask-info > [role="status"]:not(:empty) {
+  position: absolute; inset: auto 0 100%; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control);
+  background: var(--tell-fill); color: var(--notice-ink);
+}
+/* A two-line tab prompt (decision 17) has no details band. */
+.tour-card.chat-suggestion .chat-ask-info:empty { display: none; }
 .chat-suggestion .chat-ask-button.primary { padding-inline: var(--notice-header-primary-inline); }
-.chat-suggestion > .private-waiting { justify-self: start; min-inline-size: 0; max-inline-size: 100%; white-space: normal; text-align: start; }
+.chat-suggestion .private-waiting { min-inline-size: 0; max-inline-size: 100%; text-align: start; }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 /* A card title runs the card's full width before it wraps, as a notification's does; balancing left the German working
    rule question on two half-empty lines. Pretty wrapping still avoids a lone last word. */
@@ -1199,6 +1196,38 @@ html:has(> body.popup) { overflow: hidden; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 .bleib-card-pills > li > .pill[data-ui=pill] { box-sizing: border-box; max-inline-size: min(var(--memory-pill-max), 100%); }
 .chat-suggestion .bleib-card-pills > li > .pill[data-ui=pill] { max-inline-size: 100%; }
+/* A compact row never wraps to a second band (the wrapping lists above leave it out): "+N" holds the rest. */
+/* Its width is the card's, never its pills': compact-pills.ts counts what fits from that width, and a one-band row
+   sized by its pills would count them all as fitting and run past the tell's edge with no "+N". */
+.compact-pills { flex-wrap: nowrap; position: relative; min-inline-size: 0; max-inline-size: 100%; }
+.compact-pills > li:not(.compact-more) { flex: 0 1 auto; min-inline-size: 0; }
+.compact-pills .pill { max-inline-size: 100%; }
+.chat-suggestion:has(.compact-pills), .private-notice:has(.compact-pills) { min-inline-size: 0; }
+.recent-chat-saves .cell-copy { min-inline-size: 0; overflow-wrap: anywhere; }
+.recent-chat-saves > [role="status"]:empty { display: none; }
+.compact-pills :is(.compact-more, .compact-more summary) { flex: none; }
+.compact-more summary { cursor: pointer; list-style: none; }
+.compact-more summary::-webkit-details-marker { display: none; }
+.compact-more details[open] > summary { position: relative; z-index: 2; }
+.compact-overflow {
+  position: absolute; inset: auto 0 calc(100% + var(--space-1)); z-index: 1;
+  max-block-size: var(--pill-detail-max-height); overflow: auto;
+  padding: var(--space-2); border-radius: var(--radius-group);
+  background: var(--window-cell); color: var(--window-ink); box-shadow: var(--shadow);
+}
+.compact-overflow > li { max-inline-size: 100%; }
+.private-notice .compact-overflow {
+  inset: auto var(--private-inset) 0; max-block-size: 100%; background: var(--private-fill); color: var(--private-ink);
+}
+.private-notice:has(.compact-more details[open]) .private-head { visibility: hidden; }
+.private-notice:has(.compact-pills) { position: relative; }
+.private-pills.compact-pills { position: static; flex-wrap: nowrap; }
+.private-notice .compact-pills > li > .pill { min-block-size: var(--target-accessory); }
+.private-notice .pill-detail {
+  inset: auto var(--private-inset) var(--private-inset); margin: 0;
+  inline-size: auto; max-block-size: calc(100% - 2 * var(--private-inset));
+}
+.private-notice .pill-detail:not([popover]) { position: absolute; }
 .pill-preview-trigger {
   display: flex; flex: 1 1 auto; align-items: center; gap: var(--memory-pill-gap); min-inline-size: 0; min-block-size: var(--target-accessory);
   margin: calc(-1 * var(--notice-pill-block)) 0; padding: var(--notice-pill-block) 0; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit;
@@ -1452,6 +1481,12 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
   border: 0; border-radius: var(--radius-chat-card); background: var(--private-fill); color: var(--private-ink);
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
 }
+.private-notice[data-save] {
+  --private-fill: var(--card); --private-ink: var(--ink); --private-secondary: var(--muted);
+  --private-pill: var(--cell); --private-button: var(--btn); --private-button-ink: var(--btn-ink);
+  --private-button-hover: var(--button-primary-hover);
+  box-shadow: inset 0 0 0 var(--rule) var(--line), var(--shadow);
+}
 .private-notice.arrive { animation: private-arrive var(--private-motion) var(--private-ease); }
 @keyframes private-arrive { from { opacity: 0; transform: var(--private-arrive); } }
 /* Tile on the left, as tall as both lines; line one and Share on top, line two below across the full width. */
@@ -1465,7 +1500,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-title { grid-column: 2; grid-row: 1; color: var(--private-ink); font-weight: var(--weight-semibold); }
 .private-sub { grid-column: 2 / 4; grid-row: 2; color: var(--private-secondary); }
 .private-share {
-  position: relative; grid-column: 3; grid-row: 1; justify-self: end; display: grid; place-items: center;
+  position: relative; grid-column: 3; grid-row: 1 / 3; align-self: start; justify-self: end; display: grid; place-items: center;
   min-block-size: 0; padding: var(--notice-primary-block) var(--notice-primary-inline); border: 0; border-radius: var(--capsule);
   background: var(--private-button); color: var(--private-button-ink); box-shadow: inset 0 0 0 var(--rule) var(--notice-button-edge); font: inherit; font-weight: var(--weight-semibold);
   white-space: nowrap; cursor: pointer; backdrop-filter: none;
@@ -1476,8 +1511,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-share.done > .private-share-label { visibility: hidden; }
 .private-share.done > .tick { position: absolute; inline-size: var(--notice-x); block-size: var(--notice-x); }
 .private-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
-/* A Private pill takes a row of its own and never wraps, so the notice's height never depends on its words. */
-.private-pills.private-rows { flex-direction: column; align-items: start; }
+
 .private-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 .private-notice .pill {
   display: inline-flex; align-items: center; gap: var(--private-pill-gap); max-inline-size: 100%; min-inline-size: 0; box-sizing: border-box;
@@ -1487,11 +1521,10 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 }
 .private-notice .pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
 .private-notice .pill .symbol { flex: none; inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--private-ink); }
-.private-category { flex: none; font-weight: var(--weight-semibold); }
 .private-words, .private-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--private-words); }
 .private-label { color: var(--private-ink); }
 .private-notice .private-pill[data-privacy="health"] { background: var(--health-fill); color: var(--health-ink); }
-.private-notice .private-pill[data-privacy="health"] :is(.private-words, .private-category, .symbol) { color: var(--health-ink); }
+.private-notice .private-pill[data-privacy="health"] :is(.private-words, .symbol) { color: var(--health-ink); }
 .private-notice .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; background: var(--private-x-fill); color: var(--private-ink); border: 0; cursor: pointer; }
 @media (hover: hover) { .private-notice .notice-x:not(:disabled):hover { background: var(--private-x-hover); } }
 .private-notice .notice-x:active:not(:disabled) { background: var(--private-x-active); }
