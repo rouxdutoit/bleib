@@ -4,10 +4,10 @@
 #
 #   sign.sh [--dry-run] [path/to/bleib.app]
 #
-# A real run needs BLEIB_SIGN_IDENTITY (the Developer ID Application identity) and
-# BLEIB_NOTARY_KEY, BLEIB_NOTARY_KEY_ID and BLEIB_NOTARY_ISSUER (an App Store Connect API key).
+# A real run needs a universal app, BLEIB_SIGN_IDENTITY (the full "Developer ID Application: ..." name)
+# and BLEIB_NOTARY_KEY, BLEIB_NOTARY_KEY_ID and BLEIB_NOTARY_ISSUER (an App Store Connect API key).
 # --dry-run, or BLEIB_SIGN_IDENTITY=-, signs ad hoc with no timestamp and skips notarisation.
-# Written for the bash 3.2 that ships with macOS.
+# Written for the bash 3.2 that ships with macOS: no arrays, and no "$@" or ${!name} under set -u.
 set -eu
 set -o pipefail
 
@@ -17,12 +17,13 @@ step() { printf '\n== %s\n' "$*"; }
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 dry_run=0
 app=$here/../../../extension/dist/desktop/bleib.app
-for argument in "$@"; do
-  case $argument in
+while [ $# -gt 0 ]; do
+  case $1 in
     --dry-run) dry_run=1 ;;
-    -*) fail "Unknown option $argument." ;;
-    *) app=$argument ;;
+    -*) fail "Unknown option $1." ;;
+    *) app=$1 ;;
   esac
+  shift
 done
 
 [ "$(uname -s)" = Darwin ] || fail 'Run this on a Mac.'
@@ -42,16 +43,39 @@ if [ "$dry_run" = 1 ]; then
   timestamp=--timestamp=none
 else
   timestamp=--timestamp
-  [ -n "$identity" ] || fail 'Set BLEIB_SIGN_IDENTITY to your Developer ID Application identity, or use --dry-run.'
-  for variable in BLEIB_NOTARY_KEY BLEIB_NOTARY_KEY_ID BLEIB_NOTARY_ISSUER; do
-    [ -n "${!variable:-}" ] || fail "Set $variable for notarisation, or use --dry-run."
+  case $identity in
+    'Developer ID Application: '*) ;;
+    *) fail 'Set BLEIB_SIGN_IDENTITY to your full "Developer ID Application: <name> (<team ID>)" identity, or use --dry-run.' ;;
+  esac
+  for setting in "BLEIB_NOTARY_KEY=${BLEIB_NOTARY_KEY:-}" "BLEIB_NOTARY_KEY_ID=${BLEIB_NOTARY_KEY_ID:-}" \
+    "BLEIB_NOTARY_ISSUER=${BLEIB_NOTARY_ISSUER:-}"; do
+    [ -n "${setting#*=}" ] || fail "Set ${setting%%=*} for notarisation, or use --dry-run."
   done
   [ -f "$BLEIB_NOTARY_KEY" ] || fail "BLEIB_NOTARY_KEY must be the path of the .p8 key file."
+  # find-identity quotes each full name, so this matches the whole identity, not part of another one.
   identities=$(security find-identity -v -p codesigning)
   case $identities in
-    *"$identity"*) ;;
-    *) fail "Your keychain has no signing identity matching $identity." ;;
+    *"\"$identity\""*) ;;
+    *) fail "Your keychain has no valid identity named $identity." ;;
   esac
+fi
+
+# A release runs on every Mac; a dry run may test a single-architecture build.
+single=
+for tool in node bleib-keychain bleib-owner; do
+  architectures=" $(lipo -archs "$resources/$tool") "
+  case $architectures in
+    *' arm64 '*) ;;
+    *) single="$single $tool"; continue ;;
+  esac
+  case $architectures in
+    *' x86_64 '*) ;;
+    *) single="$single $tool" ;;
+  esac
+done
+if [ -n "$single" ]; then
+  [ "$dry_run" = 1 ] || fail "A release needs arm64 and x86_64 in node and both helpers; these lack one:$single. Build with BLEIB_NODE_ARM64, BLEIB_NODE_X64 and BLEIB_NODE_SHASUMS."
+  echo "Warning: single architecture in$single. A dry run may test that; a release must be universal."
 fi
 
 work=$(mktemp -d)
@@ -64,6 +88,14 @@ sign() {
   else
     codesign --force --options runtime "$timestamp" --sign "$identity" "$1"
   fi
+}
+
+# A release must carry the Developer ID signature, not an older or ad-hoc one.
+signed_by_identity() {
+  case $(codesign -dvv "$1" 2>&1) in
+    *"Authority=$identity"*) ;;
+    *) fail "$(basename -- "$1") is not signed by $identity." ;;
+  esac
 }
 
 notarise() {
@@ -111,6 +143,7 @@ sign "$app"
 step 'Checking the signature'
 codesign --verify --deep --strict --verbose=2 "$app"
 codesign --display --entitlements - "$resources/node"
+[ "$dry_run" = 1 ] || signed_by_identity "$app"
 if [ "$dry_run" = 1 ]; then
   echo 'Gatekeeper trusts only Developer ID signatures, so it should reject this ad-hoc one:'
   spctl --assess --type execute -vv "$app" || echo 'Rejected, as expected for a dry run.'
@@ -124,7 +157,8 @@ else
   spctl --assess --type execute -vv "$app"
 fi
 
-version=$(plutil -extract CFBundleShortVersionString raw -o - "$contents/Info.plist")
+# The full npm version, so a prerelease image never takes its release's name.
+version=$(plutil -extract version raw -o - "$resources/package.json")
 architectures=$(lipo -archs "$resources/node")
 case $architectures in
   *' '*) architecture=universal ;;
@@ -139,10 +173,12 @@ step "Building $name.dmg"
 mkdir "$work/dmg"
 ditto "$app" "$work/dmg/bleib.app"
 ln -s /Applications "$work/dmg/Applications"
+# temporaryAppLocation in wallet/src/desktop.ts recognises this volume name.
 hdiutil create -volname bleib -srcfolder "$work/dmg" -format UDZO -ov "$dmg"
 codesign --force "$timestamp" --sign "$identity" "$dmg"
 codesign --verify --strict --verbose=2 "$dmg"
 if [ "$dry_run" = 0 ]; then
+  signed_by_identity "$dmg"
   step "Notarising $name.dmg"
   notarise "$dmg"
   xcrun stapler staple "$dmg"
@@ -150,7 +186,9 @@ if [ "$dry_run" = 0 ]; then
   spctl --assess --type open --context context:primary-signature -vv "$dmg"
 fi
 
-(cd "$out" && shasum -a 256 "$name.dmg" > SHA256SUMS)
+sums=SHA256SUMS
+[ "$dry_run" = 1 ] && sums=SHA256SUMS-adhoc
+(cd "$out" && shasum -a 256 "$name.dmg" > "$sums")
 step 'Done'
-cat "$out/SHA256SUMS"
+cat "$out/$sums"
 [ "$dry_run" = 0 ] || echo 'This is a dry run: do not publish the -adhoc disk image.'
