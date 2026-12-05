@@ -38,12 +38,13 @@ const context = Astro.slots.has('context');
   .composer:has(.typed:not(:empty)) .placeholder { visibility: hidden; }
   .plus { display: grid; flex: none; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; color: var(--label-2); }
   .plus svg { display: block; inline-size: 1.125rem; block-size: 1.125rem; }
-  /* The context row opens from zero height above the input row; the box grows upward when it sits on its bottom edge. */
-  .has-context { display: grid; grid-template-rows: 0fr auto; }
-  .has-context[data-open] { grid-template-rows: 1fr auto; }
-  .composer-context { display: grid; min-block-size: 0; }
-  .composer-context-clip { min-block-size: 0; overflow: hidden; }
-  .has-context:not([data-open]) .composer-context { visibility: hidden; }
+  /* The context opens from zero height above the input row, whose own height never changes; the box grows upward
+     when it sits on its bottom edge. A script may set `--context-height` so the opening can be animated. */
+  .has-context { display: flex; flex-direction: column; }
+  .has-context > * { flex: none; }
+  .composer-context { overflow: hidden; }
+  .has-context[data-open] .composer-context { block-size: var(--context-height, auto); }
+  .has-context:not([data-open]) .composer-context { block-size: 0; visibility: hidden; }
   .caret { position: relative; display: inline-block; inline-size: 0; block-size: 1.15em; vertical-align: -0.2em; opacity: 0; }
   .caret::before {
     position: absolute;

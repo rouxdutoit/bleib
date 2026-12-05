@@ -33,12 +33,17 @@ export function memoryComposer(root: HTMLElement): MemoryComposer | undefined {
   };
 
   // Hold room for the open composer above its bottom edge. Measured only while every memory is there.
-  // The note's own box, not the clip's scroll size, so its pop-in transform never counts.
+  // Sizes come from layout boxes, not scroll sizes, so the note's pop-in transform never counts. The input row is
+  // a fixed flex item that never stretches, so its height is the same in every state.
   const space = clip.firstElementChild;
   const measure = () => {
-    if (!space || shown().length !== items.length) return;
-    const room = input.getBoundingClientRect().height + space.getBoundingClientRect().height;
-    root.style.setProperty('--composer-room', `${Math.ceil(room)}px`);
+    if (!space) return;
+    const context = space.getBoundingClientRect().height;
+    root.style.setProperty('--context-height', `${context}px`);
+    // Hold room for the open composer with every memory, above its bottom edge.
+    if (shown().length === items.length) {
+      root.style.setProperty('--composer-room', `${Math.ceil(input.getBoundingClientRect().height + context)}px`);
+    }
   };
   measure();
   if ('ResizeObserver' in window && space) {
@@ -64,7 +69,11 @@ export function memoryComposer(root: HTMLElement): MemoryComposer | undefined {
     else if (item) item.hidden = true;
     render();
     const left = shown();
-    if (status) status.textContent = `${all ? '' : `${name} – `}${label(left.length)}`;
+    if (status) {
+      const n = left.length;
+      const message = all || n === 0 ? status.dataset.all : n === 1 ? status.dataset.one : status.dataset.many;
+      status.textContent = (message ?? '').replace('{name}', name).replace('{n}', String(n));
+    }
     // Keep focus nearby: the next memory, else the previous one, else the demo itself.
     const index = item ? before.indexOf(item) : -1;
     const nextFocus = left.find((each) => before.indexOf(each) > index) ?? left.at(-1);

@@ -24,12 +24,18 @@ const copy = lang === 'de' ? {
   one: '1 Erinnerung',
   many: '{n} Erinnerungen',
   removeAll: 'Alle ergänzten Erinnerungen entfernen',
+  removedOne: '{name} entfernt. Noch 1 Erinnerung.',
+  removedMany: '{name} entfernt. Noch {n} Erinnerungen.',
+  removedAll: 'Alle Erinnerungen entfernt.',
 } : {
   ask: `Ask ${provider}`,
   added: 'Bleib added',
   one: '1 memory',
   many: '{n} memories',
   removeAll: 'Remove all added memories',
+  removedOne: '{name} removed. 1 memory left.',
+  removedMany: '{name} removed. {n} memories left.',
+  removedAll: 'All memories removed.',
 };
 ---
 
@@ -51,7 +57,7 @@ const copy = lang === 'de' ? {
       </div>
     </div>
   </Composer>
-  <p class="sr-only" role="status" data-memory-status></p>
+  <p class="sr-only" role="status" data-memory-status data-one={copy.removedOne} data-many={copy.removedMany} data-all={copy.removedAll}></p>
 </div>
 
 <style>
@@ -133,11 +139,10 @@ const copy = lang === 'de' ? {
   .memory-note-pills li { display: flex; min-inline-size: 0; max-inline-size: 100%; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .memory-composer :global(.composer) {
-      transition: grid-template-rows 420ms cubic-bezier(.22, .72, .24, 1),
-        border-radius 420ms cubic-bezier(.22, .72, .24, 1);
+    .memory-composer :global(.composer) { transition: border-radius 420ms cubic-bezier(.22, .72, .24, 1); }
+    .memory-composer :global(.composer-context) {
+      transition: block-size 420ms cubic-bezier(.22, .72, .24, 1), visibility 0s linear 420ms;
     }
-    .memory-composer :global(.composer-context) { transition: visibility 0s linear 420ms; }
     .memory-composer :global(.composer[data-open] .composer-context) { transition-delay: 0s; }
 
     .memory-note {
