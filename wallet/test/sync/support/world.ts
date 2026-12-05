@@ -2,6 +2,7 @@ import { bech32 } from '@scure/base';
 import { identityToRecipient } from '../../../src/age.js';
 import { from64, pack } from '../../../src/sync/codec.js';
 import { attach, bytesHash } from '../../../src/sync/crypto.js';
+import { completeLinkAddition } from '../../../src/sync/link.js';
 import { applyPage, base, planAppend, signMembership, start, verifyCommit } from '../../../src/sync/ops.js';
 import { receiptChain, receiptValue, type ChainChoice } from '../../../src/sync/receipts.js';
 import type {
@@ -87,6 +88,12 @@ export async function addition(w: World, state: JournalState, target: Install, g
   const frame = pack(await attach('journal-roster', w.signing.a,
     { ...add, change: { ...add.change, receiverAck: await signMembership(w.signing[who], add) } }));
   return { frame, ...await applyPage(state, [frame], w.identities.epoch1) };
+}
+
+// Plays both devices of the link addition: the receiver countersigns, then the approver verifies and signs.
+export async function signLinkAddition(fields: Parameters<typeof completeLinkAddition>[0], receiverKey: CryptoKey,
+  approverKey: CryptoKey) {
+  return completeLinkAddition(fields, await signMembership(receiverKey, fields), approverKey);
 }
 
 export async function revoke(w: World, state: JournalState, target: Id, who: 'a' | 'b' | 'c' = 'a') {

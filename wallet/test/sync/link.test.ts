@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { utf8 } from '../../src/primitives.js';
-import { as64, pack, unpack } from '../../src/sync/codec.js';
+import { as64, from64, pack, unpack } from '../../src/sync/codec.js';
 import { attach, bytesHash, gcmSeal, hash, mac, sealAt, structured } from '../../src/sync/crypto.js';
 import { encodeLinkCode } from '../../src/sync/link-code.js';
 import {
   decodeLinkCode, deriveClaimKey, grantOuter, linkAdditionFields, linkLocator, makeConsume, makeGrant, makeLinkRequest, openGrant,
-  openLinkRequest, signLinkAddition, verifyConsume,
+  openLinkRequest, verifyConsume, completeLinkAddition,
 } from '../../src/sync/link.js';
-import { applyPage, base, rosterHash } from '../../src/sync/ops.js';
+import { applyPage, base, rosterHash, signMembership } from '../../src/sync/ops.js';
 import { makeWrapper, openWrapper } from '../../src/sync/transition.js';
 import type { JournalState, LinkRequest, LinkTranscript } from '../../src/sync/types.js';
 import { fixedSeed } from './support/keys.js';
-import { addition, append, codeOf, genesis, revision, revoke, time, uuid, world, type World } from './support/world.js';
+import {
+  addition, append, codeOf, genesis, revision, revoke, signLinkAddition, time, uuid, world, type World,
+} from './support/world.js';
 
 const claimBytes = (n: number) => Uint8Array.from({ length: 16 }, (_, index) => index ? n : 1);
 const claim = as64(claimBytes(61));
@@ -152,6 +154,30 @@ describe('bleib-sync/1 link ceremony', () => {
       .toBe('LINK_MISMATCH');
     const wrongSigner = await makeConsume(request, claim, outer.digest, w.signing.c);
     expect(await codeOf(() => verifyConsume(outer, wrongSigner, request.consumeVerifier))).toBe('SIGNATURE');
+  });
+
+  it('verifies the receiver countersignature before the approver signs the addition', async () => {
+    const w = await world();
+    const { state } = await genesis(w);
+    const { grant } = await ceremony(w, state);
+    const fields = await linkAdditionFields(state, grant, time, claim);
+    const ack = await signMembership(w.signing.b, fields);
+    const frame = await completeLinkAddition(fields, ack, w.signing.a);
+    expect(unpack(frame).header).toMatchObject({ author: w.a.id, change: { target: w.b, receiverAck: ack } });
+    const added = await applyPage(state, [frame], w.identities.epoch1);
+    expect(added.state.roster?.installs.map(install => install.id)).toEqual([w.a.id, w.b.id]);
+
+    // A countersignature by another key, over other fields, or of the wrong form fails closed.
+    const otherFields = { ...fields, seq: fields.seq + 1 };
+    const forged = [await signMembership(w.signing.c, fields), await signMembership(w.signing.b, otherFields),
+      as64(new Uint8Array(64)), 'not base64url', ''];
+    // A verify-only approver key proves the check runs first: signing with it would throw a DOMException instead.
+    const verifyOnly = await crypto.subtle.importKey('raw', from64(w.a.sign), 'Ed25519', false, ['verify']);
+    for (const receiverAck of forged) {
+      expect(await codeOf(() => completeLinkAddition(fields, receiverAck, w.signing.a))).toBe('SIGNATURE');
+      expect(await codeOf(() => completeLinkAddition(fields, receiverAck, verifyOnly))).toBe('SIGNATURE');
+    }
+    expect(await codeOf(() => completeLinkAddition(fields, ack, verifyOnly))).not.toBe('SIGNATURE');
   });
 
   it('re-signs at a head moved by commits and refuses a changed roster', async () => {

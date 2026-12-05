@@ -8,7 +8,7 @@ import {
 } from './crypto.js';
 import { parseLinkCode } from './link-code.js';
 import {
-  active, base, established, member, pinOf, rosterHash, scoped, signMembership, validateInstall, verifyHeader,
+  active, base, established, member, membershipFields, pinOf, rosterHash, scoped, validateInstall, verifyHeader,
 } from './ops.js';
 import type {
   AgeIdentity, Base64url, Hex, Install, JournalState, LinkConsume, LinkGrantHeader, LinkRequest, LinkTranscript, Pin, Scope,
@@ -195,9 +195,10 @@ export async function linkAdditionFields(state: JournalState, grant: Uint8Array,
     change: { action: 'add' as const, target: request.receiver, grant: digest } };
 }
 
-// The receiver countersigns the addition fields, and the approver signs the roster header.
-export async function signLinkAddition(fields: Awaited<ReturnType<typeof linkAdditionFields>>, receiverKey: CryptoKey,
+// The receiver countersigns the addition fields with signMembership on its own device. The approver
+// verifies that countersignature under the receiver's key before it signs the complete roster header.
+export async function completeLinkAddition(fields: Awaited<ReturnType<typeof linkAdditionFields>>, receiverAck: Base64url,
   approverKey: CryptoKey) {
-  const receiverAck = await signMembership(receiverKey, fields);
+  await verifySignature('link-membership-proof', fields.change.target.sign, receiverAck, membershipFields(fields));
   return pack(await attach('journal-roster', approverKey, { ...fields, change: { ...fields.change, receiverAck } }));
 }

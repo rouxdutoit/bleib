@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { as64, pack, protocol, suite, unpack } from '../../src/sync/codec.js';
 import { attach, bytesHash } from '../../src/sync/crypto.js';
-import {
-  linkAdditionFields, makeConsume, makeGrant, makeLinkRequest, signLinkAddition,
-} from '../../src/sync/link.js';
+import { linkAdditionFields, makeConsume, makeGrant, makeLinkRequest } from '../../src/sync/link.js';
 import { applyPage, base, continuity, makeSnapshot, rosterHash, verifySnapshot } from '../../src/sync/ops.js';
 import { challengeHash, proveRecovery, recoveryPrivate } from '../../src/sync/recovery.js';
 import { makeWrapper, verifyTransition } from '../../src/sync/transition.js';
 import type { Install, JournalState, Pin, RecoveryProof, Withdraw } from '../../src/sync/types.js';
 import { fixedSeed } from './support/keys.js';
 import { Relay } from './support/relay-model.js';
-import { append, codeOf, genesis, revision, revoke, time, uuid, world, type World } from './support/world.js';
+import { append, codeOf, genesis, revision, revoke, signLinkAddition, time, uuid, world, type World } from './support/world.js';
 
 const claim = as64(Uint8Array.from({ length: 16 }, (_, index) => index ? 61 : 1));
 
