@@ -1454,7 +1454,10 @@ async function ownerScreens(t, locale, options) {
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
   assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
-  assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
+  const editRecord = page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true });
+  // The record pane opens after its row appears (memory-detail-view.ts), so wait for it before counting.
+  await editRecord.first().waitFor();
+  assert.equal(await editRecord.count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete Everything').count(), 0);
   await photo('memories');
   const categories = page.locator('.owner-nav .sidebar-children');
