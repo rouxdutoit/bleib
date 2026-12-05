@@ -1051,7 +1051,9 @@ html:has(> body.popup) { overflow: hidden; }
   font: var(--type-control); letter-spacing: var(--track-control);
 }
 .chat-ask .quiet-action { margin-inline: 0; }
-.surface.quiet:not([data-composer-attached]):has(> .chat-ask) {
+/* A tour prompt keeps the tour card's own width (.surface:has(> .tour-card)): its head is a size container, so sized to
+   its content it would measure nothing and shrink to the bleib mark (the Export Data prompt on a settings page). */
+.surface.quiet:not([data-composer-attached]):has(> .chat-ask:not(.tour-card)) {
   inline-size: max-content;
   max-inline-size: min(var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
 }
