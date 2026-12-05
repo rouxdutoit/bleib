@@ -12,6 +12,9 @@
   /* A labelled button is a capsule, as in the app (`--capsule` in the extension's design.css). */
   --capsule: 999px;
   --button-radius: var(--capsule);
+  /* The main call to action: bleib's warm near-black with warm-white words; swapped in dark. 16.1:1 either way. */
+  --cta-primary-fill: #191817;
+  --cta-primary-ink: #f6f4f0;
   color-scheme: light;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --inset: clamp(20px, 5vw, 72px);
@@ -23,10 +26,13 @@
   --hairline: rgb(60 60 67 / 0.16);
   --fill: rgb(118 118 128 / 0.12);
   --cell: #fff;
-  --ok: #34c759;
+  /* The On state of native switches, as on Apple platforms. */
+  --system-green: #34c759;
 }
 
 :root[data-theme='dark'] {
+  --cta-primary-fill: #f6f4f0;
+  --cta-primary-ink: #191817;
   color-scheme: dark;
   --label: #fff;
   --label-2: rgb(235 235 245 / 0.6);
@@ -34,7 +40,7 @@
   --hairline: rgb(84 84 88 / 0.45);
   --fill: rgb(118 118 128 / 0.24);
   --cell: #1c1c1e;
-  --ok: #30d158;
+  --system-green: #30d158;
 }
 
 @media (max-width: 767px) {

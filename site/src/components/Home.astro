@@ -49,7 +49,7 @@ const copy = lang === 'de' ? {
             <p>{copy.answerLead}<span class="ownership-brand on" data-fx><Mark size={20} blink />bleib</span>{copy.answerTail}</p>
             <p class="restart-hero-wallet">{copy.wallet}</p>
           </div>
-          <CtaButton href={startHref}>
+          <CtaButton primary href={startHref}>
             {startLabel}
           </CtaButton>
         </div>
@@ -68,7 +68,7 @@ const copy = lang === 'de' ? {
       {INSTALL.launched
         ? <LaunchCta {lang} />
         : <>
-          <CtaButton class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>
+          <CtaButton primary class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>
           <div class="restart-closing-works">
             <span id="closing-compatibility">{copy.closingCompatibility}</span>
             <ul role="list" aria-labelledby="closing-compatibility">

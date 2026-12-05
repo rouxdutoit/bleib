@@ -1,173 +1,145 @@
 ---
 import MarkTile from './MarkTile.astro';
-import { icon } from './icons';
+import MemoryPill from './MemoryPill.astro';
 import { t, type Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
 
 interface Props { lang: Lang }
 
 const { lang } = Astro.props;
 const { cards: { ask } } = t(lang);
 const copy = lang === 'de' ? {
-  title: 'Gesundheitsnotizen',
+  title: 'Gesundheit',
   kept: 'Bleibt privat',
   add: 'Hinzufügen',
+  addLabel: 'Gesundheitsnotiz diesem Entwurf hinzufügen',
+  addedLabel: 'Diesem Entwurf hinzugefügt',
   scope: 'Nur dieser Entwurf',
-  summary: `Die fiktive Angabe „${ask.secret}“ bleibt privat, bis du sie freigibst. Dann steht sie nur in diesem Entwurf.`,
+  added: `${ask.secret} wurde nur diesem Entwurf hinzugefügt.`,
+  removed: `${ask.secret} entfernt. Die Gesundheitsnotiz bleibt privat.`,
+  summary: `Beispiel: Die fiktive Angabe „${ask.secret}“ bleibt privat, bis du sie freigibst. Dann steht sie nur in diesem Entwurf, und du kannst sie wieder entfernen.`,
 } : {
   title: 'Health notes',
   kept: 'Kept private',
   add: 'Add',
+  addLabel: 'Add health note to this draft',
+  addedLabel: 'Added to this draft',
   scope: 'This draft only',
-  summary: `The fictional detail “${ask.secret}” stays private until you approve it. It then goes into this draft only.`,
+  added: `${ask.secret} added to this draft only.`,
+  removed: `${ask.secret} removed. Your health note stays private.`,
+  summary: `Example: the fictional detail “${ask.secret}” stays private until you approve it. It then goes into this draft only, and you can remove it again.`,
 };
 ---
 
-<div class="sensitive-example restart-detail-panel" data-sensitive-example data-ownership-example>
+<div class="health-card restart-detail-panel" data-sensitive-example data-demo data-demo-focus tabindex="-1" data-approved
+  data-added={copy.added} data-removed={copy.removed} data-add-label={copy.addLabel} data-added-label={copy.addedLabel}>
   <p class="sr-only">{copy.summary}</p>
-  <div class="sensitive-graphic" aria-hidden="true">
-    <p class="restart-detail-heading"><MarkTile size={24} /> {copy.title}</p>
-    <div class="sensitive-note">
-      <div class="sensitive-bars"><span></span><span></span></div>
-      <p class="sensitive-detail" data-sensitive-detail>{ask.secret}</p>
-    </div>
-    <div class="sensitive-footer">
-      <p class="sensitive-status">
-        <span class="sensitive-status-icon">
-          <span class="sensitive-before" set:html={icon('lock')} />
-          <span class="sensitive-after" set:html={icon('check')} />
-        </span>
-        <span class="sensitive-status-text">
-          <span class="sensitive-before">{copy.kept}</span>
-          <span class="sensitive-after">{copy.scope}</span>
-        </span>
-      </p>
-      <span class="sensitive-add" data-sensitive-add>
-        <span class="sensitive-before">{copy.add}</span>
-        <span class="sensitive-after">{ask.done}</span>
-      </span>
-    </div>
+  <div class="demo-row health-head">
+    <MarkTile size="row" />
+    <p class="row-text" aria-hidden="true">
+      <span class="row-title">{copy.title}</span>
+      <span class="row-sub health-swap"><span class="health-private">{copy.kept}</span><span class="health-approved">{copy.scope}</span></span>
+    </p>
+    <button type="button" class="health-add" data-health-add aria-label={copy.addedLabel} aria-disabled="true">
+      <span class="health-private" aria-hidden="true">{copy.add}</span>
+      <span class="health-approved" aria-hidden="true">{ask.done}</span>
+    </button>
   </div>
+  <div class="health-body">
+    <div class="health-bars health-private" aria-hidden="true"><span></span><span></span></div>
+    <div class="health-pill health-approved"><MemoryPill {lang} label={ask.secret} symbol="ecg_heart" /></div>
+  </div>
+  <p class="sr-only" role="status" data-health-status></p>
 </div>
 
+<script>
+  import { playDemo } from '../scripts/demo-player';
+
+  for (const card of document.querySelectorAll<HTMLElement>('[data-sensitive-example]')) {
+    const add = card.querySelector<HTMLButtonElement>('[data-health-add]');
+    const status = card.querySelector<HTMLElement>('[data-health-status]');
+    const remove = card.querySelector<HTMLButtonElement>('[data-remove-memory]');
+    if (!add || !status || !remove) continue;
+
+    const set = (approved: boolean) => {
+      card.toggleAttribute('data-approved', approved);
+      add.setAttribute('aria-label', (approved ? card.dataset.addedLabel : card.dataset.addLabel) ?? '');
+      if (approved) add.setAttribute('aria-disabled', 'true');
+      else add.removeAttribute('aria-disabled');
+    };
+
+    // Approval is only for this draft, and it can be taken back.
+    add.addEventListener('click', () => {
+      if (card.hasAttribute('data-approved')) return;
+      set(true);
+      status.textContent = card.dataset.added ?? '';
+      remove.focus({ preventScroll: true });
+    });
+    remove.addEventListener('click', () => {
+      set(false);
+      status.textContent = card.dataset.removed ?? '';
+      add.focus({ preventScroll: true });
+    });
+
+    playDemo(card, {
+      reset: () => { set(false); card.removeAttribute('data-pressing'); },
+      settle: () => set(true),
+      steps: [
+        [700, () => card.setAttribute('data-pressing', '')],
+        [900, () => { card.removeAttribute('data-pressing'); set(true); }],
+      ],
+      duration: 1600,
+    });
+  }
+</script>
+
 <style>
-  .sensitive-example {
-    --sensitive-add-fill: var(--ink);
-    --sensitive-add-ink: var(--restart-input);
-    --sensitive-added-fill: var(--restart-attachment);
-    --sensitive-added-ink: var(--muted);
+  .health-card { display: grid; gap: .75rem; }
+  .health-card:focus { outline: none; }
+  .health-card { --pill-surface: var(--restart-attachment); --site-mark-tile: var(--restart-attachment); }
+
+  .health-swap, .health-add, .health-body { display: grid; }
+  .health-swap > span, .health-add > span, .health-body > * { grid-area: 1 / 1; }
+  [data-approved] .health-private, .health-card:not([data-approved]) .health-approved { visibility: hidden; opacity: 0; }
+
+  .health-add {
+    place-items: center;
+    min-block-size: 1.875rem;
+    padding: .25rem .875rem;
+    border: 0;
+    border-radius: var(--capsule, 999px);
+    background: var(--ink);
+    color: var(--restart-input);
+    font: inherit;
+    font-size: .8125rem;
+    font-weight: 580;
+    white-space: nowrap;
+    cursor: pointer;
   }
+  [data-approved] .health-add { background: var(--restart-attachment); color: var(--muted); cursor: default; }
+  .health-add:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
 
-  .sensitive-graphic { display: grid; gap: .75rem; min-inline-size: 0; }
-  p { margin: 0; }
-
-  .sensitive-note {
-    display: grid;
-    align-items: center;
-    min-block-size: 1.5rem;
-  }
-
-  .sensitive-bars, .sensitive-detail { grid-area: 1 / 1; }
-  .sensitive-bars { display: grid; gap: .375rem; visibility: hidden; }
-
-  .sensitive-bars span {
+  .health-body { align-items: center; justify-items: start; min-block-size: 1.75rem; }
+  .health-bars { display: grid; gap: .375rem; inline-size: 100%; }
+  .health-bars span {
     inline-size: 78%;
     block-size: .375rem;
     border-radius: 2rem;
     background: color-mix(in srgb, var(--ink) 12%, var(--restart-line));
   }
-
-  .sensitive-bars span + span { inline-size: 50%; }
-  .sensitive-detail { overflow-wrap: anywhere; }
-
-  .sensitive-footer {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: .375rem;
-    padding-block-start: .5rem;
-    border-block-start: 1px solid var(--restart-line);
-  }
-
-  .sensitive-status {
-    display: flex;
-    align-items: center;
-    gap: .3rem;
-    min-inline-size: 0;
-    color: var(--muted);
-    font-size: clamp(.75rem, .7rem + .3vw, .8125rem);
-    white-space: nowrap;
-  }
-
-  .sensitive-status-icon, .sensitive-status-text, .sensitive-add { display: grid; }
-  .sensitive-status-icon > span, .sensitive-status-text > span, .sensitive-add > span { grid-area: 1 / 1; }
-  .sensitive-status-icon { flex: none; inline-size: .875rem; block-size: .875rem; }
-  .sensitive-status-icon :global(svg) { display: block; inline-size: 100%; block-size: 100%; }
-  .sensitive-before { opacity: 0; }
-
-  .sensitive-add {
-    place-items: center;
-    min-block-size: 2rem;
-    inline-size: 5.125rem;
-    padding: .25rem .25rem;
-    border-radius: .4375rem;
-    background: var(--sensitive-added-fill);
-    color: var(--sensitive-added-ink);
-    font: inherit;
-    font-size: .75rem;
-    font-weight: 580;
-    white-space: nowrap;
-  }
+  .health-bars span + span { inline-size: 50%; }
 
   @media (prefers-reduced-motion: no-preference) {
-    :is([data-example-waiting], [data-example-play]) {
-      --sensitive-reveal-at: 220ms;
-    }
-    :is([data-example-waiting], [data-example-play]) .sensitive-add {
-      animation: sensitive-press 440ms ease both,
-        sensitive-color 260ms ease var(--sensitive-reveal-at) both;
-    }
-    :is([data-example-waiting], [data-example-play]) .sensitive-before { animation: sensitive-fade-out 190ms ease var(--sensitive-reveal-at) both; }
-    :is([data-example-waiting], [data-example-play]) .sensitive-after { animation: sensitive-fade-in 220ms ease var(--sensitive-reveal-at) both; }
-    :is([data-example-waiting], [data-example-play]) .sensitive-bars {
-      visibility: visible;
-      animation-name: sensitive-unredact;
-    }
-    :is([data-example-waiting], [data-example-play]) .sensitive-detail { animation-name: sensitive-reveal; }
-    :is([data-example-waiting], [data-example-play]) :is(.sensitive-bars, .sensitive-detail) {
-      animation-duration: 440ms;
-      animation-delay: var(--sensitive-reveal-at);
-      animation-timing-function: ease;
-      animation-fill-mode: both;
-    }
-    :is([data-example-waiting], [data-example-play]) :is(.sensitive-add, .sensitive-before, .sensitive-after, .sensitive-bars, .sensitive-detail) {
-      animation-play-state: var(--example-play-state, running);
-    }
-
-    @keyframes sensitive-press { 50% { transform: scale(.92); } }
-    @keyframes sensitive-color {
-      from { background: var(--sensitive-add-fill); color: var(--sensitive-add-ink); }
-      to { background: var(--sensitive-added-fill); color: var(--sensitive-added-ink); }
-    }
-    @keyframes sensitive-fade-out { from { opacity: 1; } to { opacity: 0; } }
-    @keyframes sensitive-fade-in { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes sensitive-unredact {
-      from { clip-path: inset(0); }
-      to { clip-path: inset(0 0 0 100%); }
-    }
-    @keyframes sensitive-reveal {
-      from { clip-path: inset(0 100% 0 0); }
-      to { clip-path: inset(0); }
-    }
+    .health-add { transition: background-color 260ms ease, color 260ms ease, scale 160ms ease; }
+    [data-pressing] .health-add { scale: .92; }
+    .health-private, .health-approved { transition: opacity 200ms ease, visibility 0s linear 200ms; }
+    [data-approved] .health-approved, .health-card:not([data-approved]) .health-private { transition-delay: 0s; }
+    .health-pill { transition: opacity 240ms ease-out, translate 420ms cubic-bezier(.3, 1.25, .5, 1), scale 420ms cubic-bezier(.3, 1.25, .5, 1), visibility 0s; }
+    .health-card:not([data-approved]) .health-pill { translate: 0 .25rem; scale: .97; }
   }
 
   @media (forced-colors: active) {
-    .sensitive-example {
-      --sensitive-add-fill: ButtonText;
-      --sensitive-add-ink: ButtonFace;
-      --sensitive-added-fill: ButtonFace;
-      --sensitive-added-ink: ButtonText;
-    }
-    .sensitive-bars span { border: 1px solid GrayText; }
-    .sensitive-add { outline: 1px solid ButtonText; outline-offset: -1px; }
+    .health-bars span { border: 1px solid GrayText; }
+    .health-add { outline: 1px solid ButtonText; outline-offset: -1px; }
   }
 </style>

@@ -1,161 +1,109 @@
 ---
 import MarkTile from './MarkTile.astro';
 import ProviderLogo from './ProviderLogo.astro';
-import { icon } from './icons';
 import { t, type Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const { cards: { receipt } } = t(lang);
-const details = lang === 'de'
-  ? ['Kurze Antworten', 'Britisches Englisch', 'Metrische Einheiten']
-  : ['Short answers', 'British English', 'Metric units'];
+const { cards: { wallet } } = t(lang);
+const de = lang === 'de';
+const copy = de
+  ? { title: 'Freigabe-Belege', history: 'Privater Verlauf' }
+  : { title: 'Sharing receipts', history: 'Private history' };
+const rows = de ? [
+  { ai: 'Gemini', detail: 'Kurze Antworten', time: 'Gerade eben' },
+  { ai: 'Claude', detail: 'Britisches Englisch', time: '20:15' },
+  { ai: 'ChatGPT', detail: 'Metrische Einheiten', time: 'Gestern' },
+] : [
+  { ai: 'Gemini', detail: 'Short answers', time: 'Just now' },
+  { ai: 'Claude', detail: 'British English', time: '20:15' },
+  { ai: 'ChatGPT', detail: 'Metric units', time: 'Yesterday' },
+];
+const summary = de
+  ? `Beispiel: Deine Belege zeigen, was bleib für welche KI vorbereitet hat. Neu: ${rows[0].detail} für Gemini, ${rows[0].time}. Davor ${rows[1].detail} für Claude um ${rows[1].time} und ${rows[2].detail} für ChatGPT, ${rows[2].time}.`
+  : `Example: your receipts show what bleib prepared for which AI. New: ${rows[0].detail} for Gemini, ${rows[0].time.toLowerCase()}. Before that, ${rows[1].detail} for Claude at ${rows[1].time} and ${rows[2].detail} for ChatGPT, ${rows[2].time.toLowerCase()}.`;
 ---
 
-<div class="receipt-stage" data-ownership-example>
-  <figure class="receipt-example restart-detail-panel">
-    <figcaption class="restart-detail-heading" data-receipt-piece><MarkTile size={24} /> {receipt.title}</figcaption>
-    <ol class="receipt-list" role="list">
-      {receipt.rows.map(({ ai, shared, time }, index) => (
-        <li class:list={[index === 0 && 'receipt-new']}>
-          <div class="receipt-row-clip">
-            <div class="receipt-row" data-receipt-piece>
-              <span class="receipt-provider-icon"><ProviderLogo name={ai} {lang} size={19} /></span>
-              <span class="receipt-detail">
-                <strong>{details[index] ?? shared}</strong>
-                <span>{ai}</span>
-              </span>
+<div class="receipt-stage">
+  <figure class="settings-card receipt-example" data-receipt-example data-demo>
+    <figcaption class="sr-only">{summary}</figcaption>
+    <p class="settings-heading" aria-hidden="true">{wallet.title}</p>
+    <div class="settings-summary demo-row" aria-hidden="true">
+      <MarkTile size="row" />
+      <p class="row-text"><span class="row-title">{copy.title}</span><span class="row-sub">{copy.history}</span></p>
+      <span class="row-end" data-receipt-count>{rows.length}</span>
+    </div>
+    <ol class="settings-list receipt-list" role="list" aria-hidden="true">
+      {rows.map(({ ai, detail, time }, index) => (
+        <li class:list={[index === 0 && 'receipt-new']} data-receipt-new={index === 0 ? '' : undefined}>
+          <div class="receipt-clip">
+            <div class="demo-row receipt-row">
+              <span class="row-tile"><ProviderLogo name={ai} {lang} size={18} /></span>
+              <p class="row-text"><span class="row-title">{detail}</span><span class="row-sub">{ai}</span></p>
               <span class="receipt-when">{time}</span>
             </div>
           </div>
         </li>
       ))}
     </ol>
-    <p class="receipt-history" data-receipt-piece>
-      <span class="receipt-lock" set:html={icon('lock')} /> {receipt.footer}
-    </p>
   </figure>
 </div>
 
 <script>
-  for (const stage of document.querySelectorAll<HTMLElement>('.receipt-stage')) {
-    const panel = stage.querySelector<HTMLElement>('.receipt-example');
-    if (!panel) continue;
+  import { playDemo } from '../scripts/demo-player';
 
-    const pieces = [...panel.querySelectorAll<HTMLElement>('[data-receipt-piece]')];
+  for (const card of document.querySelectorAll<HTMLElement>('[data-receipt-example]')) {
+    const stage = card.parentElement;
+    const fresh = card.querySelector<HTMLElement>('[data-receipt-new]');
+    const clip = fresh?.querySelector<HTMLElement>('.receipt-clip');
+    const row = clip?.firstElementChild;
+    const count = card.querySelector<HTMLElement>('[data-receipt-count]');
+    if (!stage || !fresh || !clip || !row || !count) continue;
+
+    // Hold the finished height so the summary stays put while the new receipt slides in under it.
     const measure = () => {
-      const style = getComputedStyle(panel);
-      const spacing = parseFloat(style.paddingBlockStart) + parseFloat(style.paddingBlockEnd) + 2 * parseFloat(style.rowGap);
-      const height = pieces.reduce((total, piece) => total + piece.getBoundingClientRect().height, spacing);
-      stage.style.setProperty('--receipt-expanded-height', `${Math.ceil(height)}px`);
+      const height = card.getBoundingClientRect().height - clip.getBoundingClientRect().height + row.getBoundingClientRect().height;
+      stage.style.setProperty('--receipt-room', `${Math.ceil(height)}px`);
     };
-
     measure();
-    if ('ResizeObserver' in window) {
-      const sizes = new ResizeObserver(measure);
-      pieces.forEach((piece) => sizes.observe(piece));
-    }
+    if ('ResizeObserver' in window) new ResizeObserver(measure).observe(card);
+
+    const total = card.querySelectorAll('.receipt-list > li').length;
+    const set = (added: boolean) => {
+      fresh.toggleAttribute('data-receipt-new', !added);
+      count.textContent = String(added ? total : total - 1);
+    };
+    playDemo(card, {
+      reset: () => set(false),
+      settle: () => set(true),
+      steps: [[300, () => set(true)]],
+      duration: 900,
+    });
   }
 </script>
 
 <style>
   .receipt-stage {
-    /* Hold the final footprint so the card's top stays put as the older rows move down. */
-    inline-size: min(100%, 20rem);
-    min-block-size: var(--receipt-expanded-height, 0px);
-  }
-
-  .receipt-example {
     display: grid;
-    inline-size: 100%;
-    gap: .625rem;
+    align-content: start;
+    justify-items: center;
+    inline-size: min(100%, 22rem);
+    min-block-size: var(--receipt-room, auto);
   }
 
-  .receipt-list {
-    --receipt-icon-size: 1.75rem;
-    --receipt-gap: .5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
+  .receipt-new { display: grid; grid-template-rows: 1fr; padding-block: 0; }
+  .receipt-clip { min-block-size: 0; overflow: hidden; }
+  .receipt-new .receipt-row { padding-block: .4375rem; }
+  .receipt-new[data-receipt-new] { grid-template-rows: 0fr; }
+  .receipt-new[data-receipt-new] .receipt-row { opacity: 0; }
+  .receipt-new[data-receipt-new] + li::before { opacity: 0; }
 
-  .receipt-list li { position: relative; }
-
-  .receipt-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) max-content;
-    align-items: center;
-    gap: var(--receipt-gap);
-    padding-block: .4375rem;
-    font-size: .875rem;
-    line-height: 1.3;
-  }
-
-  .receipt-list li + li::before {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline: calc(var(--receipt-icon-size) + var(--receipt-gap)) 0;
-    border-block-start: 1px solid var(--restart-line);
-    content: '';
-  }
-
-  .receipt-provider-icon {
-    --label: var(--ink);
-    display: grid;
-    place-items: center;
-    inline-size: var(--receipt-icon-size);
-    block-size: var(--receipt-icon-size);
-    border-radius: .4375rem;
-    background: var(--restart-attachment);
-  }
-
-  .receipt-detail { display: grid; overflow-wrap: anywhere; }
-  .receipt-detail strong { font-weight: 560; }
-
-  .receipt-detail > span, .receipt-when, .receipt-history {
-    color: var(--muted);
-    font-size: .75rem;
-  }
-
-  .receipt-when { text-align: end; }
-  .receipt-list li:first-child .receipt-when { font-weight: 560; }
-
-  .receipt-history {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: .375rem;
-    margin: 0;
-  }
-
-  .receipt-lock :global(svg) { display: block; inline-size: .8125rem; block-size: .8125rem; }
+  .receipt-when { color: var(--muted); font-size: .75rem; white-space: nowrap; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .receipt-stage[data-example-waiting] { --receipt-play-state: paused; }
-
-    .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new {
-      display: grid;
-      animation: receipt-insert .5s cubic-bezier(.2, .75, .3, 1) both;
-      animation-play-state: var(--receipt-play-state, running);
-    }
-
-    .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new .receipt-row-clip {
-      min-block-size: 0;
-      overflow: hidden;
-    }
-
-    .receipt-stage[data-example-waiting] .receipt-new { visibility: hidden; }
-
-    .receipt-stage:is([data-example-waiting], [data-example-play]) .receipt-new + li::before {
-      animation: receipt-divider .3s .07s ease both;
-      animation-play-state: var(--receipt-play-state, running);
-    }
-
-    @keyframes receipt-insert {
-      from { grid-template-rows: minmax(0, 0fr); }
-      to { grid-template-rows: minmax(0, 1fr); }
-    }
-
-    @keyframes receipt-divider { from { opacity: 0; } to { opacity: 1; } }
+    .receipt-new { transition: grid-template-rows 480ms cubic-bezier(.2, .75, .3, 1); }
+    .receipt-new .receipt-row { transition: opacity 260ms ease-out 160ms; }
+    .receipt-new + li::before { transition: opacity 260ms ease-out 160ms; }
   }
 </style>

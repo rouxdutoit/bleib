@@ -131,15 +131,6 @@ const en = {
       confirmed: 'Health detail added to this draft only.',
       draft: 'Plan my running week.',
     },
-    receipt: {
-      title: 'Sharing receipts',
-      rows: [
-        { ai: 'Gemini', shared: 'Vegetarian', time: 'Just now' },
-        { ai: 'Claude', shared: 'British English', time: '20:15' },
-        { ai: 'ChatGPT', shared: 'Window seat', time: 'Yesterday' },
-      ],
-      footer: 'Private history',
-    },
     any: {
       /** Scene 3: choices about how any AI should answer, which you'd otherwise set again in every new one. */
       rows: [
@@ -157,7 +148,7 @@ const en = {
       added: 'Added from your bleib',
       /** One request per AI, in the providers' order (Claude, Gemini, ChatGPT); each gets the same bleib chip. */
     },
-    off: { yours: 'Your bleib', import: 'Import from 3 AIs', importing: 'Importing…', imported: '318 memories imported', source: 'From 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
+    off: { theirs: 'In each AI’s settings', setting: 'Memory' },
     propose: {
       app: 'Claude',
       said: 'I like short answers.',
@@ -302,15 +293,6 @@ const de: Strings = {
       confirmed: 'Gesundheitsangabe nur diesem Entwurf hinzugefügt.',
       draft: 'Plane meine Laufwoche.',
     },
-    receipt: {
-      title: 'Deine Belege',
-      rows: [
-        { ai: 'Gemini', shared: 'Vegetarisch', time: 'Jetzt' },
-        { ai: 'Claude', shared: 'Auf Deutsch', time: '20:15' },
-        { ai: 'ChatGPT', shared: 'Fensterplatz', time: 'Gestern' },
-      ],
-      footer: 'Privater Verlauf',
-    },
     any: {
       rows: [
         { k: 'Einheiten', v: 'Metrisch, °C', icon: 'straighten' },
@@ -326,7 +308,7 @@ const de: Strings = {
       caption: 'Andere KI. Dasselbe Gedächtnis.',
       added: 'Aus deinem bleib hinzugefügt',
     },
-    off: { yours: 'Dein bleib', import: 'Import aus 3 KIs', importing: 'Wird importiert …', imported: '318 Erinnerungen importiert', source: 'Aus 3 KIs', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
+    off: { theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
     propose: {
       app: 'Claude',
       said: 'Ich mag kurze Antworten.',

@@ -1,0 +1,38 @@
+---
+/** A borderless memory chip: a small symbol, the memory and its own remove button. Shared by the composer demos and Permissions. */
+import CloseButton from './CloseButton.astro';
+import { icon, type IconName } from './icons';
+import type { Lang } from '../i18n/strings';
+
+interface Props { lang: Lang; label: string; symbol: IconName; [key: `data-${string}`]: string | undefined }
+const { lang, label, symbol, ...attrs } = Astro.props;
+const remove = lang === 'de' ? `${label} entfernen` : `Remove ${label}`;
+---
+<span class="memory-pill" {...attrs}>
+  <span class="memory-pill-icon" set:html={icon(symbol)} />
+  <span class="memory-pill-label">{label}</span>
+  <CloseButton label={remove} data-remove-memory />
+</span>
+
+<style>
+  .memory-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .3125rem;
+    max-inline-size: 100%;
+    min-block-size: 1.75rem;
+    padding: .25rem .25rem .25rem .5rem;
+    border-radius: var(--capsule, 999px);
+    background: var(--pill-surface, var(--restart-input));
+    color: var(--ink);
+    font-size: .8125rem;
+    line-height: 1.25;
+  }
+  .memory-pill-icon { display: grid; flex: none; place-items: center; inline-size: .875rem; block-size: .875rem; color: var(--muted); }
+  .memory-pill-icon :global(svg) { display: block; inline-size: 100%; block-size: 100%; }
+  .memory-pill-label { min-inline-size: 0; overflow-wrap: anywhere; }
+
+  @media (forced-colors: active) {
+    .memory-pill { outline: 1px solid CanvasText; outline-offset: -1px; }
+  }
+</style>

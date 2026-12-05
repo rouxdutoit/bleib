@@ -1,0 +1,52 @@
+---
+/**
+ * A circular remove or dismiss button around CloseMark. `pill` sits in a memory pill, `group` removes a whole group,
+ * `sheet` closes an explainer sheet. All share the same centred geometry; the hit area is larger than the circle.
+ */
+import type { HTMLAttributes } from 'astro/types';
+import CloseMark from './CloseMark.astro';
+
+type Props = Omit<HTMLAttributes<'button'>, 'type'> & { label: string; size?: 'pill' | 'group' | 'sheet' };
+const { label, size = 'pill', class: className, ...attrs } = Astro.props;
+---
+<button {...attrs} type="button" class:list={['close-button', `close-${size}`, className]} aria-label={label}><CloseMark /></button>
+
+<style>
+  .close-button {
+    --close-size: 1.125rem;
+    --close-mark: .625rem;
+    --close-hit: 1.75rem;
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    inline-size: var(--close-size);
+    block-size: var(--close-size);
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ink) 11%, transparent);
+    color: var(--muted);
+    font: inherit;
+    line-height: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* A wider, invisible hit area that stays inside the chip or header it belongs to. */
+  .close-button::after {
+    position: absolute;
+    inset: calc((var(--close-size) - var(--close-hit)) / 2);
+    border-radius: 50%;
+    content: '';
+  }
+  .close-group { --close-size: 1.375rem; --close-hit: 2rem; }
+  .close-sheet { --close-size: 1.875rem; --close-mark: .75rem; --close-hit: 2.75rem; color: var(--ink); }
+  .close-button :global(svg) { display: block; inline-size: var(--close-mark); block-size: var(--close-mark); }
+  .close-button:hover { background: color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink); }
+  .close-button:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+
+  @media (forced-colors: active) {
+    .close-button { border: 1px solid ButtonText; color: ButtonText; }
+  }
+</style>

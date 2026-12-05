@@ -1,0 +1,99 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Shared parts of the product demos: the settings-style card, two-line rows and their icon tiles. */
+
+.settings-card, .memory-note, .health-card {
+  /* An icon tile is as tall as the title line, the subtitle line and the gap between them. */
+  --row-title: .875rem;
+  --row-sub: .75rem;
+  --row-lh: 1.25;
+  --row-gap: .125rem;
+  --row-tile: calc((var(--row-title) + var(--row-sub)) * var(--row-lh) + var(--row-gap));
+}
+
+.settings-card {
+  display: grid;
+  gap: .5rem;
+  inline-size: min(100%, 22rem);
+  min-inline-size: 0;
+  margin: 0;
+  padding: .75rem;
+  border-radius: .875rem;
+  background: var(--restart-input);
+  color: var(--ink);
+  text-align: start;
+}
+
+.settings-card :is(p, ul, ol), .health-card p { margin: 0; }
+.settings-card :is(ul, ol) { padding: 0; list-style: none; }
+
+.settings-heading, .settings-caption {
+  padding-inline: .25rem;
+  font-size: .8125rem;
+  font-weight: 560;
+  line-height: 1.3;
+}
+.settings-caption { margin-block-start: .25rem; color: var(--muted); font-size: .75rem; font-weight: 500; }
+
+.settings-summary {
+  padding: .625rem;
+  border-radius: .625rem;
+  background: var(--restart-attachment);
+}
+
+.demo-row {
+  display: grid;
+  grid-template-columns: var(--row-tile) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .625rem;
+}
+
+.row-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--row-tile);
+  block-size: var(--row-tile);
+  border-radius: calc(var(--row-tile) / 4);
+  background: var(--restart-attachment);
+  color: var(--muted);
+}
+.row-tile :is(svg, img) { display: block; }
+
+.row-text { display: grid; gap: var(--row-gap); min-inline-size: 0; }
+.row-title, .row-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: var(--row-lh);
+}
+.row-title { font-size: var(--row-title); font-weight: 500; }
+.row-sub { color: var(--muted); font-size: var(--row-sub); font-weight: 400; }
+/* Summary rows: a firmer title and a slightly firmer muted subtitle. */
+.settings-summary .row-title { font-weight: 580; }
+.settings-summary .row-sub { font-weight: 500; }
+
+.row-end {
+  color: var(--ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: end;
+  white-space: nowrap;
+}
+.settings-summary .row-end { font-weight: 600; }
+
+.settings-list > li { position: relative; padding: .4375rem .125rem; }
+.settings-list > li + li::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(var(--row-tile) + .75rem) .125rem;
+  border-block-start: 1px solid var(--restart-line);
+  content: '';
+}
+
+/* Resetting a demo for a replay jumps straight to its first frame. */
+[data-demo-instant], [data-demo-instant] * { transition: none !important; animation: none !important; }
+
+@media (forced-colors: active) {
+  .settings-card, .settings-summary { outline: 1px solid CanvasText; outline-offset: -1px; }
+}

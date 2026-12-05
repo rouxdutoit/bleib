@@ -31,6 +31,13 @@ import menuBook from '@material-symbols/svg-400/rounded/menu_book-fill.svg?raw';
 import ticket from '@material-symbols/svg-400/rounded/confirmation_number-fill.svg?raw';
 import quiet from '@material-symbols/svg-400/rounded/volume_off-fill.svg?raw';
 import shortText from '@material-symbols/svg-400/rounded/short_text.svg?raw';
+import ecgHeart from '@material-symbols/svg-400/rounded/ecg_heart-fill.svg?raw';
+import twilight from '@material-symbols/svg-400/rounded/wb_twilight-fill.svg?raw';
+import encryption from '@material-symbols/svg-400/rounded/enhanced_encryption-fill.svg?raw';
+import key from '@material-symbols/svg-400/rounded/key-fill.svg?raw';
+import person from '@material-symbols/svg-400/rounded/person-fill.svg?raw';
+import badge from '@material-symbols/svg-400/rounded/badge-fill.svg?raw';
+import schedule from '@material-symbols/svg-400/rounded/schedule-fill.svg?raw';
 
 // The check is weight 700 (Material Symbols Rounded, Apache-2.0) so it stays legible inside small filled circles; it's
 // the only 700 symbol, so it lives here rather than in a second package.
@@ -67,6 +74,13 @@ const raw = {
   back_hand: backHand,
   restaurant,
   content_copy: contentCopy,
+  ecg_heart: ecgHeart,
+  wb_twilight: twilight,
+  enhanced_encryption: encryption,
+  key,
+  person,
+  badge,
+  schedule,
 } as const;
 
 export type IconName = keyof typeof raw;

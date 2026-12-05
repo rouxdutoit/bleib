@@ -53,7 +53,7 @@ export interface Section {
   when?: 'before' | 'paid';
   h: string;
   blocks: Block[];
-  visual?: 'chat' | 'memory-off';
+  visual?: 'memory-off';
 }
 
 interface DocPage {
@@ -198,7 +198,6 @@ const en: Docs = {
       },
       {
         id: 'permissions',
-        visual: 'chat',
         h: 'Share just enough',
         blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Private and sensitive details always ask.' }],
       },
@@ -358,6 +357,7 @@ const en: Docs = {
     cta: { label: 'Report a vulnerability', href: SECURITY_MAIL },
     sections: [
       {
+        id: 'encryption',
         h: 'Encrypted on your device',
         blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Only your passphrase or passkey opens them. No bleib server ever receives your memory.' }],
       },
@@ -862,7 +862,6 @@ const de: Docs = {
       },
       {
         id: 'permissions',
-        visual: 'chat',
         h: 'Nur das Nötige teilen',
         blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
       },
@@ -1022,6 +1021,7 @@ const de: Docs = {
     cta: { label: 'Sicherheitslücke melden', href: SECURITY_MAIL },
     sections: [
       {
+        id: 'encryption',
         h: 'Verschlüsselt auf deinem Gerät',
         blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Nur deine Passphrase oder dein Passkey öffnet sie. Kein bleib-Server erhält je dein Gedächtnis.' }],
       },

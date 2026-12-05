@@ -1,15 +1,16 @@
 ---
 import type { HTMLAttributes } from 'astro/types';
 
-type Props = (HTMLAttributes<'a'> & { href: string })
-  | (Omit<HTMLAttributes<'button'>, 'type'> & { href?: never });
+/** `primary`: the page's main call to action, in the near-black / warm-white fill. Others keep the neutral fill. */
+type Props = ((HTMLAttributes<'a'> & { href: string })
+  | (Omit<HTMLAttributes<'button'>, 'type'> & { href?: never })) & { primary?: boolean };
 
-const { href, class: className, ...attrs } = Astro.props;
+const { href, class: className, primary = false, ...attrs } = Astro.props;
 ---
 
 {href !== undefined
-  ? <a {...attrs} class:list={['cta-button', className]} {href}><slot /></a>
-  : <button {...attrs} class:list={['cta-button', className]} type="button"><slot /></button>}
+  ? <a {...attrs} class:list={['cta-button', { 'cta-primary': primary }, className]} {href}><slot /></a>
+  : <button {...attrs} class:list={['cta-button', { 'cta-primary': primary }, className]} type="button"><slot /></button>}
 
 <style>
   .cta-button {
@@ -41,6 +42,20 @@ const { href, class: className, ...attrs } = Astro.props;
   :global(:where(:root:not([data-theme='dark']))) .cta-button { background-color: color-mix(in srgb, currentColor 20%, transparent); }
   :global(:where(:root:not([data-theme='dark']))) .cta-button:hover { background-color: color-mix(in srgb, currentColor 26%, transparent); }
   :global(:where(:root:not([data-theme='dark']))) .cta-button:active { background-color: color-mix(in srgb, currentColor 32%, transparent); }
+
+  /* Forced colours keep the system button colours below, so the primary look applies only without them. */
+  @media (forced-colors: none) {
+    .cta-button.cta-primary,
+    .cta-button.cta-primary:is(:hover, :active) {
+      background-color: var(--cta-primary-fill);
+      color: var(--cta-primary-ink);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .cta-button.cta-primary:hover { background-color: color-mix(in srgb, var(--cta-primary-fill) 86%, var(--cta-primary-ink)); }
+    .cta-button.cta-primary:active { background-color: color-mix(in srgb, var(--cta-primary-fill) 76%, var(--cta-primary-ink)); }
+    .cta-button.cta-primary:focus-visible { outline-color: var(--cta-primary-fill); }
+  }
 
   @media (prefers-reduced-transparency: reduce) {
     .cta-button {
