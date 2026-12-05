@@ -13,7 +13,7 @@ Every view starts from the Apple app it corresponds to. Only colours, our button
 - Use the public Apple HIG and macOS 27 as the desktop reference with bleib colours. Use installed system typography where available. Keep Apple kits, bundled Apple fonts and Apple symbols out of this cross-platform product.
 - Every new component belongs in the shared library with a developer gallery entry and automated checks.
 - Do as much as possible for the user, on the device: automate, pre-fill and suggest; the person confirms or corrects with one tap and can undo. Everything else follows Apple.
-- bleib's own notifications are always bleib yellow `#f6e79a` with black ink in both themes, on the website and in the product; full spec in `AGENTS.md`.
+- bleib's own surfaces use the neutral-glass palette in both themes, on the website and in the product. On AI pages bleib shows only permission asks and prompts the person must act on (founder decision 17). Switches are on in Apple's accessible green `#248A3D` (decision 18). The full spec is in `AGENTS.md` and [the founder decisions](../docs/design/blueprints/00-founder-decisions.md).
 
 <!-- GSD:project-start source:PROJECT.md -->
 
@@ -33,7 +33,7 @@ bleib is the open source wallet for your AI context: your memory, rules and perm
 - **Language**: plain words in the interface; German and English written natively
 - **Accessibility**: WCAG 2.2 AA / BITV 2.0 from day one
 - **Hosting**: Cloudflare Pages (existing project `bleib`) for the site
-- **Brand**: keep the bleib mark (gold #f6e79a, black tile) and name; trademark still to be checked
+- **Brand**: keep the bleib name, the monochrome mark with transparent cutouts and the neutral-glass visual design across the site and extension. Trademark still to be checked.
 - **Website licensing**: follow Roze's structure and feel, but no copying of its text, images, code or assets
 
 <!-- GSD:project-end -->
