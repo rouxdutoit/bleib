@@ -13,7 +13,7 @@ Use the MCP pilot build in Chrome or Microsoft Edge. Keep the browser open in th
 1. Finish setting up bleib, including your recovery kit. Open **Settings → AIs and Tools**.
 2. Install the local connector from the supplied pilot package, which `npm pack` makes in `wallet/`. This example uses Claude Code.
    ```sh
-   npx --package /path/to/bleib-wallet-0.10.0.tgz bleib connect claude-code
+   npx --package /path/to/bleib-wallet-0.10.1.tgz bleib connect claude-code
    ```
    In Edge, append `--browser edge --extension-id YOUR_EDGE_EXTENSION_ID`. Copy your ID from **Connect an app** or from `edge://extensions` in Developer mode. When this build is published on npm, use the Pilot command shown in bleib.
 3. Under **Connect an app**, choose **Claude Code** and paste the code from the terminal. Select **Connect Claude Code** and allow the browser permission. If the app can’t connect yet, restart the browser and unlock bleib. Keep the connection code private.
