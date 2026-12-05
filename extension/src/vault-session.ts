@@ -250,14 +250,16 @@ export class BrowserVault {
     this.active = undefined;
     closeModels();
     this.picker.release();
-    await Promise.all([memoryStorage.remove([sessionKey, idleKey, recentChatSavesKey]), cancelLock()]);
+    await Promise.all([memoryStorage.remove([sessionKey, idleKey]), cancelLock()]);
     await this.wallet.lock();
   }
 
+  // Locking ends the session Recently Saved's references belong to. A resume after a worker restart (activate) closes
+  // the old session too but keeps them, so their Undo still works (recent-chat-saves.ts).
   async lock() {
     try {
       try { await this.beforeLock(); } finally { await this.closeSession(); }
-    } finally { await Promise.all([this.passkeys.clear(), forgetIdentity()]); }
+    } finally { await Promise.all([this.passkeys.clear(), forgetIdentity(), memoryStorage.remove(recentChatSavesKey)]); }
   }
 
   private async verify<T>(work: () => Promise<T>) {

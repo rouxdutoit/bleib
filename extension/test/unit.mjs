@@ -2849,8 +2849,11 @@ test('Recently Saved keeps five references for ten minutes in the current sessio
   assert.deepEqual(await ids('g1'), []);
   assert.equal((await recent.undo('c', 'g1', async () => ({ state: 'undone' }))).state, 'stale');
   // Locking (both paths) and Delete Everything (passkey and passphrase) end the session these references belong to.
+  // A resume after a worker restart closes the old session (closeSession) but keeps the list; only a lock clears it.
   const session = await readFile(new URL('../src/vault-session.ts', import.meta.url), 'utf8');
-  assert.equal(session.match(/memoryStorage\.remove\(\[sessionKey, idleKey, recentChatSavesKey\]\)/gu)?.length, 2, 'lock clears the list');
+  assert.equal(session.match(/memoryStorage\.remove\(\[sessionKey, idleKey, recentChatSavesKey\]\)/gu)?.length, 1, 'the timed lock clears the list');
+  assert.match(session, /async lock\(\) \{[^]*?memoryStorage\.remove\(recentChatSavesKey\)[^]*?\n  \}/u, 'lock() clears the list');
+  assert.match(session, /private async closeSession\(\) \{[^]*?memoryStorage\.remove\(\[sessionKey, idleKey\]\)/u, 'a resume keeps the list');
   const owner = await readFile(new URL('../src/vault-owner.ts', import.meta.url), 'utf8');
   assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey\]\)/gu)?.length, 2,
     'Delete Everything clears the list');
