@@ -13,7 +13,7 @@ Nutze die MCP-Testversion in Chrome oder Microsoft Edge. Lass den Browser mit de
 1. Richte bleib ein und speichere dein Wiederherstellungspaket. Öffne **Einstellungen → KIs und Programme**.
 2. Installiere die lokale Verbindung aus dem bereitgestellten Testpaket, das `npm pack` in `wallet/` erstellt. Hier ist der Befehl für Claude Code.
    ```sh
-   npx --package /pfad/zu/bleib-wallet-0.10.0.tgz bleib connect claude-code
+   npx --package /pfad/zu/bleib-wallet-0.10.1.tgz bleib connect claude-code
    ```
    Ergänze in Edge `--browser edge --extension-id DEINE_EDGE_ERWEITERUNGS_ID`. Die ID steht unter **App verbinden** oder im Entwicklermodus unter `edge://extensions`. Sobald diese Version auf npm verfügbar ist, kannst du den angezeigten Pilotbefehl aus bleib verwenden.
 3. Wähle **App verbinden** und füge den Code aus dem Terminal ein. Wähle **Claude Code verbinden** und erlaube die Verbindung im Browser. Falls die App noch keine Verbindung findet, starte den Browser neu und entsperre bleib. Behalte den Verbindungscode für dich.
