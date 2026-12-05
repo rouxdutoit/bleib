@@ -341,7 +341,7 @@ const en: Docs = {
       },
       {
         h: 'Storing your memory',
-        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age (X25519), in your browser. The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
+        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age, in your browser. The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
       },
       {
         h: 'Exporting receipts',
@@ -359,7 +359,7 @@ const en: Docs = {
       {
         id: 'encryption',
         h: 'Encrypted on your device',
-        blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Only your passphrase or passkey opens them. No bleib server ever receives your memory.' }],
+        blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Your passphrase, passkey or recovery kit opens them. If you set “Lock automatically” to “Never”, anyone who uses this browser can open your bleib. No bleib server ever receives your memory.' }],
       },
       {
         h: 'Passphrase or passkey',
@@ -375,7 +375,7 @@ const en: Docs = {
       },
       {
         h: 'If bleib disappears',
-        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, so the free age tool can open it with your recovery kit. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.' }],
+        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, an open encryption format. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.' }],
       },
       {
         h: 'What bleib trusts',
@@ -1006,7 +1006,7 @@ const de: Docs = {
       },
       {
         h: 'Dein Gedächtnis speichern',
-        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age (X25519). Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
+        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age. Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
       },
       {
         h: 'Belege exportieren',
@@ -1024,7 +1024,7 @@ const de: Docs = {
       {
         id: 'encryption',
         h: 'Verschlüsselt auf deinem Gerät',
-        blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Nur deine Passphrase oder dein Passkey öffnet sie. Kein bleib-Server erhält je dein Gedächtnis.' }],
+        blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Deine Passphrase, dein Passkey oder dein Wiederherstellungspaket öffnet sie. Stellst du „Automatisch sperren“ auf „Nie“, bleibt dein bleib entsperrt: Wer diesen Browser nutzt, kann es öffnen. Kein bleib-Server erhält je dein Gedächtnis.' }],
       },
       {
         h: 'Passphrase oder Passkey',
@@ -1040,7 +1040,7 @@ const de: Docs = {
       },
       {
         h: 'Wenn es bleib nicht mehr gibt',
-        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, deshalb öffnet das freie Programm age sie mit deinem Wiederherstellungspaket. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.' }],
+        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, ein offenes Verschlüsselungsformat. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.' }],
       },
       {
         h: 'Worauf bleib sich verlässt',
