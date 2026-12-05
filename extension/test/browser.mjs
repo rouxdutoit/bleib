@@ -1085,7 +1085,8 @@ async function automaticAndShortcut(t, locale) {
     assert.notEqual(after, before, 'leaving out the hidden detail left the draft as it was');
     assert.ok(after.endsWith(draft), after);
     await keys.close();
-    for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, false);
+    // Gone again, so the travel draft below meets only the two Always Add details it had before.
+    for (const { id, version } of await extra()) await owner({ action: 'delete', id, version });
   }
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
