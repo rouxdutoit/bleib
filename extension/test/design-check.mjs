@@ -373,7 +373,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             getComputedStyle(sub).lineHeight !== '18px' ||
             parseFloat(getComputedStyle(tile).borderRadius) !== pixels('notice-header-tile-radius') ||
             primary && parseFloat(getComputedStyle(primary).paddingInlineStart) !== pixels('notice-header-primary-inline')) {
-          found(node, 'chat suggestion must match the current website two-line header and card insets');
+          found(node, 'chat suggestion must match the current website two-line header and card insets ' + JSON.stringify({
+            parts: [Boolean(head), Boolean(title), Boolean(sub), Boolean(tile), Boolean(primary)],
+            padding: [computed.paddingTop, computed.paddingLeft], radius: computed.borderBottomLeftRadius,
+            title: title && getComputedStyle(title).fontWeight, sub: sub && getComputedStyle(sub).lineHeight,
+            tile: tile && getComputedStyle(tile).borderRadius, primary: primary && getComputedStyle(primary).paddingInlineStart }));
         }
       }
       if (node.matches('.site-composer') && (parseFloat(computed.minHeight) !== pixels('target-large') ||
