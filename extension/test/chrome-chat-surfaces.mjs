@@ -117,7 +117,10 @@ for (const locale of ['en-US', 'de-DE']) {
           const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
           const { result } = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true,
             functionDeclaration: 'function () { return [...this.querySelectorAll(".chat-ask-sub")].filter(node => node.checkVisibility())' +
-              '.map(node => ({ text: node.textContent, fits: node.scrollWidth <= node.clientWidth + 0.5 })); }' });
+              '.map(node => { const range = document.createRange(); range.selectNodeContents(node); const text = range.getBoundingClientRect();' +
+              ' const actions = node.closest(".chat-ask-head")?.querySelector(".chat-ask-actions")?.getBoundingClientRect();' +
+              ' const clear = !actions || !actions.width || text.right <= actions.left || text.left >= actions.right || text.bottom <= actions.top || text.top >= actions.bottom;' +
+              ' return { text: node.textContent, fits: node.scrollWidth <= node.clientWidth + 0.5, clear }; }); }' });
           lines.push(...result.value ?? []);
         }
         return lines;
@@ -127,6 +130,7 @@ for (const locale of ['en-US', 'de-DE']) {
         await page.setViewportSize({ width: 360, height: 800 });
         const lines = await until(() => approvalLines(cdp), found => found.some(line => line.text === text), `${label} approval line`);
         assert.ok(lines.find(line => line.text === text).fits, `${locale} ${label}: “${text}” is cut off at 360 px`);
+        assert.ok(lines.find(line => line.text === text).clear, `${locale} ${label}: “${text}” runs under the ask’s buttons at 360 px`);
         if (output) await page.screenshot({ path: resolve(output, `approval-${label}-${locale}-360.png`) });
         await page.setViewportSize({ width: 1280, height: 800 });
       };
