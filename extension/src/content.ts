@@ -827,7 +827,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       focusDraft();
     }, true);
     // An Update names the memory it replaces in its approval line ("Replaces Berlin"); the preview keeps both sentences.
-    const approval = replaces ? copy.replaces(compactLabel(replaces, 'location', language).text) : copy.privateAsk.needsOk;
+    const approval = replaces ? copy.replaces(compactLabel(replaces, kind, language).text) : copy.privateAsk.needsOk;
     const ask = chatAsk(replaces ? copy.update : copy.saveTitle, undefined, dismissSave, true, undefined, approval);
     const skip = noticeClose(copy.notNow, dismissSave);
     const error = status('');
