@@ -12,8 +12,18 @@ const url = new URL('../dist/mcp-install.js', import.meta.url);
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const exec = promisify(execFile);
 
-beforeEach(() => { vi.stubEnv('CLAUDE_CONFIG_DIR', undefined); });
-afterEach(() => { vi.unstubAllEnvs(); });
+// A disposable home next to each test's own folder, never its parent, so expected paths stay absolute and
+// nothing reaches the real home, even when TMPDIR is inside it.
+let testHome: string;
+beforeEach(async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
+  testHome = await mkdtemp(join(tmpdir(), 'bleib-test-home-'));
+  vi.stubEnv('HOME', testHome);
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(testHome, { recursive: true, force: true });
+});
 
 it('uses the Microsoft Edge per-user host location on all three desktop systems', () => {
   const home = '/home/pilot';
@@ -254,16 +264,16 @@ it.skipIf(process.platform !== 'linux').each([
     expect((await run('connect', ...connection, ...registration)).stdout).toBe(opened.stdout);
     expect(await readFile(config, 'utf8')).toBe(installed);
 
-    expect((await run('disconnect', ...connection)).stdout).toContain('Removed');
+    expect((await run('disconnect', ...connection)).stdout).toContain('Removed bleib from Claude Code (');
     const removed = await readFile(config, 'utf8');
     expect(JSON.parse(removed)).toEqual(other);
-    expect((await run('disconnect', ...connection)).stdout).toContain('no matching');
+    expect((await run('disconnect', ...connection)).stdout).toContain('Claude Code has no bleib entry');
     expect(await readFile(config, 'utf8')).toBe(removed);
 
     const ownerEntry = JSON.stringify({ ...other, mcpServers: { ...other.mcpServers,
       [server]: { type: 'stdio', command: '/owner/tool', args: [] } } });
     await writeFile(config, ownerEntry);
-    expect((await run('disconnect', ...connection)).stdout).toContain('no matching');
+    expect((await run('disconnect', ...connection)).stdout).toContain('Claude Code has no bleib entry');
     expect(await readFile(config, 'utf8')).toBe(ownerEntry);
     expect(await readFile(decoy, 'utf8')).toBe(competing);
   } finally {

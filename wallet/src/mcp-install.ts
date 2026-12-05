@@ -4,11 +4,11 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { planExtensionClient, removeClaudeCodeClient, removeCodexClient } from './client-connect.js';
+import { planExtensionClient, planExtensionRemoval, removeCodexClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
 import { codingClient, mcpClients, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
-import { planPromptHook } from './prompt-hooks.js';
+import { cutPromptHooks, planPromptHook, planPromptHookRemoval } from './prompt-hooks.js';
 
 const firefoxId = 'bleib@bleib.dev';
 const exec = promisify(execFile);
@@ -97,22 +97,62 @@ function mcpBrowser(browser = 'chrome'): McpBrowser {
   throw new UserError('Choose Chrome, Edge or Firefox.');
 }
 
-function extensionServer(browser: McpBrowser) {
+export function extensionServer(browser: McpBrowser) {
   return browser === 'edge' ? 'bleib-edge' : 'bleib-extension';
 }
 
-function connectorArgs(root: string, client: McpClient) {
+export function connectorArgs(root: string, client: McpClient) {
   return [join(root, 'connector.cjs'), 'stdio', root, client];
 }
 
-export async function disconnectMcp(clientInput: string | undefined, browserInput?: string, home = homedir()) {
-  if (clientInput !== 'claude-code' && clientInput !== 'codex') {
-    throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
-  }
+export type DisconnectResult = { client: McpClient; file: string; entry: boolean; hook: boolean; hookFile?: string; key: boolean };
+
+// Takes out exactly what connect put in the app: bleib's entry, the prompt hook --learn-rules added and the app's key.
+export async function disconnectMcp(clientInput: string | undefined, browserInput?: string, home = homedir(),
+  connector?: string): Promise<DisconnectResult> {
+  const parsed = mcpClientSchema.safeParse(clientInput);
+  if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
+  const client = parsed.data;
   const browser = mcpBrowser(browserInput);
-  const args = connectorArgs(connectorHome(browser), clientInput);
-  if (clientInput === 'codex') return removeCodexClient(home, extensionServer(browser), args);
-  return removeClaudeCodeClient(home, extensionServer(browser), args);
+  const root = connector ?? connectorHome(browser);
+  const server = extensionServer(browser);
+  const args = connectorArgs(root, client);
+  // Read everything first, so a file bleib can't read stops disconnect before anything changes.
+  const hook = client === 'claude-desktop' || client === 'gemini' ? undefined : await planPromptHookRemoval(client, home, root);
+  let file: string;
+  let entry: boolean;
+  let hookRemoved = false;
+  if (client === 'codex') {
+    // Codex writes and checks its own file, so the hook follows once Codex has let bleib go.
+    ({ file, removed: entry } = await removeCodexClient(home, server, args));
+    await hook?.plan?.write();
+  } else {
+    const removal = await planExtensionRemoval(client, server, args, home,
+      client === 'gemini' ? text => cutPromptHooks('gemini', text, root) : undefined);
+    file = removal.file;
+    entry = removal.entry;
+    hookRemoved = removal.also;
+    await removal.plan?.write();
+    try {
+      await hook?.plan?.write();
+    } catch (error) {
+      await removal.plan?.restore().catch(() => undefined);
+      throw error;
+    }
+  }
+  if (hook?.plan) hookRemoved = true;
+  // The key only opens bleib for this app's entry or hook, so it goes with them. Never through a link.
+  let key = false;
+  if (entry || hookRemoved) {
+    const path = join(root, client + '.key');
+    const info = await lstat(path).catch(() => undefined);
+    if (info?.isFile()) {
+      await rm(path, { force: true });
+      key = true;
+    }
+  }
+  const hookFile = client === 'gemini' ? file : hook?.file;
+  return { client, file, entry, hook: hookRemoved, ...(hookRemoved && hookFile && { hookFile }), key };
 }
 
 export async function installMcp(clientInput: string, options: {

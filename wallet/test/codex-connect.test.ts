@@ -224,6 +224,11 @@ const codexCli = (args: string[]) => new Promise<{ code: number }>(resolve => {
   execFile(join(ctx.bin, 'codex'), args, { env: { ...process.env, CODEX_HOME: ctx.codexHome }, timeout: 30_000 },
     error => resolve({ code: error ? 1 : 0 }));
 });
+const removedLine = () => `Removed bleib from Codex CLI (${ctx.config}). To stop its access to your memories too, ` +
+  'open bleib → Settings → AIs and Tools → Codex CLI and choose Disconnect.\n';
+const noEntryLine = () => `Codex CLI has no bleib entry in ${ctx.config}. ` +
+  'If you connected with --browser edge or another CODEX_HOME, add the same option here.\n';
+const refusedAdd = 'Codex couldn’t add bleib. Run codex mcp list to check Codex, then try again.';
 const logged = () => readFile(ctx.log, 'utf8').catch(() => '');
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
@@ -272,11 +277,11 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     // (c) disconnect restores the original bytes; a second one finds nothing.
     const removed = await run(['disconnect', 'codex']);
     expect(removed.code).toBe(0);
-    expect(removed.stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect(removed.stdout).toContain(removedLine());
     expect(await read()).toBe(original);
     const again = await run(['disconnect', 'codex']);
     expect(again.code).toBe(0);
-    expect(again.stdout).toContain('Codex CLI has no matching bleib connector.');
+    expect(again.stdout).toContain(noEntryLine());
     expect(await read()).toBe(original);
     expect(await logged()).not.toMatch(/mcp (add|remove)/u);
   });
@@ -299,8 +304,8 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect((await run(['connect', 'codex'])).code).toBe(0);
     expect(await read()).toBe(withEdge);
 
-    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
-    expect((await run(['disconnect', 'codex', '--browser', 'edge'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex'])).stdout).toContain(removedLine());
+    expect((await run(['disconnect', 'codex', '--browser', 'edge'])).stdout).toContain(removedLine());
     const left = await read();
     expect(left).not.toContain('bleib');
     expect(left).toContain('[mcp_servers.zz-new]\ncommand = "/bin/true"\n');
@@ -319,7 +324,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await read()).toBe(original);
 
     await writeFile(ctx.config, earlier);
-    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex'])).stdout).toContain(removedLine());
     expect(await read()).toBe(original);
     expect(await logged()).not.toMatch(/mcp (add|remove)/u);
   });
@@ -340,7 +345,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
   it('lets Codex remove an edited bleib entry', async () => {
     const edited = original + serverTable('bleib-extension') + 'startup_timeout_sec = 20\n';
     await writeFile(ctx.config, edited);
-    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex'])).stdout).toContain(removedLine());
     const left = await read();
     expect(left).not.toContain('bleib');
     expect(left).toContain('approval_policy = "never"');
@@ -371,7 +376,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await readdir(ctx.home)).toEqual([]);
     expect(await readdir(join(ctx.root, 'xdg', 'config'))).toEqual([]);
     const disconnect = await run(['disconnect', 'codex']);
-    expect(disconnect.stdout).toContain('Codex CLI has no matching bleib connector.');
+    expect(disconnect.stdout).toContain(noEntryLine());
     expect(await read()).toBe(owner);
 
     const connector = join(ctx.home, '.bleib-mcp');
@@ -380,7 +385,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
       `args = [${args.map(value => JSON.stringify(value)).join(', ')}]\n`;
     await writeFile(ctx.config, relativeCommand);
     const relativeDisconnect = await run(['disconnect', 'codex']);
-    expect(relativeDisconnect.stdout).toContain('Codex CLI has no matching bleib connector.');
+    expect(relativeDisconnect.stdout).toContain(noEntryLine());
     expect(await read()).toBe(relativeCommand);
     expect(await logged()).not.toContain('mcp remove');
   });
@@ -420,7 +425,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, earlier);
     const rejected = await run(['connect', 'codex'], { FAKE_CODEX_REJECT_TOOLS: '1' });
     expect(rejected.code).toBe(1);
-    expect(rejected.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    expect(rejected.stderr).toContain(refusedAdd);
     expect(await read()).toBe(earlier);
   });
 
@@ -443,12 +448,44 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await readdir(ctx.home)).not.toContain('.codex');
   });
 
+  it('takes the prompt hook and the key out with the entry', async () => {
+    await writeFile(ctx.config, original);
+    const hooks = JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/usr/bin/true' }] }] } }, null, 2) + '\n';
+    await writeFile(join(ctx.codexHome, 'hooks.json'), hooks);
+    expect((await run(['connect', 'codex', '--learn-rules'])).code).toBe(0);
+    expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toContain('prompt-hook');
+    expect(await readdir(join(ctx.home, '.bleib-mcp'))).toContain('codex.key');
+    const removed = await run(['disconnect', 'codex']);
+    expect(removed.stdout).toBe(removedLine().replace(`(${ctx.config})`, `(${ctx.config} and its prompt hook)`));
+    expect(await read()).toBe(original);
+    expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toBe(hooks);
+    expect(await readdir(join(ctx.home, '.bleib-mcp'))).not.toContain('codex.key');
+    expect((await run(['disconnect', 'codex'])).stdout).toBe(noEntryLine());
+  });
+
+  it('changes nothing on disconnect when Codex CLI is missing or refuses', async () => {
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex', '--learn-rules'])).code).toBe(0);
+    const connected = await read();
+    const hooks = await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8');
+    const missing = await run(['disconnect', 'codex'], { PATH: join(ctx.root, 'no-codex-here') });
+    expect(missing).toMatchObject({ code: 1, stdout: '', stderr: 'Codex CLI isn’t installed. Install it, then run this command again.\n' });
+    const broken = connected + '\n[mcp_servers.other]\ncommand = "/twice"\n';
+    await writeFile(ctx.config, broken);
+    const refused = await run(['disconnect', 'codex']);
+    expect(refused).toMatchObject({ code: 1, stdout: '',
+      stderr: 'Codex couldn’t remove bleib. Run codex mcp list to check Codex, then try again.\n' });
+    expect(await read()).toBe(broken);
+    expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toBe(hooks);
+    expect(await readdir(join(ctx.home, '.bleib-mcp'))).toContain('codex.key');
+  });
+
   // (f) if Codex cannot load the result, the original bytes come back.
   it('restores the original configuration when Codex rejects the approvals', async () => {
     await writeFile(ctx.config, original);
     const result = await run(['connect', 'codex'], { FAKE_CODEX_REJECT_TOOLS: '1' });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    expect(result.stderr).toBe(refusedAdd + '\n');
     expect(await read()).toBe(original);
     expect(await readdir(ctx.codexHome)).toEqual(['config.toml']);
 
@@ -464,7 +501,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, original);
     const fresh = await run(['connect', 'codex', '--learn-rules'], { FAKE_CODEX_REJECT_TOOLS: '1' });
     expect(fresh.code).toBe(1);
-    expect(fresh.stderr).toContain('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    expect(fresh.stderr).toContain(refusedAdd);
     expect(await read()).toBe(original);
     expect(await readdir(ctx.codexHome)).toEqual(['config.toml']);
 
@@ -485,7 +522,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(result.code).toBe(0);
     expect(await read()).toBe(original + serverTable('bleib-extension') + '\n' + block('bleib-extension'));
     expect((await codexCli(['mcp', 'list', '--json'])).code).toBe(0);
-    expect((await run(['disconnect', 'codex'], {}, project)).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex'], {}, project)).stdout).toContain(removedLine());
     expect(await read()).toBe(original);
   });
 
@@ -522,7 +559,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, withEnv);
     expect((await run(['connect', 'codex'])).code).toBe(0);
     expect(await read()).toBe(withEnv);
-    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex'])).stdout).toContain(removedLine());
     expect(await read()).not.toContain('bleib');
     expect(count(await logged(), 'mcp remove bleib-extension')).toBe(1);
   });
@@ -559,7 +596,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, broken);
     const result = await run(['connect', 'codex']);
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('Codex CLI can’t read its configuration. Run codex mcp list to see why, then try again.');
+    expect(result.stderr).toContain(refusedAdd);
     expect(await read()).toBe(broken);
 
     const missing = await run(['connect', 'codex'], { PATH: join(ctx.root, 'no-codex-here') });
@@ -581,9 +618,9 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(count(afterEdge, '[mcp_servers.bleib-extension.tools.')).toBe(3);
     expect(count(afterEdge, '[mcp_servers.bleib-edge.tools.')).toBe(3);
 
-    expect((await run(['disconnect', 'codex', '--browser', 'edge'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex', '--browser', 'edge'])).stdout).toContain(removedLine());
     expect(await read()).toBe(afterChrome);
-    expect((await run(['disconnect', 'codex'])).stdout).toContain('Removed the bleib connector from Codex CLI.');
+    expect((await run(['disconnect', 'codex'])).stdout).toContain(removedLine());
     expect(await read()).toBe(original);
   });
 });

@@ -9,6 +9,7 @@ import { claudeCodeConfigOverride, clientConfigLocation, clientName, clients, se
 import type { McpClient } from './mcp-protocol.js';
 import { sha256, UserError } from './domain.js';
 import { shownPath } from './shown-path.js';
+import { cutJson } from './json-cut.js';
 
 const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', cursor: 'Cursor', openclaw: 'OpenClaw', hermes: 'Hermes' };
 
@@ -21,7 +22,7 @@ async function clientConfig(client: ReturnType<typeof clientName>, home: string)
 }
 
 // The home folder with links resolved; connect reads the app's settings before it creates anything, so it may not exist yet.
-const realHome = (home: string) => realpath(home).catch((error: NodeJS.ErrnoException) => {
+export const realHome = (home: string) => realpath(home).catch((error: NodeJS.ErrnoException) => {
   if (error.code === 'ENOENT') return resolve(home);
   throw error;
 });
@@ -219,6 +220,22 @@ export async function planClientJson(root: string, file: string, update: (settin
   if (!isEntry(settings)) throw unreadableFile(shownPath(path));
   if (!update(settings)) return undefined;
   const after = JSON.stringify(settings, null, 2) + '\n';
+  return { write: () => writeConfig(path, root, before.digest, after), restore: () => restoreConfig(path, root, after, before) };
+}
+
+// Takes text out of an app's JSON settings without re-writing the rest: cut gets the text and what it holds and
+// returns the new text. write and restore work as in planClientJson. undefined when the file is missing or unchanged.
+export async function planClientCut(root: string, path: string, cut: (text: string, settings: Record<string, unknown>) => string) {
+  const before = await snapshot(path, root);
+  if (!before.bytes) return undefined;
+  const text = before.bytes.toString('utf8');
+  if (!Buffer.from(text).equals(before.bytes)) throw unreadableFile(shownPath(path));
+  let settings: unknown;
+  try { settings = JSON.parse(text); }
+  catch { throw unreadableFile(shownPath(path)); }
+  if (!isEntry(settings)) throw unreadableFile(shownPath(path));
+  const after = cut(text, settings);
+  if (after === text) return undefined;
   return { write: () => writeConfig(path, root, before.digest, after), restore: () => restoreConfig(path, root, after, before) };
 }
 
@@ -506,10 +523,12 @@ async function restoreConfig(path: string, root: string, written: string, before
   }
 }
 
+const codexMissing = () => new UserError('Codex CLI isn’t installed. Install it, then run this command again.');
+const codexRefusedAdd = () => new UserError('Codex couldn’t add bleib. Run codex mcp list to check Codex, then try again.');
+const codexRefusedRemove = () => new UserError('Codex couldn’t remove bleib. Run codex mcp list to check Codex, then try again.');
+
 function codexUnavailable(state: 'missing' | 'broken') {
-  return new UserError(state === 'missing'
-    ? 'Codex CLI isn’t installed. Install it, then run this command again.'
-    : 'Codex CLI can’t read its configuration. Run codex mcp list to see why, then try again.');
+  return state === 'missing' ? codexMissing() : codexRefusedAdd();
 }
 
 const codexSettingsConflict = (file: string, server: ExtensionServer) =>
@@ -556,7 +575,7 @@ const planCodex = (command: string, args: string[], home: string, server: Extens
     await writeConfig(path, root, before.digest, change.after);
     if (await codexLoads(codex) === 'ok' && sameTransport(await codexServer(codex, server), command, args)) return;
     await restoreConfig(path, root, change.after, before);
-    throw new UserError('Codex could not load the bleib settings, so bleib restored your Codex configuration.');
+    throw codexRefusedAdd();
   }) };
 });
 
@@ -583,41 +602,68 @@ async function extensionClientConfig(client: Exclude<McpClient, 'codex'>, home: 
   return clientConfig(client, home);
 }
 
-export async function removeClaudeCodeClient(home: string, server: ExtensionServer, args: string[]) {
-  const { path, root } = await clientConfig('claude-code', await realpath(home));
-  return updateClientJson(root, relative(root, path), settings => {
-    const entries = settings.mcpServers;
-    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return false;
-    const servers = entries as Record<string, unknown>;
-    const entry = servers[server] as { type?: unknown; command?: unknown; args?: unknown } | undefined;
-    if (entry?.type !== 'stdio' || typeof entry.command !== 'string' || !isAbsolute(entry.command) ||
-        JSON.stringify(entry.args) !== JSON.stringify(args)) return false;
-    delete servers[server];
-    return true;
-  });
+// bleib's entry starts its own connector with these exact arguments from an absolute path; for Claude Code also as stdio.
+function isBleibEntry(client: Exclude<McpClient, 'codex'>, entry: unknown, args: string[]) {
+  return isEntry(entry) && typeof entry.command === 'string' && isAbsolute(entry.command) && sameValue(entry.args, args) &&
+    (client !== 'claude-code' || entry.type === 'stdio');
 }
 
+// Reads where connect wrote bleib's entry and plans to cut exactly that entry, plus the mcpServers it leaves empty,
+// because connect made it. also cuts more from the same text in the same write (Gemini's prompt hook).
+// file comes back even when nothing is removed, so the message can name where bleib looked.
+export async function planExtensionRemoval(client: Exclude<McpClient, 'codex'>, server: ExtensionServer, args: string[],
+  root = homedir(), also?: (text: string) => string) {
+  const home = await realHome(root);
+  const { path, root: configRoot } = await extensionClientConfig(client, home);
+  const file = shownPath(path, home);
+  let entry = false;
+  let extra = false;
+  const plan = await planClientCut(configRoot, path, (text, settings) => {
+    let next = text;
+    const servers = settings.mcpServers;
+    if (isEntry(servers) && isBleibEntry(client, servers[server], args)) {
+      next = cutJson(text, ['mcpServers', server]);
+      entry = next !== text;
+      if (entry && sameValue(JSON.parse(next).mcpServers, {})) next = cutJson(next, ['mcpServers']);
+    }
+    if (also) {
+      const cut = also(next);
+      extra = cut !== next;
+      next = cut;
+    }
+    return next;
+  });
+  return { file, plan, entry: Boolean(plan) && entry, also: Boolean(plan) && extra };
+}
+
+// Codex removes bleib from its own file; file comes back either way, so the message can name where bleib looked.
 export const removeCodexClient = (home: string, server: ExtensionServer, args: string[]) => inNeutralFolder(async codex => {
+  // A Codex that is missing or can't load its settings can't confirm the removal, so bleib changes nothing.
+  const loads = await codexLoads(codex);
+  if (loads === 'missing') throw codexMissing();
+  if (loads === 'broken') throw codexRefusedRemove();
+  const { path, root, file } = await codexConfig(home);
   const current = await codexServer(codex, server);
   const command = current?.transport?.command;
-  if (typeof command !== 'string' || !isAbsolute(command) || JSON.stringify(current?.transport?.args) !== JSON.stringify(args)) return false;
-  const { path, root, file } = await codexConfig(home);
+  if (typeof command !== 'string' || !isAbsolute(command) || JSON.stringify(current?.transport?.args) !== JSON.stringify(args)) {
+    return { file, removed: false };
+  }
   const before = await codexText(path, root);
   // Codex found it somewhere other than the person's own file, which bleib leaves alone.
-  if (!codexTables(before.text).includes(`mcp_servers.${server}`)) return false;
+  if (!codexTables(before.text).includes(`mcp_servers.${server}`)) return { file, removed: false };
   // Tool settings for bleib's server that bleib didn't write: the person reviews them, bleib changes nothing.
   if (codexToolSettings(before.text, server) === 'conflict') throw codexSettingsConflict(file, server);
   const spans = codexEntrySpans(before.text, server, command, args);
   if (spans) {
     const after = cutSpans(before.text, spans);
     await writeConfig(path, root, before.digest, after);
-    if (await codexLoads(codex) === 'ok' && !await codexServer(codex, server)) return true;
+    if (await codexLoads(codex) === 'ok' && !await codexServer(codex, server)) return { file, removed: true };
     await restoreConfig(path, root, after, before);
-    throw new UserError('Codex could not remove the bleib connector, so bleib restored your Codex configuration.');
+    throw codexRefusedRemove();
   }
   // Not in bleib's own spelling (edited by hand, say): Codex removes it and rewrites its list of MCP servers.
   try { await codex(['mcp', 'remove', server]); }
-  catch { throw new UserError('Codex could not remove the bleib connector.'); }
-  if (await codexServer(codex, server)) throw new UserError('Codex still lists the bleib connector.');
-  return true;
+  catch { throw codexRefusedRemove(); }
+  if (await codexServer(codex, server)) throw codexRefusedRemove();
+  return { file, removed: true };
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
-import { connectInstructions } from './connect-copy.js';
+import { connectInstructions, disconnectMessage } from './connect-copy.js';
 import { terminalLanguage } from './extension-places.js';
 import { desktop } from './desktop.js';
 import { readFile, realpath } from 'node:fs/promises';
@@ -36,8 +36,8 @@ Usage: bleib [--home <directory>] <command>
                                         Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
-  disconnect claude-code|codex [--browser chrome|edge|firefox]
-                                        Remove the browser connector from Claude Code or Codex CLI
+  disconnect <client> [--browser chrome|edge|firefox]
+                                        Remove bleib and its prompt hook from an AI app
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -169,12 +169,9 @@ async function main(argv: string[]) {
       break;
     }
     case 'disconnect': {
-      if (first !== 'claude-code' && first !== 'codex') {
-        throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
-      }
-      const removed = await disconnectMcp(first, values.browser);
-      if (first === 'codex') console.log(removed ? 'Removed the bleib connector from Codex CLI.' : 'Codex CLI has no matching bleib connector.');
-      else console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
+      const result = await disconnectMcp(first, values.browser);
+      const browser = values.browser === 'edge' || values.browser === 'firefox' ? values.browser : 'chrome';
+      console.log(disconnectMessage(terminalLanguage(), result.client, result, browser));
       break;
     }
     case 'sync':

@@ -1,6 +1,6 @@
 import { codexDisclosure, type ConnectChange } from './client-connect.js';
-import { connectSheet, type Language } from './extension-places.js';
-import { mcpClients, type McpClient } from './mcp-protocol.js';
+import { appPlace, connectSheet, extensionPlaces, type Language } from './extension-places.js';
+import { mcpClients, type McpBrowser, type McpClient } from './mcp-protocol.js';
 
 // What Codex pre-approval means, word for word as in each pilot guide.
 export const codexDisclosures: Record<Language, string> = {
@@ -38,4 +38,42 @@ export function connectInstructions(language: Language, client: McpClient, chang
   const closing = language === 'de' ? `Starte danach ${app} neu. Behalte den Code für dich.` : `Then restart ${app}. Keep the code private.`;
   const codex = client === 'codex' ? '\n' + codexDisclosures[language] + '\n' : '';
   return { before: opening(language, app, change, replacedKey) + '\n\n', after: '\n' + closing + '\n' + codex };
+}
+
+// What disconnect took out of the app, or where it looked and how to find the entry connect made.
+export function disconnectMessage(language: Language, client: McpClient,
+  result: { file: string; entry: boolean; hook: boolean; hookFile?: string }, browser: McpBrowser = 'chrome') {
+  const app = mcpClients[client];
+  const place = appPlace(language, app);
+  const de = language === 'de';
+  if (result.entry || result.hook) {
+    const parts = result.entry
+      ? result.file + (result.hook ? (de ? ' und der Prompt-Hook' : ' and its prompt hook') : '')
+      : (de ? 'der Prompt-Hook in ' : 'its prompt hook in ') + (result.hookFile ?? result.file);
+    const button = extensionPlaces[language].disconnect;
+    return de
+      ? `bleib wurde aus ${app} entfernt (${parts}). Damit ${app} auch nicht mehr auf deine Erinnerungen zugreifen kann, ` +
+        `öffne in bleib ${place} und wähle ${button}.`
+      : `Removed bleib from ${app} (${parts}). To stop its access to your memories too, open bleib → ${place} and choose ${button}.`;
+  }
+  // Connect reads a folder variable only for Claude Code and Codex.
+  const variable = client === 'claude-code' ? 'CLAUDE_CONFIG_DIR' : client === 'codex' ? 'CODEX_HOME' : undefined;
+  if (browser === 'edge') {
+    if (de) {
+      return `${app} hat keinen bleib-Eintrag für Edge in ${result.file}. ` + (variable
+        ? `Falls du ohne --browser edge oder mit einem anderen ${variable} verbunden hast, führe den Befehl genauso aus.`
+        : 'Falls du ohne --browser edge verbunden hast, lass es hier weg.');
+    }
+    return `${app} has no bleib entry for Edge in ${result.file}. ` + (variable
+      ? `If you connected without --browser edge or with another ${variable}, run this the same way.`
+      : 'If you connected without --browser edge, leave it out here.');
+  }
+  if (de) {
+    return `${app} hat keinen bleib-Eintrag in ${result.file}. ` + (variable
+      ? `Falls du mit --browser edge oder einem anderen ${variable} verbunden hast, gib hier dasselbe an.`
+      : 'Falls du mit --browser edge verbunden hast, gib das hier auch an.');
+  }
+  return `${app} has no bleib entry in ${result.file}. ` + (variable
+    ? `If you connected with --browser edge or another ${variable}, add the same option here.`
+    : 'If you connected with --browser edge, add the same option here.');
 }
