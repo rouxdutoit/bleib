@@ -1,0 +1,23 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { expect, it } from 'vitest';
+
+const read = (path: string) => readFile(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const guides = ['../../docs/pilot/mcp-en.md', '../../docs/pilot/mcp-de.md', '../README.md', '../docs/setup.md', '../../docs/architecture/mcp.md'];
+
+// Places and buttons the extension no longer has, or never had.
+const retired = /AIs and tools|KI und Programme|Settings → AIs(?! and Tools)|\*\*Automatic\*\*|turn on Automatic|approval link|\*\*Receipts\*\*|\*\*Sharing requests\*\*/u;
+
+it.each(guides)('%s uses the extension’s own place names', async path => {
+  expect(await read(path)).not.toMatch(retired);
+});
+
+it('the pilot guides name the package npm pack makes and the Node.js version the package needs', async () => {
+  const { version, engines } = JSON.parse(await read('../package.json')) as { version: string; engines: { node: string } };
+  const node = /\d+\.\d+/u.exec(engines.node)![0];
+  for (const guide of ['mcp-en.md', 'mcp-de.md']) {
+    const text = await read(`../../docs/pilot/${guide}`);
+    expect(text).toContain(`bleib-wallet-${version}.tgz`);
+    expect(text).toContain(`Node.js ${guide === 'mcp-de.md' ? 'ab Version ' : ''}${node}`);
+  }
+});

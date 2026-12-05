@@ -109,7 +109,7 @@ describe('local extension boundary', () => {
     const tool = await daemon.wallet.pair('Tool', 'local');
     expect(framed((await runHost({ action: 'pair', code: tool.code })).stdout)).toMatchObject({ state: 'invalid' });
     expect(await callOwner(home, { action: 'redeem', code: tool.code })).toMatchObject({ credential: expect.any(String) });
-    await expect(callOwner(home, { action: 'redeem', code: tool.code })).rejects.toThrow('invalid');
+    await expect(callOwner(home, { action: 'redeem', code: tool.code })).rejects.toThrow('pairing code doesn’t work');
   });
 
   it('requires owner consent for each destination, receipts exact text and consumes a preview once', async () => {

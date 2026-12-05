@@ -115,9 +115,13 @@ it('stages skills from the skill folders and from a zip as one review, skipping 
   expect((await run(['import-rules', zip])).stderr).toContain('folder name');
 });
 
-it('names the skill folder bleib keeps current when connecting a coding tool', async () => {
+it('leaves the skill choice to the connect sheet when connecting a coding tool', async () => {
   // Codex connects through its own CLI, so these runs use the tools whose settings bleib writes in the test home.
-  expect((await run(['connect', 'gemini'])).stdout).toContain('keeps the skill in ~/.gemini/skills/bleib-rules current');
-  expect((await run(['connect', 'claude-code'])).stdout).toContain('~/.claude/skills/bleib-rules');
-  expect((await run(['connect', 'cursor'])).stdout).not.toContain('skill');
+  // The connect sheet in the extension explains the skill choice, so the terminal prints the code and the steps only.
+  for (const client of ['gemini', 'claude-code', 'cursor']) {
+    const { stdout, stderr } = await run(['connect', client]);
+    expect(stdout.trim()).toMatch(new RegExp('^bleib:' + client + ':[\\w-]+$'));
+    expect(stderr).toMatch(/Connect an app|App verbinden/);
+    expect(stderr).not.toMatch(/skill/i);
+  }
 });
