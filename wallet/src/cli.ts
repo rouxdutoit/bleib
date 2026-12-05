@@ -40,7 +40,8 @@ Usage: bleib [--home <directory>] <command>
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
   disconnect <client> [--browser chrome|edge|firefox]
-                                        Remove bleib and its prompt hook from an AI app
+                                        Remove bleib, its prompt hook, rules and skill
+                                        from an AI app
   doctor                                Check bleib and your AI apps without changing anything
   uninstall                             Remove bleib's connector and browser registration
                                         after disconnecting every app
@@ -162,11 +163,11 @@ async function main(argv: string[]) {
     }
     case 'connect': {
       if (first) {
-        const { client, code, change, replacedKey, alreadyConnected: repeat } = await installMcp(first, { browser: values.browser,
+        const { client, code, change, replacedKey, alreadyConnected: repeat, hookAdded } = await installMcp(first, { browser: values.browser,
           extensionId: values['extension-id'], profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
         // The code is the app's long-term key, so a repeat run doesn't print it again unless asked to.
         if (repeat && !values['show-code']) {
-          process.stderr.write(alreadyConnected(terminalLanguage(), client));
+          process.stderr.write(alreadyConnected(terminalLanguage(), client, hookAdded));
           break;
         }
         // The instructions go to standard error, so standard output carries the code alone.

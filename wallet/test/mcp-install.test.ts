@@ -66,7 +66,7 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
       expect(name).toBe(app);
       expect(change).toEqual({ status: 'added', file: '~/' + config });
       expect(await installMcp(app, { profile }, home, connector)).toEqual({ client: app, code, change: { status: 'unchanged', file: '~/' + config },
-        replacedKey: false, alreadyConnected: true });
+        replacedKey: false, alreadyConnected: true, hookAdded: false });
       const path = join(connector, app + '.key');
       expect((await stat(path)).mode & 0o777).toBe(0o600);
       const document = await readFile(join(home, config), 'utf8');
@@ -223,8 +223,8 @@ it.skipIf(process.platform !== 'linux')('says on stderr when connect updated ble
     // A new code means the one bleib may already use stops working, and pasting it replaces that connection.
     const rotated = await run(...connect, '--rotate-key');
     expect(rotated.stdout).not.toBe(updated.stdout);
-    expect(rotated.stderr.startsWith('bleib made a new code for Cursor. The old code keeps working in bleib until you paste this one ' +
-      'or disconnect Cursor there. Open bleib → Settings → AIs and Tools → Connect an app → Cursor, and paste this connection code:\n\n')).toBe(true);
+    expect(rotated.stderr.startsWith('Cursor now uses this new code. Until you paste it, bleib still accepts the old code. ' +
+      'In bleib, open Settings → AIs and Tools → Cursor, choose Disconnect, then connect it again and paste this code:\n\n')).toBe(true);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

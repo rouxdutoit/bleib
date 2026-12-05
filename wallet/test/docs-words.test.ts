@@ -36,3 +36,17 @@ it('the guides say apps on one account can act for one another and how to see a 
     expect(await read(guide), guide).toContain('--show-code');
   }
 });
+
+// After --rotate-key the app uses the new code at once (review fix), and uninstall leaves Windows registry entries.
+it('the guides describe --rotate-key and uninstall as they work', async () => {
+  for (const guide of ['../../docs/pilot/mcp-en.md', '../../docs/pilot/mcp-de.md', '../../docs/architecture/mcp.md']) {
+    const text = await read(guide);
+    expect(text, guide).not.toMatch(/--rotate-key` (?:to reconnect|und füge den neuen Code ein)|run the install command with `--rotate-key` and paste/u);
+  }
+  expect(await read('../../docs/pilot/mcp-en.md')).toContain('The app uses the new code at once');
+  expect(await read('../../docs/pilot/mcp-de.md')).toContain('Die App verwendet den neuen Code sofort');
+  for (const guide of ['../../docs/pilot/mcp-en.md', '../README.md', '../docs/setup.md']) {
+    expect(await read(guide), guide).toContain('On Windows it leaves the browser entries in the registry for now.');
+  }
+  expect(await read('../../docs/pilot/mcp-de.md')).toContain('Unter Windows bleiben die Browser-Einträge in der Registrierung vorerst stehen.');
+});

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,8 +94,8 @@ it.skipIf(process.platform !== 'linux')('prints the connection code alone on std
   expect(rotated.stdout).toMatch(/^bleib:claude-code:[A-Za-z0-9_-]{43}\n$/u);
   expect(rotated.stdout).not.toBe(english.stdout);
   expect(rotated.stderr.split('\n')[0]).toBe(
-    'bleib hat einen neuen Code für Claude Code erstellt. Der alte Code funktioniert in bleib weiter, bis du diesen einfügst oder ' +
-    'Claude Code dort trennst. Öffne in bleib Einstellungen → KIs und Programme → App verbinden → Claude Code und füge diesen Verbindungscode ein:');
+    'Claude Code verwendet jetzt diesen neuen Code. Bis du ihn einfügst, akzeptiert bleib noch den alten Code. Öffne in bleib ' +
+    'Einstellungen → KIs und Programme → Claude Code, wähle Trennen, verbinde Claude Code dann erneut und füge diesen Code ein:');
 });
 
 it.skipIf(process.platform !== 'linux')('keeps the code of an app that is already connected off the screen unless asked', async () => {
@@ -119,6 +119,34 @@ it.skipIf(process.platform !== 'linux')('keeps the code of an app that is alread
   const rotated = await run([...connect, '--rotate-key'], { LANG: 'en_US.UTF-8' });
   expect(rotated.stdout).toMatch(/^bleib:cursor:[A-Za-z0-9_-]{43}\n$/u);
   expect(rotated.stdout).not.toBe(first.stdout);
-  expect(rotated.stderr.startsWith('bleib made a new code for Cursor. The old code keeps working in bleib until you paste this one ' +
-    'or disconnect Cursor there. Open bleib → Settings → AIs and Tools → Connect an app → Cursor, and paste this connection code:\n\n')).toBe(true);
+  expect(rotated.stderr.startsWith('Cursor now uses this new code. Until you paste it, bleib still accepts the old code. ' +
+    'In bleib, open Settings → AIs and Tools → Cursor, choose Disconnect, then connect it again and paste this code:\n\n')).toBe(true);
+  // --learn-rules on a connected app says the hook is new.
+  expect((await run([...connect, '--learn-rules'], { LANG: 'en_US.UTF-8' })).stderr).toBe('Cursor is already connected to bleib, ' +
+    'and its prompt hook is now set up. To see its connection code again, add --show-code.\n');
+  expect((await run([...connect, '--learn-rules'], { LANG: 'de_DE.UTF-8' })).stderr).toBe(
+    'Cursor ist bereits mit bleib verbunden. Um den Verbindungscode noch einmal zu sehen, ergänze --show-code.\n');
+});
+
+it.skipIf(process.platform !== 'linux')('repairs a broken key file only with --rotate-key', async () => {
+  const connect = ['connect', 'cursor', '--browser-profile', join(root, 'Chrome')];
+  expect((await run(connect)).code).toBe(0);
+  const key = join(home, '.bleib-mcp', 'cursor.key');
+  await chmod(key, 0o644);
+  const refused = await run(connect);
+  expect(refused).toMatchObject({ code: 1, stdout: '', stderr: 'The connection key file ~/.bleib-mcp/cursor.key isn’t private, ' +
+    'so run this command again with --rotate-key to replace it.\n' });
+  const repaired = await run([...connect, '--rotate-key']);
+  expect(repaired.code).toBe(0);
+  expect(repaired.stdout).toMatch(/^bleib:cursor:[A-Za-z0-9_-]{43}\n$/u);
+  expect((await lstat(key)).mode & 0o777).toBe(0o600);
+  // A link in place of the key is replaced itself; the file it pointed to stays as it was.
+  const elsewhere = join(root, 'elsewhere.txt');
+  await writeFile(elsewhere, 'not a key');
+  await rm(key);
+  await symlink(elsewhere, key);
+  expect((await run(connect)).stderr).toContain('run this command again with --rotate-key');
+  expect((await run([...connect, '--rotate-key'])).code).toBe(0);
+  expect((await lstat(key)).isFile()).toBe(true);
+  expect(await readFile(elsewhere, 'utf8')).toBe('not a key');
 });

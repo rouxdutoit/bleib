@@ -684,12 +684,71 @@ export async function planExtensionRemoval(client: Exclude<McpClient, 'codex'>, 
 }
 
 // Codex removes bleib from its own file; file comes back either way, so the message can name where bleib looked.
+// Whether Codex CLI is installed and loads its settings, asked from an empty folder.
+export const codexState = () => inNeutralFolder(codexLoads);
+
+// Every Codex server table whose arguments name bleib's connector folder, in any spelling: what still uses the
+// connector, for uninstall and doctor. Cutting text uses only bleib's exact spelling.
+export function codexConnectorEntries(text: string, connector: string) {
+  const lines = settingLines(text);
+  const found = new Map<string, { server: string; command?: string; args: string[] }>();
+  let table = '';
+  const value = (source: string) => source.startsWith('"') || source.startsWith("'") ? dottedKey(source, 0)?.path : undefined;
+  for (const line of eachLine(text, lines)) {
+    if (line.startsWith('[')) {
+      const path = tableHeader(line);
+      if (path !== undefined) table = path;
+      continue;
+    }
+    const server = /^mcp_servers\.([^.]+)$/u.exec(table)?.[1];
+    const key = server && dottedKey(line, 0);
+    if (!server || !key || line[key.end] !== '=') continue;
+    const entry = found.get(server) ?? { server, args: [] };
+    found.set(server, entry);
+    const source = line.slice(key.end + 1).trim();
+    if (key.path === 'command') entry.command = value(source);
+    if (key.path === 'args') {
+      entry.args = (source.match(/"(?:[^"\\]|\\.)*"|'[^']*'/gu) ?? []).map(value).filter((arg): arg is string => arg !== undefined);
+    }
+  }
+  return [...found.values()].filter(entry => entry.args.some(arg => arg === connector || arg.startsWith(connector + sep)));
+}
+
+// The servers in an app's settings text that start bleib's connector from this folder, in any spelling. JSON the
+// app can't read throws.
+export function connectorUsers(client: McpClient, text: string, connector: string) {
+  if (client === 'codex') return codexConnectorEntries(text, connector).map(entry => entry.server);
+  const settings: unknown = JSON.parse(text);
+  if (!isEntry(settings)) throw new UserError('The settings are not a JSON object.');
+  const servers = isEntry(settings.mcpServers) ? settings.mcpServers : {};
+  return Object.keys(servers).filter(name => {
+    const args = (servers[name] as { args?: unknown } | undefined)?.args;
+    return Array.isArray(args) && args.some(arg => typeof arg === 'string' && (arg === connector || arg.startsWith(connector + sep)));
+  });
+}
+
+// Whether Codex's settings text holds bleib's entry in exactly the spelling bleib can cut.
+export function codexCuttable(text: string, server: ExtensionServer, args: string[]) {
+  const command = bleibEntryCommand('codex', text, server, args);
+  return command !== undefined && codexToolSettings(text, server) !== 'conflict' && codexEntrySpans(text, server, command, args) !== undefined;
+}
+
 export const removeCodexClient = (home: string, server: ExtensionServer, args: string[]) => inNeutralFolder(async codex => {
-  // A Codex that is missing or can't load its settings can't confirm the removal, so bleib changes nothing.
   const loads = await codexLoads(codex);
-  if (loads === 'missing') throw codexMissing();
+  // A Codex that can't load its settings can't confirm the removal, so bleib changes nothing.
   if (loads === 'broken') throw codexRefusedRemove();
   const { path, root, file } = await codexConfig(home);
+  if (loads === 'missing') {
+    // Without Codex, bleib still takes out its own block in its own spelling; anything else waits for Codex.
+    const before = await codexText(path, root);
+    const command = bleibEntryCommand('codex', before.text, server, args);
+    if (command !== undefined && codexCuttable(before.text, server, args)) {
+      await writeConfig(path, root, before.digest, cutSpans(before.text, codexEntrySpans(before.text, server, command, args)!));
+      return { file, removed: true };
+    }
+    if (codexConnectorEntries(before.text, args[2]!).length) throw codexMissing();
+    return { file, removed: false };
+  }
   const current = await codexServer(codex, server);
   const command = current?.transport?.command;
   if (typeof command !== 'string' || !isAbsolute(command) || JSON.stringify(current?.transport?.args) !== JSON.stringify(args)) {

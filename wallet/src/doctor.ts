@@ -1,7 +1,7 @@
 import { lstat, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
-import { appSettingsFile, bleibEntryCommand, readAppSettings, type ExtensionServer } from './client-connect.js';
+import { appSettingsFile, bleibEntryCommand, codexConnectorEntries, readAppSettings, type ExtensionServer } from './client-connect.js';
 import { callOwner } from './daemon.js';
 import { connectorArgs, hostRegistration } from './mcp-install.js';
 import { mcpClients, mcpHost, type McpBrowser, type McpClient } from './mcp-protocol.js';
@@ -71,6 +71,8 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
   if (walletReady) {
     let status: string | undefined;
     try {
+      // owner-status writes nothing from this process and doesn't reset the idle timer, though bleib serve may run
+      // its own lock-on-expiry inside the same serial queue while it answers.
       if ((await lstat(join(home, 'owner.sock'))).isSocket()) {
         const answer = await callOwner(home, { action: 'owner-status' }) as { unlocked?: unknown } | null;
         if (typeof answer?.unlocked === 'boolean') status = answer.unlocked ? 'unlocked' : 'locked';
@@ -114,7 +116,12 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
     try {
       text = await readAppSettings(settings.path, settings.root);
       for (const server of Object.keys(roots) as ExtensionServer[]) {
-        const entry = text === undefined ? undefined : bleibEntryCommand(client, text, server, connectorArgs(roots[server], client));
+        if (text === undefined) continue;
+        // Codex rewrites its file in its own spelling, so any table that starts this connector counts there.
+        const codex = client === 'codex' ? codexConnectorEntries(text, roots[server]) : [];
+        const entry = client === 'codex'
+          ? (codex.length ? codex.find(found => found.command)?.command ?? '' : undefined)
+          : bleibEntryCommand(client, text, server, connectorArgs(roots[server], client));
         if (entry !== undefined) entries[server] = entry;
       }
     } catch {
@@ -124,9 +131,15 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
     for (const server of Object.keys(entries) as ExtensionServer[]) {
       connected[server] ??= client;
       const edge = server === 'bleib-edge';
-      found.push(await isFile(entries[server]!)
-        ? `${ok}${app} is connected${edge ? ' for Edge' : ''} (${settings.file}).`
-        : `${check}${app} uses a Node.js that’s no longer installed. Run bleib connect ${client}${edge ? edgeFlags : ''} to update it.`);
+      const flags = edge ? edgeFlags : '';
+      const connector = join(roots[server], 'connector.cjs');
+      if (!await isFile(entries[server]!)) {
+        found.push(`${check}${app} uses a Node.js that’s no longer installed. Run bleib connect ${client}${flags} to update it.`);
+      } else if (!await isFile(connector)) {
+        found.push(`${check}${app} can’t reach bleib, because ${shown(connector)} is gone. Run bleib connect ${client}${flags}.`);
+      } else {
+        found.push(`${ok}${app} is connected${edge ? ' for Edge' : ''} (${settings.file}).`);
+      }
     }
     // Claude Code reads CLAUDE_CONFIG_DIR, so an entry in the default place doesn't count there.
     const override = env.CLAUDE_CONFIG_DIR;
@@ -163,7 +176,15 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
       const present = [];
       for (const file of manifests(browser)) if (await exists(file)) present.push(file);
       if (!present.length) {
-        lines.push(`${none}${name} has no bleib connection.`);
+        // An app connected through this browser can't reach bleib without its registration. Chrome and Firefox
+        // share one connector, so either one's registration serves the app.
+        const server: ExtensionServer = browser === 'edge' ? 'bleib-edge' : 'bleib-extension';
+        const user = browser === 'firefox' ? undefined : connected[server];
+        const shared = browser === 'chrome' && (await Promise.all(manifests('firefox').map(exists))).some(Boolean);
+        lines.push(user && !shared
+          ? `${check}${name} has no bleib connection, but ${mcpClients[user]} uses it. ` +
+            `Run bleib connect ${user}${browser === 'edge' ? edgeFlags : ' --browser chrome'}.`
+          : `${none}${name} has no bleib connection.`);
         continue;
       }
       let broken: string | undefined;

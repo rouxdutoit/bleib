@@ -94,6 +94,32 @@ describe.skipIf(process.platform !== 'linux')('bleib doctor', () => {
     expect((await doctorLines()).code).toBe(0);
   });
 
+  it('checks that the connector and a browser registration are still there', async () => {
+    expect((await run(['connect', 'cursor'])).code).toBe(0);
+    await rm(join(home, '.bleib-mcp', 'connector.cjs'));
+    const gone = await doctorLines();
+    expect(gone.code).toBe(1);
+    expect(gone.lines).toContain('Check   Cursor can’t reach bleib, because ~/.bleib-mcp/connector.cjs is gone. Run bleib connect cursor.');
+    expect((await run(['connect', 'cursor'])).code).toBe(0);
+    await rm(join(home, '.config'), { recursive: true });
+    const unregistered = await doctorLines();
+    expect(unregistered.code).toBe(1);
+    expect(unregistered.lines).toContain('Check   Chrome has no bleib connection, but Cursor uses it. Run bleib connect cursor --browser chrome.');
+    expect(unregistered.lines).toContain('—       Edge has no bleib connection.');
+  });
+
+  it('counts a Codex entry in any spelling that starts the connector', async () => {
+    const codexHome = join(home, '.codex');
+    await mkdir(codexHome);
+    const connector = join(home, '.bleib-mcp');
+    await mkdir(connector);
+    await writeFile(join(connector, 'connector.cjs'), '');
+    await writeFile(join(codexHome, 'config.toml'), '[mcp_servers.bleib-extension]\n' +
+      `command = ${JSON.stringify(process.execPath)}\nargs = [ ${JSON.stringify(join(connector, 'connector.cjs'))}, "stdio", ` +
+      `${JSON.stringify(connector)}, "codex" ]\n`);
+    expect((await doctorLines()).lines).toContain('OK      Codex CLI is connected (~/.codex/config.toml).');
+  });
+
   it('names the app to connect again when the browser connection is broken', async () => {
     expect((await run(['connect', 'cursor'])).code).toBe(0);
     await rm(join(home, '.bleib-mcp', 'chrome-host'));
@@ -123,6 +149,8 @@ describe.skipIf(process.platform !== 'linux')('bleib doctor', () => {
     await writeFile(join(codexHome, 'config.toml'), 'model = "x"\n\n[mcp_servers.bleib-extension]\n' +
       `command = ${JSON.stringify(process.execPath)}\nargs = [${args.map(value => JSON.stringify(value)).join(', ')}]\n`);
     const command = [process.execPath, join(connector, 'connector.cjs'), 'prompt-hook', connector, 'codex'].map(quote).join(' ');
+    await mkdir(connector, { recursive: true });
+    await writeFile(join(connector, 'connector.cjs'), '');
     await mkdir(join(home, '.codex'));
     await writeFile(join(home, '.codex', 'hooks.json'),
       JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command, timeout: 2 }] }] } }));
@@ -139,7 +167,9 @@ describe.skipIf(process.platform !== 'linux')('bleib doctor', () => {
     await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' });
 
     await writeFile(join(codexHome, 'hooks.json'), await readFile(join(home, '.codex', 'hooks.json')));
-    expect((await doctorLines({ CODEX_HOME: codexHome })).code).toBe(0);
+    // Only the browser registration is left to check, since this test never ran connect.
+    expect((await doctorLines({ CODEX_HOME: codexHome })).lines.filter(line => line.startsWith('Check'))).toEqual([
+      'Check   Chrome has no bleib connection, but Codex CLI uses it. Run bleib connect codex --browser chrome.']);
   });
 
   it('says whether bleib serve is running and locked', async () => {
@@ -165,6 +195,6 @@ describe.skipIf(process.platform !== 'linux')('bleib doctor', () => {
     expect(help.stdout.split('\n').some(line => line.startsWith('  doctor ') &&
       line.indexOf('Check bleib and your AI apps without changing anything') === 40)).toBe(true);
     expect(help.stdout).toContain('  disconnect <client> [--browser chrome|edge|firefox]\n' + ' '.repeat(40) +
-      'Remove bleib and its prompt hook from an AI app\n');
+      'Remove bleib, its prompt hook, rules and skill\n' + ' '.repeat(40) + 'from an AI app\n');
   });
 });

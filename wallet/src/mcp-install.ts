@@ -4,12 +4,12 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { appSettingsFile, bleibEntryCommand, codexHome, planExtensionClient, planExtensionRemoval, readAppSettings, realHome,
-  removeCodexClient, unreadableFile, type ExtensionServer } from './client-connect.js';
+import { appSettingsFile, bleibEntryCommand, codexCuttable, codexHome, codexState, connectorUsers, planExtensionClient,
+  planExtensionRemoval, readAppSettings, realHome, removeCodexClient, unreadableFile, type ExtensionServer } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
 import { codingClient, mcpClients, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
-import { cutPromptHooks, hasPromptHook, planPromptHook, planPromptHookRemoval } from './prompt-hooks.js';
+import { cutPromptHooks, hasPromptHook, planPromptHook, planPromptHookRemoval, promptHookFile } from './prompt-hooks.js';
 import { planRuleBlockRemoval, ruleFilePath } from './rules-file.js';
 import { shownPath } from './shown-path.js';
 import { applySkillPlan, planSkillFolder, skillFolderPath } from './skill-folder.js';
@@ -89,10 +89,12 @@ async function checkConnectionKey(path: string) {
   });
   if (!stat) return undefined;
   if (!stat.isFile() || stat.size !== 43 || (process.getuid && (stat.uid !== process.getuid() || (stat.mode & 0o077)))) {
-    throw new UserError('The connection key file must be private.');
+    throw new UserError(`The connection key file ${shownPath(path)} isn’t private, so run this command again with --rotate-key to replace it.`);
   }
   const stored = await readFile(path, 'utf8');
-  if (!/^[A-Za-z0-9_-]{43}$/u.test(stored)) throw new UserError('The connection key is invalid.');
+  if (!/^[A-Za-z0-9_-]{43}$/u.test(stored)) {
+    throw new UserError(`The connection key in ${shownPath(path)} is invalid, so run this command again with --rotate-key to replace it.`);
+  }
   return stored;
 }
 
@@ -100,7 +102,8 @@ async function checkConnectionKey(path: string) {
 // connect made the first one.
 async function connectionKey(path: string, rotate: boolean) {
   const key = randomBytes(32).toString('base64url');
-  const earlier = rotate ? await readFile(path, 'utf8').catch(() => undefined) : undefined;
+  // Only a regular file's key was ever bleib's; a link is replaced itself, never followed.
+  const earlier = rotate && (await lstat(path).catch(() => undefined))?.isFile() ? await readFile(path, 'utf8').catch(() => undefined) : undefined;
   let created = rotate;
   if (rotate) await replaceFile(path, key, 0o600);
   else {
@@ -110,7 +113,7 @@ async function connectionKey(path: string, rotate: boolean) {
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
   }
   const stored = await checkConnectionKey(path);
-  if (stored === undefined) throw new UserError('The connection key file must be private.');
+  if (stored === undefined) throw new UserError(`The connection key file ${shownPath(path)} is missing, so run this command again.`);
   return { key: stored, replaced: earlier !== undefined && earlier !== stored, created };
 }
 
@@ -162,6 +165,28 @@ async function planRuleRemoval(client: McpClient, home: string) {
   return { rules, skill };
 }
 
+// Whether this app still starts bleib's connector from this folder: an entry in its settings, in the active place or
+// the default one for Claude Code and Codex, or bleib's prompt hook. Anything unreadable counts as still used.
+async function connectorStillUsed(client: McpClient, home: string, root: string) {
+  const coding = codingClient.safeParse(client);
+  try {
+    if (coding.success && await hasPromptHook(coding.data, home, root)) return true;
+    const places = [await appSettingsFile(client, home)];
+    const real = await realHome(home);
+    if (client === 'claude-code') {
+      for (const path of [join(real, '.claude', '.config.json'), join(real, '.claude.json')]) places.push({ path, root: real, file: path });
+    }
+    if (client === 'codex') places.push({ path: join(real, '.codex', 'config.toml'), root: real, file: '' });
+    for (const place of places) {
+      const text = await readAppSettings(place.path, place.root).catch(() => undefined);
+      if (text !== undefined && connectorUsers(client, text, root).length) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 // Takes out exactly what connect put in the app: bleib's entry, the prompt hook --learn-rules added and the app's key.
 export async function disconnectMcp(clientInput: string | undefined, browserInput?: string, home = homedir(),
   connector?: string): Promise<DisconnectResult> {
@@ -198,11 +223,10 @@ export async function disconnectMcp(clientInput: string | undefined, browserInpu
     }
   }
   if (hook?.plan) hookRemoved = true;
-  for (const rule of shared.rules) await rule.apply();
-  if (shared.skill) await applySkillPlan(shared.skill);
-  // The key only opens bleib for this app's entry or hook, so it goes with them. Never through a link.
+  // The key only opens bleib for this app's entry or hook, so once neither is left it goes, whatever an earlier,
+  // interrupted run already took out. Never through a link.
   let key = false;
-  if (entry || hookRemoved) {
+  if (!await connectorStillUsed(client, home, root)) {
     const path = join(root, client + '.key');
     const info = await lstat(path).catch(() => undefined);
     if (info?.isFile()) {
@@ -210,12 +234,15 @@ export async function disconnectMcp(clientInput: string | undefined, browserInpu
       key = true;
     }
   }
+  for (const rule of shared.rules) await rule.apply();
+  if (shared.skill) await applySkillPlan(shared.skill);
   const hookFile = client === 'gemini' ? file : hook?.file;
   return { client, file, entry, hook: hookRemoved, ...(hookRemoved && hookFile && { hookFile }), key,
     rules: shared.rules.map(rule => rule.file), skill: Boolean(shared.skill) };
 }
 
-export type UninstallResult = { removed: string[]; registry: boolean };
+export type CodexLeftover = { reason: 'missing' | 'broken'; server: string; file: string; hookFile?: string };
+export type UninstallResult = { removed: string[]; registry: boolean; leftovers?: CodexLeftover[] };
 
 // A manifest bleib wrote for this browser: its name, description and launcher in bleib's connector folder.
 async function ownManifest(file: string, root: string, browser: McpBrowser) {
@@ -235,25 +262,40 @@ export async function uninstallMcp(home = homedir(), platform: NodeJS.Platform =
   const roots: Record<McpBrowser, string> = { chrome: join(home, '.bleib-mcp'), firefox: join(home, '.bleib-mcp'), edge: join(home, '.bleib-mcp-edge') };
   const servers: [ExtensionServer, string, string][] = [['bleib-extension', roots.chrome, ''], ['bleib-edge', roots.edge, ' --browser edge']];
   const left: string[] = [];
+  const manual: string[] = [];
+  const leftovers: CodexLeftover[] = [];
   const apps = new Set<string>();
   for (const client of Object.keys(mcpClients) as McpClient[]) {
     const settings = await appSettingsFile(client, home);
     const text = await readAppSettings(settings.path, settings.root);
     const coding = codingClient.safeParse(client);
     for (const [server, root, flag] of servers) {
-      let entry: boolean;
-      try { entry = text !== undefined && bleibEntryCommand(client, text, server, connectorArgs(root, client)) !== undefined; }
+      // Any entry that starts the connector from this folder still needs it, however it is spelled.
+      let users: string[];
+      try { users = text === undefined ? [] : connectorUsers(client, text, root); }
       catch { throw unreadableFile(settings.file); }
       // A prompt hook left behind would fail on every prompt once the connector is gone.
-      if (entry || (coding.success && await hasPromptHook(coding.data, home, root))) {
-        left.push(`bleib disconnect ${client}${flag}`);
-        apps.add(mcpClients[client]);
+      const hook = coding.success && await hasPromptHook(coding.data, home, root);
+      if (client === 'codex' && users.includes(server)) {
+        // disconnect can't take out an entry Codex must remove while Codex is missing or broken, so it stays behind.
+        const state = await codexState();
+        if (state === 'broken' || (state === 'missing' && !codexCuttable(text!, server, connectorArgs(root, client)))) {
+          const hookFile = hook ? shownPath((await promptHookFile('codex', home)).path, home) : undefined;
+          leftovers.push({ reason: state, server, file: settings.file, ...(hookFile && { hookFile }) });
+          users = users.filter(name => name !== server);
+          if (!users.length) continue;
+        }
       }
+      const others = users.filter(name => name !== server);
+      for (const name of others) manual.push(`the “${name}” entry from ${settings.file}`);
+      if (users.includes(server) || hook) left.push(`bleib disconnect ${client}${flag}`);
+      if (users.length || hook) apps.add(mcpClients[client]);
     }
   }
-  if (left.length) {
-    const list = (items: string[]) => items.length === 1 ? items[0] : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
-    throw new UserError(`bleib is still set up in ${list([...apps])}. Run ${list(left)} first, then run bleib uninstall again.`);
+  if (left.length || manual.length) {
+    const list = (items: string[]) => items.length === 1 ? items[0]! : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+    const steps = [...(left.length ? [`run ${list(left)}`] : []), ...(manual.length ? [`remove ${list(manual)}`] : [])].join(' and ');
+    throw new UserError(`bleib is still set up in ${list([...apps])}. ${steps[0]!.toUpperCase() + steps.slice(1)} first, then run bleib uninstall again.`);
   }
   const removed: string[] = [];
   let registry = false;
@@ -272,7 +314,7 @@ export async function uninstallMcp(home = homedir(), platform: NodeJS.Platform =
     await rm(root, { recursive: true, force: true });
     removed.push(shownPath(root, home));
   }
-  return { removed, registry };
+  return { removed, registry, ...(leftovers.length && { leftovers }) };
 }
 
 export async function installMcp(clientInput: string, options: {
@@ -309,10 +351,10 @@ export async function installMcp(clientInput: string, options: {
   await registerHost(root, runtime, browser, id, home, options.profile);
   const keyFile = join(root, client + '.key');
   // A new key is made only once the app's settings are saved, so a failed save leaves the earlier connection
-  // working instead of a dead one with no code to replace it. The earlier key is still checked before the app is touched.
+  // working instead of a dead one with no code to replace it.
+  // Without --rotate-key a key file that isn't right stops connect here; --rotate-key replaces it after the save.
   let kept: Awaited<ReturnType<typeof connectionKey>> | undefined;
-  if (options.rotate === true) await checkConnectionKey(keyFile);
-  else kept = await connectionKey(keyFile, false);
+  if (options.rotate !== true) kept = await connectionKey(keyFile, false);
   // The app's files last. If its settings can't be saved, the prompt hook goes back to how it was.
   await promptHook?.write();
   try {
@@ -328,5 +370,5 @@ export async function installMcp(clientInput: string, options: {
   const change = { status: app.status, file: app.file };
   // Nothing new for bleib: the app's entry and its key were already there, so the CLI keeps the code to itself.
   const alreadyConnected = !created && app.status === 'unchanged';
-  return { client, code: `bleib:${client}:${key}`, change, replacedKey: replaced, alreadyConnected };
+  return { client, code: `bleib:${client}:${key}`, change, replacedKey: replaced, alreadyConnected, hookAdded: Boolean(promptHook) };
 }

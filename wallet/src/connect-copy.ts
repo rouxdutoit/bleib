@@ -11,11 +11,15 @@ export const codexDisclosures: Record<Language, string> = {
 
 function opening(language: Language, app: string, change: ConnectChange, replacedKey: boolean) {
   const sheet = connectSheet(language, app);
+  // After --rotate-key the app uses the new code at once, and bleib takes a new code for a paired app only after
+  // the app is disconnected there.
+  const row = appPlace(language, app);
+  const button = extensionPlaces[language].disconnect;
   if (language === 'de') {
     const updated = change.status === 'updated' ? `bleib wurde in ${app} aktualisiert (${change.file}). ` : '';
     if (replacedKey) {
-      return updated + `bleib hat einen neuen Code für ${app} erstellt. Der alte Code funktioniert in bleib weiter, bis du diesen ` +
-        `einfügst oder ${app} dort trennst. Öffne in bleib ${sheet} und füge diesen Verbindungscode ein:`;
+      return updated + `${app} verwendet jetzt diesen neuen Code. Bis du ihn einfügst, akzeptiert bleib noch den alten Code. ` +
+        `Öffne in bleib ${row}, wähle ${button}, verbinde ${app} dann erneut und füge diesen Code ein:`;
     }
     return change.status === 'updated'
       ? updated + `Falls ${app} in bleib noch nicht verbunden ist, öffne in bleib ${sheet} und füge diesen Verbindungscode ein:`
@@ -23,8 +27,8 @@ function opening(language: Language, app: string, change: ConnectChange, replace
   }
   const updated = change.status === 'updated' ? `Updated bleib in ${app} (${change.file}). ` : '';
   if (replacedKey) {
-    return updated + `bleib made a new code for ${app}. The old code keeps working in bleib until you paste this one or ` +
-      `disconnect ${app} there. Open bleib → ${sheet}, and paste this connection code:`;
+    return updated + `${app} now uses this new code. Until you paste it, bleib still accepts the old code. ` +
+      `In bleib, open ${row}, choose ${button}, then connect it again and paste this code:`;
   }
   return change.status === 'updated'
     ? updated + `If ${app} isn’t connected in bleib yet, open bleib → ${sheet}, and paste this connection code:`
@@ -32,11 +36,14 @@ function opening(language: Language, app: string, change: ConnectChange, replace
 }
 
 // A repeat connect with nothing new: the code stays off the screen unless the person asks for it.
-export function alreadyConnected(language: Language, client: McpClient) {
+// hookAdded: --learn-rules set up the prompt hook in this run.
+export function alreadyConnected(language: Language, client: McpClient, hookAdded = false) {
   const app = mcpClients[client];
   return language === 'de'
-    ? `${app} ist bereits mit bleib verbunden. Um den Verbindungscode noch einmal zu sehen, ergänze --show-code.\n`
-    : `${app} is already connected to bleib. To see its connection code again, add --show-code.\n`;
+    ? `${app} ist bereits mit bleib verbunden${hookAdded ? ', und der Prompt-Hook ist jetzt eingerichtet' : ''}. ` +
+      'Um den Verbindungscode noch einmal zu sehen, ergänze --show-code.\n'
+    : `${app} is already connected to bleib${hookAdded ? ', and its prompt hook is now set up' : ''}. ` +
+      'To see its connection code again, add --show-code.\n';
 }
 
 // The words around the connection code, for standard error; the code goes alone to standard output.
@@ -94,8 +101,21 @@ export function disconnectMessage(language: Language, client: McpClient,
 }
 
 // What uninstall took off this computer, and the step only bleib itself can take.
-export function uninstallMessage(language: Language, result: { removed: string[]; registry: boolean }) {
+export function uninstallMessage(language: Language, result: {
+  removed: string[]; registry: boolean; leftovers?: { reason: 'missing' | 'broken'; server: string; file: string; hookFile?: string }[];
+}) {
   const de = language === 'de';
+  // What bleib couldn't take out of Codex without a working Codex, with where it is.
+  const leftovers = (result.leftovers ?? []).map(({ reason, server, file, hookFile }) => {
+    if (de) {
+      const why = reason === 'missing' ? 'Codex CLI ist nicht installiert' : 'Codex kann seine Einstellungen nicht laden';
+      return ` ${why}, deshalb steht der Eintrag „${server}“ noch in ${file}${hookFile ? ` und der Prompt-Hook in ${hookFile}` : ''}. ` +
+        `Entferne ${hookFile ? 'beides' : 'ihn'} dort selbst.`;
+    }
+    const why = reason === 'missing' ? 'Codex CLI isn’t installed' : 'Codex can’t load its settings';
+    return ` ${why}, so bleib left its “${server}” entry in ${file}${hookFile ? ` and its prompt hook in ${hookFile}` : ''}. ` +
+      `Remove ${hookFile ? 'them' : 'it'} there yourself.`;
+  }).join('');
   const place = [extensionPlaces[language].settings, extensionPlaces[language].ais].join(' → ');
   const done = result.removed.length
     ? (de ? `bleib wurde von diesem Computer entfernt (${result.removed.join(', ')}).` : `Removed bleib from this computer (${result.removed.join(', ')}).`)
@@ -106,5 +126,5 @@ export function uninstallMessage(language: Language, result: { removed: string[]
     : ' bleib uninstall doesn’t remove the browser entries in the Windows registry yet. Delete dev.bleib.mcp under ' +
       'HKCU\\Software\\…\\NativeMessagingHosts yourself.';
   const closing = de ? ` Entferne die Apps auch in bleib unter ${place}.` : ` Also remove the apps in bleib → ${place}.`;
-  return done + registry + closing + '\n';
+  return done + leftovers + registry + closing + '\n';
 }

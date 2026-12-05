@@ -145,7 +145,8 @@ describe.skipIf(process.platform !== 'linux')('bleib disconnect', () => {
     expect(result.stdout).toContain('Cursor has no bleib entry in ~/.cursor/mcp.json.');
     expect(await read('.cursor/mcp.json')).toBe(owner);
     expect(await read('.cursor/hooks.json')).toBe(hooks);
-    expect(await exists('.bleib-mcp/cursor.key')).toBe(true);
+    // Nothing in Cursor starts bleib's connector any more, so its key goes.
+    expect(await exists('.bleib-mcp/cursor.key')).toBe(false);
 
     // The Edge connection's hook is not the Chrome connection's.
     await rm(at('.cursor'), { recursive: true });
@@ -240,6 +241,25 @@ describe.skipIf(process.platform !== 'linux')('bleib disconnect', () => {
     expect(chrome.stdout).toBe(removed('Claude Code', '~/.claude.json and its rules in ~/.claude/CLAUDE.md'));
     expect(await read('.claude/CLAUDE.md')).toBe('');
     expect(await read('.claude/skills/bleib-rules/SKILL.md')).toBe('someone else’s skill');
+  });
+
+  it('removes a key nothing uses any more, even after an interrupted run, and keeps one still in use', async () => {
+    expect((await run(['connect', 'cursor'])).code).toBe(0);
+    // An earlier run took the entry out but stopped before the key.
+    const config = at('.cursor/mcp.json');
+    const settings = JSON.parse(await read('.cursor/mcp.json'));
+    delete settings.mcpServers;
+    await writeFile(config, canonical(settings));
+    const result = await run(['disconnect', 'cursor']);
+    expect(result.stdout).toContain('Cursor has no bleib entry in ~/.cursor/mcp.json.');
+    expect(await exists('.bleib-mcp/cursor.key')).toBe(false);
+
+    // Claude Code connected in its default place keeps its key when disconnect looks in another CLAUDE_CONFIG_DIR.
+    expect((await run(['connect', 'claude-code'])).code).toBe(0);
+    const custom = join(root, 'claude');
+    await mkdir(custom);
+    expect((await run(['disconnect', 'claude-code'], { CLAUDE_CONFIG_DIR: custom })).stdout).toContain('has no bleib entry');
+    expect(await exists('.bleib-mcp/claude-code.key')).toBe(true);
   });
 
   it('names the apps it knows and changes nothing for an unreadable file', async () => {

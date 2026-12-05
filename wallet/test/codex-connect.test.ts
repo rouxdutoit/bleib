@@ -472,13 +472,13 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect((await run(['disconnect', 'codex'])).stdout).toBe(noEntryLine());
   });
 
-  it('changes nothing on disconnect when Codex CLI is missing or refuses', async () => {
+  it('takes out bleib’s own block without Codex, and changes nothing while Codex refuses', async () => {
+    const noCodex = { PATH: join(ctx.root, 'no-codex-here') };
     await writeFile(ctx.config, original);
     expect((await run(['connect', 'codex', '--learn-rules'])).code).toBe(0);
     const connected = await read();
     const hooks = await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8');
-    const missing = await run(['disconnect', 'codex'], { PATH: join(ctx.root, 'no-codex-here') });
-    expect(missing).toMatchObject({ code: 1, stdout: '', stderr: 'Codex CLI isn’t installed. Install it, then run this command again.\n' });
+    // Codex installed but its settings don't load: nothing changes.
     const broken = connected + '\n[mcp_servers.other]\ncommand = "/twice"\n';
     await writeFile(ctx.config, broken);
     const refused = await run(['disconnect', 'codex']);
@@ -487,6 +487,45 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await read()).toBe(broken);
     expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toBe(hooks);
     expect(await readdir(join(ctx.home, '.bleib-mcp'))).toContain('codex.key');
+    // Codex uninstalled: bleib's block in its own spelling still comes out, byte for byte.
+    await writeFile(ctx.config, connected);
+    const missing = await run(['disconnect', 'codex'], noCodex);
+    expect(missing.code).toBe(0);
+    expect(missing.stdout).toBe(removedLine().replace(`(${ctx.config})`, `(${ctx.config} and its prompt hook)`));
+    expect(await read()).toBe(original);
+    expect(await readdir(join(ctx.home, '.bleib-mcp'))).not.toContain('codex.key');
+    expect((await run(['uninstall'], noCodex)).code).toBe(0);
+  });
+
+  it('lets uninstall go ahead past an entry only Codex could remove while Codex is missing', async () => {
+    const noCodex = { PATH: join(ctx.root, 'no-codex-here') };
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex'])).code).toBe(0);
+    // Spaced by hand, so only Codex can remove it.
+    const edited = (await read()).replace(/^args = \[(".*\.bleib-mcp.*)\]$/mu, 'args = [ $1 ]');
+    expect(edited).toContain('args = [ "');
+    await writeFile(ctx.config, edited);
+    const blocked = await run(['uninstall']);
+    expect(blocked).toMatchObject({ code: 1, stderr: 'bleib is still set up in Codex CLI. Run bleib disconnect codex first, ' +
+      'then run bleib uninstall again.\n' });
+    const disconnect = await run(['disconnect', 'codex'], noCodex);
+    expect(disconnect).toMatchObject({ code: 1, stderr: 'Codex CLI isn’t installed. Install it, then run this command again.\n' });
+    const result = await run(['uninstall'], noCodex);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`Codex CLI isn’t installed, so bleib left its “bleib-extension” entry in ${ctx.config}. Remove it there yourself.`);
+    expect(await read()).toBe(edited);
+    expect(await readdir(ctx.home)).not.toContain('.bleib-mcp');
+  });
+
+  it('keeps the connector while any Codex table starts it', async () => {
+    const connector = join(ctx.home, '.bleib-mcp');
+    await mkdir(connector, { mode: 0o700 });
+    await writeFile(join(connector, 'connector.cjs'), '');
+    await writeFile(ctx.config, original + `\n[mcp_servers.my-bleib]\ncommand = "/usr/bin/node"\nargs = [ "${connector}/connector.cjs", "stdio" ]\n`);
+    const result = await run(['uninstall']);
+    expect(result).toMatchObject({ code: 1, stderr: `bleib is still set up in Codex CLI. Remove the “my-bleib” entry from ${ctx.config} ` +
+      'first, then run bleib uninstall again.\n' });
+    expect(await readdir(connector)).toEqual(['connector.cjs']);
   });
 
   // (f) if Codex cannot load the result, the original bytes come back.
