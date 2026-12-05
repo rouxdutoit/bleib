@@ -377,7 +377,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             parts: [Boolean(head), Boolean(title), Boolean(sub), Boolean(tile), Boolean(primary)],
             padding: [computed.paddingTop, computed.paddingLeft], radius: computed.borderBottomLeftRadius,
             title: title && getComputedStyle(title).fontWeight, sub: sub && getComputedStyle(sub).lineHeight,
-            tile: tile && getComputedStyle(tile).borderRadius, primary: primary && getComputedStyle(primary).paddingInlineStart }));
+            tile: tile && getComputedStyle(tile).borderRadius, primary: primary && getComputedStyle(primary).paddingInlineStart,
+            buttons: [...node.querySelectorAll('button')].map(control => control.outerHTML.slice(0, 160)) }));
         }
       }
       if (node.matches('.site-composer') && (parseFloat(computed.minHeight) !== pixels('target-large') ||
