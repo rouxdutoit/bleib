@@ -78,7 +78,7 @@ export async function publish(path: string, bytes: Uint8Array | string, replace 
   }
 }
 
-async function initialized(home: string) {
+export async function initialized(home: string) {
   try {
     await stat(walletFile(home));
     return true;
