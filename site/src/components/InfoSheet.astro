@@ -1,0 +1,120 @@
+---
+/**
+ * A short explainer in a modal <dialog>: a bottom sheet on narrow screens, a centred panel on wide ones.
+ * Opened only by links marked `data-sheet` (scripts/info-sheet.ts); without JavaScript those links go to `more.href`.
+ */
+import CloseButton from './CloseButton.astro';
+import CtaButton from './CtaButton.astro';
+import { icon, type IconName } from './icons';
+import type { Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
+
+interface Props {
+  lang: Lang;
+  id: string;
+  title: string;
+  intro?: string;
+  rows: ReadonlyArray<{ symbol: IconName; title: string; text: string }>;
+  note?: string;
+  more: { label: string; href: string };
+}
+const { lang, id, title, intro, rows, note, more } = Astro.props;
+const close = lang === 'de' ? 'Schließen' : 'Close';
+---
+
+<dialog class="info-sheet" id={`sheet-${id}`} aria-labelledby={`sheet-${id}-title`} data-info-sheet>
+  <div class="sheet-body">
+    <div class="sheet-grab" data-sheet-grab aria-hidden="true"><span></span></div>
+    <header class="sheet-head">
+      <h2 class="sheet-title" id={`sheet-${id}-title`}>{title}</h2>
+      <CloseButton size="sheet" label={close} data-sheet-close />
+    </header>
+    {intro && <p class="sheet-intro">{intro}</p>}
+    <ul class="sheet-rows" role="list">
+      {rows.map(({ symbol, title: rowTitle, text }) => (
+        <li>
+          <span class="row-tile" set:html={icon(symbol)} />
+          <p class="row-text"><strong>{rowTitle}</strong><span>{text}</span></p>
+        </li>
+      ))}
+    </ul>
+    {note && <p class="sheet-note">{note}</p>}
+    <footer class="sheet-foot"><CtaButton href={more.href}>{more.label}</CtaButton></footer>
+  </div>
+</dialog>
+
+<style>
+  .info-sheet {
+    --row-title: .9375rem;
+    --row-sub: .875rem;
+    --row-lh: 1.35;
+    --row-gap: .125rem;
+    --row-tile: calc((var(--row-title) + var(--row-sub)) * var(--row-lh) + var(--row-gap));
+    inline-size: min(26rem, 100% - 2rem);
+    max-inline-size: none;
+    max-block-size: min(40rem, 100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 1.25rem;
+    background: var(--restart-input);
+    color: var(--ink);
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / .18);
+    overscroll-behavior: contain;
+  }
+  .info-sheet::backdrop { background: rgb(0 0 0 / .32); }
+
+  .sheet-body {
+    display: grid;
+    gap: 1rem;
+    max-block-size: inherit;
+    padding: 1.25rem 1.25rem 1.5rem;
+    overflow-y: auto;
+  }
+  .sheet-grab { display: none; }
+
+  .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .sheet-title { margin: 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+  .sheet-intro, .sheet-note { margin: 0; color: var(--muted); font-size: .9375rem; line-height: 1.45; }
+
+  .sheet-rows { display: grid; gap: .875rem; margin: 0; padding: 0; list-style: none; }
+  .sheet-rows li { display: grid; grid-template-columns: var(--row-tile) minmax(0, 1fr); align-items: start; gap: .75rem; }
+  .sheet-rows .row-tile { color: var(--ink); }
+  .sheet-rows .row-tile :global(svg) { inline-size: 1.125rem; block-size: 1.125rem; }
+  .sheet-rows p { margin: 0; }
+  .sheet-rows strong { font-size: var(--row-title); font-weight: 580; line-height: var(--row-lh); }
+  .sheet-rows span { color: var(--muted); font-size: var(--row-sub); line-height: var(--row-lh); }
+
+  .sheet-foot { display: flex; justify-content: center; padding-block-start: .25rem; }
+  .sheet-foot :global(.cta-button) { min-block-size: 2.5rem; font-size: .9375rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .info-sheet[open] { animation: sheet-settle 260ms cubic-bezier(.2, .8, .3, 1); }
+    .info-sheet[open]::backdrop { animation: sheet-fade 200ms ease-out; }
+    @keyframes sheet-settle { from { opacity: 0; translate: 0 .5rem; scale: .98; } }
+    @keyframes sheet-fade { from { opacity: 0; } }
+  }
+
+  @media (width < 40rem) {
+    .info-sheet {
+      inline-size: 100%;
+      max-block-size: calc(100dvh - 2.5rem);
+      margin: auto 0 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+    .sheet-body { padding: .375rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); }
+    .sheet-grab { display: grid; place-items: center; block-size: 1.25rem; margin-block-end: -.5rem; cursor: grab; touch-action: none; }
+    .sheet-grab span { inline-size: 2.25rem; block-size: .3125rem; border-radius: 1rem; background: var(--restart-line); }
+    .sheet-head { touch-action: none; }
+    .sheet-foot { justify-content: flex-start; }
+    @media (prefers-reduced-motion: no-preference) {
+      .info-sheet[open] { animation: sheet-rise 320ms cubic-bezier(.2, .8, .3, 1); }
+      @keyframes sheet-rise { from { translate: 0 100%; } }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .info-sheet { border: 1px solid CanvasText; }
+  }
+</style>

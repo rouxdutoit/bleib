@@ -358,6 +358,7 @@ const en: Docs = {
     cta: { label: 'Report a vulnerability', href: SECURITY_MAIL },
     sections: [
       {
+        id: 'encryption',
         h: 'Encrypted on your device',
         blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Only your passphrase or passkey opens them. No bleib server ever receives your memory.' }],
       },
@@ -1022,6 +1023,7 @@ const de: Docs = {
     cta: { label: 'Sicherheitslücke melden', href: SECURITY_MAIL },
     sections: [
       {
+        id: 'encryption',
         h: 'Verschlüsselt auf deinem Gerät',
         blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Nur deine Passphrase oder dein Passkey öffnet sie. Kein bleib-Server erhält je dein Gedächtnis.' }],
       },
