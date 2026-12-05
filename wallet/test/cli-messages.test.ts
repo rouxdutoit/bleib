@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,13 +83,42 @@ it.skipIf(process.platform !== 'linux')('prints the connection code alone on std
   expect(english.stderr).toBe('Claude Code is ready for bleib. To finish, open bleib → Settings → AIs and Tools → Connect an app → ' +
     'Claude Code, and paste this connection code:\n\n\nThen restart Claude Code. Keep the code private.\n');
 
-  const german = await run(connect, { LANG: 'de_DE.UTF-8' });
+  // A repeat shows the code again only with --show-code.
+  const german = await run([...connect, '--show-code'], { LANG: 'de_DE.UTF-8' });
   expect(german.stdout).toBe(english.stdout);
   expect(german.stderr).toBe('Claude Code ist für bleib bereit. Öffne zum Abschluss in bleib Einstellungen → KIs und Programme → ' +
     'App verbinden → Claude Code und füge diesen Verbindungscode ein:\n\n\nStarte danach Claude Code neu. Behalte den Code für dich.\n');
   // LC_ALL wins over LANG, as in every gettext program.
-  expect((await run(connect, { LC_ALL: 'C.UTF-8', LANG: 'de_DE.UTF-8' })).stderr).toBe(english.stderr);
-  expect((await run([...connect, '--rotate-key'], { LANG: 'de_DE.UTF-8' })).stderr.split('\n')[0]).toBe(
-    'Claude Code hat einen neuen Verbindungscode, deshalb funktioniert eine frühere Verbindung mit bleib nicht mehr. ' +
-    'Um sie zu ersetzen, öffne in bleib Einstellungen → KIs und Programme → App verbinden → Claude Code und füge diesen Verbindungscode ein:');
+  expect((await run([...connect, '--show-code'], { LC_ALL: 'C.UTF-8', LANG: 'de_DE.UTF-8' })).stderr).toBe(english.stderr);
+  const rotated = await run([...connect, '--rotate-key'], { LANG: 'de_DE.UTF-8' });
+  expect(rotated.stdout).toMatch(/^bleib:claude-code:[A-Za-z0-9_-]{43}\n$/u);
+  expect(rotated.stdout).not.toBe(english.stdout);
+  expect(rotated.stderr.split('\n')[0]).toBe(
+    'bleib hat einen neuen Code für Claude Code erstellt. Der alte Code funktioniert in bleib weiter, bis du diesen einfügst oder ' +
+    'Claude Code dort trennst. Öffne in bleib Einstellungen → KIs und Programme → App verbinden → Claude Code und füge diesen Verbindungscode ein:');
+});
+
+it.skipIf(process.platform !== 'linux')('keeps the code of an app that is already connected off the screen unless asked', async () => {
+  const connect = ['connect', 'cursor', '--browser-profile', join(root, 'Chrome')];
+  const first = await run(connect, { LANG: 'en_US.UTF-8' });
+  expect(first.stdout).toMatch(/^bleib:cursor:[A-Za-z0-9_-]{43}\n$/u);
+  const repeat = await run(connect, { LANG: 'en_US.UTF-8' });
+  expect(repeat).toEqual({ code: 0, stdout: '',
+    stderr: 'Cursor is already connected to bleib. To see its connection code again, add --show-code.\n' });
+  expect((await run(connect, { LANG: 'de_DE.UTF-8' })).stderr).toBe(
+    'Cursor ist bereits mit bleib verbunden. Um den Verbindungscode noch einmal zu sehen, ergänze --show-code.\n');
+  const shown = await run([...connect, '--show-code'], { LANG: 'en_US.UTF-8' });
+  expect(shown.stdout).toBe(first.stdout);
+  expect(shown.stderr.startsWith('Cursor is ready for bleib.')).toBe(true);
+  // A Node.js update changes bleib's entry, so the code comes with the update notice.
+  const config = join(home, '.cursor', 'mcp.json');
+  const settings = JSON.parse(await readFile(config, 'utf8'));
+  settings.mcpServers['bleib-extension'].command = '/old/node/bin/node';
+  await writeFile(config, JSON.stringify(settings));
+  expect((await run(connect, { LANG: 'en_US.UTF-8' })).stdout).toBe(first.stdout);
+  const rotated = await run([...connect, '--rotate-key'], { LANG: 'en_US.UTF-8' });
+  expect(rotated.stdout).toMatch(/^bleib:cursor:[A-Za-z0-9_-]{43}\n$/u);
+  expect(rotated.stdout).not.toBe(first.stdout);
+  expect(rotated.stderr.startsWith('bleib made a new code for Cursor. The old code keeps working in bleib until you paste this one ' +
+    'or disconnect Cursor there. Open bleib → Settings → AIs and Tools → Connect an app → Cursor, and paste this connection code:\n\n')).toBe(true);
 });

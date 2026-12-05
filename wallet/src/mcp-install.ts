@@ -4,11 +4,15 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { planExtensionClient, planExtensionRemoval, removeCodexClient } from './client-connect.js';
+import { appSettingsFile, bleibEntryCommand, codexHome, planExtensionClient, planExtensionRemoval, readAppSettings, realHome,
+  removeCodexClient, unreadableFile, type ExtensionServer } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
 import { codingClient, mcpClients, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
-import { cutPromptHooks, planPromptHook, planPromptHookRemoval } from './prompt-hooks.js';
+import { cutPromptHooks, hasPromptHook, planPromptHook, planPromptHookRemoval } from './prompt-hooks.js';
+import { planRuleBlockRemoval, ruleFilePath } from './rules-file.js';
+import { shownPath } from './shown-path.js';
+import { applySkillPlan, planSkillFolder, skillFolderPath } from './skill-folder.js';
 
 const firefoxId = 'bleib@bleib.dev';
 const exec = promisify(execFile);
@@ -52,13 +56,15 @@ function launcher(command: string[], windows: boolean) {
   return '#!/bin/sh\nexec ' + command.map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(' ') + ' "$@"\n';
 }
 
+const hostDescription = 'Connect bleib to local AI apps';
+
 async function registerHost(root: string, runtime: string, browser: McpBrowser, id: string, home: string, profile?: string) {
   const registration = hostRegistration(browser, home, process.platform, process.env.XDG_CONFIG_HOME, profile);
   const windows = 'key' in registration;
   const caller = browser === 'firefox' ? id : `chrome-extension://${id}/`;
   const path = join(root, browser + (windows ? '.cmd' : '-host'));
   const manifest = JSON.stringify({
-    name: mcpHost, description: 'Connect bleib to local AI apps', path, type: 'stdio',
+    name: mcpHost, description: hostDescription, path, type: 'stdio',
     ...(browser === 'firefox' ? { allowed_extensions: [caller] } : { allowed_origins: [caller] }),
   }, null, 2) + '\n';
   await replaceFile(path, launcher([process.execPath, runtime, 'host', root, caller, '--managed-home', home], windows), 0o700);
@@ -90,18 +96,22 @@ async function checkConnectionKey(path: string) {
   return stored;
 }
 
-// The app's connection key; replaced says a key from an earlier connect gave way to a new one.
+// The app's connection key; replaced says a key from an earlier connect gave way to a new one, created that this
+// connect made the first one.
 async function connectionKey(path: string, rotate: boolean) {
   const key = randomBytes(32).toString('base64url');
   const earlier = rotate ? await readFile(path, 'utf8').catch(() => undefined) : undefined;
+  let created = rotate;
   if (rotate) await replaceFile(path, key, 0o600);
   else {
-    try { await writeFile(path, key, { flag: 'wx', mode: 0o600 }); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+    try {
+      await writeFile(path, key, { flag: 'wx', mode: 0o600 });
+      created = true;
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
   }
   const stored = await checkConnectionKey(path);
   if (stored === undefined) throw new UserError('The connection key file must be private.');
-  return { key: stored, replaced: earlier !== undefined && earlier !== stored };
+  return { key: stored, replaced: earlier !== undefined && earlier !== stored, created };
 }
 
 function mcpBrowser(browser = 'chrome'): McpBrowser {
@@ -117,7 +127,40 @@ export function connectorArgs(root: string, client: McpClient) {
   return [join(root, 'connector.cjs'), 'stdio', root, client];
 }
 
-export type DisconnectResult = { client: McpClient; file: string; entry: boolean; hook: boolean; hookFile?: string; key: boolean };
+export type DisconnectResult = {
+  client: McpClient; file: string; entry: boolean; hook: boolean; hookFile?: string; key: boolean; rules: string[]; skill: boolean;
+};
+
+// Whether the app still has bleib's entry for the other browser's connector, so its shared rules stay.
+async function otherConnection(client: McpClient, browser: McpBrowser, home: string) {
+  const other: McpBrowser = browser === 'edge' ? 'chrome' : 'edge';
+  try {
+    const settings = await appSettingsFile(client, home);
+    const text = await readAppSettings(settings.path, settings.root);
+    return text !== undefined && bleibEntryCommand(client, text, extensionServer(other), connectorArgs(connectorHome(other), client)) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+// bleib's managed rule block and bleib-rules skill for a coding app, read and planned, nothing written yet.
+async function planRuleRemoval(client: McpClient, home: string) {
+  const coding = codingClient.safeParse(client);
+  if (!coding.success) return { rules: [], skill: undefined };
+  const real = await realHome(home);
+  const paths = [ruleFilePath(coding.data, real)];
+  // The rules sync writes ~/.codex/AGENTS.md, and Codex itself reads AGENTS.md in CODEX_HOME.
+  if (coding.data === 'codex') paths.unshift(join(await codexHome(home), 'AGENTS.md'));
+  const rules = [];
+  for (const path of new Set(paths)) {
+    const plan = await planRuleBlockRemoval(path, shownPath(path, real));
+    if (plan) rules.push(plan);
+  }
+  const folder = skillFolderPath(coding.data, real);
+  // A bleib-rules skill bleib didn't write isn't bleib's to remove.
+  const skill = folder ? await planSkillFolder(folder, undefined).catch(() => undefined) : undefined;
+  return { rules, skill };
+}
 
 // Takes out exactly what connect put in the app: bleib's entry, the prompt hook --learn-rules added and the app's key.
 export async function disconnectMcp(clientInput: string | undefined, browserInput?: string, home = homedir(),
@@ -131,6 +174,8 @@ export async function disconnectMcp(clientInput: string | undefined, browserInpu
   const args = connectorArgs(root, client);
   // Read everything first, so a file bleib can't read stops disconnect before anything changes.
   const hook = client === 'claude-desktop' || client === 'gemini' ? undefined : await planPromptHookRemoval(client, home, root);
+  // The rule block and skill serve every browser's connection to the app, so they stay while another one is left.
+  const shared = await otherConnection(client, browser, home) ? { rules: [], skill: undefined } : await planRuleRemoval(client, home);
   let file: string;
   let entry: boolean;
   let hookRemoved = false;
@@ -153,6 +198,8 @@ export async function disconnectMcp(clientInput: string | undefined, browserInpu
     }
   }
   if (hook?.plan) hookRemoved = true;
+  for (const rule of shared.rules) await rule.apply();
+  if (shared.skill) await applySkillPlan(shared.skill);
   // The key only opens bleib for this app's entry or hook, so it goes with them. Never through a link.
   let key = false;
   if (entry || hookRemoved) {
@@ -164,7 +211,68 @@ export async function disconnectMcp(clientInput: string | undefined, browserInpu
     }
   }
   const hookFile = client === 'gemini' ? file : hook?.file;
-  return { client, file, entry, hook: hookRemoved, ...(hookRemoved && hookFile && { hookFile }), key };
+  return { client, file, entry, hook: hookRemoved, ...(hookRemoved && hookFile && { hookFile }), key,
+    rules: shared.rules.map(rule => rule.file), skill: Boolean(shared.skill) };
+}
+
+export type UninstallResult = { removed: string[]; registry: boolean };
+
+// A manifest bleib wrote for this browser: its name, description and launcher in bleib's connector folder.
+async function ownManifest(file: string, root: string, browser: McpBrowser) {
+  const info = await lstat(file).catch(() => undefined);
+  if (!info?.isFile()) return false;
+  try {
+    const manifest = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+    return manifest.name === mcpHost && manifest.description === hostDescription && manifest.type === 'stdio' &&
+      manifest.path === join(root, browser + '-host');
+  } catch {
+    return false;
+  }
+}
+
+// Takes bleib's connector folders and its browser registrations off this computer, once no app uses them.
+export async function uninstallMcp(home = homedir(), platform: NodeJS.Platform = process.platform): Promise<UninstallResult> {
+  const roots: Record<McpBrowser, string> = { chrome: join(home, '.bleib-mcp'), firefox: join(home, '.bleib-mcp'), edge: join(home, '.bleib-mcp-edge') };
+  const servers: [ExtensionServer, string, string][] = [['bleib-extension', roots.chrome, ''], ['bleib-edge', roots.edge, ' --browser edge']];
+  const left: string[] = [];
+  const apps = new Set<string>();
+  for (const client of Object.keys(mcpClients) as McpClient[]) {
+    const settings = await appSettingsFile(client, home);
+    const text = await readAppSettings(settings.path, settings.root);
+    const coding = codingClient.safeParse(client);
+    for (const [server, root, flag] of servers) {
+      let entry: boolean;
+      try { entry = text !== undefined && bleibEntryCommand(client, text, server, connectorArgs(root, client)) !== undefined; }
+      catch { throw unreadableFile(settings.file); }
+      // A prompt hook left behind would fail on every prompt once the connector is gone.
+      if (entry || (coding.success && await hasPromptHook(coding.data, home, root))) {
+        left.push(`bleib disconnect ${client}${flag}`);
+        apps.add(mcpClients[client]);
+      }
+    }
+  }
+  if (left.length) {
+    const list = (items: string[]) => items.length === 1 ? items[0] : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+    throw new UserError(`bleib is still set up in ${list([...apps])}. Run ${list(left)} first, then run bleib uninstall again.`);
+  }
+  const removed: string[] = [];
+  let registry = false;
+  for (const browser of ['chrome', 'edge', 'firefox'] as const) {
+    const registration = hostRegistration(browser, home, platform, process.env.XDG_CONFIG_HOME);
+    // TODO: remove bleib's HKCU NativeMessagingHosts keys on Windows; until then the message says to.
+    if ('key' in registration) { registry = true; continue; }
+    for (const file of registration.files) {
+      if (!await ownManifest(file, roots[browser], browser)) continue;
+      await rm(file, { force: true });
+      removed.push(shownPath(file, home));
+    }
+  }
+  for (const root of new Set(Object.values(roots))) {
+    if (!(await lstat(root).catch(() => undefined))?.isDirectory()) continue;
+    await rm(root, { recursive: true, force: true });
+    removed.push(shownPath(root, home));
+  }
+  return { removed, registry };
 }
 
 export async function installMcp(clientInput: string, options: {
@@ -216,7 +324,9 @@ export async function installMcp(clientInput: string, options: {
     throw error;
   }
   // replaceFile is atomic: if the rotation itself fails, the earlier key is still in place.
-  const { key, replaced } = kept ?? await connectionKey(keyFile, true);
+  const { key, replaced, created } = kept ?? await connectionKey(keyFile, true);
   const change = { status: app.status, file: app.file };
-  return { client, code: `bleib:${client}:${key}`, change, replacedKey: replaced };
+  // Nothing new for bleib: the app's entry and its key were already there, so the CLI keeps the code to itself.
+  const alreadyConnected = !created && app.status === 'unchanged';
+  return { client, code: `bleib:${client}:${key}`, change, replacedKey: replaced, alreadyConnected };
 }

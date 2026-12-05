@@ -14,8 +14,8 @@ function opening(language: Language, app: string, change: ConnectChange, replace
   if (language === 'de') {
     const updated = change.status === 'updated' ? `bleib wurde in ${app} aktualisiert (${change.file}). ` : '';
     if (replacedKey) {
-      return updated + `${app} hat einen neuen Verbindungscode, deshalb funktioniert eine frühere Verbindung mit bleib nicht mehr. ` +
-        `Um sie zu ersetzen, öffne in bleib ${sheet} und füge diesen Verbindungscode ein:`;
+      return updated + `bleib hat einen neuen Code für ${app} erstellt. Der alte Code funktioniert in bleib weiter, bis du diesen ` +
+        `einfügst oder ${app} dort trennst. Öffne in bleib ${sheet} und füge diesen Verbindungscode ein:`;
     }
     return change.status === 'updated'
       ? updated + `Falls ${app} in bleib noch nicht verbunden ist, öffne in bleib ${sheet} und füge diesen Verbindungscode ein:`
@@ -23,12 +23,20 @@ function opening(language: Language, app: string, change: ConnectChange, replace
   }
   const updated = change.status === 'updated' ? `Updated bleib in ${app} (${change.file}). ` : '';
   if (replacedKey) {
-    return updated + `${app} has a new connection code, so an earlier connection to bleib stops working. ` +
-      `To replace it, open bleib → ${sheet}, and paste this connection code:`;
+    return updated + `bleib made a new code for ${app}. The old code keeps working in bleib until you paste this one or ` +
+      `disconnect ${app} there. Open bleib → ${sheet}, and paste this connection code:`;
   }
   return change.status === 'updated'
     ? updated + `If ${app} isn’t connected in bleib yet, open bleib → ${sheet}, and paste this connection code:`
     : `${app} is ready for bleib. To finish, open bleib → ${sheet}, and paste this connection code:`;
+}
+
+// A repeat connect with nothing new: the code stays off the screen unless the person asks for it.
+export function alreadyConnected(language: Language, client: McpClient) {
+  const app = mcpClients[client];
+  return language === 'de'
+    ? `${app} ist bereits mit bleib verbunden. Um den Verbindungscode noch einmal zu sehen, ergänze --show-code.\n`
+    : `${app} is already connected to bleib. To see its connection code again, add --show-code.\n`;
 }
 
 // The words around the connection code, for standard error; the code goes alone to standard output.
@@ -42,14 +50,21 @@ export function connectInstructions(language: Language, client: McpClient, chang
 
 // What disconnect took out of the app, or where it looked and how to find the entry connect made.
 export function disconnectMessage(language: Language, client: McpClient,
-  result: { file: string; entry: boolean; hook: boolean; hookFile?: string }, browser: McpBrowser = 'chrome') {
+  result: { file: string; entry: boolean; hook: boolean; hookFile?: string; rules?: string[]; skill?: boolean },
+  browser: McpBrowser = 'chrome') {
   const app = mcpClients[client];
   const place = appPlace(language, app);
   const de = language === 'de';
-  if (result.entry || result.hook) {
-    const parts = result.entry
-      ? result.file + (result.hook ? (de ? ' und der Prompt-Hook' : ' and its prompt hook') : '')
-      : (de ? 'der Prompt-Hook in ' : 'its prompt hook in ') + (result.hookFile ?? result.file);
+  const rules = result.rules ?? [];
+  if (result.entry || result.hook || rules.length || result.skill) {
+    const and = de ? ' und ' : ' and ';
+    const list = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + and + items[items.length - 1];
+    const parts = list([
+      ...(result.entry ? [result.file] : []),
+      ...(result.hook ? [(de ? 'der Prompt-Hook' : 'its prompt hook') + (result.entry ? '' : ' in ' + (result.hookFile ?? result.file))] : []),
+      ...(rules.length ? [(de ? 'die Regeln in ' : 'its rules in ') + rules.join(and)] : []),
+      ...(result.skill ? [de ? 'der Skill bleib-rules' : 'the bleib-rules skill'] : []),
+    ]);
     const button = extensionPlaces[language].disconnect;
     return de
       ? `bleib wurde aus ${app} entfernt (${parts}). Damit ${app} auch nicht mehr auf deine Erinnerungen zugreifen kann, ` +
@@ -76,4 +91,20 @@ export function disconnectMessage(language: Language, client: McpClient,
   return `${app} has no bleib entry in ${result.file}. ` + (variable
     ? `If you connected with --browser edge or another ${variable}, add the same option here.`
     : 'If you connected with --browser edge, add the same option here.');
+}
+
+// What uninstall took off this computer, and the step only bleib itself can take.
+export function uninstallMessage(language: Language, result: { removed: string[]; registry: boolean }) {
+  const de = language === 'de';
+  const place = [extensionPlaces[language].settings, extensionPlaces[language].ais].join(' → ');
+  const done = result.removed.length
+    ? (de ? `bleib wurde von diesem Computer entfernt (${result.removed.join(', ')}).` : `Removed bleib from this computer (${result.removed.join(', ')}).`)
+    : (de ? 'bleib ist auf diesem Computer nicht mehr eingerichtet.' : 'bleib isn’t set up on this computer anymore.');
+  const registry = !result.registry ? '' : de
+    ? ' Die Browser-Einträge in der Windows-Registrierung entfernt bleib uninstall noch nicht. Lösche dafür dev.bleib.mcp unter ' +
+      'HKCU\\Software\\…\\NativeMessagingHosts.'
+    : ' bleib uninstall doesn’t remove the browser entries in the Windows registry yet. Delete dev.bleib.mcp under ' +
+      'HKCU\\Software\\…\\NativeMessagingHosts yourself.';
+  const closing = de ? ` Entferne die Apps auch in bleib unter ${place}.` : ` Also remove the apps in bleib → ${place}.`;
+  return done + registry + closing + '\n';
 }

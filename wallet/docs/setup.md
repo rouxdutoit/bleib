@@ -28,7 +28,9 @@ In the desktop app or the browser tab, open **AIs and Tools → Installed tools*
 
 ### Claude Code browser connector
 
-Run `bleib connect claude-code` in the same environment as Claude Code. For Claude Code 2.1.334, unset an empty `CLAUDE_CONFIG_DIR` before starting Claude Code so it reads the same home config as bleib. To remove bleib from an app, run `bleib disconnect <app>` with `claude-desktop`, `claude-code`, `codex`, `cursor` or `gemini`. It takes out bleib’s entry, the prompt hook `--learn-rules` added and the app’s key, and leaves the rest of the settings as they were. Use the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME` and browser option you used to connect. Disconnect the app under **Settings → AIs and Tools** in the extension to revoke its wallet access.
+Run `bleib connect claude-code` in the same environment as Claude Code. Running it again for a connected app doesn’t print the code; add `--show-code` to see it. For Claude Code 2.1.334, unset an empty `CLAUDE_CONFIG_DIR` before starting Claude Code so it reads the same home config as bleib. To remove bleib from an app, run `bleib disconnect <app>` with `claude-desktop`, `claude-code`, `codex`, `cursor` or `gemini`. It takes out bleib’s entry, the prompt hook `--learn-rules` added, the app’s key, bleib’s rule block and the bleib-rules skill, and leaves the rest as it was. Once no app uses bleib, `bleib uninstall` removes its connector folders and browser registrations. Use the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME` and browser option you used to connect. Disconnect the app under **Settings → AIs and Tools** in the extension to revoke its wallet access.
+
+Apps on the same computer account can act for one another: an app that runs commands could use another app’s connection. Keep apps that run commands, like Claude Code, Codex, Cursor and Gemini CLI, on Ask.
 
 If an app can’t reach bleib, run `bleib doctor`. It reads your settings without changing anything. Each line marked Check names the one command that fixes it, such as running `bleib connect <app>` again after a Node.js update.
 

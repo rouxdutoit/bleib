@@ -66,7 +66,7 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
       expect(name).toBe(app);
       expect(change).toEqual({ status: 'added', file: '~/' + config });
       expect(await installMcp(app, { profile }, home, connector)).toEqual({ client: app, code, change: { status: 'unchanged', file: '~/' + config },
-        replacedKey: false });
+        replacedKey: false, alreadyConnected: true });
       const path = join(connector, app + '.key');
       expect((await stat(path)).mode & 0o777).toBe(0o600);
       const document = await readFile(join(home, config), 'utf8');
@@ -223,8 +223,8 @@ it.skipIf(process.platform !== 'linux')('says on stderr when connect updated ble
     // A new code means the one bleib may already use stops working, and pasting it replaces that connection.
     const rotated = await run(...connect, '--rotate-key');
     expect(rotated.stdout).not.toBe(updated.stdout);
-    expect(rotated.stderr.startsWith('Cursor has a new connection code, so an earlier connection to bleib stops working. ' +
-      'To replace it, open bleib → Settings → AIs and Tools → Connect an app → Cursor, and paste this connection code:\n\n')).toBe(true);
+    expect(rotated.stderr.startsWith('bleib made a new code for Cursor. The old code keeps working in bleib until you paste this one ' +
+      'or disconnect Cursor there. Open bleib → Settings → AIs and Tools → Connect an app → Cursor, and paste this connection code:\n\n')).toBe(true);
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -261,7 +261,7 @@ it.skipIf(process.platform !== 'linux').each([
     expect(JSON.parse(installed)).toMatchObject({
       ...other, mcpServers: { ...other.mcpServers, [server]: { type: 'stdio', command: process.execPath } },
     });
-    expect((await run('connect', ...connection, ...registration)).stdout).toBe(opened.stdout);
+    expect((await run('connect', ...connection, ...registration, '--show-code')).stdout).toBe(opened.stdout);
     expect(await readFile(config, 'utf8')).toBe(installed);
 
     expect((await run('disconnect', ...connection)).stdout).toContain('Removed bleib from Claude Code (');

@@ -5,6 +5,7 @@ const options = {
   home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
   destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
   model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' },
+  'show-code': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
   project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' }, skills: { type: 'boolean' },
 } as const;

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { codexHome, planClientCut, planClientJson, realHome, unreadableFile } from './client-connect.js';
 import { cutJson, jsonNode, jsonTree } from './json-cut.js';
@@ -114,6 +115,13 @@ export async function planPromptHookRemoval(client: CodingClient, home: string, 
   const file = shownPath(path, await realHome(home));
   const plan = await planClientCut(folder, path, text => cutPromptHooks(client, text, root));
   return { file, plan };
+}
+
+// Whether the app's hook file still holds bleib's prompt hook for this connector folder. Reads only.
+export async function hasPromptHook(client: CodingClient, home: string, root: string) {
+  const { path } = await promptHookFile(client, home);
+  const text = await readFile(path, 'utf8').catch(() => undefined);
+  return text !== undefined && cutPromptHooks(client, text, root) !== text;
 }
 
 export async function installPromptHook(client: CodingClient, home: string, runtime: string, root: string, executable = process.execPath) {

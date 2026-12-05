@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { renderRulesSkill } from '../src/skill-file.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const edgeId = 'abcdefghijklmnopabcdefghijklmnop';
@@ -192,6 +193,53 @@ describe.skipIf(process.platform !== 'linux')('bleib disconnect', () => {
       '~/.cursor/mcp.json. Falls du mit --browser edge verbunden hast, gib das hier auch an.\n');
     expect((await run(['disconnect', 'cursor', '--browser', 'edge'], { LANG: 'de_DE.UTF-8' })).stdout).toBe('Cursor hat keinen ' +
       'bleib-Eintrag für Edge in ~/.cursor/mcp.json. Falls du ohne --browser edge verbunden hast, lass es hier weg.\n');
+  });
+
+  it('takes out bleib’s rule block and bleib-rules skill and keeps the person’s words', async () => {
+    const block = '<!-- bleib:start -->\n- Use plain language.\n<!-- bleib:end -->\n';
+    const mine = '# My rules\r\n\r\nKeep my words exactly.\r\n';
+    const skill = renderRulesSkill('- Use plain language.', 1);
+    await put('.claude/CLAUDE.md', mine + block.replaceAll('\n', '\r\n') + 'After the block.\r\n');
+    await put('.claude/skills/bleib-rules/SKILL.md', skill);
+    await put('.claude/skills/mine/SKILL.md', 'my own skill');
+    expect((await run(['connect', 'claude-code', '--learn-rules'])).code).toBe(0);
+    const result = await run(['disconnect', 'claude-code']);
+    expect(result.stdout).toBe(removed('Claude Code', '~/.claude.json, its prompt hook, its rules in ~/.claude/CLAUDE.md and the bleib-rules skill'));
+    expect(await read('.claude/CLAUDE.md')).toBe(mine + 'After the block.\r\n');
+    expect(await readdir(at('.claude/skills'))).toEqual(['mine']);
+    expect(await read('.claude/skills/mine/SKILL.md')).toBe('my own skill');
+
+    // Cursor's bleib.mdc is bleib's own file, so it goes when only bleib's header is left.
+    await put('.cursor/rules/bleib.mdc', '---\nalwaysApply: true\n---\n' + block);
+    await put('.cursor/rules/mine.mdc', block.replace('Use plain language', 'Mine'));
+    expect((await run(['connect', 'cursor'])).code).toBe(0);
+    expect((await run(['disconnect', 'cursor'])).stdout).toBe(removed('Cursor', '~/.cursor/mcp.json and its rules in ~/.cursor/rules/bleib.mdc'));
+    expect(await readdir(at('.cursor/rules'))).toEqual(['mine.mdc']);
+
+    // Gemini CLI: GEMINI.md and its skill, even when the app's entry is already gone.
+    await put('.gemini/GEMINI.md', 'Mine first.\n' + block);
+    await put('.gemini/skills/bleib-rules/SKILL.md', skill);
+    const gemini = await run(['disconnect', 'gemini'], { LANG: 'de_DE.UTF-8' });
+    expect(gemini.stdout).toBe('bleib wurde aus Gemini CLI entfernt (die Regeln in ~/.gemini/GEMINI.md und der Skill bleib-rules). ' +
+      'Damit Gemini CLI auch nicht mehr auf deine Erinnerungen zugreifen kann, öffne in bleib Einstellungen → KIs und Programme → Gemini CLI ' +
+      'und wähle Trennen.\n');
+    expect(await read('.gemini/GEMINI.md')).toBe('Mine first.\n');
+    expect(await exists('.gemini/skills/bleib-rules/SKILL.md')).toBe(false);
+    expect((await run(['disconnect', 'gemini'])).stdout).toContain('has no bleib entry');
+  });
+
+  it('leaves a skill bleib didn’t write, and the rules while another browser’s connection is left', async () => {
+    await put('.claude/skills/bleib-rules/SKILL.md', 'someone else’s skill');
+    await put('.claude/CLAUDE.md', '<!-- bleib:start -->\n- Use plain language.\n<!-- bleib:end -->\n');
+    expect((await run(['connect', 'claude-code'])).code).toBe(0);
+    expect((await run(['connect', 'claude-code', '--browser', 'edge', '--extension-id', edgeId])).code).toBe(0);
+    const edge = await run(['disconnect', 'claude-code', '--browser', 'edge']);
+    expect(edge.stdout).toBe(removed('Claude Code', '~/.claude.json'));
+    expect(await read('.claude/CLAUDE.md')).toContain('bleib:start');
+    const chrome = await run(['disconnect', 'claude-code']);
+    expect(chrome.stdout).toBe(removed('Claude Code', '~/.claude.json and its rules in ~/.claude/CLAUDE.md'));
+    expect(await read('.claude/CLAUDE.md')).toBe('');
+    expect(await read('.claude/skills/bleib-rules/SKILL.md')).toBe('someone else’s skill');
   });
 
   it('names the apps it knows and changes nothing for an unreadable file', async () => {

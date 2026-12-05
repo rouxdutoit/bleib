@@ -262,14 +262,15 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(count(connected, 'approval_policy = "never"')).toBe(1);
     expect(first.stdout).toMatch(/^bleib:codex:[A-Za-z0-9_-]{43}\n$/u);
     expect(first.stderr.endsWith('Then restart Codex CLI. Keep the code private.\n\n' + codexDisclosure + '\n')).toBe(true);
-    const german = await run(['connect', 'codex'], { LANG: 'de_DE.UTF-8' });
+    const german = await run(['connect', 'codex', '--show-code'], { LANG: 'de_DE.UTF-8' });
     expect(german.stderr.endsWith('\n' + codexDisclosures.de + '\n')).toBe(true);
     expect(german.stdout).toBe(first.stdout);
 
-    // (b) a second connect changes nothing.
+    // (b) a second connect changes nothing and keeps the code to itself unless asked.
     const second = await run(['connect', 'codex']);
-    expect(second.code).toBe(0);
-    expect(second.stdout).toBe(first.stdout);
+    expect(second).toMatchObject({ code: 0, stdout: '' });
+    expect(second.stderr).toBe('Codex CLI is already connected to bleib. To see its connection code again, add --show-code.\n');
+    expect((await run(['connect', 'codex', '--show-code'])).stdout).toBe(first.stdout);
     expect(await read()).toBe(connected);
     // bleib writes its own entry in one go and never asks Codex to rewrite the file.
     expect(await logged()).not.toMatch(/mcp (add|remove)/u);
@@ -455,8 +456,16 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect((await run(['connect', 'codex', '--learn-rules'])).code).toBe(0);
     expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toContain('prompt-hook');
     expect(await readdir(join(ctx.home, '.bleib-mcp'))).toContain('codex.key');
+    // The managed rules: AGENTS.md in CODEX_HOME, where Codex reads it, and ~/.codex, where the rules sync writes it.
+    const block = '<!-- bleib:start -->\n- Use plain language.\n<!-- bleib:end -->\n';
+    await writeFile(join(ctx.codexHome, 'AGENTS.md'), '# Mine\n\n' + block);
+    await mkdir(join(ctx.home, '.codex'));
+    await writeFile(join(ctx.home, '.codex', 'AGENTS.md'), block + 'Also mine.\n');
     const removed = await run(['disconnect', 'codex']);
-    expect(removed.stdout).toBe(removedLine().replace(`(${ctx.config})`, `(${ctx.config} and its prompt hook)`));
+    expect(removed.stdout).toBe(removedLine().replace(`(${ctx.config})`,
+      `(${ctx.config}, its prompt hook and its rules in ${join(ctx.codexHome, 'AGENTS.md')} and ~/.codex/AGENTS.md)`));
+    expect(await readFile(join(ctx.codexHome, 'AGENTS.md'), 'utf8')).toBe('# Mine\n\n');
+    expect(await readFile(join(ctx.home, '.codex', 'AGENTS.md'), 'utf8')).toBe('Also mine.\n');
     expect(await read()).toBe(original);
     expect(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8')).toBe(hooks);
     expect(await readdir(join(ctx.home, '.bleib-mcp'))).not.toContain('codex.key');

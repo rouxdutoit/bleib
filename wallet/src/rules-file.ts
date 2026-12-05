@@ -90,6 +90,26 @@ export async function writeRuleFile(path: string, before: Awaited<ReturnType<typ
   }
 }
 
+// Plans to take bleib's marked block out of a rule file, leaving every byte of the person's text. A bleib.mdc
+// left with only the header bleib wrote goes whole. undefined when the file has no bleib block.
+export async function planRuleBlockRemoval(path: string, shown: string) {
+  const before = await readRuleFile(path).catch(() => { throw new UserError(`bleib can’t read ${shown}, so fix it or move it aside and try again.`); });
+  if (!before) return undefined;
+  let after: string;
+  try { after = replaceRuleBlock(before.text, undefined); }
+  catch { throw new UserError(`Repair the bleib markers in ${shown}, then run this command again.`); }
+  if (after === before.text) return undefined;
+  const whole = basename(path) === 'bleib.mdc' && (after === cursorHeader || after === cursorHeader.replaceAll('\n', '\r\n'));
+  return {
+    file: shown,
+    apply: async () => {
+      if (!whole) return writeRuleFile(path, before, after);
+      if ((await readRuleFile(path))?.text !== before.text) throw new UserError('The file changed. Review the diff again.');
+      await unlink(path);
+    },
+  };
+}
+
 export async function syncManagedRuleFile(client: CodingClient, home: string, content: string) {
   if (Buffer.byteLength(content) > rulesDeliveryLimit) throw new UserError('Use a shorter set of rules.');
   const file = ruleFilePath(client, await realpath(home));
