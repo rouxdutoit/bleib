@@ -331,9 +331,16 @@ async function checkTourCard(ai, site) {
     const composer = document.querySelector('.composer-dock')?.getBoundingClientRect();
     const texts = [...new Set(node.querySelectorAll('.chat-title-text, .chat-ask-sub, .chat-ask-info *, p, ol, ul, .status'))]
       .filter(item => item.checkVisibility() && item.textContent.trim());
-    const single = item => item.getBoundingClientRect().height < parseFloat(getComputedStyle(item).fontSize) * 2 && item.scrollWidth <= item.clientWidth + 0.5;
+    // The text's own box, not scrollWidth, which rounds a line sized to its words up past its box.
+    const single = item => {
+      const range = document.createRange();
+      range.selectNodeContents(item);
+      const box = item.getBoundingClientRect();
+      return box.height < parseFloat(getComputedStyle(item).fontSize) * 2 && range.getBoundingClientRect().width <= box.width + 0.5;
+    };
+    const detail = texts.map(item => ({ text: item.textContent, single: single(item) }));
     return { title: node.querySelector('.chat-title-text')?.textContent ?? '', line: node.querySelector('.chat-ask-sub')?.textContent ?? '',
-      lines: texts.length, whole: texts.every(single), buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).length,
+      lines: texts.length, whole: texts.every(single), detail, buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).length,
       top: overlaps(top), composer: overlaps(composer) };
   });
   assert.ok(shape.title && shape.line, `${site}: the prompt is not a title and a line: ${JSON.stringify(shape)}`);

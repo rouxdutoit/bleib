@@ -80,16 +80,22 @@ for (const locale of ['en-US', 'de-DE']) {
         } while (performance.now() < end);
         throw new Error(`${locale} ${label}: ${JSON.stringify(value)}`);
       };
-      // The service worker stops as Chrome stops an idle one, the wallet's in-memory Undo tickets with it, the way
-      // chrome-autolock.mjs stops it. The next message starts a new worker.
+      // The service worker stops as Chrome stops an idle one, and the wallet's in-memory Undo tickets go with it. A mark
+      // left in the old worker's globals proves the Undo then ran in a new one: the worker's target (and Playwright's
+      // handle) outlives a stop while bleib's pages are open, so neither going away can be waited for.
+      const background = () => s.context.serviceWorkers().filter(item => item.url() === s.base + '/background.js').at(-1);
       const stopWorker = async () => {
-        const workers = async () => (await s.browser.protocol.send('Target.getTargets')).targetInfos
-          .filter(target => target.type === 'service_worker' && target.url === s.base + '/background.js').map(target => target.targetId);
-        const running = await workers();
-        assert.ok(running.length, `${locale} no service worker to stop`);
-        for (const targetId of running) await s.browser.protocol.send('Target.closeTarget', { targetId });
-        await until(workers, ids => !ids.some(id => running.includes(id)), 'the service worker did not stop');
+        const worker = background();
+        assert.ok(worker, `${locale} no service worker to stop`);
+        await worker.evaluate(() => { globalThis.bleibIdleProbe = true; });
+        const cdp = await s.context.newCDPSession(s.owner);
+        try {
+          await cdp.send('ServiceWorker.enable');
+          await cdp.send('ServiceWorker.stopAllWorkers');
+        } finally { await cdp.detach(); }
       };
+      const restarted = async () => assert.equal(await background().evaluate(() => globalThis.bleibIdleProbe), undefined,
+        `${locale} the worker that held the Undo ticket did not stop`);
       // bleib's card is in a closed shadow root: the approval line is read through the protocol, as the geometry checks do.
       const approvalLines = async cdp => {
         const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
@@ -124,6 +130,7 @@ for (const locale of ['en-US', 'de-DE']) {
           if (output) await popup.screenshot({ path: resolve(output, `recent-${locale}-${text.replace(/\W+/gu, '-')}.png`) });
           await undo.click();
           await undo.waitFor({ state: 'detached' });
+          if (restart) await restarted();
           assert.equal(await popup.locator('.recent-chat-saves [role=status]').textContent(), say('Save undone.', 'Speichern rückgängig gemacht.'),
             `${locale} Undo of “${text}” ${restart ? 'after the worker restarted ' : ''}did not take it back`);
         } finally { await popup.close(); }

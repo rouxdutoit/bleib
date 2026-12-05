@@ -2269,7 +2269,8 @@ async function firefoxFixtures() {
 try {
   await start();
   if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
-    if (selected && !['owner', 'automatic', 'composer', locale].includes(selected)) continue;
+    // `chromium` runs both languages' full Chromium matrix without the Firefox part (`firefox` runs that alone).
+    if (selected && !['owner', 'automatic', 'composer', 'chromium', locale].includes(selected)) continue;
     await launch(locale);
     await providerConsent(t);
     flows++;
