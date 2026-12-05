@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
+import { connectInstructions } from './connect-copy.js';
+import { terminalLanguage } from './extension-places.js';
 import { desktop } from './desktop.js';
-import { realpath } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
-import { parseArgs } from 'node:util';
+import { readArguments } from './cli-arguments.js';
 import { callOwner, startDaemon } from './daemon.js';
 import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
@@ -16,8 +18,6 @@ import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
 import { readRecoveryKitFile, restoreBackupFile } from './owner-files.js';
 import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
-import { codingClient } from './mcp-protocol.js';
-import { skillFolderPath } from './skill-folder.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -36,8 +36,8 @@ Usage: bleib [--home <directory>] <command>
                                         Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
-  disconnect claude-code [--browser chrome|edge|firefox]
-                                        Remove the browser connector from Claude Code
+  disconnect claude-code|codex [--browser chrome|edge|firefox]
+                                        Remove the browser connector from Claude Code or Codex CLI
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -55,6 +55,7 @@ Usage: bleib [--home <directory>] <command>
   verify-receipts                       Verify the receipt chain on disk
   export-receipts [receipt-id]          Export disclosure records as JSON
   mcp                                   Start the paired stdio connection
+  --version                             Show which bleib is installed
 
 Places: local, provider:<name>, third-party:<name>
 `;
@@ -88,15 +89,12 @@ function settings(home: string, credential: string) {
 }
 
 async function main(argv: string[]) {
-  const { values, positionals } = parseArgs({
-    args: argv, allowPositionals: true, options: {
-      home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
-      destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
-      model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-      project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' }, skills: { type: 'boolean' },
-    },
-  });
+  const { values, positionals } = readArguments(argv);
   const [command, first, second] = positionals;
+  if (values.version) {
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    return console.log(`bleib ${version}`);
+  }
   if (values.help || !command) return console.log(help);
   const directory = resolve(values.home ?? process.env.BLEIB_HOME ?? join(homedir(), '.bleib'));
   const home = await realpath(directory).catch(() => directory);
@@ -156,11 +154,13 @@ async function main(argv: string[]) {
     }
     case 'connect': {
       if (first) {
-        const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
+        const { client, code, change, replacedKey } = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
           profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
-        console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
-        const skill = codingClient.safeParse(first).success ? skillFolderPath(codingClient.parse(first), '~') : undefined;
-        if (skill) console.log('With automatic file updates on, bleib also keeps the skill in ' + skill + ' current.');
+        // The instructions go to standard error, so standard output carries the code alone.
+        const words = connectInstructions(terminalLanguage(), client, change, replacedKey);
+        process.stderr.write(words.before);
+        console.log(code);
+        process.stderr.write(words.after);
         break;
       }
       const code = await prompt(async ask => (await ask('Pairing code: ')).trim());
@@ -169,9 +169,12 @@ async function main(argv: string[]) {
       break;
     }
     case 'disconnect': {
-      if (first !== 'claude-code') throw new UserError('Usage: bleib disconnect claude-code [--browser chrome|edge|firefox]');
-      const removed = await disconnectMcp(values.browser);
-      console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
+      if (first !== 'claude-code' && first !== 'codex') {
+        throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
+      }
+      const removed = await disconnectMcp(first, values.browser);
+      if (first === 'codex') console.log(removed ? 'Removed the bleib connector from Codex CLI.' : 'Codex CLI has no matching bleib connector.');
+      else console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
       break;
     }
     case 'sync':

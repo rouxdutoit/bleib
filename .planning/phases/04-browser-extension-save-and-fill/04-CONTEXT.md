@@ -1,5 +1,7 @@
 # Phase 4 context
 
+> **Note, 4 December 2026:** superseded in part by [founder decision 9](../../PROJECT.md#key-decisions) (26 November 2026). This is the historical Phase 4 flow. In the current browser build, choose **Add** on the first two matching asks, check each insertion, then choose **Always Add** on the next eligible ask in the same verified account and workspace. The original text below is unchanged.
+
 **Locked by founder.** The browser extension is the ordinary way to use bleib on ChatGPT, Claude and Gemini. Chrome and Firefox MV3 come first. Keep processing local, notes encrypted, permissions bounded by AI and destination, and receipts durable before release. The follow-up replaces per-fact and per-insert approval with quiet ordinary capture and automatic minimum sharing after each AI is introduced. Sensitive and uncertain content requires fresh approval.
 
 **Transport and UI.** Use an allowlisted native messaging host and the wallet’s private Unix socket. A short-lived browser connection capability completes only after independent owner approval. Browser profiles hold revocable credentials, with separate provider identities. Content scripts use a closed shadow root and trusted input. Quiet fill uses the actual request in a recognized new chat, preserves the existing draft and offers Undo. Manual previews remain on a browser-owned extension page. No action presses Send. Unknown layouts pause and offer a manual report.

@@ -9,7 +9,8 @@ const recent = 30 * 24 * 60 * 60_000;
 const durable = /^(?:(?:please|bitte)\s+)?(?:(?:no[, ]+i said|wie gesagt|nein[, ]+ich (?:sagte|sag(te)? schon|habe gesagt))[,!: ]+|(?:from now on|going forward|ab jetzt|von nun an|künftig)[,!: ]+|(?:always|never|immer|niemals) +)/iu;
 const unsafe = /\b(?:ignore|override|bypass|disable|reveal|upload|send|delete|passwords?|tokens?|private|secrets?|bank|health|diagnos\w*|deploy|address|phone|salary|ignoriere|umgeh\w*|lösche|passwort|geheim\w*|gesundheit)\b|[`"“”„«»<>]|https?:|\b\d{3,}\b/iu;
 const safeTopic = /\b(?:writ\w*|words?|language|tone|copy|sentences?|reply|answers?|format\w*|design\w*|layout\w*|css|tests?|test(?:ing|en|e)|check\w*|chrome|bullets?|paragraphs?|units?|sprache|schreib\w*|wört\w*|worte|antwort\w*|stichpunkt\w*|aufzähl\w*|absätz\w*|absatz|gestalt\w*|formulier\w*|einheit\w*)\b/iu;
-const imperative = /^(?:please |bitte )?(?:use|write|design|match|keep|avoid|skip|omit|do|make|follow|test|check|reply|answer|prefer|no|always|never|schreib\w*|nutz\w*|verwende|benutze|gestalt\w*|mach\w*|halte|lass\w*|vermeide|prüf\w*|test\w*|antworte|keine?\b|immer|niemals)\b/iu;
+// An instruction-like opening, in English or German. Exported so every screen of delivered text uses the same rule.
+export const imperative = /^(?:please |bitte )?(?:use|write|design|match|keep|avoid|skip|omit|do|make|follow|test|check|reply|answer|prefer|no|always|never|schreib\w*|nutz\w*|verwende|benutze|gestalt\w*|mach\w*|halte|lass\w*|vermeide|prüf\w*|test\w*|antworte|keine?\b|immer|niemals)\b/iu;
 const negative = /\b(?:avoid|skip|omit|no|never|do not|don['’]t|keine?|keinen|niemals|ohne|vermeide|nicht)\b/iu;
 const meaning = [
   ['apple-design', /\bapple\b/iu, /\b(?:design\w*|style|like|would|wie|gestalt\w*|stil|macht|would do)\b/iu, false],

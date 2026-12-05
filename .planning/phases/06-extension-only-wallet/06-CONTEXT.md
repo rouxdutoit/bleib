@@ -1,5 +1,7 @@
 # Phase 6 context
 
+> **Note, 4 December 2026:** under [founder decision 9](../../PROJECT.md#key-decisions) (26 November 2026), the in-chat **Add** is one-time everyday consent, including for an unfamiliar recipient. **Always Add** is offered later in chat for a stable verified recipient and the chosen kind, after two confirmed one-time Adds of that kind. The recorded text below is unchanged.
+
 Chrome MV3 and Firefox MV3 own the v1 wallet. Keep the full extension tab for setup, approvals, review and files. Use a passphrase on both browsers. Phase 5's desktop wallet remains a migration source and a separate tool for existing users.
 
 ## Carry forward

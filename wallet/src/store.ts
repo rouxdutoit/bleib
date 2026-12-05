@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative, isAbsolute, resolve } from 'node:path';
+import { basename, dirname, join, relative, isAbsolute, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { generateHybridIdentity, HybridFormatError, identityToRecipient, recoveryText, seal, unseal } from './age.js';
 import { parseEnvelope, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
 import type { Entry } from './domain.js';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from './journal.js';
+import { shownPath } from './shown-path.js';
 
 export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
@@ -113,13 +114,24 @@ export async function prepareRecovery(home: string, language: 'en' | 'de' = 'en'
   };
 }
 
+function outside(path: string, folder: string) {
+  const separation = relative(resolve(folder), path);
+  return separation === '..' || separation.startsWith('..' + sep) || isAbsolute(separation);
+}
+
 export async function prepareKit(home: string, kitPath: string) {
-  const kitDirectory = await realpath(dirname(kitPath));
+  const inside = () => new UserError(`Save the recovery kit outside ${shownPath(resolve(home))}, so a copy of your bleib never includes it.`);
+  // Checked on the plain path too, so a kit inside a bleib folder that doesn't exist yet gets the same answer.
+  if (!outside(resolve(kitPath), home)) throw inside();
+  const folder = dirname(resolve(kitPath));
+  const kitDirectory = await realpath(folder).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      throw new UserError(`The folder ${shownPath(folder)} doesn’t exist, so create it or choose another one.`);
+    }
+    throw error;
+  });
   const kitTarget = join(kitDirectory, basename(kitPath));
-  const separation = relative(resolve(home), kitTarget);
-  if (separation !== '..' && !separation.startsWith('../') && !isAbsolute(separation)) {
-    throw new UserError('Save the recovery kit outside the wallet directory.');
-  }
+  if (!outside(kitTarget, home)) throw inside();
   const setup = await prepareRecovery(home);
   try { await publish(kitTarget, setup.contents); }
   catch (error) {

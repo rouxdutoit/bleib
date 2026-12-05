@@ -454,6 +454,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Source: https://github.com/lobehub/lobe-icons
 The ChatGPT, Claude and Gemini marks (owner-icons/).
 
+LobeHub drew openai.svg, claude-color.svg and gemini-color.svg. The drawings are distributed under the MIT licence in LICENSE.txt. The marks belong to OpenAI, Anthropic and Google respectively.
+
+bleib shows each mark only next to that provider's service. bleib has no affiliation with, endorsement from or sponsorship by these providers.
+
+openai.svg matches the LobeHub file on the extension release line, SHA-256 a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186.
+
 MIT License
 
 Copyright (c) 2023 LobeHub
@@ -1004,6 +1010,42 @@ express Statement of Purpose.
       defend, and hold each Contributor harmless for any liability
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
+
+------------------------------------------------------------------------
+
+== BIP-39 English word list (MIT)
+Source: https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt
+The first four letters of each word, inlined from wallet/src/bip39-prefixes.ts so a recovery phrase in a draft is caught before it is shared.
+
+BIP-39 English word list
+https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt
+https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
+
+BIP-39 authors: Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe.
+
+The BIP-39 authors license the BIP under the MIT license. bleib's
+bip39-prefixes.ts keeps the first four characters of each word in the
+original order and pads three-character words with an underscore.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ------------------------------------------------------------------------
 

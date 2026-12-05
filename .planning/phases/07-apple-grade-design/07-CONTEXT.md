@@ -1,5 +1,7 @@
 # Phase 7 context
 
+> **Note, 4 December 2026:** on the tested Gemini /app route, bleib could not verify the recipient, so Add stayed manual. Under [founder decision 9](../../PROJECT.md#key-decisions), verify **Always Add** separately on a supported route with corroborated account signals.
+
 Apply public macOS 27 guidance to the desktop extension and shared desktop owner renderer. Review at 1280 × 800 and 1440 × 900, with a 360 px accessibility and reflow check. The November 25, 2026 landing-page audit supplies vocabulary and product behavior. The [design system](../../../docs/design/bleib-hig.md) records the sources and component decisions.
 
 - Use neutral glass for transient controls and stable surfaces for reading. Keep the monochrome bleib mark and a visible tick on completion.

@@ -1,5 +1,7 @@
 # Phase 5 context
 
+> **Note, 4 December 2026:** the 26 November launch decision below is kept as history. [founder decision 9](../../PROJECT.md#key-decisions) applies to the browser build: the first share uses **Add**, and **Always Add** is offered later for the same verified recipient and eligible kind.
+
 The 25 November 2026 landing-page spec and passkey research guide this phase. The product is bleib. Memories live in **your bleib** or **dein bleib**. The browser inserts an **About me** or **Über mich** line. **Memory** names the provider’s feature.
 
 ## Step 1 owner app

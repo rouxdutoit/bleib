@@ -1,5 +1,7 @@
 # Phase 4 security review and About me verification
 
+> **Note, 4 December 2026:** superseded in part by [founder decision 9](../../PROJECT.md#key-decisions) (26 November 2026). This is the historical Phase 4 flow. In the current browser build, choose **Add** on the first two matching asks, check each insertion, then choose **Always Add** on the next eligible ask in the same verified account and workspace. The original text below is unchanged.
+
 ## Phase 5 follow-up
 
 The owner app replaces the loopback controls. The N2 handoff surface and the N5 guest unlock path were removed. Native unlock now uses a daemon-wide backoff. The [Phase 5 verification](../05-frictionless-owner-app-and-unlock/05-VERIFICATION.md) records the replacement checks and the still-open native and signed release gates.

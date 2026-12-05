@@ -1,0 +1,7 @@
+bleib recovery kit
+
+Keep this key private. Save this file outside this device with your encrypted backup.
+To get your memories back, select your encrypted backup and this file in bleib.
+
+Recovery key
+AGE-SECRET-KEY-PQ-1GP03XPLNCFFJMZVVWY8E86ES29Z0PJW5ZRSK2JHR4Y5X36U44H4QJKWWXZ

@@ -4,11 +4,11 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { removeClaudeCodeClient, writeExtensionClient } from './client-connect.js';
+import { planExtensionClient, removeClaudeCodeClient, removeCodexClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
-import { codingClient, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
-import { installPromptHook } from './prompt-hooks.js';
+import { codingClient, mcpClients, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser, type McpClient } from './mcp-protocol.js';
+import { planPromptHook } from './prompt-hooks.js';
 
 const firefoxId = 'bleib@bleib.dev';
 const exec = promisify(execFile);
@@ -74,8 +74,10 @@ async function registerHost(root: string, runtime: string, browser: McpBrowser, 
   }
 }
 
+// The app's connection key; replaced says a key from an earlier connect gave way to a new one.
 async function connectionKey(path: string, rotate: boolean) {
   const key = randomBytes(32).toString('base64url');
+  const earlier = rotate ? await readFile(path, 'utf8').catch(() => undefined) : undefined;
   if (rotate) await replaceFile(path, key, 0o600);
   else {
     try { await writeFile(path, key, { flag: 'wx', mode: 0o600 }); }
@@ -87,7 +89,7 @@ async function connectionKey(path: string, rotate: boolean) {
   }
   const stored = await readFile(path, 'utf8');
   if (!/^[A-Za-z0-9_-]{43}$/u.test(stored)) throw new UserError('The connection key is invalid.');
-  return stored;
+  return { key: stored, replaced: earlier !== undefined && earlier !== stored };
 }
 
 function mcpBrowser(browser = 'chrome'): McpBrowser {
@@ -103,9 +105,14 @@ function connectorArgs(root: string, client: McpClient) {
   return [join(root, 'connector.cjs'), 'stdio', root, client];
 }
 
-export async function disconnectMcp(browserInput?: string, home = homedir()) {
+export async function disconnectMcp(clientInput: string | undefined, browserInput?: string, home = homedir()) {
+  if (clientInput !== 'claude-code' && clientInput !== 'codex') {
+    throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
+  }
   const browser = mcpBrowser(browserInput);
-  return removeClaudeCodeClient(home, extensionServer(browser), connectorArgs(connectorHome(browser), 'claude-code'));
+  const args = connectorArgs(connectorHome(browser), clientInput);
+  if (clientInput === 'codex') return removeCodexClient(home, extensionServer(browser), args);
+  return removeClaudeCodeClient(home, extensionServer(browser), args);
 }
 
 export async function installMcp(clientInput: string, options: {
@@ -114,7 +121,11 @@ export async function installMcp(clientInput: string, options: {
   const parsed = mcpClientSchema.safeParse(clientInput);
   if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
   const client = parsed.data;
-  const hook = options.learnRules ? codingClient.parse(client) : undefined;
+  const coding = codingClient.safeParse(client);
+  if (options.learnRules && !coding.success) {
+    throw new UserError(`${mcpClients[client]} can’t notice repeated working rules, so leave out --learn-rules.`);
+  }
+  const hook = options.learnRules ? coding.data : undefined;
   const browser = mcpBrowser(options.browser);
   const id = options.extensionId ?? { chrome: pilotChromeId, firefox: firefoxId, edge: undefined }[browser];
   if (browser === 'edge' && id === undefined) {
@@ -127,11 +138,26 @@ export async function installMcp(clientInput: string, options: {
     throw new UserError('A custom browser directory is available for Chrome and Edge on Linux and macOS.');
   }
   const root = connector ?? connectorHome(browser);
-  await privateConnector(root);
   const runtime = join(root, 'connector.cjs');
+  const planApp = () => planExtensionClient(client, process.execPath, connectorArgs(root, client), home, extensionServer(browser));
+  // First read and check the app's files, writing nothing, so a refusal leaves them as they were.
+  let app = await planApp();
+  const promptHook = hook ? await planPromptHook(hook, home, runtime, root) : undefined;
+  // Then bleib's own files: the connector, the native host and the connection key.
+  await privateConnector(root);
   await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
   await registerHost(root, runtime, browser, id, home, options.profile);
-  await writeExtensionClient(client, process.execPath, connectorArgs(root, client), home, extensionServer(browser));
-  if (hook) await installPromptHook(hook, home, runtime, root);
-  return `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
+  const { key, replaced } = await connectionKey(join(root, client + '.key'), options.rotate === true);
+  // The app's files last. If its settings can't be saved, the prompt hook goes back to how it was.
+  await promptHook?.write();
+  try {
+    // Gemini keeps its hooks and its servers in one file, so the settings are read again after the hook.
+    if (promptHook) app = await planApp();
+    await app.write();
+  } catch (error) {
+    await promptHook?.restore().catch(() => undefined);
+    throw error;
+  }
+  const change = { status: app.status, file: app.file };
+  return { client, code: `bleib:${client}:${key}`, change, replacedKey: replaced };
 }

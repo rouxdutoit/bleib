@@ -1,5 +1,7 @@
 # Phase 5 · Run U verification
 
+> **Note, 4 December 2026:** these tests describe the recorded run. For current browser first-share and Always Add acceptance, see [founder decision 9](../../PROJECT.md#key-decisions) and the [release checklist](../../../docs/release-checklist.md). The recorded inputs and results are unchanged.
+
 The founder changed the launch Automatic and import decisions in [Run W](05-W-VERIFICATION.md).
 
 The work is on `refs/heads/extension`. The linked worktree’s index and HEAD locks were read-only, so commits used a temporary index and updated the branch ref through the shared Git directory.

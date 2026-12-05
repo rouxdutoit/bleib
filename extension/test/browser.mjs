@@ -15,7 +15,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { askFrame, pressFrameButton, probe } from './private-ask-helpers.mjs';
+import { arrivalSlack, askFrame, pressFrameButton, privateFrameUrl, privateSettle, probe, recordFramePress, shareStandIn, shareUnder, watchFrameArrival } from './private-ask-helpers.mjs';
 import { attachPopup } from './chrome-session.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -125,7 +125,9 @@ async function launch(locale, name = locale) {
   await localWallet(locale);
 }
 
-// bleib's chat layer is attached: its host element sits on the page while the content script runs.
+// bleib's chat layer is attached: its host element sits on the page while the content script runs. Type into a chat only
+// after this. bleib wires the composer in the same task that attaches the host, and text it did not see typed counts as
+// restored by the AI, not the person's: an ask at most, never an automatic add or a save ask (src/content.ts).
 const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 'attached' });
 
 async function sized(page, width, color) {
@@ -948,7 +950,12 @@ async function automaticAndShortcut(t, locale) {
   const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
   const openAutomatic = async chat => {
     const toggle = chat.locator('.chat-tells .automatic-add-toggle');
-    await toggle.waitFor();
+    // The tell comes well under a second after the draft; if it never does, say what the chat showed instead.
+    await toggle.waitFor().catch(async error => {
+      const seen = { aside: await chat.locator('aside').allInnerTexts(), asks: await addAction(chat, t).count(),
+        draft: await chat.getByRole('textbox', { name: 'Message' }).innerText(), receipts: (await daemon.wallet.receipts()).length };
+      throw new Error(`No automatic tell: ${JSON.stringify(seen)}`, { cause: error });
+    });
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     assert.equal(await chat.locator('.automatic-add-details').evaluate(node => node.inert), true);
     assert.equal(await chat.locator('.automatic-add-details .pill-remove:visible').count(), 0);
@@ -966,6 +973,7 @@ async function automaticAndShortcut(t, locale) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(first, 360, 'light');
+    await bleibReady(first);
     const editor = first.getByRole('textbox', { name: 'Message' });
     await editor.pressSequentially(draft);
     const add = addAction(first, t);
@@ -1003,6 +1011,7 @@ async function automaticAndShortcut(t, locale) {
     locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
   await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await bleibReady(next);
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
   // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
@@ -1089,6 +1098,7 @@ async function automaticAndShortcut(t, locale) {
     for (const { id, version } of await extra()) await owner({ action: 'delete', id, version });
   }
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
+  await bleibReady(mixed);
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
   await openAutomatic(mixed);
@@ -1146,6 +1156,7 @@ async function unlockInChat(t) {
   }
   await daemon.wallet.lock();
   const chat = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await bleibReady(chat);
   const draft = 'Plan a weekend in Lisbon';
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(draft);
@@ -1638,7 +1649,10 @@ async function ownerScreens(t, locale, options) {
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
   assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
-  assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
+  const editRecord = page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true });
+  // The record pane opens after its row appears (memory-detail-view.ts), so wait for it before counting.
+  await editRecord.first().waitFor();
+  assert.equal(await editRecord.count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete Everything').count(), 0);
   await photo('memories');
   const categories = page.locator('.owner-nav .sidebar-children');
@@ -1840,10 +1854,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await gemini.first().locator('img').evaluate(image => image.complete && image.naturalWidth > 0), true);
   await photo('ais');
   await browserSwitch.check();
+  // On is Apple's accessible green #248A3D with the white knob in both appearances (founder decision 18).
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
-      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), color === 'dark' ? ['rgb(218, 218, 218)', 'rgb(25, 25, 25)'] : ['rgb(56, 56, 56)', 'rgb(255, 255, 255)']);
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(36, 138, 61)', 'rgb(255, 255, 255)']);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });
@@ -2156,9 +2171,44 @@ async function firefoxPrivateAsk(t, driver) {
   const shared = async editor => /asthma/iu.test(await editor.innerText());
   const centre = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
 
-  // At once: a press the moment the ask appears.
-  const early = await ask('?firefoxEarly');
-  await early.chat.mouse.click(...await centre(early.share));
+  // At once: a press the moment the ask shows. Share counts only privateSettle after the ask has settled, so the press
+  // proves that guard only if it reached Share and surely came before then. The page notes when bleib's frame came in
+  // (no later than the frame's own start) and reads its clock after the press (later than the press), so the time between
+  // is an upper bound on what the guard measured. The pointer waits over Share's place from the stand-in and goes down
+  // as soon as Share is under it in bleib's frame, as it glides in. A machine too busy to press in time, or a press that
+  // missed Share, gets a fresh ask; three of those fail the test, so the guard is checked on every run.
+  const pressEarly = async query => {
+    const chat = await context.newPage();
+    await chat.addInitScript(recordFramePress);
+    await chat.goto(url(fixturePaths.chatgpt.chat + query));
+    await sized(chat, 1280, 'light');
+    await bleibReady(chat);
+    await chat.evaluate(watchFrameArrival);
+    const framed = chat.waitForEvent('framenavigated', { predicate: frame => privateFrameUrl.test(frame.url()) });
+    const placed = chat.evaluate(shareStandIn);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('Plan a hike for this weekend.');
+    const [frame, place] = await Promise.all([framed, placed]);
+    await chat.mouse.move(...place.page);
+    await frame.waitForFunction(shareUnder, place.frame);
+    await chat.mouse.down();
+    await chat.mouse.up();
+    const since = await chat.evaluate(() => performance.now() - window.bleibFrameArrived);
+    const press = await frame.evaluate(() => window.bleibPress);
+    const early = press.trusted && press.onShare && since + arrivalSlack < privateSettle;
+    return { chat, editor, early, since, press };
+  };
+  let early;
+  const tries = [];
+  for (let attempt = 1; !early && attempt <= 3; attempt++) {
+    const tried = await pressEarly('?firefoxEarly' + (attempt > 1 ? attempt : ''));
+    tries.push({ since: Math.round(tried.since), ...tried.press });
+    console.log(`Firefox: the early press came at most ${Math.round(tried.since)} ms after bleib’s frame came in` +
+      `${tried.press.onShare ? '' : ' and missed Share'}; Share waits ${privateSettle} ms`);
+    if (tried.early) early = tried;
+    else await tried.chat.close();
+  }
+  assert.ok(early, `Firefox: no press reached Share within ${privateSettle - arrivalSlack} ms in 3 tries: ${JSON.stringify(tries)}`);
   await setTimeout(1200);
   assert.equal(await shared(early.editor), false, 'Firefox: a press as the private ask appeared shared it');
   // The page reads nothing of the words: not its DOM (bleib's root is open in this fixture build), not window.find,
@@ -2257,6 +2307,7 @@ async function firefoxFixtures() {
     assert.equal(await captured.locator('.chat-saved').count(), 0);
     await owner.statuses('/owner.html', result => result.entries === 1);
     const chat = await pageAt(url(fixturePaths.claude.chat));
+    await bleibReady(chat);
     const editor = chat.getByRole('textbox', { name: 'Message' });
     await editor.pressSequentially('Plan a weekend in Lisbon');
     await chat.bringToFront();

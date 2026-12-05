@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startDaemon, callBrowser, callBrowserOwner, callOwner } from '../src/daemon.js';
 import { prepareKit, Store } from '../src/store.js';
-import { kinds } from '../src/domain.js';
+import { kinds, sha256 } from '../src/domain.js';
 import { assessFact } from '../src/local-memory.js';
 import { browserCredential } from '../src/browser-memory.js';
 import { installStartup } from '../src/desktop-startup.js';
@@ -258,11 +258,70 @@ it('refuses stale or symlinked configuration and never overwrites an existing bl
   const refreshed = (await installedClients(root, []))[0]!;
   await writeClientConnection('claude-code', refreshed.digest, options, root);
   const configured = (await installedClients(root, []))[0]!;
-  await expect(writeClientConnection('claude-code', configured.digest, options, root)).rejects.toThrow('existing bleib');
+  // A working connection keeps its credential: only a moved Node.js lets bleib replace its entry.
+  await expect(writeClientConnection('claude-code', configured.digest, { ...options, credential: 'another secret' }, root))
+    .rejects.toThrow('~/.claude.json already has a “bleib” entry, so remove it and try again.');
   expect(JSON.parse(await readFile(tool!.path, 'utf8')).changed).toBe(true);
   await rm(tool!.path);
   await symlink(join(root, 'kit'), tool!.path);
   await expect(installedClients(root, [])).rejects.toThrow('symbolic link');
+});
+
+it('updates its own Hermes and JSON entries after a Node.js update and refuses one it or another wallet did not write', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
+  await mkdir(join(root, '.hermes'));
+  await writeFile(join(root, '.hermes/config.yaml'), '# keep this comment\nsetting: true\n');
+  await writeFile(join(root, '.claude.json'), '{"theme":"dark"}');
+  const options = { home: root, origin: 'http://127.0.0.1:8847', credential: 'synthetic secret', executable: '/old/node', cli: '/bleib' };
+  const connect = async (client: 'hermes' | 'claude-code', changes: Partial<typeof options>) => {
+    const tool = (await installedClients(root, [])).find(item => item.client === client)!;
+    return writeClientConnection(client, tool.digest, { ...options, ...changes }, root);
+  };
+  expect(await connect('hermes', {})).toEqual({ status: 'added', file: '~/.hermes/config.yaml' });
+  // The update names the credential it took out, so the wallet can revoke that agent.
+  expect(await connect('hermes', { executable: '/new/node', credential: 'new secret' }))
+    .toEqual({ status: 'updated', file: '~/.hermes/config.yaml', replaced: sha256('synthetic secret') });
+  const hermes = await readFile(join(root, '.hermes/config.yaml'), 'utf8');
+  expect(hermes).toContain('# keep this comment');
+  expect(hermes).toContain('command: /new/node');
+  expect(hermes).toContain('BLEIB_AGENT_TOKEN: new secret');
+  expect(hermes).not.toContain('/old/node');
+
+  expect((await connect('claude-code', {})).status).toBe('added');
+  const added = JSON.parse(await readFile(join(root, '.claude.json'), 'utf8'));
+  added.mcpServers.bleib.env.DEBUG = '1';
+  await writeFile(join(root, '.claude.json'), JSON.stringify(added));
+  // An entry for another wallet isn't this wallet's to replace, whatever Node.js it names.
+  await expect(connect('claude-code', { executable: '/new/node', home: join(root, 'other-wallet') }))
+    .rejects.toThrow('~/.claude.json already has a “bleib” entry, so remove it and try again.');
+  expect(JSON.parse(await readFile(join(root, '.claude.json'), 'utf8'))).toEqual(added);
+  expect(await connect('claude-code', { executable: '/new/node', credential: 'new secret' }))
+    .toEqual({ status: 'updated', file: '~/.claude.json', replaced: sha256('synthetic secret') });
+  expect(JSON.parse(await readFile(join(root, '.claude.json'), 'utf8'))).toMatchObject({ theme: 'dark', mcpServers: { bleib: {
+    command: '/new/node', env: { BLEIB_HOME: root, BLEIB_AGENT_TOKEN: 'new secret', DEBUG: '1' } } } });
+
+  const foreign = '# keep this comment\nmcp_servers:\n  bleib:\n    command: /usr/bin/other\n    args: [serve]\n';
+  await writeFile(join(root, '.hermes/config.yaml'), foreign);
+  await expect(connect('hermes', { executable: '/new/node' })).rejects.toThrow('~/.hermes/config.yaml already has a “bleib” entry, so remove it and try again.');
+  await writeFile(join(root, '.hermes/config.yaml'), 'mcp_servers: [unclosed');
+  await expect(connect('hermes', {})).rejects.toThrow('bleib can’t read ~/.hermes/config.yaml, so fix it or move it aside and try again.');
+});
+
+it('revokes the agent whose credential a Node.js update took out of the app', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
+  const apps = join(root, 'apps');
+  await mkdir(apps);
+  vi.stubEnv('HOME', apps);
+  await writeFile(join(apps, '.claude.json'), '{}');
+  const owner = () => true;
+  const digest = async () => (await daemon.wallet.installedClients(owner)).find(item => item.client === 'claude-code')!.digest;
+  expect(await daemon.wallet.connectClient('claude-code', await digest(), 'local', '/bleib', owner)).toMatchObject({ status: 'added' });
+  const config = JSON.parse(await readFile(join(apps, '.claude.json'), 'utf8'));
+  config.mcpServers.bleib.command = '/old/node/bin/node';
+  await writeFile(join(apps, '.claude.json'), JSON.stringify(config));
+  expect(await daemon.wallet.connectClient('claude-code', await digest(), 'local', '/bleib', owner))
+    .toMatchObject({ status: 'updated', replaced: 'Claude Code' });
+  expect((await daemon.wallet.grants(owner)).agents.filter(agent => agent.name === 'Claude Code')).toHaveLength(1);
 });
 
 it('keeps owner commands off the public port and requires fresh recovery authentication', async () => {
@@ -449,7 +508,7 @@ it('keeps per-memory automatic choices behind the first share and rechecks a pen
   const first = await ipc({ action: 'quiet', credential, site: 'claude', request, language: 'en' });
   expect(first).toMatchObject({ state: 'suggested', first: true });
   const ai = (await wallet.grants()).agents.find(item => item.browserSite === 'claude')!;
-  await expect(wallet.memorySharing(id, 1, ai.id, 'always')).rejects.toThrow('first share');
+  await expect(wallet.memorySharing(id, 1, ai.id, 'always')).rejects.toThrow('Choose Always Add for this account in a chat first.');
   expect(await ipc({ action: 'pick', credential, site: 'claude', ticket: first.ticket, include: [0], mode: 'introduce' }))
     .toMatchObject({ state: 'released' });
   await expect(wallet.memorySharing(privateId, 1, ai.id, 'always')).rejects.toThrow();

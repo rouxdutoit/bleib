@@ -13,6 +13,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkAlwaysAddScope, checkStableAutomatic } from './chrome-fin4.mjs';
 import { checkRestoreRoundTrip } from './chrome-restore.mjs';
+import { checkCrossBuild } from './chrome-cross-build.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking, checkPrivateClickjack } from './chrome-clickjack.mjs';
@@ -368,6 +369,7 @@ await checkComposerPlacement(resolve(dir, 'dist/chrome'));
 await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 // Promise audit P46/X07: backup and kit restore everything in a brand-new profile, passkey and passphrase, both files.
 await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));
+await checkCrossBuild(resolve(dir, 'dist/chrome'));
 // Loop 2 P1-6, P2-4 to P2-6: the mark, one row and a calm waiting state on every lock surface; the popup unlocks in place.
 await checkLockSurfaces(resolve(dir, 'dist/chrome'), resolve(output, 'lock'));
 // Loop 4 security P1-1: Lock Automatically removes the key at the deadline with the worker stopped.

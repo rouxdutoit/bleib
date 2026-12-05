@@ -153,3 +153,17 @@ it('keeps a restored memory Private when the backup kept it Private, whatever it
   const saved = await wallet.memoryIndex();
   expect(Object.fromEntries(saved.map(item => [item.title, item.privateEntry]))).toEqual({ 'I prefer quiet hotels.': true, 'I prefer green tea.': false });
 });
+
+it('keeps companion entry metadata unchanged in a portable backup by default', async () => {
+  const source = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    const markdown = 'Synthetic note about a moon map.';
+    const entry = await source.putEntry({ id: crypto.randomUUID(), version: 1, title: 'Moon map',
+      kind: 'preferences', sensitive: false, sourceId: 'a'.repeat(64) }, markdown);
+    await source.commit({ entries: [entry] });
+    const contents = parseBackup(await openBackup(await recoveryKey(), await source.backup()));
+    expect(contents.entries).toEqual([{ entry, markdown }]);
+  } finally {
+    source.close();
+  }
+});

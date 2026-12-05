@@ -85,18 +85,23 @@ const words = (text: string) => normalize(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 const eligibleLine = (line: string) => line.length >= 2 && line.length <= 240 &&
   /[\p{L}\p{N}]/u.test(line) && !/[\p{Cc}\p{Cf}]/u.test(line) &&
   !/^(?:[#><`~]|(?:\+|-){3}|\|)/.test(line);
-const dateExpired = (input: unknown, now: number, endOfDay = false) => {
-  if (input === undefined) return false;
-  if (typeof input !== 'string') return true;
+// When a validity date ends, in milliseconds. A date-only valid_until lasts to the end of that day (UTC). NaN when unreadable.
+const deadline = (input: unknown, endOfDay = false) => {
+  if (typeof input !== 'string') return Number.NaN;
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(input);
-  const parsed = Date.parse(endOfDay && dateOnly ? `${input}T23:59:59.999Z` : input);
-  return !Number.isFinite(parsed) || parsed < now;
+  return Date.parse(endOfDay && dateOnly ? `${input}T23:59:59.999Z` : input);
 };
+// A missing date never expires. An unreadable one counts as expired.
+const dateExpired = (input: unknown, now: number, endOfDay = false) => input !== undefined && !(deadline(input, endOfDay) >= now);
 
 // Keep explicit owner-only entries outside every AI release, including private approvals.
 export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true;
 
-export async function activeMemoryNote(store: Store, entry: Entry, now: number) {
+/**
+ * Reads an entry an AI may be given now. Returns nothing for owner-only, superseded, unreviewed unplaced imports,
+ * archived, stale, expired or not yet valid notes. expiresAt is the earliest end of valid_until and expires, when set.
+ */
+export async function activeMemoryNote(store: Pick<Store, 'readEntry'>, entry: Entry, now: number) {
   if (keptFromAIs(entry) || entry.supersededBy) return;
   const { body, metadata } = splitMarkdown(await store.readEntry(entry));
   const imported = object(metadata.x_import);
@@ -107,7 +112,8 @@ export async function activeMemoryNote(store: Store, entry: Entry, now: number) 
       dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
       (metadata.valid_from !== undefined &&
        (!Number.isFinite(Date.parse(String(metadata.valid_from))) || Date.parse(String(metadata.valid_from)) > now))) return;
-  return { body, imported };
+  const cutoffs = [deadline(metadata.valid_until, true), deadline(metadata.expires)].filter(Number.isFinite);
+  return { body, imported, ...(cutoffs.length ? { expiresAt: Math.min(...cutoffs) } : {}) };
 }
 
 export async function activeMemory(store: Store, entry: Entry, now: number) {

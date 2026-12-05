@@ -1,17 +1,29 @@
-import { cp, mkdir, writeFile, chmod, rm, readdir } from 'node:fs/promises';
+import { cp, mkdir, writeFile, chmod, rm, readdir, readFile, lstat, lutimes, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { resolve, join } from 'node:path';
+import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { noticeFile } from '../tools/bundled-licences.mjs';
 
+// The package ships the running Node binary, so one pinned version keeps builds identical.
+const pinnedNode = 'v24.22.2';
+const maintainer = 'bleib <hello@bleib.dev>';
+// npm licences the package may ship; Debian keeps full texts of the second list in /usr/share/common-licenses.
+const allowedLicences = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'CC0-1.0'];
+const debianLicences = ['Apache-2.0', 'CC0-1.0'];
 const wallet = fileURLToPath(new URL('..', import.meta.url));
-const { version } = JSON.parse(await readFile(join(wallet, 'package.json'), 'utf8'));
+const { version, homepage, repository } = JSON.parse(await readFile(join(wallet, 'package.json'), 'utf8'));
+// '~' sorts an npm prerelease before its release in dpkg, and leaves no '-' to be read as a Debian revision.
+const debianVersion = version.replaceAll('-', '~');
 const root = resolve(wallet, '../extension/dist/desktop');
 const platform = process.platform;
 if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or macOS.');
+if (process.version !== pinnedNode) throw new Error(`Build with Node.js ${pinnedNode}, not ${process.version}.`);
+const epoch = platform === 'linux' ? sourceDateEpoch() : undefined;
+// Child builds get one locale and timezone, so their output cannot depend on the builder's settings.
+Object.assign(process.env, { LC_ALL: 'C.UTF-8', TZ: 'UTC' });
 const chrome = process.env.BLEIB_CHROME_EXTENSION_ID;
 if (chrome && !/^[a-p]{32}$/.test(chrome)) throw new Error('Enter the published Chrome extension ID.');
 const nodeLicencePath = process.env.BLEIB_NODE_LICENSE ?? resolve(process.execPath, '../../LICENSE');
@@ -27,11 +39,9 @@ await cp(join(wallet, 'dist'), join(resources, 'dist'), { recursive: true });
 const pickAssets = join(wallet, 'picker');
 for (const line of (await readFile(join(pickAssets, 'SHA256SUMS'), 'utf8')).trim().split('\n')) {
   const [expected, name] = line.split(/\s+/u);
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(join(pickAssets, name))) hash.update(chunk);
-  if (hash.digest('hex') !== expected) throw new Error(`Picker checksum did not match for ${name}.`);
+  if (await fileHash(join(pickAssets, name), 'sha256') !== expected) throw new Error(`Picker checksum did not match for ${name}.`);
 }
-await cp(join(wallet, 'picker'), join(resources, 'picker'), { recursive: true });
+await cp(join(wallet, 'picker'), join(resources, 'picker'), { recursive: true, filter: source => basename(source) !== '.gitattributes' });
 const extension = resolve(wallet, '../extension');
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit', env: { ...process.env, BLEIB_DESKTOP_OWNER: '1' } });
@@ -57,6 +67,7 @@ for (const architecture of await readdir(join(binaries, platform))) {
 }
 await cp(process.execPath, join(resources, 'node'));
 await chmod(join(resources, 'node'), 0o755);
+console.log(`Bundled Node.js ${process.version}, SHA-256 ${await fileHash(join(resources, 'node'), 'sha256')}`);
 const launcher = `#!/bin/sh\nBLEIB_DESKTOP_RESOURCES="$(CDPATH= cd -- "$(dirname -- "$0")/${platform === 'darwin' ? '../Resources' : 'resources'}" && pwd)"\nexport BLEIB_DESKTOP_RESOURCES\n${chrome ? `BLEIB_CHROME_EXTENSION_ID='${chrome}'\nexport BLEIB_CHROME_EXTENSION_ID\n` : ''}exec "$BLEIB_DESKTOP_RESOURCES/node" "$BLEIB_DESKTOP_RESOURCES/dist/cli.js" desktop\n`;
 if (platform === 'darwin') {
   await mkdir(join(app, 'MacOS'));
@@ -70,19 +81,211 @@ if (platform === 'darwin') {
   await writeFile(join(root, 'bleib.desktop'), `[Desktop Entry]\nType=Application\nName=bleib\nExec="${join(app, 'bleib')}"\nTerminal=false\nCategories=Utility;Security;\n`, { mode: 0o755 });
   const staging = join(root, 'package');
   await mkdir(join(staging, 'opt'), { recursive: true });
-  await cp(app, join(staging, 'opt/bleib'), { recursive: true });
+  // Keep npm's relative bin links; resolved links would point into this build folder.
+  await cp(app, join(staging, 'opt/bleib'), { recursive: true, verbatimSymlinks: true });
   await mkdir(join(staging, 'usr/share/applications'), { recursive: true });
   await writeFile(join(staging, 'usr/share/applications/bleib.desktop'),
     '[Desktop Entry]\nType=Application\nName=bleib\nExec=/opt/bleib/bleib\nTerminal=false\nCategories=Utility;Security;\n');
+  const docs = join(staging, 'usr/share/doc/bleib-wallet');
+  await mkdir(docs, { recursive: true });
+  await writeFile(join(docs, 'copyright'), await copyright(join(staging, 'opt/bleib/resources')));
+  // A native package (no Debian revision) names its changelog changelog.gz. zlib writes no file name or time into the header.
+  const date = new Date(Number(epoch) * 1000).toUTCString().replace('GMT', '+0000');
+  await writeFile(join(docs, 'changelog.gz'), gzipSync(`bleib-wallet (${debianVersion}) unstable; urgency=medium
+
+  * Release ${version}.
+
+ -- ${maintainer}  ${date}
+`, { level: 9 }));
   await mkdir(join(staging, 'DEBIAN'), { recursive: true });
   const architecture = execFileSync('dpkg', ['--print-architecture'], { encoding: 'utf8' }).trim();
   await writeFile(join(staging, 'DEBIAN/control'), `Package: bleib-wallet
-Version: ${version}
+Version: ${debianVersion}
 Architecture: ${architecture}
-Maintainer: bleib <hello@bleib.dev>
+Maintainer: ${maintainer}
+Installed-Size: ${await installedSize(staging)}
 Depends: libc6, libgcc-s1, libstdc++6, zenity, xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Section: utils
+Priority: optional
+Homepage: ${homepage}
 Description: Encrypted local AI memory wallet
+ bleib is an encrypted wallet for your AI context that stays on your
+ computer. AI assistants can ask it for what they need, and it shares
+ only with your permission. Every share leaves a receipt.
 `);
-  execFileSync('dpkg-deb', ['--root-owner-group', '--build', staging, join(root, 'bleib-wallet.deb')], { stdio: 'inherit' });
+  await writeFile(join(staging, 'DEBIAN/md5sums'), await md5sums(staging));
+  await normalise(staging);
+  execFileSync('dpkg-deb', ['--root-owner-group', '-Zxz', '--build', staging, join(root, `bleib-wallet_${debianVersion}_${architecture}.deb`)],
+    { stdio: 'inherit', env: { ...process.env, SOURCE_DATE_EPOCH: epoch } });
 }
 console.log(root);
+
+async function fileHash(path, algorithm) {
+  const hash = createHash(algorithm);
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+// Every file date comes from here, so two builds of one commit match byte for byte.
+function sourceDateEpoch() {
+  let epoch = process.env.SOURCE_DATE_EPOCH;
+  if (epoch === undefined) {
+    const git = args => execFileSync('git', args, { cwd: resolve(wallet, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    try {
+      // An export inside another repository would otherwise take that repository's last commit.
+      if (git(['rev-parse', '--show-prefix']) === '') epoch = git(['log', '-1', '--format=%ct']);
+    } catch {
+      // Not a Git checkout.
+    }
+  }
+  if (!/^\d+$/u.test(epoch ?? '')) throw new Error('Set SOURCE_DATE_EPOCH or build from a bleib Git checkout.');
+  return epoch;
+}
+
+// Installed paths relative to the staging folder in byte order, without DEBIAN.
+async function packagePaths(staging) {
+  return (await readdir(staging, { recursive: true })).filter(name => name !== 'DEBIAN' && !name.startsWith('DEBIAN/')).sort();
+}
+
+// dpkg-gencontrol's count: each file or link's size in KiB rounded up, and 1 per directory.
+async function installedSize(staging) {
+  let size = 0;
+  for (const name of await packagePaths(staging)) {
+    const stats = await lstat(join(staging, name));
+    size += stats.isDirectory() ? 1 : Math.ceil(stats.size / 1024);
+  }
+  return size;
+}
+
+async function md5sums(staging) {
+  let sums = '';
+  for (const name of await packagePaths(staging)) {
+    if ((await lstat(join(staging, name))).isFile()) sums += `${await fileHash(join(staging, name), 'md5')}  ${name}\n`;
+  }
+  return sums;
+}
+
+// Fixed modes and dates; dpkg-deb sorts the entries and takes SOURCE_DATE_EPOCH for its own headers.
+async function normalise(staging) {
+  for (const path of [staging, ...(await readdir(staging, { recursive: true })).map(name => join(staging, name))]) {
+    const stats = await lstat(path);
+    if (stats.isDirectory()) await chmod(path, 0o755);
+    else if (stats.isFile()) await chmod(path, stats.mode & 0o111 && await isProgram(path) ? 0o755 : 0o644);
+    await lutimes(path, Number(epoch), Number(epoch));
+  }
+}
+
+async function isProgram(path) {
+  const file = await open(path);
+  const { buffer, bytesRead } = await file.read(Buffer.alloc(4), 0, 4, 0);
+  await file.close();
+  const head = buffer.toString('latin1', 0, bytesRead);
+  return head === '\x7fELF' || head.startsWith('#!');
+}
+
+// Debian's machine-readable copyright format. npm packages are read from their own manifests, so a new dependency cannot go unlisted.
+async function copyright(resources) {
+  const field = text => text.replaceAll('\n', '\n ');
+  const owner = '2026 Ruan du Toit';
+  const bundled = `${owner}\nThe authors of the bundled components named in THIRD-PARTY-NOTICES.txt`;
+  const stanzas = [
+    ['*', owner, 'AGPL-3.0-or-later'],
+    ['opt/bleib/resources/dist/mcp-runtime.cjs', bundled, 'AGPL-3.0-or-later and MIT and ISC and BSD-3-Clause',
+      'Combines bleib\'s code with the npm packages listed in THIRD-PARTY-NOTICES.txt\nnext to it.'],
+    ['opt/bleib/resources/owner/owner.js', bundled, 'AGPL-3.0-or-later and MIT and BSD-3-Clause and Apache-2.0',
+      'Combines bleib\'s code with the npm packages and the Google Material Symbols\noutlines listed in THIRD-PARTY-NOTICES.txt next to it.'],
+    ['opt/bleib/resources/node', 'Node.js contributors', 'MIT and other', 'MIT for Node.js itself; see the other license below for the rest.'],
+    ['opt/bleib/resources/node_modules/*', 'The authors named in the license file of each package', 'MIT'],
+    ...await npmStanzas(resources),
+    ['opt/bleib/resources/node_modules/onnxruntime-node/* opt/bleib/resources/node_modules/onnxruntime-common/*', 'Microsoft Corporation', 'MIT',
+      'The ONNX Runtime text is in /opt/bleib/resources/picker/LICENSE-ONNXRUNTIME.'],
+    ['opt/bleib/resources/node_modules/onnxruntime-node/bin/*', 'Microsoft Corporation', 'MIT and other',
+      'MIT for ONNX Runtime itself; see the other license below for the rest.'],
+    ['opt/bleib/resources/picker/encoder.onnx.gz opt/bleib/resources/picker/tokenizer.json opt/bleib/resources/picker/tokenizer_config.json',
+      'Sentence Transformers, Microsoft and Xenova', 'Apache-2.0', 'See /opt/bleib/resources/picker/NOTICE.'],
+    ['opt/bleib/resources/owner/fonts/*', '2016 The Inter Project Authors', 'OFL-1.1'],
+    ['opt/bleib/resources/owner/owner-icons/*', '2023 LobeHub', 'MIT'],
+    ['opt/bleib/resources/dist/bip39-prefixes.*', 'Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe', 'MIT',
+      'The first four characters of each word in the BIP-39 English word list.\nhttps://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki'],
+  ];
+  const names = [...new Set(stanzas.flatMap(([, , licence]) => licence.split(/ (?:and|or) /u)))];
+  return [`Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: bleib
+Upstream-Contact: ${maintainer}
+Source: ${repository.url.replace(/^git\+|\.git$/gu, '')}`,
+  ...stanzas.map(([files, holder, licence, comment]) =>
+    `Files: ${files}\nCopyright: ${field(holder)}\nLicense: ${licence}${comment ? `\nComment: ${field(comment)}` : ''}`),
+  ...names.map(name => `License: ${name}\n${licenceText(name)}`),
+  ].join('\n\n') + '\n';
+}
+
+async function npmStanzas(resources) {
+  const { packages } = JSON.parse(await readFile(join(resources, 'node_modules/.package-lock.json'), 'utf8'));
+  const stanzas = [];
+  for (const folder of Object.keys(packages).sort()) {
+    const { name, license, author } = JSON.parse(await readFile(join(resources, folder, 'package.json'), 'utf8'));
+    // SPDX expressions map to DEP-5 ones; a licence outside the list needs a person to read its terms first.
+    const licence = String(license ?? '').replace(/^\((.*)\)$/u, '$1').replaceAll(' OR ', ' or ').replaceAll(' AND ', ' and ');
+    const ids = licence.split(/ (?:and|or) /u);
+    if (!ids.every(id => allowedLicences.includes(id))) throw new Error(`Check the licence of ${name} (${license}) before packaging it.`);
+    if (licence === 'MIT') continue;
+    const file = (await readdir(join(resources, folder))).sort().find(entry => /^(?:licen[cs]e|copying)/iu.test(entry));
+    const text = file ? await readFile(join(resources, folder, file), 'utf8') : '';
+    // The copyright file points to the package's own text for licences Debian does not keep.
+    if (!text && ids.some(id => id !== 'MIT' && !debianLicences.includes(id))) throw new Error(`${name} has no licence file to ship.`);
+    stanzas.push([`opt/bleib/resources/${folder}/*`, holders(text, name, author), licence]);
+  }
+  return stanzas;
+}
+
+// Copyright lines from the package's licence text, else its author.
+function holders(text, name, author) {
+  const lines = text.split('\n')
+    .filter(line => /^\s*copyright\s*(?:\(c\)|©|\d)/iu.test(line))
+    .map(line => line.trim().replace(/^copyright\s*(?:\(c\)|©)?\s*/iu, ''));
+  return [...new Set(lines)].join('\n') || (typeof author === 'string' ? author.replace(/\s*[<(].*$/u, '') : author?.name) || `The ${name} authors`;
+}
+
+// Long texts point to a shipped file or to the copies Debian keeps in /usr/share/common-licenses.
+function licenceText(name) {
+  if (debianLicences.includes(name)) return ` On Debian systems, the full text is in /usr/share/common-licenses/${name}.`;
+  return {
+    'AGPL-3.0-or-later': ` This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or (at
+ your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful, but
+ WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+ General Public License for more details.
+ .
+ The full text is in /opt/bleib/resources/LICENSE.`,
+    MIT: ` Permission is hereby granted, free of charge, to any person obtaining a
+ copy of this software and associated documentation files (the
+ "Software"), to deal in the Software without restriction, including
+ without limitation the rights to use, copy, modify, merge, publish,
+ distribute, sublicense, and/or sell copies of the Software, and to
+ permit persons to whom the Software is furnished to do so, subject to
+ the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included
+ in all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+ OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`,
+    'OFL-1.1': ' The full text is in /opt/bleib/resources/owner/fonts/OFL.txt.',
+    other: ` The Node.js binary also contains OpenSSL, ICU, V8, libuv, zlib, brotli,
+ nghttp2, llhttp, undici and other components under their own terms. Their
+ notices are in /opt/bleib/resources/LICENSE-Node.js.
+ .
+ The ONNX Runtime library in onnxruntime-node/bin also contains third-party
+ code such as Protocol Buffers, Abseil and ONNX. ONNX Runtime's
+ ThirdPartyNotices.txt at https://github.com/microsoft/onnxruntime lists it.`,
+  }[name] ?? ' The full text, with its copyright notice, is in the license file of each\n package under /opt/bleib/resources/node_modules that uses it.';
+}
