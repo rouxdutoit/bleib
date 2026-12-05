@@ -364,8 +364,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const sub = head?.querySelector('.chat-ask-sub');
         const tile = head?.querySelector('.bleib-card-mark');
         const primary = head?.querySelector('.chat-ask-button.primary');
-        // Decision 17's two-line prompt may have no button; one that has one must use the header's primary.
-        if (!head || !title || !sub || !tile || !primary && (!node.classList.contains('tour-card') || node.querySelector('button')) ||
+        // Decision 17's two-line prompt may have no button; one that has one must use the header's primary. Hidden buttons
+        // don't count: this check's own reference control sits hidden inside the surface it measures.
+        if (!head || !title || !sub || !tile || !primary && (!node.classList.contains('tour-card') || [...node.querySelectorAll('button')].some(visible)) ||
             parseFloat(computed.paddingTop) !== pixels('bleib-card-inset') ||
             parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
             parseFloat(computed.borderBottomLeftRadius) !== pixels('radius-chat-card') ||
