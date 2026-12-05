@@ -833,7 +833,8 @@ async function providerDesignMatrix(t, locale) {
       de ? 'Kalter Tee' : 'Cold tea', false, 360, 'light', '?memoryOff=1', site);
     for (const color of ['light', 'dark']) await screenshot(quiet, locale, color, site + '-quiet-save');
     await quiet.getByRole('button', { name: `${t.undo}: ${de ? 'Kalter Tee' : 'Cold tea'}`, exact: true }).press('Enter');
-    await quiet.getByText(de ? 'Rückgängig gemacht.' : 'Undone.', { exact: true }).waitFor();
+    // The visible tell, not the hidden status that speaks the same words once (ui/announcer.ts).
+    await quiet.locator('.chat-tells').getByText(de ? 'Rückgängig gemacht.' : 'Undone.', { exact: true }).waitFor();
     await quiet.close();
 
     const sensitive = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
@@ -1453,7 +1454,10 @@ async function ownerScreens(t, locale, options) {
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
   assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
-  assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
+  const editRecord = page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true });
+  // The record pane opens after its row appears (memory-detail-view.ts), so wait for it before counting.
+  await editRecord.first().waitFor();
+  assert.equal(await editRecord.count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete Everything').count(), 0);
   await photo('memories');
   const categories = page.locator('.owner-nav .sidebar-children');
@@ -2180,7 +2184,8 @@ try {
       locale === 'en-US' ? 'Cold tea' : 'Kalter Tee', false);
     const beforeUndo = (await daemon.wallet.entries()).length;
     await saved.getByRole('button', { name: `${t.undo}: ${locale === 'en-US' ? 'Cold tea' : 'Kalter Tee'}`, exact: true }).press('Enter');
-    await saved.getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
+    // The visible tell, not the hidden status that speaks the same words once (ui/announcer.ts).
+    await saved.locator('.chat-tells').getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
     assert.equal((await daemon.wallet.entries()).length, beforeUndo - 1);
     flows++;
     await pauseAndWithdraw(t, options);
