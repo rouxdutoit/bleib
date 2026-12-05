@@ -4,9 +4,10 @@ import MemoryPill from './MemoryPill.astro';
 import { t, type Lang } from '../i18n/strings';
 import '../styles/demo-cards.css';
 
-interface Props { lang: Lang }
+/** `still` draws the settled card only, with no demo and no controls, as the Permissions sheet shows it. */
+interface Props { lang: Lang; still?: boolean }
 
-const { lang } = Astro.props;
+const { lang, still = false } = Astro.props;
 const { cards: { ask } } = t(lang);
 const copy = lang === 'de' ? {
   title: 'Gesundheit',
@@ -31,10 +32,11 @@ const copy = lang === 'de' ? {
 };
 ---
 
-<div class="health-card restart-detail-panel" data-sensitive-example data-demo data-demo-focus tabindex="-1" data-approved
-  data-added={copy.added} data-removed={copy.removed} data-add-label={copy.addLabel} data-added-label={copy.addedLabel}>
+<div class="health-card restart-detail-panel" data-approved
+  {...(still ? {} : { 'data-sensitive-example': '', 'data-demo': '', 'data-demo-focus': '', tabindex: -1,
+    'data-added': copy.added, 'data-removed': copy.removed, 'data-add-label': copy.addLabel, 'data-added-label': copy.addedLabel })}>
   <p class="sr-only">{copy.summary}</p>
-  <div class="demo-row health-head">
+  <div class="demo-row health-head" inert={still}>
     <MarkTile size="row" />
     <p class="row-text" aria-hidden="true">
       <span class="row-title">{copy.title}</span>
@@ -45,11 +47,11 @@ const copy = lang === 'de' ? {
       <span class="health-approved" aria-hidden="true">{ask.done}</span>
     </button>
   </div>
-  <div class="health-body">
+  <div class="health-body" inert={still}>
     <div class="health-bars health-private" aria-hidden="true"><span></span><span></span></div>
     <div class="health-pill health-approved"><MemoryPill {lang} label={ask.secret} symbol="ecg_heart" /></div>
   </div>
-  <p class="sr-only" role="status" data-health-status></p>
+  {!still && <p class="sr-only" role="status" data-health-status></p>}
 </div>
 
 <script>

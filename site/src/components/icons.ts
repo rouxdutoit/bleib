@@ -19,7 +19,6 @@ import replay from '@material-symbols/svg-400/rounded/replay.svg?raw';
 import airlineSeat from '@material-symbols/svg-400/rounded/airline_seat_recline_normal-fill.svg?raw';
 import eco from '@material-symbols/svg-400/rounded/eco-fill.svg?raw';
 import group from '@material-symbols/svg-400/rounded/group-fill.svg?raw';
-import chatBubble from '@material-symbols/svg-400/rounded/chat_bubble-fill.svg?raw';
 import backHand from '@material-symbols/svg-400/rounded/back_hand-fill.svg?raw';
 import restaurant from '@material-symbols/svg-400/rounded/restaurant-fill.svg?raw';
 import contentCopy from '@material-symbols/svg-400/rounded/content_copy.svg?raw';
@@ -33,11 +32,11 @@ import quiet from '@material-symbols/svg-400/rounded/volume_off-fill.svg?raw';
 import shortText from '@material-symbols/svg-400/rounded/short_text.svg?raw';
 import ecgHeart from '@material-symbols/svg-400/rounded/ecg_heart-fill.svg?raw';
 import twilight from '@material-symbols/svg-400/rounded/wb_twilight-fill.svg?raw';
-import encryption from '@material-symbols/svg-400/rounded/enhanced_encryption-fill.svg?raw';
 import key from '@material-symbols/svg-400/rounded/key-fill.svg?raw';
 import person from '@material-symbols/svg-400/rounded/person-fill.svg?raw';
 import badge from '@material-symbols/svg-400/rounded/badge-fill.svg?raw';
-import schedule from '@material-symbols/svg-400/rounded/schedule-fill.svg?raw';
+import passkey from '@material-symbols/svg-400/rounded/passkey-fill.svg?raw';
+import backupRestore from '@material-symbols/svg-400/rounded/settings_backup_restore-fill.svg?raw';
 
 // The check is weight 700 (Material Symbols Rounded, Apache-2.0) so it stays legible inside small filled circles; it's
 // the only 700 symbol, so it lives here rather than in a second package.
@@ -70,17 +69,16 @@ const raw = {
   volume_off: quiet,
   eco,
   group,
-  chat_bubble: chatBubble,
   back_hand: backHand,
   restaurant,
   content_copy: contentCopy,
   ecg_heart: ecgHeart,
   wb_twilight: twilight,
-  enhanced_encryption: encryption,
   key,
   person,
   badge,
-  schedule,
+  passkey,
+  settings_backup_restore: backupRestore,
 } as const;
 
 export type IconName = keyof typeof raw;

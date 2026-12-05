@@ -17,10 +17,20 @@ const announce = () => {
   document.dispatchEvent(new Event('bleib:sheet'));
 };
 
+// On phones the sheet floats with all corners rounded. If its content would
+// not fit, it falls back to edge-to-edge and the content scrolls.
+const fitSheet = (dialog: HTMLDialogElement) => {
+  dialog.removeAttribute('data-sheet-tall');
+  const body = dialog.querySelector<HTMLElement>('.sheet-body');
+  if (body && body.scrollHeight > body.clientHeight + 1) dialog.setAttribute('data-sheet-tall', '');
+};
+addEventListener('resize', () => { for (const dialog of sheets.values()) if (dialog.open) fitSheet(dialog); });
+
 const openSheet = (dialog: HTMLDialogElement, from: HTMLElement | null, push: boolean) => {
   if (dialog.open) return;
   returnTo = from;
   dialog.showModal();
+  fitSheet(dialog);
   if (push) {
     history.pushState({ sheet: dialog.id }, '', `#${dialog.id}`);
     pushed = true;

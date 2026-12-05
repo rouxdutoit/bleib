@@ -1,5 +1,6 @@
 ---
 import InfoSheet from './InfoSheet.astro';
+import InfoSheetContent from './InfoSheetContent.astro';
 import ProductDemo from './ProductDemo.astro';
 import { icon } from './icons';
 import { routes, t, type Lang } from '../i18n/strings';
@@ -34,63 +35,30 @@ const features: ReadonlyArray<{ kind: 'import' | 'chat' | 'memory-off' | 'portab
   { kind: 'receipt', eyebrow: 'Receipts', title: 'Review your receipts.', detail: { before: 'See ', link: { text: 'what was shared', sheet: 'receipt', href: href.receipt }, after: ', where and when.' } },
 ];
 
-const sheets = de ? [
+// Each sheet shows the product screen behind its link (InfoSheetContent.astro); the words here frame it.
+const sheets: ReadonlyArray<{ id: Sheet; title: string; intro?: string; note?: string; more: { label: string; href: string } }> = de ? [
+  { id: 'encryption', title: 'Post-Quanten-Verschlüsselung', more: { label: 'Mehr zur Verschlüsselung', href: href.encryption } },
   {
-    id: 'encryption', title: 'Post-Quanten-Verschlüsselung',
-    rows: [
-      { symbol: 'enhanced_encryption', title: 'So ist es geschützt', text: 'bleib verschlüsselt deine Erinnerungen auf deinem Gerät, bevor es sie speichert, mit hybriden Post-Quanten-Schlüsseln (ML-KEM-768 und X25519) im offenen Format age.' },
-      { symbol: 'key', title: 'So öffnest du es', text: 'Deine Passphrase, dein Passkey oder dein Wiederherstellungspaket öffnet dein bleib.' },
-    ],
-    more: { label: 'Mehr zur Verschlüsselung', href: href.encryption },
-  },
-  {
-    id: 'permissions', title: 'Standardmäßig privat', intro: 'Diese Angaben brauchen für jeden Entwurf deine Freigabe.',
-    rows: [
-      { symbol: 'person', title: 'Persönliche Angaben', text: 'Gesundheit, Finanzen, Beziehungen, Standort' },
-      { symbol: 'badge', title: 'Identität und Zugang', text: 'Kontakte, Ausweis, Anmeldung' },
-      { symbol: 'lock', title: 'Andere private Angaben', text: 'Als privat markiert oder unklar' },
-    ],
+    id: 'permissions', title: 'Standardmäßig privat', intro: 'Bei privaten Angaben fragt bleib jedes Mal.',
     more: { label: 'Mehr zu Berechtigungen', href: href.permissions },
   },
   {
     id: 'receipt', title: 'Beispielbeleg',
-    rows: [
-      { symbol: 'short_text', title: 'Kurze Antworten', text: 'Angabe' },
-      { symbol: 'chat_bubble', title: 'Entwurf für Gemini', text: 'Ziel' },
-      { symbol: 'schedule', title: 'Gerade eben', text: 'Wann' },
-    ],
-    note: 'Ein Beleg hält fest, was bleib in einen Entwurf eingefügt hat. Er beweist nicht, dass die Nachricht gesendet wurde.',
+    note: 'Ein Beleg hält fest, was bleib in einen Entwurf eingefügt hat. „Mit deiner Nachricht gesendet“ steht erst darauf, wenn bleib sieht, dass du die Nachricht abschickst. Auch dann ist er kein Beweis, dass sie angekommen ist.',
     more: { label: 'Mehr zu Belegen', href: href.receipt },
   },
-] as const : [
+] : [
+  { id: 'encryption', title: 'Post-quantum encryption', more: { label: 'About encryption', href: href.encryption } },
   {
-    id: 'encryption', title: 'Post-quantum encryption',
-    rows: [
-      { symbol: 'enhanced_encryption', title: 'How it’s protected', text: 'bleib encrypts your memories on your device before it stores them, with hybrid post-quantum keys (ML-KEM-768 and X25519) in the open age format.' },
-      { symbol: 'key', title: 'How you unlock it', text: 'Your passphrase, passkey or recovery kit opens your bleib.' },
-    ],
-    more: { label: 'About encryption', href: href.encryption },
-  },
-  {
-    id: 'permissions', title: 'Private by default', intro: 'These details need your OK for each draft.',
-    rows: [
-      { symbol: 'person', title: 'Personal information', text: 'Health, finances, relationships, location' },
-      { symbol: 'badge', title: 'Identity and access', text: 'Contacts, ID, sign-in' },
-      { symbol: 'lock', title: 'Other private details', text: 'Marked private or uncertain' },
-    ],
+    id: 'permissions', title: 'Private by default', intro: 'Private details need your approval.',
     more: { label: 'About permissions', href: href.permissions },
   },
   {
     id: 'receipt', title: 'Example receipt',
-    rows: [
-      { symbol: 'short_text', title: 'Short answers', text: 'Detail' },
-      { symbol: 'chat_bubble', title: 'Gemini draft', text: 'Destination' },
-      { symbol: 'schedule', title: 'Just now', text: 'When' },
-    ],
-    note: 'A receipt records what bleib included in a draft. It isn’t proof that the message was sent.',
+    note: 'A receipt records what bleib included in a draft. It says “Sent with your message” only once bleib sees you send it. Even then, it isn’t proof that the message arrived.',
     more: { label: 'About receipts', href: href.receipt },
   },
-] as const;
+];
 ---
 
 <section class="restart-features" id="features" tabindex="-1" aria-labelledby="restart-features-title">
@@ -113,7 +81,7 @@ const sheets = de ? [
       </div>
     </article>
   ))}
-  {sheets.map((sheet) => <InfoSheet {lang} {...sheet} />)}
+  {sheets.map((sheet) => <InfoSheet {lang} {...sheet}><InfoSheetContent {lang} kind={sheet.id} /></InfoSheet>)}
 </section>
 
 <script>
