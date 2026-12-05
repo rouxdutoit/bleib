@@ -93,6 +93,15 @@ for (const locale of ['en-US', 'de-DE']) {
           await cdp.send('ServiceWorker.enable');
           await cdp.send('ServiceWorker.stopAllWorkers');
         } finally { await cdp.detach(); }
+        // Before the popup opens, bleib answers from a new worker, still unlocked from storage.session, as after an idle
+        // stop; right after stopAllWorkers the popup alone could meet the old worker mid-stop.
+        await until(async () => {
+          const status = await Promise.race([s.call({ action: 'vault-status' }), delay(3000).then(() => ({ error: 'no answer' }))])
+            .catch(error => ({ error: String(error) }));
+          const fresh = await Promise.race([background()?.evaluate(() => globalThis.bleibIdleProbe === undefined), delay(2000)])
+            .catch(() => false);
+          return { unlocked: status?.value?.unlocked, fresh, state: status?.state ?? status?.error };
+        }, value => value.unlocked === true && value.fresh === true, 'bleib did not come back unlocked in a new worker', 15_000);
       };
       const restarted = async () => assert.equal(await background().evaluate(() => globalThis.bleibIdleProbe), undefined,
         `${locale} the worker that held the Undo ticket did not stop`);
@@ -126,7 +135,9 @@ for (const locale of ['en-US', 'de-DE']) {
         try {
           await popup.goto(s.base + '/popup.html');
           const undo = popup.getByRole('button', { name: say('Undo: ', 'Rückgängig: ') + text, exact: true });
-          await undo.waitFor();
+          await undo.waitFor({ timeout: 15_000 }).catch(async error => {
+            throw new Error(`${locale} no Undo for “${text}” in the popup: ${JSON.stringify(await popup.locator('body').innerText())}`, { cause: error });
+          });
           if (output) await popup.screenshot({ path: resolve(output, `recent-${locale}-${text.replace(/\W+/gu, '-')}.png`) });
           await undo.click();
           await undo.waitFor({ state: 'detached' });
