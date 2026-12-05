@@ -120,7 +120,9 @@ export async function planAppend(fields: AppendFields, ops: Operation[], identit
   const ledger = ledgerFrom(prior.ledger, ops, fields.author);
   validateSyncBatch(prior.ledger, ops, ledger, fields.author);
   validatePurgePlan(prior, ops, fields.author, now);
-  // A local policy refusal such as PRIVATE_SYNC_OFF outranks a stale operation counter, as the vectors fix.
+  // The counter gate runs after the batch policy, unlike advanceHeader on receivers, so a local refusal such as
+  // PRIVATE_SYNC_OFF is reported first. The replay of reducer/private-receipt-writer-refused and
+  // reducer/private-loosen-refused plans with op 2 and expects the policy code. Both orders refuse before sealing.
   const counter = prior.counters.find(item => item.install === fields.author);
   check(fields.op === (counter?.op ?? 0) + 1, 'COUNTER');
   const content = { context: hash('payload-context', fields), ops };

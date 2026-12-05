@@ -163,6 +163,7 @@ describe('sync browser safety', () => {
         "export const label = 'process';",
         'export const processing = self.crypto && window.location;',
         "export const Buffered = globalThis['crypto'];",
+        '// Known limit, not clean code: a key that is not written out cannot be seen by a static scan.',
         'const key = "Buffer";',
         'export const computed = (globalThis as Record<string, unknown>)[key];',
       ].join('\n') + '\n',
