@@ -812,7 +812,15 @@ async function inPageAsk(t, locale) {
     const card = ask(keys);
     await card.waitFor();
     const more = card.locator('.compact-more:not([hidden]) > details > summary');
-    await more.waitFor();
+    await more.waitFor().catch(async error => {
+      await keys.screenshot({ path: join(artifacts, `${locale}-compact-more-missing.png`) }).catch(() => {});
+      const seen = await card.evaluate(node => ({ card: [node.className, Math.round(node.getBoundingClientRect().width)],
+        details: [...node.querySelectorAll('.pill-remove')].map(button => button.getAttribute('aria-label')),
+        lists: [...node.querySelectorAll('ul')].map(list => [list.className, list.clientWidth, list.children.length]),
+        rem: [getComputedStyle(node.querySelector('.compact-pills') ?? node).getPropertyValue('--compact-pill-medium-width'),
+          getComputedStyle(node.querySelector('.compact-pills') ?? node).getPropertyValue('--compact-pill-wide-width')] }));
+      throw new Error(`No +N on the ask: ${JSON.stringify(seen)}`, { cause: error });
+    });
     // What each detail adds, read from the words a screen reader hears ("Adds: …"), hidden ones included.
     const exact = await card.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => ({
       name: button.getAttribute('aria-label'), adds: (button.getAttribute('aria-description') ?? '').replace(/^[^:]+:\s*/u, '') })));
