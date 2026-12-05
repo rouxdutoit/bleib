@@ -50,6 +50,7 @@ async function integrations(home: string, cli: string) {
 
 // The browser connection records the folder the app runs from. A Mac app opened from its disk image, or moved
 // to a random read-only folder by Gatekeeper's app translocation, runs from a folder that later disappears.
+// The volume name is the one desktop/macos/sign.sh gives the disk image.
 export function temporaryAppLocation(resources: string | undefined, platform: NodeJS.Platform = process.platform) {
   return platform === 'darwin' && resources !== undefined
     && (/^\/Volumes\/bleib(?: \d+)?\/bleib\.app\//u.test(resources) || resources.includes('/AppTranslocation/'));
@@ -68,7 +69,7 @@ async function unlockDetails(home: string, keyring: Keyring, exists: boolean) {
 export async function desktop(home: string, cli: string, background = false) {
   if (temporaryAppLocation(process.env.BLEIB_DESKTOP_RESOURCES)) {
     throw new UserError(/^de/i.test(process.env.LANG || '')
-      ? 'Bewege bleib in deinen Programme-Ordner und öffne es dann erneut.'
+      ? 'Ziehe bleib in den Ordner „Programme“ und öffne es dann erneut.'
       : 'Move bleib to your Applications folder, then open it again.');
   }
   const keyring = new Keyring(home);
