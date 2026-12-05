@@ -1189,7 +1189,9 @@ html:has(> body.popup) { overflow: hidden; }
 .bleib-card-pills > li > .pill[data-ui=pill] { box-sizing: border-box; max-inline-size: min(var(--memory-pill-max), 100%); }
 .chat-suggestion .bleib-card-pills > li > .pill[data-ui=pill] { max-inline-size: 100%; }
 /* A compact row never wraps to a second band (the wrapping lists above leave it out): "+N" holds the rest. */
-.compact-pills { flex-wrap: nowrap; position: relative; }
+/* Its width is the card's, never its pills': compact-pills.ts counts what fits from that width, and a one-band row
+   sized by its pills would count them all as fitting and run past the tell's edge with no "+N". */
+.compact-pills { flex-wrap: nowrap; position: relative; min-inline-size: 0; max-inline-size: 100%; }
 .compact-pills > li:not(.compact-more) { flex: 0 1 auto; min-inline-size: 0; }
 .compact-pills .pill { max-inline-size: 100%; }
 .chat-suggestion:has(.compact-pills), .private-notice:has(.compact-pills) { min-inline-size: 0; }
