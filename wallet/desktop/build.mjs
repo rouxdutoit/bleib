@@ -1,7 +1,7 @@
 import { cp, mkdir, mkdtemp, writeFile, chmod, rm, readdir, readFile, lstat, lutimes, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +10,8 @@ import { noticeFile } from '../tools/bundled-licences.mjs';
 
 // The package ships the running Node binary, so one pinned version keeps builds identical.
 const pinnedNode = 'v24.22.2';
-// Node.js 24 supports macOS 13.5 and later; the Swift helpers need only macOS 12, for Swift concurrency.
-const macMinimum = '13.5';
+// ONNX Runtime 1.31.1's Mac libraries are built for macOS 14.0 (Node.js 24 needs 13.5, the Swift helpers 12).
+const macMinimum = '14.0';
 // Node.js and Apple name the Intel architecture differently.
 const appleArchitecture = { arm64: 'arm64', x64: 'x86_64' };
 const maintainer = 'bleib <hello@bleib.dev>';
@@ -30,9 +30,9 @@ const epoch = platform === 'linux' ? sourceDateEpoch() : undefined;
 // Child builds get one locale and timezone, so their output cannot depend on the builder's settings.
 // macOS has no C.UTF-8 locale, and every Mac has en_US.UTF-8.
 Object.assign(process.env, { LC_ALL: platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8', TZ: 'UTC' });
-// An opt-in universal Mac app joins the official arm64 and x64 Node.js binaries.
+// The universal Mac app, the release build, joins the official arm64 and x64 Node.js releases.
 const universal = platform === 'darwin' ? await universalNode() : undefined;
-const architectures = universal ? Object.keys(universal) : [process.arch];
+const architectures = universal ? ['arm64', 'x64'] : [process.arch];
 const chrome = process.env.BLEIB_CHROME_EXTENSION_ID;
 if (chrome && !/^[a-p]{32}$/.test(chrome)) throw new Error('Enter the published Chrome extension ID.');
 const nodeLicencePath = process.env.BLEIB_NODE_LICENSE ?? resolve(process.execPath, '../../LICENSE');
@@ -80,6 +80,7 @@ if (universal) {
     console.warn(`onnxruntime-node has no ${platform} ${architecture} library, so the local picker stays off on those Macs.`);
   }
   execFileSync('lipo', ['-create', universal.arm64, universal.x64, '-output', join(resources, 'node')]);
+  await rm(universal.folder, { recursive: true, force: true });
 } else {
   await cp(process.execPath, join(resources, 'node'));
 }
@@ -138,22 +139,38 @@ Description: Encrypted local AI memory wallet
 }
 console.log(root);
 
-// Both official binaries or neither; each must be the pinned release for its architecture.
+// SHASUMS256.txt must already be checked with gpgv against the Node.js release keys (README).
 async function universalNode() {
-  const inputs = { arm64: process.env.BLEIB_NODE_ARM64, x64: process.env.BLEIB_NODE_X64 };
-  if (!inputs.arm64 && !inputs.x64) return undefined;
-  if (!inputs.arm64 || !inputs.x64) throw new Error('Set both BLEIB_NODE_ARM64 and BLEIB_NODE_X64, or neither.');
-  // Official release builds carry their headers URL, which names the version.
-  const release = Buffer.from(`/download/release/${pinnedNode}/node-${pinnedNode}-headers.tar.gz`);
-  for (const [architecture, input] of Object.entries(inputs)) {
-    const path = resolve(input);
-    const found = execFileSync('lipo', ['-archs', path], { encoding: 'utf8' }).trim();
-    if (found !== appleArchitecture[architecture]) throw new Error(`${path} holds ${found}, not the ${architecture} Node.js binary.`);
-    if (!(await readFile(path)).includes(release)) throw new Error(`${path} is not the official Node.js ${pinnedNode} binary.`);
-    console.log(`Node.js ${pinnedNode} ${architecture} input ${path}, SHA-256 ${await fileHash(path, 'sha256')}`);
-    inputs[architecture] = path;
+  const tarballs = { arm64: process.env.BLEIB_NODE_ARM64, x64: process.env.BLEIB_NODE_X64 };
+  const sums = process.env.BLEIB_NODE_SHASUMS;
+  if (!tarballs.arm64 && !tarballs.x64 && !sums) return undefined;
+  if (!tarballs.arm64 || !tarballs.x64 || !sums) throw new Error('Set BLEIB_NODE_ARM64, BLEIB_NODE_X64 and BLEIB_NODE_SHASUMS together, or none of them.');
+  const listed = new Map((await readFile(resolve(sums), 'utf8')).trim().split('\n').map(line => line.split(/\s+/u).reverse()));
+  const folder = await mkdtemp(join(tmpdir(), 'bleib-node-'));
+  const nodes = { folder };
+  try {
+    for (const [architecture, input] of Object.entries(tarballs)) {
+      const name = `node-${pinnedNode}-darwin-${architecture}`;
+      const tarball = resolve(input);
+      if (basename(tarball) !== `${name}.tar.gz`) throw new Error(`Point BLEIB_NODE_${architecture.toUpperCase()} at the official ${name}.tar.gz.`);
+      const hash = await fileHash(tarball, 'sha256');
+      if (listed.get(`${name}.tar.gz`) !== hash) throw new Error(`${name}.tar.gz does not match SHASUMS256.txt.`);
+      console.log(`${name}.tar.gz SHA-256 ${hash} matches SHASUMS256.txt`);
+      execFileSync('tar', ['-xzf', tarball, '-C', folder, `${name}/bin/node`]);
+      const node = join(folder, name, 'bin/node');
+      const found = execFileSync('lipo', ['-archs', node], { encoding: 'utf8' }).trim();
+      if (found !== appleArchitecture[architecture]) throw new Error(`${name}.tar.gz holds ${found}, not ${appleArchitecture[architecture]}.`);
+      // Node.js signs its Mac releases. The build prints who signed, for the release record, instead of trusting a fixed team.
+      if (spawnSync('codesign', ['--verify', '--strict', node]).status !== 0) throw new Error(`The node in ${name}.tar.gz has no valid signature.`);
+      const signer = spawnSync('codesign', ['-dvv', node], { encoding: 'utf8' }).stderr.split('\n').filter(line => /^(?:Authority|TeamIdentifier)=/u.test(line));
+      console.log(`${name}/bin/node SHA-256 ${await fileHash(node, 'sha256')}, signed by ${signer.join('; ')}`);
+      nodes[architecture] = node;
+    }
+  } catch (error) {
+    await rm(folder, { recursive: true, force: true });
+    throw error;
   }
-  return inputs;
+  return nodes;
 }
 
 // Each helper is built for every architecture the app ships and for the oldest macOS it supports.
