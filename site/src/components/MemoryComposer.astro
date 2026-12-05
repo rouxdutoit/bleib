@@ -1,0 +1,161 @@
+---
+/**
+ * The composer shared by the Autofill and Switch demos: a one-row pill that sits on its final bottom edge and opens
+ * upward when bleib adds memories. Each memory, and the whole group, can be removed. Driven by scripts/memory-composer.ts.
+ */
+import CloseButton from './CloseButton.astro';
+import Composer from './Composer.astro';
+import MarkTile from './MarkTile.astro';
+import MemoryPill from './MemoryPill.astro';
+import type { IconName } from './icons';
+import type { Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
+
+interface Props {
+  lang: Lang;
+  prompt: string;
+  provider?: string;
+  memories: ReadonlyArray<{ label: string; symbol: IconName }>;
+}
+const { lang, prompt, provider = 'ChatGPT', memories } = Astro.props;
+const copy = lang === 'de' ? {
+  ask: `Frag ${provider}`,
+  added: 'Von bleib ergänzt',
+  one: '1 Erinnerung',
+  many: '{n} Erinnerungen',
+  removeAll: 'Alle ergänzten Erinnerungen entfernen',
+} : {
+  ask: `Ask ${provider}`,
+  added: 'Bleib added',
+  one: '1 memory',
+  many: '{n} memories',
+  removeAll: 'Remove all added memories',
+};
+---
+
+<div class="memory-composer" data-memory-composer>
+  <Composer typed={prompt} filled placeholder={copy.ask} open>
+    <div slot="context" class="memory-note-space">
+      <div class="memory-note">
+        <div class="memory-note-head">
+          <MarkTile size="row" />
+          <p class="row-text">
+            <span class="row-title">{copy.added}</span>
+            <span class="row-sub" data-memory-count data-one={copy.one} data-many={copy.many}>{copy.many.replace('{n}', String(memories.length))}</span>
+          </p>
+          <CloseButton size="group" label={copy.removeAll} data-remove-all />
+        </div>
+        <ul class="memory-note-pills" role="list">
+          {memories.map(({ label, symbol }) => <li data-memory><MemoryPill {lang} {label} {symbol} /></li>)}
+        </ul>
+      </div>
+    </div>
+  </Composer>
+  <p class="sr-only" role="status" data-memory-status></p>
+</div>
+
+<style>
+  .memory-composer {
+    --label: var(--ink);
+    --label-2: var(--muted);
+    --cell: var(--restart-input);
+    --fill: var(--restart-attachment);
+    --composer-row: 3.125rem;
+    --composer-pill: calc(var(--composer-row) / 2);
+    --composer-card: 1.25rem;
+    display: grid;
+    align-content: end;
+    inline-size: 100%;
+    /* Room for the open composer, measured by the script, so it can grow upward without moving anything. */
+    min-block-size: var(--composer-room, auto);
+    min-inline-size: 0;
+    text-align: start;
+  }
+
+  .memory-composer :global(.composer) {
+    border-radius: var(--composer-pill);
+    background: var(--restart-input);
+    box-shadow: none;
+    color: var(--ink);
+  }
+  .memory-composer :global(.composer[data-open]) {
+    border-start-start-radius: var(--composer-card);
+    border-start-end-radius: var(--composer-card);
+  }
+  .memory-composer :global(.input) {
+    gap: .375rem;
+    min-block-size: var(--composer-row);
+    padding: .5625rem .5625rem .5625rem .625rem;
+    font-size: clamp(.875rem, .825rem + .2vw, 1rem);
+    line-height: 1.4;
+  }
+  .memory-composer :global(.send) { inline-size: 2rem; block-size: 2rem; }
+  /* The caret blinks only while the prompt is being typed. */
+  :global([data-phase='typing']) .memory-composer :global(.field > :last-child > .caret) {
+    opacity: 1;
+    animation: memory-caret 1.06s steps(1, end) infinite;
+  }
+  @keyframes memory-caret { 50% { opacity: 0; } }
+
+  .memory-note-space { padding: .5rem .5rem 0; }
+
+  .memory-note {
+    --pill-surface: var(--restart-input);
+    display: grid;
+    gap: .5rem;
+    inline-size: fit-content;
+    max-inline-size: min(100%, 21rem);
+    padding: .5rem;
+    border-radius: .875rem;
+    background: var(--restart-attachment);
+  }
+  .memory-note p { margin: 0; }
+
+  .memory-note-head {
+    display: grid;
+    grid-template-columns: var(--row-tile) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: .5rem;
+  }
+  .memory-note-head :global(.close-button) { margin-inline-start: .75rem; }
+  .memory-note-head .row-title { font-size: var(--row-sub); font-weight: 580; }
+  .memory-note .row-sub { font-weight: 500; }
+  .memory-note { --row-title: .75rem; }
+
+  .memory-note-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .memory-note-pills li { display: flex; min-inline-size: 0; max-inline-size: 100%; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .memory-composer :global(.composer) {
+      transition: grid-template-rows 420ms cubic-bezier(.22, .72, .24, 1),
+        border-radius 420ms cubic-bezier(.22, .72, .24, 1);
+    }
+    .memory-composer :global(.composer-context) { transition: visibility 0s linear 420ms; }
+    .memory-composer :global(.composer[data-open] .composer-context) { transition-delay: 0s; }
+
+    .memory-note {
+      transition: opacity 200ms ease-out, translate 200ms ease-out, scale 200ms ease-out;
+    }
+    .memory-composer :global(.composer:not([data-open])) .memory-note {
+      opacity: 0;
+      translate: 0 .375rem;
+      scale: .97;
+    }
+    /* A restrained settle as the note pops in, after the box has started to open. */
+    .memory-composer :global(.composer[data-open]) .memory-note {
+      transition: opacity 240ms ease-out 140ms, translate 420ms cubic-bezier(.3, 1.25, .5, 1) 140ms,
+        scale 420ms cubic-bezier(.3, 1.25, .5, 1) 140ms;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .memory-composer :global(.composer), .memory-note { outline: 1px solid CanvasText; outline-offset: -1px; }
+  }
+</style>

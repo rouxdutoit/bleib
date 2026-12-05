@@ -1,268 +1,52 @@
 ---
-import Composer from './Composer.astro';
-import MarkTile from './MarkTile.astro';
-import { icon } from './icons';
+import MemoryComposer from './MemoryComposer.astro';
 import { ownershipCopy } from '../i18n/ownership';
-import { t, type Lang } from '../i18n/strings';
+import type { Lang } from '../i18n/strings';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const { hero } = ownershipCopy(lang);
-const { demo } = t(lang);
-const preferences = lang === 'de'
-  ? [hero.memory, 'Vegetarisch', 'Flüge am Morgen']
-  : [hero.memory, 'Vegetarian', 'Morning flights'];
+const memories = [
+  { label: hero.memory, symbol: 'airline_seat' },
+  { label: lang === 'de' ? 'Vegetarisch' : 'Vegetarian', symbol: 'eco' },
+  { label: lang === 'de' ? 'Flüge am Morgen' : 'Morning flights', symbol: 'wb_twilight' },
+] as const;
 const summary = lang === 'de'
-  ? `Du tippst „${hero.prompt}“ Dein bleib ergänzt die freigegebenen Vorlieben für einen Gangplatz, vegetarisches Essen und Flüge am Morgen.`
-  : `You type “${hero.prompt}” Your bleib adds your approved preferences for an aisle seat, vegetarian meals, and morning flights.`;
+  ? `Beispiel: Du tippst „${hero.prompt}“ bleib ergänzt drei Erinnerungen: Gangplatz, vegetarisch und Flüge am Morgen. Du kannst jede einzeln entfernen.`
+  : `Example: you type “${hero.prompt}” bleib adds three memories: aisle seat, vegetarian and morning flights. You can remove each one.`;
 ---
 
-<div class="autofill-example" aria-describedby="autofill-example-summary" data-autofill-example>
+<div class="autofill-example" data-autofill-example data-demo data-demo-focus tabindex="-1" aria-describedby="autofill-example-summary">
   <p class="sr-only" id="autofill-example-summary">{summary}</p>
-  <div class="autofill-draft" aria-hidden="true">
-    <Composer typed={hero.prompt} filled>
-      <div class="autofill-attachment">
-        <MarkTile size={24} />
-        <p class="autofill-attachment-copy">
-          <strong>{demo.attachment}</strong>
-          <span>{preferences.join(' · ')}</span>
-        </p>
-        <span class="autofill-remove-attachment" set:html={icon('close')} />
-      </div>
-    </Composer>
-  </div>
+  <MemoryComposer {lang} prompt={hero.prompt} {memories} />
 </div>
 
 <script>
-  import { exampleReadingTime } from '../scripts/ownership-examples';
-  import { typeText } from '../scripts/type-text';
+  import { memoryComposer } from '../scripts/memory-composer';
+  import { playDemo } from '../scripts/demo-player';
 
-  const typingTime = 1650;
-  const revealPause = 340;
-  const visibilityThreshold = .3;
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const typing = 1650;
+  const reveal = typing + 340;
 
   for (const example of document.querySelectorAll<HTMLElement>('[data-autofill-example]')) {
-    const composer = example.querySelector<HTMLElement>('.autofill-draft .composer');
-    const input = composer?.querySelector<HTMLElement>('.input');
-    const typed = input?.querySelector<HTMLElement>('[data-type]');
-    const prompt = typed?.dataset.type;
-    if (!composer || !input || !typed || !prompt || !('IntersectionObserver' in window)) continue;
-
-    const measureInput = () => {
-      composer.style.setProperty('--autofill-input-height', `${input.getBoundingClientRect().height}px`);
-    };
-    measureInput();
-    if ('ResizeObserver' in window) new ResizeObserver(measureInput).observe(input);
-
-    let visible = false;
-    let entranceHandled = false;
-    let replayReady = false;
-    let timer = 0;
-    let stopTyping: (() => void) | undefined;
-
-    const announceReplayReady = () => example.dispatchEvent(new Event('bleib:replay-ready', { bubbles: true }));
-
-    const clearTimer = () => {
-      window.clearTimeout(timer);
-      timer = 0;
-    };
-
-    const playEntrance = () => {
-      example.dataset.autofillPhase = 'typing';
-      typed.textContent = '';
-      stopTyping = typeText(typed, prompt, typingTime, () => {
-        stopTyping = undefined;
-        example.dataset.autofillPhase = 'preparing';
-        timer = window.setTimeout(() => {
-          timer = 0;
-          example.dataset.autofillPhase = 'revealing';
-          const transitions = composer.getAnimations({ subtree: true }).filter((animation) =>
-            Number.isFinite(animation.effect?.getComputedTiming().endTime));
-          void Promise.allSettled(transitions.map((animation) => animation.finished)).then(() => {
-            if (example.dataset.autofillPhase !== 'revealing') return;
-            example.dataset.autofillPhase = 'filled';
-            replayReady = true;
-            announceReplayReady();
-          });
-        }, revealPause);
-      });
-    };
-
-    const showCompletedDraft = () => {
-      const replayInterrupted = replayReady && (timer !== 0 || stopTyping !== undefined
-        || example.dataset.autofillPhase === 'revealing');
-      clearTimer();
-      stopTyping?.();
-      stopTyping = undefined;
-      if (example.hasAttribute('data-autofill-phase')) {
-        example.removeAttribute('data-autofill-phase');
-        typed.textContent = prompt;
-      }
-      if (replayInterrupted) announceReplayReady();
-    };
-
-    const sync = () => {
-      if (motion.matches) {
-        entranceHandled = true;
-        showCompletedDraft();
-        return;
-      }
-
-      if (entranceHandled) {
-        if (!visible || document.hidden) showCompletedDraft();
-        return;
-      }
-
-      example.dataset.autofillPhase = 'waiting';
-      if (!visible || document.hidden) {
-        clearTimer();
-        return;
-      }
-
-      if (timer) return;
-      timer = window.setTimeout(() => {
-        timer = 0;
-        if (!visible || document.hidden || motion.matches) return;
-        entranceHandled = true;
-        playEntrance();
-      }, exampleReadingTime);
-    };
-
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting && entry.intersectionRatio >= visibilityThreshold;
-      sync();
-    }, { threshold: visibilityThreshold });
-    observer.observe(input);
-    example.addEventListener('bleib:replay', () => {
-      if (!replayReady || timer || stopTyping || example.dataset.autofillPhase === 'revealing') return;
-      if (!visible || document.hidden || motion.matches) {
-        announceReplayReady();
-        return;
-      }
-      playEntrance();
-    });
-    sync();
-    motion.addEventListener('change', sync);
-    document.addEventListener('visibilitychange', sync);
+    const composer = memoryComposer(example);
+    if (!composer) continue;
+    playDemo(example, {
+      reset: () => { composer.rest(); example.dataset.phase = 'typing'; },
+      settle: () => { composer.settle(); delete example.dataset.phase; },
+      steps: [[reveal, () => { delete example.dataset.phase; composer.open(); }]],
+      tick: (elapsed) => { if (elapsed <= typing + 50) composer.type(elapsed / typing); },
+      duration: reveal + 700,
+    }, example.querySelector('.input') ?? example);
   }
 </script>
 
 <style>
   .autofill-example {
+    display: grid;
     inline-size: min(100%, 28rem);
     min-inline-size: 0;
     color: var(--ink);
   }
-  .autofill-draft {
-    --label: var(--ink);
-    --label-2: var(--muted);
-    --cell: var(--restart-input);
-    --fill: var(--restart-attachment);
-    min-inline-size: 0;
-    text-align: start;
-  }
-  .autofill-draft :global(.composer) {
-    position: relative;
-    isolation: isolate;
-    display: flow-root;
-    border-radius: 1rem;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    outline: none;
-    color: var(--ink);
-  }
-  .autofill-draft :global(.composer)::before {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--restart-input);
-    pointer-events: none;
-    content: '';
-  }
-  .autofill-draft :global(.input) {
-    min-block-size: 3.125rem;
-    padding: .5rem .625rem .5rem .8125rem;
-    font-size: clamp(.875rem, .825rem + .2vw, 1rem);
-    line-height: 1.4;
-  }
-  .autofill-draft :global(.send) { inline-size: 2rem; block-size: 2rem; }
-
-  .autofill-attachment {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    inline-size: fit-content;
-    max-inline-size: calc(100% - 1rem);
-    min-inline-size: 0;
-    margin: .5rem .5rem 0;
-    padding: .4375rem .5rem;
-    border: 1px solid var(--restart-attachment-edge);
-    border-radius: .75rem;
-    background: var(--restart-attachment);
-  }
-
-  .autofill-attachment-copy {
-    display: grid;
-    gap: .0625rem;
-    min-inline-size: 0;
-    margin: 0;
-    font-size: .75rem;
-    line-height: 1.25;
-    overflow-wrap: break-word;
-  }
-
-  .autofill-attachment-copy strong { font-weight: 580; }
-  .autofill-attachment-copy span { color: var(--muted); }
-
-  .autofill-remove-attachment {
-    position: absolute;
-    inset-block-start: -.375rem;
-    inset-inline-end: -.375rem;
-    display: grid;
-    place-items: center;
-    inline-size: 1.125rem;
-    block-size: 1.125rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--ink) 36%, var(--restart-attachment));
-    color: var(--restart-input);
-  }
-
-  .autofill-remove-attachment :global(svg) { inline-size: .75rem; block-size: .75rem; }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) :global(.composer)::before {
-      inset-block-start: max(0px, calc(100% - var(--autofill-input-height, 3.125rem)));
-    }
-
-    .autofill-example:is([data-autofill-phase='waiting'], [data-autofill-phase='typing'], [data-autofill-phase='preparing']) .autofill-attachment {
-      visibility: hidden;
-      opacity: 0;
-    }
-
-    .autofill-example[data-autofill-phase='revealing'] :global(.composer)::before {
-      transition: inset-block-start 420ms cubic-bezier(.22, .72, .24, 1);
-    }
-
-    .autofill-example[data-autofill-phase='revealing'] .autofill-attachment {
-      transition: opacity 230ms ease-out 180ms;
-    }
-
-    .autofill-example[data-autofill-phase='waiting'] :global(.typed) { visibility: hidden; }
-    .autofill-example[data-autofill-phase='typing'] :global(.field > :last-child > .caret) {
-      opacity: 1;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .autofill-draft :global(.composer)::before {
-      outline: 1px solid CanvasText;
-      outline-offset: -1px;
-    }
-    .autofill-attachment { border-color: CanvasText; }
-    .autofill-remove-attachment { border: 1px solid CanvasText; }
-  }
+  .autofill-example:focus { outline: none; }
 </style>

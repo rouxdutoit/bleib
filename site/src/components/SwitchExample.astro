@@ -1,0 +1,106 @@
+---
+import MemoryComposer from './MemoryComposer.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import type { Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const providers = ['ChatGPT', 'Claude', 'Gemini'];
+const de = lang === 'de';
+const prompt = de ? 'Wie werden Pfannkuchen fluffig?' : 'How do I make fluffy pancakes?';
+const memories = [
+  { label: de ? 'Laktosefrei' : 'Dairy-free', symbol: 'restaurant' },
+  { label: de ? 'Für zwei kochen' : 'Cooking for two', symbol: 'group' },
+] as const;
+const summary = de
+  ? `Beispiel: Du fragst ChatGPT „${prompt}“ bleib ergänzt laktosefrei und für zwei kochen. Wechselst du zu Claude oder Gemini, bleiben Frage und Erinnerungen gleich.`
+  : `Example: you ask ChatGPT “${prompt}” bleib adds dairy-free and cooking for two. Switch to Claude or Gemini and the question and memories stay the same.`;
+---
+
+<div class="switch-example" data-switch-example data-demo data-demo-focus tabindex="-1" aria-describedby="switch-example-summary">
+  <p class="sr-only" id="switch-example-summary">{summary}</p>
+  <ul class="switch-tabs" role="list" aria-hidden="true">
+    {providers.map((name) => <li><ProviderLogo {name} {lang} size={14} /><span>{name}</span></li>)}
+  </ul>
+  <MemoryComposer {lang} {prompt} {memories} />
+</div>
+
+<script>
+  import { memoryComposer } from '../scripts/memory-composer';
+  import { playDemo } from '../scripts/demo-player';
+
+  const typing = 1800;
+  const reveal = typing + 340;
+  const tab = (example: HTMLElement, index: number) => example.style.setProperty('--switch-tab', String(index));
+
+  for (const example of document.querySelectorAll<HTMLElement>('[data-switch-example]')) {
+    const composer = memoryComposer(example);
+    if (!composer) continue;
+    playDemo(example, {
+      reset: () => { composer.rest(); tab(example, 0); example.dataset.phase = 'typing'; },
+      settle: () => { composer.settle(); tab(example, 2); delete example.dataset.phase; },
+      steps: [
+        [reveal, () => { delete example.dataset.phase; composer.open(); }],
+        [reveal + 1500, () => tab(example, 1)],
+        [reveal + 2900, () => tab(example, 2)],
+      ],
+      tick: (elapsed) => { if (elapsed <= typing + 50) composer.type(elapsed / typing); },
+      duration: reveal + 3300,
+    }, example.querySelector('.input') ?? example);
+  }
+</script>
+
+<style>
+  .switch-example {
+    --switch-tab: 2;
+    display: grid;
+    gap: .75rem;
+    inline-size: min(100%, 28rem);
+    min-inline-size: 0;
+    color: var(--ink);
+  }
+  .switch-example:focus { outline: none; }
+
+  .switch-tabs {
+    position: relative;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    justify-self: start;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* The highlight slides under the selected tab; every tab is as wide as the widest. */
+  .switch-tabs::before {
+    position: absolute;
+    z-index: 0;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(100% / 3);
+    border-radius: var(--capsule, 999px);
+    background: var(--restart-input);
+    translate: calc(var(--switch-tab) * 100%) 0;
+    content: '';
+  }
+  .switch-tabs li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3125rem;
+    min-block-size: 2rem;
+    padding-inline: .75rem;
+    font-size: .8125rem;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .switch-tabs::before { transition: translate 380ms cubic-bezier(.22, .72, .24, 1); }
+  }
+
+  @media (forced-colors: active) {
+    .switch-tabs::before { outline: 1px solid CanvasText; }
+  }
+</style>

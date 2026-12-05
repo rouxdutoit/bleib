@@ -1,5 +1,6 @@
+import { firstPlayDelay } from './demo-player';
+
 const minimumVisibility = .45;
-export const exampleReadingTime = 3500;
 const examples = document.querySelectorAll<HTMLElement>('[data-ownership-example]');
 
 if (examples.length && 'IntersectionObserver' in window) {
@@ -20,8 +21,7 @@ if (examples.length && 'IntersectionObserver' in window) {
     state.timer = undefined;
   };
 
-  const hasCssReplay = (example: Element) => Boolean(example.closest('[data-feature-replay]'))
-    && !example.hasAttribute('data-import-tally');
+  const hasCssReplay = (example: Element) => Boolean(example.closest('[data-feature-replay]'));
 
   const announceReplayReady = (example: Element) => {
     example.dispatchEvent(new Event('bleib:replay-ready', { bubbles: true }));
@@ -69,7 +69,7 @@ if (examples.length && 'IntersectionObserver' in window) {
       state.handled = true;
       play(example, state);
       observer.unobserve(example);
-    }, exampleReadingTime);
+    }, firstPlayDelay);
   };
 
   const observer = new IntersectionObserver((entries) => {

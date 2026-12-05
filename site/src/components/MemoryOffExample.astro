@@ -2,149 +2,69 @@
 import MarkTile from './MarkTile.astro';
 import ProviderLogo from './ProviderLogo.astro';
 import { t, type Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
 
 interface Props { lang: Lang }
 
 const { lang } = Astro.props;
-const { cards: { off } } = t(lang);
-const onLabel = lang === 'de' ? 'An' : 'On';
-const offLabel = lang === 'de' ? 'Aus' : 'Off';
+const { cards: { off, wallet } } = t(lang);
+const copy = lang === 'de'
+  ? { on: 'An', off: 'Aus', memories: 'Erinnerungen', encrypted: 'Verschlüsselt', summary: 'Beispiel: Dein bleib hält 318 verschlüsselte Erinnerungen. Du schaltest das Gedächtnis in Claude, Gemini und ChatGPT aus. Dein bleib behält alle 318.' }
+  : { on: 'On', off: 'Off', memories: 'Memories', encrypted: 'Encrypted', summary: 'Example: your bleib holds 318 encrypted memories. You turn memory off in Claude, Gemini and ChatGPT. Your bleib keeps all 318.' };
 const providers = ['Claude', 'Gemini', 'ChatGPT'];
 ---
 
-<div class="memory-off-example" data-ownership-example>
-  <div class="import-section">
-    <p class="section-label">{off.yours}</p>
-    <div class="import-result">
-      <MarkTile size={32} />
-      <p class="sr-only">{off.imported}. {off.source}.</p>
-      <div class="import-states" aria-hidden="true">
-        <strong class="import-ready">{off.import}</strong>
-        <strong class="import-progress">{off.importing}</strong>
-        <p class="import-copy import-complete">
-          <strong>{off.imported}</strong>
-          <span class="sample-meta">{off.source}</span>
-        </p>
-      </div>
-      <span class="memory-track import-track" aria-hidden="true"></span>
-    </div>
+<figure class="settings-card memory-off-example" data-memory-off data-demo>
+  <figcaption class="sr-only">{copy.summary}</figcaption>
+  <p class="settings-heading" aria-hidden="true">{wallet.title}</p>
+  <div class="settings-summary demo-row" aria-hidden="true">
+    <MarkTile size="row" />
+    <p class="row-text"><span class="row-title">{copy.memories}</span><span class="row-sub">{copy.encrypted}</span></p>
+    <span class="row-end">318</span>
   </div>
+  <p class="settings-caption" aria-hidden="true">{off.theirs}</p>
+  <ul class="settings-list" role="list" aria-hidden="true">
+    {providers.map((name) => (
+      <li class="demo-row" data-off>
+        <span class="row-tile provider-icon"><ProviderLogo {name} {lang} size={18} /></span>
+        <p class="row-text"><span class="row-title">{name}</span><span class="row-sub">{off.setting}</span></p>
+        <span class="off-result">
+          <span class="provider-state"><span class="provider-on">{copy.on}</span><span class="provider-off">{copy.off}</span></span>
+          <span class="memory-track"></span>
+        </span>
+      </li>
+    ))}
+  </ul>
+</figure>
 
-  <div class="provider-section">
-    <p class="section-label">{off.theirs}</p>
-    <ul class="provider-rows" role="list">
-      {providers.map((name) => (
-        <li>
-          <div class="provider-icon"><ProviderLogo {name} {lang} size={22} /></div>
-          <div class="provider-detail">
-            <p class="provider-copy">{name}<span class="sample-meta">{off.setting}</span></p>
-            <p class="off-result">
-              <span class="sr-only">{offLabel}</span>
-              <span class="provider-state" aria-hidden="true">
-                <span class="provider-on">{onLabel}</span>
-                <span class="provider-off">{offLabel}</span>
-              </span>
-              <span class="memory-track provider-track" aria-hidden="true"></span>
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
-  </div>
-</div>
+<script>
+  import { playDemo } from '../scripts/demo-player';
+
+  for (const example of document.querySelectorAll<HTMLElement>('[data-memory-off]')) {
+    const rows = [...example.querySelectorAll<HTMLElement>('li')];
+    const set = (off: boolean) => rows.forEach((row) => row.toggleAttribute('data-off', off));
+    playDemo(example, {
+      reset: () => set(false),
+      settle: () => set(true),
+      steps: rows.map((row, index) => [400 + index * 650, () => row.setAttribute('data-off', '')] as const),
+      duration: 400 + rows.length * 650,
+    });
+  }
+</script>
 
 <style>
   .memory-off-example {
-    --label: var(--ink);
-    --memory-on-track: #34c759;
+    --memory-on-track: var(--system-green);
     --memory-on-thumb: #fff;
     --memory-off-track: color-mix(in srgb, var(--ink) 13%, var(--restart-attachment));
     --memory-off-thumb: #fff;
-    display: grid;
-    gap: .75rem;
-    inline-size: min(100%, 25.5rem);
-    min-inline-size: 0;
-    padding: .625rem;
-    border-radius: .875rem;
-    background: var(--restart-input);
-    color: var(--ink);
-    font-size: .9375rem;
-    line-height: 1.25;
+    inline-size: min(100%, 24rem);
   }
-
-  :global(:root[data-theme='dark']) .memory-off-example { --memory-on-track: #30d158; }
-
-  p, ul { margin: 0; }
-  .import-section, .provider-section { display: grid; gap: .375rem; }
-  .section-label { padding-inline: .25rem; font-size: .8125rem; font-weight: 560; }
-
-  .import-result {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: .5rem;
-    padding: .625rem;
-    border-radius: .625rem;
-    background: var(--restart-attachment);
-  }
-
-  .import-copy, .provider-copy {
-    display: grid;
-    gap: .125rem;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .import-states {
-    display: grid;
-    min-inline-size: 0;
-    align-items: center;
-    overflow-wrap: anywhere;
-  }
-
-  .import-states > * { grid-area: 1 / 1; }
-  .import-states strong { font-weight: 580; }
-  .import-ready, .import-progress { opacity: 0; }
-  .sample-meta { color: var(--muted); font-size: .8125rem; }
-
-  .provider-rows { padding: 0; list-style: none; }
-
-  .provider-rows li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: .625rem;
-    padding-inline: .1875rem;
-  }
-
-  .provider-icon {
-    display: grid;
-    place-items: center;
-    inline-size: 2rem;
-    block-size: 2rem;
-    border-radius: .5rem;
-    background: var(--restart-attachment);
-  }
-
-  .provider-icon :global(img) { filter: grayscale(1); }
-  .provider-icon :global(.mono) { opacity: .55; }
-
-  .provider-detail {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: .125rem .625rem;
-    padding-block: .4375rem;
-  }
-
-  .provider-rows li + li .provider-detail { border-block-start: 1px solid var(--restart-line); }
 
   .off-result {
     display: flex;
     align-items: center;
     gap: .375rem;
-    margin-inline-start: auto;
     color: var(--muted);
     font-size: .8125rem;
     font-weight: 540;
@@ -152,7 +72,10 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
 
   .provider-state { display: grid; text-align: end; }
   .provider-state > span { grid-area: 1 / 1; }
-  .provider-on { opacity: 0; }
+  [data-off] .provider-on, li:not([data-off]) .provider-off { opacity: 0; }
+
+  [data-off] .provider-icon :global(img) { filter: grayscale(1); }
+  [data-off] .provider-icon :global(.mono) { opacity: .55; }
 
   .memory-track {
     --memory-track-width: 2rem;
@@ -167,7 +90,7 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     block-size: var(--memory-track-height);
     padding: var(--memory-thumb-inset);
     border-radius: 1rem;
-    background: var(--memory-off-track);
+    background: var(--memory-on-track);
   }
 
   .memory-track::before {
@@ -175,120 +98,24 @@ const providers = ['Claude', 'Gemini', 'ChatGPT'];
     inline-size: var(--memory-thumb-size);
     block-size: var(--memory-thumb-size);
     border-radius: 50%;
-    background: var(--memory-off-thumb);
+    background: var(--memory-on-thumb);
     box-shadow: 0 1px 1.5px rgb(0 0 0 / .16);
+    transform: translateX(var(--memory-thumb-travel));
     content: '';
   }
 
-  .import-track { background: var(--memory-on-track); }
-  .import-track::before {
-    background: var(--memory-on-thumb);
-    transform: translateX(var(--memory-thumb-travel));
-  }
-
-  @media (width < 24rem) {
-    .import-result { gap: .375rem; padding: .5rem; }
-    .import-states { font-size: .875rem; }
-  }
+  [data-off] .memory-track { background: var(--memory-off-track); }
+  [data-off] .memory-track::before { background: var(--memory-off-thumb); transform: none; }
 
   @media (prefers-reduced-motion: no-preference) {
-    :is([data-example-waiting], [data-example-play]) :is(.import-ready, .import-progress, .import-complete, .import-track),
-    :is([data-example-waiting], [data-example-play]) .import-track::before {
-      animation-duration: 2.6s;
-      animation-timing-function: ease;
-      animation-fill-mode: both;
+    .memory-track, .memory-track::before, .provider-icon :global(.logo) {
+      transition: background-color .42s ease, transform .42s ease, filter .42s ease, opacity .42s ease;
     }
-
-    :is([data-example-waiting], [data-example-play]) .import-ready { animation-name: import-ready; }
-    :is([data-example-waiting], [data-example-play]) .import-progress { animation-name: import-progress; }
-    :is([data-example-waiting], [data-example-play]) .import-complete { animation-name: import-complete; }
-    :is([data-example-waiting], [data-example-play]) .import-track { animation-name: import-track; }
-    :is([data-example-waiting], [data-example-play]) .import-track::before { animation-name: import-thumb; }
-
-    .provider-rows li { --provider-off-delay: 2.45s; }
-    .provider-rows li:nth-child(2) { --provider-off-delay: 3.1s; }
-    .provider-rows li:nth-child(3) { --provider-off-delay: 3.75s; }
-
-    :is([data-example-waiting], [data-example-play]) .provider-on {
-      animation: provider-off-label .32s ease var(--provider-off-delay) reverse both;
-    }
-
-    :is([data-example-waiting], [data-example-play]) .provider-off {
-      animation: provider-off-label .32s ease var(--provider-off-delay) both;
-    }
-
-    :is([data-example-waiting], [data-example-play]) .provider-track,
-    :is([data-example-waiting], [data-example-play]) .provider-icon :global(.logo),
-    :is([data-example-waiting], [data-example-play]) .provider-track::before {
-      animation-duration: .42s;
-      animation-timing-function: ease;
-      animation-delay: var(--provider-off-delay);
-      animation-fill-mode: both;
-    }
-
-    :is([data-example-waiting], [data-example-play]) .provider-track { animation-name: provider-track; }
-    :is([data-example-waiting], [data-example-play]) .provider-track::before { animation-name: provider-thumb; }
-    :is([data-example-waiting], [data-example-play]) .provider-icon :global(img) { animation-name: provider-desaturate; }
-    :is([data-example-waiting], [data-example-play]) .provider-icon :global(.mono) { animation-name: provider-dim-logo; }
-
-    :is([data-example-waiting], [data-example-play]) :is(.import-ready, .import-progress, .import-complete, .import-track, .provider-on, .provider-off, .provider-track),
-    :is([data-example-waiting], [data-example-play]) .provider-icon :global(.logo),
-    :is([data-example-waiting], [data-example-play]) :is(.import-track, .provider-track)::before {
-      animation-play-state: var(--example-play-state, running);
-    }
-
-    @keyframes import-ready {
-      0% { opacity: 1; }
-      8%, 100% { opacity: 0; }
-    }
-
-    @keyframes import-progress {
-      0%, 64%, 100% { opacity: 0; }
-      12%, 53% { opacity: 1; }
-    }
-
-    @keyframes import-complete {
-      0%, 53% { opacity: 0; }
-      65%, 100% { opacity: 1; }
-    }
-
-    @keyframes import-track {
-      0% { background-color: var(--memory-off-track); }
-      19%, 100% { background-color: var(--memory-on-track); }
-    }
-
-    @keyframes import-thumb {
-      0% {
-        background-color: var(--memory-off-thumb);
-        transform: translateX(0);
-      }
-      19%, 100% {
-        background-color: var(--memory-on-thumb);
-        transform: translateX(var(--memory-thumb-travel));
-      }
-    }
-
-    @keyframes provider-off-label { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes provider-desaturate { from { filter: grayscale(0); } to { filter: grayscale(1); } }
-    @keyframes provider-dim-logo { from { opacity: 1; } }
-    @keyframes provider-track {
-      from { background-color: var(--memory-on-track); }
-      to { background-color: var(--memory-off-track); }
-    }
-    @keyframes provider-thumb {
-      from {
-        background-color: var(--memory-on-thumb);
-        transform: translateX(var(--memory-thumb-travel));
-      }
-      to {
-        background-color: var(--memory-off-thumb);
-        transform: translateX(0);
-      }
-    }
+    .provider-state > span { transition: opacity .32s ease; }
   }
 
   @media (forced-colors: active) {
-    .memory-off-example, :global(:root[data-theme='dark']) .memory-off-example {
+    .memory-off-example {
       --memory-on-track: Highlight;
       --memory-on-thumb: HighlightText;
       --memory-off-track: ButtonFace;

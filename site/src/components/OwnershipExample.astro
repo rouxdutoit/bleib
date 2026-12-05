@@ -1,16 +1,12 @@
 ---
-import Mark from './Mark.astro';
 import MarkTile from './MarkTile.astro';
 import ProviderLogo from './ProviderLogo.astro';
 import { icon, type IconName } from './icons';
 import { t, type Lang } from '../i18n/strings';
 
-interface Props {
-  lang: Lang;
-  kind: 'wallet' | 'portability';
-}
+interface Props { lang: Lang }
 
-const { lang, kind } = Astro.props;
+const { lang } = Astro.props;
 const { cards: { wallet } } = t(lang);
 const copy = lang === 'de' ? {
   encrypted: 'Auf deinem Gerät verschlüsselt',
@@ -21,20 +17,13 @@ const copy = lang === 'de' ? {
 };
 
 const walletDelays = ['0s', '.47s', '.94s', '1.42s'];
-const providers = ['ChatGPT', 'Claude', 'Gemini'];
 
-const summary = {
-  wallet: `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, ${v}. ${copy.sourcePrefix} ${from}`).join('. ')}. ${copy.encrypted}.`,
-  portability: lang === 'de'
-    ? 'Dein bleib bleibt dasselbe, egal ob du ChatGPT, Claude oder Gemini wählst.'
-    : 'Your bleib stays the same whether you choose ChatGPT, Claude, or Gemini.',
-}[kind];
+const summary = `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, ${v}. ${copy.sourcePrefix} ${from}`).join('. ')}. ${copy.encrypted}.`;
 ---
 
-<figure class="ownership-example" data-kind={kind} data-ownership-example>
+<figure class="ownership-example" data-ownership-example>
   <figcaption class="sr-only">{summary}</figcaption>
-  <div class:list={['example-visual', { 'wallet-stage': kind === 'wallet' }]} aria-hidden="true">
-    {kind === 'wallet' && (
+  <div class="example-visual wallet-stage" aria-hidden="true">
       <div class="sample-panel wallet-example">
         <p class="sample-heading" data-wallet-piece><MarkTile size={24} /> {wallet.title}</p>
         <ul class="wallet-items">
@@ -65,25 +54,12 @@ const summary = {
           <span class="sample-icon" set:html={icon('lock')} /> {copy.encrypted}
         </p>
       </div>
-    )}
-
-    {kind === 'portability' && (
-      <div class="portable-example">
-        <p class="sample-heading portable-memory"><Mark size={14} /><span class="portable-label">{wallet.title}</span></p>
-        <div class="portable-window">
-          <ul class="portable-destinations">
-            {providers.map((provider) => (
-              <li><ProviderLogo name={provider} {lang} size={14} /><span class="portable-label">{provider}</span></li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    )}
-
   </div>
 </figure>
 
 <script>
+  import '../scripts/ownership-examples';
+
   for (const stage of document.querySelectorAll<HTMLElement>('.wallet-stage')) {
     const panel = stage.querySelector<HTMLElement>('.wallet-example');
     if (!panel) continue;
@@ -116,7 +92,6 @@ const summary = {
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .ownership-example[data-kind='portability'] { inline-size: min(100%, 16rem); }
 
   .example-visual {
     display: grid;
@@ -239,96 +214,4 @@ const summary = {
     }
     @keyframes wallet-grow { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
   }
-
-  .portable-example {
-    --portable-chip-size: 5rem;
-    --portable-gap: .5rem;
-    --portable-step: calc(var(--portable-chip-size) + var(--portable-gap));
-    display: grid;
-    justify-items: center;
-    gap: 1rem;
-    inline-size: 100%;
-  }
-
-  .portable-memory {
-    min-block-size: 2.5rem;
-    padding: .5rem .75rem;
-    border-radius: .625rem;
-    background: var(--restart-input);
-  }
-
-  .portable-window {
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    inline-size: 100%;
-    overflow: hidden;
-  }
-
-  .portable-destinations {
-    display: grid;
-    grid-template-columns: repeat(3, var(--portable-chip-size));
-    gap: var(--portable-gap);
-    inline-size: max-content;
-  }
-
-  .portable-destinations li {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: .25rem;
-    min-block-size: 2rem;
-    font-size: .75rem;
-    font-weight: 560;
-    white-space: nowrap;
-  }
-
-  .portable-label {
-    line-height: 1;
-    text-box: trim-both cap alphabetic;
-  }
-
-  @supports not (text-box: trim-both cap alphabetic) {
-    .portable-destinations li :global(.logo) {
-      position: relative;
-      inset-block-start: -.5px;
-    }
-  }
-
-  @media (width < 22rem) {
-    .portable-example { --portable-chip-size: 4.5rem; }
-  }
-
-  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-    .portable-window {
-      mask-image: linear-gradient(90deg, transparent, #0008 19%, #000 34%, #000 66%, #0008 81%, transparent);
-    }
-
-    .portable-window::before {
-      position: absolute;
-      z-index: -1;
-      inset-block: 0;
-      inset-inline-start: 50%;
-      inline-size: calc(var(--portable-chip-size) + 1rem);
-      transform: translateX(-50%);
-      border-radius: .5rem;
-      background: var(--restart-input);
-      content: '';
-    }
-
-    .portable-destinations { translate: var(--portable-step) 0; }
-
-    [data-example-play] .portable-destinations {
-      animation: portable-slide 6s cubic-bezier(.22, .75, .3, 1) both;
-    }
-
-    @keyframes portable-slide {
-      0%, 41.667% { translate: var(--portable-step) 0; }
-      47.5%, 89.167% { translate: 0; }
-      95%, 100% { translate: calc(-1 * var(--portable-step)) 0; }
-    }
-  }
-
 </style>

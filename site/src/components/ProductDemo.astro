@@ -5,6 +5,7 @@ import MemoryOffExample from './MemoryOffExample.astro';
 import OwnershipExample from './OwnershipExample.astro';
 import ReceiptExample from './ReceiptExample.astro';
 import SensitiveExample from './SensitiveExample.astro';
+import SwitchExample from './SwitchExample.astro';
 import type { Lang } from '../i18n/strings';
 
 interface Props {
@@ -19,9 +20,6 @@ const { lang, kind } = Astro.props;
 {kind === 'import' && <ImportTallyExample {lang} />}
 {kind === 'receipt' && <ReceiptExample {lang} />}
 {kind === 'private' && <SensitiveExample {lang} />}
-{(kind === 'wallet' || kind === 'portability') && <OwnershipExample {lang} {kind} />}
+{kind === 'wallet' && <OwnershipExample {lang} />}
+{kind === 'portability' && <SwitchExample {lang} />}
 {kind === 'memory-off' && <MemoryOffExample {lang} />}
-
-<script>
-  import '../scripts/ownership-examples';
-</script>
