@@ -1,0 +1,796 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "genesis",
+      "description": "First signed roster and authenticated initial operation",
+      "input": {
+        "kind": "commit",
+        "frame": "genesis",
+        "before": "empty"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 1,
+            "seq": 1,
+            "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "header": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "author": "00000000-0000-4000-8000-00000000000b",
+            "bodyHash": "a2e0b2b4fa4c79e6971ed1486e0afec8f26276ce530a48a7f18226721d0f3c23",
+            "epoch": 1,
+            "initial": {
+              "epochRecipient": "age1pq1aka9xureesy728v53gufpackr6dg6khn4l96205efv6nhpsa0j4sm7j6fseu5df3jpa30xv8srssu7t69zjzkse7qec7yx6eangvdtqmduwp4zqhktp5adz55ds4zqw5vfxag49yms4t2j7yp05shnh426zt4n0yvgn3c5kwnfxqt4wszkz2xm4g23ten7cjcq9plvc3sgvs33a2g2zxeuc4r9547rv20cg4q3gjcv6s362d49esjfsy59n500u56tp4pzngf47q0dcufj0qefwrcqcc99nuc9234l3hx58fy2fz4fw0gs2gq9m3f3cftjthzx7f3xvh5pp8hqey66nez5zhfqgp8g3aj79sh34fq0w3hsu8xtj2khryhzafzqes2fv638c3g0ejvsdu2syqlvzv05z2d77dz2aujzuzxtq43ya3x99nt5y3q4f2l24s8ktnd3nv3cl4g9ae3fh2ptxfwk3dgrg6px6n0y3cjfzd60yl9hz2qt33ldnpvmum5cxdjwrmyfvdej48v0lfdn9as77w8qgm4cgg7z429s8ge6zw24nhke46cfgy00ccvju3ef6mwnj9gxg22a3u7hwreg0qhwk4yl203284ygch3j9y05v53k0spq54vjz3sjtl6drrmsus397ggwezcnp6u55w2rxp6vhysuu8q3tc3vx4f798lj28vpympj75qyvhke77s9sg0dak265x9krr3n5llwddtrycpvyvc0j8ppsxv9j0zauuacmpk4vynru92l6xg9mpy6flqppwdeayjzp6kdxt0wvnvmrpe7xvxyjk7yxyw672wdca3v8lpualtxwy3tfye7ezk62smsv43cmf4scnpavzwlnv3v7ef20s89pfp42y2cvmc8ycwrjgsuxt0yu37rapcalm5wewnv940qrpnhym8e9heghm3z2ekl346g0vgvuh3unqywgxxxe0xvvzp3fpr54mey6gzf2qj3q5g3epqqhd4km3wvd4dz8qtxnajxzj5py9mky9etzjcsd30u8fsdkmvas8mknel4gyxumvj2075petczjkjvc7hcufuxjqytsznw65ufjw4ceru2y2rjem5hu9k5850tp8sz6m83fgtv5g3hwwcw0g2culsxzt5722wcyxtrf9t054xj7fkev5k9eqcpdh9wqpqgg990yrwv7ymzgmg4ne859ctzp6h3tdl3p3s8cq0wp4s3at5zn3wyqfrv22g355v9egqf8get58uet729pn2antcev85wmtx868g26d4cs98ean47y2pw9qs8l40wx0pecf62sp5l8hhgdqg5jmv2pqndkdg4pv47dpf96vcm7re9ta67rsleg4w80grr6h8ndxu7k283uvkl2n9g6gvp9tzd6yq3lvtsz9jvufmhdz5jkvc9qkrnqrl6c895aq8mkxeg3ks00nwz0tx5jf9y6vxlcuc6m3sy9m6sqzvf38zy5gg0yhvu3kyreavd8azen8y0fyxq9nkg9d0sav3dxlsuqjly5p6zjtqfktj929e9d6ad56vy4nxmwgx6gwhrt4lgehr258synnlg7jf6xkdf00lzkuezqns75mxhzy2t5h3366p2n8kda9mp5gcxqjjxquhvt3yqdsf4akfy53u3mm4gj2x7l2yx2fz45wxesj7gm3qmqkp0vhk9y4xw3n6r4ry23uhyf3cwgmjwau6ypjqcz8fl4ev0m99wzt8xu3fq4z7hs2yqdecj9mt8wjhnxxz2ucjpv6yqzaqf6cp3kgyflrxkg4tynczv2f82fr03m4n2jv0pq7zrtmlddut88f0xck0zr5mwk9cmnpj6t66rphkvzs3u8m5d262437w8jmn37f6t40lc4cuksvnrsjmxutr42c8xcyyasstwsaj846yr6tejua7r9j6yzxr54nvvfavh98",
+              "installs": [
+                {
+                  "id": "00000000-0000-4000-8000-00000000000b",
+                  "sign": "Zr5-Myx6RTMyvZ0Kf32wVfXF7xoGraZtmLOftoEMRzo",
+                  "status": "active",
+                  "wrap": "age1pq1sf6mg8wf0tp4yahv73mej8xq9n9n6x9xevfa3qn7cc0vge4uz0v6vlx9krfz5ftgxynwn57dujphxsj4e700jse2af4xr0xx87z2w35zx3rw80jyxk8zk6fzhz46du330pm4cl0j236gepy7fz5szsfkp85kngttwcelu9czndyjsnqkc23fngvjlxzc6jnhpkqrfnqnrcwggpsl5q4cm4j9z4ar8f89spufrnj97w9nwc4l99zxd2ns0rtpx5cgaz5u87rfqst9yqg406ryh8jez6ttjeaxmxpued3fcdwr25ersx5jmap6uauc9ame599xsqau4ptc96fmxljnakx3e6tc9d7zv0rnmd3uvpw2vzhty7hqyg4stjrxtzzktfjysfz8jxgle03mzq0g7gn942tpq5lx2rggc473jq8pdpj5gmmq0smht9mrhgghkew7murpdhqydtnhya72gln6twx2ycu0kpc2e8z2fu4gq64dpfqgjgyj4sm58jxztf752hwew69et7sdxhgjpcnq2a03fn666c4yc3vzlxpupsphcp99pgcrky534gacztgv0562f487n0h756avu9nujc5zpeymnr68xf5u2at4425xjfvtl9nu9rzzdfdh574rkjadljthgfxshj62q62n8snyrsyh4w9vhcptyzw3dsdwl092ppe4qkau57djt5w7tpqezgtc0g5ydhfvhrkhtlazszalhdtk7d3yz4um7pnpcfp8zmfuuvsd8g4gml5uqnlffecyj74ejpenv2e57rzgjd2rcfn0t9jq7k99cyjer4cnzjftffcczhdrgjykhssz0zpjdt98z9tdn2lrydw28unyx2fuud8yqqwlrswpq74n7augdzy5utp9wplks6n4pdwgypaekys40vfupzppkug6tff4svelw3df32nc9nu2erfju27xw56kxmyn4ezyt5623fqt3qk3kpcp39n2fs3v2x990dxccfvqzqj60hy8fkl3wvj5suv9k35cm6r4m8yvd6gj4c8x5658kkhytdjn3sd3kmmxx6tmwsfsfwnlf7c0n8g66v73ngpmyhqeg6n4axf54gmyf59944aqkkktjgdjvc6csxsyctqtfzq0qvw93pmjxwfuenxq533yckywcd30k9ucnpv6g4ate85x50lc9whpeslv4epth57glx3upw7k5j6lguc48pje43wfpl0g29yud9t52ds42vrcxzekqetq2c4z9gcxlyl7dqyak57tj3as90pv49rr0rzxfy9x5t2vmfnuscwj8sgrx2twk2m7gda3pkh936wqq28yku9tzxphshqv04d3z7pewq4rjyu02szalufv6c583qzlygeywqhfruj9eqesrk0hdkyf52q4zzkmapez9jpxtfpyv4rg0nmewakpxzp5gzrzpunh2rr9dj2y2yr8v2n3f5n2yv8g2el0f22yspvpqcva4hf8p7c6kyvsn9526665vk9xua3php26fjxrvdfmsfj9c5ry2zc8nwxffeh35nwlt2zu2k5tmec4cpk3smhxsar3efr4nxudu8u3ucscpc3rhf9zvyxszj4a5r6seces8ea7ju90lgz9upfk2np5s0wfqvvw038nvyde04m265m8l2pxvmmjjsvqg6gvy4fhjz79cg4hzuggdd7nrpz5ued84f5vk7y89fxf8jpqvzeqz5jjjdapqahc3zkyesu9ezmdd6ecnv2gdtnpdew748pqzwzelpdtslqejf7gzwf2djgucvgudey59zcf7kku3wg65xs0zkpglyvlgnd543zqh4drcfz72cklev7mdqrujm8jjvchy8m3py8agzl5hk9ue7ejk0749adh6ey6jsuu9nc43m56ykkkqranfv46x8s25lltfsctyugel7m0pmfhq9cwzukgqwm5"
+                }
+              ],
+              "recovery": "-kg0FH9uaQw2k-_2EzYEZAPNiuKhTzGzxAc1hWkjlWU"
+            },
+            "op": 1,
+            "parent": null,
+            "seq": 1,
+            "sig": "MfjEqxO1QPgMNVKLKEaO5Vhn-XD-1UHOKJj7HUeMM0yuiFBAsdE_mXv3b1sUvCm6xjx_sWE03EdB-kv98NbwAw",
+            "suite": "bleib-sync-suite/1",
+            "type": "genesis",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "ops": [
+            {
+              "generation": [],
+              "id": "00000000-0000-4000-8000-0000000003e9",
+              "kind": "preferences",
+              "memory": "00000000-0000-4000-8000-000000000064",
+              "parents": [],
+              "privacy": [],
+              "revision": "00000000-0000-4000-8000-0000000007d1",
+              "text": "Fictional Test Person maps imaginary stars at example.test.",
+              "time": 1796342400001,
+              "title": "Fictional astronomy 1",
+              "type": "revision"
+            }
+          ],
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          }
+        }
+      }
+    },
+    {
+      "id": "append",
+      "description": "Regular signed and MACed append",
+      "input": {
+        "kind": "commit",
+        "frame": "commitA",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 1,
+            "seq": 3,
+            "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            },
+            {
+              "id": "00000000-0000-4000-8000-00000000000c",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "header": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "author": "00000000-0000-4000-8000-00000000000b",
+            "bodyHash": "ebbd0d5178174719b80f15685cdcf4cd7d26eefc66e0c9782d3c13bbdf4733c1",
+            "epoch": 1,
+            "op": 2,
+            "parent": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551",
+            "seq": 3,
+            "sig": "wrf-Nk9kIP-5VNmPU9H0W-r0uELr7rylS_MSvbx630bpUfcFi1ppDwAh4aIgYLi3c0eRHBPFQ5v15th9TDJVCA",
+            "suite": "bleib-sync-suite/1",
+            "type": "commit",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "ops": [
+            {
+              "generation": [],
+              "id": "00000000-0000-4000-8000-0000000003ea",
+              "kind": "preferences",
+              "memory": "00000000-0000-4000-8000-000000000065",
+              "parents": [],
+              "privacy": [],
+              "revision": "00000000-0000-4000-8000-0000000007d2",
+              "text": "Fictional Test Person maps imaginary stars at example.test.",
+              "time": 1796342400002,
+              "title": "Fictional astronomy 2",
+              "type": "revision"
+            }
+          ],
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          }
+        }
+      }
+    },
+    {
+      "id": "private-remote-refused",
+      "description": "An otherwise authenticated Private text update is refused while off",
+      "input": {
+        "kind": "commit",
+        "frame": "commitPrivateWhileOff",
+        "before": "genesis"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "PRIVATE_SYNC_OFF"
+      }
+    },
+    {
+      "id": "bad-signature",
+      "description": "Changed signature checked before age or state application",
+      "input": {
+        "kind": "commit",
+        "frame": {
+          "source": "commitA",
+          "patch": {
+            "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        },
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SIGNATURE"
+      }
+    },
+    {
+      "id": "non-member",
+      "description": "Valid signature from a key outside the roster",
+      "input": {
+        "kind": "commit",
+        "frame": "commitOutsider",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "MEMBER"
+      }
+    },
+    {
+      "id": "revoked-member",
+      "description": "Former member signature is valid but revoked",
+      "input": {
+        "kind": "commit",
+        "frame": "commitRevoked",
+        "before": "revoked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "REVOKED"
+      }
+    },
+    {
+      "id": "old-epoch-signer",
+      "description": "A retired member signing as the survivor cannot authenticate the new epoch",
+      "input": {
+        "kind": "commit",
+        "frame": "commitOldSigner",
+        "before": "rotated",
+        "identity": "epoch2"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SIGNATURE"
+      }
+    },
+    {
+      "id": "old-epoch-identity",
+      "description": "An old sync age identity cannot open a new epoch commit",
+      "input": {
+        "kind": "commit",
+        "frame": "commitEpoch2",
+        "before": "rotated"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "DECRYPT"
+      }
+    },
+    {
+      "id": "sealed-to-old-epoch",
+      "description": "Current authorized signer cannot substitute the old epoch encryption recipient",
+      "input": {
+        "kind": "commit",
+        "frame": "commitSealedOldEpoch",
+        "before": "rotated",
+        "identity": "epoch2"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "DECRYPT"
+      }
+    },
+    {
+      "id": "epoch2",
+      "description": "Global sequence and install counter continue through rotation",
+      "input": {
+        "kind": "commit",
+        "frame": "commitEpoch2",
+        "before": "rotated",
+        "identity": "epoch2"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 2,
+            "seq": 7,
+            "head": "de2e6264fa0b1a3bb269c03997be94ec00caf84979364db98e9a5818a382cdab"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "header": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "author": "00000000-0000-4000-8000-00000000000b",
+            "bodyHash": "15680714ed5b4fe475d03b71575347bcdf60da40efd3ae50db563bd0410a368c",
+            "epoch": 2,
+            "op": 3,
+            "parent": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b",
+            "seq": 7,
+            "sig": "H2yBK4dkqEiZNdf19vs--rFLFNxgZQA_Y9kxEqtfs5KgWq0Tzn8fD2fUvva-PXXO6TTLdeDtO8PGnmqLX_dAAg",
+            "suite": "bleib-sync-suite/1",
+            "type": "commit",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "ops": [
+            {
+              "generation": [],
+              "id": "00000000-0000-4000-8000-0000000003ef",
+              "kind": "preferences",
+              "memory": "00000000-0000-4000-8000-00000000006b",
+              "parents": [],
+              "privacy": [],
+              "revision": "00000000-0000-4000-8000-0000000007d7",
+              "text": "Fictional Test Person maps imaginary stars at example.test.",
+              "time": 1796342400007,
+              "title": "Fictional astronomy 7",
+              "type": "revision"
+            }
+          ],
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000066",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d3"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d3",
+                    "title": "Fictional astronomy 3",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400003
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-00000000006b",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d7"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d7",
+                    "title": "Fictional astronomy 7",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400007
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          }
+        }
+      }
+    },
+    {
+      "id": "wrong-account",
+      "description": "Check wrong account",
+      "input": {
+        "kind": "commit",
+        "frame": "commitAccount",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "ACCOUNT"
+      }
+    },
+    {
+      "id": "wrong-vault",
+      "description": "Check wrong vault",
+      "input": {
+        "kind": "commit",
+        "frame": "commitVault",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "VAULT"
+      }
+    },
+    {
+      "id": "wrong-epoch",
+      "description": "Check wrong epoch",
+      "input": {
+        "kind": "commit",
+        "frame": "commitEpoch",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "UNAUTH_EPOCH"
+      }
+    },
+    {
+      "id": "sequence-gap",
+      "description": "Check sequence gap",
+      "input": {
+        "kind": "commit",
+        "frame": "commitSeqGap",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SEQ_GAP"
+      }
+    },
+    {
+      "id": "wrong-parent",
+      "description": "Check wrong parent",
+      "input": {
+        "kind": "commit",
+        "frame": "commitParent",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "PARENT"
+      }
+    },
+    {
+      "id": "wrong-mac",
+      "description": "Check wrong mac",
+      "input": {
+        "kind": "commit",
+        "frame": "commitMac",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "MAC"
+      }
+    },
+    {
+      "id": "extra-sealed-field",
+      "description": "Check extra sealed field",
+      "input": {
+        "kind": "commit",
+        "frame": "commitInnerExtra",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "DECODED_SHAPE"
+      }
+    },
+    {
+      "id": "ciphertext-digest",
+      "description": "Check ciphertext digest",
+      "input": {
+        "kind": "commit",
+        "frame": "commitDigest",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "DIGEST"
+      }
+    },
+    {
+      "id": "sealed-context-digest",
+      "description": "Check sealed context digest",
+      "input": {
+        "kind": "commit",
+        "frame": "commitContext",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "DIGEST"
+      }
+    },
+    {
+      "id": "bad-utf8",
+      "description": "Check bad utf8",
+      "input": {
+        "kind": "commit",
+        "frame": "commitUtf8",
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "outer-field",
+      "description": "Unknown outer property",
+      "input": {
+        "kind": "commit",
+        "frame": {
+          "source": "commitA",
+          "patch": {
+            "extra": true
+          }
+        },
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SHAPE"
+      }
+    },
+    {
+      "id": "version",
+      "description": "Unsupported version fails before signature",
+      "input": {
+        "kind": "commit",
+        "frame": {
+          "source": "commitA",
+          "patch": {
+            "v": "bleib-sync/2"
+          }
+        },
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "UPDATE_REQUIRED"
+      }
+    },
+    {
+      "id": "suite",
+      "description": "Unsupported suite fails before signature",
+      "input": {
+        "kind": "commit",
+        "frame": {
+          "source": "commitA",
+          "patch": {
+            "suite": "bleib-sync-suite/2"
+          }
+        },
+        "before": "linked"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "UNKNOWN_SUITE"
+      }
+    },
+    {
+      "id": "payload-classical-only",
+      "description": "Authenticated raw age negative at payload",
+      "input": {
+        "kind": "commit",
+        "before": "linked",
+        "frame": {
+          "source": "commitA",
+          "age": "classical-only.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "payload-mixed-classical-first",
+      "description": "Authenticated raw age negative at payload",
+      "input": {
+        "kind": "commit",
+        "before": "linked",
+        "frame": {
+          "source": "commitA",
+          "age": "mixed-classical-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "payload-mixed-hybrid-first",
+      "description": "Authenticated raw age negative at payload",
+      "input": {
+        "kind": "commit",
+        "before": "linked",
+        "frame": {
+          "source": "commitA",
+          "age": "mixed-hybrid-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "payload-duplicate-hybrid",
+      "description": "Authenticated raw age negative at payload",
+      "input": {
+        "kind": "commit",
+        "before": "linked",
+        "frame": {
+          "source": "commitA",
+          "age": "duplicate-hybrid.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "payload-classical-identity",
+      "description": "Classical identity cannot be used at payload",
+      "input": {
+        "kind": "commit",
+        "before": "linked",
+        "frame": "commitA",
+        "identity": "classical"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "IDENTITY"
+      }
+    },
+    {
+      "id": "payload-classical-recipient",
+      "description": "Classical recipient cannot be used at payload",
+      "input": {
+        "kind": "sealClassical",
+        "ingress": "payload"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "RECIPIENT"
+      }
+    }
+  ]
+}

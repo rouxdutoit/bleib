@@ -1,0 +1,1399 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "withdrawn-skeleton",
+      "description": "A verified checkpoint carries revision ancestry without any withdrawn display fields",
+      "input": {
+        "kind": "privacy-checkpoint",
+        "frame": "privacySkeleton"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "withdrawn",
+                "heads": [],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": true,
+                  "ownerOnly": true,
+                  "providers": null
+                },
+                "history": [],
+                "withdrawals": [
+                  "00000000-0000-4000-8000-00000000106a"
+                ],
+                "withdrawnHeads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ]
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [
+              {
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "everyday",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "86db68235302e677ea0e43c962b0cef4a42b06e2854f11114178c473e8403566",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d",
+                  "index": 1,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "92fb4ec0b98a68c65feb873276410c0709698db5a4f4901d5760c248f47cdd2a",
+                  "receiptId": "00000000-0000-4000-8000-000000001b80",
+                  "salt": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+                  "time": 1796342400000
+                },
+                "insertion": null,
+                "kept": null,
+                "redaction": null
+              }
+            ],
+            "receiptHeads": [
+              {
+                "install": "00000000-0000-4000-8000-00000000000b",
+                "chain": "everyday",
+                "index": 1,
+                "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d"
+              }
+            ]
+          },
+          "ledger": [
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "5159db541f728aec7e8bbf1d0356f1d5059a319475938765b5cc9e2473cf5926",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-0000000003e9",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [],
+                "privacy": [],
+                "revision": "00000000-0000-4000-8000-0000000007d1",
+                "type": "revision"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "719fd106dfdbe3a1c0f00d5cf54a9dd47e2f8debb7570cb1c682252eeda0c3ae",
+              "op": {
+                "id": "00000000-0000-4000-8000-000000001069",
+                "label": {
+                  "ownerOnly": true,
+                  "providers": null,
+                  "sensitive": true
+                },
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [],
+                "revisions": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "type": "label-restrict"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "4925d1d048317050b3ddc07cd50b0f72c37fc00fb991af5a5276e567e2991b13",
+              "op": {
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "id": "00000000-0000-4000-8000-00000000106a",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "type": "withdraw"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "09256a8f940e453c6416773c5ecf4b0a4daf9d8d8bdd8f3a31578d17b8f3066c",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010cd",
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "everyday",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "86db68235302e677ea0e43c962b0cef4a42b06e2854f11114178c473e8403566",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d",
+                  "index": 1,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "92fb4ec0b98a68c65feb873276410c0709698db5a4f4901d5760c248f47cdd2a",
+                  "receiptId": "00000000-0000-4000-8000-000000001b80",
+                  "salt": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+                  "time": 1796342400000
+                },
+                "type": "receipt-append"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "private-enabled-backfill",
+      "description": "A verified enabled checkpoint contains the re-eligible revision and private chain",
+      "input": {
+        "kind": "privacy-checkpoint",
+        "frame": "privacyOnSnapshot",
+        "commit": "privacyBackfill"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-000000000807"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": true,
+                  "ownerOnly": true,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-000000000807",
+                    "title": "Fictional astronomy 55",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400055
+                  }
+                ],
+                "withdrawals": [
+                  "00000000-0000-4000-8000-00000000106a"
+                ],
+                "withdrawnHeads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ]
+              },
+              {
+                "memory": "00000000-0000-4000-8000-00000000009a",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-000000000806"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-000000000806",
+                    "title": "Fictional astronomy 54",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "health",
+                    "time": 1796342400054
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": true,
+              "consent": "wave1-v1",
+              "heads": [
+                "00000000-0000-4000-8000-000000001005"
+              ]
+            },
+            "activity": [
+              {
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "everyday",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "86db68235302e677ea0e43c962b0cef4a42b06e2854f11114178c473e8403566",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d",
+                  "index": 1,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "92fb4ec0b98a68c65feb873276410c0709698db5a4f4901d5760c248f47cdd2a",
+                  "receiptId": "00000000-0000-4000-8000-000000001b80",
+                  "salt": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+                  "time": 1796342400000
+                },
+                "insertion": null,
+                "kept": null,
+                "redaction": null
+              },
+              {
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "private",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "a0409ae34fbdd76a0ce5c3cb97bd457c57d2be8ed0d0e1cf3a8cb60f5374dcde",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-00000000009a",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "01d5616ecebea6282e1c7eeb13faf2a7b62a00496fafe0b0e62cd2fff3381de8",
+                  "index": 1,
+                  "kinds": [
+                    "health"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "13db5359b29870748e7d960361f14e1011e8f542c0fb88d5bd2167bb380833a6",
+                  "receiptId": "00000000-0000-4000-8000-000000001b81",
+                  "salt": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+                  "time": 1796342400000
+                },
+                "insertion": null,
+                "kept": null,
+                "redaction": null
+              },
+              {
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "private",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "10e8fba0e09126ae36dfa70e5211a03edc98e6fbc0f46c316fc6d29889298026",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "201406318085d09a68b2a087e2d77525d1c6b0a066a50de419f2d7fc49f79784",
+                  "index": 2,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": "01d5616ecebea6282e1c7eeb13faf2a7b62a00496fafe0b0e62cd2fff3381de8",
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "6a26700f7213bb387b9f13d47b8ef322f4cd5654d3adc14945708c1ce208df6b",
+                  "receiptId": "00000000-0000-4000-8000-000000001b82",
+                  "salt": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio",
+                  "time": 1796342400000
+                },
+                "insertion": null,
+                "kept": null,
+                "redaction": null
+              }
+            ],
+            "receiptHeads": [
+              {
+                "install": "00000000-0000-4000-8000-00000000000b",
+                "chain": "everyday",
+                "index": 1,
+                "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d"
+              },
+              {
+                "install": "00000000-0000-4000-8000-00000000000b",
+                "chain": "private",
+                "index": 2,
+                "hash": "201406318085d09a68b2a087e2d77525d1c6b0a066a50de419f2d7fc49f79784"
+              }
+            ]
+          },
+          "ledger": [
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "5159db541f728aec7e8bbf1d0356f1d5059a319475938765b5cc9e2473cf5926",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-0000000003e9",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [],
+                "privacy": [],
+                "revision": "00000000-0000-4000-8000-0000000007d1",
+                "type": "revision"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "ca00ef9a074202df4b04e4ceb525eac937385f43240d8039b5ce84818ecf7b0d",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-00000000041e",
+                "kind": "health",
+                "memory": "00000000-0000-4000-8000-00000000009a",
+                "parents": [],
+                "privacy": [],
+                "revision": "00000000-0000-4000-8000-000000000806",
+                "text": "Fictional Test Person maps imaginary stars at example.test.",
+                "time": 1796342400054,
+                "title": "Fictional astronomy 54",
+                "type": "revision"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "950a7be744026d9003e2f7000ebce9232a1b774495069bbb6ebb5ab76ce76710",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-00000000041f",
+                "kind": "preferences",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "privacy": [
+                  "00000000-0000-4000-8000-000000001069"
+                ],
+                "revision": "00000000-0000-4000-8000-000000000807",
+                "text": "Fictional Test Person maps imaginary stars at example.test.",
+                "time": 1796342400055,
+                "title": "Fictional astronomy 55",
+                "type": "revision",
+                "withdrawals": [
+                  "00000000-0000-4000-8000-00000000106a"
+                ]
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "bf16c4f872a26d6937b92c93bafbad65393b5b80c414b278823117b94f76e978",
+              "op": {
+                "consent": "wave1-v1",
+                "enabled": true,
+                "id": "00000000-0000-4000-8000-000000001005",
+                "parents": [],
+                "type": "private-sync"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "719fd106dfdbe3a1c0f00d5cf54a9dd47e2f8debb7570cb1c682252eeda0c3ae",
+              "op": {
+                "id": "00000000-0000-4000-8000-000000001069",
+                "label": {
+                  "ownerOnly": true,
+                  "providers": null,
+                  "sensitive": true
+                },
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [],
+                "revisions": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "type": "label-restrict"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "4925d1d048317050b3ddc07cd50b0f72c37fc00fb991af5a5276e567e2991b13",
+              "op": {
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "id": "00000000-0000-4000-8000-00000000106a",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "type": "withdraw"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "09256a8f940e453c6416773c5ecf4b0a4daf9d8d8bdd8f3a31578d17b8f3066c",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010cd",
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "everyday",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "86db68235302e677ea0e43c962b0cef4a42b06e2854f11114178c473e8403566",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d",
+                  "index": 1,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "92fb4ec0b98a68c65feb873276410c0709698db5a4f4901d5760c248f47cdd2a",
+                  "receiptId": "00000000-0000-4000-8000-000000001b80",
+                  "salt": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+                  "time": 1796342400000
+                },
+                "type": "receipt-append"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "e46e473758f6f6a7e9282b52fc78d69f031e122420a7701180ee579024839a20",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010ce",
+                "privateSync": "00000000-0000-4000-8000-000000001005",
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "private",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "a0409ae34fbdd76a0ce5c3cb97bd457c57d2be8ed0d0e1cf3a8cb60f5374dcde",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-00000000009a",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "01d5616ecebea6282e1c7eeb13faf2a7b62a00496fafe0b0e62cd2fff3381de8",
+                  "index": 1,
+                  "kinds": [
+                    "health"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "13db5359b29870748e7d960361f14e1011e8f542c0fb88d5bd2167bb380833a6",
+                  "receiptId": "00000000-0000-4000-8000-000000001b81",
+                  "salt": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+                  "time": 1796342400000
+                },
+                "type": "receipt-append"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "5d3a6057c406bb41a1b34e6a7c6453eeb854b6db44ffe0bb91dde7b7f48dfa97",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010cf",
+                "privateSync": "00000000-0000-4000-8000-000000001005",
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "private",
+                  "content": "Fictional Test Person maps imaginary stars at example.test.",
+                  "contentDigest": "10e8fba0e09126ae36dfa70e5211a03edc98e6fbc0f46c316fc6d29889298026",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "201406318085d09a68b2a087e2d77525d1c6b0a066a50de419f2d7fc49f79784",
+                  "index": 2,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": "01d5616ecebea6282e1c7eeb13faf2a7b62a00496fafe0b0e62cd2fff3381de8",
+                  "provider": "example.test",
+                  "purpose": "Fictional star charts",
+                  "purposeDigest": "6a26700f7213bb387b9f13d47b8ef322f4cd5654d3adc14945708c1ce208df6b",
+                  "receiptId": "00000000-0000-4000-8000-000000001b82",
+                  "salt": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio",
+                  "time": 1796342400000
+                },
+                "type": "receipt-append"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "private-disabled-checkpoint",
+      "description": "The off checkpoint withholds the entire private chain",
+      "input": {
+        "kind": "privacy-checkpoint",
+        "frame": "privacyOffSnapshot",
+        "commit": "privacyDisable"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "withdrawn",
+                "heads": [],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": true,
+                  "ownerOnly": true,
+                  "providers": null
+                },
+                "history": [],
+                "withdrawals": [
+                  "00000000-0000-4000-8000-00000000106a",
+                  "00000000-0000-4000-8000-00000000106d"
+                ],
+                "withdrawnHeads": [
+                  "00000000-0000-4000-8000-0000000007d1",
+                  "00000000-0000-4000-8000-000000000807"
+                ]
+              },
+              {
+                "memory": "00000000-0000-4000-8000-00000000009a",
+                "status": "withdrawn",
+                "heads": [],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [],
+                "withdrawals": [
+                  "00000000-0000-4000-8000-00000000106b"
+                ],
+                "withdrawnHeads": [
+                  "00000000-0000-4000-8000-000000000806"
+                ]
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": [
+                "00000000-0000-4000-8000-000000001006"
+              ]
+            },
+            "activity": [
+              {
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "everyday",
+                  "contentDigest": "86db68235302e677ea0e43c962b0cef4a42b06e2854f11114178c473e8403566",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d",
+                  "index": 1,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purposeDigest": "92fb4ec0b98a68c65feb873276410c0709698db5a4f4901d5760c248f47cdd2a",
+                  "receiptId": "00000000-0000-4000-8000-000000001b80",
+                  "time": 1796342400000
+                },
+                "insertion": null,
+                "kept": null,
+                "redaction": {
+                  "reason": "owner",
+                  "time": null
+                }
+              }
+            ],
+            "receiptHeads": [
+              {
+                "install": "00000000-0000-4000-8000-00000000000b",
+                "chain": "everyday",
+                "index": 1,
+                "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d"
+              }
+            ]
+          },
+          "ledger": [
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "5159db541f728aec7e8bbf1d0356f1d5059a319475938765b5cc9e2473cf5926",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-0000000003e9",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [],
+                "privacy": [],
+                "revision": "00000000-0000-4000-8000-0000000007d1",
+                "type": "revision"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "ca00ef9a074202df4b04e4ceb525eac937385f43240d8039b5ce84818ecf7b0d",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-00000000041e",
+                "memory": "00000000-0000-4000-8000-00000000009a",
+                "parents": [],
+                "privacy": [],
+                "revision": "00000000-0000-4000-8000-000000000806",
+                "type": "revision"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "950a7be744026d9003e2f7000ebce9232a1b774495069bbb6ebb5ab76ce76710",
+              "op": {
+                "generation": [],
+                "id": "00000000-0000-4000-8000-00000000041f",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "privacy": [
+                  "00000000-0000-4000-8000-000000001069"
+                ],
+                "revision": "00000000-0000-4000-8000-000000000807",
+                "type": "revision",
+                "withdrawals": [
+                  "00000000-0000-4000-8000-00000000106a"
+                ]
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "bf16c4f872a26d6937b92c93bafbad65393b5b80c414b278823117b94f76e978",
+              "op": {
+                "consent": "wave1-v1",
+                "enabled": true,
+                "id": "00000000-0000-4000-8000-000000001005",
+                "parents": [],
+                "type": "private-sync"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "b5e11bfa9655078a1ec20ca82025fb03c805e6b935e143bf91c48b6075d27428",
+              "op": {
+                "consent": null,
+                "enabled": false,
+                "id": "00000000-0000-4000-8000-000000001006",
+                "parents": [
+                  "00000000-0000-4000-8000-000000001005"
+                ],
+                "type": "private-sync"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "719fd106dfdbe3a1c0f00d5cf54a9dd47e2f8debb7570cb1c682252eeda0c3ae",
+              "op": {
+                "id": "00000000-0000-4000-8000-000000001069",
+                "label": {
+                  "ownerOnly": true,
+                  "providers": null,
+                  "sensitive": true
+                },
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "parents": [],
+                "revisions": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "type": "label-restrict"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "4925d1d048317050b3ddc07cd50b0f72c37fc00fb991af5a5276e567e2991b13",
+              "op": {
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "id": "00000000-0000-4000-8000-00000000106a",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "type": "withdraw"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "04de1df02125ea5ada9ede2f1a6cdf8f01aa4e3eabe17989a403364befd39b23",
+              "op": {
+                "heads": [
+                  "00000000-0000-4000-8000-000000000806"
+                ],
+                "id": "00000000-0000-4000-8000-00000000106b",
+                "memory": "00000000-0000-4000-8000-00000000009a",
+                "type": "withdraw"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "08093401dd638a7f913d578ce46e598a877b41805a60e968e9114253e31ff94a",
+              "op": {
+                "heads": [
+                  "00000000-0000-4000-8000-000000000807"
+                ],
+                "id": "00000000-0000-4000-8000-00000000106d",
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "type": "withdraw"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "09256a8f940e453c6416773c5ecf4b0a4daf9d8d8bdd8f3a31578d17b8f3066c",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010cd",
+                "receipt": {
+                  "agent": "Fictional Test Person",
+                  "agentId": "fictional-agent",
+                  "chain": "everyday",
+                  "contentDigest": "86db68235302e677ea0e43c962b0cef4a42b06e2854f11114178c473e8403566",
+                  "destination": "provider:example.test",
+                  "destinationBasis": "observed",
+                  "entries": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000064",
+                      "version": 1
+                    }
+                  ],
+                  "grantId": "fictional-grant",
+                  "grantIds": [
+                    "fictional-grant"
+                  ],
+                  "hash": "0139a5abc6b730c13d4158d3568e8c77de7450858748b9a526197f62229db23d",
+                  "index": 1,
+                  "kinds": [
+                    "preferences"
+                  ],
+                  "model": null,
+                  "origin": "00000000-0000-4000-8000-00000000000b",
+                  "previous": null,
+                  "provider": "example.test",
+                  "purposeDigest": "92fb4ec0b98a68c65feb873276410c0709698db5a4f4901d5760c248f47cdd2a",
+                  "receiptId": "00000000-0000-4000-8000-000000001b80",
+                  "time": 1796342400000
+                },
+                "type": "receipt-append"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "7a3a2ce717ea4f0af0719da197adcf6b05188854e803e293319392c9a45f3d49",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010d0",
+                "receipts": [
+                  "00000000-0000-4000-8000-000000001b81"
+                ],
+                "type": "receipt-redact"
+              }
+            },
+            {
+              "author": "00000000-0000-4000-8000-00000000000b",
+              "digest": "9e49c230192114062d2fcccd28ef4c6c2b3ff0170f6e8eb513751478e0aaf3e5",
+              "op": {
+                "id": "00000000-0000-4000-8000-0000000010d2",
+                "receipts": [
+                  "00000000-0000-4000-8000-000000001b80"
+                ],
+                "type": "receipt-redact"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "restore-compacted",
+      "description": "A client pinned before compaction proves continuity and hydrates atomically",
+      "input": {
+        "kind": "checkpoint-catchup",
+        "before": "genesis",
+        "frames": [
+          "addition",
+          "commitA",
+          "commitB"
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 1,
+            "seq": 4,
+            "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+          },
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000066",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d3"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d3",
+                    "title": "Fictional astronomy 3",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400003
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          },
+          "accepted": [
+            {
+              "install": "00000000-0000-4000-8000-00000000000b",
+              "op": 2,
+              "request": "8c394292baf2472977043b44b915481a2826f9d5e53058ed9ba083c7d1cb4e0b",
+              "result": {
+                "epoch": 1,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1",
+                "seq": 3
+              }
+            },
+            {
+              "install": "00000000-0000-4000-8000-00000000000c",
+              "op": 1,
+              "request": "b4e6114e0d80947e15f48d97518ac3de0aa7609c86aaa8c483504ee55195e49b",
+              "result": {
+                "epoch": 1,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3",
+                "seq": 4
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "checkpoint",
+      "description": "Authenticated checkpoint with ledger and append witnesses",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": "snapshot"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": 2478,
+          "body": 5296,
+          "frame": 7778,
+          "digest": "cb74275b871ea26c36765f984ff2557c64899f038604af646e18b9e1e82680bd",
+          "accepted": [
+            {
+              "install": "00000000-0000-4000-8000-00000000000b",
+              "op": 2,
+              "request": "8c394292baf2472977043b44b915481a2826f9d5e53058ed9ba083c7d1cb4e0b",
+              "result": {
+                "epoch": 1,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1",
+                "seq": 3
+              }
+            },
+            {
+              "install": "00000000-0000-4000-8000-00000000000c",
+              "op": 1,
+              "request": "b4e6114e0d80947e15f48d97518ac3de0aa7609c86aaa8c483504ee55195e49b",
+              "result": {
+                "epoch": 1,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3",
+                "seq": 4
+              }
+            }
+          ],
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000066",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d3"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d3",
+                    "title": "Fictional astronomy 3",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400003
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          }
+        }
+      }
+    },
+    {
+      "id": "stale-anchor",
+      "description": "Checkpoint anchored at a different journal position",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": "staleSnapshot"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "STALE_HEAD",
+        "state": {
+          "epoch": 1,
+          "seq": 4,
+          "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+        }
+      }
+    },
+    {
+      "id": "measure-24",
+      "description": "Fictional checkpoint sizing at 24 notes",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": "snapshot24",
+        "sizesOnly": true
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": 2478,
+          "body": 25342,
+          "frame": 27824,
+          "digest": "faedfccde582fbfadcf3432323389e4639082d7b8e52ff5642054899f14b2a53",
+          "accepted": [
+            {
+              "install": "00000000-0000-4000-8000-00000000000b",
+              "op": 2,
+              "request": "8c394292baf2472977043b44b915481a2826f9d5e53058ed9ba083c7d1cb4e0b",
+              "result": {
+                "epoch": 1,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1",
+                "seq": 3
+              }
+            },
+            {
+              "install": "00000000-0000-4000-8000-00000000000c",
+              "op": 1,
+              "request": "b4e6114e0d80947e15f48d97518ac3de0aa7609c86aaa8c483504ee55195e49b",
+              "result": {
+                "epoch": 1,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3",
+                "seq": 4
+              }
+            }
+          ],
+          "projection": {
+            "memoryCount": 24,
+            "hash": "62dba19b4b6c3f1f23b1e68a545b437b41903e27793399301d21b8c55ba1e005"
+          }
+        }
+      }
+    },
+    {
+      "id": "measure-500",
+      "description": "Build a 500-note sizing checkpoint at test time",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "recipe": 500,
+        "sizesOnly": true
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": 2478,
+          "body": 479558,
+          "frame": 482040,
+          "accepted": [
+            {
+              "install": "00000000-0000-4000-8000-00000000000b",
+              "op": 2,
+              "request": "8c394292baf2472977043b44b915481a2826f9d5e53058ed9ba083c7d1cb4e0b",
+              "result": {
+                "epoch": 1,
+                "head": "296fcb4a3bcb0b1681e45fb2e1702d5d1b89ef6cf0f149dfc1c114b583ad39d1",
+                "seq": 3
+              }
+            },
+            {
+              "install": "00000000-0000-4000-8000-00000000000c",
+              "op": 1,
+              "request": "b4e6114e0d80947e15f48d97518ac3de0aa7609c86aaa8c483504ee55195e49b",
+              "result": {
+                "epoch": 1,
+                "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3",
+                "seq": 4
+              }
+            }
+          ],
+          "projection": {
+            "memoryCount": 500,
+            "hash": "d83553e659e1d6e6c1f0d9e0e9c0ab19ffff1cbec415d49c4596ecc2bd8290f0"
+          }
+        }
+      }
+    },
+    {
+      "id": "snapshot-classical-only",
+      "description": "Authenticated raw age negative at snapshot",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": {
+          "source": "snapshot",
+          "age": "classical-only.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "snapshot-mixed-classical-first",
+      "description": "Authenticated raw age negative at snapshot",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": {
+          "source": "snapshot",
+          "age": "mixed-classical-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "snapshot-mixed-hybrid-first",
+      "description": "Authenticated raw age negative at snapshot",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": {
+          "source": "snapshot",
+          "age": "mixed-hybrid-first.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "snapshot-duplicate-hybrid",
+      "description": "Authenticated raw age negative at snapshot",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": {
+          "source": "snapshot",
+          "age": "duplicate-hybrid.vector"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "snapshot-classical-identity",
+      "description": "Classical identity cannot be used at snapshot",
+      "input": {
+        "kind": "snapshot",
+        "before": "tail",
+        "frame": "snapshot",
+        "identity": "classical"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "IDENTITY"
+      }
+    },
+    {
+      "id": "snapshot-classical-recipient",
+      "description": "Classical recipient cannot be used at snapshot",
+      "input": {
+        "kind": "sealClassical",
+        "ingress": "snapshot"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "RECIPIENT"
+      }
+    }
+  ]
+}

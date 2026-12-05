@@ -1,0 +1,317 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "missing-receiver-confirmation",
+      "description": "A relay cannot enroll using only the approver signature",
+      "input": {
+        "kind": "page",
+        "before": "genesis",
+        "frames": [
+          "additionWithoutReceiver"
+        ]
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SIGNATURE"
+      }
+    },
+    {
+      "id": "atomic-page",
+      "description": "Verify and apply one journal page as a unit",
+      "input": {
+        "kind": "page",
+        "before": "genesis",
+        "frames": [
+          "addition",
+          "commitA",
+          "commitB"
+        ]
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 1,
+            "seq": 4,
+            "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            },
+            {
+              "id": "00000000-0000-4000-8000-00000000000c",
+              "status": "active"
+            }
+          ],
+          "frozen": false,
+          "projection": {
+            "memories": [
+              {
+                "memory": "00000000-0000-4000-8000-000000000064",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d1"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d1",
+                    "title": "Fictional astronomy 1",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400001
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000065",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d2"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d2",
+                    "title": "Fictional astronomy 2",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400002
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              },
+              {
+                "memory": "00000000-0000-4000-8000-000000000066",
+                "status": "active",
+                "heads": [
+                  "00000000-0000-4000-8000-0000000007d3"
+                ],
+                "suppressed": [],
+                "tombstones": [],
+                "activeTombstones": [],
+                "label": {
+                  "sensitive": false,
+                  "ownerOnly": false,
+                  "providers": null
+                },
+                "history": [
+                  {
+                    "id": "00000000-0000-4000-8000-0000000007d3",
+                    "title": "Fictional astronomy 3",
+                    "text": "Fictional Test Person maps imaginary stars at example.test.",
+                    "kind": "preferences",
+                    "time": 1796342400003
+                  }
+                ],
+                "withdrawals": [],
+                "withdrawnHeads": []
+              }
+            ],
+            "privateKinds": [],
+            "privateSync": {
+              "enabled": false,
+              "consent": null,
+              "heads": []
+            },
+            "activity": [],
+            "receiptHeads": []
+          }
+        }
+      }
+    },
+    {
+      "id": "page-gap",
+      "description": "Gap rejects the entire page",
+      "input": {
+        "kind": "page",
+        "before": "genesis",
+        "frames": [
+          "addition",
+          "commitB"
+        ]
+      },
+      "expect": {
+        "result": "reject",
+        "error": "SEQ_GAP"
+      }
+    },
+    {
+      "id": "compact-proof",
+      "description": "Signed compacted headers authenticate ancestry and membership",
+      "input": {
+        "kind": "continuity",
+        "before": "genesis",
+        "frames": [
+          "addition",
+          "commitA",
+          "commitB"
+        ],
+        "end": "tail"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 1,
+            "seq": 4,
+            "head": "d58030bb5b2aef5ebdb2dc86e0ae8bcf3e166df165694903bc2dcb8172318bd3"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            },
+            {
+              "id": "00000000-0000-4000-8000-00000000000c",
+              "status": "active"
+            }
+          ],
+          "frozen": false
+        }
+      }
+    },
+    {
+      "id": "broken-proof",
+      "description": "Missing parent prevents ancestry verification",
+      "input": {
+        "kind": "continuity",
+        "before": "genesis",
+        "frames": [
+          "addition",
+          "commitB"
+        ],
+        "end": "tail"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CONTINUITY"
+      }
+    },
+    {
+      "id": "epoch-proof",
+      "description": "A signed revoked fence and transition preserve ancestry across epochs",
+      "input": {
+        "kind": "continuity",
+        "before": "tail",
+        "frames": [
+          "revoke",
+          "transition"
+        ],
+        "end": "rotated"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "pin": {
+            "epoch": 2,
+            "seq": 6,
+            "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b"
+          },
+          "roster": [
+            {
+              "id": "00000000-0000-4000-8000-00000000000b",
+              "status": "active"
+            }
+          ],
+          "frozen": false
+        }
+      }
+    },
+    {
+      "id": "lower-head",
+      "description": "Lower sequence or epoch stops rollback",
+      "input": {
+        "kind": "pin",
+        "before": "tail",
+        "after": "genesis"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "LOWER_HEAD"
+      }
+    },
+    {
+      "id": "fork",
+      "description": "Same position with a different commitment stops equivocation",
+      "input": {
+        "kind": "pin",
+        "before": "tail",
+        "after": "tail",
+        "patch": {
+          "head": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "FORK"
+      }
+    },
+    {
+      "id": "unknown-epoch",
+      "description": "An advertised higher epoch needs a verified transition",
+      "input": {
+        "kind": "pin",
+        "before": "tail",
+        "after": "rotated"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "UNAUTH_EPOCH"
+      }
+    },
+    {
+      "id": "gap-persistent",
+      "description": "Two empty reads against a higher verified-format head enter repair",
+      "input": {
+        "kind": "pin",
+        "before": "linked",
+        "after": "tail",
+        "emptyReads": 2
+      },
+      "expect": {
+        "result": "reject",
+        "error": "PERSISTENT_GAP"
+      }
+    }
+  ]
+}
