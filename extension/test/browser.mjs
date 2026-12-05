@@ -798,86 +798,6 @@ async function inPageAsk(t, locale) {
   await editor.press('Escape');
   await chat.close();
 
-  // J39 review: the details behind "+N" belong to the ask's toolbar once it is open. With the keyboard alone the person
-  // opens +N, leaves out a detail that was hidden there, and Add shares only what is left. An ask offers at most three
-  // details it chose (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole;
-  // what the person always adds comes on top, up to four, so four Always Add details are what fold behind "+N" at 360 px.
-  {
-    const train = await capture(t, say('I prefer travelling by train', 'Ich reise am liebsten mit dem Zug'), say('Train', 'Zug'));
-    await train.close();
-    const bag = await capture(t, say('I travel with carry-on only', 'Ich reise nur mit Handgepäck'), say('Carry-on only', 'Nur Handgepäck'));
-    await bag.close();
-    const slots = ['travel.seat', 'travel.transport', 'travel.luggage', 'food.diet'];
-    const pinned = async () => {
-      const entries = await daemon.wallet.entries();
-      return slots.map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1));
-    };
-    const pins = await pinned();
-    assert.ok(pins.every(Boolean), `a saved detail for each of ${slots.join(', ')}`);
-    for (const { id, version } of pins) await daemon.wallet.setAlwaysAdd(id, version, true);
-    const keys = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
-    await sized(keys, 360, 'light');
-    await bleibReady(keys);
-    await field(keys).pressSequentially(task);
-    const card = ask(keys);
-    await card.waitFor();
-    const more = card.locator('.compact-more:not([hidden]) > details > summary');
-    await more.waitFor().catch(async error => {
-      await keys.screenshot({ path: join(artifacts, `${locale}-compact-more-missing.png`) }).catch(() => {});
-      const seen = await card.evaluate(node => ({ card: [node.className, Math.round(node.getBoundingClientRect().width)],
-        details: [...node.querySelectorAll('.pill-remove')].map(button => button.getAttribute('aria-label')),
-        lists: [...node.querySelectorAll('ul')].map(list => [list.className, list.clientWidth, list.children.length]),
-        rem: [getComputedStyle(node.querySelector('.compact-pills') ?? node).getPropertyValue('--compact-pill-medium-width'),
-          getComputedStyle(node.querySelector('.compact-pills') ?? node).getPropertyValue('--compact-pill-wide-width')] }));
-      throw new Error(`No +N on the ask: ${JSON.stringify(seen)}`, { cause: error });
-    });
-    // What each detail adds, read from the words a screen reader hears ("Adds: …"), hidden ones included.
-    const exact = await card.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => ({
-      name: button.getAttribute('aria-label'), adds: (button.getAttribute('aria-description') ?? '').replace(/^[^:]+:\s*/u, '') })));
-    assert.ok(exact.length >= 4 && exact.every(item => item.adds), JSON.stringify(exact));
-    const active = () => card.evaluate(node => {
-      const focused = node.getRootNode().activeElement;
-      return focused && node.contains(focused) ? { tag: focused.localName, name: focused.getAttribute('aria-label') ?? focused.textContent,
-        overflow: Boolean(focused.closest('.compact-overflow')), add: focused.classList.contains('share-confirm') } : undefined;
-    });
-    const moveTo = async (want, label) => {
-      for (let step = 0; step < 12; step++) {
-        if (want(await active())) return;
-        await keys.keyboard.press('ArrowRight');
-      }
-      throw new Error(`The keyboard never reached ${label}: ${JSON.stringify(await active())}`);
-    };
-    await keys.keyboard.press('Alt+Shift+ArrowDown');
-    assert.ok(await active(), 'Alt+Shift+↓ moved focus into the ask');
-    await moveTo(item => item?.tag === 'summary', '+N');
-    await keys.keyboard.press('Enter');
-    assert.equal(await more.evaluate(node => node.parentElement.open), true, 'Enter opened +N');
-    await moveTo(item => item?.overflow && /^(?:Leave out |.+ weglassen$)/u.test(item.name), 'a detail behind +N');
-    const focused = await active();
-    const left = exact.find(item => item.name === focused.name);
-    assert.ok(left, 'the focused detail is one of the ask’s');
-    await keys.keyboard.press('Enter');
-    await keys.waitForFunction(({ name }) => {
-      const host = document.querySelector('html > div[popover]');
-      return ![...host.shadowRoot.querySelectorAll('.chat-add .pill-remove')].some(button => button.getAttribute('aria-label') === name);
-    }, { name: left.name });
-    assert.ok(await active(), 'focus stayed in the ask after leaving a detail out');
-    await moveTo(item => item?.add, 'Add');
-    await keys.keyboard.press('Enter');
-    const shared = await keys.waitForFunction(() => {
-      const text = document.querySelector('[role="textbox"]')?.innerText ?? '';
-      return /^(?:About me|Über mich): /u.test(text) && text;
-    }).then(handle => handle.jsonValue());
-    const line = shared.split('\n')[0];
-    const has = item => line.toLowerCase().includes(item.adds.replace(/\.$/u, '').toLowerCase());
-    assert.equal(has(left), false, `Add still shared the detail left out behind +N: ${line}`);
-    for (const item of exact.filter(item => item !== left)) assert.ok(has(item), `Add dropped ${item.name}: ${line}`);
-    const receipts = await daemon.wallet.receipts();
-    assert.ok(receipts.some(receipt => receipt.content === line), 'the receipt records exactly the shared line');
-    await keys.close();
-    for (const { id, version } of await pinned()) await daemon.wallet.setAlwaysAdd(id, version, false);
-  }
-
   // Real-site run, 0.9.11: a conversation already under way asks too. After a Send the page moves to its conversation's
   // address, as Claude and ChatGPT do, and a conversation opened at its own address asks the same.
   {
@@ -1097,6 +1017,72 @@ async function automaticAndShortcut(t, locale) {
   for (let left = await chips.count(); left > 0; left--) await chips.first().press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
+
+  // J39 review: the details behind "+N" belong to the tell's toolbar once it is open. An ask offers at most three details
+  // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
+  // details arrive together, so the Added tell is where "+N" shows at 360 px. With the keyboard alone the person opens
+  // the tell, reaches "+N", opens it and leaves out a detail that was hidden there.
+  {
+    const de = locale !== 'en-US';
+    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck'] : ['I prefer travelling by train', 'I travel with carry-on only']) {
+      const page = await capture(t, note);
+      await page.close();
+    }
+    const extra = async () => {
+      const entries = await daemon.wallet.entries();
+      return ['travel.transport', 'travel.luggage'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1));
+    };
+    for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
+    const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+    await sized(keys, 360, 'light');
+    const field = keys.getByRole('textbox', { name: 'Message' });
+    await field.pressSequentially('Explain the tides');
+    await openAutomatic(keys);
+    const tell = keys.locator('.chat-tells .automatic-add-notice');
+    const more = tell.locator('.compact-more:not([hidden]) > details > summary');
+    await more.waitFor().catch(async error => {
+      await keys.screenshot({ path: join(artifacts, `${locale}-compact-more-missing.png`) }).catch(() => {});
+      const seen = await tell.evaluate(node => ({ details: [...node.querySelectorAll('.pill-remove')].map(button => button.getAttribute('aria-label')),
+        lists: [...node.querySelectorAll('ul')].map(list => [list.className, list.clientWidth, list.children.length]) }));
+      throw new Error(`No +N on the Added tell: ${JSON.stringify(seen)}`, { cause: error });
+    });
+    const names = await tell.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+    assert.equal(names.length, 4, JSON.stringify(names));
+    const before = await field.innerText();
+    const active = () => tell.evaluate(node => {
+      const focused = node.getRootNode().activeElement;
+      return focused && node.contains(focused) ? { tag: focused.localName, name: focused.getAttribute('aria-label') ?? focused.textContent,
+        overflow: Boolean(focused.closest('.compact-overflow')), remove: focused.classList.contains('pill-remove') } : undefined;
+    });
+    const moveTo = async (want, label) => {
+      for (let step = 0; step < 12; step++) {
+        if (want(await active())) return;
+        await keys.keyboard.press('ArrowRight');
+      }
+      throw new Error(`The keyboard never reached ${label}: ${JSON.stringify(await active())}`);
+    };
+    // openAutomatic opened the tell with Enter on its toggle, so the keyboard is already in it.
+    assert.ok(await active(), 'the keyboard is in the Added tell');
+    await moveTo(item => item?.tag === 'summary', '+N');
+    await keys.keyboard.press('Enter');
+    assert.equal(await more.evaluate(node => node.parentElement.open), true, 'Enter opened +N');
+    await moveTo(item => item?.overflow && item.remove, 'a detail behind +N');
+    const { name: left } = await active();
+    assert.ok(names.includes(left), 'the focused detail is one of the tell’s');
+    await keys.keyboard.press('Enter');
+    await keys.waitForFunction(({ name }) => {
+      const host = document.querySelector('html > div[popover]');
+      return ![...host.shadowRoot.querySelectorAll('.chat-tells .pill-remove')].some(button => button.getAttribute('aria-label') === name);
+    }, { name: left });
+    assert.ok(await active(), 'focus stayed in the tell after leaving a detail out');
+    assert.deepEqual((await tell.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).sort(),
+      names.filter(name => name !== left).sort());
+    const after = await field.innerText();
+    assert.notEqual(after, before, 'leaving out the hidden detail left the draft as it was');
+    assert.ok(after.endsWith('Explain the tides'), after);
+    await keys.close();
+    for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, false);
+  }
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
