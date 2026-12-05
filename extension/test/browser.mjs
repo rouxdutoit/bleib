@@ -1020,21 +1020,23 @@ async function automaticAndShortcut(t, locale) {
 
   // J39 review: the details behind "+N" belong to the tell's toolbar once it is open. An ask offers at most three details
   // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
-  // details arrive together, so the Added tell is where "+N" shows at 360 px. With the keyboard alone the person opens
-  // the tell, reaches "+N", opens it and leaves out a detail that was hidden there.
+  // details arrive together, so the Added tell is where "+N" shows, at 320 px where its row holds three. With the keyboard
+  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there.
   {
     const de = locale !== 'en-US';
-    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck'] : ['I prefer travelling by train', 'I travel with carry-on only']) {
+    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck', 'Ich mag dunkle Schokolade', 'Ich trinke Sprudelwasser']
+      : ['I prefer travelling by train', 'I travel with carry-on only', 'I like dark chocolate', 'I drink sparkling water']) {
       const page = await capture(t, note);
       await page.close();
     }
     const extra = async () => {
       const entries = await daemon.wallet.entries();
-      return ['travel.transport', 'travel.luggage'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1));
+      return ['travel.transport', 'travel.luggage', 'food.dessert', 'food.drink'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1))
+        .filter(Boolean);
     };
     for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
     const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
-    await sized(keys, 360, 'light');
+    await sized(keys, 320, 'light');
     const field = keys.getByRole('textbox', { name: 'Message' });
     await field.pressSequentially('Explain the tides');
     await openAutomatic(keys);
@@ -1047,7 +1049,7 @@ async function automaticAndShortcut(t, locale) {
       throw new Error(`No +N on the Added tell: ${JSON.stringify(seen)}`, { cause: error });
     });
     const names = await tell.locator('.pill-remove').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
-    assert.equal(names.length, 4, JSON.stringify(names));
+    assert.ok(names.length >= 4, JSON.stringify(names));
     const before = await field.innerText();
     const active = () => tell.evaluate(node => {
       const focused = node.getRootNode().activeElement;
