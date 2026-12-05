@@ -193,6 +193,21 @@ it.each(['linux', 'darwin'])('opens the %s owner view after unlocking without re
   await expect(callOwner(home, { action: 'recover', identity: await walletIdentity(), passphrase: oldPhrase })).resolves.toBeNull();
 });
 
+it('opens the Mac wallet without remembering the unlock when the Keychain refuses it', async () => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+  mocks.store.mockRejectedValue(new Error('Your system keyring could not finish that step.'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await desktop(home, cli);
+    expect(mocks.store).toHaveBeenCalledOnce();
+    expect(mocks.view).toHaveBeenCalledExactlyOnceWith(home);
+    expect(warn).toHaveBeenCalledExactlyOnceWith('bleib could not save your unlock in the Keychain, so it will ask for your passphrase next time.');
+    await expect(stat(join(home, 'desktop-security-v3'))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 const dmg = '/Volumes/bleib/bleib.app/Contents/Resources';
 const translocated = '/private/var/folders/x1/k2/T/AppTranslocation/6F1C2A9E-1B3D-4E5F-8A7B-0C9D8E7F6A5B/d/bleib.app/Contents/Resources';
 

@@ -58,6 +58,17 @@ export function temporaryAppLocation(resources: string | undefined, platform: No
 
 const rememberedUnlock = 'desktop-security-v3';
 
+// The wallet stays usable when the Keychain refuses the item: the person types the passphrase next time.
+async function rememberUnlock(home: string, keyring: Keyring, passphrase: string) {
+  try {
+    await keyring.store('unlock', passphrase);
+  } catch {
+    console.warn('bleib could not save your unlock in the Keychain, so it will ask for your passphrase next time.');
+    return;
+  }
+  await writeFile(join(home, rememberedUnlock), '3\n', { mode: 0o600 });
+}
+
 async function unlockDetails(home: string, keyring: Keyring, exists: boolean) {
   const secured = exists && process.platform === 'darwin' && await stat(join(home, rememberedUnlock)).then(() => true, () => false);
   const remembered = secured ? await keyring.read('unlock') : '';
@@ -95,10 +106,7 @@ export async function desktop(home: string, cli: string, background = false) {
   try {
     if (!connected && passphrase) await callOwner(home, { action: 'unlock', passphrase });
     if (!background) {
-      if (saveSystemUnlock && passphrase) {
-        await keyring.store('unlock', passphrase);
-        await writeFile(join(home, rememberedUnlock), '3\n', { mode: 0o600 });
-      }
+      if (saveSystemUnlock && passphrase) await rememberUnlock(home, keyring, passphrase);
       passphrase = undefined;
       await integrations(home, cli);
       await desktopView(home);
