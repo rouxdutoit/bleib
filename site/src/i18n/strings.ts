@@ -29,7 +29,7 @@ const en = {
   meta: {
     title: 'bleib: your AI memory wallet',
     description:
-      'Your private memory wallet. Encrypted on your device. You decide what to share with each AI.',
+      'Your memory wallet. Encrypted on your device. You decide what to share with each AI.',
   },
   skip: 'Skip to content',
   nav: {
@@ -54,7 +54,7 @@ const en = {
     eyebrowLaunch: 'Free · Open source · Private',
     status: 'In development',
     title: ['Own your', 'AI memory.'],
-    sub: ['Your private memory wallet.'],
+    sub: ['Your memory wallet.'],
     addTo: 'Add to {browser}',
     leaveOut: 'Leave out {detail}',
   },
@@ -192,7 +192,7 @@ const de: Strings = {
   meta: {
     title: 'bleib: dein Wallet für dein KI-Gedächtnis',
     description:
-      'Dein privates Wallet für KI-Erinnerungen. Verschlüsselt auf deinem Gerät. Du entscheidest, was du mit welcher KI teilst.',
+      'Dein Wallet für KI-Erinnerungen. Verschlüsselt auf deinem Gerät. Du entscheidest, was du mit welcher KI teilst.',
   },
   skip: 'Zum Inhalt springen',
   nav: {

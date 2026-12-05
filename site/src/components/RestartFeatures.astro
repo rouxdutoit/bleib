@@ -36,9 +36,9 @@ const features: ReadonlyArray<{ kind: 'import' | 'chat' | 'memory-off' | 'portab
 
 const sheets = de ? [
   {
-    id: 'encryption', title: 'Auf deinem Gerät verschlüsselt',
+    id: 'encryption', title: 'Post-Quanten-Verschlüsselung',
     rows: [
-      { symbol: 'enhanced_encryption', title: 'So ist es geschützt', text: 'bleib verschlüsselt deine Erinnerungen mit age, einem offenen Verschlüsselungsformat, bevor es sie speichert.' },
+      { symbol: 'enhanced_encryption', title: 'So ist es geschützt', text: 'bleib verschlüsselt deine Erinnerungen auf deinem Gerät, bevor es sie speichert, mit hybriden Post-Quanten-Schlüsseln (ML-KEM-768 und X25519) im offenen Format age.' },
       { symbol: 'key', title: 'So öffnest du es', text: 'Deine Passphrase, dein Passkey oder dein Wiederherstellungspaket öffnet dein bleib.' },
     ],
     more: { label: 'Mehr zur Verschlüsselung', href: href.encryption },
@@ -64,9 +64,9 @@ const sheets = de ? [
   },
 ] as const : [
   {
-    id: 'encryption', title: 'Encrypted on your device',
+    id: 'encryption', title: 'Post-quantum encryption',
     rows: [
-      { symbol: 'enhanced_encryption', title: 'How it’s protected', text: 'bleib encrypts your memories with age, an open encryption format, before it stores them.' },
+      { symbol: 'enhanced_encryption', title: 'How it’s protected', text: 'bleib encrypts your memories on your device before it stores them, with hybrid post-quantum keys (ML-KEM-768 and X25519) in the open age format.' },
       { symbol: 'key', title: 'How you unlock it', text: 'Your passphrase, passkey or recovery kit opens your bleib.' },
     ],
     more: { label: 'About encryption', href: href.encryption },

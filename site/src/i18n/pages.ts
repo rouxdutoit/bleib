@@ -341,7 +341,7 @@ const en: Docs = {
       },
       {
         h: 'Storing your memory',
-        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age, in your browser. The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
+        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age, in your browser, using hybrid post-quantum keys (ML-KEM-768 with X25519). The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
       },
       {
         h: 'Exporting receipts',
@@ -358,8 +358,11 @@ const en: Docs = {
     sections: [
       {
         id: 'encryption',
-        h: 'Encrypted on your device',
-        blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Your passphrase, passkey or recovery kit opens them. If you set “Lock automatically” to “Never”, anyone who uses this browser can open your bleib. No bleib server ever receives your memory.' }],
+        h: 'Post-quantum encryption on your device',
+        blocks: [
+          { p: 'bleib encrypts each memory, your permissions and your receipts on your device before it writes them to your browser. It uses age, an open encryption format, with hybrid post-quantum keys: ML-KEM-768 combined with X25519. Your data stays protected as long as either one holds, including against a future quantum computer. Post-quantum here means the encryption of your stored data, not signatures.' },
+          { p: 'The key that opens your bleib is itself encrypted with AES-256-GCM, under a key derived from your passphrase with Argon2id or from your passkey with HKDF-SHA-256. Your recovery kit also opens your bleib, so keep it private. If you set “Lock automatically” to “Never”, anyone who uses this browser can open your bleib. No bleib server ever receives your memory.' },
+        ],
       },
       {
         h: 'Passphrase or passkey',
@@ -1006,7 +1009,7 @@ const de: Docs = {
       },
       {
         h: 'Dein Gedächtnis speichern',
-        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age. Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
+        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age, mit hybriden Post-Quanten-Schlüsseln (ML-KEM-768 mit X25519). Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
       },
       {
         h: 'Belege exportieren',
@@ -1023,8 +1026,11 @@ const de: Docs = {
     sections: [
       {
         id: 'encryption',
-        h: 'Verschlüsselt auf deinem Gerät',
-        blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Deine Passphrase, dein Passkey oder dein Wiederherstellungspaket öffnet sie. Stellst du „Automatisch sperren“ auf „Nie“, bleibt dein bleib entsperrt: Wer diesen Browser nutzt, kann es öffnen. Kein bleib-Server erhält je dein Gedächtnis.' }],
+        h: 'Post-Quanten-Verschlüsselung auf deinem Gerät',
+        blocks: [
+          { p: 'bleib verschlüsselt jede Erinnerung, deine Berechtigungen und deine Belege auf deinem Gerät, bevor es sie in deinem Browser speichert. Dafür nutzt es age, ein offenes Verschlüsselungsformat, mit hybriden Post-Quanten-Schlüsseln: ML-KEM-768 zusammen mit X25519. Deine Daten bleiben geschützt, solange eines der beiden Verfahren hält, auch gegen künftige Quantencomputer. „Post-Quanten“ bezieht sich hier auf die Verschlüsselung deiner gespeicherten Daten, nicht auf Signaturen.' },
+          { p: 'Der Schlüssel, der dein bleib öffnet, ist selbst mit AES-256-GCM verschlüsselt, unter einem Schlüssel, den Argon2id aus deiner Passphrase oder HKDF-SHA-256 aus deinem Passkey ableitet. Auch dein Wiederherstellungspaket öffnet dein bleib, bewahre es also privat auf. Stellst du „Automatisch sperren“ auf „Nie“, bleibt dein bleib entsperrt: Wer diesen Browser nutzt, kann es öffnen. Kein bleib-Server erhält je dein Gedächtnis.' },
+        ],
       },
       {
         h: 'Passphrase oder Passkey',
