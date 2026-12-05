@@ -43,16 +43,17 @@ const nameAad = (request: NameContext) => utf8(structured('link-name-context',
 const nameKey = (request: Scoped, claim: Base64url) => deriveClaimKey(request, claim, 'link-name-key');
 
 // Device names are at most 128 UTF-8 bytes, not blank, and free of control and format characters.
-function checkName(name: unknown): asserts name is string {
-  shape('deviceName', name);
-  check(name.trim().length > 0 && !/[\p{Cc}\p{Cf}]/u.test(name), 'SHAPE');
+// A name being made fails SHAPE; a name opened from a sealed field fails DECODED_SHAPE.
+function checkName(name: unknown, code: 'SHAPE' | 'DECODED_SHAPE'): asserts name is string {
+  shape('deviceName', name, code);
+  check(name.trim().length > 0 && !/[\p{Cc}\p{Cf}]/u.test(name), code);
   encode(name);
 }
 
 // Each request seals the receiver name under a fresh random 96-bit nonce.
 export async function makeLinkRequest(scope: Scope, claim: Base64url, receiver: Install, name: string,
   expires: number): Promise<LinkRequest> {
-  checkName(name);
+  checkName(name, 'SHAPE');
   const fields = { v: protocol, suite, account: scope.account, vault: scope.vault, locator: linkLocator(claim), receiver, expires };
   const key = await deriveClaimKey(scope, claim);
   const { nonce, box } = await gcmSeal(await nameKey(fields, claim), nameAad(fields), utf8(name));
@@ -85,7 +86,7 @@ export async function openLinkRequest(scope: Scope, request: unknown, claim: Bas
   } catch {
     throw new SyncError('MAC');
   }
-  checkName(name);
+  checkName(name, 'DECODED_SHAPE');
   return name;
 }
 
@@ -98,7 +99,7 @@ export async function makeGrant(transcript: LinkTranscript, identity: AgeIdentit
   requireRecipient(transcript.request.receiver.wrap);
   shape('linkTranscript', transcript);
   await openLinkRequest(transcript.request, transcript.request, claim, now);
-  checkName(name);
+  checkName(name, 'SHAPE');
   await checkIdentity(identity, transcript.recipient);
   const fields = { ...base(transcript.request, 'link-grant'), transcript };
   const clear = { context: hash('link-sealed-context', fields), identity, approverName: name };
@@ -165,7 +166,7 @@ export async function openGrant(state: JournalState, frame: Uint8Array, now: num
   shape('linkClear', clear, 'DECODED_SHAPE');
   check(clear.context === sealedContext(outer.header), 'DIGEST');
   await checkIdentity(clear.identity, t.recipient);
-  checkName(clear.approverName);
+  checkName(clear.approverName, 'DECODED_SHAPE');
   return { identity: clear.identity, pin: t.anchor, approverName: clear.approverName };
 }
 

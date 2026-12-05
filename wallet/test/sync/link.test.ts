@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { as64, unpack } from '../../src/sync/codec.js';
-import { bytesHash } from '../../src/sync/crypto.js';
+import { utf8 } from '../../src/primitives.js';
+import { as64, pack, unpack } from '../../src/sync/codec.js';
+import { attach, bytesHash, gcmSeal, hash, mac, sealAt, structured } from '../../src/sync/crypto.js';
 import { encodeLinkCode } from '../../src/sync/link-code.js';
 import {
-  decodeLinkCode, grantOuter, linkAdditionFields, linkLocator, makeConsume, makeGrant, makeLinkRequest, openGrant,
+  decodeLinkCode, deriveClaimKey, grantOuter, linkAdditionFields, linkLocator, makeConsume, makeGrant, makeLinkRequest, openGrant,
   openLinkRequest, signLinkAddition, verifyConsume,
 } from '../../src/sync/link.js';
-import { applyPage, rosterHash } from '../../src/sync/ops.js';
+import { applyPage, base, rosterHash } from '../../src/sync/ops.js';
 import { makeWrapper, openWrapper } from '../../src/sync/transition.js';
-import type { JournalState, LinkTranscript } from '../../src/sync/types.js';
+import type { JournalState, LinkRequest, LinkTranscript } from '../../src/sync/types.js';
 import { fixedSeed } from './support/keys.js';
 import { addition, append, codeOf, genesis, revision, revoke, time, uuid, world, type World } from './support/world.js';
 
@@ -23,6 +24,31 @@ async function ceremony(w: World, state: JournalState) {
   const grant = await makeGrant(transcript, w.identities.epoch1, w.signing.a, claim, 'Fictional Approver', time);
   return { request, transcript, grant };
 }
+
+// Reseals a request around any receiver name, with valid MACs, as a hostile receiver could.
+async function resealName(request: LinkRequest, name: string): Promise<LinkRequest> {
+  const fields = { v: request.v, suite: request.suite, account: request.account, vault: request.vault, locator: request.locator,
+    receiver: request.receiver, expires: request.expires };
+  const aad = utf8(structured('link-name-context',
+    { account: fields.account, vault: fields.vault, locator: fields.locator, receiver: fields.receiver.id }));
+  const { nonce, box } = await gcmSeal(await deriveClaimKey(fields, claim, 'link-name-key'), aad, utf8(name));
+  const key = await deriveClaimKey(fields, claim);
+  const core = { ...fields, receiverName: { nonce: as64(nonce), box: as64(box) } };
+  const signed = { ...core, consumeVerifier: hash('link-consume-verifier', mac('link-consume', key, core)) };
+  return { ...signed, requestMac: mac('link-request', key, signed) };
+}
+
+// Builds a grant around any approver name, as a hostile approver could.
+async function sealGrantName(w: World, transcript: LinkTranscript, name: string) {
+  const fields = { ...base(transcript.request, 'link-grant'), transcript };
+  const clear = { context: hash('link-sealed-context', fields), identity: w.identities.epoch1, approverName: name };
+  const body = await sealAt('link-grant', transcript.request.receiver.wrap, clear);
+  const header = { ...fields, bodyHash: bytesHash('link-body', body) };
+  const grantMac = mac('link-grant', await deriveClaimKey(transcript.request, claim), header);
+  return pack(await attach('link-grant-signature', w.signing.a, { ...header, grantMac }), body);
+}
+
+const badNames = ['', '   ', 'Fictional\u0007Bell', 'Fictional\u200bJoiner', '\u200b', 'x'.repeat(129)];
 
 describe('bleib-sync/1 link ceremony', () => {
   it('round-trips the code to the claim secret', () => {
@@ -61,6 +87,33 @@ describe('bleib-sync/1 link ceremony', () => {
     }
     expect(await codeOf(() => makeLinkRequest(w.scope, as64(new Uint8Array(15)), w.b, 'Fictional Receiver', expires)))
       .toBe('LINK_CODE');
+  });
+
+  it('rejects a sealed receiver name that fails the visible-text rule as DECODED_SHAPE', async () => {
+    const w = await world();
+    const request = await makeLinkRequest(w.scope, claim, w.b, 'Fictional Receiver', expires);
+    const resealed = await resealName(request, 'Fictional Receiver');
+    expect(await openLinkRequest(w.scope, resealed, claim, time)).toBe('Fictional Receiver');
+    for (const name of badNames) {
+      expect(await codeOf(() => makeLinkRequest(w.scope, claim, w.b, name, expires))).toBe('SHAPE');
+      // The outer box holds 1 to 128 name bytes plus the tag, so empty and 129-byte names fail the outer schema.
+      const outer = name.length === 0 || name.length > 128;
+      expect(await codeOf(async () => openLinkRequest(w.scope, await resealName(request, name), claim, time)))
+        .toBe(outer ? 'SHAPE' : 'DECODED_SHAPE');
+    }
+  });
+
+  it('rejects an approver name as SHAPE when making and DECODED_SHAPE when opening', async () => {
+    const w = await world();
+    const { state } = await genesis(w);
+    const { request, transcript } = await ceremony(w, state);
+    const handBuilt = await sealGrantName(w, transcript, 'Fictional Approver');
+    expect((await openGrant(state, handBuilt, time, request, claim, w.identities.wrapB)).approverName).toBe('Fictional Approver');
+    for (const name of badNames) {
+      expect(await codeOf(() => makeGrant(transcript, w.identities.epoch1, w.signing.a, claim, name, time))).toBe('SHAPE');
+      const grant = await sealGrantName(w, transcript, name);
+      expect(await codeOf(() => openGrant(state, grant, time, request, claim, w.identities.wrapB))).toBe('DECODED_SHAPE');
+    }
   });
 
   it('grants the epoch identity to the receiver only', async () => {
