@@ -30,7 +30,7 @@ Updated 4 December 2026 for version `0.10.0`. The package supplies the name and 
 
 **What it never does** It never acts in a hidden or background tab, never changes any other setting, never deletes anything (Claude's "Turn off memory" question is answered with Pause memory, never Reset memory), and never bypasses a limit, a sign-in, a verification step, a usage restriction or any safety measure of the AI service. Where the page has changed, the switch can't be found, the page asks something else, or the switch doesn't read off, bleib clicks nothing more: it outlines the switch with "Tap this switch to turn ChatGPT's memory off." and carries on once the person's own tap shows the switch off. The person can always choose Leave ChatGPT's Memory On instead. [Chrome Web Store program policy updates 2026](https://developer.chrome.com/blog/cws-policy-updates-2026)
 
-**To review without an account** Create a bleib with a passphrase. In **Bring your memories**, choose **Paste Memories** and review a fictional preference. Test backup and recovery in a fresh browser profile. The source checkout includes offline provider fixtures for the guided chat flow and the Memory switch.
+**To review without an account** Create a bleib with a passphrase. In **Bring Your Memories**, choose **Paste Memories** and review a fictional preference. Test backup and recovery in a fresh browser profile. The source checkout includes offline provider fixtures for the guided chat flow and the Memory switch.
 
 ## Privacy practices
 

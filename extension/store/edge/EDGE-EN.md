@@ -10,7 +10,7 @@ Own your AI memory. bleib keeps what your AIs know about you encrypted on your d
 
 ChatGPT, Claude and Gemini each keep their own memory of you, in their own accounts. bleib gives you one memory for all three in Microsoft Edge, and it belongs to you.
 
-Bring it in. bleib shows you, step by step, how to bring your memories from ChatGPT, Claude and Gemini. Review what each AI remembers and adjust the hints that help bleib suggest a memory when it fits. Guesses start unticked. You can also import from a file or a reply you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo that for ten minutes, in Activity or from the bleib toolbar button. Anything private or unclear waits for your yes.
+Bring it in. bleib shows you, step by step, how to bring your memories from ChatGPT, Claude and Gemini. Review what each AI remembers and adjust the hints that help bleib suggest a memory when it fits. Guesses start unticked. You can also import from a file or a reply you copy. Add a memory yourself, or let bleib keep a clear everyday preference from a message you send. You can undo that for ten minutes, in Activity or from the bleib toolbar button. Anything private or unclear waits for your yes.
 
 Switch their memory off. Once your memories are in your bleib, tap Switch Off ChatGPT’s Memory (or Claude’s, or Gemini’s). bleib opens that AI’s own settings in front of you, switches its memory off there, in view, and checks the switch. If bleib can’t, it points at the AI’s switch for you to tap. Switching off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.
 

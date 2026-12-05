@@ -159,9 +159,9 @@ export const deutsch: typeof english = {
   turnOnLine: (name: string) => `bleib ergänzt ${name} in diesem Konto wieder, mit den Einstellungen von vorher.`,
   automaticChoice: 'Alltägliche Angaben immer hinzufügen', connectedAIs: 'KIs', noAIs: 'Hier erscheinen deine verbundenen KIs.',
   automaticBlocked: (code: string, name: string) => code === 'automatic_account'
-    ? 'bleib kann dieses Konto nicht eindeutig erkennen. Wähle deshalb jedes Mal Hinzufügen.'
+    ? 'bleib kann dieses Konto nicht eindeutig erkennen. Wähle deshalb jedes Mal „Hinzufügen“.'
     : code === 'automatic_share' ? `Füge zuerst einmal eine Angabe in ${name} hinzu.` : `Wähle zuerst bei einem Vorschlag in ${name} „Immer hinzufügen“.`,
-  automatic_account: 'bleib kann dieses Konto nicht eindeutig erkennen. Wähle deshalb jedes Mal Hinzufügen.', automatic_share: 'Füge zuerst einmal eine Angabe in dieser KI hinzu.',
+  automatic_account: 'bleib kann dieses Konto nicht eindeutig erkennen. Wähle deshalb jedes Mal „Hinzufügen“.', automatic_share: 'Füge zuerst einmal eine Angabe in dieser KI hinzu.',
   automatic_choose: 'Wähle zuerst bei einem Vorschlag in dieser KI „Immer hinzufügen“.',
   accessDecisions: 'Freigaben', remove: 'Entfernen', privateKinds: 'Bei diesen Kategorien immer fragen',
   tools: 'Installierte Programme', connections: 'Browser-Verbindungen', connect: 'Verbinden', connected: 'Verbunden',

@@ -4,7 +4,7 @@ Upload the same store archive as Chrome: `dist/store/bleib-VERSION-chrome-web-st
 
 ## 1. Availability
 
-- **Visibility** Roux decides at upload.
+- **Visibility** Chosen at upload (public or hidden).
 - **Markets** Select every market bleib serves. The listing copy is ready in English and German.
 
 ## 2. Properties
@@ -87,7 +87,7 @@ Add English and German. Use the descriptions and search terms in [EDGE-EN.md](ED
 
 Open bleib from the toolbar. Create your bleib with a passphrase (Use This Passphrase takes the one bleib suggests), save the encrypted backup and recovery kit, and confirm both files. Use **+** in **Your bleib** to add a fictional everyday preference.
 
-For the draft flow, use a dedicated test account for a supported site. Grant access in **Settings → AIs and Tools**, enter a draft that matches the preference, and choose which detail to add. Review the receipt in **Activity**. You can inspect the draft without sending it. Import a sample file or review text deliberately copied into bleib. Check restore in a fresh profile. Share any account details with certification reviewers through Partner Center's private notes.
+For the draft flow, use a dedicated test account for a supported site. Grant access in **Settings → Chat Access** (or from the bleib toolbar menu), enter a draft that matches the preference, and choose which detail to add. Review the receipt in **Activity**. You can inspect the draft without sending it. Import a sample file or review text deliberately copied into bleib. Check restore in a fresh profile. Share any account details with certification reviewers through Partner Center's private notes.
 
 The local AI app connection is optional. **Settings → AIs and Tools → Connect an app** shows the command for the chosen app, with `--browser edge` and this install’s Edge Add-ons extension ID already in it. Copy it and run it in a terminal.
 

@@ -11,7 +11,7 @@ Every grant in the Firefox manifest, and why bleib needs it.
 | Manifest entry | Justification |
 | --- | --- |
 | `storage` | Keeps browser-local preferences, access choices, setup progress and temporary review state across extension pages. |
-| `scripting` | Registers draft controls only on supported AI sites the person allows and removes the registration when access is withdrawn. |
+| `scripting` | Registers draft controls only on supported AI sites the person allows and removes the registration when access is withdrawn. On Firefox it also registers the small bleib.dev marker script while the bleib.dev grant is on, and removes it when that grant is withdrawn. |
 | `unlimitedStorage` | Allows the encrypted wallet and its receipts to grow and restores larger wallets without the normal browser quota interrupting a write. |
 | `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
 | `idle` | Locks bleib as soon as the device’s screen locks; the person can switch this off in Settings. bleib reads only the locked state and never records activity. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). |
