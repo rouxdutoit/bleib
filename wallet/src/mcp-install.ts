@@ -144,5 +144,5 @@ export async function installMcp(clientInput: string, options: {
   await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
   await registerHost(root, runtime, browser, id, home, options.profile);
   const code = `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
-  return { code, change };
+  return { client, code, change };
 }

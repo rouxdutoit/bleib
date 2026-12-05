@@ -55,7 +55,7 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
       const [, name, key] = connectionCode.parse(code);
       expect(name).toBe(app);
       expect(change).toEqual({ status: 'added', file: '~/' + config });
-      expect(await installMcp(app, { profile }, home, connector)).toEqual({ code, change: { status: 'unchanged', file: '~/' + config } });
+      expect(await installMcp(app, { profile }, home, connector)).toEqual({ client: app, code, change: { status: 'unchanged', file: '~/' + config } });
       const path = join(connector, app + '.key');
       expect((await stat(path)).mode & 0o777).toBe(0o600);
       const document = await readFile(join(home, config), 'utf8');
@@ -160,7 +160,8 @@ it.skipIf(process.platform !== 'linux')('leaves nothing behind when an app alrea
 
 it.skipIf(process.platform !== 'linux')('says on stderr when connect updated bleib in an app', async () => {
   const home = await mkdtemp(join(tmpdir(), 'bleib-mcp-updated-cli-'));
-  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), CLAUDE_CONFIG_DIR: '' };
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), CLAUDE_CONFIG_DIR: '',
+    LC_ALL: '', LC_MESSAGES: '', LANG: 'en_US.UTF-8' };
   const run = (...args: string[]) => exec(process.execPath, [cli, ...args], { cwd: home, env });
   try {
     const connect = ['connect', 'cursor', '--browser-profile', join(home, 'Chrome')];
@@ -170,7 +171,7 @@ it.skipIf(process.platform !== 'linux')('says on stderr when connect updated ble
     written.mcpServers['bleib-extension'].command = '/old/node/bin/node';
     await writeFile(config, JSON.stringify(written));
     const updated = await run(...connect);
-    expect(updated.stderr).toContain('Updated bleib in Cursor (~/.cursor/mcp.json).\n');
+    expect(updated.stderr.startsWith('Updated bleib in Cursor (~/.cursor/mcp.json). If Cursor isn’t connected in bleib yet, open bleib → ')).toBe(true);
     expect(JSON.parse(await readFile(config, 'utf8')).mcpServers['bleib-extension'].command).toBe(process.execPath);
   } finally {
     await rm(home, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { codexApprovalBlock, codexDisclosure, codexToolSettings } from '../src/client-connect.js';
+import { codexDisclosures } from '../src/connect-copy.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
@@ -207,7 +208,7 @@ function run(args: string[], extraEnv: Record<string, string> = {}, cwd = ctx.ro
       ...extraEnv,
     };
     delete env.CLAUDE_CONFIG_DIR;
-    if (!('FAKE_CODEX_REJECT_TOOLS' in extraEnv)) delete env.FAKE_CODEX_REJECT_TOOLS;
+    for (const name of ['FAKE_CODEX_REJECT_TOOLS', 'LC_ALL', 'LC_MESSAGES', 'LANG']) if (!(name in extraEnv)) delete env[name];
     const inside = relative(ctx.root, env.CODEX_HOME!);
     expect(inside.startsWith('..') || isAbsolute(inside)).toBe(false);
     execFile(process.execPath, [cli, ...args], { env, cwd, timeout: 30_000 },
@@ -254,7 +255,11 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(count(connected, 'approval_mode = "approve"')).toBe(3);
     expect(connected).not.toContain('default_tools_approval_mode');
     expect(count(connected, 'approval_policy = "never"')).toBe(1);
-    expect(first.stdout.split('\n')).toContain(codexDisclosure);
+    expect(first.stdout).toMatch(/^bleib:codex:[A-Za-z0-9_-]{43}\n$/u);
+    expect(first.stderr.endsWith('Then restart Codex CLI. Keep the code private.\n\n' + codexDisclosure + '\n')).toBe(true);
+    const german = await run(['connect', 'codex'], { LANG: 'de_DE.UTF-8' });
+    expect(german.stderr.endsWith('\n' + codexDisclosures.de + '\n')).toBe(true);
+    expect(german.stdout).toBe(first.stdout);
 
     // (b) a second connect changes nothing.
     const second = await run(['connect', 'codex']);
@@ -389,7 +394,7 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     await writeFile(ctx.config, shape(moved));
     const result = await run(['connect', 'codex']);
     expect(result.code).toBe(0);
-    expect(result.stderr).toContain(`Updated bleib in Codex CLI (${ctx.config}).\n`);
+    expect(result.stderr.startsWith(`Updated bleib in Codex CLI (${ctx.config}). If Codex CLI isn’t connected in bleib yet, `)).toBe(true);
     expect(await read()).toBe(original + serverTable('bleib-extension') + '\n' + block('bleib-extension'));
     expect(await logged()).not.toMatch(/mcp (add|remove)/u);
     const again = await run(['connect', 'codex']);
@@ -565,8 +570,7 @@ describe('Codex disclosure', () => {
       'unless you chose Always Add for Codex. It always asks before sharing private details like health or money.');
     const guide = (name: string) => readFile(fileURLToPath(new URL(`../../docs/pilot/${name}`, import.meta.url)), 'utf8');
     expect(await guide('mcp-en.md')).toContain(codexDisclosure);
-    expect(await guide('mcp-de.md')).toContain('bleib fragt dich, bevor Codex etwas sieht, außer du hast für Codex „Immer hinzufügen“ gewählt. ' +
-      'Bei privaten Angaben wie Gesundheit oder Geld fragt bleib jedes Mal.');
+    expect(await guide('mcp-de.md')).toContain(codexDisclosures.de);
   });
 });
 
