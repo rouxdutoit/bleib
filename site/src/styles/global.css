@@ -12,6 +12,8 @@
   /* A labelled button is a capsule, as in the app (`--capsule` in the extension's design.css). */
   --capsule: 999px;
   --button-radius: var(--capsule);
+  /* Every labelled button uses one weight, the app's --type-button (medium). */
+  --type-button: 500;
   /* The main call to action: bleib's warm near-black with warm-white words; swapped in dark. 16.1:1 either way. */
   --cta-primary-fill: #191817;
   --cta-primary-ink: #f6f4f0;
@@ -197,7 +199,7 @@ h3 {
   border-radius: var(--button-radius);
   border: 0;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: var(--type-button);
   letter-spacing: -0.01em;
   text-decoration: none;
   cursor: pointer;
