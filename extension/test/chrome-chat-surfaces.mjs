@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chatPage, session } from './chrome-loop5.mjs';
+import { contrast, flatten } from './contrast.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { askFrame, pressFrameButton } from './private-ask-helpers.mjs';
 
@@ -14,6 +15,41 @@ const output = process.env.BLEIB_ARTIFACTS;
 if (!process.env.BLEIB_BUILD && !process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 if (output) await mkdir(output, { recursive: true });
 
+// A notice's primary button as the page draws it: its fill, its label's ink and every background behind it out to the
+// page, front to back. Theme changes are let finish first. Runs in the page, on the button.
+function primaryColours(node) {
+  const button = node ?? this;
+  const chain = [];
+  for (let at = button; at; at = at.parentElement ?? at.getRootNode().host) chain.push(at);
+  for (const item of chain) for (const change of item.getAnimations()) if (change instanceof CSSTransition) change.finish();
+  const text = button.ownerDocument.createTreeWalker(button, NodeFilter.SHOW_TEXT,
+    { acceptNode: line => line.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP }).nextNode();
+  // A layer outside the body (bleib's own) has the page's canvas, the body's colour, behind it.
+  const canvas = chain.includes(button.ownerDocument.body) ? [] : [button.ownerDocument.body];
+  const style = item => getComputedStyle(item);
+  return { button: style(button).backgroundColor, label: style(text?.parentElement ?? button).color,
+    behind: [...chain.slice(1), ...canvas].map(item => style(item).backgroundColor) };
+}
+
+// The notice keeps one primary in both themes (EXT-05): the button stands 3:1 off the notice glass (WCAG 1.4.11) and its
+// label reads 4.5:1 on it (1.4.3). bleib's layer is a closed shadow root, so the button is reached through DevTools.
+async function primaryContrast(page, cdp, frame, button) {
+  assert.ok(frame || button, 'the notice shows no primary button');
+  let drawn;
+  if (frame) drawn = await frame.locator('.private-share').evaluate(primaryColours);
+  else {
+    const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: button.backendDOMNodeId });
+    drawn = (await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: primaryColours.toString(),
+      returnByValue: true })).result.value;
+  }
+  // bleib's private frame sits on the AI's page, so the page shows through anything the frame leaves clear.
+  const under = frame ? [await page.evaluate(() => getComputedStyle(document.body).backgroundColor)] : [];
+  const glass = flatten([...under, ...drawn.behind.toReversed()]);
+  const fill = flatten([glass, drawn.button]);
+  const ink = flatten([fill, drawn.label]);
+  return { glass, fill, ink, edge: contrast(fill, glass), text: contrast(ink, fill) };
+}
+
 for (const locale of ['en-US', 'de-DE']) {
   const de = locale.startsWith('de');
   const s = await session(build, { locale });
@@ -21,6 +57,8 @@ for (const locale of ['en-US', 'de-DE']) {
     await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', sensitive: false });
     await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false });
     await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true });
+    const add = de ? 'Hinzufügen' : 'Add';
+    const unreadable = [];
     const check = async (mode, task, name, privateAsk = false) => {
       await s.owner.evaluate(mode => chrome.storage.local.set({ chatFeedback: mode }), mode);
       const { page, editor, find, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=' + name);
@@ -29,8 +67,7 @@ for (const locale of ['en-US', 'de-DE']) {
         const frame = privateAsk ? await askFrame(page) : undefined;
         if (!frame) {
           const until = performance.now() + 10_000;
-          const title = de ? 'Hinzufügen' : 'Add';
-          while (!await find('button', title)) {
+          while (!await find('button', add)) {
             assert.ok(performance.now() < until, 'Missing everyday permission ask');
             await new Promise(resolve => setTimeout(resolve, 50));
           }
@@ -46,6 +83,12 @@ for (const locale of ['en-US', 'de-DE']) {
               const quad = group && (await cdp.send('DOM.getBoxModel', { backendNodeId: group.backendDOMNodeId })).model.border;
               const height = frame ? (await (await frame.frameElement()).boundingBox())?.height : quad && quad[5] - quad[1];
               assert.ok(height && height <= 96, `${locale} ${name} ${width} drew ${height}px`);
+              if (width === 360) {
+                const measured = await primaryContrast(page, cdp, frame, !frame && await find('button', add));
+                const line = `${locale} ${name} ${colorScheme} ${width}: button ${measured.edge.toFixed(2)}:1 on the glass, label ${measured.text.toFixed(2)}:1`;
+                console.log('notice primary ' + line);
+                if (measured.edge < 3 || measured.text < 4.5) unreadable.push(`${line} ${JSON.stringify(measured)}`);
+              }
             }
             if (output && [360, 1280].includes(width)) {
               await page.screenshot({ path: resolve(output, `${name}-${locale}-${colorScheme}-${width}.png`) });
@@ -67,6 +110,7 @@ for (const locale of ['en-US', 'de-DE']) {
       await check(mode, 'What should I cook tonight?', 'add-' + mode);
       await check(mode, 'Plan a hike for this weekend.', 'private-' + mode, true);
     }
+    assert.deepEqual(unreadable, [], 'a notice’s primary button needs 3:1 against its glass and 4.5:1 for its label, in both themes');
     if (!before) {
       const say = (en, german) => de ? german : en;
       const delay = ms => new Promise(resolve => setTimeout(resolve, ms));

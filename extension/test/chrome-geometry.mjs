@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
+import { contrast } from './contrast.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
@@ -417,11 +418,8 @@ function switchSnapshot(scope) {
     names: nodes.map(node => (node.className || node.tagName).toString().slice(0, 24)), text: root.innerText };
 }
 
+// A switch's colours as the page draws them; its contrast is measured outside the page (contrast.mjs).
 function switchInk(input) {
-  const channels = value => (value.match(/[\d.]+/gu) ?? []).slice(0, 3).map(part => Number(part) / 255);
-  const luminance = value => channels(value).map(part => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4)
-    .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
-  const contrast = (a, b) => { const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (high + 0.05) / (low + 0.05); };
   const track = input.nextElementSibling;
   let cell = track;
   while (cell && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(cell).backgroundColor)) cell = cell.parentElement;
@@ -436,7 +434,7 @@ function switchInk(input) {
   const fill = getComputedStyle(track).backgroundColor;
   const knob = getComputedStyle(track, '::after').backgroundColor;
   const surface = getComputedStyle(cell ?? document.body).backgroundColor;
-  return { fill, accent, knob, knobColour, onCard: Boolean(onCard), knobOnFill: contrast(knob, fill), state: Math.max(contrast(fill, surface), contrast(knob, surface)) };
+  return { fill, accent, knob, knobColour, surface, onCard: Boolean(onCard) };
 }
 
 async function switchesIn(page, scope, where, key) {
@@ -458,7 +456,9 @@ async function switchesIn(page, scope, where, key) {
     const was = await target.isChecked();
     flipped++;
     const ink = async () => {
-      const value = await target.evaluate(switchInk);
+      const drawn = await target.evaluate(switchInk);
+      const value = { ...drawn, knobOnFill: contrast(drawn.knob, drawn.fill),
+        state: Math.max(contrast(drawn.fill, drawn.surface), contrast(drawn.knob, drawn.surface)) };
       if (value.fill !== value.accent || value.knob !== value.knobColour || (value.knobOnFill < 3 || value.state < 3))
         problems.push(`${where} “${name}” on is not ${value.onCard ? 'notice ink with a 3:1 knob' : 'the accent with a 3:1 knob'}: ${JSON.stringify(value)}`);
     };
