@@ -178,7 +178,8 @@ async function connectorStillUsed(client: McpClient, home: string, root: string)
     }
     if (client === 'codex') places.push({ path: join(real, '.codex', 'config.toml'), root: real, file: '' });
     for (const place of places) {
-      const text = await readAppSettings(place.path, place.root).catch(() => undefined);
+      // A missing file reads as undefined; one that can't be read throws, and counts as still used below.
+      const text = await readAppSettings(place.path, place.root);
       if (text !== undefined && connectorUsers(client, text, root).length) return true;
     }
     return false;
@@ -223,10 +224,11 @@ export async function disconnectMcp(clientInput: string | undefined, browserInpu
     }
   }
   if (hook?.plan) hookRemoved = true;
-  // The key only opens bleib for this app's entry or hook, so once neither is left it goes, whatever an earlier,
-  // interrupted run already took out. Never through a link.
+  // The key only opens bleib for this app's entry or hook, so it goes once this run took one out and none is left.
+  // A run that found nothing keeps it: the entry may sit in another CLAUDE_CONFIG_DIR or CODEX_HOME, where it still
+  // works. It is removed before the rule files, so a failure there can't leave it behind. Never through a link.
   let key = false;
-  if (!await connectorStillUsed(client, home, root)) {
+  if ((entry || hookRemoved) && !await connectorStillUsed(client, home, root)) {
     const path = join(root, client + '.key');
     const info = await lstat(path).catch(() => undefined);
     if (info?.isFile()) {
