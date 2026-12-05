@@ -18,7 +18,7 @@ body.bleib-site:is(.bleib-restart, .bleib-docs) {
   --restart-body-leading: 1.45;
   --restart-display-body-gap: .8125rem;
   --restart-display-action-gap: clamp(1.25rem, 2vw, 1.5rem);
-  --restart-action-radius: .5rem;
+  --restart-action-radius: var(--capsule);
   --restart-panel: #e7e7e7;
   --restart-line: #d5d5d5;
   --restart-input: #fcfcfc;

@@ -117,7 +117,8 @@ const links = [
   .opening-nav {
     --opening-nav-inset: clamp(1.25rem, 6vw, 1.5rem);
     --opening-nav-control-size: 2.75rem;
-    --opening-nav-inline-inset: calc(var(--opening-nav-inset) + (max(44px, var(--opening-nav-control-size)) - 25px) / 2);
+    /* The logo and the menu glyph sit on the edges of the page column (`--flow-page-width`), at every width. */
+    --opening-nav-inline-inset: calc((100% - var(--flow-page-width, calc(100% - 2 * var(--opening-nav-inset)))) / 2);
     --opening-page-ink: var(--ink);
     --opening-glass-base: var(--page);
     --opening-glass-blur: blur(16px);
@@ -138,12 +139,25 @@ const links = [
     color: inherit;
     pointer-events: auto;
   }
+  /* The logo's glass and focus ring share one shape: a capsule the control's height, as wide as the logo plus padding.
+     For the mark alone that is a circle; for the wordmark on docs pages it is a pill. */
   .opening-nav > :global(.logo) {
-    border-radius: .375rem;
+    --opening-logo-glass-width: max(var(--opening-nav-control-size), calc(100% + 1.25rem));
+    position: relative;
   }
-  .opening-nav > :global(.logo:focus-visible) {
+  .opening-nav > :global(.logo:focus-visible) { outline: none; }
+  .opening-nav > :global(.logo:focus-visible)::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: var(--opening-logo-glass-width);
+    block-size: var(--opening-nav-control-size);
+    translate: -50% -50%;
+    border-radius: 999px;
     outline: 2px solid currentColor;
-    outline-offset: 3px;
+    outline-offset: 1px;
+    pointer-events: none;
+    content: '';
   }
   @media (scripting: enabled) {
     .opening-nav[data-logo-scroll-reveal]:not([data-logo-scrolled]) > :global(.logo:not(:focus-visible)),
@@ -168,13 +182,9 @@ const links = [
     margin-inline-end: calc((var(--opening-stroke-width) - var(--opening-nav-control-size)) / 2);
     padding: 0;
     border: 0;
-    border-radius: .25rem;
+    border-radius: 50%;
     background: transparent;
     cursor: pointer;
-  }
-
-  @media (width < 54rem) {
-    .opening-nav { --opening-nav-inline-inset: var(--flow-page-inset); }
   }
 
   @media (forced-colors: none) {
@@ -182,19 +192,21 @@ const links = [
     .opening-nav > :global(.logo .logo-art), .opening-menu-icon { position: relative; z-index: 1; }
 
     .opening-nav > :global(.logo)::before, .opening-menu-button::before {
+      /* Icon-only controls are circular: the glass is a circle of the control's size, centred on the icon. */
       position: absolute;
       z-index: 0;
-      inset: -.25rem -.875rem;
-      mask-image:
-        linear-gradient(to right, transparent, #000 .875rem, #000 calc(100% - .875rem), transparent),
-        linear-gradient(transparent, #000 .75rem, #000 calc(100% - .75rem), transparent);
-      -webkit-mask-composite: source-in;
-      mask-composite: intersect;
+      inset-block-start: 50%;
+      inset-inline-start: 50%;
+      inline-size: var(--opening-nav-control-size);
+      block-size: var(--opening-nav-control-size);
+      translate: -50% -50%;
+      border-radius: 999px;
       -webkit-backdrop-filter: var(--opening-glass-blur);
       backdrop-filter: var(--opening-glass-blur);
       pointer-events: none;
       content: '';
     }
+    .opening-nav > :global(.logo)::before { inline-size: var(--opening-logo-glass-width); }
 
     .opening-nav:where([data-stage-edge]) > :global(.logo)::before,
     .opening-nav:where([data-stage-edge]) > .opening-menu-button::before { content: none; }
@@ -269,7 +281,7 @@ const links = [
     margin: 0;
     padding: .375rem;
     border: 0;
-    border-radius: var(--restart-action-radius, .5rem);
+    border-radius: .5rem;
     background: var(--opening-glass-base);
     box-shadow: none;
     color: inherit;
