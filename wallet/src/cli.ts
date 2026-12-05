@@ -3,6 +3,7 @@ import { desktopDialog } from './keyring.js';
 import { disconnectMcp, installMcp } from './mcp-install.js';
 import { connectInstructions, disconnectMessage } from './connect-copy.js';
 import { terminalLanguage } from './extension-places.js';
+import { runDoctor } from './doctor.js';
 import { desktop } from './desktop.js';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -38,6 +39,7 @@ Usage: bleib [--home <directory>] <command>
   connect                               Redeem a pairing code for an agent credential
   disconnect <client> [--browser chrome|edge|firefox]
                                         Remove bleib and its prompt hook from an AI app
+  doctor                                Check bleib and your AI apps without changing anything
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -88,13 +90,15 @@ function settings(home: string, credential: string) {
   return { stdio: { type: 'stdio', command: 'bleib', args: ['mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } } };
 }
 
+async function packageVersion() {
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  return version;
+}
+
 async function main(argv: string[]) {
   const { values, positionals } = readArguments(argv);
   const [command, first, second] = positionals;
-  if (values.version) {
-    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
-    return console.log(`bleib ${version}`);
-  }
+  if (values.version) return console.log(`bleib ${await packageVersion()}`);
   if (values.help || !command) return console.log(help);
   const directory = resolve(values.home ?? process.env.BLEIB_HOME ?? join(homedir(), '.bleib'));
   const home = await realpath(directory).catch(() => directory);
@@ -172,6 +176,12 @@ async function main(argv: string[]) {
       const result = await disconnectMcp(first, values.browser);
       const browser = values.browser === 'edge' || values.browser === 'firefox' ? values.browser : 'chrome';
       console.log(disconnectMessage(terminalLanguage(), result.client, result, browser));
+      break;
+    }
+    case 'doctor': {
+      const { lines, needsCheck } = await runDoctor({ home, version: await packageVersion() });
+      console.log(lines.join('\n'));
+      if (needsCheck) process.exitCode = 1;
       break;
     }
     case 'sync':

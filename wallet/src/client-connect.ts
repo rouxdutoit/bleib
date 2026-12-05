@@ -602,6 +602,53 @@ async function extensionClientConfig(client: Exclude<McpClient, 'codex'>, home: 
   return clientConfig(client, home);
 }
 
+// Where connect writes bleib's entry for this app, found the same way connect finds it. Reads, never writes.
+export async function appSettingsFile(client: McpClient, root = homedir()) {
+  if (client === 'codex') return codexConfig(root);
+  const home = await realHome(root);
+  const { path, root: configRoot } = await extensionClientConfig(client, home);
+  return { path, root: configRoot, file: shownPath(path, home) };
+}
+
+// The app's settings as text, with the same checks connect makes; undefined when the file is missing. Never writes.
+export async function readAppSettings(path: string, root: string) {
+  const { bytes } = await snapshot(path, root);
+  if (!bytes) return undefined;
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text).equals(bytes)) throw unreadableFile(shownPath(path));
+  return text;
+}
+
+// The command of bleib's entry in the app's settings text, or undefined when there is none. JSON the app can't
+// read throws. A Codex entry counts only in the spelling bleib and Codex write.
+export function bleibEntryCommand(client: McpClient, text: string, server: ExtensionServer, args: string[]) {
+  if (client === 'codex') {
+    const lines = settingLines(text);
+    let table = '';
+    for (const line of eachLine(text, lines)) {
+      if (line.startsWith('[')) {
+        const path = tableHeader(line);
+        if (path !== undefined) table = path;
+        continue;
+      }
+      if (table !== `mcp_servers.${server}`) continue;
+      const key = dottedKey(line, 0);
+      if (!key || key.path !== 'command' || line[key.end] !== '=') continue;
+      const value = line.slice(key.end + 1).trim();
+      // A TOML string reads the way a quoted key does.
+      const command = value.startsWith('"') || value.startsWith("'") ? dottedKey(value, 0)?.path : undefined;
+      if (command === undefined) return undefined;
+      return blockStarts(text, codexServerBlock(server, command, args, lineEnding(text)), lines).length ? command : undefined;
+    }
+    return undefined;
+  }
+  const settings: unknown = JSON.parse(text);
+  if (!isEntry(settings)) throw new UserError('The settings are not a JSON object.');
+  const servers = settings.mcpServers;
+  const entry = isEntry(servers) ? servers[server] : undefined;
+  return isBleibEntry(client, entry, args) && isEntry(entry) ? entry.command as string : undefined;
+}
+
 // bleib's entry starts its own connector with these exact arguments from an absolute path; for Claude Code also as stdio.
 function isBleibEntry(client: Exclude<McpClient, 'codex'>, entry: unknown, args: string[]) {
   return isEntry(entry) && typeof entry.command === 'string' && isAbsolute(entry.command) && sameValue(entry.args, args) &&
