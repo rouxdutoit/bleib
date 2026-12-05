@@ -338,9 +338,15 @@ async function checkTourCard(ai, site) {
       const box = item.getBoundingClientRect();
       return box.height < parseFloat(getComputedStyle(item).fontSize) * 2 && range.getBoundingClientRect().width <= box.width + 0.5;
     };
-    const detail = texts.map(item => ({ text: item.textContent, single: single(item) }));
+    const detail = texts.map(item => {
+      const range = document.createRange();
+      range.selectNodeContents(item);
+      const box = item.getBoundingClientRect();
+      return { text: item.textContent, single: single(item), box: [Math.round(box.width * 10) / 10, Math.round(box.height * 10) / 10],
+        text_width: Math.round(range.getBoundingClientRect().width * 10) / 10, font: getComputedStyle(item).fontSize };
+    });
     return { title: node.querySelector('.chat-title-text')?.textContent ?? '', line: node.querySelector('.chat-ask-sub')?.textContent ?? '',
-      lines: texts.length, whole: texts.every(single), detail, buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).length,
+      lines: texts.length, whole: texts.every(single), detail, viewport: [innerWidth, innerHeight], card: Math.round(box.width), buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).length,
       top: overlaps(top), composer: overlaps(composer) };
   });
   assert.ok(shape.title && shape.line, `${site}: the prompt is not a title and a line: ${JSON.stringify(shape)}`);
