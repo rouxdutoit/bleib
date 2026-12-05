@@ -9,11 +9,10 @@ const { hero } = ownershipCopy(lang);
 const memories = [
   { label: hero.memory, symbol: 'airline_seat' },
   { label: lang === 'de' ? 'Vegetarisch' : 'Vegetarian', symbol: 'eco' },
-  { label: lang === 'de' ? 'Flüge am Morgen' : 'Morning flights', symbol: 'wb_twilight' },
 ] as const;
 const summary = lang === 'de'
-  ? `Beispiel: Du tippst „${hero.prompt}“ bleib ergänzt drei Erinnerungen: Gangplatz, vegetarisch und Flüge am Morgen. Du kannst jede einzeln entfernen.`
-  : `Example: you type “${hero.prompt}” bleib adds three memories: aisle seat, vegetarian and morning flights. You can remove each one.`;
+  ? `Beispiel: Du tippst „${hero.prompt}“ bleib ergänzt zwei Erinnerungen: Gangplatz und vegetarisch. Du kannst jede einzeln entfernen.`
+  : `Example: you type “${hero.prompt}” bleib adds two memories: aisle seat and vegetarian. You can remove each one.`;
 ---
 
 <div class="autofill-example" data-autofill-example data-demo data-demo-focus tabindex="-1" aria-describedby="autofill-example-summary">

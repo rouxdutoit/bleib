@@ -108,15 +108,17 @@ const copy = lang === 'de' ? {
     padding: .25rem .875rem;
     border: 0;
     border-radius: var(--capsule, 999px);
-    background: var(--ink);
-    color: var(--restart-input);
+    /* The neutral fill of a secondary CtaButton, so it reads as a button rather than a memory pill. */
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    color: var(--ink);
     font: inherit;
     font-size: .8125rem;
-    font-weight: 580;
+    font-weight: var(--type-button, 500);
     white-space: nowrap;
     cursor: pointer;
   }
-  [data-approved] .health-add { background: var(--restart-attachment); color: var(--muted); cursor: default; }
+  :global(:root:not([data-theme='dark'])) .health-add { background: color-mix(in srgb, currentColor 20%, transparent); }
+  [data-approved] .health-add { color: var(--muted); cursor: default; }
   .health-add:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
 
   .health-body { align-items: center; justify-items: start; min-block-size: 1.75rem; }

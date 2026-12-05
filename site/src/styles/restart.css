@@ -19,6 +19,8 @@ body.bleib-site:is(.bleib-restart, .bleib-docs) {
   --restart-display-body-gap: .8125rem;
   --restart-display-action-gap: clamp(1.25rem, 2vw, 1.5rem);
   --restart-action-radius: var(--capsule);
+  /* Rounded-rectangle tabs, as in Safari's tab bar. */
+  --restart-tab-radius: .5rem;
   --restart-panel: #e7e7e7;
   --restart-line: #d5d5d5;
   --restart-input: #fcfcfc;

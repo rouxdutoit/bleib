@@ -28,7 +28,7 @@ const { href, class: className, primary = false, ...attrs } = Astro.props;
     backdrop-filter: blur(14px);
     font: inherit;
     font-size: 1rem;
-    font-weight: 400;
+    font-weight: var(--type-button, 500);
     text-decoration: none;
     cursor: pointer;
   }

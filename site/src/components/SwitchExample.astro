@@ -79,8 +79,10 @@ const summary = de
     inset-block: 0;
     inset-inline-start: 0;
     inline-size: calc(100% / 3);
-    border-radius: var(--capsule, 999px);
+    border-radius: var(--restart-tab-radius);
     background: var(--restart-input);
+    /* The selected tab is the raised surface; the others sit flat on the stage. */
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent);
     translate: calc(var(--switch-tab) * 100%) 0;
     content: '';
   }
