@@ -25,7 +25,7 @@ const apps = INSTALL.connectors ? allApps.filter((a) => a.href) : [];
 ---
 <div class="launch" data-launch data-share-url={shareUrl} data-share-text={s.shareText} data-copied={s.copied}>
   <div class="desk" data-l="desktop">
-    {storeUrl && <CtaButton data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</CtaButton>}
+    {storeUrl && <CtaButton primary data-l-primary href={storeUrl} data-add={h.addTo} data-open={s.open}>{h.addTo.replace('{browser}', 'Chrome')}</CtaButton>}
     <p class="works t-sub">
       <span>{s.worksWith}</span>
       {works.map((a) => <a class="ai" href={a.href} rel="noopener">{a.color ? <img class="logo" src={a.color} alt="" width="16" height="16" /> : <span class="mono" aria-hidden="true" style={`--logo: url(${a.mono})`} />}<span class="lbl">{a.name}</span><span class="chev" aria-hidden="true" set:html={icon('chevron_right')} /></a>)}

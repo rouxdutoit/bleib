@@ -12,6 +12,9 @@
   /* A labelled button is a capsule, as in the app (`--capsule` in the extension's design.css). */
   --capsule: 999px;
   --button-radius: var(--capsule);
+  /* The main call to action: bleib's warm near-black with warm-white words; swapped in dark. 16.1:1 either way. */
+  --cta-primary-fill: #191817;
+  --cta-primary-ink: #f6f4f0;
   color-scheme: light;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --inset: clamp(20px, 5vw, 72px);
@@ -29,6 +32,8 @@
 }
 
 :root[data-theme='dark'] {
+  --cta-primary-fill: #f6f4f0;
+  --cta-primary-ink: #191817;
   color-scheme: dark;
   --label: #fff;
   --label-2: rgb(235 235 245 / 0.6);
