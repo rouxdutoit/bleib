@@ -1,6 +1,7 @@
 // A finished import leaves the AI's page to the person (live run F13, 4 Dec): with the summary still waiting for Done in
 // the bleib window, the person's own Claude conversation gets bleib's offer and saves what they send. Done changes
 // nothing there. Run once after an empty answer with Claude's memory off, once after a reveal with items in review.
+// The unsent message Claude puts back as the tab returns gets its offer as the page settles, with no typing or focus.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -42,6 +43,18 @@ const server = createServer((request, response) => {
     }
     showMemorySwitch();
     addEventListener('hashchange', showMemorySwitch);
+    // Claude keeps the person's unsent message with their conversation and puts it back, once, when the tab returns to
+    // it: no input event, no keystroke, no focus. Focus on the box is recorded, so a check can show it never came.
+    const box = document.querySelector('[role="textbox"]');
+    box?.addEventListener('focus', () => window.events.push({ type: 'box-focus' }));
+    const unsent = location.pathname === ${JSON.stringify(own)} && sessionStorage.getItem('fixture-unsent');
+    if (box && unsent) setTimeout(() => {
+      sessionStorage.removeItem('fixture-unsent');
+      const line = document.createElement('p');
+      line.textContent = unsent;
+      box.replaceChildren(line);
+      paintSend(box);
+    }, 250);
   </script></main>`));
 });
 server.listen(0, '127.0.0.1');
@@ -94,6 +107,35 @@ async function expectOffer(ai, editor, step) {
   await offer.waitFor({ state: 'detached' });
 }
 
+// The message Claude put back as bleib gave the tab back: the finished run shows nothing on the page, so the page checks
+// that draft as it repaints, before anyone types or clicks. Restored text gets an ask at most: no automatic add, no save.
+async function expectRestoredOffer(owner, ai, editor, step) {
+  const kept = await memories(owner);
+  await ai.bringToFront();
+  await ai.waitForFunction(text => document.querySelector('[role="textbox"]').innerText === text, dinner);
+  const offer = ai.locator('.chat-suggestion').filter({ hasText: 'Vegetarian' });
+  await offer.waitFor({ timeout: 10_000 }).catch(async error => {
+    const shown = await ai.locator('aside.quiet').evaluateAll(nodes => nodes.map(node => node.textContent));
+    throw new Error(`${step}: no Vegetarian offer for the restored "${dinner}" without typing or focus (page shows ${JSON.stringify(shown)})`,
+      { cause: error });
+  });
+  const touched = await ai.evaluate(() => window.events.map(event => event.type)
+    .filter(type => type === 'input' || type === 'box-focus' || type.endsWith('-send')));
+  assert.deepEqual(touched, [], `${step}: the offer came with nobody typing in, focusing or sending from the box`);
+  await delay(600);
+  assert.equal(await editor.innerText(), dinner, `${step}: a restored draft is never added to automatically`);
+  assert.equal(await ai.locator('.automatic-add-notice').count(), 0, `${step}: no automatic add for restored text`);
+  assert.equal(await ai.locator('.tour-card, .save-offer').count(), 0, `${step}: no import card and no Save to bleib?`);
+  assert.deepEqual((await memories(owner)).toSorted(), kept.toSorted(), `${step}: restored text saves nothing`);
+  await ai.screenshot({ path: join(output, `${step}.png`), animations: 'disabled' });
+  // Emptying the box starts over without declining, so the same task typed next gets its ask as usual.
+  await editor.click();
+  await editor.press('ControlOrMeta+a');
+  await editor.press('Backspace');
+  await ai.waitForFunction(() => !document.querySelector('[role="textbox"]').innerText.trim());
+  await offer.waitFor({ state: 'detached' });
+}
+
 async function expectSave(owner, ai, editor, step) {
   await editor.pressSequentially(aisle);
   await button(ai, 'Send').click();
@@ -128,9 +170,12 @@ async function scenario(kind) {
     await ai.goto(origin + own);
     const editor = ai.getByRole('textbox', { name: 'Message' });
     await editor.waitFor();
+    // An unsent message waits with the person's conversation while bleib asks in a fresh chat in this tab.
+    await ai.evaluate(text => sessionStorage.setItem('fixture-unsent', text), dinner);
     const sheet = await finishImport(owner, ai, kind);
     await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
 
+    await expectRestoredOffer(owner, ai, editor, `${kind}-restored-before-done`);
     await expectOffer(ai, editor, `${kind}-before-done`);
     await expectSave(owner, ai, editor, `${kind}-before-done`);
     assert.deepEqual(await sends(ai), ['user-send'], 'only the person’s own Send went out from their conversation');
@@ -156,7 +201,7 @@ try {
     BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'fixture' } });
   let failures = 0;
   for (const kind of ['empty', 'review']) {
-    try { await scenario(kind); console.log(`PASS ${kind}: offer and save before Done, nothing changes at Done`); }
+    try { await scenario(kind); console.log(`PASS ${kind}: restored-draft offer, offer and save before Done, nothing changes at Done`); }
     catch (error) { failures++; console.error(`FAIL ${kind}`, error); }
   }
   console.log(`Finished import leaves the page: ${2 - failures} passed, ${failures} failed`);

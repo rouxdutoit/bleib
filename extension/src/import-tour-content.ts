@@ -26,8 +26,11 @@ type Tour = { stage: string; language: 'en' | 'de'; example?: string; promptId?:
 // its request ('draft') or waiting beside the person's unsent message ('occupied'), sending it ('waiting'), reading the
 // reply ('sent'), reading or switching off this AI's memory ('checking', 'settings'), pointing at its export ('export')
 // and writing the practice task ('example'). They go ahead while the run waits on the person somewhere else: a reveal
-// in the bleib window ('review'), an earlier AI's finished step ('read', 'empty', 'unread') and the summary's Done
-// ('done', live run F13: a finished import silenced bleib for up to 40 minutes). In 'practice' bleib's ask is the lesson.
+// in the bleib window ('review'), a step whose answer bleib has read ('read', or 'empty' when it held nothing), the answer
+// the person copies by hand ('unread': this AI's Copy card where bleib doesn't read replies, or an earlier AI's step),
+// and the summary's Done ('done', live run F13: a finished import silenced bleib for up to 40 minutes). In 'practice'
+// bleib's ask is the lesson. A restored draft is checked only when the person focuses the page in these stages; at
+// 'done', which shows nothing on the page (guiding() is false), it is checked on every repaint too.
 const pageFreeStages = ['practice', 'review', 'read', 'empty', 'unread', 'done'];
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 // The built-in practice task, used only when nothing the person brought in fits a better one.
