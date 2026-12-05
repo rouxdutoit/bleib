@@ -128,6 +128,7 @@ export function compactLabel(memory: string, kind: string | undefined, language:
   const letters = Array.from(first);
   if (letters.length <= 23) return { ...ordinary, text: first };
   const visible = letters.slice(0, 22).join('').trimEnd();
-  const whole = visible.slice(0, visible.lastIndexOf(' '));
+  // Cut at a word, and never leave the " · " between the category and the label hanging before the ellipsis.
+  const whole = visible.slice(0, visible.lastIndexOf(' ')).replace(/ ·$/u, '');
   return { ...ordinary, text: (whole.length >= 12 ? whole : visible) + '…' };
 }

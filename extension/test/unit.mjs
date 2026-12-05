@@ -2798,6 +2798,8 @@ test('compact chips use known bilingual labels and shorten unknown local text wi
   assert.equal(label('I am unusually ready to get going.', 'preferences', 'en'), 'Unusually ready to…');
   assert.equal(label('Ich bevorzuge eine außergewöhnlich lange Beschreibung.', 'preferences', 'de'), 'Eine außergewöhnlich…');
   assert.equal(label('My hiking equipment is bulky.', 'activities', 'en', 'food.equipment'), 'Kitchen equipment…');
+  // A category in front is cut at a word too, without a separator left before the ellipsis.
+  assert.equal(compactLabel('Mein Partner heißt Sam.', 'relationships', 'de', undefined, 'Personen').text, 'Personen · Sam…');
 });
 
 test('the page policy distinguishes consent, in-tab actions and opted-in feedback in all modes', async () => {
