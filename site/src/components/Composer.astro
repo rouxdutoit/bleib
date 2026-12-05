@@ -5,16 +5,23 @@
  * Like a chat app, the send button lights up while there is text; with `sentAt` it is pressed at that step and dims
  * again once the box is empty. With `filled` the text is already there in the page as served (the hero, whose
  * finished state is what shows without JavaScript); the script clears it before it plays.
+ * With `placeholder` the box starts as a one-row pill with a plus at the left, and the placeholder gives way to the
+ * typed text in the same place. The `context` slot sits above the input row in a space that opens upward only
+ * (`data-open`), so the input row never moves.
  */
 import { icon } from './icons';
-interface Props { typed?: string; sentAt?: 2; filled?: boolean }
-const { typed = '', sentAt, filled = false } = Astro.props;
+interface Props { typed?: string; sentAt?: 2; filled?: boolean; placeholder?: string; open?: boolean }
+const { typed = '', sentAt, filled = false, placeholder, open = false } = Astro.props;
+const context = Astro.slots.has('context');
 ---
-<div class="composer" data-sent-at={sentAt}>
+<div class:list={['composer', { 'has-context': context }]} data-sent-at={sentAt} data-open={context && open ? '' : undefined}>
+  {context && <div class="composer-context"><div class="composer-context-clip"><slot name="context" /></div></div>}
   <slot />
   <p class="t-body input">
+    {placeholder && <span class="plus" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.5V13.5M2.5 8H13.5" /></svg></span>}
     <span class="field">
       {typed && <span class="field-size" aria-hidden="true">{typed}<span class="caret"></span></span>}
+      {placeholder && <span class="placeholder">{placeholder}</span>}
       <span><span class="typed" data-type={typed}>{filled && typed}</span><span class="caret"></span></span>
     </span>
     <span class:list={['send', sentAt && ['press', `at-${sentAt}`]]} set:html={icon('arrow_upward')} />
@@ -27,6 +34,16 @@ const { typed = '', sentAt, filled = false } = Astro.props;
   .field { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .field > span { grid-area: 1 / 1; min-inline-size: 0; white-space: pre-wrap; }
   .field-size { visibility: hidden; }
+  .placeholder { color: var(--label-2); }
+  .composer:has(.typed:not(:empty)) .placeholder { visibility: hidden; }
+  .plus { display: grid; flex: none; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; color: var(--label-2); }
+  .plus svg { display: block; inline-size: 1.125rem; block-size: 1.125rem; }
+  /* The context row opens from zero height above the input row; the box grows upward when it sits on its bottom edge. */
+  .has-context { display: grid; grid-template-rows: 0fr auto; }
+  .has-context[data-open] { grid-template-rows: 1fr auto; }
+  .composer-context { display: grid; min-block-size: 0; }
+  .composer-context-clip { min-block-size: 0; overflow: hidden; }
+  .has-context:not([data-open]) .composer-context { visibility: hidden; }
   .caret { position: relative; display: inline-block; inline-size: 0; block-size: 1.15em; vertical-align: -0.2em; opacity: 0; }
   .caret::before {
     position: absolute;

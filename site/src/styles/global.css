@@ -24,6 +24,8 @@
   --fill: rgb(118 118 128 / 0.12);
   --cell: #fff;
   --ok: #34c759;
+  /* The On state of native switches, as on Apple platforms. */
+  --system-green: #34c759;
 }
 
 :root[data-theme='dark'] {
@@ -35,6 +37,7 @@
   --fill: rgb(118 118 128 / 0.24);
   --cell: #1c1c1e;
   --ok: #30d158;
+  --system-green: #30d158;
 }
 
 @media (max-width: 767px) {
