@@ -195,7 +195,9 @@ const example = { account: '5c0e81d2', receiptId: 'a41f9c07' };
   .sheet-pairs dd { margin: 0; color: var(--muted); text-align: end; overflow-wrap: anywhere; }
   .sheet-pairs code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .875rem; }
   .receipt-ai :global(.logo) { margin-inline-end: .375rem; }
-  .receipt-shared { display: grid; justify-items: end; gap: .375rem; }
+  /* Rows and the pill keep their own height: WebKit otherwise stretched the pill into a tall capsule. */
+  .receipt-shared { display: grid; justify-items: end; align-content: start; align-items: start; gap: .375rem; }
+  .receipt-shared :global(.memory-pill) { align-self: start; block-size: auto; }
   .receipt-shared :global(.memory-pill) { --pill-surface: var(--restart-input); }
 
   /* The homepage Permissions card, settled, on a stage as the homepage shows it. */
