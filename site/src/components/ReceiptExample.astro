@@ -37,12 +37,10 @@ const summary = de
     <ol class="settings-list receipt-list" role="list" aria-hidden="true">
       {rows.map(({ ai, detail, time }, index) => (
         <li class:list={[index === 0 && 'receipt-new']} data-receipt-new={index === 0 ? '' : undefined}>
-          <div class="receipt-clip">
-            <div class="demo-row receipt-row">
-              <span class="row-tile"><ProviderLogo name={ai} {lang} size={18} /></span>
-              <p class="row-text"><span class="row-title">{detail}</span><span class="row-sub">{ai}</span></p>
-              <span class="receipt-when">{time}</span>
-            </div>
+          <div class="demo-row receipt-row">
+            <span class="row-tile"><ProviderLogo name={ai} {lang} size={18} /></span>
+            <p class="row-text"><span class="row-title">{detail}</span><span class="row-sub">{ai}</span></p>
+            <span class="receipt-when">{time}</span>
           </div>
         </li>
       ))}
@@ -56,14 +54,16 @@ const summary = de
   for (const card of document.querySelectorAll<HTMLElement>('[data-receipt-example]')) {
     const stage = card.parentElement;
     const fresh = card.querySelector<HTMLElement>('[data-receipt-new]');
-    const clip = fresh?.querySelector<HTMLElement>('.receipt-clip');
-    const row = clip?.firstElementChild;
+    const row = fresh?.querySelector<HTMLElement>('.receipt-row');
     const count = card.querySelector<HTMLElement>('[data-receipt-count]');
-    if (!stage || !fresh || !clip || !row || !count) continue;
+    if (!stage || !fresh || !row || !count) continue;
 
     // Hold the finished height so the summary stays put while the new receipt slides in under it.
+    // The new row opens to its measured height, so the card never overshoots its final size mid-animation.
     const measure = () => {
-      const height = card.getBoundingClientRect().height - clip.getBoundingClientRect().height + row.getBoundingClientRect().height;
+      const rowHeight = row.getBoundingClientRect().height;
+      card.style.setProperty('--receipt-row', `${rowHeight}px`);
+      const height = card.getBoundingClientRect().height - fresh.getBoundingClientRect().height + rowHeight;
       stage.style.setProperty('--receipt-room', `${Math.ceil(height)}px`);
     };
     measure();
@@ -92,17 +92,16 @@ const summary = de
     min-block-size: var(--receipt-room, auto);
   }
 
-  .receipt-new { display: grid; grid-template-rows: 1fr; padding-block: 0; }
-  .receipt-clip { min-block-size: 0; overflow: hidden; }
+  .receipt-new { block-size: var(--receipt-row, auto); padding-block: 0; overflow: hidden; }
   .receipt-new .receipt-row { padding-block: .4375rem; }
-  .receipt-new[data-receipt-new] { grid-template-rows: 0fr; }
+  .receipt-new[data-receipt-new] { block-size: 0; }
   .receipt-new[data-receipt-new] .receipt-row { opacity: 0; }
   .receipt-new[data-receipt-new] + li::before { opacity: 0; }
 
   .receipt-when { color: var(--muted); font-size: .75rem; white-space: nowrap; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .receipt-new { transition: grid-template-rows 480ms cubic-bezier(.2, .75, .3, 1); }
+    .receipt-new { transition: block-size 480ms cubic-bezier(.2, .75, .3, 1); }
     .receipt-new .receipt-row { transition: opacity 260ms ease-out 160ms; }
     .receipt-new + li::before { transition: opacity 260ms ease-out 160ms; }
   }
