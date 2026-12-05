@@ -1243,7 +1243,13 @@ async function memoryGuideEdges(t) {
   const page = await pageAt(claude.href);
   await authorisedSwitch(page, 'claude');
   await page.locator('.tour-card').getByText(t.add === 'Add' ? 'Confirm the switch here.' : 'Bestätige die Änderung hier.', { exact: true })
-    .waitFor({ timeout: 10_000 });
+    .waitFor({ timeout: 10_000 }).catch(async error => {
+      await page.screenshot({ path: join(artifacts, 'memory-guide-edges-claude.png') }).catch(() => {});
+      const seen = await page.evaluate(() => ({ events: window.events.map(event => event.type),
+        switches: [...document.querySelectorAll('[role="switch"]')].map(node => [node.getAttribute('aria-label'), node.getAttribute('aria-checked')]),
+        dialog: document.querySelector('[role="dialog"], dialog')?.textContent?.trim().slice(0, 200) }));
+      throw new Error(`No "Confirm the switch here." prompt on Claude: ${JSON.stringify(seen)}`, { cause: error });
+    });
   assert.equal(await page.getByRole('switch', { name: 'Generate memory from chats' }).getAttribute('aria-checked'), 'true');
   assert.equal(await page.evaluate(() => window.events.some(event => /claude-memory-(?:reset|keep)/u.test(event.type))), false, 'bleib pressed a choice that isn’t Pause memory');
   await page.close();
