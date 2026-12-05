@@ -96,7 +96,8 @@ for (const locale of ['en-US', 'de-DE']) {
         // Before the popup opens, bleib answers from a new worker, still unlocked from storage.session, as after an idle
         // stop; right after stopAllWorkers the popup alone could meet the old worker mid-stop.
         await until(async () => {
-          const status = await Promise.race([s.call({ action: 'vault-status' }), delay(3000).then(() => ({ error: 'no answer' }))])
+          const status = await Promise.race([s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' })),
+            delay(3000).then(() => ({ error: 'no answer' }))])
             .catch(error => ({ error: String(error) }));
           const fresh = await Promise.race([background()?.evaluate(() => globalThis.bleibIdleProbe === undefined), delay(2000)])
             .catch(() => false);
