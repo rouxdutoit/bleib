@@ -1,5 +1,7 @@
 # Permission justifications
 
+Superseded: the current listings are `extension/store/` and `extension/CHROMEWEBSTORE.md`.
+
 These are the complete permission grants in the production manifests reviewed for bleib 0.1.0. Use them in Chrome’s Privacy practices and in AMO’s Notes for Reviewers. AMO documents the reviewer notes field and the manifest data declaration. [Chrome permission fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy/), [AMO submission fields](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/), [Firefox built-in consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 
 | Manifest grant | English | Deutsch |

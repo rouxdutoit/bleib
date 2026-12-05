@@ -1,5 +1,7 @@
 # Firefox Add-ons (AMO)
 
+Superseded: the current listings are `extension/store/` and `extension/CHROMEWEBSTORE.md`.
+
 One desktop listing with English and German translations. Category in both locales is **Privacy & Security** (`privacy-security`). Select one category. Set the default listing locale to English, then add German in the listing editor. Use `bleib` as the proposed Add-on URL slug if available. The slug is separate from the manifest ID `bleib@bleib.dev`. [AMO submission fields](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/), [AMO category names](https://mozilla.github.io/addons-server/topics/api/categories.html), [Firefox add-on IDs](https://extensionworkshop.com/documentation/develop/extensions-and-the-add-on-id/).
 
 ## English (en-US)

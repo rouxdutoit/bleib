@@ -1,5 +1,7 @@
 # Chrome Web Store
 
+Superseded: the current listings are `extension/store/` and `extension/CHROMEWEBSTORE.md`.
+
 Listing and Privacy practices for the desktop Chrome extension. Use one item for English and German. Category in both locales is **Privacy & Security** (Productivity). Chrome takes the name and short description from the manifest, and the detailed description and screenshots from Store listing. The current manifest has a single English description. To ship the short descriptions below in both languages, the extension owner needs to add `_locales/en/messages.json`, `_locales/de/messages.json`, a `default_locale` and a localized manifest description. [Listing fields](https://developer.chrome.com/docs/webstore/cws-dashboard-listing), [categories](https://developer.chrome.com/docs/webstore/best-practices), [extension manifest](https://developer.chrome.com/docs/extensions/reference/manifest), [localization](https://developer.chrome.com/docs/extensions/reference/api/i18n).
 
 ## English (en)

@@ -9,7 +9,7 @@ Use the four 1280 × 800 PNGs in each language, in order. The headlines use the 
 | Add | [Share only what’s needed.](en/03-add.png) | [Teile nur, was nötig ist.](de/03-add.png) |
 | Added | [Review before you send.](en/04-added.png) | [Prüfe, was du sendest.](de/04-added.png) |
 
-The Library and import show the actual packaged extension with a fictional local vault. Add and Added were captured in a signed-in ChatGPT Temporary Chat in Google Chrome 158.0.8127.88. The account rail was cropped; all visible product UI is from the capture. The Added card keeps Undo and puts receipts in the extension's Activity view.
+The Library and import show the actual packaged extension with a fictional local vault. Add and Added were captured in a signed-in ChatGPT Temporary Chat in Google Chrome 158.0.8127.88. The account rail was cropped; all visible product UI is from the capture. Image 04 still shows the 0.9.13 Added card above the draft. Recapture it from the default Quiet build before upload: there, nothing appears on the AI page after an add or a save. The receipt is in Activity, **Remove added details** in the toolbar popup takes an add back out of the draft, and a save’s Undo is in Recently Saved, in the toolbar popup and in Activity.
 
 The capture used the unpacked `bleib-0.9.13-chrome-web-store.zip`, SHA-256 `14a314e7d9f9b5fa37fc8ff21319a6876f7250a1a52af68b534661b46e295972`.
 

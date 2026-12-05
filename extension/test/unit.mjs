@@ -2317,14 +2317,17 @@ test('A sheet or step titled from a command is sentence-style; names, the brand 
   assert.equal(sentenceCase('de', 'Erinnerung bearbeiten'), 'Erinnerung bearbeiten');
 });
 
-// Promise audit X03: no store listing says bleib is on Firefox Add-ons before that listing is live.
+// Promise audit X03: no store listing links or points to Firefox Add-ons before that listing is live. bleib launches
+// in all three stores at once (EXT-09 row 5), so the Edge listing names Firefox as a supported browser, never as
+// "coming", and never names Chrome (Partner Center).
 test('store listings never claim a Firefox version that is not out yet', async () => {
   for (const path of ['store/edge/EDGE-EN.md', 'store/edge/EDGE-DE.md', 'store/CHROME-EN.md', 'store/CHROME-DE.md']) {
     const text = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /available (?:for|on) Firefox|gibt es auch für Firefox|für Firefox verfügbar|addons\.mozilla\.org/iu, path);
+    assert.doesNotMatch(text, /Firefox version is coming|Version für Firefox kommt/u, path);
   }
-  assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /A Firefox version is coming\./u);
-  assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Eine Version für Firefox kommt\./u);
+  assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /Also for Firefox\./u);
+  assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Auch für Firefox\./u);
 });
 
 // The private ask (founder, 30 Nov) is bleib's own page in a frame on the AIs' pages: it alone is web-accessible, only

@@ -1,11 +1,11 @@
 # Microsoft Edge Add-ons submission
 
-Upload [bleib-0.10.0-chrome-web-store.zip](../../dist/store/bleib-0.10.0-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
+Upload the same store archive as Chrome: `dist/store/bleib-VERSION-chrome-web-store.zip` from the release output, for the version you are shipping. This is the shared MV3 store archive. Its manifest omits `update_url` and the key used for unpacked installs. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
 
 ## 1. Availability
 
-- **Visibility** Hidden for the pilot. Share the listing link directly with invited testers after certification.
-- **Markets** Select the pilot markets you intend to serve. The listing copy is ready in English and German.
+- **Visibility** Roux decides at upload.
+- **Markets** Select every market bleib serves. The listing copy is ready in English and German.
 
 ## 2. Properties
 
@@ -61,7 +61,7 @@ Disclose these types the extension can handle, including on-device processing.
 | User activity | Yes. Draft edits and suggestion choices are processed locally to make the extension work. No analytics or keystroke logs. |
 | Website content | Yes. bleib reads the draft on a site the person has enabled. Imports are files or copied text the person provides. |
 
-Confirm the limited-use certifications. bleib uses information for the stated purpose, does not sell it or transfer it to advertisers, and does not use it for lending or creditworthiness. The wallet is encrypted in the browser. Permitted details become visible to the AI provider when inserted into its composer, even before Send. Add is the person’s one-time consent for the first everyday browser share. After two confirmed one-time additions of the same eligible kind, the next matching suggestion can offer Always Add for the same verified account. Later automatic draft additions need that explicit choice and continued verification of the account. If bleib cannot verify the account, Add stays manual. An automatic receipt stores a hashed account hint. A connected AI app can receive details under the person's sharing choices and may forward them. No bleib server receives the wallet or drafts.
+Confirm the limited-use certifications. bleib uses information for the stated purpose, does not sell it or transfer it to advertisers, and does not use it for lending or creditworthiness. The wallet is encrypted in the browser. Permitted details become visible to the AI provider when inserted into its composer, even before Send. The first share needs the person’s tap on Add. Private details ask every time. After two confirmed one-time additions of the same eligible kind, the next matching suggestion can offer Always Add for the same verified account. Later automatic draft additions need that explicit choice and continued verification of the account. If bleib cannot verify the account, Add stays manual. An automatic receipt stores a hashed account hint. A connected AI app can receive details under the person's sharing choices and may forward them. No bleib server receives the wallet or drafts.
 
 ### Privacy policy
 
@@ -87,12 +87,8 @@ Add English and German. Use the descriptions and search terms in [EDGE-EN.md](ED
 
 Open bleib from the toolbar. Create your bleib with a passphrase (Use This Passphrase takes the one bleib suggests), save the encrypted backup and recovery kit, and confirm both files. Use **+** in **Your bleib** to add a fictional everyday preference.
 
-For the draft flow, use a dedicated test account for a supported site. Grant access in **Settings → AIs and tools**, enter a draft that matches the preference, and choose which detail to add. Review the receipt in **Activity**. You can inspect the draft without sending it. Import a sample file or review text deliberately copied into bleib. Check restore in a fresh profile. Share any account details with certification reviewers through Partner Center's private notes.
+For the draft flow, use a dedicated test account for a supported site. Grant access in **Settings → AIs and Tools**, enter a draft that matches the preference, and choose which detail to add. Review the receipt in **Activity**. You can inspect the draft without sending it. Import a sample file or review text deliberately copied into bleib. Check restore in a fresh profile. Share any account details with certification reviewers through Partner Center's private notes.
 
-The local AI app connection is optional. Once the Edge Add-ons install is available, copy its ID from `edge://extensions` in Developer mode. **Settings → AIs and tools → Connect an app** includes that ID in its Pilot command. Until the npm package is published, use the pilot tarball.
+The local AI app connection is optional. **Settings → AIs and Tools → Connect an app** shows the command for the chosen app, with `--browser edge` and this install’s Edge Add-ons extension ID already in it. Copy it and run it in a terminal.
 
-```sh
-npx --package /path/to/bleib-wallet-0.10.0.tgz bleib connect cursor --browser edge --extension-id YOUR_EDGE_EXTENSION_ID
-```
-
-The installer pins `chrome-extension://YOUR_EDGE_EXTENSION_ID/` in the Edge host's `allowed_origins`. The scheme is the one Microsoft Edge uses for both store and unpacked extension pages. The Edge app entry and keys are separate from other browsers. See the [pilot guide](../../../docs/pilot/mcp-en.md) and [Microsoft Native Messaging docs](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging).
+The installer pins `chrome-extension://YOUR_EDGE_EXTENSION_ID/` in the Edge host's `allowed_origins`. The scheme is the one Microsoft Edge uses for both store and unpacked extension pages. The Edge app entry and keys are separate from other browsers. See [Native connector and prompt hooks](../../../docs/architecture/mcp.md) and [Microsoft Native Messaging docs](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging).
