@@ -201,7 +201,7 @@ async function run(locale) {
     const pendingConfig = join(root, '.claude.json');
     if (tool === 'claude-code') await writeFile(pendingConfig, '{"fixture":"preserved","mcpServers":{"other":{"command":"untouched"}}}');
     const id = await browser.install(resolve(directory, 'dist/chrome'));
-    const code = await installMcp(tool, { browser: browserType, profile: browser.profile, extensionId: id, learnRules: tool === 'claude-code' }, root, bridge);
+    const { code } = await installMcp(tool, { browser: browserType, profile: browser.profile, extensionId: id, learnRules: tool === 'claude-code' }, root, bridge);
     if (tool === 'cursor') await assert.rejects(readFile(join(root, '.cursor', 'hooks.json')), { code: 'ENOENT' });
     assert.equal(id, pilotChromeId);
     const base = 'chrome-extension://' + id;

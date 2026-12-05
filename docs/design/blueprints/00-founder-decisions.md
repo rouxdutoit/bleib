@@ -30,7 +30,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 
 ## Added 26 Nov, after the founder saw run AV (verbatim, angry)
 
-6. **Every bleib notification is the website's bleib card, exactly.** "This is not how we show the notifications in the browser??? We have the notifications as we have on the website???" The card is `site/src/components/BleibCard.astro` in `/home/roux/Documents/bleib`:
+6. **Every bleib notification is the website's bleib card, exactly.** "This is not how we show the notifications in the browser??? We have the notifications as we have on the website???" The card is `site/src/components/BleibCard.astro` in this repository:
    - **container:** fill background, radius 14, padding 10 / 10 / 10 / 12, gap 8;
    - **header:** on the current site, a 36 px app tile (9 px radius, 18 px mark) spans the title and purpose lines; the title is 13/18 semibold in notice ink, the purpose is 13/18 in secondary ink; the monochrome tile follows the current appearance;
    - **pills:** one per detail, with its 14 px symbol, weight 500, on the cell colour, fully rounded;

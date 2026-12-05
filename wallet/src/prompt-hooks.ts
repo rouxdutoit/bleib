@@ -1,13 +1,16 @@
-import { updateClientJson } from './client-connect.js';
+import { isAbsolute, join } from 'node:path';
+import { codexHome, planClientJson, unreadableFile } from './client-connect.js';
 import { UserError } from './domain.js';
 import { extensionRequest } from './mcp-extension-client.js';
 import { codingClient, type CodingClient } from './mcp-protocol.js';
 import { sha256 } from './primitives.js';
 import { ruleCandidate } from './rule-learning.js';
+import { shownPath } from './shown-path.js';
 
 const clientHooks = {
   'claude-code': ['.claude/settings.json', 'UserPromptSubmit', 'session_id'],
-  codex: ['.codex/hooks.json', 'UserPromptSubmit', 'session_id'],
+  // In Codex's own folder, next to its config.toml.
+  codex: ['hooks.json', 'UserPromptSubmit', 'session_id'],
   cursor: ['.cursor/hooks.json', 'beforeSubmitPrompt', 'conversation_id'],
   gemini: ['.gemini/settings.json', 'BeforeAgent', 'session_id'],
 } as const;
@@ -18,23 +21,56 @@ function shellArgument(value: string) {
   return '"' + value + '"';
 }
 
-export async function installPromptHook(client: CodingClient, home: string, runtime: string, root: string) {
-  const [file, event] = clientHooks[client];
-  const command = [process.execPath, runtime, 'prompt-hook', root, client].map(shellArgument).join(' ');
-  await updateClientJson(home, file, settings => {
+// Where an app reads its prompt hooks: Codex in $CODEX_HOME (default ~/.codex), the others under the home folder.
+async function promptHookFile(client: CodingClient, home: string) {
+  const [file] = clientHooks[client];
+  const folder = client === 'codex' ? await codexHome(home) : home;
+  return { folder, file, path: join(folder, file) };
+}
+
+// bleib's hook is "<runtime> prompt-hook <root> <client>" run by whichever Node.js was current when connect ran,
+// so a hook with that tail after one quoted absolute path is bleib's, whatever Node.js it names.
+function ownHook(command: unknown, tail: string) {
+  if (typeof command !== 'string' || !command.endsWith(' ' + tail)) return false;
+  const runtime = command.slice(0, -tail.length - 1);
+  const path = process.platform === 'win32' ? /^"([^"%!^\r\n]+)"$/u.exec(runtime)?.[1]
+    : /^'((?:[^']|'\\'')+)'$/u.exec(runtime)?.[1]?.replaceAll("'\\''", "'");
+  return path !== undefined && isAbsolute(path);
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+// Decides the hook change without writing it: unchanged, bleib's hook with the current Node.js, or a new hook.
+export async function planPromptHook(client: CodingClient, home: string, runtime: string, root: string, executable = process.execPath) {
+  const [, event] = clientHooks[client];
+  const { folder, file, path } = await promptHookFile(client, home);
+  const tail = [runtime, 'prompt-hook', root, client].map(shellArgument).join(' ');
+  const command = shellArgument(executable) + ' ' + tail;
+  return planClientJson(folder, file, settings => {
     const value = settings.hooks ?? (settings.hooks = {});
-    if (typeof value !== 'object' || !value || Array.isArray(value)) throw new UserError('Review the existing app hooks first.');
-    const hooks = value as Record<string, unknown>;
-    const rows = hooks[event] ?? (hooks[event] = []);
-    if (!Array.isArray(rows)) throw new UserError('Review the existing prompt hooks first.');
+    if (!isObject(value)) throw unreadableFile(shownPath(path));
+    const rows = value[event] ?? (value[event] = []);
+    if (!Array.isArray(rows)) throw unreadableFile(shownPath(path));
     if (client === 'cursor' && settings.version === undefined) settings.version = 1;
-    const known = rows.some(row => row?.command === command || Array.isArray(row?.hooks) && row.hooks.some((hook: { command?: string }) => hook?.command === command));
-    if (known) return false;
+    const own = rows.flatMap((row: unknown) => [row, ...(isObject(row) && Array.isArray(row.hooks) ? row.hooks : [])])
+      .filter((hook): hook is Record<string, unknown> => isObject(hook) && (hook.command === command || ownHook(hook.command, tail)));
+    if (own.length) {
+      if (own.every(hook => hook.command === command)) return false;
+      // After a Node.js update the old path no longer runs, so bleib's hook gets the new one in place.
+      for (const hook of own) hook.command = command;
+      return true;
+    }
     const hook = { type: 'command', command, timeout: 2 };
     rows.push(client === 'cursor' ? { command, timeout: 2 } :
       { hooks: [client === 'gemini' ? { ...hook, timeout: 1500 } : hook] });
     return true;
   });
+}
+
+export async function installPromptHook(client: CodingClient, home: string, runtime: string, root: string, executable = process.execPath) {
+  const plan = await planPromptHook(client, home, runtime, root, executable);
+  await plan?.write();
+  return Boolean(plan);
 }
 
 export function readHookObservation(client: CodingClient, input: unknown) {

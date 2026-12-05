@@ -176,7 +176,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
     try {
       const expired = await x.wallet.pair('Expired', 'local');
       x.advance(10 * 60 * 1000);
-      await expect(x.wallet.redeem(expired.code)).rejects.toThrow('expired');
+      await expect(x.wallet.redeem(expired.code)).rejects.toThrow('That pairing code doesn’t work, so run bleib pair for a new one.');
       const active = await x.wallet.pair('Agent', 'third-party:Vendor', 'Exact model');
       const contenders = await Promise.allSettled([x.wallet.redeem(active.code), x.wallet.redeem(active.code)]);
       expect(contenders.map(result => result.status)).toEqual(['fulfilled', 'rejected']);
