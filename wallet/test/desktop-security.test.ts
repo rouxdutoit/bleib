@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { generateHybridIdentity, hybridFileRequired, hybridIdentityRequired, hybridWalletRequired, parseRecoveryKit, unseal } from '../src/age.js';
 import { parseEnvelope } from '../src/crypto.js';
 import { callOwner, startDaemon } from '../src/daemon.js';
-import { desktop } from '../src/desktop.js';
+import { desktop, temporaryAppLocation } from '../src/desktop.js';
 import { restoreWithDialogs } from '../src/owner-files.js';
 import { prepareKit, prepareRecovery, Store } from '../src/store.js';
 
@@ -191,4 +191,27 @@ it.each(['linux', 'darwin'])('opens the %s owner view after unlocking without re
   expect(mocks.store.mock.calls).toHaveLength(platform === 'darwin' ? 1 : 0);
   expect(await readEnvelope()).toEqual(envelope);
   await expect(callOwner(home, { action: 'recover', identity: await walletIdentity(), passphrase: oldPhrase })).resolves.toBeNull();
+});
+
+const dmg = '/Volumes/bleib/bleib.app/Contents/Resources';
+const translocated = '/private/var/folders/x1/k2/T/AppTranslocation/6F1C2A9E-1B3D-4E5F-8A7B-0C9D8E7F6A5B/d/bleib.app/Contents/Resources';
+
+it.each([
+  [dmg, 'en_US.UTF-8', 'Move bleib to your Applications folder, then open it again.'],
+  [translocated, 'de_DE.UTF-8', 'Bewege bleib in deinen Programme-Ordner und öffne es dann erneut.'],
+])('asks to move the Mac app to Applications before anything else when it runs from %s', async (resources, language, message) => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+  vi.stubEnv('BLEIB_DESKTOP_RESOURCES', resources);
+  vi.stubEnv('LANG', language);
+  await expect(desktop(home, cli)).rejects.toThrow(message);
+  for (const mock of [mocks.dialog, mocks.phrase, mocks.read, mocks.store, mocks.host, mocks.view]) expect(mock).not.toHaveBeenCalled();
+});
+
+it('keeps the browser connection in lasting Mac folders and on Linux', () => {
+  for (const resources of ['/Applications/bleib.app/Contents/Resources', '/Users/sam/Applications/bleib.app/Contents/Resources',
+    '/Volumes/Work/Applications/bleib.app/Contents/Resources', undefined]) {
+    expect(temporaryAppLocation(resources, 'darwin')).toBe(false);
+  }
+  expect(temporaryAppLocation('/Volumes/bleib 1/bleib.app/Contents/Resources', 'darwin')).toBe(true);
+  expect(temporaryAppLocation(dmg, 'linux')).toBe(false);
 });
