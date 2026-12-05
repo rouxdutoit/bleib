@@ -1,19 +1,28 @@
 ---
+/**
+ * The site header: the logo and a round glass menu button. The menu is a drawer from the right edge (a popover): on
+ * phones it covers the screen, on wider screens it reaches as far left as the old dropdown and fades into the page.
+ * Its surface is the same glass as the logo and menu-button circles (`--opening-glass-*`).
+ */
+import CloseMark from './CloseMark.astro';
+import CtaButton from './CtaButton.astro';
 import Logo from './Logo.astro';
+import { icon, type IconName } from './icons';
 import { INSTALL } from '../config/install';
 import { GITHUB_URL, routes, t, type Lang, type RouteKey } from '../i18n/strings';
 
 interface Props { lang: Lang; page?: RouteKey }
 const { lang, page } = Astro.props;
 const { nav: copy, hero, launch, story } = t(lang);
-const links = [
-  { key: 'why', label: copy.why, href: routes.why[lang] },
-  { key: 'how', label: page ? copy.how : story.label, href: page ? routes.how[lang] : '#features' },
-  { key: 'security', label: copy.security, href: routes.security[lang] },
-  { key: 'developers', label: copy.developers, href: routes.developers[lang] },
-  { key: 'pricing', label: copy.pricing, href: routes.pricing[lang] },
-  { key: 'github', label: copy.github, href: GITHUB_URL || routes.developers[lang] },
-] as const;
+const links: readonly { key: string; label: string; href: string; symbol: IconName }[] = [
+  { key: 'why', label: copy.why, href: routes.why[lang], symbol: 'lightbulb' },
+  { key: 'how', label: page ? copy.how : story.label, href: page ? routes.how[lang] : '#features', symbol: 'route' },
+  { key: 'security', label: copy.security, href: routes.security[lang], symbol: 'shield' },
+  { key: 'developers', label: copy.developers, href: routes.developers[lang], symbol: 'terminal' },
+  { key: 'pricing', label: copy.pricing, href: routes.pricing[lang], symbol: 'sell' },
+  { key: 'github', label: copy.github, href: GITHUB_URL || routes.developers[lang], symbol: 'code' },
+];
+const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
 ---
 
 <nav class="opening-nav" data-opening-nav data-logo-scroll-reveal={page === undefined ? '' : undefined} aria-label={copy.label}>
@@ -21,20 +30,29 @@ const links = [
   <button class="opening-menu-button" type="button" popovertarget="opening-menu" aria-controls="opening-menu">
     <span class="opening-menu-icon" aria-hidden="true">
       <span class="opening-menu-glyph"></span>
+      <CloseMark />
     </span>
     <span class="sr-only">{copy.menu}</span>
   </button>
   <div class="opening-menu" id="opening-menu" popover="auto">
-    <ul class="opening-menu-links" role="list">
-      {links.map(({ key, label, href }) => <li><a href={href} aria-current={page === key ? 'page' : undefined}>{label}</a></li>)}
-      {page && (
-        <li class="opening-menu-action">
-          {INSTALL.launched
-            ? <a href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</a>
-            : <a href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</a>}
-        </li>
-      )}
-    </ul>
+    <!-- The open drawer covers the menu button, so its close mark is repeated here, in the same spot, above the drawer. -->
+    <button class="opening-menu-close" type="button" popovertarget="opening-menu" popovertargetaction="hide" aria-label={closeLabel}><CloseMark /></button>
+    <div class="opening-drawer" data-opening-drawer>
+      <div class="opening-drawer-content">
+        <ul class="opening-menu-links" role="list">
+          {links.map(({ key, label, href, symbol }) => (
+            <li><a href={href} aria-current={page === key ? 'page' : undefined}><span class="opening-menu-symbol" set:html={icon(symbol)} /><span>{label}</span></a></li>
+          ))}
+        </ul>
+        {page && (
+          <div class="opening-menu-action">
+            {INSTALL.launched
+              ? <CtaButton href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</CtaButton>
+              : <CtaButton href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</CtaButton>}
+          </div>
+        )}
+      </div>
+    </div>
   </div>
 </nav>
 
@@ -84,21 +102,51 @@ const links = [
 
   const trigger = nav?.querySelector<HTMLButtonElement>('.opening-menu-button');
   const menu = nav?.querySelector<HTMLElement>('.opening-menu');
-  if (trigger && menu) {
-    const nativePopover = typeof menu.hidePopover === 'function';
+  const drawer = menu?.querySelector<HTMLElement>('[data-opening-drawer]');
+  const content = drawer?.querySelector<HTMLElement>('.opening-drawer-content');
+  if (nav && trigger && menu && drawer && content) {
+    const nativePopover = typeof menu.showPopover === 'function' && typeof menu.hidePopover === 'function';
+    // Without the Popover API the menu is a plain element shown by `data-open`, with the same look and behaviour.
+    if (!nativePopover) {
+      menu.removeAttribute('popover');
+      nav.setAttribute('data-menu-fallback', '');
+    }
     const isOpen = () => nativePopover ? menu.matches(':popover-open') : menu.hasAttribute('data-open');
+    const firstLink = () => menu.querySelector<HTMLAnchorElement>('.opening-menu-links a');
     const setFallbackOpen = (open: boolean) => {
       trigger.setAttribute('aria-expanded', String(open));
       menu.toggleAttribute('data-open', open);
+      if (open) firstLink()?.focus({ preventScroll: true });
     };
     const close = () => nativePopover ? menu.hidePopover() : setFallbackOpen(false);
+    trigger.setAttribute('aria-expanded', 'false');
 
     menu.addEventListener('click', (event) => {
       if (isOpen() && event.target instanceof Element && event.target.closest('a')) close();
     });
+    // Tabbing out of the drawer closes it, so focus never lands on something it covers.
+    menu.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget;
+      // Without the Popover API the menu button stays above the drawer and toggles it itself.
+      if (!isOpen() || !(next instanceof Node) || menu.contains(next) || (!nativePopover && next === trigger)) return;
+      close();
+    });
 
-    if (!nativePopover) {
-      setFallbackOpen(false);
+    if (nativePopover) {
+      // Focus moves into the menu when it opens and back to the menu button when it closes from inside.
+      let focusInside = false;
+      menu.addEventListener('beforetoggle', (event) => {
+        if ((event as ToggleEvent).newState === 'closed') focusInside = menu.contains(document.activeElement);
+      });
+      menu.addEventListener('toggle', (event) => {
+        const open = (event as ToggleEvent).newState === 'open';
+        trigger.setAttribute('aria-expanded', String(open));
+        if (open) firstLink()?.focus({ preventScroll: true });
+        else if (focusInside && (document.activeElement === document.body || menu.contains(document.activeElement))) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    } else {
       trigger.addEventListener('click', () => setFallbackOpen(!isOpen()));
       document.addEventListener('pointerdown', (event) => {
         const target = event.target;
@@ -110,6 +158,74 @@ const links = [
         trigger.focus();
       });
     }
+
+    // On a phone, swipe the drawer to the right to close it (the info sheet's drag, turned sideways).
+    const narrow = matchMedia('(width < 48rem)');
+    let startX: number | undefined;
+    let startY = 0;
+    let startedAt = 0;
+    let delta = 0;
+    let dragging = false;
+    let swallowClick = false;
+    let releaseTimer = 0;
+    const release = () => {
+      clearTimeout(releaseTimer);
+      releaseTimer = 0;
+      content.style.transition = '';
+      content.style.translate = '';
+      content.style.opacity = '';
+    };
+    drawer.addEventListener('pointerdown', (event) => {
+      swallowClick = false;
+      // A reset still pending from a swipe-close must not land mid-gesture.
+      if (releaseTimer) release();
+      if (!narrow.matches || !isOpen() || event.button !== 0) return;
+      startX = event.clientX;
+      startY = event.clientY;
+      startedAt = event.timeStamp;
+      delta = 0;
+      dragging = false;
+    });
+    drawer.addEventListener('pointermove', (event) => {
+      if (startX === undefined) return;
+      const x = event.clientX - startX;
+      const y = event.clientY - startY;
+      if (!dragging) {
+        if (Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) { startX = undefined; return; }
+        if (x < 10 || x < Math.abs(y)) return;
+        dragging = true;
+        drawer.setPointerCapture(event.pointerId);
+        content.style.transition = 'none';
+      }
+      delta = Math.max(0, x);
+      content.style.translate = `${delta}px 0`;
+      content.style.opacity = String(Math.max(.25, 1 - delta / drawer.clientWidth));
+    });
+    const end = (event: PointerEvent) => {
+      if (startX === undefined) return;
+      startX = undefined;
+      if (!dragging) return;
+      dragging = false;
+      swallowClick = true;
+      const fast = delta / Math.max(1, event.timeStamp - startedAt) > .5;
+      if (event.type === 'pointerup' && (delta > 96 || (fast && delta > 24))) {
+        // Keep going the way the finger went, then reset once the drawer has gone.
+        content.style.transition = '';
+        content.style.translate = '100% 0';
+        content.style.opacity = '0';
+        close();
+        releaseTimer = window.setTimeout(release, 400);
+      } else release();
+    };
+    drawer.addEventListener('pointerup', end);
+    drawer.addEventListener('pointercancel', end);
+    // A swipe that ends on a link doesn't follow it.
+    drawer.addEventListener('click', (event) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
   }
 </script>
 
@@ -120,8 +236,14 @@ const links = [
     /* The logo and the menu glyph sit on the edges of the page column (`--flow-page-width`), at every width. */
     --opening-nav-inline-inset: calc((100% - var(--flow-page-width, calc(100% - 2 * var(--opening-nav-inset)))) / 2);
     --opening-page-ink: var(--ink);
+    /* One glass for the logo and menu-button circles and the menu drawer: no tint, only the blur. */
     --opening-glass-base: var(--page);
+    --opening-glass-fill: transparent;
     --opening-glass-blur: blur(16px);
+    --opening-stroke-width: 1.125rem;
+    --opening-drawer-width: 17rem;
+    --opening-drawer-fade: 2.5rem;
+    --opening-drawer-motion: 300ms cubic-bezier(.4, 0, .2, 1);
     position: fixed;
     inset: var(--opening-nav-inset) var(--opening-nav-inline-inset) auto;
     z-index: 5;
@@ -171,9 +293,9 @@ const links = [
     }
   }
   .opening-menu-button {
-    --opening-menu-turn: 0deg;
     --opening-stroke-offset: .1875rem;
-    --opening-stroke-width: 1.125rem;
+    position: relative;
+    z-index: 2;
     display: grid;
     place-items: center;
     flex: none;
@@ -187,11 +309,33 @@ const links = [
     cursor: pointer;
   }
 
+  /* The drawer's close button sits exactly over the menu button, which the open drawer covers. */
+  .opening-menu-close {
+    position: fixed;
+    z-index: 1;
+    inset-block-start: var(--opening-nav-inset);
+    inset-inline-end: calc(var(--opening-nav-inline-inset) + (var(--opening-stroke-width) - var(--opening-nav-control-size)) / 2);
+    display: grid;
+    place-items: center;
+    inline-size: var(--opening-nav-control-size);
+    block-size: var(--opening-nav-control-size);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .opening-menu:not(:popover-open):not([data-open]) .opening-menu-close { visibility: hidden; }
+  .opening-nav[data-menu-fallback] .opening-menu-close { display: none; }
+
   @media (forced-colors: none) {
     .opening-nav > :global(.logo), .opening-menu-button { position: relative; }
-    .opening-nav > :global(.logo .logo-art), .opening-menu-icon { position: relative; z-index: 1; }
+    .opening-nav > :global(.logo .logo-art), .opening-menu-icon, .opening-menu-close :global(.close-mark) { position: relative; z-index: 1; }
 
-    .opening-nav > :global(.logo)::before, .opening-menu-button::before {
+    .opening-nav > :global(.logo)::before, .opening-menu-button::before, .opening-menu-close::before {
       /* Icon-only controls are circular: the glass is a circle of the control's size, centred on the icon. */
       position: absolute;
       z-index: 0;
@@ -201,6 +345,7 @@ const links = [
       block-size: var(--opening-nav-control-size);
       translate: -50% -50%;
       border-radius: 999px;
+      background: var(--opening-glass-fill);
       -webkit-backdrop-filter: var(--opening-glass-blur);
       backdrop-filter: var(--opening-glass-blur);
       pointer-events: none;
@@ -220,13 +365,30 @@ const links = [
       backdrop-filter: none;
     }
 
-    @media (prefers-reduced-transparency: reduce) {
-      .opening-nav > :global(.logo)::before, .opening-menu-button::before { content: none; }
+    /* The drawer is the same glass as the circles. */
+    .opening-drawer {
+      background: var(--opening-glass-fill);
+      -webkit-backdrop-filter: var(--opening-glass-blur);
+      backdrop-filter: var(--opening-glass-blur);
     }
+
+    @media (prefers-reduced-transparency: reduce) {
+      .opening-nav > :global(.logo)::before, .opening-menu-button::before, .opening-menu-close::before { content: none; }
+      /* The circles simply lose their glass; the drawer needs a surface for its words, so it turns solid. */
+      .opening-drawer {
+        background: var(--opening-glass-base);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+    }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .opening-drawer { background: var(--opening-glass-base); }
   }
 
   .opening-menu-icon {
     display: grid;
+    place-items: center;
     inline-size: 1.25rem;
     block-size: 1.25rem;
   }
@@ -243,102 +405,175 @@ const links = [
     border-radius: 2px;
     background: currentColor;
   }
-  .opening-menu-glyph::before {
-    translate: 0 calc(-1 * var(--opening-stroke-offset));
-    rotate: var(--opening-menu-turn);
+  .opening-menu-glyph::before { translate: 0 calc(-1 * var(--opening-stroke-offset)); }
+  .opening-menu-glyph::after { translate: 0 var(--opening-stroke-offset); }
+  .opening-menu-icon :global(.close-mark), .opening-menu-close :global(.close-mark) {
+    display: block;
+    inline-size: var(--opening-stroke-width);
+    block-size: var(--opening-stroke-width);
   }
-  .opening-menu-button:focus, .opening-menu:focus { outline: none; }
+  .opening-menu-icon :global(.close-mark) { grid-area: 1 / 1; opacity: 0; }
+  .opening-menu-button:focus, .opening-menu:focus, .opening-menu-close:focus { outline: none; }
   .opening-menu-button:focus-visible .opening-menu-glyph::before,
   .opening-menu-button:focus-visible .opening-menu-glyph::after { block-size: 2.5px; }
-  .opening-menu-glyph::after {
-    translate: 0 var(--opening-stroke-offset);
-    rotate: calc(-1 * var(--opening-menu-turn));
-  }
-  .opening-menu-button[aria-expanded='true'] {
-    --opening-menu-turn: 45deg;
-    --opening-stroke-offset: 0rem;
-  }
-  .opening-nav:has(.opening-menu:popover-open) .opening-menu-button {
-    --opening-menu-turn: 45deg;
-    --opening-stroke-offset: 0rem;
-  }
+  .opening-menu-button:focus-visible :global(.close-mark), .opening-menu-close:focus-visible :global(.close-mark) { stroke-width: 2.6; }
+
+  /* While the menu is open, the menu button shows the close mark. */
+  /* Separate rules: a browser without :popover-open would drop a combined list. */
+  .opening-menu-button[aria-expanded='true'] .opening-menu-glyph { opacity: 0; }
+  .opening-nav:has(.opening-menu:popover-open) .opening-menu-glyph { opacity: 0; }
+  .opening-menu-button[aria-expanded='true'] .opening-menu-icon :global(.close-mark) { opacity: 1; }
+  .opening-nav:has(.opening-menu:popover-open) .opening-menu-icon :global(.close-mark) { opacity: 1; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .opening-menu-glyph::before, .opening-menu-glyph::after {
-      --opening-glyph-motion: 220ms cubic-bezier(.2, .75, .3, 1);
-      transition: translate var(--opening-glyph-motion), rotate var(--opening-glyph-motion);
-    }
+    .opening-menu-glyph, .opening-menu-icon :global(.close-mark) { transition: opacity 160ms ease-out; }
   }
 
+  /* ---------- The drawer ---------- */
   .opening-menu {
     position: fixed;
-    inset: calc(var(--opening-nav-inset) + 3.125rem) var(--opening-nav-inline-inset) auto auto;
-    inline-size: min(17rem, calc(100% - 2 * var(--opening-nav-inline-inset)));
-    max-block-size: calc(100vh - var(--opening-nav-inset) - 4.125rem);
-    max-block-size: calc(100dvh - var(--opening-nav-inset) - 4.125rem);
-    overflow: auto;
-    overscroll-behavior: contain;
+    inset: 0;
+    z-index: 1;
+    inline-size: auto;
+    block-size: auto;
+    max-inline-size: none;
+    max-block-size: none;
     margin: 0;
-    padding: .375rem;
+    padding: 0;
+    overflow: visible;
     border: 0;
-    border-radius: .5rem;
-    background: var(--opening-glass-base);
-    box-shadow: none;
+    background: transparent;
     color: inherit;
     pointer-events: auto;
+    transition: display var(--opening-drawer-motion) allow-discrete, overlay var(--opening-drawer-motion) allow-discrete;
   }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .opening-menu {
-      background: color-mix(in oklab, var(--opening-glass-base) 90%, transparent);
-      -webkit-backdrop-filter: var(--opening-glass-blur);
-      backdrop-filter: var(--opening-glass-blur);
-    }
+  .opening-menu::backdrop { background: transparent; }
+  .opening-menu:not([popover]):not([data-open]) { display: none; }
+
+  .opening-drawer {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(var(--opening-nav-inset) + var(--opening-nav-control-size) + 1.5rem) max(.5rem, calc(var(--opening-nav-inline-inset) - .75rem)) calc(1.25rem + env(safe-area-inset-bottom));
+    touch-action: pan-y;
   }
-  @media (prefers-reduced-transparency: reduce) {
-    .opening-menu {
-      background: var(--opening-glass-base);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+  .opening-drawer-content {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
   }
-  .opening-menu-links { margin: 0; padding: 0; list-style: none; }
-  .opening-menu a {
+
+  .opening-menu-links { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; }
+  .opening-menu-links a {
     display: flex;
     align-items: center;
-    min-block-size: 2.75rem;
-    padding: .375rem .75rem;
-    border-radius: .3125rem;
+    gap: 1rem;
+    min-block-size: 3.5rem;
+    padding: .5rem .75rem;
+    border-radius: .875rem;
     color: inherit;
-    font-size: .9375rem;
+    font-size: 1.375rem;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -.012em;
     text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  .opening-menu a:hover {
+  .opening-menu-symbol { display: grid; flex: none; inline-size: 1.5rem; block-size: 1.5rem; }
+  .opening-menu-symbol :global(svg) { inline-size: 100%; block-size: 100%; }
+  .opening-menu-links a:hover, .opening-menu-links a[aria-current='page'] {
     background: color-mix(in srgb, currentColor 9%, transparent);
   }
-  .opening-menu a[aria-current='page'] { font-weight: 580; }
-  .opening-menu-action:not(:has(> [hidden])) {
-    margin-block-start: .375rem;
-    padding-block-start: .375rem;
-    border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-  }
-  .opening-menu a:focus-visible {
+  .opening-menu-links a:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -2px;
   }
 
-  @supports not selector(:popover-open) {
-    .opening-menu {
-      position: absolute;
-      inset: calc(100% + .375rem) 0 auto auto;
-      inline-size: min(17rem, 100%);
-      display: none;
+  /* The page's action, a pill at the foot of the drawer. */
+  .opening-menu-action {
+    display: flex;
+    justify-content: flex-end;
+    margin-block-start: auto;
+    padding-block-start: 1.5rem;
+  }
+  .opening-menu-action:has(> [hidden]) { display: none; }
+  .opening-menu-action :global(.cta-button) { min-block-size: 3rem; padding-inline: 1.375rem; font-size: 1.0625rem; }
+
+  /* Phones: the drawer covers the screen, and the page doesn't scroll behind it. */
+  @media (width < 48rem) {
+    :global(:root:has(#opening-menu:popover-open)) { overflow: hidden; }
+    :global(:root:has(#opening-menu[data-open])) { overflow: hidden; }
+  }
+
+  /* Wider screens: a full-height panel from the right edge to where the menu column starts, fading into the page. */
+  @media (width >= 48rem) {
+    .opening-menu { inset-inline-start: auto; inline-size: calc(var(--opening-nav-inline-inset) + var(--opening-drawer-width)); }
+    .opening-drawer {
+      /* The content keeps the old dropdown's column: 17rem left of the page column's edge. */
+      padding: calc(var(--opening-nav-inset) + var(--opening-nav-control-size) + 1.25rem) calc(100% - var(--opening-drawer-width)) 1.5rem 2rem;
+      /* The mask is twice the panel's width: its left half is clear, then the fade. Sliding it draws the glass out. */
+      -webkit-mask-image: linear-gradient(to right, transparent 50%, #000 calc(50% + var(--opening-drawer-fade)));
+      mask-image: linear-gradient(to right, transparent 50%, #000 calc(50% + var(--opening-drawer-fade)));
+      -webkit-mask-size: 200% 100%;
+      mask-size: 200% 100%;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-position: 100% 0;
+      mask-position: 100% 0;
     }
+    .opening-menu-links a { gap: .875rem; min-block-size: 2.875rem; padding: .375rem .75rem; border-radius: .625rem; font-size: 1.0625rem; letter-spacing: -.006em; }
+    .opening-menu-symbol { inline-size: 1.25rem; block-size: 1.25rem; }
+    .opening-menu-action :global(.cta-button) { min-block-size: 2.75rem; padding-inline: 1.125rem; font-size: 1rem; }
+  }
+
+  /* Opening: the page blurs into the glass while the rows sharpen and drift in from the right. Closing reverses it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .opening-drawer {
+      transition: -webkit-backdrop-filter var(--opening-drawer-motion), backdrop-filter var(--opening-drawer-motion),
+        -webkit-mask-position var(--opening-drawer-motion), mask-position var(--opening-drawer-motion), opacity var(--opening-drawer-motion);
+    }
+    .opening-drawer-content { transition: opacity var(--opening-drawer-motion), filter var(--opening-drawer-motion), translate var(--opening-drawer-motion); }
+    .opening-menu:not(:popover-open):not([data-open]) .opening-drawer { -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px); -webkit-mask-position: 0% 0; mask-position: 0% 0; }
+    .opening-menu:not(:popover-open):not([data-open]) .opening-drawer-content { opacity: 0; filter: blur(8px); translate: 1.25rem 0; }
+    @starting-style {
+      .opening-drawer { -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px); -webkit-mask-position: 0% 0; mask-position: 0% 0; }
+      .opening-drawer-content { opacity: 0; filter: blur(8px); translate: 1.25rem 0; }
+    }
+  }
+  /* Reduced motion: a plain quick fade, with no drift and no blur ramp. */
+  @media (prefers-reduced-motion: reduce) {
+    /* global.css cuts every transition to nothing under reduced motion; the drawer keeps its short fade. */
+    .opening-menu { --opening-drawer-motion: 160ms ease-out; transition-duration: 160ms !important; }
+    .opening-drawer { transition: opacity var(--opening-drawer-motion); transition-duration: 160ms !important; }
+    .opening-menu:not(:popover-open):not([data-open]) .opening-drawer { opacity: 0; }
+    @starting-style {
+      .opening-drawer { opacity: 0; }
+    }
+  }
+  /* A solid drawer (reduced transparency, forced colours) fades in rather than ramping a blur. */
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    .opening-drawer { -webkit-mask-image: none; mask-image: none; }
+    .opening-menu:not(:popover-open):not([data-open]) .opening-drawer { opacity: 0; }
+    @starting-style {
+      .opening-drawer { opacity: 0; }
+    }
+  }
+  @media (width >= 48rem) and (prefers-reduced-transparency: reduce) {
+    .opening-drawer { border-inline-start: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+  }
+
+  @supports not selector(:popover-open) {
+    .opening-menu { display: none; }
     .opening-menu[data-open] { display: block; }
   }
 
   @media (forced-colors: active) {
-    .opening-nav > :global(.logo), .opening-menu-button { background: Canvas; color: CanvasText; }
+    .opening-nav > :global(.logo), .opening-menu-button, .opening-menu-close { background: Canvas; color: CanvasText; }
+    .opening-menu-close { border: 1px solid CanvasText; }
     .opening-menu-glyph::before, .opening-menu-glyph::after { background: CanvasText; forced-color-adjust: none; }
-    .opening-menu { -webkit-backdrop-filter: none; backdrop-filter: none; background: Canvas; color: CanvasText; }
+    .opening-drawer { -webkit-backdrop-filter: none; backdrop-filter: none; background: Canvas; color: CanvasText; border-inline-start: 1px solid CanvasText; }
+    .opening-menu-links a[aria-current='page'] { outline: 1px solid CanvasText; outline-offset: -1px; }
   }
 </style>
