@@ -27,7 +27,7 @@ const realHome = (home: string) => realpath(home).catch((error: NodeJS.ErrnoExce
 });
 
 // One message for every app settings file bleib can't make sense of: it names the file and the way out.
-const unreadable = (file: string) => new UserError(`bleib can’t read ${file}, so fix it or move it aside and try again.`);
+export const unreadableFile = (file: string) => new UserError(`bleib can’t read ${file}, so fix it or move it aside and try again.`);
 
 async function snapshot(path: string, root: string) {
   const tail = relative(root, path);
@@ -95,16 +95,16 @@ function merged(client: ReturnType<typeof clientName> | 'gemini', before: string
   try {
     document = JSON.parse(before || '{}');
   } catch {
-    throw unreadable(file);
+    throw unreadableFile(file);
   }
-  if (!isEntry(document)) throw unreadable(file);
+  if (!isEntry(document)) throw unreadableFile(file);
   const source = JSON.parse(snippet) as Entry;
   let target = document;
   let value = source;
   for (const key of route.slice(0, -1)) {
     if (target[key] === undefined) target[key] = {};
     const next = target[key];
-    if (!isEntry(next)) throw unreadable(file);
+    if (!isEntry(next)) throw unreadableFile(file);
     target = next;
     value = value[key] as Entry;
   }
@@ -124,7 +124,7 @@ const plain = (node: unknown): unknown => isNode(node) ? node.toJSON() : node;
 
 function mergedYaml(before: string, snippet: string, file: string, route: string[]) {
   const document = parseDocument(before || '{}', { uniqueKeys: true });
-  if (document.errors.length) throw unreadable(file);
+  if (document.errors.length) throw unreadableFile(file);
   const wanted = plain(parseDocument(snippet).getIn(route, true)) as Entry;
   let status: ConnectChange['status'] = 'added';
   try {
@@ -138,7 +138,7 @@ function mergedYaml(before: string, snippet: string, file: string, route: string
     document.setIn(route, document.createNode({ ...(isEntry(current) ? current : {}), ...wanted }));
   } catch (error) {
     if (error instanceof UserError) throw error;
-    throw unreadable(file);
+    throw unreadableFile(file);
   }
   return { text: document.toString(), status };
 }
@@ -191,8 +191,8 @@ export async function updateClientJson(root: string, file: string, update: (sett
   const before = await snapshot(path, root);
   let settings: unknown;
   try { settings = JSON.parse(before.bytes?.toString('utf8') ?? '{}'); }
-  catch { throw unreadable(shownPath(path)); }
-  if (!isEntry(settings)) throw unreadable(shownPath(path));
+  catch { throw unreadableFile(shownPath(path)); }
+  if (!isEntry(settings)) throw unreadableFile(shownPath(path));
   if (!update(settings)) return false;
   await writeConfig(path, root, before.digest, JSON.stringify(settings, null, 2) + '\n');
   return true;
@@ -459,7 +459,7 @@ async function codexConfig(home: string) {
 async function codexText(path: string, root: string) {
   const current = await snapshot(path, root);
   const text = current.bytes?.toString('utf8') ?? '';
-  if (current.bytes && !Buffer.from(text).equals(current.bytes)) throw unreadable(shownPath(path));
+  if (current.bytes && !Buffer.from(text).equals(current.bytes)) throw unreadableFile(shownPath(path));
   return { ...current, text };
 }
 

@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { learnInstruction, ruleCandidate, sameInstruction } from '../src/rule-learning.js';
 import { installPromptHook, readHookObservation } from '../src/prompt-hooks.js';
 import { ruleFilePath, syncManagedRuleFile } from '../src/rules-file.js';
@@ -37,6 +37,9 @@ it.each(['Write a cover letter for this job', 'Write in a formal style just this
   'Always send my password: secret-only-fixture', 'Always call ghp_M7K4dfT9nYaqE3bH8Xrv6Q2C5Pnm0uLAZ18s', 'Use bullets for this reply'])
 ('keeps ordinary requests and private or secret examples out: %s', prompt => expect(ruleCandidate(prompt)).toBeUndefined());
 
+beforeEach(() => { vi.stubEnv('CODEX_HOME', undefined); });
+afterEach(() => { vi.unstubAllEnvs(); });
+
 it.each([
   ['claude-code', '.claude/settings.json', 'UserPromptSubmit', 'session_id'],
   ['codex', '.codex/hooks.json', 'UserPromptSubmit', 'session_id'],
@@ -56,6 +59,23 @@ it.each([
     expect(readHookObservation(client, { ...payload, hook_event_name: 'AfterModel' })).toBeUndefined();
     expect(readHookObservation(client, { ...payload, prompt: 'Always use password: test-secret' })).toBeUndefined();
     expect(first).not.toContain(payload.prompt);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+it('puts the Codex hook in $CODEX_HOME, where Codex reads it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bleib-dev2-codex-home-'));
+  try {
+    const home = join(root, 'home');
+    const codexHome = join(root, 'codex');
+    await mkdir(home);
+    vi.stubEnv('CODEX_HOME', codexHome);
+    await installPromptHook('codex', home, '/local/connector.cjs', '/local/bleib');
+    expect(JSON.parse(await readFile(join(codexHome, 'hooks.json'), 'utf8')).hooks.UserPromptSubmit).toHaveLength(1);
+    expect(await readdir(home)).toEqual([]);
+
+    await writeFile(join(codexHome, 'hooks.json'), '{"hooks":[]}');
+    await expect(installPromptHook('codex', home, '/local/connector.cjs', '/local/bleib')).rejects.toThrow(
+      `bleib can’t read ${join(codexHome, 'hooks.json')}, so fix it or move it aside and try again.`);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

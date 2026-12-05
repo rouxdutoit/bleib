@@ -1,13 +1,16 @@
-import { updateClientJson } from './client-connect.js';
+import { join } from 'node:path';
+import { codexHome, unreadableFile, updateClientJson } from './client-connect.js';
 import { UserError } from './domain.js';
 import { extensionRequest } from './mcp-extension-client.js';
 import { codingClient, type CodingClient } from './mcp-protocol.js';
 import { sha256 } from './primitives.js';
 import { ruleCandidate } from './rule-learning.js';
+import { shownPath } from './shown-path.js';
 
 const clientHooks = {
   'claude-code': ['.claude/settings.json', 'UserPromptSubmit', 'session_id'],
-  codex: ['.codex/hooks.json', 'UserPromptSubmit', 'session_id'],
+  // In Codex's own folder, next to its config.toml.
+  codex: ['hooks.json', 'UserPromptSubmit', 'session_id'],
   cursor: ['.cursor/hooks.json', 'beforeSubmitPrompt', 'conversation_id'],
   gemini: ['.gemini/settings.json', 'BeforeAgent', 'session_id'],
 } as const;
@@ -18,15 +21,23 @@ function shellArgument(value: string) {
   return '"' + value + '"';
 }
 
+// Where an app reads its prompt hooks: Codex in $CODEX_HOME (default ~/.codex), the others under the home folder.
+async function promptHookFile(client: CodingClient, home: string) {
+  const [file] = clientHooks[client];
+  const folder = client === 'codex' ? await codexHome(home) : home;
+  return { folder, file, path: join(folder, file) };
+}
+
 export async function installPromptHook(client: CodingClient, home: string, runtime: string, root: string) {
-  const [file, event] = clientHooks[client];
+  const [, event] = clientHooks[client];
+  const { folder, file, path } = await promptHookFile(client, home);
   const command = [process.execPath, runtime, 'prompt-hook', root, client].map(shellArgument).join(' ');
-  await updateClientJson(home, file, settings => {
+  await updateClientJson(folder, file, settings => {
     const value = settings.hooks ?? (settings.hooks = {});
-    if (typeof value !== 'object' || !value || Array.isArray(value)) throw new UserError('Review the existing app hooks first.');
+    if (typeof value !== 'object' || !value || Array.isArray(value)) throw unreadableFile(shownPath(path));
     const hooks = value as Record<string, unknown>;
     const rows = hooks[event] ?? (hooks[event] = []);
-    if (!Array.isArray(rows)) throw new UserError('Review the existing prompt hooks first.');
+    if (!Array.isArray(rows)) throw unreadableFile(shownPath(path));
     if (client === 'cursor' && settings.version === undefined) settings.version = 1;
     const known = rows.some(row => row?.command === command || Array.isArray(row?.hooks) && row.hooks.some((hook: { command?: string }) => hook?.command === command));
     if (known) return false;

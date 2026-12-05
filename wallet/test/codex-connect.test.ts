@@ -434,6 +434,15 @@ describe.skipIf(process.platform !== 'linux')('bleib connect and disconnect code
     expect(await read()).toBe(withEnv);
   });
 
+  // (r) Codex reads its hooks from $CODEX_HOME, so the prompt hook goes there too, never to ~/.codex.
+  it('writes the prompt hook next to the Codex configuration', async () => {
+    await writeFile(ctx.config, original);
+    expect((await run(['connect', 'codex', '--learn-rules'])).code).toBe(0);
+    const hooks = JSON.parse(await readFile(join(ctx.codexHome, 'hooks.json'), 'utf8'));
+    expect(hooks.hooks.UserPromptSubmit).toHaveLength(1);
+    expect(await readdir(ctx.home)).not.toContain('.codex');
+  });
+
   // (f) if Codex cannot load the result, the original bytes come back.
   it('restores the original configuration when Codex rejects the approvals', async () => {
     await writeFile(ctx.config, original);
