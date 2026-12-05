@@ -1,10 +1,10 @@
 # bleib wallet
 
-bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. A paired local app asks before its first matching disclosure. You can allow the exact request once or approve the shown everyday kinds for that app. The separate desktop/CLI Automatic setting requires an actual earlier share. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
+bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. A paired local app asks before its first matching disclosure. You can allow the exact request once or choose **Always add these categories** for the shown everyday kinds. Always Add for an AI needs one earlier share. Sensitive, private and uncertain content needs approval for each disclosure. Open **Activity** to see what was shared.
 
 ## Connect an AI app to the browser wallet
 
-Use `npm pack` to build the local pilot package and follow the guide below. When this build is published, run `npx @bleib/wallet connect claude-code` or select `claude-desktop`, `codex`, `cursor`, or `gemini`. The setup stages a local stdio connector and registers a Native Messaging host, then prints a code for **Settings → AIs and tools → Connect an app** in bleib. The browser owns the encrypted wallet, approval and receipt. See the [pilot instructions](../docs/pilot/mcp-en.md) for the unpublished package, Chrome extension ID and reconnection steps.
+Use `npm pack` to build the local pilot package and follow the guide below. When this build is published, run `npx @bleib/wallet connect claude-code` or select `claude-desktop`, `codex`, `cursor`, or `gemini`. The setup stages a local stdio connector and registers a Native Messaging host, then prints a code for **Settings → AIs and Tools → Connect an app** in bleib. The browser owns the encrypted wallet, approval and receipt. See the [pilot instructions](../docs/pilot/mcp-en.md) for the unpublished package, Chrome extension ID and reconnection steps.
 
 ## Try the core loop
 
@@ -19,11 +19,11 @@ Run these from the repository root on Linux or macOS with Node.js 22.12 or newer
 
    To build from source instead: `cd wallet && npm ci && npm pack && npm install --global ./bleib-wallet-*.tgz`.
 
-2. Run `bleib serve` in one terminal. In another terminal, unlock and import the supplied synthetic workspace. `bleib ui` opens the page in your existing unlocked session.
+2. Run `bleib serve` in one terminal. In another terminal, unlock and import the synthetic workspace from this repository. `bleib ui` opens the page in your existing unlocked session.
 
    ```sh
    bleib unlock
-   bleib import openclaw ./test/fixtures/openclaw
+   bleib import openclaw ./wallet/test/fixtures/openclaw
    bleib ui
    ```
 
@@ -35,34 +35,34 @@ Run these from the repository root on Linux or macOS with Node.js 22.12 or newer
    bleib setup claude-code --paired
    ```
 
-4. Ask the client to call `bleib_status`, then `bleib_context_request` with `{"purpose":"Choose tea","kinds":["preferences"],"question":"Which tea?"}`. Open the approval link it shows. Review the excerpt and destination, then select **Allow Once**. For eligible everyday details you can instead select **Always add these categories** for this app. Have the client retry the same request if it is still waiting for approval.
+4. Ask the client to call `bleib_status`, then `bleib_context_request` with `{"purpose":"Choose tea","kinds":["preferences"],"question":"Which tea?"}`. Open bleib and go to **Sharing Requests**. Review the excerpt and destination, then select **Allow Once**. For eligible everyday details you can instead select **Always add these categories** for this app. Have the client retry the same request if it is still waiting for approval.
 
-5. Open **Receipts** in the wallet page, or run `bleib receipts` and `bleib receipts <receipt-id>`. Open **Access** or use `bleib revoke <agent-name-or-id>` to revoke the connection.
+5. Open **Activity** in bleib, or run `bleib receipts` and `bleib receipts <receipt-id>`. Open **Settings → AIs and Tools** or use `bleib revoke <agent-name-or-id>` to revoke the connection.
 
 ## Other commands
 
 - `bleib --help` lists all commands. Use `--home <directory>` or `BLEIB_HOME` consistently across terminals to use another wallet.
 - `bleib import hermes <workspace-or-profile>` reads native `memories/` files or shared workspace memory. For OpenClaw, pass the workspace itself. The importer reads `USER.md`, `MEMORY.md`, and dated notes where present. Imported notes without a recognized category go into **Unsorted private notes**. Classify them in the editor when appropriate. Repeating an import skips previously imported source paths.
-- Open **Rules** to review and save a plain-word rule such as “Never share health with hosted models.”
+- Open **Settings → AIs and Tools → More Sharing Settings** to review and save a plain-word rule such as “Never share health with hosted models.”
 - Run `bleib summary` for this week's summary and `bleib verify-receipts` to check the on-disk receipt chain. Use **Export Receipts** or `bleib export-receipts` to export disclosure records with DPV categories and fingerprints.
-- Open **Suggestions** to review agent suggestions or paste memory copied from ChatGPT, Claude or Gemini.
+- Open **Review** to review agent suggestions or paste memories copied from ChatGPT, Claude or Gemini.
 - `bleib lock` clears the unlocked session. By default it also ends after 15 minutes without owner activity. Set `bleib serve --idle-minutes <minutes>` to choose another interval.
 - To reset a forgotten passphrase, start the daemon and run `bleib recover <kit-file>`. Keep a separate backup of the encrypted wallet as well as the kit.
 - `bleib connect` prints local stdio settings. Stdio keeps `BLEIB_AGENT_TOKEN` between the paired app and the wallet’s private Unix socket.
 
 ## Browser extension
 
-Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its browser-owned connection flow asks for one owner confirmation and completes without copying a pairing code. The native companion connects over the owner socket. Browser providers have separate sharing choices in **AIs and tools**. A browser receipt records the draft text released to the named site.
+Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its browser-owned connection flow asks for one owner confirmation and completes without copying a pairing code. The native companion connects over the owner socket. Browser providers have separate sharing choices in **AIs and Tools**. A browser receipt records the draft text released to the named site.
 
 The Linux desktop package is built with `npm run build:desktop`. It bundles Node and a native GTK window using packaged owner assets. Enter your passphrase in the system dialog to open your bleib. The macOS app uses an AppKit window and a Keychain helper with user-presence controls. Signing and native acceptance are release gates. [Desktop install and first-run guide](../extension/README.md)
 
 The build reads the licence supplied with the Node.js distribution next to its `bin/` directory. If Node is installed in another layout, set `BLEIB_NODE_LICENSE` to the matching Node.js licence file. The desktop resources carry that licence and bleib's licence. Both the npm and desktop packages carry `dist/THIRD-PARTY-NOTICES.txt` for the bundled MCP runtime. The desktop owner UI has a separate notice alongside its assets.
 
-**Connect Tools** detects supported configurations and writes setup entries after confirmation. **Access** can mark any kind private. **Suggestions → Keep All** keeps sensitive or uncertain notes private. **What your AI saw** includes the weekly reassurance and memory-change history.
+**AIs and Tools → Installed tools** detects supported configurations and writes setup entries after confirmation. **More Sharing Settings** can mark any kind private. **Activity** includes the weekly summary and **Changes to your memories**.
 
 ## Data and access
 
-The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing stays off until you turn it on for that AI and destination, and turning it on requires an actual earlier share; receipt history alone never turns it on. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
+The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Always Add stays off until you turn it on for that AI and destination, and turning it on requires an actual earlier share; receipt history alone never turns it on. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made under **Sharing Requests** in bleib. Supported clients also show a prompt that points there.
 
 Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The shipped CLI and desktop use private Unix sockets. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
 
