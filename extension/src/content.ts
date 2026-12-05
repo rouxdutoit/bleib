@@ -575,14 +575,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     resting();
     if (outcome === 'off') { void send({ action: 'tour-memory-off' }); return; }
     const left = activeSwitch(site);
-    if (!shows('tab-action')) return;
+    // Switch Off is something the person asked for, so where bleib is paused it still says what happened (J39 second review).
+    if (!shows('tab-action') && !shows('requested')) return;
     tour.point(left);
     const name = providers[site].name;
     const title = label(`Memory in ${name}`, `Gedächtnis in ${name}`);
     // The person asked for this in bleib and nothing else tells them it didn't happen: a switch bleib can't find is
     // theirs to turn off here (decision 17's two-line prompt), with Done to put the prompt away.
     if (!left && outcome !== 'unsafe') {
-      controls.replaceChildren(tabPrompt(title, label('bleib couldn’t switch it off. Do it here.', 'bleib konnte es nicht ausschalten. Mach es hier.'),
+      controls.replaceChildren(tabPrompt(title, label('bleib couldn’t switch it off. Turn it off here.', 'bleib konnte es nicht ausschalten. Schalte es hier aus.'),
         { label: label('Done', 'Fertig'), run: () => { controls.replaceChildren(); } }));
       positionControls();
       return;

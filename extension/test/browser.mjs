@@ -1287,8 +1287,8 @@ async function memoryGuideEdges(t) {
   await authorisedSwitch(unseen, 'chatgpt');
   const de = t.add !== 'Add';
   const prompt = unseen.locator('aside > .tour-card');
-  await prompt.getByText(de ? 'bleib konnte es nicht ausschalten. Mach es hier.' : 'bleib couldn’t switch it off. Do it here.', { exact: true })
-    .waitFor({ timeout: 15_000 });
+  const couldnt = de ? 'bleib konnte es nicht ausschalten. Schalte es hier aus.' : 'bleib couldn’t switch it off. Turn it off here.';
+  await prompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 });
   const shape = await prompt.evaluate(node => ({ title: node.querySelector('.chat-title-text')?.textContent,
     buttons: [...node.querySelectorAll('button')].filter(button => button.checkVisibility()).map(button => button.textContent),
     whole: [...node.querySelectorAll('.chat-title-text, .chat-ask-sub')].every(line => line.scrollWidth <= line.clientWidth + 0.5) }));
@@ -1298,6 +1298,20 @@ async function memoryGuideEdges(t) {
   await prompt.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
   await prompt.waitFor({ state: 'detached' });
   await unseen.close();
+  // J39 second review: with bleib paused on ChatGPT, Switch It Off from bleib still tells the person it couldn't.
+  const enable = enabled => panel.evaluate(enabled => chrome.runtime.sendMessage({ action: 'enable', site: 'chatgpt', enabled }), enabled);
+  const panel = await pageAt(base + '/options.html');
+  assert.equal((await enable(false)).state, 'updated');
+  const paused = await pageAt(changed.href);
+  await sized(paused, 360, 'light');
+  await authorisedSwitch(paused, 'chatgpt');
+  const pausedPrompt = paused.locator('aside > .tour-card');
+  await pausedPrompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 });
+  await pausedPrompt.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await pausedPrompt.waitFor({ state: 'detached' });
+  await paused.close();
+  assert.equal((await enable(true)).state, 'updated');
+  await panel.close();
 }
 
 async function checkQuietPaused(t, [fillChat, saveChat]) {
