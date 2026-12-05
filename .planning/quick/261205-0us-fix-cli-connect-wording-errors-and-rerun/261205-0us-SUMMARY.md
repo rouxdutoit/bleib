@@ -4,11 +4,12 @@ plan: 01
 status: complete
 completed: 2026-12-05
 commits:
-  - feaf4e65 fix(wallet): give each common CLI mistake its own sentence and add --version
-  - 77c91097 fix(wallet): update bleib's own app entry after a Node.js update
-  - b05d71c9 fix(wallet): send people to the extension's real connect sheet
-  - a747baac fix(wallet): put the Codex prompt hook in CODEX_HOME
-  - 26eccbc3 docs: use the extension's place names and current facts
+  - 17c0e46a fix(wallet): give each common CLI mistake its own sentence and add --version
+  - edab9be6 fix(wallet): update bleib's own app entry after a Node.js update
+  - 8b089a4d fix(wallet): send people to the extension's real connect sheet
+  - 8cfd07a3 fix(wallet): put the Codex prompt hook in CODEX_HOME
+  - 51602ddd docs: use the extension's place names and current facts
+  - d98e3962 test(wallet): follow the connect output and pairing message
 ---
 
 # Quick task 261205-0us summary
@@ -21,6 +22,10 @@ commits:
 - **G12** The locked error still starts with `Unlock`, so the browser keeps mapping it to `owner_locked`. Pairing-code and unreadable-config errors say what to do next.
 - **G25** The Codex prompt hook goes to `$CODEX_HOME/hooks.json`, and `docs/architecture/mcp.md` says so.
 - **G5/G6** README, setup guide and both pilot guides are updated. `test/docs-words.test.ts` fails on retired labels, a stale tarball name or a stale Node.js version.
+
+## Verification
+
+On origin/main cfd88bd1: build, typecheck and lint pass, and all 758 tests in 59 files pass.
 
 ## Deviations
 
