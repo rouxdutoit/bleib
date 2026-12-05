@@ -341,7 +341,7 @@ const en: Docs = {
       },
       {
         h: 'Storing your memory',
-        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age (X25519), in your browser. The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
+        blocks: [{ p: 'bleib seals each memory, your receipts and your backups with age, in your browser. The key that opens them is stored wrapped with AES-256-GCM, under a key derived from your passphrase with Argon2id, or from your passkey’s PRF output with HKDF-SHA-256. bleib reads the data exports from ChatGPT, Claude and Gemini on your device.' }],
       },
       {
         h: 'Exporting receipts',
@@ -359,7 +359,7 @@ const en: Docs = {
       {
         id: 'encryption',
         h: 'Encrypted on your device',
-        blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Only your passphrase or passkey opens them. No bleib server ever receives your memory.' }],
+        blocks: [{ p: 'bleib locks each memory, your permissions and your receipts with age, an open encryption format, before it writes them to your browser. Your passphrase, passkey or recovery kit opens them. If you set “Lock automatically” to “Never”, anyone who uses this browser can open your bleib. No bleib server ever receives your memory.' }],
       },
       {
         h: 'Passphrase or passkey',
@@ -375,7 +375,7 @@ const en: Docs = {
       },
       {
         h: 'If bleib disappears',
-        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, so the free age tool can open it with your recovery kit. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.' }],
+        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, an open encryption format. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.' }],
       },
       {
         h: 'What bleib trusts',
@@ -512,7 +512,7 @@ const en: Docs = {
         h: 'Where your memory goes',
         blocks: [{ list: [
           'In the extension: your memory never reaches our servers. bleib adds what you allow to the chat, on your computer.',
-          'In AI apps: your memory is encrypted on your device, and only your key opens it. What you let an AI use passes through our servers for the moment it’s handed over, then it’s gone.',
+          'In AI apps: your memory is encrypted on your device, and only your key opens it. When you connect an AI, the selection you approve for it is stored encrypted for that connection until you disconnect. A bleib server reads it only to hand it to that AI, and each handover leaves a receipt, encrypted for your wallet and kept until you delete your account.',
           'Either way, each AI gets the least it needs, and you get a receipt. Free never limits your privacy.',
         ] }],
       },
@@ -531,7 +531,7 @@ const en: Docs = {
       {
         when: 'before',
         h: 'Coming: bleib everywhere',
-        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your memory stays encrypted on your device, and only your key opens it. In an AI app, what you let that AI use passes through our servers for the moment it’s handed over, then it’s gone. Each AI gets the least it needs, and you get a receipt.' }],
+        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your memory stays encrypted on your device, and only your key opens it. When you connect an AI app, the selection you approve for it will be stored encrypted for that connection until you disconnect. A bleib server will read it only to hand it to that AI. Each AI gets the least it needs, and each handover leaves a receipt, encrypted for your wallet and kept until you delete your account.' }],
       },
       {
         when: 'before',
@@ -680,10 +680,10 @@ const en: Docs = {
   },
   terms: {
     title: 'Terms of use',
-    description: 'Terms for the bleib website, browser extension, hosted wallet and ChatGPT plugin.',
+    description: 'Terms for the bleib website and browser extension, and for the hosted wallet and ChatGPT plugin when they open.',
     intro: [
-      'These terms cover bleib.dev, the free bleib browser extension and its pilot versions, the hosted bleib wallet at my.bleib.dev, and the bleib plugin in the ChatGPT directory.',
-      'Last updated 2 December 2026.',
+      'These terms cover bleib.dev and the free bleib browser extension, including its pilot versions. They also cover two services that are coming: the hosted bleib wallet at my.bleib.dev and the bleib plugin in the ChatGPT directory. They apply to any test of these services before they open, too.',
+      'Last updated 5 December 2026.',
     ],
     sections: [
       {
@@ -697,6 +697,7 @@ const en: Docs = {
       {
         h: 'Using hosted bleib and the ChatGPT plugin',
         blocks: [
+          { p: 'Hosted bleib and the ChatGPT plugin aren’t available yet. This section applies once they are, and to anyone who tests them before then.' },
           { p: 'You sign in to the hosted bleib wallet with a passkey. The bleib plugin in the ChatGPT directory connects to your hosted wallet. It can use the supported writing and meal preferences you choose to share. You can see what was shared in Activity and end the connection from the AIs screen.' },
           { p: 'When ChatGPT uses the plugin, OpenAI receives the shared preferences. OpenAI’s terms and your settings in ChatGPT apply to what it receives.' },
           { refs: [{ name: 'Hosted privacy notice', href: 'https://my.bleib.dev/privacy', v: 'What bleib stores, why it is stored, and how to disconnect the plugin or delete your bleib account.' }] },
@@ -1005,7 +1006,7 @@ const de: Docs = {
       },
       {
         h: 'Dein Gedächtnis speichern',
-        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age (X25519). Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
+        blocks: [{ p: 'bleib versiegelt jede Erinnerung, deine Belege und deine Sicherungen in deinem Browser mit age. Der Schlüssel dazu liegt mit AES-256-GCM verschlüsselt vor, unter einem Schlüssel, den Argon2id aus deiner Passphrase ableitet oder HKDF-SHA-256 aus dem PRF-Ergebnis deines Passkeys. Die Datenexporte von ChatGPT, Claude und Gemini liest bleib auf deinem Gerät.' }],
       },
       {
         h: 'Belege exportieren',
@@ -1023,7 +1024,7 @@ const de: Docs = {
       {
         id: 'encryption',
         h: 'Verschlüsselt auf deinem Gerät',
-        blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Nur deine Passphrase oder dein Passkey öffnet sie. Kein bleib-Server erhält je dein Gedächtnis.' }],
+        blocks: [{ p: 'bleib verschließt jede Erinnerung, deine Berechtigungen und deine Belege mit age, einem offenen Verschlüsselungsformat, bevor es sie in deinem Browser speichert. Deine Passphrase, dein Passkey oder dein Wiederherstellungspaket öffnet sie. Stellst du „Automatisch sperren“ auf „Nie“, bleibt dein bleib entsperrt: Wer diesen Browser nutzt, kann es öffnen. Kein bleib-Server erhält je dein Gedächtnis.' }],
       },
       {
         h: 'Passphrase oder Passkey',
@@ -1039,7 +1040,7 @@ const de: Docs = {
       },
       {
         h: 'Wenn es bleib nicht mehr gibt',
-        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, deshalb öffnet das freie Programm age sie mit deinem Wiederherstellungspaket. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.' }],
+        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, ein offenes Verschlüsselungsformat. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.' }],
       },
       {
         h: 'Worauf bleib sich verlässt',
@@ -1176,7 +1177,7 @@ const de: Docs = {
         h: 'Wohin dein Gedächtnis geht',
         blocks: [{ list: [
           'In der Erweiterung: Dein Gedächtnis erreicht unsere Server nie. bleib fügt, was du erlaubst, auf deinem Computer in den Chat ein.',
-          'In KI-Apps: Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. Was du einer KI erlaubst, geht für den Moment der Übergabe über unsere Server, dann ist es weg.',
+          'In KI-Apps: Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. Verbindest du eine KI, wird die Auswahl, die du für sie freigibst, für diese Verbindung verschlüsselt gespeichert, bis du die Verbindung trennst. Ein bleib-Server liest sie nur, um sie dieser KI zu übergeben, und jede Übergabe hinterlässt einen Beleg, für dein Wallet verschlüsselt und gespeichert, bis du dein Konto löschst.',
           'So oder so bekommt jede KI das Wenigste, was sie braucht, und du bekommst einen Beleg. Kostenlos heißt nie weniger Privatsphäre.',
         ] }],
       },
@@ -1195,7 +1196,7 @@ const de: Docs = {
       {
         when: 'before',
         h: 'Bald: bleib überall',
-        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gedächtnis bleibt auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. In einer KI-App geht, was du dieser KI erlaubst, für den Moment der Übergabe über unsere Server, dann ist es weg. Jede KI bekommt das Wenigste, was sie braucht, und du bekommst einen Beleg.' }],
+        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gedächtnis bleibt auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. Verbindest du eine KI-App, wird die Auswahl, die du für sie freigibst, für diese Verbindung verschlüsselt gespeichert, bis du die Verbindung trennst. Ein bleib-Server wird sie nur lesen, um sie dieser KI zu übergeben. Jede KI bekommt das Wenigste, was sie braucht, und jede Übergabe hinterlässt einen Beleg, für dein Wallet verschlüsselt und gespeichert, bis du dein Konto löschst.' }],
       },
       {
         when: 'before',
@@ -1344,10 +1345,10 @@ const de: Docs = {
   },
   terms: {
     title: 'Nutzungsbedingungen',
-    description: 'Bedingungen für die bleib-Website, Browser-Erweiterung, das Online-Wallet und ChatGPT-Plugin.',
+    description: 'Bedingungen für die bleib-Website und die Browser-Erweiterung sowie für das Online-Wallet und das ChatGPT-Plugin, sobald es sie gibt.',
     intro: [
-      'Diese Nutzungsbedingungen gelten für bleib.dev, die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen, das Online-Wallet unter my.bleib.dev und das bleib-Plugin im ChatGPT-Verzeichnis.',
-      'Stand 2. Dezember 2026.',
+      'Diese Nutzungsbedingungen gelten für bleib.dev und die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen. Sie gelten auch für zwei Dienste, die bald kommen: das Online-Wallet unter my.bleib.dev und das bleib-Plugin im ChatGPT-Verzeichnis. Für Tests dieser Dienste vor dem Start gelten sie ebenfalls.',
+      'Stand 5. Dezember 2026.',
     ],
     sections: [
       {
@@ -1361,6 +1362,7 @@ const de: Docs = {
       {
         h: 'Online-Wallet und ChatGPT-Plugin nutzen',
         blocks: [
+          { p: 'Das Online-Wallet und das ChatGPT-Plugin gibt es noch nicht. Dieser Abschnitt gilt, sobald es sie gibt, und für alle, die sie vorher testen.' },
           { p: 'Du meldest dich mit einem Passkey im Online-Wallet von bleib an. Das bleib-Plugin aus dem ChatGPT-Verzeichnis verbindet sich mit diesem Wallet. Es kann unterstützte Vorlieben fürs Schreiben und Essen verwenden, die du freigibst. Unter „Aktivität“ siehst du, was geteilt wurde. Unter „KIs“ kannst du die Verbindung trennen.' },
           { p: 'Wenn ChatGPT das Plugin nutzt, erhält OpenAI die freigegebenen Vorlieben. Für diese Daten gelten die Bedingungen von OpenAI und deine Einstellungen in ChatGPT.' },
           { refs: [{ name: 'Datenschutzhinweise für das Online-Wallet', href: 'https://my.bleib.dev/privacy', v: 'Was bleib speichert, wofür und wie du das Plugin trennst oder dein bleib-Konto löschst.' }] },
