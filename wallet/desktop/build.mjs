@@ -1,6 +1,6 @@
 import { cp, mkdir, mkdtemp, writeFile, chmod, rm, readdir, readFile, lstat, lutimes, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, rmSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, join, basename } from 'node:path';
@@ -147,6 +147,8 @@ async function universalNode() {
   if (!tarballs.arm64 || !tarballs.x64 || !sums) throw new Error('Set BLEIB_NODE_ARM64, BLEIB_NODE_X64 and BLEIB_NODE_SHASUMS together, or none of them.');
   const listed = new Map((await readFile(resolve(sums), 'utf8')).trim().split('\n').map(line => line.split(/\s+/u).reverse()));
   const folder = await mkdtemp(join(tmpdir(), 'bleib-node-'));
+  // The extracted binaries are only needed until lipo joins them, so they go however the build ends.
+  process.once('exit', () => rmSync(folder, { recursive: true, force: true }));
   const nodes = { folder };
   try {
     for (const [architecture, input] of Object.entries(tarballs)) {
