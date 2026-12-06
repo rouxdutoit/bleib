@@ -46,13 +46,12 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
             <li><a href={href} aria-current={page === key ? 'page' : undefined}><span class="opening-menu-symbol" set:html={icon(symbol)} /><span>{label}</span></a></li>
           ))}
         </ul>
-        {page && (
-          <div class="opening-menu-action">
-            {INSTALL.launched
-              ? <CtaButton primary href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</CtaButton>
-              : <CtaButton primary href={`${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</CtaButton>}
-          </div>
-        )}
+        {/* The main action on every page. On the homepage the example is on this page, so it links in-page. */}
+        <div class="opening-menu-action">
+          {INSTALL.launched
+            ? <CtaButton primary href={routes.how[lang]} data-install data-add={hero.addTo} data-open={launch.open}>{copy.early}</CtaButton>
+            : <CtaButton primary href={page === undefined ? '#sharing' : `${routes.home[lang]}#sharing`}>{lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example'}</CtaButton>}
+        </div>
       </div>
     </div>
   </div>
@@ -129,8 +128,21 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
     const close = () => nativePopover ? menu.hidePopover() : setFallbackOpen(false);
     trigger.setAttribute('aria-expanded', 'false');
 
+    // A link to somewhere on this page: once the drawer closes, focus goes there instead of back to the menu button.
+    let landing: HTMLElement | null = null;
+    const landOn = () => {
+      const target = landing;
+      landing = null;
+      target?.focus({ preventScroll: true });
+      return !!target;
+    };
     menu.addEventListener('click', (event) => {
-      if (isOpen() && event.target instanceof Element && event.target.closest('a')) close();
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (!isOpen() || !link) return;
+      const url = new URL(link.href, location.href);
+      landing = url.pathname === location.pathname && url.hash ? document.getElementById(decodeURIComponent(url.hash.slice(1))) : null;
+      close();
+      if (!nativePopover) requestAnimationFrame(landOn);
     });
     // Tabbing out of the drawer closes it, so focus never lands on something it covers.
     menu.addEventListener('focusout', (event) => {
@@ -150,6 +162,7 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
         const open = (event as ToggleEvent).newState === 'open';
         trigger.setAttribute('aria-expanded', String(open));
         if (open) focusInto();
+        else if (landOn()) return;
         else if (focusInside && (document.activeElement === document.body || menu.contains(document.activeElement))) {
           trigger.focus({ preventScroll: true });
         }

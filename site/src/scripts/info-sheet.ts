@@ -15,6 +15,8 @@ const sheets = new Map<string, HTMLDialogElement>();
 for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[data-info-sheet]')) sheets.set(dialog.id, dialog);
 
 let returnTo: HTMLElement | null = null;
+// Opened by keyboard, focus returns with its ring. Opened by tap or click, it returns quietly (no ring, no underline).
+let openedByKeyboard = false;
 let pushed = false;
 
 const announce = () => {
@@ -242,6 +244,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-sheet]')
     // A modified click still opens the full page, in a new tab or window.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    openedByKeyboard = event.detail === 0;
     openSheet(dialog, link, true);
   });
 }
@@ -272,8 +275,15 @@ for (const dialog of sheets.values()) {
     } else if (location.hash === `#${dialog.id}`) {
       history.replaceState(history.state, '', location.pathname + location.search);
     }
-    returnTo?.focus({ preventScroll: true });
+    if (returnTo && !openedByKeyboard) {
+      // Browsers without the focusVisible option still draw no ring: the CSS reads this until focus leaves.
+      const quiet = returnTo;
+      quiet.setAttribute('data-focus-quiet', '');
+      quiet.addEventListener('blur', () => quiet.removeAttribute('data-focus-quiet'), { once: true });
+    }
+    returnTo?.focus({ preventScroll: true, focusVisible: openedByKeyboard } as FocusOptions);
     returnTo = null;
+    openedByKeyboard = false;
   });
 
   // On a phone, drag the sheet down by its handle or header: it follows the finger and the backdrop lightens.
