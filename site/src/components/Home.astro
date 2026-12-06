@@ -22,7 +22,10 @@ const copy = lang === 'de' ? {
   answerLead: 'Mit ',
   answerTail: ' gehört es dir.',
   wallet: 'Dein Wallet für Erinnerungen',
-  closing: 'Hol dir dein KI-Gedächtnis zurück.',
+  // Two lines on every width; the compound never breaks at its hyphen.
+  closingLead: 'Hol dir dein',
+  closingKeep: 'KI-Gedächtnis',
+  closingTail: ' zurück.',
   closingNote: 'Kostenlos. Quelloffen. Privat.',
   closingAction: 'Wo funktioniert bleib?',
   closingCompatibility: 'Vorschau der Browser-Erweiterung',
@@ -32,7 +35,9 @@ const copy = lang === 'de' ? {
   answerLead: 'With ',
   answerTail: ', you do.',
   wallet: 'Your memory wallet',
-  closing: 'Own your AI memory.',
+  closingLead: 'Own your AI memory.',
+  closingKeep: '',
+  closingTail: '',
   closingNote: 'Free. Open source. Private.',
   closingAction: 'See where bleib works',
   closingCompatibility: 'Browser extension preview',
@@ -63,7 +68,7 @@ const copy = lang === 'de' ? {
   <section class="restart-closing" aria-labelledby="closing-title">
     <div class="restart-frame">
       <span class="closing-mark" data-fx data-closing-mark aria-hidden="true"><Mark size={56} blink /></span>
-      <h2 id="closing-title">{copy.closing}</h2>
+      <h2 id="closing-title">{copy.closingLead}{copy.closingKeep && <>{' '}<br /><span class="closing-keep">{copy.closingKeep}</span>{copy.closingTail}</>}</h2>
       <p class="restart-closing-note">{copy.closingNote}</p>
       {INSTALL.launched
         ? <LaunchCta {lang} />
@@ -107,6 +112,7 @@ const copy = lang === 'de' ? {
     vertical-align: -.12em;
   }
 
+  .closing-keep { white-space: nowrap; }
   .closing-mark {
     display: block;
     inline-size: clamp(2.875rem, 4vw, 3.5rem);
