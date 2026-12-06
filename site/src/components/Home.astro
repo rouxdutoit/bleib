@@ -23,9 +23,9 @@ const copy = lang === 'de' ? {
   answerTail: ' gehört es dir.',
   wallet: 'Dein Wallet für Erinnerungen',
   // Two lines on every width; the compound never breaks at its hyphen.
-  closingLead: 'Hol dir dein',
+  closingLead: 'Dein ',
   closingKeep: 'KI-Gedächtnis',
-  closingTail: ' zurück.',
+  closingTail: 'gehört dir.',
   closingNote: 'Kostenlos. Quelloffen. Privat.',
   closingAction: 'Wo funktioniert bleib?',
   closingCompatibility: 'Vorschau der Browser-Erweiterung',
@@ -68,7 +68,7 @@ const copy = lang === 'de' ? {
   <section class="restart-closing" aria-labelledby="closing-title">
     <div class="restart-frame">
       <span class="closing-mark" data-fx data-closing-mark aria-hidden="true"><Mark size={56} blink /></span>
-      <h2 id="closing-title">{copy.closingLead}{copy.closingKeep && <>{' '}<br /><span class="closing-keep">{copy.closingKeep}</span>{copy.closingTail}</>}</h2>
+      <h2 id="closing-title">{copy.closingLead}{copy.closingKeep && <span class="closing-keep">{copy.closingKeep}</span>}{copy.closingTail && <>{' '}<br />{copy.closingTail}</>}</h2>
       <p class="restart-closing-note">{copy.closingNote}</p>
       {INSTALL.launched
         ? <LaunchCta {lang} />
