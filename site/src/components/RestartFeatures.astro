@@ -224,6 +224,8 @@ const sheets: ReadonlyArray<{ id: Sheet; title: string; intro?: string; note?: s
 
   @media (width < 48rem) {
     .feature-stage { min-block-size: clamp(18.75rem, 52vw, 23.75rem); }
+    /* Phones: the grey detail goes on its own line under the bold title, with no extra space. */
+    .feature-caption p { display: block; }
   }
 
   @media (forced-colors: active) {
