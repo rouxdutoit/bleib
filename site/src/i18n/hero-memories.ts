@@ -8,7 +8,6 @@ const memories = [
   ["You prefer short answers.", "Du magst kurze Antworten."],
   ["You’re quietly looking for a new job.", "Du suchst heimlich nach einem neuen Job."],
   ["You like a window seat on the train.", "Im Zug sitzt du am liebsten am Fenster."],
-  ["You’re lonely and looking for connection.", "Du fühlst dich einsam und suchst Anschluss."],
   ["Your sister calls on Sundays.", "Deine Schwester ruft sonntags an."],
   ["You take your coffee black.", "Du trinkst deinen Kaffee schwarz."],
   ["Your best friend is cheating on his wife.", "Dein bester Freund betrügt seine Frau."],

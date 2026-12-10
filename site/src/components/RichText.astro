@@ -17,5 +17,5 @@ const parts = text.split(LINK).map((part, i) => {
 {parts.map((p) => p.href ? <a class="inline-link" href={p.href}><span class="lbl">{p.text}</span></a> : p.text)}
 
 <style>
-  .inline-link { font-weight: 600; color: inherit; text-decoration: none; }
+  .inline-link { font-weight: var(--type-weight-semibold); color: inherit; text-decoration: none; }
 </style>

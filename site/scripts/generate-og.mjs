@@ -122,6 +122,8 @@ try {
   if (!homeOnly) {
     await render('/', null);
     await save(new URL('og.png', output));
+    await mkdir(new URL('og/', output), { recursive: true });
+    await save(new URL('og/bleib-dark-v6.png', output));
   }
 
   await mkdir(new URL('og/', output), { recursive: true });

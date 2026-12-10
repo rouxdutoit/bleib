@@ -1,5 +1,6 @@
 import { GITHUB_URL, type Lang, type RouteKey } from './strings';
 import type { IconName } from '../components/icons';
+import { memoryComparison, type Comparison } from './comparison';
 import { INSTALL } from '../config/install';
 
 /**
@@ -8,7 +9,7 @@ import { INSTALL } from '../config/install';
  *   p       paragraph            list   bullet list         code   command line
  *   never   icon list with hairlines (commitments)          rows   key / value list
  *   tiles   two-up tiles with an optional tag               address  postal lines
- *   compare a checklist: what bleib does, each with a tick (no claims about other products)
+ *   compare approaches to AI memory with links to product documentation
  *   commands terminal lines as pills, each with a Copy button
  *   memory  a sample of what an AI remembers: grouped details, each with the everyday question it came from
  */
@@ -24,8 +25,7 @@ export type Block =
   | { tiles: Tile[] }
   | { refs: { name: string; href: string; v: string }[] }
   | { commands: string[] }
-  | { compare: { head: string; yes: string; rows: string[] } }
-  | { plans: PlansBlock }
+  | { compare: Comparison }
   | { memory: MemoryBlock };
 
 /** Why bleib: a made-up person's AI memory (components/MemorySample.astro). Always labelled as a sample. */
@@ -39,18 +39,8 @@ export interface MemoryBlock {
   groups: { h: string; items: { t: string; q: string }[] }[];
 }
 
-/** Launch-day plans on Pricing (components/Plans.astro). */
-export interface PlansBlock {
-  free: { name: string; price: string; per: string; points: string[] };
-  /** No paywall on the site: prices as information, and `how` says the trial starts in the app. */
-  paid: { name: string; price: string; per: string; alt: string; lede: string; points: string[]; how: string };
-}
-
 export interface Section {
   id?: string;
-  /** 'before': until the paid plan exists; 'paid': once it does (config/install.ts `launched` and `connectors`,
-   *  through the launch configuration). Unset: always. */
-  when?: 'before' | 'paid';
   h: string;
   blocks: Block[];
   visual?: 'memory-off';
@@ -63,7 +53,7 @@ interface DocPage {
   /** Hub links shown under the intro (How it works). */
   hub?: { to: RouteKey; t: string; d: string; icon: IconName }[];
   cta?: { label: string; href: string };
-  visual?: 'wallet' | 'portability' | 'permissions' | 'receipt';
+  visual?: 'import' | 'portability' | 'private' | 'receipt';
   sections: Section[];
 }
 
@@ -159,11 +149,11 @@ const en: Docs = {
   },
   how: {
     title: 'How it works',
-    visual: 'wallet',
+    visual: 'import',
     description: 'Keep your memory on your device and share only what each request needs.',
     intro: [
       'bleib keeps your memory on your device. Each AI gets only what it needs for the request.',
-      'bleib is in development.',
+      'bleib is in development. See [Works with](/works-with/) for browser support and desktop pilot status.',
     ],
     hub: [
       { to: 'permissions', t: 'Permissions', d: 'When bleib asks before sharing.', icon: 'check' },
@@ -193,7 +183,7 @@ const en: Docs = {
         h: 'Switch their memory off',
         blocks: [
           { p: 'Once your memories are in your bleib, you can switch off the memory in ChatGPT, Claude and Gemini. After your one tap, bleib brings that AI’s memory settings to the front and switches it off there while you watch, then checks that it’s really off. If the page has changed, bleib points at the switch and you switch it off yourself.' },
-          { p: 'Bring your memories in first, so nothing is lost. Switching off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.' },
+          { p: 'Import copies what the provider makes available; it does not delete the original records. Switching off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.' },
         ],
       },
       {
@@ -226,20 +216,11 @@ const en: Docs = {
       },
       {
         id: 'compare',
-        h: 'What bleib does',
-        blocks: [{
-          compare: {
-            head: 'bleib',
-            yes: 'Yes',
-            rows: [
-              'One memory for ChatGPT, Claude and Gemini',
-              'Encrypted on your device',
-              'You choose per chat',
-              'A receipt for every share',
-              'Free and open source',
-            ],
-          },
-        }],
+        h: 'How bleib compares',
+        blocks: [
+          { p: 'If you only use ChatGPT, you can turn off its built-in memory and keep using ChatGPT. The memories you choose to keep live in your own bleib wallet. When a detail is useful, you decide what goes into the chat.' },
+          { compare: memoryComparison('en') },
+        ],
       },
       {
         id: 'recovery',
@@ -252,10 +233,10 @@ const en: Docs = {
     title: 'Works with your AI',
     visual: 'portability',
     description: 'Use your memory in ChatGPT, Claude and Gemini.',
-    intro: ['The bleib browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later, on a computer. Passkeys in Firefox need version 150 or later. It works on recognised pages on these three sites, and it works in the EU.'],
+    intro: ['The browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later on a computer. Passkeys in Firefox require version 150 or later. Desktop MCP connections are in pilot; neither is a public release yet.'],
     sections: [
       {
-        h: 'In your browser',
+        h: 'In development: browser extension',
         blocks: [
           {
             tiles: [
@@ -275,7 +256,7 @@ const en: Docs = {
   },
   permissions: {
     title: 'Permissions',
-    visual: 'permissions',
+    visual: 'private',
     description: 'Choose what each AI can get from your memory.',
     intro: ['bleib checks what a request needs on your device and suggests only the relevant minimum. Nothing goes into a chat until you add it.'],
     sections: [
@@ -351,7 +332,7 @@ const en: Docs = {
   },
   security: {
     title: 'Security and privacy',
-    visual: 'wallet',
+    visual: 'import',
     description: 'How bleib keeps your memory yours: encryption, passkeys, receipts and backups, in plain words.',
     intro: ['Nobody can take your memory from you. It lives on your device, encrypted, and bleib works without a server of ours. Every share leaves a receipt.'],
     cta: { label: 'Report a vulnerability', href: SECURITY_MAIL },
@@ -397,9 +378,22 @@ const en: Docs = {
   developers: {
     title: 'Developers',
     description: 'Connect AI apps on your computer, MCP and open formats.',
-    intro: ['bleib is free, open source and in development. It starts as a browser extension. AI apps on your computer can connect through MCP, in pilot.'],
+    intro: ['bleib gives you an encrypted wallet for your AI memories. You decide what to keep and what each app can see. bleib is free, open source and in development. For current browser and desktop integration status, see [Works with](/works-with/).'],
     cta: { label: 'View on GitHub', href: GITHUB_URL },
     sections: [
+      {
+        id: 'roadmap',
+        h: 'Development timeline',
+        blocks: [
+          { p: 'Here’s what we’re testing now and what needs to happen before the first public release.' },
+          { rows: [
+            { k: 'In development', v: 'Prepare the Chrome and Firefox builds to import memories, suggest details in drafts, ask before sharing private details and record what was added. The first providers are ChatGPT, Claude and Gemini.' },
+            { k: 'Four-week pilot', v: 'Invite 20 people to try bleib in English or German with an AI they already use. We’ll see whether they can bring a copy of their memories into their own wallet, choose what to keep or share, and restore the wallet with their backup and recovery kit.' },
+            { k: 'First public release', v: 'Test the signed builds on the live ChatGPT, Claude and Gemini sites and restore a wallet into a fresh browser profile. Release follows security sign-off and store approval.' },
+            { k: 'Exploring', v: 'Use pilot feedback to decide whether to test phone access or encrypted sync across devices. The desktop MCP pilot will guide which apps to support next.' },
+          ] },
+        ],
+      },
       // Once @bleib/wallet is on npm (INSTALL.walletCli), the desktop apps connect with one line instead.
       INSTALL.walletCli ? {
         h: 'Connect your desktop AI apps',
@@ -484,71 +478,11 @@ const en: Docs = {
   },
   pricing: {
     title: 'Pricing',
-    description: 'The extension is free and stays free. A paid plan for every AI app and your phone is coming.',
-    intro: ['bleib is free and open source. Your memory, AI connections, permissions, receipts, imports and backups are free.'],
+    description: 'bleib is free for individuals for life. Businesses pay for licences.',
+    intro: ['Free for individuals. Forever.'],
     sections: [
-      {
-        when: 'paid',
-        h: 'Plans',
-        blocks: [{
-          plans: {
-            free: {
-              name: 'Free',
-              price: '€0',
-              per: 'forever',
-              points: ['The extension for Chrome, Edge and Firefox', 'ChatGPT, Claude and Gemini on the web', 'One AI app, such as ChatGPT on your phone', 'Receipts, backups and export'],
-            },
-            paid: {
-              name: 'bleib everywhere',
-              price: '€40',
-              per: 'a year',
-              alt: 'or €5 a month',
-              lede: 'bleib inside every AI app, and on your phone.',
-              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', 'Encrypted on your device. Only your key opens it'],
-              how: 'Try it free for 14 days in bleib, no card needed. bleib asks when you first use it.',
-            },
-          },
-        }],
-      },
-      {
-        when: 'paid',
-        h: 'Where your memory goes',
-        blocks: [{ list: [
-          'In the extension: your memory never reaches our servers. bleib adds what you allow to the chat, on your computer.',
-          'In AI apps: your memory is encrypted on your device, and only your key opens it. When you connect an AI, the selection you approve for it is stored encrypted for that connection until you disconnect. A bleib server reads it only to hand it to that AI, and each handover leaves a receipt, encrypted for your wallet and kept until you delete your account.',
-          'Either way, each AI gets the least it needs, and you get a receipt. Free never limits your privacy.',
-        ] }],
-      },
-      {
-        when: 'paid',
-        h: 'Our promises',
-        blocks: [
-          { never: [
-            'The extension stays free, forever.',
-            'We give you 60 days’ notice before any price change.',
-            'Your 14-day trial needs no card.',
-            'If you stop paying, your export keeps working.',
-          ] },
-        ],
-      },
-      {
-        when: 'before',
-        h: 'Coming: bleib everywhere',
-        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your memory stays encrypted on your device, and only your key opens it. When you connect an AI app, the selection you approve for it will be stored encrypted for that connection until you disconnect. A bleib server will read it only to hand it to that AI. Each AI gets the least it needs, and each handover leaves a receipt, encrypted for your wallet and kept until you delete your account.' }],
-      },
-      {
-        when: 'before',
-        h: 'Our promises',
-        blocks: [
-          { p: 'When the paid plan comes, we promise:' },
-          { never: [
-            'The extension will stay free, forever.',
-            'We’ll give you 60 days’ notice before any price change.',
-            'You’ll get a 14-day trial, with no card needed.',
-            'If you stop paying, your export will keep working.',
-          ] },
-        ],
-      },
+      { h: 'Individuals — free forever', blocks: [{ p: 'Personal use includes memory ownership, control, import, sharing and recovery. Availability depends on the integration; see [Works with](/works-with/) for its current status.' }] },
+      { h: 'Business licences', blocks: [{ p: 'Businesses pay for licences. Details are being worked out.' }] },
     ],
   },
   privacy: {
@@ -827,11 +761,11 @@ const de: Docs = {
   },
   how: {
     title: 'So funktioniert’s',
-    visual: 'wallet',
+    visual: 'import',
     description: 'Dein Gedächtnis bleibt auf deinem Gerät. Du teilst nur, was die KI für die Anfrage braucht.',
     intro: [
       'bleib bewahrt dein Gedächtnis auf deinem Gerät auf. Jede KI bekommt nur das, was sie für die jeweilige Anfrage braucht.',
-      'bleib ist in Entwicklung.',
+      'bleib ist in Entwicklung. Unter [Kompatibilität](/de/kompatibilitaet/) findest du den Stand für Browser und Desktop-Pilot.',
     ],
     hub: [
       { to: 'permissions', t: 'Berechtigungen', d: 'Wann bleib dich vor dem Teilen fragt.', icon: 'check' },
@@ -861,7 +795,7 @@ const de: Docs = {
         h: 'Schalte ihr Gedächtnis aus',
         blocks: [
           { p: 'Sind deine Erinnerungen in deinem bleib, kannst du das Gedächtnis in ChatGPT, Claude und Gemini ausschalten. Nach deinem einen Tipp holt bleib die Gedächtnis-Einstellungen der KI nach vorn und schaltet es dort vor deinen Augen aus, dann prüft bleib, ob es wirklich aus ist. Hat sich die Seite geändert, zeigt bleib dir den Schalter, und du schaltest es selbst aus.' },
-          { p: 'Hol deine Erinnerungen zuerst in dein bleib, dann geht nichts verloren. Ausschalten ist nicht löschen: Was die KI schon gespeichert hat, bleibt dort in deinem Konto, bis du es in ihren Einstellungen löschst. bleib löscht nie etwas für dich.' },
+          { p: 'Der Import kopiert, was der Anbieter verfügbar macht; die Originale werden nicht gelöscht. Ausschalten ist nicht löschen: Was die KI schon gespeichert hat, bleibt dort in deinem Konto, bis du es in ihren Einstellungen löschst. bleib löscht nie etwas für dich.' },
         ],
       },
       {
@@ -894,20 +828,11 @@ const de: Docs = {
       },
       {
         id: 'compare',
-        h: 'Was bleib macht',
-        blocks: [{
-          compare: {
-            head: 'bleib',
-            yes: 'Ja',
-            rows: [
-              'Ein Gedächtnis für ChatGPT, Claude und Gemini',
-              'Verschlüsselt auf deinem Gerät',
-              'Du entscheidest pro Chat',
-              'Ein Beleg für jede Freigabe',
-              'Kostenlos und quelloffen',
-            ],
-          },
-        }],
+        h: 'bleib im Vergleich',
+        blocks: [
+          { p: 'Wenn du nur ChatGPT nutzt, kannst du dort das Gedächtnis ausschalten und wie gewohnt weiterchatten. Die Erinnerungen, die du behalten möchtest, liegen in deinem eigenen bleib-Wallet. Wenn eine Angabe nützlich ist, entscheidest du, was in den Chat kommt.' },
+          { compare: memoryComparison('de') },
+        ],
       },
       {
         id: 'recovery',
@@ -920,10 +845,10 @@ const de: Docs = {
     title: 'Funktioniert mit deiner KI',
     visual: 'portability',
     description: 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
-    intro: ['Die Browser-Erweiterung ist in Entwicklung, für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer. Passkeys in Firefox brauchen Version 150 oder neuer. Sie funktioniert auf Seiten dieser drei Anbieter, die bleib erkennt, auch in der EU.'],
+    intro: ['Die Browser-Erweiterung für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer ist in Entwicklung. Passkeys in Firefox brauchen Version 150 oder neuer. Desktop-Verbindungen über MCP sind im Pilotbetrieb; beide sind noch nicht öffentlich veröffentlicht.'],
     sections: [
       {
-        h: 'Im Browser',
+        h: 'In Entwicklung: Browser-Erweiterung',
         blocks: [
           {
             tiles: [
@@ -943,7 +868,7 @@ const de: Docs = {
   },
   permissions: {
     title: 'Berechtigungen',
-    visual: 'permissions',
+    visual: 'private',
     description: 'Entscheide, was jede KI aus deinem Gedächtnis sehen darf.',
     intro: ['bleib prüft auf deinem Gerät, was eine Anfrage braucht, und schlägt nur das Nötige vor. In einen Chat kommt nichts, bevor du es hinzufügst.'],
     sections: [
@@ -1019,7 +944,7 @@ const de: Docs = {
   },
   security: {
     title: 'Sicherheit und Datenschutz',
-    visual: 'wallet',
+    visual: 'import',
     description: 'Wie bleib dein Gedächtnis bei dir hält: Verschlüsselung, Passkeys, Belege und Sicherungen, in einfachen Worten.',
     intro: ['Niemand kann dir dein Gedächtnis nehmen. Es liegt verschlüsselt auf deinem Gerät, und bleib funktioniert ohne einen Server von uns. Jede Freigabe hinterlässt einen Beleg.'],
     cta: { label: 'Sicherheitslücke melden', href: SECURITY_MAIL },
@@ -1065,9 +990,22 @@ const de: Docs = {
   developers: {
     title: 'Für Entwickler',
     description: 'KI-Apps auf deinem Rechner verbinden, MCP und offene Formate.',
-    intro: ['bleib ist kostenlos, quelloffen und in Entwicklung. Es startet als Browser-Erweiterung. KI-Apps auf deinem Rechner können sich über MCP verbinden, im Pilotbetrieb.'],
+    intro: ['Mit bleib gehören deine KI-Erinnerungen dir. Du bewahrst sie in einem verschlüsselten Wallet auf und entscheidest, was du behältst und was jede App sehen darf. bleib ist kostenlos, quelloffen und in Entwicklung. Den Stand für Browser und Desktop findest du unter [Kompatibilität](/de/kompatibilitaet/).'],
     cta: { label: 'Auf GitHub anzeigen', href: GITHUB_URL },
     sections: [
+      {
+        id: 'roadmap',
+        h: 'Entwicklungsfahrplan',
+        blocks: [
+          { p: 'Das testen wir gerade, und diese Schritte stehen vor der ersten öffentlichen Version an.' },
+          { rows: [
+            { k: 'In Entwicklung', v: 'Wir bereiten die Erweiterung für Chrome und Firefox vor. Sie importiert Erinnerungen, schlägt Angaben im Entwurf vor, fragt vor der Freigabe privater Angaben nach und hält fest, was sie eingefügt hat. Den Anfang machen ChatGPT, Claude und Gemini.' },
+            { k: 'Vier Wochen Pilotbetrieb', v: 'Wir laden 20 Personen ein, bleib auf Deutsch oder Englisch mit einer KI zu testen, die sie bereits nutzen. Wir prüfen, ob sie eine Kopie ihrer Erinnerungen ins eigene Wallet holen, selbst wählen, was sie behalten oder teilen, und ihr Wallet mit Sicherung und Wiederherstellungspaket wiederherstellen können.' },
+            { k: 'Erste öffentliche Version', v: 'Wir testen die signierte Erweiterung direkt auf den Websites von ChatGPT, Claude und Gemini und stellen ein Wallet in einem neuen Browserprofil wieder her. Die Veröffentlichung folgt nach der Sicherheitsprüfung und der Freigabe durch die Browser-Stores.' },
+            { k: 'In Prüfung', v: 'Die Rückmeldungen aus dem Pilotbetrieb helfen uns zu entscheiden, ob wir den Zugriff vom Handy oder verschlüsselte Synchronisierung zwischen Geräten testen. Der MCP-Pilot zeigt, welche Desktop-Apps wir als Nächstes unterstützen sollten.' },
+          ] },
+        ],
+      },
       // Once @bleib/wallet is on npm (INSTALL.walletCli), the desktop apps connect with one line instead.
       INSTALL.walletCli ? {
         h: 'KI-Apps auf deinem Rechner verbinden',
@@ -1152,71 +1090,11 @@ const de: Docs = {
   },
   pricing: {
     title: 'Preise',
-    description: 'Die Erweiterung ist kostenlos und bleibt es. Ein Bezahltarif für jede KI-App und dein Handy kommt später.',
-    intro: ['bleib ist kostenlos und quelloffen. Dein Gedächtnis, KI-Verbindungen, Berechtigungen, Belege, Importe und Sicherungen sind kostenlos.'],
+    description: 'Für Privatpersonen ist bleib dauerhaft kostenlos. Unternehmen zahlen für Lizenzen.',
+    intro: ['Für Privatpersonen kostenlos. Für immer.'],
     sections: [
-      {
-        when: 'paid',
-        h: 'Tarife',
-        blocks: [{
-          plans: {
-            free: {
-              name: 'Kostenlos',
-              price: '0 €',
-              per: 'für immer',
-              points: ['Die Erweiterung für Chrome, Edge und Firefox', 'ChatGPT, Claude und Gemini im Web', 'Eine KI-App, etwa ChatGPT auf deinem Handy', 'Belege, Sicherungen und Export'],
-            },
-            paid: {
-              name: 'bleib überall',
-              price: '40 €',
-              per: 'im Jahr',
-              alt: 'oder 5 € im Monat',
-              lede: 'bleib in jeder KI-App und auf deinem Handy.',
-              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', 'Auf deinem Gerät verschlüsselt. Nur dein Schlüssel öffnet es'],
-              how: 'Teste es 14 Tage kostenlos in bleib, ohne Karte. bleib fragt, wenn du es zum ersten Mal nutzt.',
-            },
-          },
-        }],
-      },
-      {
-        when: 'paid',
-        h: 'Wohin dein Gedächtnis geht',
-        blocks: [{ list: [
-          'In der Erweiterung: Dein Gedächtnis erreicht unsere Server nie. bleib fügt, was du erlaubst, auf deinem Computer in den Chat ein.',
-          'In KI-Apps: Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. Verbindest du eine KI, wird die Auswahl, die du für sie freigibst, für diese Verbindung verschlüsselt gespeichert, bis du die Verbindung trennst. Ein bleib-Server liest sie nur, um sie dieser KI zu übergeben, und jede Übergabe hinterlässt einen Beleg, für dein Wallet verschlüsselt und gespeichert, bis du dein Konto löschst.',
-          'So oder so bekommt jede KI das Wenigste, was sie braucht, und du bekommst einen Beleg. Kostenlos heißt nie weniger Privatsphäre.',
-        ] }],
-      },
-      {
-        when: 'paid',
-        h: 'Unsere Versprechen',
-        blocks: [
-          { never: [
-            'Die Erweiterung bleibt kostenlos, für immer.',
-            'Vor jeder Preisänderung sagen wir dir 60 Tage vorher Bescheid.',
-            'Für deine 14 Tage zum Testen brauchst du keine Karte.',
-            'Wenn du nicht mehr zahlst, funktioniert dein Export weiter.',
-          ] },
-        ],
-      },
-      {
-        when: 'before',
-        h: 'Bald: bleib überall',
-        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gedächtnis bleibt auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. Verbindest du eine KI-App, wird die Auswahl, die du für sie freigibst, für diese Verbindung verschlüsselt gespeichert, bis du die Verbindung trennst. Ein bleib-Server wird sie nur lesen, um sie dieser KI zu übergeben. Jede KI bekommt das Wenigste, was sie braucht, und jede Übergabe hinterlässt einen Beleg, für dein Wallet verschlüsselt und gespeichert, bis du dein Konto löschst.' }],
-      },
-      {
-        when: 'before',
-        h: 'Unsere Versprechen',
-        blocks: [
-          { p: 'Wenn der Bezahltarif kommt, versprechen wir:' },
-          { never: [
-            'Die Erweiterung wird kostenlos bleiben, für immer.',
-            'Vor jeder Preisänderung werden wir dir 60 Tage vorher Bescheid sagen.',
-            'Du wirst 14 Tage ohne Karte testen können.',
-            'Wenn du nicht mehr zahlst, wird dein Export weiter funktionieren.',
-          ] },
-        ],
-      },
+      { h: 'Privatpersonen — dauerhaft kostenlos', blocks: [{ p: 'Für die persönliche Nutzung sind Eigentum und Kontrolle über Erinnerungen, Import, Teilen und Wiederherstellung kostenlos. Was bereits verfügbar ist, steht unter [Kompatibilität](/de/kompatibilitaet/).' }] },
+      { h: 'Lizenzen für Unternehmen', blocks: [{ p: 'Unternehmen zahlen für Lizenzen. Die Einzelheiten stehen noch nicht fest.' }] },
     ],
   },
   privacy: {

@@ -16,18 +16,9 @@ const site = Astro.site ?? new URL('https://bleib.dev');
 const pageTitle = title ? `${title} · bleib` : s.meta.title;
 const desc = description ?? s.meta.description;
 const shareTitle = title ? pageTitle : s.launch.shareText;
-// Dedicated cards show the visible heading. Other pages use the localized site card.
-const cards: Partial<Record<RouteKey, string>> = { home: 'home', privacy: 'privacy', appPrivacy: 'app-privacy', receipts: 'receipts' };
-const card = cards[page] ?? 'site';
-const tagline = s.meta.title.replace(/^bleib:\s*/, '');
-const cardText = page === 'home' ? s.hero.title.join(' ')
-  : card !== 'site' && title ? title
-  : tagline.charAt(0).toLocaleUpperCase(lang) + tagline.slice(1);
-const cardCaption = card !== 'home' && card !== 'site' && description ? description : s.hero.sub[0];
-const shareImage = new URL(`/og/${card}-${lang}.png?v=5`, site).href;
-const shareAlt = lang === 'de'
-  ? `bleib-Logo mit „${cardText}“${card === 'home' ? '' : ` und „${cardCaption}“`}`
-  : `The bleib logo with “${cardText}”${card === 'home' ? '' : ` and “${cardCaption}”`}`;
+// A single language-neutral, dark card keeps every public route consistent.
+const shareImage = new URL('/og/bleib-dark-v6.png', site).href;
+const shareAlt = lang === 'de' ? 'bleib-Logo auf dunklem Hintergrund' : 'bleib logo on a dark background';
 const shareWidth = 1200;
 const shareHeight = 630;
 const canonical = new URL(routes[page][lang], site).href;
@@ -87,8 +78,8 @@ const pageSchema = {
         <meta property="og:title" content={shareTitle} />
         <meta property="og:description" content={desc} />
         <meta property="og:url" content={canonical} />
-        <meta property="og:locale" content={lang === 'de' ? 'de_DE' : 'en_GB'} />
-        <meta property="og:locale:alternate" content={lang === 'de' ? 'en_GB' : 'de_DE'} />
+        <meta property="og:locale" content={lang === 'de' ? 'de_DE' : 'en_US'} />
+        <meta property="og:locale:alternate" content={lang === 'de' ? 'en_US' : 'de_DE'} />
         <meta property="og:image" content={shareImage} />
         <meta property="og:image:type" content="image/png" />
         <meta property="og:image:width" content={String(shareWidth)} />

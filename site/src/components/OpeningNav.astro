@@ -514,7 +514,7 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
     border-radius: .875rem;
     color: inherit;
     font-size: 1.375rem;
-    font-weight: 500;
+    font-weight: var(--type-weight-medium);
     line-height: 1.2;
     letter-spacing: -.012em;
     text-decoration: none;
@@ -539,7 +539,7 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
     padding-inline-start: .75rem;
   }
   .opening-menu-action:has(> [hidden]) { display: none; }
-  .opening-menu-action :global(.cta-button) { min-block-size: 3rem; padding-inline: 1.375rem; font-size: 1.0625rem; }
+  .opening-menu-action :global(.cta-button) { min-block-size: 3rem; padding-inline: 1.375rem; }
 
   /* Phones: the drawer covers the screen, and the page doesn't scroll behind it. */
   @media (width < 48rem) {
@@ -568,9 +568,9 @@ const closeLabel = lang === 'de' ? 'Menü schließen' : 'Close menu';
       -webkit-mask-position: 100% 0;
       mask-position: 100% 0;
     }
-    .opening-menu-links a { gap: .875rem; min-block-size: 2.875rem; padding: .375rem .75rem; border-radius: .625rem; font-size: 1.0625rem; letter-spacing: -.006em; }
+    .opening-menu-links a { gap: .875rem; min-block-size: 2.875rem; padding: .375rem .75rem; border-radius: .625rem; font-size: var(--type-ui-size); letter-spacing: -.006em; }
     .opening-menu-symbol { inline-size: 1.25rem; block-size: 1.25rem; }
-    .opening-menu-action :global(.cta-button) { min-block-size: 2.75rem; padding-inline: 1.125rem; font-size: 1rem; }
+    .opening-menu-action :global(.cta-button) { min-block-size: 2.75rem; padding-inline: 1.125rem; }
   }
 
   /* Opening: the page blurs into the glass while the rows sharpen and drift in from the right. Closing reverses it. */

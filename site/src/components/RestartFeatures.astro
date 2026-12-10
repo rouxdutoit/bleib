@@ -127,16 +127,16 @@ const sheets: ReadonlyArray<{ id: Sheet; title: string; intro?: string; note?: s
   .feature-caption {
     min-inline-size: 0;
     color: var(--muted);
-    font-size: var(--restart-body-size);
-    line-height: var(--restart-body-leading);
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-leading);
     text-wrap: pretty;
   }
 
   .feature-eyebrow {
     display: block;
     margin-block-end: .375rem;
-    font-size: .8125rem;
-    font-weight: 500;
+    font-size: var(--type-label-size);
+    font-weight: var(--type-weight-medium);
     line-height: 1.4;
   }
 
@@ -148,7 +148,7 @@ const sheets: ReadonlyArray<{ id: Sheet; title: string; intro?: string; note?: s
 
   .feature-caption h3 {
     color: var(--ink);
-    font-weight: 550;
+    font-weight: var(--type-weight-semibold);
   }
 
   #memory-import, #restart-portability-title { scroll-margin-block-start: 7rem; }
