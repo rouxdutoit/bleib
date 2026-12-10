@@ -13,7 +13,25 @@
   --capsule: 999px;
   --button-radius: var(--capsule);
   /* Every labelled button uses one weight, the app's --type-button (medium). */
-  --type-button: 500;
+  --type-button: var(--type-weight-medium);
+
+  /* Editorial typography and the compact sizes used by controls and demos. */
+  --type-display-size: clamp(2rem, 1.75rem + 1vw, 2.5rem);
+  --type-display-leading: 1.16;
+  --type-display-tracking: -.03em;
+  --type-section-size: clamp(1.375rem, 1.25rem + .45vw, 1.625rem);
+  --type-section-leading: 1.25;
+  --type-body-size: clamp(1.125rem, 1.08rem + .2vw, 1.25rem);
+  --type-body-leading: 1.45;
+  --type-ui-size: 1.0625rem;
+  --type-control-size: 1rem;
+  --type-compact-size: .9375rem;
+  --type-small-size: .875rem;
+  --type-label-size: .8125rem;
+  --type-caption-size: .75rem;
+  --type-weight-regular: 400;
+  --type-weight-medium: 500;
+  --type-weight-semibold: 600;
   /* The main call to action: bleib's warm near-black with warm-white words; swapped in dark. 16.1:1 either way. */
   --cta-primary-fill: #191817;
   --cta-primary-ink: #f6f4f0;
@@ -69,7 +87,8 @@ body {
   background: var(--page);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 17px;
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-weight-regular);
   line-height: 1.5;
   font-feature-settings: 'ss01', 'cv11';
   -webkit-font-smoothing: antialiased;
@@ -170,7 +189,7 @@ input {
   color: var(--btn-ink);
   border-radius: 999px;
   text-decoration: none;
-  font-weight: 500;
+  font-weight: var(--type-weight-medium);
 }
 .skip:focus {
   top: 12px;
@@ -179,19 +198,19 @@ input {
 h1,
 h2,
 h3 {
-  font-weight: 400;
+  font-weight: var(--type-weight-regular);
   margin: 0;
 }
 
 .h2 {
-  font-size: clamp(30px, 3vw, 40px);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  font-weight: 600;
+  font-size: var(--type-display-size);
+  line-height: var(--type-display-leading);
+  letter-spacing: var(--type-display-tracking);
+  font-weight: var(--type-weight-medium);
 }
 
 .lead {
-  font-size: 17px;
+  font-size: var(--type-ui-size);
   line-height: 1.5;
   color: var(--muted);
   max-width: 36ch;
@@ -206,7 +225,7 @@ h3 {
   padding: 10px 20px;
   border-radius: var(--button-radius);
   border: 0;
-  font-size: 15px;
+  font-size: var(--type-compact-size);
   font-weight: var(--type-button);
   letter-spacing: -0.01em;
   text-decoration: none;
@@ -318,10 +337,10 @@ h3 {
   margin-inline: auto;
 }
 
-.t-headline { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.025em; }
-.t-body { font-size: 17px; line-height: 22px; font-weight: 400; letter-spacing: -0.025em; }
-.t-sub { font-size: 15px; line-height: 20px; font-weight: 400; letter-spacing: -0.015em; }
-.t-foot { font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: -0.006em; }
+.t-headline { font-size: var(--type-ui-size); line-height: 1.294; font-weight: var(--type-weight-semibold); letter-spacing: -0.025em; }
+.t-body { font-size: var(--type-ui-size); line-height: 1.294; font-weight: var(--type-weight-regular); letter-spacing: -0.025em; }
+.t-sub { font-size: var(--type-compact-size); line-height: 1.333; font-weight: var(--type-weight-regular); letter-spacing: -0.015em; }
+.t-foot { font-size: var(--type-label-size); line-height: 1.385; font-weight: var(--type-weight-regular); letter-spacing: -0.006em; }
 .c-2 { color: var(--label-2); }
 
 @media (max-width: 767px) {
@@ -330,3 +349,8 @@ h3 {
     padding: 16px;
   }
 }
+
+/* Editorial links only; navigation and action pills retain their normal state. */
+:root { --visited-link: #514d76; }
+:root[data-theme='dark'] { --visited-link: #c4bee5; }
+:is(.doc-intro, .sec-c, .sheet-text) a:visited { color: var(--visited-link); }

@@ -18,20 +18,22 @@ const copy = lang === 'de' ? {
   group: 'KI-Erinnerungen',
   ready: 'Bereit zum Import',
   importing: 'Wird aus {ai} importiert',
-  done: `Aus ${sources.length} Assistenten importiert`,
+  done: 'In bleib importiert',
+  imported: 'Importiert',
   summary: `Beispiel: bleib kopiert ${sources[0].count} Erinnerungen aus ChatGPT, ${sources[1].count} aus Gemini und ${sources[2].count} aus Claude in dein verschlüsseltes Wallet. Insgesamt ${total} Erinnerungen an einem Ort. Die Originale bleiben bei den Anbietern.`,
 } : {
   memories: 'Memories',
   group: 'AI memories',
   ready: 'Ready to import',
   importing: 'Importing from {ai}',
-  done: `Imported from ${sources.length} assistants`,
+  done: 'Imported to bleib',
+  imported: 'Imported',
   summary: `Example: bleib copies ${sources[0].count} memories from ChatGPT, ${sources[1].count} from Gemini and ${sources[2].count} from Claude into your encrypted wallet. All ${total} in one place. The originals stay with each provider.`,
 };
 ---
 
 <figure class="settings-card import-tally" data-import-tally data-demo
-  data-ready={copy.ready} data-importing={copy.importing} data-done={copy.done}>
+  data-ready={copy.ready} data-importing={copy.importing} data-done={copy.done} data-imported={copy.imported}>
   <figcaption class="sr-only">{copy.summary}</figcaption>
   <p class="settings-heading" aria-hidden="true">{wallet.title}</p>
   <div class="settings-summary demo-row" aria-hidden="true">
@@ -45,7 +47,7 @@ const copy = lang === 'de' ? {
       <li class="demo-row">
         <span class="row-tile"><ProviderLogo {name} {lang} size={18} /></span>
         <p class="row-text"><span class="row-title">{name}</span><span class="row-sub">{copy.memories}</span></p>
-        <span class="row-end" data-import-source={count} data-name={name}>0</span>
+        <span class="row-end" data-import-source={count} data-name={name}>{copy.imported}</span>
       </li>
     ))}
   </ul>
@@ -54,7 +56,6 @@ const copy = lang === 'de' ? {
 <script>
   import { playDemo } from '../scripts/demo-player';
 
-  // Each assistant's memories are copied in turn; at zero its number means "left to import", not deleted.
   const transfer = 930;
   const interval = 980;
 
@@ -66,6 +67,8 @@ const copy = lang === 'de' ? {
 
     const counts = sources.map((source) => Number(source.dataset.importSource));
     const total = counts.reduce((sum, count) => sum + count, 0);
+    const importedLabel = example.dataset.imported ?? '';
+    const doneLabel = example.dataset.done ?? '';
     const render = (element: HTMLElement, value: number | string) => {
       const text = String(value);
       if (element.textContent !== text) element.textContent = text;
@@ -75,6 +78,11 @@ const copy = lang === 'de' ? {
       return Math.round(count * progress * progress * (3 - 2 * progress));
     };
     const duration = counts.length * interval;
+    const settle = () => {
+      render(wallet, total);
+      render(status, doneLabel);
+      sources.forEach((source) => render(source, importedLabel));
+    };
 
     playDemo(example, {
       reset() {
@@ -82,25 +90,19 @@ const copy = lang === 'de' ? {
         render(wallet, 0);
         render(status, example.dataset.ready ?? '');
       },
-      settle() {
-        sources.forEach((source) => render(source, 0));
-        render(wallet, total);
-        render(status, example.dataset.done ?? '');
-      },
-      steps: [
-        ...sources.map((source, index) => [index * interval, () =>
-          render(status, (example.dataset.importing ?? '').replace('{ai}', source.dataset.name ?? ''))] as const),
-        [duration, () => render(status, example.dataset.done ?? '')],
-      ],
+      settle,
+      steps: sources.map((source, index) => [index * interval, () =>
+        render(status, (example.dataset.importing ?? '').replace('{ai}', source.dataset.name ?? ''))] as const),
       tick(elapsed) {
         let imported = 0;
-        sources.forEach((source, index) => {
-          const done = moved(counts[index], elapsed - index * interval);
-          // bleib gains exactly what each assistant has finished copying.
-          imported += done;
-          render(source, counts[index] - done);
-        });
+        for (const [index, source] of sources.entries()) {
+          const count = counts[index];
+          const copied = moved(count, elapsed - index * interval);
+          imported += copied;
+          if (copied === count) render(source, importedLabel);
+        }
         render(wallet, imported);
+        if (imported === total) render(status, doneLabel);
       },
       duration,
     });

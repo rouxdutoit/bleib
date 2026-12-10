@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { docs, type Block } from '../src/i18n/pages';
-import { INSTALL } from '../src/config/install';
 import { routes, t, type Lang, type RouteKey } from '../src/i18n/strings';
 
 const languages = ['en', 'de'] as const;
@@ -60,12 +59,13 @@ function renderBlock(block: Block, site: URL) {
   if ('refs' in block) return bullets(block.refs.map(({ name, href, v }) =>
     `${link(name, href, site)}: ${v}`,
   ));
-  if ('plans' in block) {
-    const { free, paid } = block.plans;
-    return bullets([`${free.name}: ${free.price} ${free.per}. ${free.points.join('; ')}.`, `${paid.name}: ${paid.price} ${paid.per}, ${paid.alt}. ${paid.points.join('; ')}. ${paid.how}`]);
-  }
   if ('compare' in block) {
-    return bullets(block.compare.rows);
+    const { labels, rows } = block.compare;
+    return bullets(rows.map(({ name, href, description, source, cost, sourceStatus }) => [
+      `${link(name, href, site)}: ${description}`,
+      `  - ${labels.source}: ${labels.status[sourceStatus]}${source ? ` · ${source}` : ''}`,
+      `  - ${labels.cost}: ${cost}`,
+    ].join('\n')));
   }
   if ('memory' in block) {
     const m = block.memory;
@@ -105,8 +105,7 @@ export function renderFullText(site: URL) {
       if (doc.hub) parts.push(bullets(doc.hub.map(({ to, t, d }) =>
         `${link(t, routes[to][lang], site)}: ${d}`,
       )));
-      for (const { h, blocks, when } of doc.sections) {
-        if (when && (when === 'paid') !== (INSTALL.launched && INSTALL.connectors)) continue;
+      for (const { h, blocks } of doc.sections) {
         parts.push(`#### ${h}`, ...blocks.map((block) => renderBlock(block, site)));
       }
       return parts;

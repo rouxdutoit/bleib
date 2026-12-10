@@ -18,15 +18,16 @@ import Base from '../layouts/Base.astro';
   }
   h1 {
     max-inline-size: 18ch;
-    font-size: var(--restart-heading-size);
-    font-weight: var(--restart-heading-weight);
-    letter-spacing: var(--restart-heading-tracking);
-    line-height: var(--restart-heading-leading);
+    font-size: var(--type-display-size);
+    font-weight: var(--type-weight-medium);
+    letter-spacing: var(--type-display-tracking);
+    line-height: var(--type-display-leading);
     text-wrap: balance;
   }
   p {
     margin: 1.25rem 0 0;
-    font-size: clamp(1.0625rem, 1rem + .55vw, 1.375rem);
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-leading);
     color: var(--muted);
   }
   p + p { margin-block-start: .625rem; }

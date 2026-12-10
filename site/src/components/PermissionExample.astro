@@ -152,7 +152,7 @@ const copy = lang === 'de' ? {
     gap: .3125rem;
     color: var(--muted);
   }
-  .permission-status { font-size: .8125rem; }
+  .permission-status { font-size: var(--type-label-size); }
   :is(.permission-status, .permission-keep) :global(svg) {
     display: block;
     inline-size: .875rem;
@@ -166,7 +166,7 @@ const copy = lang === 'de' ? {
     background: var(--restart-attachment);
     color: var(--ink);
     font: inherit;
-    font-size: .8125rem;
+    font-size: var(--type-label-size);
     font-weight: var(--type-button, 500);
     cursor: pointer;
   }
@@ -191,7 +191,7 @@ const copy = lang === 'de' ? {
     min-inline-size: 0;
     color: var(--ink);
   }
-  .permission-provider { justify-self: center; font-size: .8125rem; }
+  .permission-provider { justify-self: center; font-size: var(--type-label-size); }
   .permission-draft :global(.composer) {
     border-radius: 1rem;
     background: var(--restart-input);
@@ -215,11 +215,11 @@ const copy = lang === 'de' ? {
     border: 1px solid var(--restart-attachment-edge);
     border-radius: .75rem;
     background: var(--restart-attachment);
-    font-size: .8125rem;
+    font-size: var(--type-label-size);
     line-height: 1.3;
   }
   .permission-attachment p { display: grid; min-inline-size: 0; }
-  .permission-attachment strong { font-weight: 580; }
+  .permission-attachment strong { font-weight: var(--type-weight-semibold); }
   .permission-attachment p span { color: var(--muted); }
   [hidden] { display: none; }
 

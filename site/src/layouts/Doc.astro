@@ -3,20 +3,16 @@ import Base from './Base.astro';
 import CtaButton from '../components/CtaButton.astro';
 import ProviderLogo from '../components/ProviderLogo.astro';
 import ProductDemo from '../components/ProductDemo.astro';
-import PermissionExample from '../components/PermissionExample.astro';
-import MarkTile from '../components/MarkTile.astro';
 import RichText from '../components/RichText.astro';
 import { icon } from '../components/icons';
-import Plans from '../components/Plans.astro';
+import MemoryComparison from '../components/MemoryComparison.astro';
 import MemorySample from '../components/MemorySample.astro';
-import { INSTALL } from '../config/install';
 import { docs, type Block } from '../i18n/pages';
 import { routes, type Lang, type RouteKey } from '../i18n/strings';
 import '../styles/doc-visuals.css';
 interface Props { lang: Lang; page: Exclude<RouteKey, 'home'> }
 const { lang, page } = Astro.props;
 const d = docs[lang][page];
-const paid = INSTALL.launched && INSTALL.connectors;
 const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unknown>> => k in b;
 ---
 <Base lang={lang} page={page} title={d.title} description={d.description}>
@@ -28,7 +24,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
         {d.cta && <CtaButton class="doc-cta" href={d.cta.href}>{d.cta.label}</CtaButton>}
         {d.visual && (
           <div class="doc-visual" data-doc-demo={d.visual}>
-            {d.visual === 'permissions' ? <PermissionExample {lang} /> : <ProductDemo {lang} kind={d.visual} />}
+            <ProductDemo {lang} kind={d.visual} />
           </div>
         )}
         {d.hub && (
@@ -47,15 +43,13 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
       </div>
     </header>
     <div class="doc-body">
-        {d.sections.filter((sec) => !sec.when || sec.when === (paid ? 'paid' : 'before')).map((sec) => (
+        {d.sections.map((sec) => (
           <section class="band" id={sec.id}>
-            <div class="wrap sec">
-            <h2 class="sec-h">{sec.h}</h2>
+            <div class:list={['wrap', 'sec', { 'sec-compare': sec.id === 'compare' }]}>
+            <h2 class="sec-h" id={sec.id ? `${sec.id}-heading` : undefined}>{sec.h}</h2>
             <div class="sec-c">
               {sec.blocks.map((b) =>
-                is(b, 'plans') ? (
-                  <Plans plans={b.plans} />
-                ) : is(b, 'memory') ? (
+                is(b, 'memory') ? (
                   <MemorySample memory={b.memory} />
                 ) : is(b, 'never') ? (
                   <ul class="never" role="list">{b.never.map((x) => <li><span class="ni" set:html={icon('verified_user')} /><span>{x}</span></li>)}</ul>
@@ -82,18 +76,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
                     </li>
                   ))}</ul>
                 ) : is(b, 'compare') ? (
-                  <table class="cmp">
-                    <thead><tr>
-                      <td></td>
-                      <th scope="col" class="us"><span class="cmp-logos"><MarkTile size={24} /></span>{b.compare.head}</th>
-                    </tr></thead>
-                    <tbody>{b.compare.rows.map((r) => (
-                      <tr>
-                        <th scope="row">{r}</th>
-                        <td class="yes us"><span class="cmp-sym" set:html={icon('check')} /><span class="sr-only">{b.compare.yes}</span></td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
+                  <MemoryComparison comparison={b.compare} headingId={sec.id ? `${sec.id}-heading` : undefined} />
                 ) : is(b, 'tiles') ? (
                   <ul class="tiles" role="list">
                     {b.tiles.map((tl) => (
@@ -129,7 +112,6 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
 </Base>
 <style>
   .doc {
-    --doc-copy-size: clamp(1.0625rem, 1rem + .28vw, 1.1875rem);
     --doc-card-radius: .75rem;
     color: var(--ink);
   }
@@ -137,24 +119,27 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .doc .wrap { inline-size: var(--flow-page-width); margin-inline: auto; }
   .doc-hero { padding-block: clamp(8rem, 17svh, 12.5rem) clamp(4rem, 8vw, 7rem); }
   .doc-h1 {
-    max-inline-size: 15.5ch;
+    max-inline-size: 24ch;
     margin: 0;
-    font-size: var(--restart-heading-size);
-    font-weight: var(--restart-heading-weight);
-    letter-spacing: var(--restart-heading-tracking);
-    line-height: var(--restart-heading-leading);
+    font-size: var(--type-display-size);
+    font-weight: var(--type-weight-medium);
+    letter-spacing: var(--type-display-tracking);
+    line-height: var(--type-display-leading);
     text-wrap: balance;
+  }
+  .doc-intro, .sec-c {
+    font-size: var(--type-body-size);
+    font-weight: var(--type-weight-regular);
+    line-height: var(--type-body-leading);
   }
   .doc-intro {
     max-inline-size: 38rem;
-    margin: 1.25rem 0 0;
+    margin: var(--restart-display-body-gap) 0 0;
     color: var(--muted);
-    font-size: clamp(1.125rem, 1rem + .55vw, 1.375rem);
-    line-height: 1.46;
     text-wrap: pretty;
   }
   .doc-intro + .doc-intro { margin-block-start: .625rem; }
-  .doc-cta { margin-block-start: 1.5rem; }
+  .doc-cta { margin-block-start: var(--restart-display-action-gap); }
 
   .hub {
     display: grid;
@@ -178,11 +163,11 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   }
   .hub a:hover { background: color-mix(in srgb, var(--ink) 14%, var(--page)); }
   .hub a:is(:hover, :focus-visible) .hub-t { text-decoration: underline; text-underline-offset: .17em; }
-  .hub-t { font-size: 1rem; font-weight: 570; line-height: 1.25; }
-  .hub-d { color: var(--muted); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .hub-t { font-size: var(--type-control-size); font-weight: var(--type-weight-semibold); line-height: 1.25; }
+  .hub-d { color: var(--muted); font-size: var(--type-small-size); line-height: 1.4; overflow-wrap: anywhere; }
   .hub .ti { margin-block-end: .1875rem; }
 
-  .doc-h1, .sec-h, .hub-t, .tile-t, .cmp tbody th {
+  .doc-h1, .sec-h, .hub-t, .tile-t {
     -webkit-hyphens: auto;
     hyphens: auto;
     overflow-wrap: anywhere;
@@ -200,10 +185,9 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .sec-h {
     margin: 0;
     max-inline-size: 21ch;
-    font-size: clamp(1.5rem, 1.15rem + 1.35vw, 2.4rem);
-    font-weight: 490;
-    letter-spacing: -.035em;
-    line-height: 1.12;
+    font-size: var(--type-section-size);
+    font-weight: var(--type-weight-semibold);
+    line-height: var(--type-section-leading);
     text-wrap: balance;
   }
   .sec-c {
@@ -212,11 +196,26 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     gap: 1rem;
     min-inline-size: 0;
     max-inline-size: 43rem;
-    font-size: var(--doc-copy-size);
-    line-height: 1.58;
     overflow-wrap: anywhere;
   }
+  .sec-c > p { text-wrap: pretty; }
   .sec-c > :global(*) { margin: 0; }
+  .sec.sec-compare {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--restart-display-body-gap);
+  }
+  .sec-compare .sec-h {
+    max-inline-size: none;
+    font-size: var(--type-display-size);
+    font-weight: var(--type-weight-medium);
+    letter-spacing: var(--type-display-tracking);
+    line-height: var(--type-display-leading);
+  }
+  .sec-compare .sec-c {
+    max-inline-size: none;
+    gap: clamp(1.75rem, 2.4vw, 2rem);
+  }
+  .sec-compare .sec-c > p { max-inline-size: 43rem; color: var(--muted); }
   .tile p { margin: 0; }
   .sec-c address { font-style: normal; }
   :is(.doc-intro, .sec-c) :global(a) {
@@ -225,6 +224,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     text-decoration-thickness: 1px;
     text-underline-offset: .18em;
   }
+  :is(.doc-intro, .sec-c) :global(a:visited) { color: var(--visited-link); }
   :is(.doc-intro, .sec-c) :global(a:hover) { text-decoration-thickness: 2px; }
 
   .never, .tiles, .cmds { padding: 0; list-style: none; }
@@ -250,7 +250,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   .kv > div + div { border-block-start: 1px solid var(--restart-line); }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; }
-  .refs dt { font-weight: 560; }
+  .refs dt { font-weight: var(--type-weight-semibold); }
   .refs dd { color: var(--muted); }
 
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
@@ -269,12 +269,12 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     border-radius: .25rem;
     background: var(--restart-attachment);
     color: var(--muted);
-    font-size: .75rem;
-    font-weight: 560;
+    font-size: var(--type-caption-size);
+    font-weight: var(--type-weight-semibold);
   }
   .ti { color: var(--ink); }
-  .tile-t { font-size: 1rem; font-weight: 560; }
-  .tile .tile-d { margin-block-start: .1875rem; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+  .tile-t { font-size: var(--type-control-size); font-weight: var(--type-weight-semibold); }
+  .tile .tile-d { margin-block-start: .1875rem; color: var(--muted); font-size: var(--type-small-size); line-height: 1.45; }
   .has-ai { display: flex; align-items: center; gap: .75rem; }
   .tl-ai {
     display: grid;
@@ -287,30 +287,6 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   }
   .tile-x { min-inline-size: 0; }
 
-  .cmp {
-    inline-size: 100%;
-    table-layout: fixed;
-    border-collapse: collapse;
-    border-radius: var(--doc-card-radius);
-    overflow: hidden;
-    background: var(--restart-panel);
-  }
-  .cmp th, .cmp td { padding: .625rem .875rem; vertical-align: middle; }
-  .cmp thead th, .cmp tbody td { inline-size: 4.875rem; text-align: center; }
-  .cmp thead th { color: var(--muted); font-size: .8125rem; font-weight: 560; }
-  .cmp-logos { display: flex; justify-content: center; margin-block-end: .25rem; }
-  .cmp tbody tr { border-block-start: 1px solid var(--restart-line); }
-  .cmp tbody th { font-size: .9375rem; font-weight: 450; text-align: start; }
-  .cmp-sym {
-    display: inline-grid;
-    place-items: center;
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
-    border-radius: 50%;
-    background: var(--restart-attachment);
-  }
-  .cmp-sym :global(svg) { display: block; inline-size: .9375rem; block-size: .9375rem; }
-
   pre, .cmd {
     min-inline-size: 0;
     border-radius: var(--doc-card-radius);
@@ -320,7 +296,7 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
   pre { margin: 0; padding: .75rem 1rem; overflow-x: auto; }
   .cmds { display: grid; gap: .5rem; }
   .cmd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .375rem .5rem .375rem .875rem; }
-  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .875rem; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: var(--type-small-size); }
   .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .copy {
     display: grid;
@@ -348,25 +324,23 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
     border-radius: .25rem;
     background: var(--restart-attachment);
     color: var(--ink);
-    font-size: .8125rem;
+    font-size: var(--type-label-size);
     pointer-events: none;
   }
   .copy-status:empty { opacity: 0; }
 
   @media (width < 54rem) {
     .hub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .sec { grid-template-columns: minmax(0, 1fr); gap: 1.125rem; }
+    .sec { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
     .sec-h { max-inline-size: 30ch; }
   }
   @media (width < 34rem) {
     .doc-hero { padding-block: 7rem 3.5rem; }
     .hub, .tiles, .kv > div { grid-template-columns: minmax(0, 1fr); }
     .kv > div { gap: .125rem; }
-    .cmp thead th, .cmp tbody td { inline-size: 3.625rem; padding-inline: .5rem; }
-    .cmp tbody th { padding-inline: .625rem .25rem; }
   }
   @media (forced-colors: active) {
-    .hub a, .tile, .cmp, pre, .cmd, .copy { outline: 1px solid CanvasText; outline-offset: -1px; }
+    .hub a, .tile, pre, .cmd, .copy { outline: 1px solid CanvasText; outline-offset: -1px; }
     .hub a:focus-visible, .copy:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
   }
 </style>

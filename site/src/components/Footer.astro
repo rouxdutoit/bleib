@@ -59,15 +59,15 @@ const cols: { h: string; items: Item[] }[] = [
   .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: start; }
   /* Align with the wordmark after the 22px mark and 8px gap. */
   .dictionary { margin-top: 4px; margin-inline-start: 30px; }
-  .pronunciation { margin: 0; color: var(--muted); font-size: 13px; line-height: 18px; }
-  .meaning { margin: 4px 0 0; color: var(--ink); font-size: 15px; line-height: 20px; font-style: italic; }
+  .pronunciation { margin: 0; color: var(--muted); font-size: var(--type-label-size); line-height: 1.385; }
+  .meaning { margin: 4px 0 0; color: var(--ink); font-size: var(--type-compact-size); line-height: 1.333; font-style: italic; }
   .cols { display: flex; gap: clamp(32px, 6vw, 88px); }
-  .col-h { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+  .col-h { margin: 0 0 12px; font-size: var(--type-small-size); font-weight: var(--type-weight-semibold); }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   a { color: var(--muted); text-decoration: none; }
-  ul a { font-size: 13px; line-height: 18px; }
+  ul a { font-size: var(--type-label-size); line-height: 1.385; }
   a:hover { color: var(--ink); }
-  a[aria-current='page'] { color: var(--current); font-weight: 600; }
+  a[aria-current='page'] { color: var(--current); font-weight: var(--type-weight-semibold); }
   /* Every link answers a tap 44px tall, centred on its text, without changing what you see. In the columns, rows sit
      28px apart, so with a mouse each link's area reaches halfway to its neighbours; on touch screens the rows open up
      to 44px apart, so no tap area overlaps (and steals taps from) the link above. */
@@ -79,10 +79,10 @@ const cols: { h: string; items: Item[] }[] = [
     ul { gap: 26px; }
     ul a::after { top: calc(50% - 22px); bottom: calc(50% - 22px); }
   }
-  .fine { margin-top: clamp(40px, 6vw, 64px); padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .fine { margin-top: clamp(40px, 6vw, 64px); padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: var(--type-caption-size); color: var(--muted); }
   .fine p { margin: 0; }
   .end { display: flex; align-items: center; gap: 18px; }
-  .end a { font-size: 12px; }
+  .end a { font-size: var(--type-caption-size); }
   .end :global(.theme-toggle:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
   .ico-link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
   .ico-link :global(svg) { width: 16px; height: 16px; display: block; }

@@ -88,7 +88,7 @@ const summary = `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, $
     min-inline-size: 0;
     margin: 0;
     color: var(--ink);
-    font-size: .9375rem;
+    font-size: var(--type-compact-size);
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
@@ -117,8 +117,8 @@ const summary = `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, $
     gap: .5rem;
   }
 
-  .sample-heading { font-weight: 580; }
-  .sample-meta { color: var(--muted); font-size: .8125rem; }
+  .sample-heading { font-weight: var(--type-weight-semibold); }
+  .sample-meta { color: var(--muted); font-size: var(--type-label-size); }
 
   .sample-icon {
     display: inline-grid;
@@ -160,7 +160,7 @@ const summary = `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, $
     align-items: center;
     gap: .5rem;
     padding-block: calc(.45rem + 1px) .45rem;
-    font-size: .875rem;
+    font-size: var(--type-small-size);
     line-height: 1.25;
   }
 
@@ -173,7 +173,7 @@ const summary = `${wallet.title}. ${wallet.rows.map(({ k, v, from }) => `${k}, $
   .wallet-label { display: grid; gap: .125rem; }
   .wallet-source {
     gap: .25rem;
-    font-size: .75rem;
+    font-size: var(--type-caption-size);
     white-space: nowrap;
   }
   .wallet-provider {

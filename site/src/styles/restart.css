@@ -9,13 +9,6 @@ body.bleib-site:is(.bleib-restart, .bleib-docs) {
   --ink: #1b1b1b;
   --muted: #606060;
   --focus: #505050;
-  --restart-heading-size: clamp(2.4rem, 1.6rem + 4.15vw, 5.25rem);
-  --restart-display-size: clamp(2rem, 1.75rem + 1vw, 2.5rem);
-  --restart-heading-weight: 490;
-  --restart-heading-tracking: -.057em;
-  --restart-heading-leading: 1.035;
-  --restart-body-size: clamp(1.125rem, 1.08rem + .2vw, 1.25rem);
-  --restart-body-leading: 1.45;
   --restart-display-body-gap: .8125rem;
   --restart-display-action-gap: clamp(1.25rem, 2vw, 1.5rem);
   --restart-action-radius: var(--capsule);
@@ -118,23 +111,23 @@ body.bleib-site.bleib-docs {
 
 .restart-hero-with-answer .restart-hero-product p {
   color: inherit;
-  font-size: var(--restart-body-size);
-  font-weight: 500;
-  line-height: var(--restart-body-leading);
+  font-size: var(--type-body-size);
+  font-weight: var(--type-weight-medium);
+  line-height: var(--type-body-leading);
 }
 
 .restart-hero-with-answer .restart-hero-product .restart-hero-wallet {
   color: var(--muted);
-  font-weight: 400;
+  font-weight: var(--type-weight-regular);
 }
 
 .restart-hero-with-answer h1,
 .restart-closing h2 {
   margin: 0;
-  font-size: var(--restart-display-size);
-  font-weight: var(--restart-heading-weight);
-  letter-spacing: -.03em;
-  line-height: 1.16;
+  font-size: var(--type-display-size);
+  font-weight: var(--type-weight-medium);
+  letter-spacing: var(--type-display-tracking);
+  line-height: var(--type-display-leading);
   text-wrap: balance;
 }
 
@@ -150,7 +143,7 @@ body.bleib-site.bleib-docs {
   border-radius: .875rem;
   background: var(--restart-input);
   color: var(--ink);
-  font-size: .9375rem;
+  font-size: var(--type-compact-size);
   line-height: 1.4;
   text-align: start;
 }
@@ -161,7 +154,7 @@ body.bleib-site.bleib-docs {
   align-items: center;
   gap: .5rem;
   margin: 0;
-  font-weight: 580;
+  font-weight: var(--type-weight-semibold);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -176,8 +169,8 @@ body.bleib-site.bleib-docs {
 .restart-closing-note {
   margin: var(--restart-display-body-gap) 0 0;
   color: var(--muted);
-  font-size: var(--restart-body-size);
-  line-height: var(--restart-body-leading);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-leading);
 }
 .restart-closing :is(.launch, .restart-closing-action) { margin-block-start: var(--restart-display-action-gap); }
 .restart-closing-works, .restart-closing-works ul {
@@ -190,7 +183,7 @@ body.bleib-site.bleib-docs {
 .restart-closing-works {
   margin-block-start: 1rem;
   color: var(--muted);
-  font-size: .8125rem;
+  font-size: var(--type-label-size);
 }
 .restart-closing-works ul { margin: 0; padding: 0; list-style: none; }
 .restart-closing-works li {
@@ -227,6 +220,12 @@ body.bleib-site.bleib-docs {
     align-self: center;
     padding-block-end: clamp(0px, (100svh - 40rem) / 4, 1.5rem);
   }
+}
+
+/* On taller phones, the text occupies the space above the unchanged stream. */
+@media (width < 54rem) and (min-height: 40rem) and (orientation: portrait) {
+  .restart-hero-with-answer .restart-hero-main { row-gap: 0; padding-block-start: 0; }
+  .restart-hero-with-answer .restart-hero-copy { padding-block-end: 0; }
 }
 
 @media (width < 54rem) and (orientation: landscape) {
