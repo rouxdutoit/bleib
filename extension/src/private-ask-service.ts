@@ -12,7 +12,7 @@ import { privateAskPage, privateAskPort, type ButtonBox, type FramePill, type Fr
 export type AskTarget = { tab: number; href: string; document: string; recipient?: string; documentId?: string; site: string };
 type Ask = {
   id: string; generation: string; target: AskTarget; ticket: string; draft: string; provider: string; pills: FramePill[]; state: 'ask' | 'sharing' | 'done';
-  save?: true; rtl: boolean; expectFrame: boolean; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
+  save?: true; rtl: boolean; frameNonce?: string; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
 };
 export type AskWords = { index: number; kind: string; slot?: string; text: string; private?: true }[];
 export type Check = { ok: boolean; steady?: boolean; clear?: boolean; drawn?: boolean; draft?: string };
@@ -31,6 +31,7 @@ const page = () => chrome.runtime.getURL(privateAskPage);
 // bleib's own window is an extension page, not a frame on the AI's page: it opens at the extension's fixed address, which
 // stays right even when the per-session address a page must use (use_dynamic_url) does not reach the page.
 const windowPage = () => new URL(privateAskPage + '?window', self.location.href).href;
+const validNonce = (nonce: unknown): nonce is string => typeof nonce === 'string' && /^[a-f0-9]{32}$/u.test(nonce);
 const isKind = (kind: string): kind is Kind => (kinds as readonly string[]).includes(kind);
 
 export function privateAsks(deps: Deps) {
@@ -62,10 +63,10 @@ export function privateAsks(deps: Deps) {
     if (!generation) return { state: 'stale' };
     const words = await deps.words(target, ticket, draft);
     if (generation !== deps.generation() || !words?.some(item => item.private)) return { state: 'stale' };
-    return mount(target, ticket, draft, provider, words, message.rtl === true);
+    return mount(target, ticket, draft, provider, words, message.rtl === true, message.nonce);
   }
 
-  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, rtl: boolean, save?: true): Reply {
+  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, rtl: boolean, nonce: unknown, save?: true): Reply {
     const generation = deps.generation();
     if (!generation) return { state: 'stale' };
     close(target.tab);
@@ -73,17 +74,24 @@ export function privateAsks(deps: Deps) {
       ? { index, kind, text, slot, private: true, category: isKind(kind) ? memoryCategory({ kind, title: text, slot: slot as never }) : 'private' }
       : { index, kind, text, slot });
     const id = crypto.randomUUID();
-    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: !deps.firefox, save, rtl });
-    return { state: 'ready', value: { id, ...(!deps.firefox && { url: page() }) } };
+    const frameNonce = !deps.firefox && validNonce(nonce) ? nonce : undefined;
+    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', frameNonce, save, rtl });
+    return { state: 'ready', value: { id, ...(frameNonce && { url: page() }) } };
   }
 
-  // The content script is about to put the frame on the page again (it moved): the next frame from this tab is it.
-  function expectFrame(target: AskTarget) {
+  // Register before a retry or a move that reloads the iframe. A replaced frame loses its authority immediately.
+  function registerFrame(target: AskTarget, id: unknown, nonce: unknown) {
     const ask = asks.get(target.tab);
-    if (!deps.firefox && ask && same(ask.target, target)) ask.expectFrame = true;
+    if (deps.firefox || !ask || id !== ask.id || !current(ask) || !same(ask.target, target) || !validNonce(nonce)) return false;
+    const previous = ask.frame;
+    ask.frame = undefined;
+    ask.frameNonce = nonce;
+    try { previous?.disconnect(); } catch { /* gone */ }
+    return true;
   }
 
-  const same = (a: AskTarget, b: AskTarget) => a.href === b.href && a.document === b.document && a.recipient === b.recipient;
+  const same = (a: AskTarget, b: AskTarget) =>
+    a.href === b.href && a.document === b.document && a.documentId === b.documentId && a.recipient === b.recipient;
 
   function armed(target: AskTarget) {
     const ask = asks.get(target.tab);
@@ -96,7 +104,7 @@ export function privateAsks(deps: Deps) {
     ask.state = 'sharing';
     try {
       const check = await tell(ask, 'private-ask-check', { button, window: viaWindow }) as Check | undefined;
-      if (!current(ask)) return;
+      if (!current(ask) || (viaWindow ? ask.window?.port !== from : ask.frame !== from)) return;
       if (!check?.ok || typeof check.draft !== 'string') { ask.state = 'ask'; return; }
       if (!viaWindow && (!check.steady || !check.clear || !check.drawn)) {
         post(from, { type: 'reask' });
@@ -154,7 +162,9 @@ export function privateAsks(deps: Deps) {
   }
 
   function connect(port: chrome.runtime.Port) {
-    if (port.name !== privateAskPort) return false;
+    const framePrefix = privateAskPort + '#';
+    if (port.name !== privateAskPort && !port.name.startsWith(framePrefix)) return false;
+    const nonce = port.name.slice(framePrefix.length);
     const sender = port.sender;
     // Chrome serves the frame at a per-session address (use_dynamic_url), so its page is known by its path.
     const url = (() => { try { return new URL(sender?.url ?? ''); } catch { return undefined; } })();
@@ -162,14 +172,14 @@ export function privateAsks(deps: Deps) {
     if (!sender || sender.id !== chrome.runtime.id || tab === undefined || !url || !/^(?:chrome|moz)-extension:$/u.test(url.protocol) ||
         url.pathname !== '/' + privateAskPage) { port.disconnect(); return true; }
     const windowed = url.search === '?window';
-    const ask = windowed ? [...asks.values()].find(item => item.window?.tab === tab && !item.window.port && sender.frameId === 0)
-      : !deps.firefox && !url.search && sender.frameId !== 0 ? asks.get(tab) : undefined;
-    // Only the frame the content script just placed, the first one to connect, is the ask's; any other is refused.
-    if (!ask || !current(ask) || !windowed && !ask.expectFrame) { port.disconnect(); return true; }
+    const ask = windowed
+      ? port.name === privateAskPort && sender.frameId === 0 && [...asks.values()].find(item => item.window?.tab === tab && !item.window.port)
+      : !deps.firefox && !url.search && typeof sender.frameId === 'number' && sender.frameId > 0 && asks.get(tab);
+    if (!ask || !current(ask) || !windowed && ask.frameNonce !== nonce) { port.disconnect(); return true; }
     if (windowed) ask.window!.port = port;
     else {
-      ask.expectFrame = false;
-      try { ask.frame?.disconnect(); } catch { /* gone */ }
+      // Only the iframe holding the registered fragment can pair, once, before it gets any words or can act.
+      ask.frameNonce = undefined;
       ask.frame = port;
     }
     port.onMessage.addListener((message: FromFrame) => {
@@ -178,7 +188,7 @@ export function privateAsks(deps: Deps) {
         post(port, { type: 'view', view: view(ask) });
         // The content script waits for this before it counts on the frame: a frame that never pairs gives way to the
         // everyday ask and a way to share the Private detail in bleib's own window (P0, LOOPFIX 8).
-        if (!windowed) void tell(ask, 'private-ask-paired');
+        if (!windowed) void tell(ask, 'private-ask-paired', { nonce });
       } else if (message?.type === 'size' && !windowed && Number.isFinite(message.height) && message.height > 0 && message.height < 800) {
         void tell(ask, 'private-ask-size', { height: Math.ceil(message.height) });
       } else if (message?.type === 'share') void share(ask, port, message.button);
@@ -206,5 +216,5 @@ export function privateAsks(deps: Deps) {
 
   const closeAll = () => { for (const tab of [...asks.keys()]) close(tab); };
 
-  return { open, mount, close, closeAll, expectFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
+  return { open, mount, close, closeAll, registerFrame, armed, connect, showWindow, has: (tab: number) => asks.has(tab) };
 }

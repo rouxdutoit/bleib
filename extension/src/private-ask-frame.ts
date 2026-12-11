@@ -33,7 +33,19 @@ function lineage(frame: HTMLElement) {
   return nodes;
 }
 
-export function privateAskFrame(pills: SuggestedPill[], provider: string, address: unknown, labels: (item: SuggestedPill) => { kind: string; text: string },
+export function privateAskNonce() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function frameAddress(address: string | undefined, nonce: string) {
+  const own = new URL(chrome.runtime.getURL(privateAskPage));
+  const supplied = address ? new URL(address) : own;
+  const url = supplied.protocol === own.protocol && supplied.pathname === own.pathname && !supplied.search && !supplied.hash ? supplied : own;
+  url.hash = nonce;
+  return url.href;
+}
+
+export function privateAskFrame(pills: SuggestedPill[], provider: string, address: string | undefined, nonce: string, labels: (item: SuggestedPill) => { kind: string; text: string },
   gone: () => void, save?: true) {
   const card = document.createElement('div');
   // An ask at the composer like any other (positioning, Tab, Escape), drawn by bleib's frame.
@@ -53,9 +65,7 @@ export function privateAskFrame(pills: SuggestedPill[], provider: string, addres
   const frame = document.createElement('iframe');
   frame.className = 'private-ask-frame';
   frame.title = 'bleib';
-  const own = chrome.runtime.getURL(privateAskPage);
-  const url = typeof address === 'string' ? new URL(address) : undefined;
-  frame.src = url && url.protocol === new URL(own).protocol && url.pathname === '/' + privateAskPage && !url.search && !url.hash ? url.href : own;
+  frame.src = frameAddress(address, nonce);
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.setAttribute('allowtransparency', 'true');
   card.append(stand, frame);
@@ -117,20 +127,28 @@ export function privateAskFrame(pills: SuggestedPill[], provider: string, addres
     raise,
     done() { state = 'done'; redraw(); },
     removed(index: number) { shown = shown.filter(item => item.index !== index); redraw(); },
-    // Moving bleib's frame keeps it loaded where the browser can move a node in place (moveBefore); elsewhere it loads
-    // again and the worker gives the new frame the same ask.
-    moveTo(parent: HTMLElement, reload: () => void) {
+    // An in-place move retains the paired document. A move that reloads registers a new fragment first.
+    async moveTo(parent: HTMLElement, register: () => Promise<string | undefined>) {
       const move = (parent as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore;
-      if (move) { try { move.call(parent, card, null); return; } catch { /* moved the plain way below */ } }
-      reload();
+      if (move) { try { move.call(parent, card, null); return true; } catch { /* moved the plain way below */ } }
+      const fresh = await register();
+      if (!fresh || !card.isConnected) return false;
+      const url = new URL(frame.src);
+      url.hash = fresh;
+      card.remove();
+      frame.src = url.href;
       parent.append(card);
+      return true;
     },
     // The height bleib's frame drew its notice at: the stand-in never leaves the frame shorter than that.
     fit(height: number) { holdHeight(card, height); },
     focus() { frame.focus(); },
     stop() { watching = false; },
-    // A frame that never paired loads once more from the address this script knows, in case the worker's did not reach
-    // the page.
-    retry() { frame.src = own; },
+    // A fresh document is needed even if only the fragment changed.
+    retry(fresh: string) {
+      frame.remove();
+      frame.src = frameAddress(undefined, fresh);
+      card.append(frame);
+    },
   };
 }

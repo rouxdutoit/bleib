@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const privateFrameUrl = /\/private-ask\.html(?:\?window)?$/u;
+export const privateFrameUrl = /\/private-ask\.html(?:\?window|#[a-f0-9]{32})?$/u;
 
 // How long a new or re-shown ask waits before Share counts, read from the source so the tests follow it.
 export const privateSettle = Number(/export const privateSettle = (\d+);/u
@@ -22,8 +22,9 @@ async function waitFor(read, message, timeout = 15_000) {
 // bleib's frame on this page, once it shows its notice.
 export async function askFrame(page, timeout = 15_000) {
   return waitFor(async () => {
-    const frame = page.frames().find(item => /\/private-ask\.html$/u.test(item.url()));
-    return frame && await frame.locator('.private-notice').count() ? frame : undefined;
+    for (const frame of page.frames()) {
+      if (privateFrameUrl.test(frame.url()) && await frame.locator('.private-notice').count()) return frame;
+    }
   }, 'bleib’s private ask did not show', timeout);
 }
 
