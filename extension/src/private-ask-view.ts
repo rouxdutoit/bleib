@@ -1,5 +1,5 @@
 import { copy, language } from './copy';
-import { kindLabels, kindSymbol } from './owner-copy';
+import { kindLabels } from './owner-copy';
 import { compactLabel } from './short-label';
 import { compactPills } from './ui/compact-pills';
 import { pillPreview } from './ui/pill-preview';
@@ -71,8 +71,8 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     const pill = node('span', item.private ? 'pill private-pill' : 'pill context-pill');
     if (item.kind === 'health' || item.category === 'health') pill.dataset.privacy = 'health';
     const category = item.private && !replica ? categoryLabel(item.category) : undefined;
-    const label = compactLabel(item.text, item.kind, language, item.slot, category);
-    const symbol = materialSymbol(item.private ? 'lock' : label.symbol ?? kindSymbol('preferences'));
+    const label = compactLabel(item.text, item.kind, language, item.slot, category ? item.category ?? 'private' : undefined);
+    const symbol = materialSymbol(item.private ? 'lock' : label.symbol);
     symbol.classList.add('symbol');
     const name = category ? `${category}: ${item.text}` : item.text;
     pill.append(symbol, node('span', item.private ? 'private-words' : 'private-label', label.text));

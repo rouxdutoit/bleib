@@ -206,19 +206,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   picksMenu.trigger.replaceChildren(mark());
   picksMenu.trigger.addEventListener('pointerdown', event => event.preventDefault());
   picksMenu.root.classList.add('composer-status-anchor');
+  const pickRow = (pick: Pick) => pick.private ? { id: pick.id, label: copy.privatePick(categoryName(pick.category).name) }
+    : { id: pick.id, label: shortLabel(pick.detail!, pick.kind, language).text, preview: pick.detail };
   function loadPicks(result: Reply) {
     const picks = result.state === 'picks' ? (result as Reply & { picks?: Pick[] }).picks ?? [] : [];
     pickEntries.splice(0, pickEntries.length, ...(!picks.length ? [] : [
       { heading: copy.fromBleib },
-      ...picks.map(pick => ({ label: pick.private ? copy.privatePick(categoryName(pick.category).name) : shortLabel(pick.detail!, pick.kind, language).text, name: true,
-        run: () => usePick(pick.id) })),
+      ...picks.map(pick => ({ ...pickRow(pick), name: true, run: () => usePick(pick.id) })),
       'separator' as const,
       { label: copy.searchBleib, run: () => searchSheet.open(picksMenu.trigger) },
     ]));
   }
   // Search Your bleib searches in place, in a sheet at the key: a result is offered exactly as a pick is.
-  const pickRow = (pick: Pick) => pick.private ? { id: pick.id, label: copy.privatePick(categoryName(pick.category).name) }
-    : { id: pick.id, label: shortLabel(pick.detail!, pick.kind, language).text, detail: categoryName(pick.category).name };
   const searchSheet = composerSearch(copy.search, {
     async find(query) {
       const result = await request('composer-search', { query });
@@ -1266,7 +1265,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const added = cardPills();
         for (const item of pills.filter(entry => include.includes(entry.index))) {
           const detail = item.privateDetail ? { text: copy.privateDetail, symbol: 'lock' as const } : compactLabel(item.detail ?? '', item.kind, language, item.slot);
-          const node = pill('', item.privateDetail ? 'private' : item.kind, detail);
+          const node = pill(item.privateDetail ? '' : item.detail ?? '', item.privateDetail ? 'private' : item.kind, detail);
           const entry = appendCardPill(added, node);
           pillRemove(node, copy.undoDetail(detail.text), async () => {
             if (!await undo?.(item.index)) return;

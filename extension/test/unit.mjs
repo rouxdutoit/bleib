@@ -196,8 +196,8 @@ test('Tell bleib shows the memory itself with its category symbol, and food like
     ['I love anchovies', 'Anchovies', 'Anchovies', 'restaurant'],
     ['Ich liebe Sardellen.', 'Sardellen', 'Sardellen', 'restaurant'],
     ['I like olives.', 'Olives', 'Oliven', 'restaurant'],
-    ['I hate coriander.', 'I hate coriander.', 'I hate coriander.', 'restaurant'],
-    ['Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'restaurant'],
+    ['I hate coriander.', 'Food', 'Essen', 'restaurant'],
+    ['Ich mag keine Oliven.', 'Food', 'Essen', 'restaurant'],
     ['I prefer aisle seats.', 'Aisle seat', 'Gangplatz', 'airline_seat'],
   ]) {
     const { kind } = assessBrowserCapture(note);
@@ -229,6 +229,8 @@ test('one short label per memory, in English and German', () => {
     ['Antworte immer auf Deutsch.', 'preferences', 'German replies', 'Antworten auf Deutsch', 'tune'],
     ['I am vegetarian.', 'preferences', 'Vegetarian', 'Vegetarisch', 'eco'],
     ['I have asthma.', 'health', 'Asthma', 'Asthma', 'favorite'],
+    ['My dentist visit moved to Friday.', 'private', 'Dentist visit', 'Zahnarzttermin', 'lock'],
+    ['My preferred tea is jasmine.', 'preferences', 'Jasmine tea', 'Jasmintee', 'restaurant'],
     ['My partner is called Sam.', 'relationships', 'Sam · Partner', 'Sam · Partner', 'person'],
     ['Mein Partner heißt Sam.', 'relationships', 'Sam · Partner', 'Sam · Partner', 'person'],
     ['My sister is called Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
@@ -244,10 +246,9 @@ test('one short label per memory, in English and German', () => {
     assert.deepEqual(shortLabel(memory, kind, 'de'), { text: de, symbol }, memory);
     assert.ok(en.length <= 24 && de.length <= 24, memory);
   }
-  // What it can't shorten keeps the person's own words; a private detail without words is named by its category.
-  assert.equal(shortLabel('I hate coriander.', 'preferences', 'en').text, 'I hate coriander.');
+  assert.deepEqual(shortLabel('I hate coriander.', 'preferences', 'en'), { text: 'Food', symbol: 'restaurant' });
   assert.equal(shortLabel('I prefer an unknown blend', 'preferences', 'en').text, 'Unknown blend');
-  assert.deepEqual(shortLabel('', undefined, 'de'), { text: 'Private Angabe', symbol: 'lock' });
+  assert.deepEqual(shortLabel('', undefined, 'de'), { text: 'Privat', symbol: 'lock' });
 });
 
 test('a mostly vegetarian pill retains the weekly fish exception in the shared fact', () => {
@@ -263,7 +264,7 @@ test('a mostly vegetarian pill retains the weekly fish exception in the shared f
   }
 });
 
-test('other diet qualifications keep their precise wording instead of a broader label', () => {
+test('other diet qualifications use the category without claiming the known weekly exception', () => {
   for (const memory of ['I eat fish twice a week, otherwise vegetarian.', 'I eat fish daily, otherwise vegetarian.',
     'I eat salmon once a week, otherwise vegetarian.', 'I do not eat fish once a week, otherwise vegetarian.',
     'I am mostly vegetarian; I eat fish twice a week.', 'I am not mostly vegetarian; I eat fish once a week.',
@@ -272,7 +273,10 @@ test('other diet qualifications keep their precise wording instead of a broader 
     'Ich esse zweimal pro Woche Fisch, ansonsten vegetarisch.', 'Ich esse täglich Fisch, ansonsten vegetarisch.',
     'Ich esse einmal pro Woche Lachs, ansonsten vegetarisch.', 'Ich esse nicht einmal pro Woche Fisch, ansonsten vegetarisch.',
     'Ich esse nicht überwiegend vegetarisch; einmal pro Woche esse ich Fisch.']) {
-    for (const language of ['en', 'de']) assert.equal(shortLabel(memory, 'preferences', language).text, memory, memory);
+    for (const language of ['en', 'de']) {
+      const expected = new Set(language === 'de' ? ['Essen', 'Vorlieben'] : ['Food', 'Preferences']);
+      assert.ok(expected.has(shortLabel(memory, 'preferences', language).text), memory);
+    }
   }
 });
 
@@ -2828,18 +2832,29 @@ test('import status shows provider-specific Send instructions and a restart afte
   }
 });
 
-test('compact chips use known bilingual labels and shorten unknown local text without changing its preview', async () => {
-  const { compactLabel } = await bundle('short-label');
-  const label = (text, kind, lang, slot) => compactLabel(text, kind, lang, slot).text;
-  assert.equal(label('I am training for a 10k run in spring.', 'activities', 'en'), '10k run · spring');
-  assert.equal(label('Ich trainiere für einen 10-km-Lauf im Frühling.', 'activities', 'de'), '10-km-Lauf · Frühling');
-  assert.equal(label('I have asthma.', 'health', 'en'), 'Asthma');
-  assert.equal(label('Ich habe Asthma.', 'health', 'de'), 'Asthma');
-  assert.equal(label('I am unusually ready to get going.', 'preferences', 'en'), 'Unusually ready to…');
-  assert.equal(label('Ich bevorzuge eine außergewöhnlich lange Beschreibung.', 'preferences', 'de'), 'Eine außergewöhnlich…');
-  assert.equal(label('My hiking equipment is bulky.', 'activities', 'en', 'food.equipment'), 'Kitchen equipment…');
-  // A category in front is cut at a word too, without a separator left before the ellipsis.
-  assert.equal(compactLabel('Mein Partner heißt Sam.', 'relationships', 'de', undefined, 'Personen').text, 'Personen · Sam…');
+test('short and compact labels keep complete names or use the localized category and its symbol', async () => {
+  const { shortLabel, compactLabel } = await bundle('short-label');
+  const unmatched = 'I have an appointment with a specialist after the afternoon session.';
+  const longPlace = 'I live in Newcastle upon Tyne City.';
+  for (const language of ['en', 'de']) for (const name of [shortLabel, compactLabel]) {
+    const de = language === 'de';
+    assert.deepEqual(name(unmatched, 'health', language), { text: de ? 'Gesundheit' : 'Health', symbol: 'favorite' });
+    assert.deepEqual(name(longPlace, 'location', language), { text: de ? 'Orte' : 'Places', symbol: 'location_on' });
+    assert.equal(name('I am unusually ready to get going…', 'preferences', language).text, de ? 'Vorlieben' : 'Preferences');
+    assert.equal(name('My partner is called Sam.', 'relationships', language).text, 'Sam · Partner');
+    for (const [memory, kind] of [...goldenVault[language].map(memory => [memory, 'preferences']),
+      [unmatched, 'health'], ['', undefined], [longPlace, 'location'],
+      ['I’m planning a trip to Japan in October', 'activities'], ['I prefer short answers with bullet points', 'preferences']]) {
+      const { text, symbol } = name(memory, kind, language);
+      assert.match(text, /^[^\s·…]+(?: [^\s·…]+){0,2}(?: · [^\s·…]+)?$/u, text);
+      assert.ok(symbol, text);
+    }
+  }
+  assert.equal(compactLabel('I am training for a 10k run in spring.', 'activities', 'en').text, '10k run · spring');
+  assert.equal(compactLabel('Ich trainiere für einen 10-km-Lauf im Frühling.', 'activities', 'de').text, '10-km-Lauf · Frühling');
+  assert.equal(compactLabel('I have asthma.', 'health', 'en', undefined, 'health').text, 'Health · Asthma');
+  assert.equal(compactLabel('Mein Partner heißt Sam.', 'relationships', 'de', undefined, 'relationships').text, 'Sam · Partner');
+  assert.deepEqual(compactLabel(unmatched, 'private', 'de', undefined, 'health'), { text: 'Gesundheit', symbol: 'favorite' });
 });
 
 test('the page policy distinguishes consent, in-tab actions and opted-in feedback in all modes', async () => {

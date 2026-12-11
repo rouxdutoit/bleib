@@ -16,6 +16,7 @@ import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, privateSettle, probe } from './private-ask-helpers.mjs';
+import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
 import { attachPopup } from './chrome-session.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -623,7 +624,7 @@ async function saveCards(t, locale, color) {
     return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
       save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^(?:\p{L}+ · )?Sam(?: · Partner|…)$/u, JSON.stringify(shown));
+  assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^Sam · Partner$/u, JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter },
     { lock: true, save: true, fill: color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', material: 'none', filter: 'none' },
     'The save question uses the neutral card');
@@ -1919,7 +1920,11 @@ async function ownerReceipts(page, t, photo, nav, de) {
   const notShared = card.getByRole('heading', { name: de ? 'Nicht geteilt' : 'Not shared', exact: true });
   assert.equal(await notShared.locator('[data-symbol]').getAttribute('data-symbol'), 'visibility_off');
   await axe(page, 'owner receipt filters and exact text', 360, 'dark');
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await card.locator('.receipt-disclosure').last().locator('summary').press('Enter');
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    assertReceiptGeometry(await receiptGeometry(card));
+  }
 }
 
 async function ownerSharing(page, t, photo, nav, control, options, original, de) {

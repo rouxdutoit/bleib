@@ -42,6 +42,11 @@ try {
     const file = resolve(artifacts, `${language}-${colorScheme}-gallery-${width}.png`);
     await page.screenshot({ path: file, fullPage: true });
     await axe(page);
+    const stacked = await page.locator('.stacked-rows .owner-cell').evaluateAll(rows => rows.map(row => {
+      const [label, value] = [...row.children].map(node => node.getBoundingClientRect());
+      return label.left === value.left && label.bottom <= value.top;
+    }));
+    assert.deepEqual(stacked, [true, true]);
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery ' + language + ' ' + width);
       checks++;

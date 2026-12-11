@@ -67,11 +67,18 @@ export async function checkComposerSearch(build, locale = 'en-US') {
     await chat.editor.click();
     await invokeAddDetails(s.owner, chat.page);
     const tabs = s.context.pages().length;
+    const [menuPick] = await waitFor(async () => {
+      const rows = await named(chat.page, 'menuitem', aisle);
+      return rows.length ? rows : undefined;
+    }, 'the quick menu did not show the everyday memory');
+    assert.equal(menuPick.description?.value, 'I prefer aisle seats');
     await picture(chat.page, `${locale}-composer-menu`);
     assert.equal((await named(chat.page, 'searchbox', /./u)).length, 0, 'the closed search sheet is on screen');
     await chat.click('menuitem', t('Search Your bleib…', 'In deinem bleib suchen …'));
     // With nothing typed the sheet lists what Use from bleib lists.
     await waitFor(async () => (await named(chat.page, 'button', aisle)).length, 'the search sheet listed nothing');
+    const [searchPick] = await named(chat.page, 'button', aisle);
+    assert.equal(searchPick.description?.value, 'I prefer aisle seats');
     await picture(chat.page, `${locale}-composer-search-open`);
     await chat.page.keyboard.type('aisle');
     await waitFor(async () => (await named(chat.page, 'button', aisle)).length && !(await named(chat.page, 'button', /hamburg/iu)).length,

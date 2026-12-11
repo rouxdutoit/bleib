@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
@@ -350,10 +351,9 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
     const lines = node => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size; };
     const rows = [...card.querySelectorAll('.text-rows .owner-cell')].map(cell => {
       const [label, value] = [cell.querySelector(':scope > .cell-copy'), cell.querySelector(':scope > .secondary')];
-      const [l, v, c] = [label.getBoundingClientRect(), value.getBoundingClientRect(), cell.getBoundingClientRect()];
-      const inset = parseFloat(getComputedStyle(cell).paddingInlineEnd);
+      const [l, v] = [label.getBoundingClientRect(), value.getBoundingClientRect()];
       return { label: label.textContent, value: value.textContent, labelLines: lines(label),
-        placed: Math.abs(c.right - inset - v.right) <= 0.5 && v.left > l.right && getComputedStyle(value).textAlign === 'start' };
+        placed: Math.abs(v.left - l.left) <= 0.5 && v.top >= l.bottom && getComputedStyle(value).textAlign === 'start' };
     });
     const pills = [...card.querySelectorAll('.shared-values')].map(list => Math.round(list.firstElementChild?.getBoundingClientRect().left ?? -1));
     const summaries = [...card.querySelectorAll('details > summary')].map(summary => ({ chevron: Boolean(summary.querySelector('.chevron')),
@@ -363,14 +363,14 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   const issues = [];
   for (const row of shape.rows) {
     if (row.labelLines !== 1) issues.push(`the ${row.label} label folds over ${row.labelLines} lines`);
-    if (!row.placed) issues.push(`the ${row.label} value does not trail beside its label`);
+    if (!row.placed) issues.push(`the ${row.label} value does not sit below its label`);
   }
   const why = shape.rows.find(row => row.label === say.why)?.value;
   if (why !== say.task) issues.push(`Why reads ${JSON.stringify(why)}, not the task`);
   if (shape.subtitle !== say.subtitle) issues.push(`the list row reads ${JSON.stringify(shape.subtitle)}`);
   if (shape.pills.length !== 2 || shape.pills[0] !== shape.pills[1]) issues.push(`Not shared and the sent pills start at ${shape.pills.join(' and ')}`);
   if (shape.summaries.length !== 2 || shape.summaries.some(item => !item.chevron || item.marker)) issues.push('a disclosure is not the Mac chevron: ' + JSON.stringify(shape.summaries));
-  // A value too long for one line (a tool's destination) wraps beside its label, leading-aligned, and the label still
+  // A value too long for one line wraps under its label, leading-aligned, and the label still
   // doesn't fold: the review's "W / h / y".
   const long = await page.evaluate(() => {
     const value = document.querySelector('.activity-inspector .receipt-card .text-rows .owner-cell > .secondary');
@@ -379,11 +379,11 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
     value.textContent = 'claude-code · claude-opus · api.anthropic.example · observed from the tool that asked for this detail, ' +
       'on this device, while you worked in the project folder';
     const [l, v] = [label.getBoundingClientRect(), value.getBoundingClientRect()];
-    const result = { label: l.height, value: v.height, beside: v.left > l.right, start: getComputedStyle(value).textAlign === 'start' };
+    const result = { label: l.height, value: v.height, stacked: Math.abs(v.left - l.left) <= 0.5 && v.top >= l.bottom, start: getComputedStyle(value).textAlign === 'start' };
     value.textContent = before;
     return result;
   });
-  if (long.value < 2 * long.label || long.label > 20 || !long.beside || !long.start) issues.push('a long value does not wrap beside its label, leading-aligned: ' + JSON.stringify(long));
+  if (long.value < 2 * long.label || long.label > 20 || !long.stacked || !long.start) issues.push('a long value does not wrap under its label, leading-aligned: ' + JSON.stringify(long));
   await page.locator('.receipt-disclosure summary').first().click();
   await measure(page, `activity-receipt-open-${say.locale}`, color);
   const turns = await page.evaluate(() => {
@@ -401,7 +401,10 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   if (!exact || exact.border !== '0px' || exact.field || !/rgba\(0, 0, 0, 0\)|transparent/u.test(exact.background)) {
     issues.push('the exact text is drawn as a field: ' + JSON.stringify(exact));
   }
+  await card.locator('.receipt-disclosure').last().locator('summary').press('Enter');
+  assertReceiptGeometry(await receiptGeometry(card));
   await page.setViewportSize({ width: 360, height: 800 });
+  assertReceiptGeometry(await receiptGeometry(card));
   await measure(page, `activity-receipt-360-${say.locale}`, color);
   await page.setViewportSize({ width: 1280, height: 800 });
   if (issues.length) (found[key] ??= []).push(...issues);

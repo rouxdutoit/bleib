@@ -769,6 +769,11 @@ function settingsListStates() {
   neverNote.append(' ', neverBack);
   lockSettings.append(neverNote);
   const lists = element('div', '', 'grouped-form');
+  const receipt = formGroup(text('Receipts', 'Belege'), [
+    [textPair(text('Where', 'Wo')), element('span', text('Chat in Fixture AI', 'Chat in Fixture AI'), 'secondary')],
+    [textPair(text('Why', 'Warum')), element('span', text('Plan a visit', 'Einen Besuch planen'), 'secondary')],
+  ], 'stacked');
+  lists.append(receipt);
   lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and recovery', 'Sicherung und Wiederherstellung'), checks),
     lockSettings);
   return [lists];

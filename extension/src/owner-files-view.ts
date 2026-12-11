@@ -332,8 +332,7 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   // the AI it was for.
   const technical = element('div', '', 'receipt-technical');
   technical.append(...(automatic ? [element('p', `${copy.aiAccount}: ${automatic.slice(0, 8)}`, 'secondary')] : []),
-    element('p', copy.receiptId + ': ', 'secondary'));
-  technical.lastElementChild!.append(element('code', entry.hash));
+    element('p', copy.receiptId, 'secondary'), element('code', entry.hash));
   const fingerprint = disclosure(copy.fingerprint, technical);
   const withheld = element('div', '', 'receipt-withheld');
   const label = element('h3', '');
@@ -342,7 +341,7 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const working: [string, string][] = entry.working_rules ? [[language === 'de' ? 'Arbeitsregeln' : 'Working rules', String(entry.working_rules.count)],
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
   const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...working] as const)
-    .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
+    .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]), 'stacked');
   const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
     : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);
   card.append(head, fields,

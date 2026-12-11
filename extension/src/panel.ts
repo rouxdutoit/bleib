@@ -30,7 +30,6 @@ import { everyAIImported, progress, readChecklist } from './import-checklist';
 import { candidateFact } from './detect';
 import { tellNotes, toldGroup, toldTitle, type TellOutcome, type Told } from './tell-bleib';
 import { pill } from './cards';
-import { shortLabel } from './short-label';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { watchAccent } from './ui/appearance';
 
@@ -195,7 +194,7 @@ function memorySearch(output: HTMLElement) {
   const toldCard = (saved: { told: Told; note: string }[]) => {
     const card = notification(toldTitle(cardGroup(saved), language), cardPills(...saved.map(item => {
       const memory = toldGroup(item.told) === 'rule' ? symbolPill(item.note, 'checklist')
-        : pill('', item.told.kind, shortLabel(item.note, item.told.kind, language));
+        : pill(item.note, item.told.kind);
       pillRemove(memory, (de ? deutsch : english).undo + ': ' + item.note, async () => {
         const result = await send({ action: 'popup-untell', id: item.told.id });
         if (result.state !== 'owner_ok' || (result.value as { state?: string }).state !== 'undone') {

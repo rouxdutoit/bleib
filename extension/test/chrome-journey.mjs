@@ -1245,7 +1245,7 @@ async function relevance(locale, { context, owner }) {
     return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
       save: notice.hasAttribute('data-save'), fill: style.backgroundColor, filter: style.backdropFilter };
   });
-  assert.match(shown.label, /^(?:\p{L}+ · )?Sam(?: · Partner|…)$/u, 'P2-4: the private save names what it saves: ' + JSON.stringify(shown));
+  assert.match(shown.label, /^Sam · Partner$/u, 'P2-4: the private save names what it saves: ' + JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, filter: shown.filter }, { lock: true, save: true, filter: 'none' }, 'P2-4: the private save shows the lock');
   assert.equal(shown.fill, await partner.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches) ? 'rgb(39, 39, 39)' : 'rgb(246, 246, 246)',
     'P2-4: the save question uses the neutral card');
