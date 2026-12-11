@@ -10,7 +10,7 @@ import { actions, button, element } from './ui/elements';
 import { sharedLabels } from './receipt-labels';
 import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
-import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
+import { disclosure, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
 import { formatDate, formatDateTime, receiptStateLabel } from './memory-library-copy';
 import { menuButton } from './ui/menu';
 import { reviewQueue } from './ui/review-queue';
@@ -286,15 +286,6 @@ function pillList(pills: HTMLElement[]) {
     list.append(item);
   }
   return list;
-}
-
-// The Mac disclosure: a chevron that turns down as the section opens (Finder's Get Info), never the HTML triangle.
-function disclosure(title: string, contents: HTMLElement) {
-  const root = element('details', '', 'receipt-disclosure');
-  const summary = element('summary');
-  summary.append(chevron(), document.createTextNode(title));
-  root.append(summary, contents);
-  return root;
 }
 
 function receiptDestination({ copy }: OwnerView, entry: Receipt) {

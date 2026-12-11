@@ -1954,6 +1954,9 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
+  assert.equal(await approval.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not Now', exact: true }).evaluate(node => node === document.activeElement), true,
+    'the safe answer holds initial focus');
+  assert.equal(await disclosure.locator('.chevron').count(), 1, 'the sharing disclosure uses the shared chevron');
   assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');

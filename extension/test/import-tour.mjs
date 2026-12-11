@@ -1445,6 +1445,7 @@ async function reviewFixture(page, locale) {
   await split.locator('.memory-choice').filter({ hasText: /^Claude ·/u }).click();
   await byName(split.locator('.split-detail'), t('Review', 'Überprüfen')).click();
   const sheet = page.getByRole('dialog');
+  assert.equal(await sheet.locator('.import-sensitive > summary > .chevron').count(), 1, 'private import review uses the shared disclosure');
   await sheet.locator('.import-sensitive > summary').press('Enter');
   const privateRow = sheet.locator('.import-private li').filter({ hasText: privateMemory });
   const save = byName(privateRow, t('Save Privately', 'Privat speichern'));

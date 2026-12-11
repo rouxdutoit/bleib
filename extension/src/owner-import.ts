@@ -6,7 +6,7 @@ import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { notification } from './ui/layout';
+import { disclosure, notification } from './ui/layout';
 import { menuButton } from './ui/menu';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { filePicker } from './ui/file-picker';
@@ -206,11 +206,11 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
   });
   discard.classList.add('plain');
   const controls = actions(discard);
-  const intro = element('details', '', 'import-sensitive');
-  const title = element('summary', copy.sensitiveImport);
   const body = element('div', '', 'stack');
   body.append(controls, list, more, output, status);
-  intro.append(title, body);
+  const intro = disclosure(copy.sensitiveImport, body);
+  intro.classList.add('import-sensitive');
+  const title = intro.querySelector('summary')!;
   root.append(intro);
   let removed = 0;
   await paginate<ReviewDetail>(view, more, offset => {

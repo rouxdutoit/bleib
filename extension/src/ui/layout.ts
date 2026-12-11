@@ -47,6 +47,15 @@ export function chevron() {
   return icon;
 }
 
+// The same native disclosure used in receipts, with bleib's turning chevron in place of the browser triangle.
+export function disclosure(title: string, contents: HTMLElement) {
+  const root = element('details', '', 'receipt-disclosure');
+  const summary = element('summary');
+  summary.append(chevron(), document.createTextNode(title));
+  root.append(summary, contents);
+  return root;
+}
+
 export function detailHeading(title: string, back?: { label: string; run(): void | Promise<void> }) {
   const header = element('div', '', 'detail-heading');
   if (back) {

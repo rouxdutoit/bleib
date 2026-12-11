@@ -16,7 +16,7 @@ import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
 import { makeToolbar } from '../ask-toolbar';
 import { brandLockup } from './brand';
-import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
+import { chatPanel, detailHeading, disclosure, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   notification, providerIcon, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
@@ -440,6 +440,7 @@ function displayStates() {
     spec(settingsRows, measure(() => settingsRows.querySelector('.owner-cell'), '--row-height', 'height', text('Row', 'Zeile')),
       measure(() => settingsRows.querySelector('.group-rows'), '--radius-group', 'radius', text('Corner', 'Ecke'))), opened,
     rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge,
+    disclosure(text('What stays private', 'Was privat bleibt'), element('p', text('Only the selected details are shared.', 'Nur die ausgewählten Angaben werden geteilt.'))),
     spec(banner, measure(() => banner, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')),
       measure(() => banner.querySelector('.bleib-card-mark'), '--bleib-card-tile', 'width', text('Tile', 'Kachel'))), learned,
     spec(ask.row, measure(() => ask.row, '--radius-chat-card', 'radius', text('Corner', 'Ecke')),

@@ -14,7 +14,7 @@ import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, kindSymbol, p
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { showAlert } from './ui/dialog';
-import { chevron, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, disclosure, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
 import { providers, sites, type Site } from './providers';
@@ -120,14 +120,16 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'request-purpose');
     task.dir = 'auto';
     reason.append(task, element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare, 'secondary'));
-    const details = element('details', '', 'sharing-details');
     const extra = element('div', '', 'stack');
     extra.append(element('p', copy.sharingPrivacy), ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
-    details.append(element('summary', view.language === 'de' ? 'Was privat bleibt' : 'What stays private'), extra);
+    const details = disclosure(view.language === 'de' ? 'Was privat bleibt' : 'What stays private', extra);
+    details.classList.add('sharing-details');
     return { body: [reason, description([[copy.where, destinationLabel(view, item.destination)]]),
       element('h3', copy.shareDetails), preview, badge, details, ...(proof?.controls ?? []), output], primary: allow, cancel: deny };
   }, copy.close);
   shell.classList.add('sharing-dialog', 'alert-panel', 'alert-wide');
+  const safe = shell.querySelector<HTMLButtonElement>('.sheet-actions button');
+  if (safe) focusQuietly(safe);
   shell.classList.toggle('sharing-proof', isPrivate);
   markPrivateApproval(shell, item);
   shell.querySelector('.sheet-header')?.prepend(approvalTile(item));
