@@ -5,7 +5,7 @@ import { pageLabel } from './page-text';
 import { anchoredPopover } from './popover';
 import { duration } from './position';
 
-export type SearchRow = { id: string; label: string; detail?: string };
+export type SearchRow = { id: string; label: string; detail?: string; preview?: string };
 export type SearchLabels = { search: string; clear: string; results: string; looking: string; nothing: string;
   none: (query: string) => string; count: (count: number) => string };
 // `find` answers undefined when bleib can't search (locked, no access, the page changed): the sheet closes and the caller
@@ -38,6 +38,10 @@ export function composerSearch(labels: SearchLabels, source: SearchSource) {
     });
     control.classList.add('menu-item', 'composer-search-row');
     control.append(pageLabel(item.label, 'menu-label'), ...(item.detail ? [pageLabel(item.detail, 'menu-detail')] : []));
+    if (item.preview) {
+      control.append(pageLabel(item.preview, 'menu-preview'));
+      control.setAttribute('aria-description', item.preview);
+    }
     control.setAttribute('aria-label', item.detail ? `${item.label}, ${item.detail}` : item.label);
     return control;
   }

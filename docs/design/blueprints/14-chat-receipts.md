@@ -2,9 +2,9 @@
 
 ## In chat
 
-After a manual add in ChatGPT, Claude or Gemini, a brief confirmation appears just above the message box, aligned with its leading edge. It shows the added details and gives each one an Undo control. An explicit choice to enable Always Add gets a short confirmation.
+In the default Quiet feedback, a manual add shows nothing on the page after it lands ([founder decision 17](00-founder-decisions.md)): the person sees their draft change, and the receipt, with its exact text and Undo, is in [Activity](04-activity.md). An explicit choice to enable Always Add, made in the Add ask's options menu, closes the ask the same way. Details, an explicit feedback choice, may show compact Added information above the message box with each detail's Undo.
 
-After an automatic add, a small bleib logo appears at the right edge above the message box. Open it to see the details and Undo, or press Escape inside the expanded notice to collapse it. The logo stays available while bleib’s addition is in the draft. A prompt stays closest to the message box when both are visible. Keyboard users can reach the controls from the composer.
+After an automatic add, Quiet shows nothing on the page. Icon, an explicit feedback choice, keeps a small bleib mark at the right edge above the message box: open it to see the details and Undo, or press Escape inside the expanded notice to collapse it. The mark stays available while bleib’s addition is in the draft. A permission ask stays closest to the message box when both are visible. Keyboard users can reach the controls from the composer.
 
 ## In Activity
 

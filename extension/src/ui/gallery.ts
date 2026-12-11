@@ -7,6 +7,7 @@ import { actions, button, element, iconButton, link, quietButton } from './eleme
 import { complete, completeButton } from './button-state';
 import { confirmEditedMemory, requestDialogClose, restageSheet, showAlert, showChatSheet, showDialog } from './dialog';
 import { importGroupLabel, keepMemoryOn, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } from '../import-reveal-copy';
+import { compactPills } from './compact-pills';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
@@ -351,16 +352,16 @@ function displayStates() {
   banner.classList.add('notification');
   // The site's notification header sits above the offered pills; the last pill's × dismisses it, as Escape does.
   const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), undefined, () => { ask.row.hidden = true; }, true, undefined,
-    text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
+    text('Needs your OK', 'Braucht dein OK'));
   ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
-  // Always Add as the product draws it in the ask (cards.ts shareCard): the quiet text button after the pills.
-  const always = askButton(text('Always Add', 'Immer hinzufügen'), () => {});
-  always.classList.add('share-always');
-  ask.info.append(cardPills(example), always);
+  const details = cardPills(example, symbolPill(text('10k run · spring', '10-km-Lauf · Frühling'), 'directions_run'),
+    symbolPill(text('Vegetarian', 'Vegetarisch'), 'eco'), symbolPill(text('Metric units', 'Metrische Einheiten'), 'tune'));
+  compactPills(details, count => text(`${count} more details`, `${count} weitere Angaben`));
+  ask.info.append(details);
   // L4: the ask's … menu, text-led: this site, then each category among its details.
-  ask.addAction(menuButton('', [{ label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
+  ask.addAction(menuButton('', [{ label: text('Always Add', 'Immer hinzufügen'), run() {} }, { label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);
@@ -695,7 +696,7 @@ function variantStates() {
     rtlRows.append(item);
   }
   const ask = chatAsk(text('Add to your message?', 'Zu deiner Nachricht hinzufügen?'), undefined, () => {}, true, undefined,
-    text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
+    text('Needs your OK', 'Braucht dein OK'));
   ask.info.append(cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => {}, true));
   const rtlSelect = select([['system', text('System Language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
@@ -768,6 +769,11 @@ function settingsListStates() {
   neverNote.append(' ', neverBack);
   lockSettings.append(neverNote);
   const lists = element('div', '', 'grouped-form');
+  const receipt = formGroup(text('Receipts', 'Belege'), [
+    [textPair(text('Where', 'Wo')), element('span', text('Chat in Fixture AI', 'Chat in Fixture AI'), 'secondary')],
+    [textPair(text('Why', 'Warum')), element('span', text('Plan a visit', 'Einen Besuch planen'), 'secondary')],
+  ], 'stacked');
+  lists.append(receipt);
   lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and recovery', 'Sicherung und Wiederherstellung'), checks),
     lockSettings);
   return [lists];

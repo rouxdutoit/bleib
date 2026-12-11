@@ -25,6 +25,11 @@ export function kindLabel(view: OwnerView, kind: keyof typeof kindLabels) {
   return kindLabels[kind][view.language === 'de' ? 1 : 0];
 }
 
+export function kindChoiceLabel(view: OwnerView, kind: keyof typeof kindLabels) {
+  const label = kindLabel(view, kind);
+  return view.language === 'en' ? label.replace(/(^|\s)(\p{Ll})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase()) : label;
+}
+
 export function kindPill(view: OwnerView, kind: keyof typeof kindLabels) {
   return symbolPill(kindLabel(view, kind), kindSymbol(kind));
 }

@@ -70,9 +70,10 @@ export function rowList(title: string, rows: HTMLElement) {
   return group;
 }
 
-export function formGroup(title: string, contents: readonly (readonly [HTMLElement, HTMLElement])[]) {
+export function formGroup(title: string, contents: readonly (readonly [HTMLElement, HTMLElement])[], layout?: 'stacked') {
   const rows = listRows();
   rows.classList.add('text-rows');
+  if (layout === 'stacked') rows.classList.add('stacked-rows');
   for (const [label, accessory] of contents) {
     const item = element('li');
     item.append(rowContent(element('div'), null, label, accessory));

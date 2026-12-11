@@ -68,7 +68,13 @@ async function capture(owner, ai, locale, line) {
     for (const [page, surface] of [[owner, 'owner'], [ai, 'page']]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
       await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
-      await text(page, line).waitFor();
+      const expected = surface === 'page' ? (locale === 'de-DE' ? 'Sende oder lösche sie, dann fragt bleib.' : 'Send or clear it, then bleib asks.') : line;
+      await text(page, expected).waitFor();
+      if (surface === 'page') {
+        const card = page.locator('.tour-card');
+        assert.equal(await card.locator('.chat-ask-sub').evaluate(node => getComputedStyle(node).whiteSpace), 'nowrap');
+        assert.ok((await card.boundingBox()).height <= 64);
+      }
       await checkSurface(page, surface === 'owner' ? 'dialog.import-checklist-dialog' : 'html');
       if (width !== 1440) await page.screenshot({ path: join(out, `F9-${surface}-${locale}-${color}-${width}.png`), animations: 'disabled' });
     }
@@ -76,10 +82,11 @@ async function capture(owner, ai, locale, line) {
   for (const page of [owner, ai]) {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-    await text(page, line).waitFor();
+    const expected = page === ai ? (locale === 'de-DE' ? 'Sende oder lösche sie, dann fragt bleib.' : 'Send or clear it, then bleib asks.') : line;
+    await text(page, expected).waitFor();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
-    const area = await text(page, line).boundingBox();
+    const area = await text(page, expected).boundingBox();
     assert.ok(area.x >= -1 && area.x + area.width <= 1281);
     await page.evaluate(() => { document.documentElement.style.removeProperty('zoom'); });
     await page.emulateMedia({ colorScheme: 'light', forcedColors: 'none', reducedMotion: 'reduce' });
@@ -132,10 +139,10 @@ async function restoredImport(owner, t, context) {
   await ai.evaluate(() => sessionStorage.setItem('restore-on-reload', 'yes'));
   await openPicker(owner, t);
   const editor = ai.getByRole('textbox', { name: 'Message' });
-  const waiting = text(ai, t('Press Send, and bleib reads Claude’s answer.',
-    'Drück auf Senden. Dann liest bleib die Antwort von Claude.'));
+  const waiting = text(ai, t('Press Send in Claude', 'Sende in Claude'));
   await waiting.waitFor();
   const question = await editor.innerText();
+  if (process.env.BLEIB_ARTIFACTS) await ai.screenshot({ path: join(out, 'F1-press-send-' + await owner.locator('html').getAttribute('lang') + '.png') });
   assert.match(question, /bleib-import/u);
   await ai.evaluate(question => sessionStorage.setItem('restored-import-draft', question), question);
   await ai.reload();
@@ -179,7 +186,7 @@ async function scenario(locale, method) {
     const sheet = await openPicker(owner, t);
     const line = t('Send or clear your unsent message in Claude so bleib can ask right after.',
       'Sende oder lösche deine ungesendete Nachricht in Claude, damit bleib gleich danach fragen kann.');
-    await text(ai, line).waitFor();
+    await text(ai, t('Unsent message in Claude', 'Ungesendete Nachricht in Claude')).waitFor();
     await text(sheet, line).waitFor();
     assert.equal(await editor.innerText(), ownDraft);
     assert.equal(context.pages().length, before);

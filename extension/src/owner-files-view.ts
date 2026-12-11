@@ -1,3 +1,4 @@
+import { showRecentSaves } from './recent-saves-view';
 import { recordTipEvent, showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
@@ -6,8 +7,8 @@ import { downloadFile, type FileAction } from './vault-files';
 import type { ActivityReceipt, Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
-import { shortLabel } from './short-label';
-import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
+import { sharedLabels } from './receipt-labels';
+import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
 import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
 import { formatDate, formatDateTime } from './memory-library-copy';
@@ -19,7 +20,6 @@ import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
 import { providers } from './providers';
-import { aboutFacts } from '../../wallet/src/about-line';
 
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
@@ -43,6 +43,11 @@ export function exportButton(view: OwnerView, file: FileAction, labels: ExportLa
 
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
   const { stage, copy } = view;
+  if (!id && !desktop) {
+    const recent = element('div');
+    stage.append(recent);
+    void showRecentSaves(recent, view.language, 'window');
+  }
   if (id) {
     const result = await ownerCall({ action: 'receipts', id, offset: 0 });
     if (!stage.isConnected || !view.report(result)) return;
@@ -182,11 +187,11 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       ...(sources.value as [string, string][]).map(([id, name]) => ({ label: name, checked: id === agent,
         run: () => { agent = id; return refresh(); } })),
     ], copy.who + ' · ' + (selected ?? copy.anyAI), 'popup');
-    const byKind = menuButton(kind ? kindLabel(view, kind) : copy.anyKind, [
+    const byKind = menuButton(kind ? kindChoiceLabel(view, kind) : copy.anyKind, [
       { label: copy.anyKind, checked: !kind, run: () => { kind = undefined; return refresh(); } },
-      ...kinds.map(value => ({ label: kindLabel(view, value), checked: kind === value,
+      ...kinds.map(value => ({ label: kindChoiceLabel(view, value), checked: kind === value,
         run: () => { kind = value; return refresh(); } })),
-    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'popup');
+    ], copy.kind + ' · ' + (kind ? kindChoiceLabel(view, kind) : copy.anyKind), 'popup');
     switchers.replaceChildren(byAI.root, byKind.root);
   }
 
@@ -251,15 +256,6 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     }
   });
   await refresh();
-}
-
-// The short labels of what a receipt shared ("Aisle seat", "Vegetarian", "Train"), as the ask and the chat receipt
-// name them; a message sent without some of the added details names only those it held.
-function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
-  if (!entry.content) return [];
-  const facts = aboutFacts(entry.content, entry.kinds.length) ?? entry.content.split('\n');
-  return entry.kinds.flatMap((kind, index) => entry.sent_entries && !entry.sent_entries.includes(index) ? []
-    : [shortLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language)]);
 }
 
 // A list row reads as a person would say it: the task, then what went ("Trip planning · Aisle seat, Vegetarian, Train").
@@ -336,17 +332,16 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   // the AI it was for.
   const technical = element('div', '', 'receipt-technical');
   technical.append(...(automatic ? [element('p', `${copy.aiAccount}: ${automatic.slice(0, 8)}`, 'secondary')] : []),
-    element('p', copy.receiptId + ': ', 'secondary'));
-  technical.lastElementChild!.append(element('code', entry.hash));
+    element('p', copy.receiptId, 'secondary'), element('code', entry.hash));
   const fingerprint = disclosure(copy.fingerprint, technical);
   const withheld = element('div', '', 'receipt-withheld');
   const label = element('h3', '');
-  label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
+  label.append(ownerIcon('visibility_off'), document.createTextNode(copy.stayed));
   withheld.append(label, stayed);
   const working: [string, string][] = entry.working_rules ? [[language === 'de' ? 'Arbeitsregeln' : 'Working rules', String(entry.working_rules.count)],
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
   const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...working] as const)
-    .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
+    .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]), 'stacked');
   const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
     : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);
   card.append(head, fields,

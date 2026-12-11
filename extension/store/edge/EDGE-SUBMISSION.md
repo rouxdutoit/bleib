@@ -1,6 +1,6 @@
 # Microsoft Edge Add-ons submission
 
-Upload [bleib-0.10.0-chrome-web-store.zip](../../dist/store/bleib-0.10.0-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
+Upload [bleib-0.10.0-edge-addons.zip](../../dist/store/bleib-0.10.0-edge-addons.zip). This is a byte-identical copy of the Chrome Web Store MV3 archive; both are listed in `dist/store/SHA256SUMS`. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
 
 ## 1. Availability
 

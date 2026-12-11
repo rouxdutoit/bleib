@@ -9,7 +9,7 @@ import { anchoredPopover } from './popover';
 // `shortcut` is the key equivalent shown trailing, as `{ label: '⌥⇧L', keys: 'Alt+Shift+L' }`.
 // `name` marks an item that is a name rather than a command (a category), which keeps its own case.
 type Item = { label: string; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean;
-  submenu?: Entry[]; shortcut?: { label: string; keys: string }; name?: boolean };
+  submenu?: Entry[]; preview?: string; shortcut?: { label: string; keys: string }; name?: boolean };
 export type MenuEntry = Item | 'separator' | { heading: string };
 type Entry = MenuEntry;
 
@@ -41,6 +41,10 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   control.append(check, pageLabel(entry.label, 'menu-label'));
   // A label drawn as generated content on an AI's page is also the item's name, for every assistive technology.
   if (onPage) control.setAttribute('aria-label', entry.label);
+  if (entry.preview) {
+    control.append(pageLabel(entry.preview, 'menu-preview'));
+    control.setAttribute('aria-description', entry.preview);
+  }
   if (entry.shortcut) {
     control.setAttribute('aria-keyshortcuts', entry.shortcut.keys);
     const keys = element('span', entry.shortcut.label, 'menu-shortcut');

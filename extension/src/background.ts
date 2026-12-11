@@ -29,7 +29,8 @@ import { isMemorySettings, memorySettingsUrl } from './memory-guide';
 import { releaseImportClipboard } from './import-clipboard';
 import { handleTour, openAiTab, pauseImportTour, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
-import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
+import { ownerUndo, recentChatSaves } from './recent-chat-saves';
+import { forgetTab, pushStatuses, recordPage, statusFor, paintTabBadge } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
 import { skillReply } from './skill-service';
 import { runSetupFix } from './setup-check';
@@ -52,7 +53,7 @@ const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
 type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
-type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
+type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; privateSave?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
 const composerReleases = new ComposerReleases();
@@ -100,7 +101,7 @@ async function stableTabAccount(target: Target) {
   return saved?.document === target.document && !saved.blocked && saved.marker === accountMarker(target);
 }
 
-async function walletRequest(request: Record<string, unknown>, target: Target): Promise<Reply> {
+async function walletRequest(request: Record<string, unknown>, target: Pick<Target, 'site' | 'recipient' | 'container'>): Promise<Reply> {
   const access = await providerTextAccess(target.site);
   if (access !== 'allowed') return reply(access);
   const result = await vault.credential(target.site, target.recipient, target.container);
@@ -253,7 +254,13 @@ async function switchOffFromOwner(site: Site, windowId?: number) {
   const url = memorySettingsUrl(site);
   const tab = await openAiTab(site, windowId) ?? (await chrome.tabs.create({ url: 'about:blank', active: true, windowId })).id;
   if (tab === undefined) return reply('unavailable');
-  await chrome.storage.session.set({ [autoSwitchKey]: { site, tab, expires: Date.now() + 60_000 } });
+  const accountKey = tabAccountKey(tab, site);
+  // Only an identical URL can reload while an old request still has the target address. A hash-only navigation can
+  // stay in the same document, so that document must be allowed to take the flag after the route changes.
+  const previous = (await chrome.tabs.get(tab)).url === url
+    ? (await memoryStorage.get(accountKey))[accountKey] as TabAccount | undefined : undefined;
+  await chrome.storage.session.set({ [autoSwitchKey]: { site, tab, expires: Date.now() + 60_000,
+    ...(previous?.document ? { previousDocument: previous.document } : {}) } });
   await chrome.tabs.update(tab, { url, active: true });
   return reply('opened');
 }
@@ -482,6 +489,7 @@ const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, 
 
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it.
+const recentSaves = recentChatSaves(memoryStorage);
 const afterSend = new Set(['capture', 'undo-save', 'composer-sent', 'restored-draft-clear']);
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
@@ -497,8 +505,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   }
   // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).
   if (message.action === 'memory-auto-off') {
-    const flag = (await chrome.storage.session.get(autoSwitchKey))[autoSwitchKey] as { site: Site; tab: number; expires: number } | undefined;
-    if (!flag || flag.site !== site || flag.tab !== target.tab || flag.expires < Date.now() || !isMemorySettings(destination(href))) return reply('denied');
+    const flag = (await chrome.storage.session.get(autoSwitchKey))[autoSwitchKey] as
+      { site: Site; tab: number; expires: number; previousDocument?: string } | undefined;
+    // A request from the document being replaced may arrive after the flag is set; leave it for the new document.
+    if (!flag || flag.site !== site || flag.tab !== target.tab || flag.expires < Date.now() ||
+        flag.previousDocument === target.document || !isMemorySettings(destination(href))) return reply('denied');
     await chrome.storage.session.remove(autoSwitchKey);
     return reply('ready');
   }
@@ -516,11 +527,27 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
           !sentFact(message.note, message.draft)) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
-      if (result.ticket) remember(result.ticket, target);
+      if (result.ticket) {
+        remember(result.ticket, target);
+        const item = scopedTicket(result.ticket, target);
+        if (item && result.state === 'confirm_save' && !result.everyday && !result.replaces) item.privateSave = sha256(message.note);
+      }
       if (result.id) remember(result.id, target);
       if (result.undo) remember(result.undo, target);
-      return result.state === 'saved' && await vault.protectionNotice('chat').catch(() => undefined)
-        ? { ...result, suggestProtection: true as const } : result;
+      if (result.state === 'saved' && result.id) {
+        const generation = vault.sessionGeneration();
+        if (generation) await recentSaves.add(result.id, result.undo, target, generation).catch(() => {});
+        void tellBadge(sender).catch(() => {});
+      }
+      return result;
+    }
+    case 'private-save-open': {
+      const { ticket, note, kind, sentHref } = message;
+      if (typeof ticket !== 'string' || typeof note !== 'string' || typeof sentHref !== 'string' ||
+          scopedTicket(ticket, { ...target, href: sentHref })?.privateSave !== sha256(note) ||
+          await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('stale');
+      return privateAsk.mount(target, ticket, '', providers[site].name,
+        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], true);
     }
     case 'working-rule-observe': {
       if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
@@ -532,8 +559,17 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const value = await (await vault.ready())?.observeBrowserRule(message.draft, session, targetKey(target));
       return value ? { state: 'suggested', value } : reply('quiet');
     }
-    case 'working-rule-choice':
-      return await activeChat(target, 'chat-check') ? ruleChoice(message, targetKey(target)) : reply('changed');
+    case 'working-rule-choice': {
+      if (!await activeChat(target, 'chat-check')) return reply('changed');
+      const result = await ruleChoice(message, targetKey(target));
+      const id = (result.value as { id?: string } | undefined)?.id;
+      const generation = vault.sessionGeneration();
+      if (result.state === 'saved' && id && generation && typeof message.ticket === 'string') {
+        await recentSaves.add(id, message.ticket, target, generation, targetKey(target)).catch(() => {});
+        void tellBadge(sender).catch(() => {});
+      }
+      return result;
+    }
     case 'undo-save':
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
           (sent || await activeChat(target, 'chat-check'))
@@ -593,6 +629,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
+      void paintTabBadge(target.tab, href, vault.activeNow());
       await recordSignIn(site, href, message.account === true, message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
@@ -820,14 +857,19 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
       return site ? { state: 'ready', site } : reply('quiet');
     }
     // Use from bleib in this chat: the popup's route to manual fill in the active chat.
+    case 'draft-undo-status':
+    case 'draft-undo':
     case 'popup-chat-fill': {
       if (options) return reply('denied');
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       const site = active?.url && destination(active.url)?.site;
       if (!site || active.id === undefined || active.incognito) return reply('quiet');
       if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
-      const response = await chrome.tabs.sendMessage(active.id, { action: 'manual-fill', href: active.url }, { frameId: 0 }).catch(() => undefined) as { ok?: boolean } | undefined;
-      return reply(response?.ok ? 'opened' : 'changed');
+      const fill = message.action === 'popup-chat-fill';
+      if (!fill && !await vault.ready()) return reply('locked');
+      const response = await chrome.tabs.sendMessage(active.id, { action: fill ? 'manual-fill' : message.action, href: active.url },
+        { frameId: 0 }).catch(() => undefined) as { ok?: boolean } | undefined;
+      return reply(response?.ok ? (fill ? 'opened' : 'undone') : 'changed');
     }
     case 'provider-prepare': {
       const site = message.site as Site;
@@ -966,6 +1008,24 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return result;
   }
   if (ownerTab && message.action === 'mcp-rule-settings') return mcp.settings(message.id, message.learn === true, message.sync === true);
+  if ((ownerTab || panel && !options) && ['recent-chat-saves', 'undo-recent-chat-save'].includes(String(message.action))) {
+    const wallet = await vault.ready();
+    const generation = vault.sessionGeneration();
+    if (!wallet || !generation) return reply('locked');
+    const guard = () => vault.activeNow();
+    return message.action === 'recent-chat-saves'
+      ? recentSaves.read(generation, async id => (await wallet.memoryDetail(id, guard)).body)
+      : recentSaves.undo(message.id, generation, async save => {
+        const result = save.ruleScope ? await ruleChoice({ ticket: save.ticket, mode: 'undo' }, save.ruleScope)
+          : await walletRequest({ action: 'undo-save', id: save.id, ticket: save.ticket }, save.scope);
+        if (result.state !== 'stale') return result;
+        // The worker stopped while idle and the wallet's one-time ticket went with it (recent-chat-saves.ts).
+        const owned = await ownerUndo(save, { entry: id => wallet.entry(id, guard), changes: () => wallet.memoryChanges(guard),
+          remove: id => wallet.deleteEntry(id, 1, guard) });
+        if (owned.state === 'undone' && save.ruleScope) await mcp.syncRules().catch(() => {});
+        return owned;
+      });
+  }
   if (ownerTab) {
     const result = await withProofDerivation(FIREFOX ? deriveInWorker : derive,
       () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
@@ -1124,7 +1184,7 @@ async function tellBadge(sender: chrome.runtime.MessageSender) {
   const timer = setTimeout(() => {
     if (badgeTimers.get(tabId) !== timer) return;
     badgeTimers.delete(tabId);
-    void chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+    void chrome.tabs.get(tabId).then(tab => tab.url ? paintTabBadge(tabId, tab.url, vault.activeNow()) : undefined).catch(() => {});
   }, 2000);
   badgeTimers.set(tabId, timer);
   await chrome.action.setBadgeText({ tabId, text: '✓' });

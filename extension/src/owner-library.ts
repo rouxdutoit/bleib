@@ -1,6 +1,7 @@
 import { everyAIImported, readChecklist } from './import-checklist';
 import { sites } from './providers';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
+import { clientDisplayName } from '../../wallet/src/client-names';
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { searchField } from './ui/forms';
@@ -13,7 +14,7 @@ import { emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layo
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
 import { exportReminder, importPicker } from './owner-import-tour';
-import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
+import { kindChoiceLabel, kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { removeImport, removeMemories } from './memory-bulk-delete';
@@ -146,8 +147,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (indexed && !items.some(item => item.key === category)) category = 'all';
     options.categories.show(items, category);
     const focused = picker.contains(document.activeElement);
-    const label = items.find(item => item.key === category)?.label ?? t('All', 'Alle');
-    const menu = menuButton(label, items.map(item => ({ label: item.label, name: true, checked: item.key === category, run: () => {
+    const choiceLabel = (item: typeof items[number]) => item.key === 'all' ? item.label : kindChoiceLabel(view, item.key);
+    const selected = items.find(item => item.key === category);
+    const label = selected ? choiceLabel(selected) : t('All', 'Alle');
+    const menu = menuButton(label, items.map(item => ({ label: choiceLabel(item), name: true, checked: item.key === category, run: () => {
       category = item.key;
       rerender();
       picker.querySelector('button')?.focus();
@@ -304,7 +307,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const edit = { label: copy.edit, run: () => enterEdit(entry.id) };
     const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, afterDelete(entry.id)) };
     const imported = value.origin === 'import' ? value.source : undefined;
-    const removeSource = imported ? [{ label: t(`Remove Everything from ${imported}’s Import…`, `Alles aus dem Import von ${imported} entfernen …`),
+    const displaySource = imported && clientDisplayName(imported);
+    const removeSource = imported ? [{ label: t(`Remove Everything from ${displaySource}’s Import…`, `Alles aus dem Import von ${displaySource} entfernen …`),
       destructive: true, run: () => removeImport(view, imported, afterSelection) }] : [];
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [

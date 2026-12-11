@@ -1,3 +1,5 @@
+import { openShadow } from '../content-instance';
+
 // A bleib control on an AI's page acts only when the person could see it. Page script can
 // open its own top-layer element over bleib's, draw a decoy on it and let the click fall through (pointer-events:
 // none) onto Add. As the system's own prompts are, bleib's controls stay inert while something covers them: a press
@@ -18,6 +20,9 @@ export function guardHost(host: HTMLElement) {
 }
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const layerSelector = ':popover-open, dialog:modal';
+const pageInView = (host: Element) => document.visibilityState === 'visible' &&
+  (!document.fullscreenElement || document.fullscreenElement === host);
 const hostOf = (control: HTMLElement) => {
   const root = control.getRootNode();
   return root instanceof ShadowRoot && hosts.has(root.host) ? root.host : undefined;
@@ -29,16 +34,31 @@ const drawn = (layer: Element) => layer.checkVisibility(shown) || [...layer.quer
 // Nothing the page has open in the top layer (a popover, a modal dialog, fullscreen) lies over the control, and the
 // page is in view. The page's layers are read from the document as the pointer goes down, not learnt from toggle
 // events, which page script can stop before bleib hears them; a page layer over bleib's
-// control blocks the press whether or not it takes pointer events. Only a layer inside the page's own closed shadow
-// root can't be seen this way (docs/fin-security.md).
-// The private ask's frame (private-ask-frame.ts) is judged by the same rule.
-export const clearOfPageLayers = (control: HTMLElement, host: Element) => clear(control, host);
-
+// control blocks the press whether or not it takes pointer events.
 function clear(control: HTMLElement, host: Element) {
-  if (document.visibilityState !== 'visible' || document.fullscreenElement && document.fullscreenElement !== host) return false;
+  if (!pageInView(host)) return false;
   const box = control.getBoundingClientRect();
-  for (const layer of document.querySelectorAll(':popover-open, dialog:modal')) {
+  for (const layer of document.querySelectorAll(layerSelector)) {
     if (!hosts.has(layer) && overlaps(layer.getBoundingClientRect(), box) && drawn(layer)) return false;
+  }
+  return true;
+}
+
+// Private consent needs both paint visibility in the frame and a fresh check of the page's top layer. Hit testing
+// omits pointer-events: none. Overlapping page layers block consent regardless of their hit testing or paint order.
+export function clearOfPageLayers(control: HTMLElement, host: Element) {
+  if (!pageInView(host) || !host.matches(':popover-open')) return false;
+  const box = control.getBoundingClientRect();
+  const roots: ParentNode[] = [document];
+  for (const root of roots) {
+    for (const layer of root.querySelectorAll(layerSelector)) {
+      if (layer !== host && !hosts.has(layer) && overlaps(layer.getBoundingClientRect(), box)) return false;
+    }
+    for (const element of root.querySelectorAll('*')) {
+      if (!(element instanceof HTMLElement) || element === host || hosts.has(element)) continue;
+      const shadow = element.shadowRoot ?? openShadow(element);
+      if (shadow) roots.push(shadow);
+    }
   }
   return true;
 }

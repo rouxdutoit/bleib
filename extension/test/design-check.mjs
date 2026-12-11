@@ -333,7 +333,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           probe.remove();
         }
       }
-      if (node.matches('.chat-card:not(.chat-ask), .notification')) {
+      // The private ask's holder on the page is only a hidden stand-in and bleib's sealed frame (private-ask-frame.ts); the
+      // notice a person sees is drawn inside that frame, and test/chrome-private-ask.mjs checks its look there.
+      if (node.matches('.chat-card:not(.chat-ask, .private-ask), .notification')) {
         const title = node.querySelector(':scope > .chat-title');
         const tile = title?.querySelector(':scope > .bleib-card-mark');
         const headline = title && getComputedStyle(title);
@@ -347,7 +349,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             parseFloat(computed.borderBottomLeftRadius) !== pixels('bleib-card-radius') || parseFloat(computed.gap) !== pixels('bleib-card-gap') ||
             headline.fontSize !== '13px' || headline.lineHeight !== '18px' || headline.fontWeight !== '400' ||
             pills.some(list => parseFloat(getComputedStyle(list).gap) !== pixels('chat-facts-gap') ||
-              [...list.children].some(row => row.tagName !== 'LI' || !row.querySelector(':scope > .pill[data-ui=pill]')))) {
+              [...list.children].some(row => row.tagName !== 'LI' || !(row.querySelector(':scope > .pill[data-ui=pill]') ||
+                list.matches('.compact-pills') && row.matches('.compact-more') && row.querySelector('details > summary.pill'))))) {
           found(node, 'notification must use the website BleibCard geometry');
         }
         if ([...node.querySelectorAll('button')].some(control => !control.matches('.pill-remove') &&
@@ -361,15 +364,22 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const sub = head?.querySelector('.chat-ask-sub');
         const tile = head?.querySelector('.bleib-card-mark');
         const primary = head?.querySelector('.chat-ask-button.primary');
-        if (!head || !title || !sub || !tile || !primary ||
+        // Decision 17's two-line prompt may have no button; one that has one must use the header's primary. Hidden buttons
+        // don't count: this check's own reference control sits hidden inside the surface it measures.
+        if (!head || !title || !sub || !tile || !primary && (!node.classList.contains('tour-card') || [...node.querySelectorAll('button')].some(visible)) ||
             parseFloat(computed.paddingTop) !== pixels('bleib-card-inset') ||
             parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
             parseFloat(computed.borderBottomLeftRadius) !== pixels('radius-chat-card') ||
             getComputedStyle(title).fontWeight !== expected['weight-semibold'] ||
             getComputedStyle(sub).lineHeight !== '18px' ||
             parseFloat(getComputedStyle(tile).borderRadius) !== pixels('notice-header-tile-radius') ||
-            parseFloat(getComputedStyle(primary).paddingInlineStart) !== pixels('notice-header-primary-inline')) {
-          found(node, 'chat suggestion must match the current website two-line header and card insets');
+            primary && parseFloat(getComputedStyle(primary).paddingInlineStart) !== pixels('notice-header-primary-inline')) {
+          found(node, 'chat suggestion must match the current website two-line header and card insets ' + JSON.stringify({
+            parts: [Boolean(head), Boolean(title), Boolean(sub), Boolean(tile), Boolean(primary)],
+            padding: [computed.paddingTop, computed.paddingLeft], radius: computed.borderBottomLeftRadius,
+            title: title && getComputedStyle(title).fontWeight, sub: sub && getComputedStyle(sub).lineHeight,
+            tile: tile && getComputedStyle(tile).borderRadius, primary: primary && getComputedStyle(primary).paddingInlineStart,
+            buttons: [...node.querySelectorAll('button')].map(control => control.outerHTML.slice(0, 160)) }));
         }
       }
       if (node.matches('.site-composer') && (parseFloat(computed.minHeight) !== pixels('target-large') ||

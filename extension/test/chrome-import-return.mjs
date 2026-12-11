@@ -110,7 +110,7 @@ async function scenario(locale) {
     await button(sheet, t('Continue', 'Weiter')).click();
     const occupied = t('Send or clear your unsent message in Claude so bleib can ask right after.',
       'Sende oder lösche deine ungesendete Nachricht in Claude, damit bleib gleich danach fragen kann.');
-    await ai.getByText(occupied, { exact: true }).waitFor();
+    await ai.getByText(t('Unsent message in Claude', 'Ungesendete Nachricht in Claude'), { exact: true }).waitFor();
     await sheet.getByText(occupied, { exact: true }).waitFor();
     assert.equal(await editor.innerText(), ownDraft);
     assert.deepEqual(await posts(ai), []);

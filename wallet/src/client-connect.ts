@@ -10,8 +10,7 @@ import type { McpClient } from './mcp-protocol.js';
 import { sha256, UserError } from './domain.js';
 import { shownPath } from './shown-path.js';
 import { cutJson } from './json-cut.js';
-
-const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', cursor: 'Cursor', openclaw: 'OpenClaw', hermes: 'Hermes' };
+import { clientNames } from './client-names.js';
 
 async function clientConfig(client: ReturnType<typeof clientName>, home: string) {
   const location = await clientConfigLocation(client, home);
@@ -65,7 +64,7 @@ export async function installedClients(root = homedir(), executablePaths = (proc
       await lstat(directory).then(info => info.isDirectory(), () => false);
     if (!exists) continue;
     const current = await snapshot(path, configRoot);
-    detected.push({ client, name: names[client], path, digest: current.digest });
+    detected.push({ client, name: clientNames[client], path, digest: current.digest });
   }
   return detected;
 }
