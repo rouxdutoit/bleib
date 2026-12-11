@@ -1030,7 +1030,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return { state: 'ready', value: await wallet.browserSuggestionExclusions() };
   }
   if ((ownerTab || panel) && ['ask-preferences', 'ask-preference-change'].includes(String(message.action))) {
-    return askPreferenceReply(message);
+    return askPreferenceReply(message, ownerTab);
   }
   if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
   if ((ownerTab || panel) && message.action === 'disconnected-sites') return { state: 'ready', value: await (await vault.ready())?.disconnectedSites() ?? [] };

@@ -123,10 +123,11 @@ export function parseAskPreferenceChange(value: unknown): AskPreferenceChange | 
 }
 
 // Settings (owner window and options page) read the list and undo or change one preference at a time.
-export async function askPreferenceReply(message: Record<string, unknown>): Promise<Reply> {
+export async function askPreferenceReply(message: Record<string, unknown>, ownerWindow = true): Promise<Reply> {
   if (message.action === 'ask-preference-change') {
     const change = parseAskPreferenceChange(message.change);
-    if (!change || !await changeAskPreferences(change)) return { state: 'invalid' };
+    if (!change || change.type === 'ask-before-adding' && !change.enabled && !ownerWindow ||
+        !await changeAskPreferences(change)) return { state: 'invalid' };
   }
   const preferences = await loadAskPreferences();
   return { state: 'ready', value: { exclusions: askExclusions(preferences), tabAdds: preferences.tabAdds, askBeforeAdding: preferences.askBeforeAdding } };
@@ -136,7 +137,7 @@ export async function askPreferenceReply(message: Record<string, unknown>): Prom
 export async function askExclusionFromChat(site: Site, value: unknown): Promise<Reply> {
   const change = parseAskPreferenceChange(value);
   const own = change?.type === 'not-on-site' ? change.site === site : change?.type === 'restore-site' ? change.host === providerHost(site)
-    : change?.type === 'not-this-kind' || change?.type === 'restore-kind' || change?.type === 'ask-before-adding';
+    : change?.type === 'not-this-kind' || change?.type === 'restore-kind' || change?.type === 'ask-before-adding' && change.enabled;
   if (!change || !own || !await changeAskPreferences(change)) return { state: 'invalid' };
   const undo: AskPreferenceChange | undefined = change.type === 'not-on-site' ? { type: 'restore-site', host: providerHost(site) }
     : change.type === 'not-this-kind' ? { type: 'restore-kind', kind: change.kind } : undefined;

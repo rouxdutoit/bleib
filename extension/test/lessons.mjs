@@ -189,6 +189,13 @@ test('L4: the ask may exclude or undo only its own site, and Settings sees the s
   await prefs.askExclusionFromChat('claude', site.value.undo);
   settings = await prefs.askPreferenceReply({ action: 'ask-preference-change', change: { type: 'restore-kind', kind: 'travel' } });
   assert.deepEqual(settings.value.exclusions, []);
+  const askOn = { type: 'ask-before-adding', enabled: true };
+  const askOff = { ...askOn, enabled: false };
+  assert.equal((await prefs.askExclusionFromChat('claude', askOn)).state, 'updated');
+  assert.equal((await prefs.askExclusionFromChat('claude', askOff)).state, 'invalid');
+  assert.equal((await prefs.askPreferenceReply({ action: 'ask-preference-change', change: askOff }, false)).state, 'invalid');
+  assert.equal((await prefs.askPreferenceReply({ action: 'ask-preferences' })).value.askBeforeAdding, true);
+  assert.equal((await prefs.askPreferenceReply({ action: 'ask-preference-change', change: askOff })).value.askBeforeAdding, false);
   assert.deepEqual(await prefs.askPreferenceReply({ action: 'ask-preference-change', change: { type: 'tab-adds' } }), { state: 'invalid' });
 });
 

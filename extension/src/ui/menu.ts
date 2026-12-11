@@ -34,7 +34,7 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   if (entry.disabled) control.setAttribute('aria-disabled', 'true');
   control.classList.toggle('destructive', entry.destructive ?? false);
   if (entry.name) control.dataset.name = '';
-  control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'menuitemradio');
+  control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'role' in entry && entry.role === 'menuitemcheckbox' ? entry.role : 'menuitemradio');
   if (entry.checked !== undefined) control.setAttribute('aria-checked', String(entry.checked));
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');

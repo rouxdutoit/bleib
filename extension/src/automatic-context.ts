@@ -33,11 +33,13 @@ export function automaticContext(items: SuggestedPill[], exact: string[] | undef
 
   function options() {
     const categories = [...new Set([...rows.values()].flatMap(row => row.category ? [row.category] : []))];
+    const askOption = { label: copy.askBeforeAdding, role: 'menuitemcheckbox', checked: ask, disabled: ask,
+      run: () => set({ type: 'ask-before-adding', enabled: true }) };
     entries.splice(0, entries.length,
       { label: copy.notOnSite, run: () => set({ type: 'not-on-site', site }) },
       ...categories.map(kind => ({ label: copy.dontSuggest(categoryName(kind, true).name), run: () => set({ type: 'not-this-kind', kind }) })),
       'separator',
-      { label: copy.askBeforeAdding, checked: ask, run: () => set({ type: 'ask-before-adding', enabled: !ask }) },
+      askOption,
       { label: copy.wallet, run: async () => { await actions.open(); } });
   }
 
