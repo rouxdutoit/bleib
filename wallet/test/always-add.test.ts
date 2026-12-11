@@ -308,18 +308,20 @@ it('learns from two distinct automatic draft removals on one provider and can re
   const suggestDefault = () => wallet.quietBrowser({
     action: 'quiet', site: 'claude', credential, request: draft, language: 'en', defaultAutomatic: true,
   });
-  const remove = async () => {
+  const remove = async (learn = true) => {
     const suggested = await suggestDefault();
     if (suggested.state !== 'suggested') throw new Error('Expected an automatic suggestion');
     const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: suggested.ticket, include: [0], mode: 'automatic' });
     if (released.state !== 'released') throw new Error('Expected an automatic release');
-    const acknowledge = () => wallet.acknowledgeBrowserRemoval(released.receipt_id, [0], () => true);
+    const acknowledge = () => wallet.acknowledgeBrowserRemoval(released.receipt_id, [0], learn, () => true);
     await expect(acknowledge()).resolves.toBe(false);
     await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
     await expect(acknowledge()).resolves.toBe(true);
     await expect(acknowledge()).resolves.toBe(true);
     expect((await wallet.activityReceipts(released.receipt_id, () => true))[0]).toMatchObject({ insertion: 'removed', removed_entries: [0] });
   };
+  await remove(false);
+  await remove(false);
   await remove();
   expect(await wallet.browserSuggestionExclusions(() => true)).toEqual([]);
   await remove();
@@ -333,6 +335,10 @@ it('learns from two distinct automatic draft removals on one provider and can re
   await expect(wallet.quietBrowser({
     action: 'quiet', credential: other, site: 'chatgpt', request: draft, language: 'en', defaultAutomatic: true,
   })).resolves.toMatchObject({ automaticIndices: [0] });
+  const entry = (await wallet.entries()).find(item => item.id === excluded!.entry)!;
+  await wallet.setAlwaysAdd(entry.id, entry.version, true, () => true);
+  await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
+  await wallet.setAlwaysAdd(entry.id, entry.version, false, () => true);
   await wallet.restoreBrowserSuggestion('claude', excluded!.entry, () => true);
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
 });

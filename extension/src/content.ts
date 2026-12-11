@@ -33,7 +33,7 @@ import { composerKey, matchesKeyedBeforeInput, matchesKeyedInput, type ComposerK
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, setLines } from './ui/elements';
-import { confirmedPrefix, deletionCovers, draft, draftAfterPrefix, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, undoPrefixSettled } from './insert';
+import { confirmedPrefix, deletedDraftRange, draft, draftAfterPrefix, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, selectionTouchesPrefix, undoPrefixSettled } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
 import { activeSwitch, isMemorySettings, memoryState, settledMemoryState, switchMemoryOff } from './memory-guide';
@@ -156,7 +156,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const afterInput = afterPaint();
   const pauses = typingPauses();
   let insertion: Insertion | undefined;
-  let deletion: { before: InputEvent; added: Insertion; text: string; parts: InsertedPart[] } | undefined;
+  type DeletionTrace = { added: Insertion; prefix: string; spans: { part: InsertedPart; start: number; end: number }[] };
+  let deletionTrace: DeletionTrace | undefined;
+  let deletion: { trace: DeletionTrace; text: string; at: string; learn: boolean } | undefined;
   let activeOffer: { ticket: string; at: string; restored?: boolean } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
   // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
@@ -1522,9 +1524,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } finally { editing = false; }
     if (!restored) { removalFailed(); return false; }
     privacy.changePrefix(current, prefix, revised, draft(editor));
-    const removed = (part ? [part] : parts ?? []).filter(item => item.automaticIndex !== undefined);
-    recordRemoved(removed);
-    if (removed.length) automaticRemovedFromDraft = true;
+    const removed = part ? [part] : parts ?? [];
+    recordRemoved(removed, Boolean(part?.automaticIndex !== undefined || userDraft?.trim()));
+    if (removed.some(item => item.automaticIndex !== undefined)) automaticRemovedFromDraft = true;
     if (!rest.length) {
       for (const ticket of tickets) void request('undo-add', { ticket });
       insertion = undefined;
@@ -1540,7 +1542,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return true;
   }
 
-  function recordRemoved(parts: readonly InsertedPart[]) {
+  function recordRemoved(parts: readonly InsertedPart[], learn: boolean) {
     const byReceipt = new Map<string, number[]>();
     for (const { receipt, index, automaticIndex } of parts) {
       if (automaticIndex !== undefined) latestAutomatic?.remove(automaticIndex);
@@ -1552,50 +1554,77 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const at = href;
     for (const [id, indices] of byReceipt) {
       void (writeAcknowledgments.get(id) ?? Promise.resolve(reply('ready'))).then(() => {
-        if (at === href && location.href === at) return request('composer-removed', { id, indices });
+        if (at === href && location.href === at) return request('composer-removed', { id, indices, learn });
       });
     }
   }
 
-  function beginDraftRemoval(event: InputEvent, text: string) {
-    if (!event.isTrusted || !event.inputType.startsWith('delete') || !insertion?.parts?.length ||
-        event.target !== insertion.editor || !text.startsWith(insertion.prefix)) return;
-    let offset = insertion.prefix.indexOf(': ') + 2;
-    const parts = insertion.parts.filter(({ text: fact, automaticIndex }) => {
-      const start = insertion!.prefix.indexOf(fact, offset);
-      if (start < 0) return false;
-      offset = start + fact.length;
-      return automaticIndex !== undefined && deletionCovers(insertion!.editor, text, start, offset, event);
-    });
-    if (parts.length) deletion = { before: event, added: insertion, text, parts };
+  function captureDraftRemoval(editor: HTMLElement, prior?: NonNullable<typeof deletion>) {
+    const added = insertion;
+    if (muted || editing || privacy.mutating() || href !== location.href || added?.editor !== editor || !added.parts?.length) return;
+    const text = draft(editor);
+    let trace = deletionTrace;
+    if (text.startsWith(added.prefix)) {
+      let offset = added.prefix.indexOf(': ') + 2;
+      const spans = added.parts.flatMap(part => {
+        const start = added.prefix.indexOf(part.text, offset);
+        if (start < 0) return [];
+        offset = start + part.text.length;
+        return [{ part, start, end: offset }];
+      });
+      trace = { added, prefix: added.prefix, spans };
+    }
+    if (!trace || trace.added !== added || !text.startsWith(trace.prefix)) return;
+    const end = trace.spans.at(-1)?.end ?? 0;
+    const targeted = selectionTouchesPrefix(editor, text, end);
+    const learn = (!prior || prior.trace.added === added && prior.text === text && prior.learn) && targeted;
+    const pending = { trace, text, at: href, learn };
+    deletion = pending;
+    // Provider models may handle a trusted delete key or cut entirely in their own event handler.
+    setTimeout(() => { if (deletion === pending) finishDraftRemoval(); }, 0);
   }
 
-  function finishDraftRemoval(event: Event) {
+  function finishDraftRemoval() {
     const pending = deletion;
     deletion = undefined;
-    if (!pending || pending.before.defaultPrevented || !(event instanceof InputEvent) || !event.isTrusted ||
-        event.inputType !== pending.before.inputType || insertion !== pending.added || event.target !== insertion.editor) return;
+    if (!pending || insertion !== pending.trace.added || !sameEditor(insertion.editor, pending.at)) return;
+    const { trace, text } = pending;
     const { editor, prefix, parts } = insertion;
     const current = draft(editor);
-    if (current.length >= pending.text.length || current.startsWith(prefix)) return;
-    const task = pending.text.slice(prefix.length);
-    const remainder = task && current.endsWith(task) ? current.slice(0, -task.length) : current.split('\n')[0]!;
-    const removed = pending.parts.filter(part => !remainder.includes(part.text));
-    if (!removed.length) return;
-    const kept = parts!.filter(part => !removed.includes(part));
-    const revised = aboutLine(language, kept.map(part => part.text)) + (prefix.match(/\n+$/u)?.[0] ?? '\n');
-    recordRemoved(removed);
-    // A native selection can leave a space behind. Reclaim only a prefix we can prove is still made of our facts.
-    const normalized = remainder.replace(/[\t ]+/gu, ' ').replace(/ +(?=\n)/gu, '');
-    const nextPrefix = current.startsWith(revised) ? revised : normalized === revised ? remainder : undefined;
-    if (kept.length && nextPrefix) {
-      insertion.parts = kept;
-      insertion.prefix = nextPrefix;
-    } else {
+    if (!current) {
+      recordRemoved(parts!, false);
+      insertion = undefined;
+      deletionTrace = undefined;
       retireAutomaticTell();
-      if (!kept.length) insertion = undefined;
+      return;
     }
-    automaticRemovedFromDraft = true;
+    const task = text.slice(trace.prefix.length);
+    if (!current.endsWith(task)) return;
+    const remainder = current.slice(0, current.length - task.length);
+    const range = deletedDraftRange(trace.prefix, remainder);
+    if (!range) return;
+    const shift = (offset: number) => offset - Math.min(range.size, Math.max(0, offset - range.start));
+    const spans = trace.spans.map(({ part, start, end }) => ({ part, start: shift(start), end: shift(end) }));
+    const remaining = spans.filter(({ start, end }) => start < end);
+    const removed = spans.filter(({ start, end }) => start === end).map(({ part }) => part);
+    deletionTrace = { added: insertion, prefix: remainder, spans: remaining };
+    if (!removed.length) return;
+    recordRemoved(removed, pending.learn && Boolean(task.trim()));
+    if (removed.some(item => item.automaticIndex !== undefined)) automaticRemovedFromDraft = true;
+    const kept = parts!.filter(part => !removed.includes(part));
+    insertion.parts = kept;
+    if (!kept.length) {
+      insertion = undefined;
+      deletionTrace = undefined;
+      retireAutomaticTell();
+    } else {
+      const separator = prefix.match(/\n+$/u)?.[0] ?? '\n';
+      const revised = aboutLine(language, kept.map(part => part.text)) + separator;
+      // Reclaim the prefix only if each remaining fact is still intact, allowing spaces at the deletion edges.
+      const normalized = remainder.replace(/[\t ]+/gu, ' ').replace(/ +(?=\n)/gu, '');
+      if (remainder === revised || normalized === revised) insertion.prefix = remainder;
+      else retireAutomaticTell();
+    }
     positionBanner();
   }
 
@@ -1655,7 +1684,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     discardKeyedInput();
     // Bind the new route before marking its reused composer as edited, so this edit cannot look restored.
     if (href !== location.href && page.state === 'chat' && event.target === page.editor && claudeTextEdit(event)) paint();
-    finishDraftRemoval(event);
+    if (event.isTrusted && event instanceof InputEvent && event.inputType.startsWith('delete') &&
+        event.target === insertion?.editor) finishDraftRemoval();
     onInput(event, false, keyed);
   }
 
@@ -2058,11 +2088,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     afterInput.settle();
     if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);
   }, listening);
+  function removalGesture(event: Event) {
+    if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor) return;
+    if (event instanceof KeyboardEvent && (event.isComposing || event.key !== 'Delete' && event.key !== 'Backspace')) return;
+    finishDraftRemoval();
+    captureDraftRemoval(page.editor);
+  }
+  window.addEventListener('keydown', removalGesture, listening);
+  window.addEventListener('cut', removalGesture, listening);
   document.addEventListener('beforeinput', event => {
     afterInput.settle();
     if (event.isTrusted && href !== location.href) paint();
     pendingInput = undefined;
-    deletion = undefined;
+    const priorDeletion = deletion;
+    if (event.isTrusted) deletion = undefined;
     const key = claudeKey;
     discardKeyedInput();
     if (!(event instanceof InputEvent)) return;
@@ -2073,7 +2112,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (event.isTrusted || claudeTextEdit(event)) restoreEligible = false;
       if (!event.isTrusted && !keyed) { typed.beforeInput(event.inputType, null, ''); return; }
       const text = draft(page.editor);
-      beginDraftRemoval(event, text);
+      if (event.isTrusted && event.inputType.startsWith('delete')) captureDraftRemoval(page.editor, priorDeletion);
       if (emptyDraft(page.editor)) startOver();
       privacy.beforeInput(page.editor, event, text);
       typed.beforeInput(event.inputType, inputPayload(event), text);

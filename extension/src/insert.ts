@@ -181,22 +181,24 @@ function draftRange(editor: HTMLElement, expected: string, start: number, end: n
   }
 }
 
-// Use the browser's own deletion range to distinguish a removed bleib detail from identical words in the draft.
-export function deletionCovers(editor: HTMLElement, text: string, start: number, end: number, event: InputEvent) {
-  if (editor instanceof HTMLTextAreaElement) return editor.selectionStart <= start && editor.selectionEnd >= end;
-  const detail = draftRange(editor, text, start, end);
-  if (!detail) return false;
-  const selected = event.getTargetRanges();
-  const fallback = document.getSelection();
-  const ranges = selected.length ? selected : fallback?.rangeCount ? [fallback.getRangeAt(0)] : [];
-  return ranges.some(range => {
-    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return false;
-    const target = document.createRange();
-    target.setStart(range.startContainer, range.startOffset);
-    target.setEnd(range.endContainer, range.endOffset);
-    return target.compareBoundaryPoints(Range.START_TO_START, detail) <= 0 &&
-      target.compareBoundaryPoints(Range.END_TO_END, detail) >= 0;
-  });
+// A deletion that starts in the person's own text does not express a choice about bleib's prefix.
+export function selectionTouchesPrefix(editor: HTMLElement, text: string, end: number) {
+  if (editor instanceof HTMLTextAreaElement) return editor.selectionStart <= end;
+  const selection = document.getSelection();
+  if (!selection?.rangeCount) return false;
+  const selected = selection.getRangeAt(0);
+  if (!editor.contains(selected.startContainer) || !editor.contains(selected.endContainer)) return false;
+  const prefix = draftRange(editor, text, 0, end);
+  return Boolean(prefix && prefix.comparePoint(selected.startContainer, selected.startOffset) <= 0);
+}
+
+// A provider editor can apply Backspace, Delete or Cut without a native beforeinput.
+export function deletedDraftRange(before: string, after: string) {
+  const size = before.length - after.length;
+  if (size <= 0) return;
+  let start = 0;
+  while (start < after.length && before[start] === after[start]) start++;
+  return before.slice(start + size) === after.slice(start) ? { start, size } : undefined;
 }
 
 export function replaceDraftRange(editor: HTMLElement, expected: string, start: number, end: number, replacement: string) {

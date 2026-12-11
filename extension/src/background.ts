@@ -694,13 +694,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return reply('ready');
     }
     case 'composer-removed': {
-      const { id, indices } = message;
-      if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt ||
+      const { id, indices, learn } = message;
+      if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt || typeof learn !== 'boolean' ||
           !Array.isArray(indices) || indices.length > 32 || !indices.every(Number.isInteger) ||
           await providerTextAccess(site) !== 'allowed') return reply('denied');
       const wallet = await vault.ready();
       if (!wallet) return reply('locked');
-      return reply(await wallet.acknowledgeBrowserRemoval(id, indices as number[], () => vault.activeNow()) ? 'ready' : 'stale');
+      return reply(await wallet.acknowledgeBrowserRemoval(id, indices as number[], learn, () => vault.activeNow()) ? 'ready' : 'stale');
     }
     case 'composer-inserted': {
       if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket)) return reply('denied');

@@ -1202,7 +1202,7 @@ export class WalletCore {
     const entry = store.entries.get(id);
     if (entry?.workingRule?.pack || entry && asksEveryTime(entry.kind)) return false;
     // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
-    if (agent.browserSite && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
+    if (agent.browserSite && entry && !this.pinFor(entry, agent) && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
     return !!entry && !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||
       entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
       effectiveChoice(entry, agent) === 'always' ||
@@ -2817,7 +2817,7 @@ export class WalletCore {
     });
   }
 
-  acknowledgeBrowserRemoval(id: string, indices: number[], current: () => boolean) {
+  acknowledgeBrowserRemoval(id: string, indices: number[], learn: boolean, current: () => boolean) {
     return this.serial(async () => {
       const store = this.#state;
       const receipt = store?.receipts.get(id);
@@ -2827,7 +2827,7 @@ export class WalletCore {
       const newlyRemoved = indices.filter(index => !before.includes(index));
       if (!newlyRemoved.length) return true;
       const site = receipt.browser_site;
-      const browserSuggestionRemovals = site && receipt.browser_share_mode === 'automatic'
+      const browserSuggestionRemovals = learn && site && receipt.browser_share_mode === 'automatic'
         ? [...new Set(newlyRemoved.map(index => receipt.entries[index]!.id))].map(entry => {
           const prior = store.browserSuggestionRemovals.get(site + ':' + entry);
           return { site, entry, count: Math.min(2, (prior?.count ?? 0) + 1), at: this.now() };
