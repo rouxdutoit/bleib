@@ -1,6 +1,7 @@
 import type { Entry } from '../../wallet/src/domain';
 import { sensitiveKind } from '../../wallet/src/domain';
 import { memoryCategory, memoryKind, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
+import { clientDisplayName } from '../../wallet/src/client-names';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -141,7 +142,8 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   const date = formatDate(entry.created, language);
   if (date) values.push([words(language, 'Added', 'Hinzugefügt'), date]);
   if (entry.origin && labels[entry.origin]) {
-    values.push([words(language, 'Source', 'Herkunft'), [labels[entry.origin], entry.source].filter(Boolean).join(' · ')]);
+    const source = entry.origin === 'import' && entry.source ? clientDisplayName(entry.source) : entry.source;
+    values.push([words(language, 'Source', 'Herkunft'), [labels[entry.origin], source].filter(Boolean).join(' · ')]);
   }
   const rows: [HTMLElement, HTMLElement][] = values.map(([label, value]) => [textPair(label), element('span', value, 'secondary')]);
   // Who saw it is in Shared with; History keeps the way to the receipts.
@@ -291,8 +293,9 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     discard.classList.add('destructive');
     // Delete's place (decision 3) also holds the whole import this memory came from, so one Delete takes it all.
     const source = entry.origin === 'import' ? entry.source : undefined;
-    const discardImport = source && removeImport ? button(words(language, `Remove Everything from ${source}’s Import…`,
-      `Alles aus dem Import von ${source} entfernen …`), () => removeImport(source, () => {
+    const displaySource = source && clientDisplayName(source);
+    const discardImport = source && removeImport ? button(words(language, `Remove Everything from ${displaySource}’s Import…`,
+      `Alles aus dem Import von ${displaySource} entfernen …`), () => removeImport(source, () => {
       beforeLeave = undefined;
       if (sheet.open) sheet.close();
     })) : undefined;

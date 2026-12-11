@@ -5,6 +5,7 @@ import { showAlert } from './ui/dialog';
 import type { OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
 import { words } from './memory-library-copy';
+import { clientDisplayName } from '../../wallet/src/client-names';
 
 type Updated = (id?: string) => void | Promise<void>;
 type Item = { id: string; version: number };
@@ -58,10 +59,11 @@ export async function removeImport(view: OwnerView, source: string, update: Upda
   const { reply, items } = await importedFrom(source);
   if (!view.report(reply) || !items.length) return;
   const count = memories(language, items.length);
+  const displaySource = clientDisplayName(source);
   removeMemories(view, items.length, async () => (await importedFrom(source)).items, update, {
-    title: words(language, `Remove everything from ${source}’s import?`, `Alles aus dem Import von ${source} entfernen?`),
-    message: words(language, `${count} imported from ${source} ${items.length === 1 ? 'leaves' : 'leave'} your bleib. You can undo this right after.`,
-      `${count} aus ${source} ${items.length === 1 ? 'verlässt' : 'verlassen'} dein bleib. Du kannst das direkt danach widerrufen.`),
+    title: words(language, `Remove everything from ${displaySource}’s import?`, `Alles aus dem Import von ${displaySource} entfernen?`),
+    message: words(language, `${count} imported from ${displaySource} ${items.length === 1 ? 'leaves' : 'leave'} your bleib. You can undo this right after.`,
+      `${count} aus ${displaySource} ${items.length === 1 ? 'verlässt' : 'verlassen'} dein bleib. Du kannst das direkt danach widerrufen.`),
     action: words(language, 'Remove', 'Entfernen'),
   });
 }

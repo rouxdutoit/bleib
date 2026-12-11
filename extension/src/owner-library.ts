@@ -1,6 +1,7 @@
 import { everyAIImported, readChecklist } from './import-checklist';
 import { sites } from './providers';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
+import { clientDisplayName } from '../../wallet/src/client-names';
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { searchField } from './ui/forms';
@@ -306,7 +307,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const edit = { label: copy.edit, run: () => enterEdit(entry.id) };
     const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, afterDelete(entry.id)) };
     const imported = value.origin === 'import' ? value.source : undefined;
-    const removeSource = imported ? [{ label: t(`Remove Everything from ${imported}’s Import…`, `Alles aus dem Import von ${imported} entfernen …`),
+    const displaySource = imported && clientDisplayName(imported);
+    const removeSource = imported ? [{ label: t(`Remove Everything from ${displaySource}’s Import…`, `Alles aus dem Import von ${displaySource} entfernen …`),
       destructive: true, run: () => removeImport(view, imported, afterSelection) }] : [];
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
