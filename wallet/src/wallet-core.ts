@@ -1141,7 +1141,7 @@ export class WalletCore {
         const privateDetail = privateEntries.has(ref.id);
         const entry = store.entries.get(ref.id);
         if (defaultMode && !privateDetail && !automatic.includes(index) &&
-            (!entry || effectiveChoice(entry, agent) !== 'ask')) {
+            !asksEveryTime(kind) && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
           offer.removed.add(index);
           return [];
         }
@@ -1199,7 +1199,7 @@ export class WalletCore {
 
   private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language'], defaultAutomatic = false) {
     const entry = store.entries.get(id);
-    if (entry?.workingRule?.pack || !defaultAutomatic && entry && asksEveryTime(entry.kind)) return false;
+    if (entry?.workingRule?.pack || entry && asksEveryTime(entry.kind)) return false;
     // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
     if (agent.browserSite && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
     return !!entry && !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||

@@ -198,7 +198,7 @@ it('switches Always Add off on the memory and for its category', async () => {
 // Places ask first, every time (promises P22, P30; promise audit 3 N27): a home city may join a draft that needs it
 // ("Plan my weekend", task coverage 29 Nov), but only through the ask. Two confirmed adds offer no Always Add for it,
 // Always Add chosen anyway adds nothing by itself, and Settings' Always Add list leaves it out.
-it('never adds a home city by itself: no Always Add, no automatic add, not in the Always Add list', async () => {
+it.each([{}, { defaultAutomatic: true as const }])('never adds a home city by itself with options %j', async options => {
   const home = 'I live in Porto.';
   const preview = await wallet.guidedImportPreview([home]);
   await wallet.saveGuidedImport('ChatGPT', [home], [{ index: 0 }], preview.revision);
@@ -206,11 +206,11 @@ it('never adds a home city by itself: no Always Add, no automatic add, not in th
   expect(entry).toMatchObject({ kind: 'location', slot: 'location.home', sensitive: false });
   const credential = await session(account);
   const weekend = async () => {
-    const shown = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: 'Plan my weekend', language: 'en' });
+    const shown = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: 'Plan my weekend', language: 'en', ...options });
     if (shown.state !== 'suggested') throw new Error(`Expected a suggestion, received ${shown.state}`);
-    const index = shown.pills.findIndex(pill => 'detail' in pill && /Porto/u.test(pill.detail ?? ''));
-    expect(index, 'the weekend draft is offered the home city').toBeGreaterThanOrEqual(0);
-    return { shown, index, pill: shown.pills[index]! };
+    const pill = shown.pills.find(pill => 'detail' in pill && /Porto/u.test(pill.detail ?? ''));
+    expect(pill, 'the weekend draft is offered the home city').toBeDefined();
+    return { shown, index: pill!.index, pill };
   };
   for (let round = 0; round < 2; round++) {
     const { shown, index } = await weekend();
