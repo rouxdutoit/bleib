@@ -96,7 +96,8 @@ async function localWallet(locale, target) {
   await ownerTab.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(passphrase);
   await create.click();
   await skipFirstImport(ownerTab, { feedback: 'full' });
-  if (selected && ['owner', locale].includes(selected)) {
+  if (!firefoxOnly && (!selected || ['owner', locale].includes(selected))) {
+    await mkdir(join(artifacts, 'owner'), { recursive: true });
     // An empty bleib has a single full-width empty library, not a visible detail pane.
     await ownerTab.getByText(de ? 'Hier erscheinen deine Erinnerungen.' : 'Your memories will appear here.', { exact: true }).waitFor();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
