@@ -184,6 +184,27 @@ describe.skipIf(process.platform !== 'linux')('bleib disconnect', () => {
     expect(await readFile(join(custom, '.claude.json'), 'utf8')).toBe(canonical({ theme: 'dark' }));
   });
 
+  it.each(['custom', 'empty', 'unset'] as const)('uses the %s Claude profile for setup, hooks, doctor and removal', async profile => {
+    const custom = join(root, 'claude-profile');
+    const extra = profile === 'custom' ? { CLAUDE_CONFIG_DIR: custom }
+      : profile === 'empty' ? { CLAUDE_CONFIG_DIR: '' } : {};
+    const folder = profile === 'custom' ? custom : join(home, '.claude');
+    const config = profile === 'custom' ? join(custom, '.claude.json') : join(home, '.claude.json');
+    const settings = join(folder, 'settings.json');
+    await mkdir(folder, { recursive: true });
+    await writeFile(settings, canonical({ hooks: { UserPromptSubmit: [personHook] } }));
+    if (profile === 'custom') await put('.claude/settings.json', canonical({ untouched: true }));
+    expect((await run(['setup', 'claude-code'], extra)).stderr).toContain(profile === 'custom' ? config : '~/.claude.json');
+    expect((await run(['connect', 'claude-code', '--learn-rules'], extra)).code).toBe(0);
+    expect(JSON.parse(await readFile(settings, 'utf8')).hooks.UserPromptSubmit).toHaveLength(2);
+    if (profile === 'custom') expect(JSON.parse(await read('.claude/settings.json'))).toEqual({ untouched: true });
+    expect((await run(['doctor'], extra)).code).toBe(0);
+    expect((await run(['uninstall'], extra)).code).toBe(1);
+    expect((await run(['disconnect', 'claude-code'], extra)).code).toBe(0);
+    expect(JSON.parse(await readFile(settings, 'utf8'))).toEqual({ hooks: { UserPromptSubmit: [personHook] } });
+    expect((await run(['uninstall'], extra)).code).toBe(0);
+  });
+
   it('speaks German when the terminal does', async () => {
     await put('.cursor/mcp.json', canonical({ mcpServers: { other } }));
     expect((await run(['connect', 'cursor'])).code).toBe(0);
