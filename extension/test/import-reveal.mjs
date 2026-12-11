@@ -127,9 +127,9 @@ export async function checkReveal(page, ai, { locale, provider, count, groups, p
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
-  assert.equal(await sheet.locator('.sheet-description-row > p').getAttribute('aria-label'), count, 'the accessible description counts what came in');
+  assert.equal(await sheet.locator('.sheet-accessible-description').textContent(), count, 'the accessible description counts what came in');
   assert.doesNotMatch(await sheet.locator('.sheet-description-row > p').textContent(), /\d/u, 'the caption does not repeat a numeral');
-  assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-description-row > p').getAttribute('id'));
+  assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-accessible-description').getAttribute('id'));
   assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
   assert.equal(await sheet.locator('.reveal-figure').count(), 1, 'the reveal has one hero figure');
   assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), [words.pending], 'the review explains when it saves');

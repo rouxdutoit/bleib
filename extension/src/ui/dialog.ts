@@ -47,7 +47,8 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
     footer: [...footer.childNodes], described: shell.getAttribute('aria-describedby') };
   const description = element('p', step.description, 'secondary');
   description.id = `description-${heading.id}`;
-  if (step.descriptionLabel) description.setAttribute('aria-label', step.descriptionLabel);
+  const spokenDescription = step.descriptionLabel ? element('span', step.descriptionLabel, 'visually-hidden sheet-accessible-description') : undefined;
+  if (spokenDescription) spokenDescription.id = `spoken-${description.id}`;
   const row = element('div', '', 'sheet-description-row');
   row.append(description, ...(step.accessory ? [step.accessory] : []));
   const note = element('p', '', 'sheet-note');
@@ -63,8 +64,8 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
     title = element('div', '', 'sheet-title-row');
     title.append(step.lead, heading);
   }
-  header.replaceChildren(title, ...(step.figure ? [step.figure] : []), row, noteRow);
-  shell.setAttribute('aria-describedby', description.id);
+  header.replaceChildren(title, ...(step.figure ? [step.figure] : []), row, noteRow, ...(spokenDescription ? [spokenDescription] : []));
+  shell.setAttribute('aria-describedby', spokenDescription?.id ?? description.id);
   body.replaceChildren(...step.body);
   body.scrollTop = 0;
   const edges = scrollEdges(body);

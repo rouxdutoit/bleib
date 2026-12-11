@@ -112,7 +112,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   if (accessories.length > 1) noteAccessory!.append(...accessories);
   const lead = reveal.site ? providerIcon(reveal.site) : undefined;
   lead?.classList.add('reveal-glyph');
-  // The caption's accessible label spells out the breakdown, so the visual total is not read twice.
+  // The accessible description spells out the breakdown, so the visual total is not read twice.
   const figure = element('p', new Intl.NumberFormat(view.language).format(counted().length), 'reveal-figure');
   figure.setAttribute('aria-hidden', 'true');
   restore = restageSheet(shell, { title, description: captionText(), descriptionLabel: count, accessory: undo, note: revealSentences(line), noteAccessory, lead, figure,
@@ -130,10 +130,9 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
     paintHeld();
     figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
     const description = shell.querySelector('.sheet-description-row > p');
-    if (description) {
-      description.textContent = captionText();
-      description.setAttribute('aria-label', countText());
-    }
+    if (description) description.textContent = captionText();
+    const spokenDescription = shell.querySelector('.sheet-accessible-description');
+    if (spokenDescription) spokenDescription.textContent = countText();
   } });
   // Where the footer's actions report a problem while the reveal shows.
   return output;

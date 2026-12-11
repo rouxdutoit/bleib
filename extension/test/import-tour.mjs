@@ -736,7 +736,7 @@ async function exportsGuide(page, locale, site) {
     const reveal = page.getByRole('dialog', { name: words.title, exact: true });
     await reveal.locator('.import-reveal-row.already').first().waitFor();
     assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), t('memory · already in your bleib', 'Erinnerung · schon in deinem bleib'));
-    assert.equal(await reveal.locator('.sheet-description-row > p').getAttribute('aria-label'), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
+    assert.equal(await reveal.locator('.sheet-accessible-description').textContent(), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
     assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
     await capture(page, locale, 'ap-export-imported-' + site);
     await byName(reveal, words.notNow).click();
