@@ -266,6 +266,8 @@ it('offers once, after the third Add of a category in an account, to add it by i
     .resolves.toEqual({ state: 'dismissed' });
   for (let index = 0; index < 3; index++) expect(await release(other)).not.toHaveProperty('alwaysOffer');
   expect(await suggest(other)).toMatchObject({ automaticIndices: [] });
+  await expect(wallet.quietBrowser({ action: 'quiet', credential: other, site: 'claude', request: draft, language: 'en', defaultAutomatic: true }))
+    .resolves.toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ detail: expect.stringMatching(/aisle seats/u) }] });
 });
 
 it('never offers to add a Private category by itself', async () => {
@@ -339,6 +341,11 @@ it('learns from two distinct automatic draft removals on one provider and can re
   await wallet.setAlwaysAdd(entry.id, entry.version, true, () => true);
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
   await wallet.setAlwaysAdd(entry.id, entry.version, false, () => true);
+  await wallet.edit(entry.id, entry.version, { title: 'Edited seat preference', kind: 'preferences', body: 'I prefer window seats.', sensitive: false });
+  expect(await wallet.browserSuggestionExclusions(() => true)).toEqual([
+    expect.objectContaining({ entry: excluded!.entry, title: 'Edited seat preference' }),
+  ]);
+  await expect(suggestDefault()).resolves.toEqual({ state: 'no_match' });
   await wallet.restoreBrowserSuggestion('claude', excluded!.entry, () => true);
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
 });
@@ -367,4 +374,27 @@ it.each([
   const result = await wallet.quietBrowser({ ...query, defaultAutomatic: true });
   expect(result.state === 'no_match' || result.state === 'suggested' && !result.automaticIndices.length).toBe(true);
   expect(await wallet.activityReceipts(undefined, () => true)).toEqual([]);
+});
+
+it('does not re-create a revoked automatic grant in default mode', async () => {
+  const credential = await session(account);
+  const suggestDefault = () => wallet.quietBrowser({
+    action: 'quiet', credential, site: 'claude', request: draft, language: 'en', defaultAutomatic: true,
+  });
+  const ai = (await wallet.grants()).agents.find(agent => agent.browserSite === 'claude' && agent.destination.value.endsWith(account))!;
+  const grant = `automatic:${ai.id}:preferences`;
+  const offer = await suggestDefault();
+  if (offer.state !== 'suggested') throw new Error(offer.state);
+  const choose = (ticket: string, mode: 'automatic' | 'once') =>
+    wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket, include: [0], mode });
+  await expect(choose(offer.ticket, 'automatic')).resolves.toMatchObject({ state: 'released' });
+  const before = await suggestDefault();
+  if (before.state !== 'suggested') throw new Error(before.state);
+  await wallet.revoke(grant);
+  await expect(choose(before.ticket, 'automatic')).resolves.toEqual({ state: 'stale' });
+  const manual = await suggestDefault();
+  expect(manual).toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ index: 0 }] });
+  if (manual.state !== 'suggested') throw new Error(manual.state);
+  await expect(choose(manual.ticket, 'once')).resolves.toMatchObject({ state: 'released' });
+  expect((await wallet.grants()).grants.some(item => item.id === grant)).toBe(false);
 });

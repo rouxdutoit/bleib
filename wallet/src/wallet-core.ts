@@ -800,12 +800,14 @@ export class WalletCore {
         projection.sensitiveKinds.includes(kind), request, fingerprint);
       if (grant?.duration === 'automatic' && !defaultAutomatic && (!introduced || scoped && !grant.decidedAt)) grant = undefined;
       if (grant?.duration === 'denied') return;
+      const id = `automatic:${agent.id}:${kind}`;
+      const revokedAutomatic = store.grants.get(id)?.revoked;
+      if (defaultAutomatic && revokedAutomatic && grant?.duration === 'automatic') grant = undefined;
       const withdrawn = [...store.grants.values()].some(item => item.withdrawn && sameScope(item, scopeFor(agent, kind, ask.purpose)));
       if (!grant && (defaultAutomatic || kind !== workingRulesKind && introduced && !scoped) &&
           !withdrawn && !projection.sensitiveKinds.includes(kind)) {
-        const id = `automatic:${agent.id}:${kind}`;
-        if (store.grants.get(id)?.revoked && !defaultAutomatic) return;
-        grant = { ...scopeFor(agent, kind, ask.purpose), id, duration: 'automatic',
+        if (revokedAutomatic && !defaultAutomatic) return;
+        if (!revokedAutomatic) grant = { ...scopeFor(agent, kind, ask.purpose), id, duration: 'automatic',
           sensitive: false, lastUsed: now, revoked: false };
       }
       if (grant) grants.set(kind, grant);
@@ -1142,7 +1144,7 @@ export class WalletCore {
         const privateDetail = privateEntries.has(ref.id);
         const entry = store.entries.get(ref.id);
         if (defaultMode && !privateDetail && !automatic.includes(index) &&
-            !asksEveryTime(kind) && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
+            !asksEveryTime(kind) && !store.grants.get(`automatic:\${agent.id}:\${kind}`)?.revoked && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
           offer.removed.add(index);
           return [];
         }
@@ -1432,7 +1434,10 @@ export class WalletCore {
       const item = this.#alwaysOffers.get(ticket);
       if (!item || item.agentId !== agent.id || item.expires <= now) return { state: 'stale' } as const;
       this.#alwaysOffers.delete(ticket);
-      if (!accept) return { state: 'dismissed' } as const;
+      if (!accept) {
+        await store.commit({ agents: [{ ...agent, memoryDefaults: { ...agent.memoryDefaults, [item.category]: 'ask' } }] });
+        return { state: 'dismissed' } as const;
+      }
       const kind: Kind = item.category === 'food' || item.category === 'travel' ? 'preferences' : item.category;
       if (agent.browserRecipientUnknown || sensitiveKind(kind) || store.privateKinds.has(kind) || !this.hasReleasedTo(store, agent.id, true)) {
         return { state: 'stale' } as const;

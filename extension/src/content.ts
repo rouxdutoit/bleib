@@ -1359,7 +1359,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     };
     const name = categoryName(offer.category).name;
     // The approval line names the AI and that bleib adds them by itself from now on; the pill names the category.
-    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, dismiss, true, undefined,
+    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, answer(false), true, undefined,
       copy.alwaysScope(providers[site].name));
     question.row.classList.add('added-question');
     question.row.dataset.question = 'always';
