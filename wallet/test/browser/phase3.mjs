@@ -223,7 +223,7 @@ async function check(browser, width, colorScheme) {
     await receipt.locator('.shared-values').getByText(answer.content, { exact: true }).waitFor();
     assert.equal(await receipt.locator('.shared-values').first().locator('[data-symbol]').getAttribute('data-symbol'), 'lock');
     await receipt.getByText('Exact text', { exact: true }).press('Enter');
-    await receipt.getByText(answer.content, { exact: true }).waitFor();
+    await receipt.getByText(answer.content, { exact: true }).and(receipt.locator('p.receipt-exact')).waitFor();
     await page.getByRole('heading', { name: 'Not shared', exact: true }).waitFor();
     await audit(page, width, 'Receipt and summary');
     await page.locator('.owner-toolbar').getByRole('button', { name: 'More', exact: true }).press('Enter');
@@ -240,12 +240,12 @@ async function check(browser, width, colorScheme) {
     await memory.press('Enter');
     const details = page.locator('.split-detail');
     await details.getByRole('button', { name: 'Edit', exact: true }).press('Enter');
-    await details.getByLabel('Memory', { exact: true }).fill('The new tea is mint. <script>not markup</script>');
+    await dialog().getByLabel('Memory', { exact: true }).fill('The new tea is mint. <script>not markup</script>');
     await audit(page, width, 'Memory editor');
-    await details.getByRole('button', { name: 'Done', exact: true }).click();
+    await pop('Done').click();
     await details.getByText('The new tea is mint. <script>not markup</script>', { exact: true }).waitFor();
     await details.getByRole('button', { name: 'Edit', exact: true }).click();
-    await details.getByRole('button', { name: 'Delete', exact: true }).click();
+    await pop('Delete').click();
     await dialog().getByRole('button', { name: 'Delete', exact: true }).click();
     await page.locator('.status-banner .pill-remove').click();
     if (width === 360) await page.locator('.split-back').click();
