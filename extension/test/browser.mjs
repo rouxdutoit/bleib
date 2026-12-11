@@ -407,7 +407,9 @@ async function providerConsent(t) {
 }
 
 async function browserOptionsRoute(t, locale) {
-  const existing = await pageAt(base + '/owner.html#your');
+  // The wallet setup already opened an owner tab. Reuse it so the route has one real window to find.
+  const existing = ownerTab;
+  await existing.goto(base + '/owner.html#your');
   await unlockOwner(existing, t);
   await existing.evaluate(() => chrome.runtime.openOptionsPage());
   await existing.waitForURL(/\/owner\.html#settings$/u);
@@ -416,7 +418,6 @@ async function browserOptionsRoute(t, locale) {
   assert.equal(context.pages().some(page => page.url().includes('/options.html')), false, 'the transient browser options page closes');
   assert.equal(context.pages().filter(page => /\/owner\.html(?:#|$)/u.test(page.url())).length, 1, 'Settings reuses the open owner window');
   for (const color of ['light', 'dark']) await screenshot(existing, locale, color, 'options', 'body');
-  await existing.close();
 }
 
 async function unlockOwner(page, t) {
