@@ -2423,10 +2423,13 @@ async function firefoxPrivateAsk(t, driver, readReceipt) {
 }
 
 async function firefoxAutomaticDefault(driver, owner) {
-  await owner.statuses('/owner.html', result => 'latestReceipt' in result);
-  const { value: href } = await driver.call('WebDriver:GetCurrentURL');
-  await driver.call('WebDriver:Navigate', { url: new URL('?adding=default', href).href });
-  const before = await owner.statuses('/owner.html', result => result.automaticDefault && 'latestReceipt' in result);
+  const change = async mode => {
+    await owner.statuses('/owner.html', result => 'latestReceipt' in result);
+    const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+    await driver.call('WebDriver:Navigate', { url: new URL('?adding=' + mode, href).href });
+    return owner.statuses('/owner.html', result => result.addingMode === mode && 'latestReceipt' in result);
+  };
+  const before = await change('default');
   const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?automatic-default'));
   try {
     await bleibReady(chat);
@@ -2437,6 +2440,7 @@ async function firefoxAutomaticDefault(driver, owner) {
       result.latestReceipt?.insertion === 'unsent');
     assert.equal(after.latestReceipt.mode, 'automatic');
     assert.equal(await chat.locator('.chat-add').count(), 0);
+    await change('manual');
     console.log('Firefox shipped default added a typed draft detail, with a confirmed automatic receipt.');
   } finally { await chat.close(); }
 }
@@ -2517,40 +2521,43 @@ async function firefoxFixtures() {
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
     await firefoxPrivateAsk(t, loaded.driver, readReceipt);
-    if (selected === 'firefox-private') return;
-    const authorize = async (page, site) => {
-      switchFixture.search = new URLSearchParams({ site }).toString();
-      await page.evaluate(href => {
-        const frame = document.createElement('iframe');
-        frame.id = 'fixture-switch';
-        frame.hidden = true;
-        frame.src = href;
-        document.body.append(frame);
-      }, switchFixture.href);
-      const ready = page.frameLocator('#fixture-switch').locator('[data-result]');
-      await ready.waitFor({ state: 'attached' });
-      assert.equal(await ready.getAttribute('data-result'), 'authorized');
-      await page.reload();
-    };
-    for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
-      for (const site of Object.keys(fixturePaths)) {
-        const chat = await pageAt(url(fixturePaths[site].chat));
-        await bleibReady(chat);
-        await axe(chat, `Firefox ${site} use button`, width, color, 'aside');
-        await chat.close();
-        await memoryGuideFlow(t, site, width, color, undefined, authorize);
-      }
-      await paused(t, width, color);
-    }
-    const keyed = await checkKeyedInput(async (site, query) => {
-      const page = await pageAt(url(fixturePaths[site].chat + query));
-      await bleibReady(page);
-      return page;
-    });
-    console.log(keyed.map(label => 'Firefox keyed input: ' + label).join('\n'));
-    // Leave the memory-switch and keyed-input fixtures in their original mode and navigation order.
-    await firefoxAutomaticDefault(loaded.driver, owner);
+    if (selected !== 'firefox-private') await firefoxAutomaticDefault(loaded.driver, owner);
   } finally { owner.close(); }
+  if (selected === 'firefox-private') return;
+  const authorize = async (page, site) => {
+    const settings = page.url();
+    // Authorize the same tab from its chat. The old settings document can still ask for its one-use flag.
+    await page.bringToFront();
+    await page.goto(url(fixturePaths[site].chat));
+    switchFixture.search = new URLSearchParams({ site }).toString();
+    await page.evaluate(href => {
+      const frame = document.createElement('iframe');
+      frame.id = 'fixture-switch';
+      frame.hidden = true;
+      frame.src = href;
+      document.body.append(frame);
+    }, switchFixture.href);
+    const ready = page.frameLocator('#fixture-switch').locator('[data-result]');
+    await ready.waitFor({ state: 'attached' });
+    assert.equal(await ready.getAttribute('data-result'), 'authorized');
+    await page.goto(settings);
+  };
+  for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+    for (const site of Object.keys(fixturePaths)) {
+      const chat = await pageAt(url(fixturePaths[site].chat));
+      await bleibReady(chat);
+      await axe(chat, `Firefox ${site} use button`, width, color, 'aside');
+      await chat.close();
+      await memoryGuideFlow(t, site, width, color, undefined, authorize);
+    }
+    await paused(t, width, color);
+  }
+  const keyed = await checkKeyedInput(async (site, query) => {
+    const page = await pageAt(url(fixturePaths[site].chat + query));
+    await bleibReady(page);
+    return page;
+  });
+  console.log(keyed.map(label => 'Firefox keyed input: ' + label).join('\n'));
   await context.close();
   context = undefined;
   console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 1 installation marker check, 28 provider surface checks and ${scans - before} axe scans and ${desktopChecksPassed()} desktop design checks.`);
