@@ -1,8 +1,8 @@
 // Real-Chrome captures and checks of every in-page moment on the provider fixtures (blueprints 10–14, decisions 6, 8–10):
 // the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
 // the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
-// Asks float 8 px above the composer on its leading edge and with its full width, and never move the composer, the draft or Send;
-// tells take the ask's place there, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
+// Asks and tells use content width up to the composer width, aligned to its leading edge. They keep an 8 px gap
+// above the composer or below it when the upper band is blocked. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -46,7 +46,10 @@ function placement(root, state) {
   const issues = [];
   const rect = node => node.getBoundingClientRect();
   const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
-  const frame = rect(editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor);
+  const composer = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor;
+  const frame = rect(composer);
+  const rtl = getComputedStyle(composer).direction === 'rtl';
+  const leading = box => rtl ? frame.right - box.right : box.left - frame.left;
   const send = rect(document.querySelector('#provider-send'));
   const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const ask = root.querySelector('aside.surface:not(.chat-tells) > :is(.chat-card, .composer-use)');
@@ -54,9 +57,9 @@ function placement(root, state) {
     const box = rect(ask);
     const surface = ask.parentElement;
     const shownCards = [...surface.children].filter(node => node.checkVisibility()).map(rect);
-    const lowest = Math.max(...shownCards.map(card => card.bottom));
-    if (surface.dataset.dock) issues.push('the ask left its fixed composer band');
-    if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
+    const gap = surface.dataset.dock === 'below' ? Math.min(...shownCards.map(card => card.top)) - frame.bottom
+      : frame.top - Math.max(...shownCards.map(card => card.bottom));
+    if (Math.abs(gap - 8) > 0.5) issues.push(`the ask sits ${gap} px from the composer instead of 8`);
     // Add never stands alone: what it adds shows with it (0.9.11 P0, the Add tap is the consent).
     const add = ask.querySelector('.share-confirm');
     const info = ask.querySelector('.chat-ask-info');
@@ -64,8 +67,8 @@ function placement(root, state) {
       const pills = [...(info?.querySelectorAll('.pill') ?? [])].filter(pill => pill.checkVisibility() && rect(pill).width > 0);
       if (!info?.checkVisibility() || !rect(info).width || !pills.length) issues.push('Add shows without what it adds');
     }
-    if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the ask starts ${box.left - frame.left} px from the composer's leading edge`);
-    if (ask.matches('.chat-card') && Math.abs(box.width - frame.width) > 0.5) issues.push('the ask does not match the composer width');
+    if (Math.abs(leading(box)) > 0.5) issues.push(`the ask starts ${leading(box)} px from the composer's leading edge`);
+    if (ask.matches('.chat-card') && box.width > frame.width + 0.5) issues.push('the ask exceeds the composer width');
     if (overlaps(box, frame) || overlaps(box, send)) issues.push('the ask covers the composer or Send');
   }
   for (const tip of root.querySelectorAll('.tip-popover:popover-open')) {
@@ -93,8 +96,8 @@ function placement(root, state) {
       if (Math.abs(base - box.bottom - 8) > 0.5) issues.push(`the tell sits ${base - box.bottom} px above the ${card ? 'card at the composer' : 'composer'}, not 8`);
     }
     if (card && overlaps(box, card)) issues.push('the tell covers the card at the composer');
-    if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the tell starts ${box.left - frame.left} px from the composer's leading edge`);
-    if (Math.abs(box.width - frame.width) > 0.5) issues.push('the tell does not match the composer width');
+    if (Math.abs(leading(box)) > 0.5) issues.push(`the tell starts ${leading(box)} px from the composer's leading edge`);
+    if (box.width > frame.width + 0.5) issues.push('the tell exceeds the composer width');
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
   }
   // Decorative greetings can sit behind the transient card. The account bar remains an essential control.

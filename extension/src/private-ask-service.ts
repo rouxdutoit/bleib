@@ -12,7 +12,7 @@ import { privateAskPage, privateAskPort, type ButtonBox, type FramePill, type Fr
 export type AskTarget = { tab: number; href: string; document: string; recipient?: string; documentId?: string; site: string };
 type Ask = {
   id: string; generation: string; target: AskTarget; ticket: string; draft: string; provider: string; pills: FramePill[]; state: 'ask' | 'sharing' | 'done';
-  save?: true; expectFrame: boolean; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
+  save?: true; rtl: boolean; expectFrame: boolean; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
 };
 export type AskWords = { index: number; kind: string; slot?: string; text: string; private?: true }[];
 export type Check = { ok: boolean; steady?: boolean; clear?: boolean; drawn?: boolean; draft?: string };
@@ -39,7 +39,7 @@ export function privateAsks(deps: Deps) {
   const post = (port: chrome.runtime.Port | undefined, message: ToFrame) => { try { port?.postMessage(message); } catch { /* gone */ } };
   const current = (ask: Ask) => asks.get(ask.target.tab) === ask && deps.generation() === ask.generation;
   const tell = (ask: Ask, action: string, fields?: Record<string, unknown>) => deps.tell(ask.target, action, { ...fields, id: ask.id });
-  const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills, save: ask.save });
+  const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills, save: ask.save, rtl: ask.rtl });
   const showAll = (ask: Ask) => {
     if (!current(ask)) return;
     for (const port of [ask.frame, ask.window?.port]) post(port, { type: 'view', view: view(ask) });
@@ -62,10 +62,10 @@ export function privateAsks(deps: Deps) {
     if (!generation) return { state: 'stale' };
     const words = await deps.words(target, ticket, draft);
     if (generation !== deps.generation() || !words?.some(item => item.private)) return { state: 'stale' };
-    return mount(target, ticket, draft, provider, words);
+    return mount(target, ticket, draft, provider, words, message.rtl === true);
   }
 
-  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, save?: true): Reply {
+  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, rtl: boolean, save?: true): Reply {
     const generation = deps.generation();
     if (!generation) return { state: 'stale' };
     close(target.tab);
@@ -73,7 +73,7 @@ export function privateAsks(deps: Deps) {
       ? { index, kind, text, slot, private: true, category: isKind(kind) ? memoryCategory({ kind, title: text, slot: slot as never }) : 'private' }
       : { index, kind, text, slot });
     const id = crypto.randomUUID();
-    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: !deps.firefox, save });
+    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: !deps.firefox, save, rtl });
     return { state: 'ready', value: { id, ...(!deps.firefox && { url: page() }) } };
   }
 

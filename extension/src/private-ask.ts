@@ -78,6 +78,7 @@ function arrive(root: HTMLElement, animate: boolean) {
 
 function show(message: Extract<ToFrame, { type: 'view' }>) {
   const previous = notice;
+  if (!windowed) document.documentElement.dir = message.view.rtl ? 'rtl' : 'ltr';
   notice = privateNotice(message.view);
   const { root, share, removes } = notice;
   for (const [index, remove] of removes) remove.addEventListener('click', event => { if (event.isTrusted) send({ type: 'remove', index }); });

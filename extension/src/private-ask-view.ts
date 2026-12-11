@@ -2,6 +2,7 @@ import { copy, language } from './copy';
 import { kindLabels } from './owner-copy';
 import { compactLabel } from './short-label';
 import { compactPills } from './ui/compact-pills';
+import { element } from './ui/elements';
 import { pillPreview } from './ui/pill-preview';
 import { crossGlyph, drawTick, mark, materialSymbol } from './ui/icons';
 
@@ -15,7 +16,7 @@ export const privateAskPage = 'private-ask.html';
 export const privateSettle = 400;
 
 export type FramePill = { index: number; kind: string; text: string; slot?: string; private?: true; category?: string };
-export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true };
+export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true; rtl?: boolean };
 export type ButtonBox = { x: number; y: number; width: number; height: number };
 
 // What the frame tells the worker, and what the worker tells it.
@@ -29,10 +30,7 @@ const categoryLabel = (category: string | undefined) => {
 };
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') {
-  const item = document.createElement(tag);
-  item.className = className;
-  if (text) item.textContent = text;
-  return item;
+  return element(tag, text, className);
 }
 
 export type Notice = { root: HTMLElement; share: HTMLButtonElement; removes: Map<number, HTMLButtonElement> };

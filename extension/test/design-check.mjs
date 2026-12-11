@@ -201,6 +201,16 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
+      // The sealed Share uses the site's compact capsule under its own press guard.
+      if (control.matches('.private-head > .private-share')) {
+        if (style.fontWeight !== expected['weight-semibold'] || style.lineHeight !== '18px' ||
+            parseFloat(style.minBlockSize) !== pixels('target-accessory') ||
+            parseFloat(style.paddingBlockStart) !== pixels('notice-primary-block') ||
+            parseFloat(style.paddingInlineStart) !== pixels('notice-primary-inline') || style.backdropFilter !== 'none') {
+          found(control, 'Private Share must use the notice capsule');
+        }
+        return;
+      }
       // macOS 27 sidebars: regular rows and the heavier weight only on the selected row.
       // Add and Replace are the site's Add at weight 600, and a tip's actions are plain text (TipKit).
       const labelWeight = control.matches(':is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current=page], .popup .popup-provider-rows > .owner-cell, .chat-ask .primary') ? expected['weight-semibold'] :
@@ -344,7 +354,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const tileFits = tile?.offsetWidth === pixels('bleib-card-tile') && tile.offsetHeight === pixels('bleib-card-tile');
         if (node.dataset.ui !== 'bleib-card' || !tile || !tile.querySelector('svg.brand-mark') ||
             !tileFits || computed.paddingTop !== expectedInset || computed.paddingRight !== expectedInset || computed.paddingBottom !== expectedInset ||
-            parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
+            parseFloat(computed.paddingInlineStart) !== pixels('bleib-card-leading') ||
             // A tip folded over the card takes its top corners (loop-1 P2-1), so the card's own corner is a lower one.
             parseFloat(computed.borderBottomLeftRadius) !== pixels('bleib-card-radius') || parseFloat(computed.gap) !== pixels('bleib-card-gap') ||
             headline.fontSize !== '13px' || headline.lineHeight !== '18px' || headline.fontWeight !== '400' ||
@@ -368,7 +378,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         // don't count: this check's own reference control sits hidden inside the surface it measures.
         if (!head || !title || !sub || !tile || !primary && (!node.classList.contains('tour-card') || [...node.querySelectorAll('button')].some(visible)) ||
             parseFloat(computed.paddingTop) !== pixels('bleib-card-inset') ||
-            parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
+            parseFloat(computed.paddingInlineStart) !== pixels('bleib-card-leading') ||
             parseFloat(computed.borderBottomLeftRadius) !== pixels('radius-chat-card') ||
             getComputedStyle(title).fontWeight !== expected['weight-semibold'] ||
             getComputedStyle(sub).lineHeight !== '18px' ||
@@ -376,7 +386,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             primary && parseFloat(getComputedStyle(primary).paddingInlineStart) !== pixels('notice-header-primary-inline')) {
           found(node, 'chat suggestion must match the current website two-line header and card insets ' + JSON.stringify({
             parts: [Boolean(head), Boolean(title), Boolean(sub), Boolean(tile), Boolean(primary)],
-            padding: [computed.paddingTop, computed.paddingLeft], radius: computed.borderBottomLeftRadius,
+            padding: [computed.paddingBlockStart, computed.paddingInlineStart], radius: computed.borderBottomLeftRadius,
             title: title && getComputedStyle(title).fontWeight, sub: sub && getComputedStyle(sub).lineHeight,
             tile: tile && getComputedStyle(tile).borderRadius, primary: primary && getComputedStyle(primary).paddingInlineStart,
             buttons: [...node.querySelectorAll('button')].map(control => control.outerHTML.slice(0, 160)) }));

@@ -708,6 +708,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     describeControls();
   }
 
+  function composerIsRtl(editor: HTMLElement) {
+    return getComputedStyle(composerFrame(editor, sendSelector)).direction === 'rtl';
+  }
+
   function sameDraft(editor: HTMLElement, original: string, at: string) {
     return draft(editor) === original && sameEditor(editor, at);
   }
@@ -768,7 +772,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const at = href;
     const site = destination(at)?.site;
     if (!site || !sameEditor(editor, at)) return;
-    const opened = await request('private-save-open', { ticket, note, kind, sentHref: sent.at });
+    const opened = await request('private-save-open', { ticket, note, kind, sentHref: sent.at, rtl: composerIsRtl(editor) });
     if (opened.state !== 'ready') return;
     const { id, url } = opened.value as { id: string; url?: string };
     const close = () => { void request('private-ask-close', { id }); };
@@ -1116,7 +1120,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // the ask) never leaves silence (LOOPFIX 8, P0): the everyday details are offered as always, with a way to share the
     // Private detail in bleib's own window.
     async function offerPrivate() {
-      const opened = await request('private-ask-open', { ticket, draft: expected });
+      const opened = await request('private-ask-open', { ticket, draft: expected, rtl: composerIsRtl(editor) });
       await pauses.settled();
       const openedId = (opened.value as { id?: unknown } | undefined)?.id;
       if (activeOffer?.ticket !== ticket || !matches()) {
@@ -1286,7 +1290,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const openBleib = async () => {
         let askId = id;
         if (askId === undefined) {
-          const again = await request('private-ask-open', { ticket, draft: expected });
+          const again = await request('private-ask-open', { ticket, draft: expected, rtl: composerIsRtl(editor) });
           askId = again.state === 'ready' ? (again.value as { id?: unknown } | undefined)?.id : undefined;
         }
         if (askId === undefined || (await request('private-ask-window', { id: askId })).state !== 'opened') await request('wallet');

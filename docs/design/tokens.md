@@ -130,6 +130,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--pill-detail-max-height` | `15rem` |
 | `--compact-pill-medium-width` | `22` |
 | `--compact-pill-wide-width` | `34` |
+| `--compact-pills-width` | `max-content` |
 | `--pill-preview-delay` | `200ms` |
 | `--pill-preview-leave` | `120ms` |
 | `--memory-pill-inline-end` | `.625rem` |
@@ -292,6 +293,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--private-secondary` | `var(--notice-secondary)` |
 | `--private-words` | `var(--notice-secondary)` |
 | `--private-pill` | `var(--notice-pill)`, `var(--cell)` |
+| `--private-pill-width` | `9rem` |
 | `--private-x-fill` | `var(--notice-x-fill)` |
 | `--private-x-hover` | `var(--notice-x-hover)` |
 | `--private-x-active` | `var(--notice-x-active)` |
@@ -396,7 +398,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--context-ink` | `#282828`, `#f7f7f7` |
 | `--context-muted` | `#515151`, `#dadada` |
 | `--context-edge` | `#2b2b2b26`, `#ffffff36` |
-| `--health-fill` | `#dedede` |
+| `--health-fill` | `#f3f3f3` |
 | `--health-ink` | `var(--notice-pill-ink)` |
 | `--sidebar-glyph` | `var(--accent-emphasis)` |
 | `--focus` | `#445baa`, `#dddddd`, `var(--notice-ink)`, `var(--notice-pill-ink)` |

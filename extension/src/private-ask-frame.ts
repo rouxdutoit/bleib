@@ -4,8 +4,8 @@ import { clearOfPageLayers } from './ui/click-guard';
 import { holdHeight } from './ui/position';
 
 // The content script's part of the private ask: bleib's frame, docked at the composer like every ask, over an unseen
-// stand-in of the notice that gives it its height (the Private words are not in it, and the single pill band has a fixed height, so
-// the frame's size never tells the page the words). The page never gets the words: they reach the frame from
+// stand-in sized from public copy and a fixed allowance per sealed pill. The frame reports only its single band's
+// height. The page never gets the words: they reach the frame from
 // the worker. This side only watches where the frame sits, and answers the worker's one question before a share: has the
 // frame sat still, and is the whole notice drawn as bleib drew it, with nothing over it?
 

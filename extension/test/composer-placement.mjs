@@ -55,14 +55,16 @@ const measure = `(root,selector)=>{
   const composer=editor.closest('form,fieldset,rich-textarea');const box=node.getBoundingClientRect(),frame=composer.getBoundingClientRect();
   const manual=root.querySelector('.composer-no-room');const control=manual?.querySelector('button');
   const dock=node.closest('.surface')?.dataset.dock??'above';
+  const rtl = getComputedStyle(composer).direction === 'rtl';
   return {shown:node.checkVisibility({visibilityProperty:true}),box:box.toJSON(),frame:frame.toJSON(),
-    dock,gap:dock==='below'?box.top-frame.bottom:frame.top-box.bottom,width:box.width-frame.width,left:box.left-frame.left,
+    dock,gap:dock==='below'?box.top-frame.bottom:frame.top-box.bottom,width:box.width-frame.width,leading:rtl?frame.right-box.right:box.left-frame.left,
     noRoom:node.closest('.surface')?.hasAttribute('data-no-room'),manual:control&&{shown:!manual.hidden&&!manual.hasAttribute('data-no-room')&&control.checkVisibility({visibilityProperty:true}),label:control.getAttribute('aria-label')},
     editorClear:box.bottom<=frame.top||box.top>=frame.bottom,focused:root.activeElement?.className,
     copies:root.querySelectorAll(selector).length};}`;
 const anchored = (value, label, dock = 'above') => {
   assert.ok(value?.shown && value.dock === dock && value.editorClear && !value.noRoom && value.copies === 1, label + ': ' + JSON.stringify(value));
-  for (const [key, expected] of [['gap', 8], ['width', 0], ['left', 0]]) assert.ok(Math.abs(value[key] - expected) <= .5, label + ' ' + key + ': ' + JSON.stringify(value));
+  assert.ok(value.box.width > 0 && value.width <= .5, label + ' composer width cap: ' + JSON.stringify(value));
+  for (const [key, expected] of [['gap', 8], ['leading', 0]]) assert.ok(Math.abs(value[key] - expected) <= .5, label + ' ' + key + ': ' + JSON.stringify(value));
 };
 
 async function checkLinkedGreeting(context, locale, output) {
@@ -79,6 +81,8 @@ async function checkLinkedGreeting(context, locale, output) {
     return { page, editor, tools };
   };
   const placement = async ({ page, editor, tools }, control) => {
+    // Put the control over the leading portion so narrower asks still exercise the greeting exception.
+    await fixtureControlAtLeadingEdge(page, control);
     await editor.pressSequentially(task);
     const ask = await wait(() => tools.read(measure, '.chat-suggestion:not([data-refreshing])'), 'linked greeting Add ask');
     const box = await page.locator(control).boundingBox();
@@ -123,6 +127,15 @@ async function checkLinkedGreeting(context, locale, output) {
   return matches;
 }
 
+function fixtureControlAtLeadingEdge(page, selector) {
+  return page.locator(selector).evaluate(node => {
+    node.style.display = 'inline-block';
+    const frame = document.querySelector('.composer-dock :is(form,fieldset,rich-textarea)').getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    node.style.transform = `translateX(${frame.left + 12 - box.left}px)`;
+  });
+}
+
 async function checkGeminiPromo({ context, owner }, locale, output) {
   const task = 'What should I cook tonight?';
   const results = [];
@@ -135,6 +148,7 @@ async function checkGeminiPromo({ context, owner }, locale, output) {
     const tools = await shadowTools(page, context);
     await editor.focus();
     await wait(tools.ready, 'Gemini promo fixture ready');
+    await page.addStyleTag({ content: '.new-chat-promo { text-align: start; padding-inline-start: 48px; } .below-composer-action { left: 0; translate: none; }' });
     return { page, editor, tools };
   }
   for (const theme of ['light', 'dark']) for (const width of [360, 1280, 1440]) for (const dock of ['above', 'below']) {
@@ -467,7 +481,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             for (const top of [frame.top - 80, frame.bottom + 16]) {
               const control = document.createElement('button');
               control.textContent = 'Provider action';
-              control.style.cssText = `position:fixed;left:${frame.left + frame.width / 2}px;top:${top}px;height:24px;width:120px`;
+              control.style.cssText = `position:fixed;left:${frame.left + 48}px;top:${top}px;height:24px;width:120px`;
               app.append(control);
             }
           });
@@ -616,30 +630,36 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             await page.close();
           }
         }
-        if(mode==='all'||mode==='compact')for(const side of ['right','left']) {
-          const page=await s.context.newPage();await page.setViewportSize({width:1280,height:800});
-          await page.goto(sites.claude);const tools=await shadowTools(page,s.context);
-          const editor=page.getByRole('textbox',{name:'Message',exact:true});
-          await editor.focus();await wait(tools.ready,locale+' compact ready');
-          await editor.evaluate((editor,side)=>{
-            const frame=editor.closest('fieldset').getBoundingClientRect();
+        if (mode === 'all' || mode === 'compact') for (const direction of ['ltr', 'rtl']) for (const edge of ['leading', 'trailing']) {
+          const label = `Claude ${locale} ${direction} ${edge} controls`;
+          const page = await s.context.newPage();
+          await page.setViewportSize({ width: 1280, height: 800 });
+          await page.goto(sites.claude);
+          const tools = await shadowTools(page, s.context);
+          const editor = page.getByRole('textbox', { name: 'Message', exact: true });
+          await editor.focus();
+          await wait(tools.ready, label + ' ready');
+          await editor.evaluate((editor, { direction, edge }) => {
+            document.documentElement.dir = direction;
+            const frame = editor.closest('fieldset').getBoundingClientRect();
+            const atRight = edge === 'leading' ? direction === 'rtl' : direction === 'ltr';
             for (const top of [frame.top - 46, frame.bottom + 16]) {
-              const button=document.createElement('button');button.textContent='X';button.setAttribute('aria-label','Provider control');
-              button.style.cssText=`position:fixed;left:${side==='right'?frame.right-38:frame.left}px;top:${top}px;width:28px;height:28px`;
+              const button = document.createElement('button');
+              button.textContent = 'X';
+              button.setAttribute('aria-label', 'Provider control');
+              button.style.cssText = `position:fixed;left:${atRight ? frame.right - 28 : frame.left}px;top:${top}px;width:28px;height:28px`;
               document.body.append(button);
             }
-          },side);
+          }, { direction, edge });
           await editor.pressSequentially('What should I cook tonight?');
-          const value=await wait(()=>tools.read(measure,'.chat-suggestion:not([data-refreshing])'),locale+' compact full ask');
-          assert.ok(value.noRoom&&!value.shown,'full-width card covered the provider control');
-          assert.equal(Math.round(value.width),0,'full card stopped matching composer width');
-          assert.equal(value.manual?.shown,side==='right',side+' provider control used the wrong compact collision width');
-          const key=await tools.read(`root=>root.querySelector('.composer-no-room button')?.getBoundingClientRect().toJSON()`);
-          assert.ok(Math.abs(key.left-value.frame.left)<.5&&key.width<value.frame.width,'fallback key lost its compact left alignment');
-          await page.screenshot({path:resolve(output,`claude-${locale}-compact-${side}-control.png`)});
-          results.push({locale,compactCollision:side,fullCard:value,key});
-          console.log('claude-'+locale+'-compact-'+side+': full card hidden; compact key '+(side==='right'?'visible and clear':'blocked by real overlap'));
+          const value = await wait(() => tools.read(measure, '.chat-suggestion:not([data-refreshing])'), label);
+          assert.ok(value.width < -28, label + ' must leave room on the far edge');
+          if (edge === 'trailing') anchored(value, label);
+          else assert.ok(value.noRoom && !value.shown && !value.manual?.shown, label + ' must fail closed');
+          await page.screenshot({ path: resolve(output, `claude-${locale}-compact-${direction}-${edge}.png`) });
+          results.push({ locale, compactCollision: { direction, edge }, ask: value });
           await page.close();
+          console.log(label + ' passed');
         }
       } finally { await s.close(); }
     }

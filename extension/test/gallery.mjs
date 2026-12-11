@@ -32,6 +32,38 @@ const axe = async page => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   audits++;
 };
+async function checkPillPalette(page) {
+  const samples = await page.locator('#tells .chat-card-sample .pill:not(summary)').evaluateAll(pills => {
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const rgb = (...colors) => {
+      canvas.clearRect(0, 0, 1, 1);
+      for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); }
+      return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const luminance = color => color.map(value => value / 255)
+      .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+      .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    return pills.map(pill => {
+      const card = pill.closest('.chat-card-sample');
+      const base = getComputedStyle(document.body).backgroundColor;
+      const background = getComputedStyle(card).backgroundColor;
+      const fill = getComputedStyle(pill).backgroundColor;
+      const label = pill.querySelector('.private-words, .private-label, .pill-preview-label') ?? pill;
+      const foreground = getComputedStyle(label).color;
+      const adjacent = rgb(base, background);
+      const capsule = rgb(base, background, fill);
+      const contrast = [luminance(capsule), luminance(rgb(foreground))].sort((a, b) => b - a);
+      return { label: label.textContent, distinct: String(adjacent) !== String(capsule),
+        ratio: (contrast[0] + .05) / (contrast[1] + .05) };
+    });
+  });
+  assert.equal(samples.length, 6);
+  for (const { label, distinct, ratio } of samples) {
+    assert.ok(distinct, `Pill fill equals its card fill: ${label}`);
+    assert.ok(ratio >= 4.5, `Pill text contrast ${ratio}: ${label}`);
+  }
+}
+
 try {
   for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
     const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
@@ -42,6 +74,15 @@ try {
     const file = resolve(artifacts, `${language}-${colorScheme}-gallery-${width}.png`);
     await page.screenshot({ path: file, fullPage: true });
     await axe(page);
+    await checkPillPalette(page);
+    const band = await page.locator('.chat-suggestion.chat-card-sample .compact-pills').evaluate(node => {
+      const rail = node.getBoundingClientRect();
+      const items = [...node.children].filter(row => !row.hidden).map(row => row.getBoundingClientRect());
+      return { overflow: items.some(item => item.left < rail.left - .5 || item.right > rail.right + .5),
+        more: node.querySelector('.compact-more:not([hidden])') !== null };
+    });
+    assert.equal(band.overflow, false, 'compact pills must fit in the card');
+    if (width === 360) assert.ok(band.more, 'the narrow gallery ask must offer +N');
     const stacked = await page.locator('.stacked-rows .owner-cell').evaluateAll(rows => rows.map(row => {
       const [label, value] = [...row.children].map(node => node.getBoundingClientRect());
       return label.left === value.left && label.bottom <= value.top;
@@ -292,9 +333,10 @@ try {
       await assert.rejects(checkDesktopDesign(page, 'guide outline drift'), /pointer-transparent/u);
       await change.evaluate(node => node.remove());
     }
-    const save = page.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
+    const buttons = page.locator('#buttons');
+    const save = buttons.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
     await save.press('Enter');
-    await page.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
+    await buttons.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
     await context.close();
   }
   // Every × (pill, ask, warning, tell and tip) is measured in pixels at 1× and 2×, light and dark (founder item 2).

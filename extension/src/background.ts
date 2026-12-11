@@ -547,7 +547,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
           scopedTicket(ticket, { ...target, href: sentHref })?.privateSave !== sha256(note) ||
           await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('stale');
       return privateAsk.mount(target, ticket, '', providers[site].name,
-        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], true);
+        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], message.rtl === true, true);
     }
     case 'working-rule-observe': {
       if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');

@@ -19,6 +19,7 @@ export function componentBounds(surface = document.body) {
     const token = icon.matches('.brand-lockup') ? '--brand-lockup-width' :
       icon.matches('.chat-ask > .brand-mark, .chat-ask > .chat-ask-symbol, .composer-use > .brand-mark') ? '--chat-ask-mark' :
       icon.matches('.chat-suggestion .bleib-card-mark .brand-mark') ? '--notice-header-mark' :
+      icon.matches('.private-tile > .brand-mark') ? '--private-mark' :
       icon.matches(':is(.more-menu, .add-menu) .button-icon') ? '--compact-glyph' :
       icon.matches('.notice-x .cross-glyph') ? '--notice-x-glyph' :
       icon.matches('.button-icon, .caps-lock-symbol') ? '--button-icon-size' :
@@ -74,7 +75,7 @@ export function componentBounds(surface = document.body) {
           tile.getBoundingClientRect().height !== cap(tile, '--notice-header-tile') ||
           pills.some(pill => pill.getBoundingClientRect().top < head.getBoundingClientRect().bottom + cap(row, '--bleib-card-gap') - 0.5) ||
           [...row.querySelectorAll('button')].filter(live).some(control => !control.closest('.menu-items') && outside(control.getBoundingClientRect(), frame)) ||
-          limit && Math.abs(frame.width - limit) > 0.5 || row.querySelector('.receipt-popover, .composer-control, .menu-trigger:not(.more-menu)')) {
+          limit && frame.width > limit + 0.5 || row.querySelector('.receipt-popover, .composer-control, .menu-trigger:not(.more-menu)')) {
         issues.push('chat suggestion must show the website header above its details, with every action inside the composer width');
       }
       continue;

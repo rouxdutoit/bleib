@@ -29,12 +29,16 @@ import { setupActions, setupPanel, setupStep } from './setup';
 import { checkRow, removableRow } from './settings-rows';
 import { chatTells } from './chat-tells';
 import { automaticAddNotice } from './automatic-add-notice';
+import { privateNotice } from '../private-ask-view';
+import { pill } from '../cards';
+import { useLanguage } from '../copy';
 import { heightScale, measure, palette, radiusScale, refreshMeasures, spaceScale, spec, typeScale, useAppearance, watchMeasures,
   type Appearance } from './gallery-sheet';
 
 const german = new URLSearchParams(location.search).get('language') === 'de';
 const text = (en: string, de: string) => german ? de : en;
 document.documentElement.lang = german ? 'de' : 'en';
+useLanguage(document.documentElement.lang);
 const app = document.querySelector<HTMLElement>('#app')!;
 const toolbar = element('header', '', 'app-header');
 const brand = element('div', '', 'owner-logo');
@@ -353,6 +357,7 @@ function displayStates() {
   // The site's notification header sits above the offered pills; the last pill's × dismisses it, as Escape does.
   const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), undefined, () => { ask.row.hidden = true; }, true, undefined,
     text('Needs your OK', 'Braucht dein OK'));
+  ask.row.classList.add('chat-card-sample');
   ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
@@ -619,12 +624,33 @@ function sidebarState() {
 function tellState() {
   const tells = chatTells(text('bleib tells', 'bleib-Hinweise'), new AbortController().signal, () => {}, () => {});
   tells.region.classList.add('gallery-static');
-  const pill = symbolPill(text('Short answers', 'Kurze Antworten'), 'tune');
-  pillRemove(pill, text('Undo', 'Rückgängig'), () => {});
-  const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(pill));
+  const detail = pill(text('I prefer short answers.', 'Ich mag kurze Antworten.'), 'preferences');
+  pillRemove(detail, text('Undo', 'Rückgängig'), () => {});
+  const health = pill(text('I have a dentist visit on Friday.', 'Am Freitag habe ich einen Zahnarzttermin.'), 'health');
+  pillRemove(health, text('Undo dentist visit', 'Zahnarzttermin rückgängig machen'), () => {});
+  const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(detail, health));
+  card.classList.add('chat-card-sample');
   tells.show(card);
   tells.hold();
   return spec(tells.region, measure(() => card, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')));
+}
+
+function privateAskState(save?: true) {
+  const health = { index: 0, kind: 'health', category: 'health', private: true as const,
+    text: text('My dentist visit moved to Friday.', 'Mein Zahnarzttermin wurde verschoben.') };
+  const privateDetail = { index: 1, kind: 'private', private: true as const,
+    text: text('My appointment starts at nine.', 'Mein Termin beginnt um neun.') };
+  const food = { index: 2, kind: 'preferences', text: text('I like spicy food.', 'Ich esse gern scharf.') };
+  const { root, removes, share } = privateNotice({ state: 'ask', provider: 'Claude', save,
+    pills: save ? [health] : [health, privateDetail, food] });
+  root.classList.add('chat-card-sample');
+  for (const [index, remove] of removes) remove.addEventListener('click', () => {
+    remove.closest('li')?.remove();
+    removes.delete(index);
+    root.hidden = !removes.size;
+  });
+  share.addEventListener('click', () => { root.hidden = true; });
+  return spec(root);
 }
 
 // Setup Assistant's first and only step as the product shows it: create with a passkey, Other Options leading
@@ -801,7 +827,7 @@ group('settings-lists', text('Exceptions, checks and lock', 'Ausnahmen, Prüfung
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
-group('tells', text('Tells', 'Hinweise oben'), tellState());
+group('tells', text('Tells', 'Hinweise'), tellState(), privateAskState(), privateAskState(true));
 group('setup', text('Setup assistant', 'Einrichtungsassistent'), setupState());
 group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 group('states', text('States', 'Zustände'), stateGrid()).classList.add('gallery-wide');

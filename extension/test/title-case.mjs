@@ -49,7 +49,7 @@ export function titleCaseIssues(root = document) {
   const controls = all('button, a.action, [role=menuitem], [role=menuitemradio]').filter(live).filter(english)
     // Rows, pills, switches and values show content or a current choice, not a command; links in a nav name places.
     .filter(node => !node.matches('.owner-cell, .memory-choice, .pill, .chip, .category-pill, .nav-item, .filter-pill, [role=switch], ' +
-      '.form-popup, .pop-up, .pop-up-face, .pill-remove, .composer-send, .split-back, [data-name]') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills, nav'));
+      '.form-popup, .pop-up, .pop-up-face, .pill-preview-trigger, .pill-remove, .composer-send, .split-back, [data-name]') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills, nav'));
   for (const control of controls) {
     const text = label(control);
     if (text && text.length <= 48) check(control, text, control.matches('[role^=menuitem]') ? 'menu item' : 'button');

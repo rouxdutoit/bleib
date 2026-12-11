@@ -67,17 +67,23 @@ function attach(surface: HTMLElement, bounds?: DOMRect, composer?: HTMLElement, 
   if (!bounds || !composer) {
     surface.removeAttribute('data-no-room');
     surface.removeAttribute('data-dock');
-    for (const property of ['--anchor-block', '--anchor-inline', '--composer-inline', '--ask-height']) surface.style.removeProperty(property);
+    surface.removeAttribute('data-content-width');
+    surface.removeAttribute('dir');
+    for (const property of ['--anchor-block', '--composer-inline', '--composer-width', '--ask-height']) surface.style.removeProperty(property);
     return;
   }
-  // Measure at the composer's width so overflow at a previous width cannot decide fit.
+  const contentWidth = surface.matches('.chat-tells:not(:has(> .automatic-add-notice))') ||
+    Boolean(surface.querySelector(':scope > :is(.chat-suggestion:not(.tour-card), .private-ask)'));
+  surface.toggleAttribute('data-content-width', contentWidth);
+  // Apply the composer's direction and cap before testing the candidate bands.
+  const rtl = getComputedStyle(composer).direction === 'rtl';
+  surface.dir = rtl ? 'rtl' : 'ltr';
   surface.style.setProperty('--composer-width', bounds.width + 'px');
   const style = getComputedStyle(surface);
   const gap = parseFloat(style.scrollMargin);
   surface.style.setProperty('--composer-bottom', (innerHeight - bounds.top + gap) + 'px');
   surface.style.setProperty('--anchor-block', (bounds.bottom + gap) + 'px');
-  surface.style.setProperty('--anchor-inline', bounds.left + 'px');
-  surface.style.setProperty('--composer-inline', bounds.left + 'px');
+  surface.style.setProperty('--composer-inline', (rtl ? innerWidth - bounds.right : bounds.left) + 'px');
   const dock = availableDock(bounds, surface, composer, gap, style, ask);
   if (dock === 'below') surface.dataset.dock = dock;
   else surface.removeAttribute('data-dock');
@@ -87,7 +93,7 @@ function attach(surface: HTMLElement, bounds?: DOMRect, composer?: HTMLElement, 
 }
 
 function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLElement, gap: number, style: CSSStyleDeclaration, ask?: Stack): Dock | undefined {
-  if (frame.bottom <= 0 || frame.top >= innerHeight) return;
+  if (frame.bottom <= 0 || frame.top >= innerHeight || clippedHeading(surface)) return;
   // The available viewport can cap the layer before this measurement. Its overflowing content still needs its whole
   // height; reading only the capped box would mistake a clipped preview for a card that fits.
   const bounds = surface.getBoundingClientRect();
@@ -98,9 +104,8 @@ function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLEleme
   const height = collapsed ? toggle.getBoundingClientRect().height
     : Math.max(pixels(style.getPropertyValue('--chat-ask-height')), bounds.height, surface.scrollHeight, content?.scrollHeight ?? 0);
   const compact = surface.matches('.composer-no-room');
-  const width = collapsed ? toggle.getBoundingClientRect().width : compact ? bounds.width : frame.width;
-  const left = collapsed ? frame.right - width : frame.left;
-  const right = left + width;
+  const card = compact || surface.hasAttribute('data-content-width') ? bounds : frame;
+  const { left, right } = collapsed ? toggle.getBoundingClientRect() : card;
   if (left < 0 || right > innerWidth) return;
   // Keep the compact key and automatic mark in their existing band, including when the mark expands.
   const docks: Dock[] = compact || automatic ? ['above'] : ask?.dock === 'below' ? ['below', 'above'] : ['above', 'below'];
@@ -110,6 +115,12 @@ function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLEleme
     const bottom = top + height;
     return top >= gap && bottom <= innerHeight - gap && !providerControlIn({ top, bottom, left, right }, composer);
   });
+}
+
+function clippedHeading(surface: HTMLElement) {
+  const selector = ':scope > .chat-suggestion:not(.tour-card) :is(.chat-title-text, .chat-ask-sub), ' +
+    ':scope > .private-ask :is(.private-title, .private-sub)';
+  return [...surface.querySelectorAll<HTMLElement>(selector)].some(line => line.scrollWidth > line.clientWidth + 1);
 }
 
 type Area = { top: number; bottom: number; left: number; right: number };
