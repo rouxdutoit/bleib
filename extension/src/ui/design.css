@@ -1208,6 +1208,9 @@ html:has(> body.popup) { overflow: hidden; }
 .recent-chat-saves > [role="status"]:empty { display: none; }
 .owner .recent-saves-container { padding: var(--space-6) var(--window-gutter) var(--space-4); }
 .owner .recent-saves-container > .recent-chat-saves { max-inline-size: var(--form-width); }
+.owner .activity-overview { flex: 0 1 auto; min-block-size: 0; max-block-size: 50%; overflow-y: auto; overscroll-behavior: contain; }
+.owner .weekly-summary-container { padding: var(--space-6) var(--window-gutter) var(--space-4); }
+.owner .activity-overview:has(> .recent-saves-container:not([hidden])) .weekly-summary-container { padding-block-start: 0; }
 .compact-pills :is(.compact-more, .compact-more summary) { flex: none; }
 .compact-more summary { direction: ltr; cursor: pointer; list-style: none; }
 .compact-more summary::-webkit-details-marker { display: none; }
@@ -2959,7 +2962,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4);
   }
   .owner-window > .split-workspace > .owner-toolbar { margin-inline: 0; }
-  .owner-window > .split-workspace > .recent-saves-container { padding-inline: var(--space-4); }
+  .owner-window .activity-overview > :is(.recent-saves-container, .weekly-summary-container) { padding-inline: var(--space-4); }
   .owner-window .compact-owner-menu { display: block; }
 }
 

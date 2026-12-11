@@ -100,8 +100,10 @@ export const english = {
   ruleBudget: (topic: string, amount: string) => `Keep ${topic} under ${amount}.`,
   omitted: 'Some details were left out.', show: 'Review Request', refresh: 'Refresh',
   healthShared: 'Health details were made available to an AI website or app.',
-  browserInsertions: (count: number) => `AI websites could read content from ${count} ${count === 1 ? 'draft insertion' : 'draft insertions'}.`,
-  unconfirmedInsertions: (count: number) => `bleib could not confirm ${count} ${count === 1 ? 'draft insertion' : 'draft insertions'}.`, healthReview: 'Check this week’s receipts for private details.',
+  browserInsertions: (count: number) => count === 1 ? 'bleib added details to a draft. The AI website could read them.'
+    : `bleib added details to drafts ${count} times. AI websites could read them.`,
+  unconfirmedInsertions: (count: number) => `bleib couldn’t confirm ${count === 1 ? 'one attempt' : `${count} attempts`} to add details to a draft.`,
+  healthReview: 'Check this week’s receipts for private details.',
   weekly: 'This week',
   facts: (facts: number, ais: number) => `${facts === 1 ? 'detail' : 'details'} sent to ${ais} ${ais === 1 ? 'AI' : 'AIs'}`,
 };
@@ -204,8 +206,10 @@ export const deutsch: typeof english = {
   ruleBudget: (topic: string, amount: string) => `Halte das Budget für „${topic}“ unter ${amount}.`,
   omitted: 'Einige Angaben blieben privat.', show: 'Anfrage prüfen', refresh: 'Aktualisieren',
   healthShared: 'Eine KI-Website oder KI-App konnte Gesundheitsangaben lesen.',
-  browserInsertions: count => `KI-Websites konnten Inhalte aus ${count} Einfügungen in Entwürfe lesen.`,
-  unconfirmedInsertions: count => `bleib konnte ${count} Einfügungen in Entwürfe nicht bestätigen.`,
+  browserInsertions: count => count === 1 ? 'bleib hat Angaben in einen Entwurf eingefügt. Die KI-Website konnte sie lesen.'
+    : `bleib hat ${count}-mal Angaben in Entwürfe eingefügt. Die KI-Websites konnten sie lesen.`,
+  unconfirmedInsertions: count => count === 1 ? 'Bei einem Versuch konnte bleib nicht bestätigen, ob Angaben im Entwurf gelandet sind.'
+    : `Bei ${count} Versuchen konnte bleib nicht bestätigen, ob Angaben im Entwurf gelandet sind.`,
   healthReview: 'Prüfe die Belege dieser Woche auf private Angaben.',
   weekly: 'Diese Woche',
   facts: (facts, ais) => `${facts === 1 ? 'Angabe' : 'Angaben'} an ${ais} ${ais === 1 ? 'KI' : 'KIs'} gesendet`,

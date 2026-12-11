@@ -1040,8 +1040,13 @@ async function p19({ owner, context, base }) {
   await owner.reload();
   await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
   const weekly = owner.locator('.weekly-widget');
-  await weekly.getByText('AI websites could read content from 1 draft insertion.', { exact: true }).waitFor();
+  await weekly.getByText('bleib added details to a draft. The AI website could read them.', { exact: true }).waitFor();
   assert.equal(await weekly.locator('.weekly-total').count(), 0, 'an unsent insertion appears in the sent total');
+  assert.ok(await weekly.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const list = document.querySelector('.activity-inspector .split-list').getBoundingClientRect();
+    return box.width > list.width && box.left < list.right;
+  }), 'the weekly summary spans the Activity pane instead of the list column');
   const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
     const box = item.getBoundingClientRect();
     return [box.height, box.y + box.height / 2];

@@ -43,9 +43,11 @@ export function exportButton(view: OwnerView, file: FileAction, labels: ExportLa
 
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
   const { stage, copy } = view;
+  const overview = element('div', '', 'activity-overview');
+  if (!id) stage.append(overview);
   if (!id && !desktop) {
     const recent = element('div', '', 'recent-saves-container');
-    stage.append(recent);
+    overview.append(recent);
     void showRecentSaves(recent, view.language, 'window');
   }
   if (id) {
@@ -71,7 +73,12 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
   // The summary heads the receipts, as in Screen Time, and only when there is something true to sum up.
   const summary = result.value as Summary;
   const hasActivity = summary.facts > 0 || summary.browserInsertions > 0 || summary.unconfirmedInsertions > 0;
-  await receiptList(view, memory, hasActivity ? weeklyWidget(view, summary) : undefined);
+  if (hasActivity) {
+    const weekly = element('div', '', 'weekly-summary-container');
+    weekly.append(weeklyWidget(view, summary));
+    overview.append(weekly);
+  }
+  await receiptList(view, memory);
 }
 
 async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
@@ -137,7 +144,7 @@ function changeHistory(view: OwnerView) {
 
 type MemorySource = { id: string; title?: string; kind: Kind };
 
-async function receiptList(view: OwnerView, initialMemory?: string, summary?: HTMLElement) {
+async function receiptList(view: OwnerView, initialMemory?: string) {
   const { stage, copy, language } = view;
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const sources = await ownerCall({ action: 'receipt-sources' });
@@ -230,7 +237,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       group: unsent(receipt) ? t('Not sent', 'Nicht gesendet') : formatDate(receipt.time, language),
       title: receipt.agent, detail: receiptSubtitle(view, receipt),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
-    })), { header: summary, footer: next === null ? undefined : actions(more), empty: filteredEmpty() });
+    })), { footer: next === null ? undefined : actions(more), empty: filteredEmpty() });
     if (!receipts.length && (agent || kind || memory)) {
       queue.root.querySelector('.split-list .empty-state')?.append(button(t('Clear Filters', 'Filter zurücksetzen'), async () => {
         agent = kind = memory = undefined;
