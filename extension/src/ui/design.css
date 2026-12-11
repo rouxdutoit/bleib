@@ -2053,6 +2053,8 @@ dialog > .card > .sheet-actions { flex: none; }
 }
 .owner dialog.import-reveal > .card { background: transparent; }
 .owner .import-summary { --notice-title: var(--import-summary-ink); }
+.owner .import-summary :is(p, .memory-steps) { color: var(--import-summary-ink); }
+.owner .import-summary .secondary { color: var(--import-summary-muted); }
 .owner .import-summary:focus { outline: none; }
 
 

@@ -7,7 +7,10 @@ export const english = {
   chooseExport: 'Choose the file you downloaded.', emptyExport: 'This file has no saved memories or clear preferences.',
   invalidExport: 'Choose a supported, smaller export file or paste your memories.',
   exportSummary: (name: string, counts: { found: number; kept: number; sensitive: number; merged: number }) =>
-    `Found ${counts.found} ${counts.found === 1 ? 'memory' : 'memories'} from ${name}: ${counts.kept} everyday kept · ${counts.sensitive} private to check · ${counts.merged} duplicates or older memories merged`,
+    [counts.found ? `Found ${counts.found} ${counts.found === 1 ? 'memory' : 'memories'} from ${name}` : `No memories found in ${name}`,
+      [counts.kept ? `${counts.kept} everyday ${counts.kept === 1 ? 'memory' : 'memories'} kept` : '',
+        counts.sensitive ? `${counts.sensitive} private ${counts.sensitive === 1 ? 'memory' : 'memories'} to review` : '',
+        counts.merged ? `${counts.merged} duplicate or older ${counts.merged === 1 ? 'memory' : 'memories'} merged` : ''].filter(Boolean).join(' · ')].filter(Boolean).join(': '),
   undoImport: 'Undo import', importUndone: 'Import undone', sensitiveImport: 'Review private memories',
   removeAll: 'Remove All', removeImportDetail: (title: string) => `Remove ${title}`,
   pendingImport: (name: string, count: number) => `${name} · ${count} private ${count === 1 ? 'memory' : 'memories'} to check`,
@@ -110,7 +113,10 @@ export const deutsch: typeof english = {
   chooseExport: 'Wähle die heruntergeladene Datei aus.', emptyExport: 'In dieser Datei sind keine gespeicherten Erinnerungen oder eindeutigen Vorlieben.',
   invalidExport: 'Wähle eine kleinere, unterstützte Exportdatei oder füge deine Erinnerungen als Text ein.',
   exportSummary: (name, counts) =>
-    `${counts.found} ${counts.found === 1 ? 'Erinnerung' : 'Erinnerungen'} aus ${name} gefunden: ${counts.kept} alltägliche übernommen · ${counts.sensitive} private zur Prüfung · ${counts.merged} doppelte oder ältere zusammengeführt`,
+    [counts.found ? `${counts.found} ${counts.found === 1 ? 'Erinnerung' : 'Erinnerungen'} aus ${name} gefunden` : `Keine Erinnerungen in ${name} gefunden`,
+      [counts.kept ? `${counts.kept} alltägliche ${counts.kept === 1 ? 'Erinnerung' : 'Erinnerungen'} übernommen` : '',
+        counts.sensitive ? `${counts.sensitive} private ${counts.sensitive === 1 ? 'Erinnerung' : 'Erinnerungen'} zur Prüfung` : '',
+        counts.merged ? `${counts.merged} doppelte oder ältere ${counts.merged === 1 ? 'Erinnerung' : 'Erinnerungen'} zusammengeführt` : ''].filter(Boolean).join(' · ')].filter(Boolean).join(': '),
   undoImport: 'Import widerrufen', importUndone: 'Import rückgängig gemacht', sensitiveImport: 'Private Erinnerungen prüfen',
   removeAll: 'Alle entfernen', removeImportDetail: title => `${title} entfernen`,
   pendingImport: (name, count) => `${name} · ${count} ${count === 1 ? 'private Erinnerung' : 'private Erinnerungen'} zur Prüfung`,

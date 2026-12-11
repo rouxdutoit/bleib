@@ -1,7 +1,7 @@
 import { recordImported } from './tip-catalog';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
-import { actions, button, element, link, setLines } from './ui/elements';
+import { actions, button, element, link, quietButton, setLines } from './ui/elements';
 import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select, symbolPill } from './ui/forms';
@@ -153,22 +153,26 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       const de = view.language === 'de';
       const count = summary.kept;
       const label = de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`;
-      const detail = symbolPill(label);
-      const notice = notification(copy.exportSummary(providers[chosen].name, summary), ...(summary.canUndo ? [cardPills(detail)] : []));
+      const detail = count ? symbolPill(label) : undefined;
+      const notice = notification(copy.exportSummary(providers[chosen].name, summary), ...(summary.canUndo && detail ? [cardPills(detail)] : []));
       notice.classList.add('import-summary');
       notice.tabIndex = -1;
-      if (summary.canUndo) pillRemove(detail, copy.undoImport, async () => {
+      const undo = async () => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), output)) return;
         libraryChanged();
         review.replaceChildren();
         undone();
-      });
+      };
+      if (summary.canUndo && detail) pillRemove(detail, copy.undoImport, undo);
+      else if (summary.canUndo) notice.append(actions(quietButton(de ? 'Import widerrufen' : 'Undo Import', undo)));
       confirmation.append(notice);
       finished();
       const [, switchOff] = revealFooter(view, shell, chosen);
       shell.querySelector('.sheet-actions button')?.classList.replace('primary', 'plain');
       shell.querySelector('.sheet-actions')?.append(switchOff);
-      finish.append(confirmation, review, memoryGuide(chosen, 'unknown', true, view.language, undefined, undefined, true));
+      const guide = memoryGuide(chosen, 'unknown', true, view.language, undefined, undefined, true);
+      guide.classList.add('import-summary');
+      finish.append(confirmation, review, guide);
       notice.focus();
       if (summary.sensitive) await importReview(view, summary.id, review);
     });

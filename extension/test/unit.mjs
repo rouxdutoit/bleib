@@ -2188,6 +2188,14 @@ test('tips and status lines that name a place open it in one click', async () =>
   assert.doesNotMatch(statuses.copy.week(1, 2, 'sensitive'), /receipts|Belegen/iu);
 });
 
+test('import summaries omit zero counts in English and German', async () => {
+  const { english, deutsch } = await bundle('owner-copy');
+  const counts = { found: 1, kept: 0, sensitive: 1, merged: 0 };
+  assert.equal(english.exportSummary('Claude', counts), 'Found 1 memory from Claude: 1 private memory to review');
+  assert.equal(deutsch.exportSummary('Claude', counts), '1 Erinnerung aus Claude gefunden: 1 private Erinnerung zur Prüfung');
+  for (const copy of [english, deutsch]) assert.doesNotMatch(copy.exportSummary('Claude', { found: 0, kept: 0, sensitive: 0, merged: 0 }), /\b0\b/u);
+});
+
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
   const { looksLikeCode } = await bundle('detect');
   assert.equal(looksLikeCode('```js\nconsole.log(1)\n```'), true);

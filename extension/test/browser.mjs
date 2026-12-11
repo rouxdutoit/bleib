@@ -1626,7 +1626,14 @@ async function importExport(t, locale, site, width, color, opener) {
   } else {
     // Nothing everyday came in: the summary, the memory guide, and Done leading the switch-off.
     await modal.getByRole('heading', { name: t.guide(name) }).waitFor();
-    assert.equal(await modal.locator('.import-summary').count(), 1);
+    assert.equal(await modal.locator('.import-summary').count(), 2);
+    assert.equal(await modal.locator('.import-summary .pill').count(), 0, 'a zero-count import has no zero pill');
+    assert.doesNotMatch(await modal.locator('.import-summary').first().innerText(), /\b0\b/u, 'zero-count clauses are omitted');
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const fills = await modal.locator('.import-summary').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+      assert.equal(new Set(fills).size, 1, 'the summary and guide share one notice material');
+    }
     // The import is done, so the sheet's footer keeps one Done (blueprint 15).
     await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
     assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done', de ? `Gedächtnis von ${name} ausschalten` : `Switch Off ${name}’s Memory`]);
