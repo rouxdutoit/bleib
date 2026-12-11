@@ -350,10 +350,17 @@ export async function chatMoments({ color, locale, output, found }) {
             await waitShadow('.chat-tells > .bleib-card');
             await receipt();
           } else {
-            await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
-            await capture('always-add');
+            await typeAsk(say.query, '.chat-ask.chat-add[data-always-add]');
             await expectTip('always-add', 'always-add');
-            // Escape dismisses the whole ask.
+            await clickShadow('.chat-ask.chat-add .share-more .menu-trigger');
+            await waitShadow('.chat-ask.chat-add .menu-items:popover-open');
+            const command = locale === 'de-DE' ? 'Immer hinzufügen' : 'Always Add';
+            assert.ok(await inShadow(`function (root, command) {
+              return [...root.querySelectorAll('.menu-items:popover-open [role=menuitem]')]
+                .some(item => item.getAttribute('aria-label') === command);
+            }`, [command]), 'The manual Always Add command is in More');
+            await capture('always-add');
+            await chat.keyboard.press('Escape');
             await chat.keyboard.press('Escape');
             await waitShadow('.chat-ask.chat-add', true);
           }
