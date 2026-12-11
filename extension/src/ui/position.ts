@@ -122,6 +122,16 @@ function helpCopyLink(control: HTMLElement) {
     Boolean(introHelpDocuments[location.origin]?.includes(control.href));
 }
 
+// ChatGPT links the display name in its new-chat greeting to Settings. The name can sit behind the ask as greeting
+// copy, while links in navigation or controls and links to other destinations still reserve their space.
+function newChatGreetingLink(control: HTMLElement) {
+  return location.origin === 'https://chatgpt.com' && location.pathname === '/' &&
+    control instanceof HTMLAnchorElement && control.origin === location.origin && control.pathname.startsWith('/settings/') &&
+    control.closest('h1') && (control.getAttribute('role') ?? 'link') === 'link' && !control.hasAttribute('aria-haspopup') &&
+    !control.closest('nav, header, footer, menu, button, label, [role=navigation], [role=banner], [role=contentinfo], ' +
+      '[role=toolbar], [role=menu], [role=menubar], [role=menuitem], [role=button]');
+}
+
 function providerControlIn(area: Area, composer: HTMLElement) {
   const controls = 'button, a[href], input:not([type=hidden]), textarea, select, summary, ' +
     '[role=button], [role=link], [role=menuitem], [role=combobox], [role=textbox], [contenteditable=true]';
@@ -130,7 +140,7 @@ function providerControlIn(area: Area, composer: HTMLElement) {
     if (control.closest(':popover-open, dialog[open]') || !control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const box = control.getBoundingClientRect();
     if (!box.width || !box.height || !meets(box, area)) return false;
-    if (helpCopyLink(control)) return false;
+    if (helpCopyLink(control) || newChatGreetingLink(control)) return false;
     // Historical Copy/Retry actions scroll with the conversation behind this transient layer. They are not persistent
     // composer controls; treating their entire scroll panel as a collision would suppress ordinary suggestions.
     for (let parent = control.parentElement; parent && parent !== document.body; parent = parent.parentElement) {

@@ -63,9 +63,66 @@ const anchored = (value, label) => {
   for (const [key, expected] of [['gap', 8], ['width', 0], ['left', 0]]) assert.ok(Math.abs(value[key] - expected) <= .5, label + ' ' + key + ': ' + JSON.stringify(value));
 };
 
+async function checkLinkedGreeting(context, locale, output) {
+  const task = 'What should I cook tonight?';
+  const open = async (width, colorScheme, path = '/') => {
+    const page = await context.newPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto(new URL(path + '?greeting=linked', sites.chatgpt).href);
+    const tools = await shadowTools(page, context);
+    const editor = page.getByRole('textbox', { name: 'Message', exact: true });
+    await editor.focus();
+    await wait(tools.ready, 'linked greeting fixture ready');
+    return { page, editor, tools };
+  };
+  const placement = async ({ page, editor, tools }, control) => {
+    await editor.pressSequentially(task);
+    const ask = await wait(() => tools.read(measure, '.chat-suggestion:not([data-refreshing])'), 'linked greeting Add ask');
+    const box = await page.locator(control).boundingBox();
+    assert.ok(box && box.width && box.height && box.y < ask.box.bottom && box.y + box.height > ask.box.top &&
+      box.x < ask.box.right && box.x + box.width > ask.box.left, 'fixture control missed the Add band');
+    assert.equal(await editor.innerText(), task);
+    return ask;
+  };
+  const matches = [];
+  for (const theme of ['light', 'dark']) for (const width of [360, 390, 1280, 1440]) {
+    const fixture = await open(width, theme);
+    const key = `chatgpt-${locale}-${theme}-${width}-linked-greeting`;
+    const ask = await placement(fixture, 'h1.greeting a');
+    if (locale === 'en-US' && theme === 'light' && [360, 1280].includes(width)) {
+      await fixture.page.screenshot({ path: resolve(output, key + '.png') });
+    }
+    matches.push({ key, ask });
+    await fixture.page.close();
+  }
+  for (const { key, ask } of matches) anchored(ask, key);
+
+  const settingsLink = '<a href="/settings/fixture-name">Demo</a>';
+  for (const [name, markup, path] of [
+    ['provider-button', `<h1 class="greeting">${settingsLink} <button type="button">Action</button></h1>`],
+    ['outside-heading', `<p class="greeting">${settingsLink}</p>`],
+    ['in-toolbar', `<div role="toolbar"><h1 class="greeting">${settingsLink}</h1></div>`],
+    ['opens-popup', '<h1 class="greeting"><a href="/settings/fixture-name" aria-haspopup="menu">Demo</a></h1>'],
+    ['button-role', '<h1 class="greeting"><a href="/settings/fixture-name" role="button">Demo</a></h1>'],
+    ['other-path', '<h1 class="greeting"><a href="/help">Demo</a></h1>'],
+    ['other-origin', '<h1 class="greeting"><a href="https://example.test/settings/fixture-name">Demo</a></h1>'],
+    ['existing-chat', `<h1 class="greeting">${settingsLink}</h1>`, '/c/fixture-chat'],
+  ]) {
+    const fixture = await open(1280, 'light', path);
+    await fixture.page.locator('h1.greeting').evaluate((heading, html) => { heading.outerHTML = html; }, markup);
+    const ask = await placement(fixture, name === 'provider-button' ? '.greeting button' : '.greeting a');
+    assert.ok(ask.noRoom && !ask.shown, name + ': ' + JSON.stringify(ask));
+    matches.push({ key: `chatgpt-${locale}-${name}`, ask });
+    await fixture.page.close();
+  }
+  console.log(`ChatGPT ${locale}: linked greeting stays behind Add, overlapping provider controls still block it`);
+  return matches;
+}
+
 export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome')) {
   const mode=process.env.BLEIB_PLACEMENT_MODE??'all';
-  assert.ok(['all','fast','edges','help','delayed','compact'].includes(mode));
+  assert.ok(['all','fast','edges','help','delayed','compact','greeting'].includes(mode));
   const output = resolve(process.env.BLEIB_ARTIFACTS ?? '/tmp/bleib-clickthrough-2026-12-01', 'composer-placement');
   await mkdir(output, { recursive: true });
   const results = [];
@@ -103,10 +160,13 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
               const delay=${Number(url.searchParams.get('ackDelay')??0)};if(delay)setTimeout(acknowledge,delay);else acknowledge();
             }
           });</script>`;
-          let html=fixture(new URL(fixturePaths[site].chat + '?greeting=centred', 'http://127.0.0.1:65522'));
+          const greeting = site === 'chatgpt' && url.searchParams.get('greeting') === 'linked' ? 'linked' : 'centred';
+          let html=fixture(new URL(fixturePaths[site].chat + '?greeting=' + greeting, 'http://127.0.0.1:65522'));
           if(site==='chatgpt'&&url.searchParams.has('textarea'))html=html.replace(/<div class="ProseMirror"[^>]*><p><br><\/p><\/div>/u,'<textarea id="prompt-textarea" role="textbox" aria-label="Message"></textarea>');
           return route.fulfill({ contentType: 'text/html', body: html.replace('</main>', markers[site] + '</main>').replace('</body>', script + '</body>') });
         });
+        if (mode === 'all' || mode === 'greeting') results.push(...await checkLinkedGreeting(s.context, locale, output));
+        if (mode === 'greeting') continue;
         // A person can start the next message before the 200 ms route batch runs. Do not lose their first characters.
         for (const site of ['edges','help','delayed','compact'].includes(mode) ? [] : process.env.BLEIB_PLACEMENT_SMOKE ? ['chatgpt'] : Object.keys(sites)) for (const entry of ['keys','text','added','failed','cancel',...(site==='chatgpt'?['textarea','textarea-failed']:[])].filter(entry=>!process.env.BLEIB_PLACEMENT_CASE||entry===process.env.BLEIB_PLACEMENT_CASE)) {
           const page = await s.context.newPage();
