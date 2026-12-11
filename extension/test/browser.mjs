@@ -1741,6 +1741,14 @@ async function ownerScreens(t, locale, options) {
       if (width === 360 && await page.locator('.settings-form:not([data-settings-pane="overview"])').count()) {
         assert.ok(await page.locator('.owner-window > .workspace').evaluate(node => node.getBoundingClientRect().bottom >= innerHeight),
           'a compact Settings pane fills the window');
+        assert.ok(await page.locator('.settings-form .text-rows .owner-cell').evaluateAll(rows => rows.every(row => {
+          const label = row.querySelector(':scope > .cell-copy');
+          const control = row.querySelector(':scope > button, :scope > .action, :scope > select, :scope > .menu-anchor');
+          if (!label || !control) return true;
+          const a = label.getBoundingClientRect();
+          const b = control.getBoundingClientRect();
+          return b.top >= a.bottom - 0.5 && b.width >= a.width - 1;
+        })), 'compact Settings controls stack below their labels');
       }
       await page.evaluate(() => {
         const active = document.activeElement;

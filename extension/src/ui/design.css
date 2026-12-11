@@ -3082,8 +3082,17 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner-toolbar > :is(button, .menu-anchor) { flex: none; white-space: nowrap; }
 @media (max-width: 44.999em) {
   .owner-toolbar > .review-bulk { display: none; }
+  .owner-toolbar .pane-title { white-space: normal; overflow: visible; text-overflow: clip; hyphens: auto; }
   .review-split .split-detail { padding-inline: var(--space-4); }
   .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
+}
+@media (max-width: 29.999em) {
+  .settings-form .text-rows:not(.stacked-rows) .owner-cell:has(> :is(button, .action, select, .menu-anchor)) {
+    display: grid; grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-form .text-rows .owner-cell > :is(button, .action, select, .menu-anchor),
+  .settings-form .text-rows .owner-cell > .menu-anchor > .menu-trigger { inline-size: 100%; max-inline-size: 100%; }
+  .settings-form .cell-copy { hyphens: auto; }
 }
 
 /* Settings lists added with the competitor lessons (L4, L7): removable rows and checks. Kept as one block for merges. */
