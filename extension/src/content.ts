@@ -1565,7 +1565,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function captureDraftRemoval(editor: HTMLElement, prior?: NonNullable<typeof deletion>) {
     const added = insertion;
-    if (muted || editing || privacy.mutating() || href !== location.href || added?.editor !== editor || !added.parts?.length) return;
+    if (muted || editing || privacy.mutating() || href !== location.href || added?.editor !== editor ||
+        !added.parts?.some(part => part.automaticIndex !== undefined)) return;
     const text = draft(editor);
     let trace = deletionTrace;
     if (text.startsWith(added.prefix)) {
@@ -1574,7 +1575,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const start = added.prefix.indexOf(part.text, offset);
         if (start < 0) return [];
         offset = start + part.text.length;
-        return [{ part, start, end: offset }];
+        return part.automaticIndex === undefined ? [] : [{ part, start, end: offset }];
       });
       trace = { added, prefix: added.prefix, spans };
     }
@@ -1596,7 +1597,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const { editor, prefix, parts } = insertion;
     const current = draft(editor);
     if (!current) {
-      recordRemoved(parts!, false);
+      recordRemoved(trace.spans.map(({ part }) => part), false);
       insertion = undefined;
       deletionTrace = undefined;
       retireAutomaticTell();
