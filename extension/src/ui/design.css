@@ -1208,6 +1208,8 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-suggestion:has(.compact-pills), .private-notice:has(.compact-pills) { min-inline-size: 0; }
 .recent-chat-saves .cell-copy { min-inline-size: 0; overflow-wrap: anywhere; }
 .recent-chat-saves > [role="status"]:empty { display: none; }
+.owner .recent-saves-container { padding: var(--space-6) var(--window-gutter) var(--space-4); }
+.owner .recent-saves-container > .recent-chat-saves { max-inline-size: var(--form-width); }
 .compact-pills :is(.compact-more, .compact-more summary) { flex: none; }
 .compact-more summary { direction: ltr; cursor: pointer; list-style: none; }
 .compact-more summary::-webkit-details-marker { display: none; }
@@ -2960,6 +2962,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4);
   }
   .owner-window > .split-workspace > .owner-toolbar { margin-inline: 0; }
+  .owner-window > .split-workspace > .recent-saves-container { padding-inline: var(--space-4); }
   .owner-window .compact-owner-menu { display: block; }
 }
 

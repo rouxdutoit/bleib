@@ -44,7 +44,7 @@ export function exportButton(view: OwnerView, file: FileAction, labels: ExportLa
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
   const { stage, copy } = view;
   if (!id && !desktop) {
-    const recent = element('div');
+    const recent = element('div', '', 'recent-saves-container');
     stage.append(recent);
     void showRecentSaves(recent, view.language, 'window');
   }

@@ -1235,6 +1235,22 @@ async function relevance(locale, { context, owner }) {
   const activity = await context.newPage();
   await activity.goto(new URL('/owner.html#receipts', owner.url()).href);
   await activity.locator('.recent-chat-saves').getByText(de ? 'Ich trinke morgens gern grünen Tee.' : 'I like green tea in the morning.', { exact: true }).waitFor();
+  const recent = activity.locator('.recent-chat-saves');
+  assert.equal(await recent.locator('.group-heading').textContent(), de ? 'Kürzlich gespeichert' : 'Recently saved');
+  assert.ok(await recent.locator('.group-rows > li > .owner-cell').count() >= 1, 'recent saves use grouped rows');
+  const geometry = await recent.evaluate(node => {
+    const group = node.querySelector('.group-rows');
+    const row = node.querySelector('.owner-cell');
+    return { inset: node.getBoundingClientRect().left, height: row.getBoundingClientRect().height,
+      radius: getComputedStyle(group).borderRadius, fill: getComputedStyle(group).backgroundColor };
+  });
+  assert.ok(geometry.inset >= 16 && geometry.height >= 48 && geometry.radius === '12px' && geometry.fill !== 'rgba(0, 0, 0, 0)',
+    `recent saves need an inset and a grouped row: ${JSON.stringify(geometry)}`);
+  if (shots) for (const width of [360, 1280]) for (const color of ['light', 'dark']) {
+    await activity.setViewportSize({ width, height: 800 });
+    await activity.emulateMedia({ colorScheme: color });
+    await shot(activity, `${locale}-${color}-recent-saves-${width}`);
+  }
   assert.equal(await tea.locator('aside .chat-saved').count(), 0);
   await activity.close();
   await tea.close();
