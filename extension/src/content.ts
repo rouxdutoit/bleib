@@ -1528,9 +1528,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } finally { editing = false; }
     if (!restored) { removalFailed(); return false; }
     privacy.changePrefix(current, prefix, revised, draft(editor));
-    const removed = part ? [part] : parts ?? [];
-    recordRemoved(removed, Boolean(part?.automaticIndex !== undefined || userDraft?.trim()));
-    if (removed.some(item => item.automaticIndex !== undefined)) automaticRemovedFromDraft = true;
+    const removed = (part ? [part] : parts ?? []).filter(item => item.automaticIndex !== undefined);
+    recordRemoved(removed, Boolean(part || userDraft?.trim()));
+    if (removed.length) automaticRemovedFromDraft = true;
     if (!rest.length) {
       for (const ticket of tickets) void request('undo-add', { ticket });
       insertion = undefined;
