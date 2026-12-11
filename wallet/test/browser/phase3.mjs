@@ -175,11 +175,11 @@ async function check(browser, width, colorScheme) {
     const tool = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Claude Code', exact: true }) }).last();
     await tool.getByRole('button', { name: 'Connect', exact: true }).click();
     await dialog().getByRole('combobox', { name: 'Where' }).selectOption('provider');
-    await dialog().getByLabel('Provider name').waitFor();
+    await dialog().getByLabel('AI', { exact: true }).waitFor();
     await audit(page, width, 'Tool destination confirmation');
     await pop('Cancel').click();
 
-    await page.getByText('More sharing settings', { exact: true }).click();
+    await page.getByText('More Sharing Settings', { exact: true }).click();
     await page.getByLabel('Sharing rule').selectOption('hosted');
     await control('Review rule').click();
     await page.getByText('Share health only on this device.', { exact: true }).waitFor();
