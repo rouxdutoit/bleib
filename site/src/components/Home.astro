@@ -7,14 +7,14 @@ import Mark from './Mark.astro';
 import ProviderLogo from './ProviderLogo.astro';
 import RestartFeatures from './RestartFeatures.astro';
 import { INSTALL } from '../config/install';
-import { routes, type Lang } from '../i18n/strings';
+import { releaseUpdated, routes, t, type Lang } from '../i18n/strings';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const startLabel = INSTALL.launched
   ? (lang === 'de' ? 'Loslegen' : 'Get started')
-  : (lang === 'de' ? 'So funktioniert bleib' : 'See how it works');
-const startHref = INSTALL.launched ? routes.how[lang] : '#memory-import';
+  : t(lang).hero.getFirefox;
+const startHref = INSTALL.launched ? routes.how[lang] : INSTALL.firefoxStoreUrl;
 const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const copy = lang === 'de' ? {
   openingLead: 'Wem gehört',
@@ -26,9 +26,9 @@ const copy = lang === 'de' ? {
   closingLead: 'Dein ',
   closingKeep: 'KI-Gedächtnis',
   closingTail: 'gehört dir.',
-  closingNote: 'Für Privatpersonen kostenlos. Für immer.',
+  closingNote: 'Kostenlos und quelloffen.',
   closingAction: 'Wo funktioniert bleib?',
-  closingCompatibility: 'Vorschau der Browser-Erweiterung',
+  closingCompatibility: 'In Firefox auf dem Computer',
 } : {
   openingLead: 'Who owns',
   openingTail: 'your AI memory?',
@@ -38,9 +38,9 @@ const copy = lang === 'de' ? {
   closingLead: 'Own your AI memory.',
   closingKeep: '',
   closingTail: '',
-  closingNote: 'Free for individuals. Forever.',
+  closingNote: 'Free and open source.',
   closingAction: 'See where bleib works',
-  closingCompatibility: 'Browser extension preview',
+  closingCompatibility: 'In Firefox on your computer',
 };
 ---
 
@@ -81,6 +81,7 @@ const copy = lang === 'de' ? {
             </ul>
           </div>
         </>}
+      <p class="restart-closing-works">{releaseUpdated[lang]}</p>
     </div>
   </section>
 </Base>

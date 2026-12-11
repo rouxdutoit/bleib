@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { docs, type Block } from '../src/i18n/pages';
-import { routes, t, type Lang, type RouteKey } from '../src/i18n/strings';
+import { INSTALL } from '../src/config/install';
+import { releaseUpdated, routes, t, type Lang, type RouteKey } from '../src/i18n/strings';
 
 const languages = ['en', 'de'] as const;
 const labels = { en: 'English', de: 'Deutsch' };
@@ -12,11 +13,14 @@ function link(label: string, path: string, site: URL) {
   return `[${label}](${new URL(path, site).href})`;
 }
 
-/** Where bleib stands, so an agent doesn't tell people they can install it yet. */
-function availability(lang: Lang, _site: URL) {
-  return lang === 'de'
-    ? 'In Entwicklung für Chrome und Edge ab Version 116 und Firefox ab Version 140.'
-    : 'In development for Chrome and Edge 116 or later and Firefox 140 or later.';
+function availability(lang: Lang, site: URL) {
+  const firefox = link('Firefox Add-ons', INSTALL.firefoxStoreUrl, site);
+  const npm = link('@bleib/wallet', INSTALL.walletCli.url, site);
+  const timeline = link(lang === 'de' ? 'Entwicklungsfahrplan' : 'Development timeline', routes.developers[lang] + '#roadmap', site);
+  const status = lang === 'de'
+    ? `Version ${INSTALL.firefoxVersion} gibt es bei ${firefox}. Das Befehlszeilenprogramm ${npm} (${INSTALL.walletCli.version}) gibt es auf npm: npx @bleib/wallet. Chrome, Edge und das Firefox-Update auf 0.10.x sind in Prüfung. Mehr im ${timeline}.`
+    : `Version ${INSTALL.firefoxVersion} is available on ${firefox}. Run npx @bleib/wallet for the command-line tool ${npm} (${INSTALL.walletCli.version}) on npm. Chrome, Edge and the Firefox 0.10.x update are in review. See the ${timeline}.`;
+  return `${status} ${releaseUpdated[lang]}`;
 }
 
 export function renderIndex(site: URL) {

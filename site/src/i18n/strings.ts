@@ -1,9 +1,10 @@
 export type Lang = 'en' | 'de';
 
-/**
- * The public repository doesn't exist yet. Until it does, "GitHub" links go to the
- * Developers page. Set this to the repository URL once it is public.
- */
+export const releaseUpdated = {
+  en: 'Last updated 11 December 2026.',
+  de: 'Stand 11. Dezember 2026.',
+} as const;
+
 export const GITHUB_URL: string = 'https://github.com/rouxdutoit/bleib';
 
 export const routes = {
@@ -49,12 +50,13 @@ const en = {
     themeToLight: 'Switch to light mode',
   },
   hero: {
-    eyebrow: 'In development',
+    eyebrow: 'Available for Firefox',
     /** On launch day (config/install.ts `launched`). */
     eyebrowLaunch: 'Free · Open source · Private',
-    status: 'In development',
+    status: 'Released for Firefox',
     title: ['Own your', 'AI memory.'],
     sub: ['Your memory wallet.'],
+    getFirefox: 'Get bleib for Firefox',
     addTo: 'Add to {browser}',
     leaveOut: 'Leave out {detail}',
   },
@@ -212,11 +214,12 @@ const de: Strings = {
     themeToLight: 'Helles Design einschalten',
   },
   hero: {
-    eyebrow: 'In Entwicklung',
+    eyebrow: 'Für Firefox verfügbar',
     eyebrowLaunch: 'Kostenlos · Open Source · Privat',
-    status: 'In Entwicklung',
+    status: 'Für Firefox veröffentlicht',
     title: ['Dein', 'KI-Gedächtnis', 'gehört dir.'],
     sub: ['Entscheide, was du behältst.', 'Teile nur, was nötig ist.'],
+    getFirefox: 'bleib für Firefox holen',
     addTo: 'Zu {browser} hinzufügen',
     leaveOut: '{detail} weglassen',
   },
