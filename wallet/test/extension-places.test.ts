@@ -13,9 +13,10 @@ describe('the places the CLI names', () => {
     const ownerCopy = await source('../../extension/src/owner-copy.ts');
     const mcpView = await source('../../extension/src/mcp-view.ts');
     for (const language of languages) {
-      const { settings, ais, connectApp } = extensionPlaces[language];
+      const { settings, ais, connectApp, disconnect } = extensionPlaces[language];
       expect(ownerCopy).toContain(`settings: '${settings}'`);
       expect(ownerCopy).toContain(`ais: '${ais}'`);
+      expect(ownerCopy).toContain(`disconnect: '${disconnect}'`);
       expect(mcpView).toContain(`'${connectApp}'`);
     }
     expect(mcpView).toContain(`rowList(de ? '${extensionPlaces.de.connectApp}' : '${extensionPlaces.en.connectApp}'`);
@@ -38,7 +39,8 @@ describe('the places the CLI names', () => {
         expect(before).toContain(connectSheet(language, mcpClients[client]));
       }
       const segments = connectSheet(language, mcpClients[client]).split(' → ');
-      expect(segments).toEqual([...Object.values(extensionPlaces[language]), mcpClients[client]]);
+      const { settings, ais, connectApp } = extensionPlaces[language];
+      expect(segments).toEqual([settings, ais, connectApp, mcpClients[client]]);
     });
 });
 

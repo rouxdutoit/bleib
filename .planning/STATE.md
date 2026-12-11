@@ -23,7 +23,7 @@ See: .planning/PROJECT.md (updated 2026-11-24)
 Phase: 1 of 3 (Website)
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-12-05 - Completed fast task: release @bleib/wallet 0.10.1 and keep compiled sync code out of the npm package
+Last activity: 2026-12-05 - Completed quick task 261205-ena: CLI part 2: disconnect for every app, doctor, uninstall, Codex errors, rotate-key order, F-03/F-06/F-07
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -83,6 +83,7 @@ None yet.
 | 2 | Reproducible Debian-policy .deb from wallet/desktop/build.mjs | 2026-12-05 | 84f84798 | [261205-0ay-reproducible-debian-policy-deb-from-wall](./quick/261205-0ay-reproducible-debian-policy-deb-from-wall/) |
 | 3 | CLI connect in the extension's words, own errors, rerun after a Node.js update, Codex hook in CODEX_HOME, docs | 2026-12-05 | 26eccbc3 | [261205-0us-fix-cli-connect-wording-errors-and-rerun](./quick/261205-0us-fix-cli-connect-wording-errors-and-rerun/) |
 | 4 | Release @bleib/wallet 0.10.1 and keep compiled sync code out of the npm package (fast task) | 2026-12-05 | 2dd837ed | — |
+| 5 | CLI part 2: disconnect for every app, doctor, uninstall, Codex errors, rotate-key order, F-03/F-06/F-07 | 2026-12-05 | 1f70211e | [261205-ena-cli-part-2-disconnect-for-every-app-doct](./quick/261205-ena-cli-part-2-disconnect-for-every-app-doct/) |
 
 ## Deferred Items
 

@@ -12,8 +12,18 @@ const url = new URL('../dist/mcp-install.js', import.meta.url);
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const exec = promisify(execFile);
 
-beforeEach(() => { vi.stubEnv('CLAUDE_CONFIG_DIR', undefined); });
-afterEach(() => { vi.unstubAllEnvs(); });
+// A disposable home next to each test's own folder, never its parent, so expected paths stay absolute and
+// nothing reaches the real home, even when TMPDIR is inside it.
+let testHome: string;
+beforeEach(async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
+  testHome = await mkdtemp(join(tmpdir(), 'bleib-test-home-'));
+  vi.stubEnv('HOME', testHome);
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(testHome, { recursive: true, force: true });
+});
 
 it('uses the Microsoft Edge per-user host location on all three desktop systems', () => {
   const home = '/home/pilot';
@@ -56,7 +66,7 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
       expect(name).toBe(app);
       expect(change).toEqual({ status: 'added', file: '~/' + config });
       expect(await installMcp(app, { profile }, home, connector)).toEqual({ client: app, code, change: { status: 'unchanged', file: '~/' + config },
-        replacedKey: false });
+        replacedKey: false, alreadyConnected: true, hookAdded: false });
       const path = join(connector, app + '.key');
       expect((await stat(path)).mode & 0o777).toBe(0o600);
       const document = await readFile(join(home, config), 'utf8');
@@ -213,8 +223,8 @@ it.skipIf(process.platform !== 'linux')('says on stderr when connect updated ble
     // A new code means the one bleib may already use stops working, and pasting it replaces that connection.
     const rotated = await run(...connect, '--rotate-key');
     expect(rotated.stdout).not.toBe(updated.stdout);
-    expect(rotated.stderr.startsWith('Cursor has a new connection code, so an earlier connection to bleib stops working. ' +
-      'To replace it, open bleib → Settings → AIs and Tools → Connect an app → Cursor, and paste this connection code:\n\n')).toBe(true);
+    expect(rotated.stderr.startsWith('Cursor now uses this new code. Until you paste it, bleib still accepts the old code. ' +
+      'In bleib, open Settings → AIs and Tools → Cursor, choose Disconnect, then connect it again and paste this code:\n\n')).toBe(true);
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -251,19 +261,19 @@ it.skipIf(process.platform !== 'linux').each([
     expect(JSON.parse(installed)).toMatchObject({
       ...other, mcpServers: { ...other.mcpServers, [server]: { type: 'stdio', command: process.execPath } },
     });
-    expect((await run('connect', ...connection, ...registration)).stdout).toBe(opened.stdout);
+    expect((await run('connect', ...connection, ...registration, '--show-code')).stdout).toBe(opened.stdout);
     expect(await readFile(config, 'utf8')).toBe(installed);
 
-    expect((await run('disconnect', ...connection)).stdout).toContain('Removed');
+    expect((await run('disconnect', ...connection)).stdout).toContain('Removed bleib from Claude Code (');
     const removed = await readFile(config, 'utf8');
     expect(JSON.parse(removed)).toEqual(other);
-    expect((await run('disconnect', ...connection)).stdout).toContain('no matching');
+    expect((await run('disconnect', ...connection)).stdout).toContain('Claude Code has no bleib entry');
     expect(await readFile(config, 'utf8')).toBe(removed);
 
     const ownerEntry = JSON.stringify({ ...other, mcpServers: { ...other.mcpServers,
       [server]: { type: 'stdio', command: '/owner/tool', args: [] } } });
     await writeFile(config, ownerEntry);
-    expect((await run('disconnect', ...connection)).stdout).toContain('no matching');
+    expect((await run('disconnect', ...connection)).stdout).toContain('Claude Code has no bleib entry');
     expect(await readFile(config, 'utf8')).toBe(ownerEntry);
     expect(await readFile(decoy, 'utf8')).toBe(competing);
   } finally {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, isAbsolute, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { generateHybridIdentity, HybridFormatError, identityToRecipient, recoveryText, seal, unseal } from './age.js';
+import { generateHybridIdentity, HybridFormatError, identityToRecipient, recoveryText, rejectOldTestBackup, seal, unseal } from './age.js';
 import { parseEnvelope, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
 import type { Entry } from './domain.js';
@@ -78,7 +78,7 @@ export async function publish(path: string, bytes: Uint8Array | string, replace 
   }
 }
 
-async function initialized(home: string) {
+export async function initialized(home: string) {
   try {
     await stat(walletFile(home));
     return true;
@@ -201,6 +201,7 @@ export class Store extends JournalStore {
 
   static async restoreBackup(home: string, identity: string, passphrase: string, ciphertext: Uint8Array) {
     if (await initialized(home)) throw new UserError('Restore your backup in a new bleib.');
+    rejectOldTestBackup(ciphertext);
     const storage = `data-${randomUUID()}`;
     const envelope = await wrapIdentity(identity, passphrase, storage);
     const directory = await stageData(home, storage);

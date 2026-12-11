@@ -48,6 +48,9 @@ Run these from the repository root on Linux or macOS with Node.js 22.12 or newer
 - Open **Review** to review agent suggestions or paste memories copied from ChatGPT, Claude or Gemini.
 - `bleib lock` clears the unlocked session. By default it also ends after 15 minutes without owner activity. Set `bleib serve --idle-minutes <minutes>` to choose another interval.
 - To reset a forgotten passphrase, start the daemon and run `bleib recover <kit-file>`. Keep a separate backup of the encrypted wallet as well as the kit.
+- `bleib disconnect <app>` removes bleib’s entry, its prompt hook, its key, bleib’s rule block and the bleib-rules skill from claude-desktop, claude-code, codex, cursor or gemini. Use the same `--browser`, `CLAUDE_CONFIG_DIR` or `CODEX_HOME` as when you connected. To stop the app’s access to your memories too, disconnect it under **Settings → AIs and Tools** in bleib.
+- `bleib uninstall` removes bleib’s connector folders and its browser registrations once every app is disconnected. On Windows it leaves the browser entries in the registry for now.
+- `bleib doctor` checks bleib, the browser connections and your AI apps without changing anything. Each line marked Check names the command that fixes it, and the command exits with 1 while any line says Check.
 - `bleib connect` prints local stdio settings. Stdio keeps `BLEIB_AGENT_TOKEN` between the paired app and the wallet’s private Unix socket.
 
 ## Browser extension

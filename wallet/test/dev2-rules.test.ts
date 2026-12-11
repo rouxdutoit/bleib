@@ -94,6 +94,8 @@ it('puts the Codex hook in $CODEX_HOME, where Codex reads it', async () => {
     const home = join(root, 'home');
     const codexHome = join(root, 'codex');
     await mkdir(home);
+    // The test's own home, so shownPath keeps the Codex folder outside it absolute, wherever TMPDIR is.
+    vi.stubEnv('HOME', home);
     vi.stubEnv('CODEX_HOME', codexHome);
     await installPromptHook('codex', home, '/local/connector.cjs', '/local/bleib');
     expect(JSON.parse(await readFile(join(codexHome, 'hooks.json'), 'utf8')).hooks.UserPromptSubmit).toHaveLength(1);

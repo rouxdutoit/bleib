@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
-import { disconnectMcp, installMcp } from './mcp-install.js';
-import { connectInstructions } from './connect-copy.js';
+import { disconnectMcp, installMcp, uninstallMcp } from './mcp-install.js';
+import { alreadyConnected, connectInstructions, disconnectMessage, uninstallMessage } from './connect-copy.js';
 import { terminalLanguage } from './extension-places.js';
+import { runDoctor } from './doctor.js';
 import { desktop } from './desktop.js';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -33,11 +34,17 @@ Usage: bleib [--home <directory>] <command>
                                         Create a one-time pairing code
   connect <client> [--browser chrome|edge|firefox] [--extension-id <id>] [--rotate-key]
                                         Connect an AI app to the browser extension
+                                        Add --show-code to see the code of an app
+                                        that is already connected
                                         Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
-  disconnect claude-code|codex [--browser chrome|edge|firefox]
-                                        Remove the browser connector from Claude Code or Codex CLI
+  disconnect <client> [--browser chrome|edge|firefox]
+                                        Remove bleib, its prompt hook, rules and skill
+                                        from an AI app
+  doctor                                Check bleib and your AI apps without changing anything
+  uninstall                             Remove bleib's connector and browser registration
+                                        after disconnecting every app
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
                                         and the bleib-rules skill
@@ -88,13 +95,15 @@ function settings(home: string, credential: string) {
   return { stdio: { type: 'stdio', command: 'bleib', args: ['mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } } };
 }
 
+async function packageVersion() {
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  return version;
+}
+
 async function main(argv: string[]) {
   const { values, positionals } = readArguments(argv);
   const [command, first, second] = positionals;
-  if (values.version) {
-    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
-    return console.log(`bleib ${version}`);
-  }
+  if (values.version) return console.log(`bleib ${await packageVersion()}`);
   if (values.help || !command) return console.log(help);
   const directory = resolve(values.home ?? process.env.BLEIB_HOME ?? join(homedir(), '.bleib'));
   const home = await realpath(directory).catch(() => directory);
@@ -154,8 +163,13 @@ async function main(argv: string[]) {
     }
     case 'connect': {
       if (first) {
-        const { client, code, change, replacedKey } = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
-          profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
+        const { client, code, change, replacedKey, alreadyConnected: repeat, hookAdded } = await installMcp(first, { browser: values.browser,
+          extensionId: values['extension-id'], profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
+        // The code is the app's long-term key, so a repeat run doesn't print it again unless asked to.
+        if (repeat && !values['show-code']) {
+          process.stderr.write(alreadyConnected(terminalLanguage(), client, hookAdded));
+          break;
+        }
         // The instructions go to standard error, so standard output carries the code alone.
         const words = connectInstructions(terminalLanguage(), client, change, replacedKey);
         process.stderr.write(words.before);
@@ -169,12 +183,18 @@ async function main(argv: string[]) {
       break;
     }
     case 'disconnect': {
-      if (first !== 'claude-code' && first !== 'codex') {
-        throw new UserError('Usage: bleib disconnect claude-code|codex [--browser chrome|edge|firefox]');
-      }
-      const removed = await disconnectMcp(first, values.browser);
-      if (first === 'codex') console.log(removed ? 'Removed the bleib connector from Codex CLI.' : 'Codex CLI has no matching bleib connector.');
-      else console.log(removed ? 'Removed the bleib connector from Claude Code.' : 'Claude Code has no matching bleib connector.');
+      const result = await disconnectMcp(first, values.browser);
+      const browser = values.browser === 'edge' || values.browser === 'firefox' ? values.browser : 'chrome';
+      console.log(disconnectMessage(terminalLanguage(), result.client, result, browser));
+      break;
+    }
+    case 'uninstall':
+      process.stdout.write(uninstallMessage(terminalLanguage(), await uninstallMcp()));
+      break;
+    case 'doctor': {
+      const { lines, needsCheck } = await runDoctor({ home, version: await packageVersion() });
+      console.log(lines.join('\n'));
+      if (needsCheck) process.exitCode = 1;
       break;
     }
     case 'sync':
