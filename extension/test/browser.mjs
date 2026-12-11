@@ -1752,7 +1752,7 @@ async function ownerScreens(t, locale, options) {
     const viewport = page.viewportSize();
     const newState = /^(?:memory-(?!detail$|search$)|learned-default$|duplicate-review$)/u.test(name);
     const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360
-      : name === 'memory-collapsed-long' || !newState || width !== 360);
+      : ['memory-collapsed-long', 'memory-no-results', 'duplicate-review'].includes(name) || !newState || width !== 360);
     for (const [width] of sizes) for (const color of ['light', 'dark']) {
       // A resize retains the desktop selection. Open a fresh compact view to capture the initial list instead.
       const fresh = name === 'memories' && width === 360 ? await context.newPage() : undefined;
