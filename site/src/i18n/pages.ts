@@ -603,6 +603,7 @@ const en: Docs = {
             'Use it to decide on loans or creditworthiness.',
           ] },
           { p: 'bleib uses your data only to run your wallet for you.' },
+          { p: 'bleib’s use of user data complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including its [Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use) requirements.' },
         ],
       },
       {
@@ -1215,6 +1216,7 @@ const de: Docs = {
             'Sie für Entscheidungen über Kredite oder Kreditwürdigkeit nutzen.',
           ] },
           { p: 'bleib nutzt deine Daten nur, um dein Wallet für dich zu betreiben.' },
+          { p: 'Die Nutzung von Nutzerdaten durch bleib entspricht der [Nutzerdatenrichtlinie des Chrome Web Store](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), einschließlich ihrer Anforderungen an die [eingeschränkte Nutzung („Limited Use“)](https://developer.chrome.com/docs/webstore/program-policies/limited-use).' },
         ],
       },
       {
