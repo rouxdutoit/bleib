@@ -1038,8 +1038,23 @@ async function p19({ owner, context, base }) {
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   await ai.close();
+  const saved = await chat(context, 'chatgpt');
+  await saved.getByRole('textbox', { name: 'Message' }).click();
+  await saved.keyboard.type('I like green tea in the morning.', { delay: 15 });
+  await saved.locator('#provider-send').click();
+  await saved.close();
   await owner.reload();
   await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  await owner.locator('.recent-chat-saves .owner-cell').first().waitFor();
+  const alignedInsets = () => owner.evaluate(() => {
+    const widget = document.querySelector('.weekly-widget');
+    const rows = document.querySelector('.recent-chat-saves .group-rows');
+    const heading = widget.querySelector('.widget-heading');
+    const text = rows.querySelector('.owner-cell .cell-copy');
+    return Math.abs((heading.getBoundingClientRect().left - widget.getBoundingClientRect().left) -
+      (text.getBoundingClientRect().left - rows.getBoundingClientRect().left)) < .5;
+  });
+  assert.ok(await alignedInsets(), 'Activity summary and recently saved rows use the same inset');
   const weekly = owner.locator('.weekly-widget');
   await weekly.getByText('bleib added details to a draft. The AI website could read them.', { exact: true }).waitFor();
   assert.equal(await weekly.locator('.weekly-total').count(), 0, 'an unsent insertion appears in the sent total');
@@ -1076,6 +1091,8 @@ async function p19({ owner, context, base }) {
   await owner.locator('.activity-inspector .memory-choice').first().waitFor();
   assert.equal(await overview.isVisible(), true);
   assert.equal(await filters.isVisible(), true);
+  await owner.locator('.recent-chat-saves .owner-cell').first().waitFor();
+  assert.ok(await alignedInsets(), 'compact Activity cards use the same text inset');
   await owner.locator('.activity-inspector .memory-choice').first().click();
   await owner.locator('.activity-inspector .receipt-card').waitFor();
   assert.equal(await overview.isHidden(), true, 'compact receipt detail must not be crowded by the overview');
