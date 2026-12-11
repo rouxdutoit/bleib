@@ -2007,6 +2007,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   }), 'sharing requests start at the Review detail inset');
   assert.equal(await request.locator('.actions > button').first().evaluate(node => node.getBoundingClientRect().height), 36,
     'Review actions use the standard capsule height');
+  await photo('review-request');
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
