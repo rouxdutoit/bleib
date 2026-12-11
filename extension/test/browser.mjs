@@ -406,7 +406,7 @@ async function providerConsent(t) {
   for (const page of [chat, memory, settings]) await page.close();
 }
 
-async function browserOptionsRoute(t) {
+async function browserOptionsRoute(t, locale) {
   const existing = await pageAt(base + '/owner.html#your');
   await unlockOwner(existing, t);
   await existing.evaluate(() => chrome.runtime.openOptionsPage());
@@ -415,6 +415,7 @@ async function browserOptionsRoute(t) {
   for (let tries = 0; tries < 50 && context.pages().some(page => page.url().includes('/options.html')); tries++) await setTimeout(100);
   assert.equal(context.pages().some(page => page.url().includes('/options.html')), false, 'the transient browser options page closes');
   assert.equal(context.pages().filter(page => /\/owner\.html(?:#|$)/u.test(page.url())).length, 1, 'Settings reuses the open owner window');
+  for (const color of ['light', 'dark']) await screenshot(existing, locale, color, 'options', 'body');
   await existing.close();
 }
 
@@ -2611,7 +2612,7 @@ try {
     // `chromium` runs both languages' full Chromium matrix without the Firefox part (`firefox` runs that alone).
     if (selected && !['owner', 'automatic', 'composer', 'chromium', locale].includes(selected)) continue;
     await launch(locale);
-    await browserOptionsRoute(t);
+    await browserOptionsRoute(t, locale);
     await providerConsent(t);
     flows++;
     const options = await readyOptions(t);
@@ -2670,7 +2671,6 @@ try {
         return result;
       }));
       await screenshot(popup, locale, color, 'popup', 'body');
-      await screenshot(options, locale, color, 'options', 'body');
     }
     await memoryGuideEdges(t);
     await providerDesignMatrix(t, locale);
