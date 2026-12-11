@@ -84,6 +84,7 @@ async function prepare(page, t) {
   }
   await chooseOwnPassphrase(page);
   await passphrase.fill(phrase);
+  await page.getByLabel(t('Confirm', 'Bestätigen'), { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t('Create Your bleib', 'Dein bleib erstellen'), exact: true }).click();
   await skipFirstImport(page);
   for (const [kind, body] of [['preferences', tea], ['preferences', 'I prefer aisle seats.'], ['health', asthma]]) {
@@ -96,7 +97,7 @@ async function pair(browser, page, base, t, code, client) {
   const permissions = () => page.evaluate(() => chrome.permissions.contains({ permissions: ['nativeMessaging'] }));
   assert.equal(await permissions(), false);
   const apps = page.locator('.grouped-list').filter({ has: page.getByRole('heading', { name: t('Connect an app', 'App verbinden'), exact: true }) });
-  await apps.getByRole('button', { name: client, exact: true }).click();
+  await apps.getByRole('button', { name: new RegExp('^' + client + '(?:\\s|$)') }).click();
   const dialog = page.getByRole('dialog');
   const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
   await verifySheet(page, dialog, browser, worker);
@@ -246,7 +247,7 @@ async function run(locale) {
     const askButton = owner.getByRole('button', { name: t('Requests', 'Anfragen'), exact: true });
     await askButton.press('Enter');
     const sheet = owner.getByRole('dialog');
-    await sheet.getByText(tea, { exact: true }).waitFor();
+    await sheet.getByText(tea, { exact: true }).first().waitFor();
     assert.equal(await sheet.getByText('I prefer aisle seats.', { exact: true }).count(), 0);
     await verifySheet(owner, sheet, browser, worker);
     await owner.keyboard.press('Escape');
@@ -296,13 +297,13 @@ async function run(locale) {
     cases++;
 
     assert.equal((await command(owner, {
-      action: 'new-memory', body: 'I like espresso.', kind: 'preferences', sensitive: false,
+      action: 'new-memory', body: 'I might like espresso.', kind: 'preferences', sensitive: false,
     })).state, 'owner_ok');
     const uncertain = await ask({ ...ordinary, purpose: 'Select an espresso', question: 'Espresso?' });
     assert.equal(state(uncertain), 'approval_required');
-    assert.doesNotMatch(JSON.stringify(uncertain), /I like espresso/u);
+    assert.doesNotMatch(JSON.stringify(uncertain), /I might like espresso/u);
     await askButton.click();
-    await sheet.getByText('I like espresso.', { exact: true }).waitFor();
+    await sheet.getByText('I might like espresso.', { exact: true }).first().waitFor();
     assert.equal(await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).count(), 0);
     await sheet.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
@@ -310,7 +311,7 @@ async function run(locale) {
 
     assert.equal(state(await ask(sensitive)), 'approval_required');
     await askButton.click();
-    await sheet.getByText(asthma, { exact: true }).waitFor();
+    await sheet.getByText(asthma, { exact: true }).first().waitFor();
     assert.equal(await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).count(), 0);
     await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
     await sheet.getByRole('button', { name: t('Allow Once', 'Einmal erlauben'), exact: true }).click();
@@ -342,7 +343,7 @@ async function run(locale) {
     assert.equal(state(request), 'approval_required');
     assert.doesNotMatch(JSON.stringify(request), /compact controls|kompakte Bedienelemente/u);
     await owner.goto(base + '/owner.html#approvals/' + request.structuredContent.grant_request_id);
-    await sheet.getByText('- ' + text, { exact: true }).waitFor();
+    await sheet.getByText('- ' + text, { exact: true }).first().waitFor();
     await sheet.getByLabel(t('Always allow working rules for this app', 'Arbeitsregeln für diese App immer erlauben')).check();
     await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
@@ -380,7 +381,7 @@ async function run(locale) {
     await until(async () => await ruleFile() === note + content, 'Unlock did not reconcile the managed block');
     if (skillFolder) {
       await until(async () => (await skillFile()).includes('- ' + text), 'Unlock did not bring the skill up to date');
-      // A rule the app sent reaches only that app, so it stays out of the shared skill (skills-ui-todo 1).
+      // An app-specific import reaches that app's skill and stays out of other apps' skills.
       const sent = 'Only for this app: run the linter first.';
       assert.equal((await extensionRequest(bridge, tool, { action: 'working-rules-import', name: 'CLAUDE.md', text: '- ' + sent + '\n' })).state,
         'proposal_pending');
@@ -390,7 +391,7 @@ async function run(locale) {
       await delay(1500);
       const skill = await skillFile();
       assert.ok(skill.includes('- ' + text));
-      assert.ok(!skill.includes(sent), 'A rule the app sent stayed out of the skill');
+      assert.equal(skill.includes(sent), tool === 'claude-code', 'The skill follows its app scope');
     }
     cases++;
     if (tool === 'claude-code') {
@@ -404,8 +405,9 @@ async function run(locale) {
       }
       await worker.evaluate(() => chrome.action.openPopup());
       const popup = await attachPopup(browser.protocol, base + '/popup.html');
-      await until(async () => (await popup('Runtime.evaluate', { expression: 'Boolean(document.querySelector(".working-rule-ask"))', returnByValue: true })).result.value,
-        'The opted-in hook did not offer the rule in the popup');
+      // App-supplied sessions do not count as repetition until ten minutes have passed.
+      assert.equal((await extensionRequest(bridge, tool, { action: 'working-rule-hook-status' })).state, 'no_match');
+      assert.equal((await popup('Runtime.evaluate', { expression: 'Boolean(document.querySelector(".working-rule-ask"))', returnByValue: true })).result.value, false);
       await popup('Runtime.evaluate', { expression: 'window.close()' });
       cases++;
     }
