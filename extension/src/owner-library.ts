@@ -31,7 +31,7 @@ type CategoryList = { selected: Category; show(items: ReturnType<typeof category
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
   categories: CategoryList;
   guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void>;
-  // A tell on screen (the setup moment) holds the first tip until it has gone: one yellow card at a time.
+  // A tell on screen (the setup moment) holds the first tip until it has gone: one card at a time.
   tipsAfter?: Promise<void> };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {

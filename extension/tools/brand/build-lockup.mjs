@@ -10,7 +10,7 @@ import woff2 from 'wawoff2';
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const source = join(root, 'site');
 const check = process.argv.includes('--check');
-const inks = { '': '#0a0a0a', '-yellow': '#f6e79a', '-current': 'currentColor' };
+const inks = { '': '#0a0a0a', '-current': 'currentColor' };
 const markWidth = 22;
 const markHeight = 25;
 const gap = 8;
@@ -84,5 +84,4 @@ for (const [kind, wide, height] of [['large', 1400, 560], ['small', 440, 280]]) 
 }
 const edgeMark = `<path fill-rule="evenodd" d="${markData.join('')}" transform="translate(62 51) scale(2.2)"/>`;
 await save('extension/store/edge/logo-300.png', renderArt(300, 300, edgeMark, storePalette));
-await save('brand/site/og.png', promoArt(1200, 630, { background: inks['-yellow'], ink: inks[''] }));
 await save('brand/site/bleib-lockup-current.svg', svg(width, markHeight, lockup, inks['-current']));

@@ -5,7 +5,7 @@ import { status } from './layout';
 const copiedFor = 1500;
 
 // bleib.dev's command pill: the command on one line (it scrolls rather than breaks mid-flag) and a trailing
-// icon-only Copy button. On copy the glyph becomes the yellow tick for a moment and "Copied" is announced.
+// icon-only Copy button. On copy the glyph becomes the tick for a moment and "Copied" is announced.
 export function copyPill(value: string, labels: { copy: string; copied: string; failed: string }) {
   const command = element('code', value);
   command.dataset.copyCommand = '';

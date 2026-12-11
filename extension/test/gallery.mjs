@@ -139,7 +139,7 @@ try {
       assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
       assert.deepEqual(await primary.boundingBox(), before);
       await page.mouse.up();
-      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the tick, then comes back.
       const copy = page.getByRole('button', { name: 'Copy', exact: true });
       assert.equal(await copy.getAttribute('title'), 'Copy');
       assert.equal((await copy.boundingBox()).height, 32);

@@ -16,18 +16,13 @@ Covers SITE-01 to SITE-12. It follows roze.ai's structure, pacing and restraint 
 - **Finale:** a big headline plus CTA on the left. On the right, a playful interactive pile of small cards the visitor can scatter, with "put it back".
 - **Footer:** one quiet row of links. Body copy is muted ink at about 42–62% opacity. Font: Inter.
 
-## Phase 1 palette (24 Nov 2026)
+## Palette: neutral glass (founder-approved 2 December 2026, `736ab7c`)
 
-- **Light mode (default when the system is light):**
-  - page background: bleib yellow `#F6E79A`;
-  - cards `#FFFFFF`; tray a deeper yellow `#EFDC7E`;
-  - ink `#0A0A0A` for text, the mark tile and primary buttons (white text on ink buttons), with muted ink at 66% and faint at 46% (check AA on yellow).
-- **Dark mode (`prefers-color-scheme: dark`, plus a manual toggle in the header and footer):** the October site's look.
-  - page `#0A0A0A`, cards `#161616`, tray `#111111`, text `#F5F1E6`, muted text at 66%;
-  - bleib yellow `#F6E79A` for the mark, primary buttons (yellow with ink text), highlights and the active tick.
-- **Highlights in receipts:** on white cards, a yellow tint `#F6E79A` behind ink text; in dark mode, yellow text or a yellow underline on dark cards.
-- **Never** yellow text on a light background.
-- **The mark:** `bleib-symbol.svg` in ink on yellow (light) or yellow on ink (dark). The black rounded tile from `favicon.svg` is used for the favicon and app-icon chip.
+The site and the extension share the neutral-glass palette in both themes. There is no yellow anywhere: the earlier yellow palette is retired.
+- **Tokens:** `site/src/styles/site.css` maps the site roles (`--site-page`, `--site-ink`, `--site-card`, `--editorial-cta-fill`) onto the shared neutral palette in `extension/src/ui/design.css`. Light is a light-grey page with near-white cards and near-black ink; dark is a near-black page with dark-grey cards and white ink.
+- **Primary buttons:** near-black with white text in light mode, white with near-black text in dark mode.
+- **The mark:** the monochrome bleib mark with transparent cutouts, in the theme's ink (`site/src/components/Logo.astro`, spec in `docs/brand/wordmark.md`). The favicon and app-icon chip use the black (light) or `#191919` (dark) tile.
+- **Switches:** on is Apple's accessible systemGreen `#248A3D` (founder decision 18).
 - **Type:** Inter variable (OFL).
   - H1 clamp(34px, 4.6vw, 64px), weight 400, tracking -0.03em;
   - H2 about 37px, weight 400, tracking -0.04em;
@@ -35,7 +30,7 @@ Covers SITE-01 to SITE-12. It follows roze.ai's structure, pacing and restraint 
 - **Radius:** cards 22px, tray 28px, pills 999px.
 - **Shadow:** light mode `0 30px 80px -30px rgba(10,10,10,.30)`; in dark mode use a 1px `rgba(255,255,255,.06)` border instead of a shadow.
 - **Motion:** short and eased (cubic-bezier(.2,.8,.2,1), 300–600ms). Everything pausable; with reduced motion, crossfades or static states only.
-- **The hero photo panel** sits framed on the yellow (light) or black (dark) page.
+- **The hero photo panel** sits framed on the neutral page in both themes.
 
 ## Page: `/` (and `/de/`)
 
