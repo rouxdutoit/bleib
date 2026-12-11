@@ -254,7 +254,13 @@ async function switchOffFromOwner(site: Site, windowId?: number) {
   const url = memorySettingsUrl(site);
   const tab = await openAiTab(site, windowId) ?? (await chrome.tabs.create({ url: 'about:blank', active: true, windowId })).id;
   if (tab === undefined) return reply('unavailable');
-  await chrome.storage.session.set({ [autoSwitchKey]: { site, tab, expires: Date.now() + 60_000 } });
+  const accountKey = tabAccountKey(tab, site);
+  // Only an identical URL can reload while an old request still has the target address. A hash-only navigation can
+  // stay in the same document, so that document must be allowed to take the flag after the route changes.
+  const previous = (await chrome.tabs.get(tab)).url === url
+    ? (await memoryStorage.get(accountKey))[accountKey] as TabAccount | undefined : undefined;
+  await chrome.storage.session.set({ [autoSwitchKey]: { site, tab, expires: Date.now() + 60_000,
+    ...(previous?.document ? { previousDocument: previous.document } : {}) } });
   await chrome.tabs.update(tab, { url, active: true });
   return reply('opened');
 }
@@ -499,8 +505,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   }
   // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).
   if (message.action === 'memory-auto-off') {
-    const flag = (await chrome.storage.session.get(autoSwitchKey))[autoSwitchKey] as { site: Site; tab: number; expires: number } | undefined;
-    if (!flag || flag.site !== site || flag.tab !== target.tab || flag.expires < Date.now() || !isMemorySettings(destination(href))) return reply('denied');
+    const flag = (await chrome.storage.session.get(autoSwitchKey))[autoSwitchKey] as
+      { site: Site; tab: number; expires: number; previousDocument?: string } | undefined;
+    // A request from the document being replaced may arrive after the flag is set; leave it for the new document.
+    if (!flag || flag.site !== site || flag.tab !== target.tab || flag.expires < Date.now() ||
+        flag.previousDocument === target.document || !isMemorySettings(destination(href))) return reply('denied');
     await chrome.storage.session.remove(autoSwitchKey);
     return reply('ready');
   }

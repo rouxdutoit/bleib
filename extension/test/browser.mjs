@@ -1222,13 +1222,69 @@ const providerNames = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }
 // Each AI's memory settings as bleib opens them today (spike, 29 Nov 2026), on the fixture origin.
 const settingsPaths = Object.fromEntries(Object.entries(fixturePaths).map(([site, paths]) => [site, paths.memory]));
 
-// Seed the same one-use tab flag as the owner command, on a fixture with the desired provider response.
+// Navigate from a blank document after seeding the one-use flag: a settings document already loading could consume it.
 async function authorisedSwitch(page, site) {
-  await worker.evaluate(async ({ site, href }) => {
-    const tab = (await chrome.tabs.query({})).find(tab => tab.url === href);
-    await chrome.storage.session.set({ autoSwitchOffV1: { site, tab: tab.id, expires: Date.now() + 60_000 } });
-  }, { site, href: page.url() });
-  await page.reload();
+  const href = page.url();
+  await page.bringToFront();
+  await bleibReady(page);
+  const tab = await worker.evaluate(async href => {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (active?.id === undefined || active.url !== href) throw new Error('The requested settings tab is not in front');
+    return active.id;
+  }, href);
+  await page.goto('about:blank');
+  await worker.evaluate(({ site, tab }) => chrome.storage.session.set({ autoSwitchOffV1: { site, tab, expires: Date.now() + 60_000 } }), { site, tab });
+  await page.goto(href);
+}
+
+// Hold the owner's navigation long enough for an old document's delayed request to enter the worker queue.
+async function switchOffWithPendingOldDocument(page, site) {
+  const href = page.url();
+  await page.bringToFront();
+  const old = await worker.evaluate(async ({ href, site }) => {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (active?.id === undefined || active.url !== href) throw new Error('The requested settings tab is not in front');
+    const key = `tab-account:${active.id}:${site}`;
+    const documentKey = (await chrome.storage.session.get(key))[key]?.document;
+    if (!documentKey) throw new Error('The old settings document did not register');
+    const update = chrome.tabs.update;
+    globalThis.fixtureNavigationHeld = false;
+    globalThis.fixtureMemoryProbe = false;
+    const observe = message => { if (message?.fixtureMemoryProbe) globalThis.fixtureMemoryProbe = true; };
+    chrome.runtime.onMessage.addListener(observe);
+    chrome.tabs.update = async (...args) => {
+      if (args[0] === active.id && args[1]?.url === href) {
+        globalThis.fixtureNavigationHeld = true;
+        await new Promise(resolve => { globalThis.releaseFixtureNavigation = resolve; });
+      }
+      return update.apply(chrome.tabs, args);
+    };
+    globalThis.restoreFixtureNavigation = () => {
+      globalThis.releaseFixtureNavigation?.();
+      chrome.tabs.update = update;
+      chrome.runtime.onMessage.removeListener(observe);
+    };
+    return { tab: active.id, documentKey, href };
+  }, { href, site });
+  const requested = ownerTab.evaluate(site => chrome.runtime.sendMessage({ action: 'memory-switch-off', site }), site);
+  let answer;
+  try {
+    for (let i = 0; i < 100 && !await worker.evaluate(() => globalThis.fixtureNavigationHeld); i++) await setTimeout(50);
+    assert.equal(await worker.evaluate(() => globalThis.fixtureNavigationHeld), true, 'the owner navigation was held');
+    await worker.evaluate(async ({ tab, documentKey, href }) => {
+      await chrome.scripting.executeScript({ target: { tabId: tab, frameIds: [0] }, args: [{ documentKey, href }],
+        func: ({ documentKey, href }) => {
+          chrome.runtime.sendMessage({ action: 'memory-auto-off', document: documentKey, href, fixtureMemoryProbe: true },
+            () => { void chrome.runtime.lastError; });
+        } });
+    }, old);
+    for (let i = 0; i < 100 && !await worker.evaluate(() => globalThis.fixtureMemoryProbe); i++) await setTimeout(50);
+    assert.equal(await worker.evaluate(() => globalThis.fixtureMemoryProbe), true, 'the old document sent its pending request');
+  } finally {
+    await worker.evaluate(() => globalThis.restoreFixtureNavigation());
+    answer = await requested;
+  }
+  return answer;
 }
 
 async function memoryGuideFlow(t, site, width, color, locale, authorize = authorisedSwitch) {
@@ -1275,6 +1331,36 @@ async function memoryGuideEdges(t) {
   assert.equal(await page.getByRole('switch', { name: 'Generate memory from chats' }).getAttribute('aria-checked'), 'true');
   assert.equal(await page.evaluate(() => window.events.some(event => /claude-memory-(?:reset|keep)/u.test(event.type))), false, 'bleib pressed a choice that isn’t Pause memory');
   await page.close();
+  // Claude's settings may open by changing only the hash, so the existing document must still be able to take the flag.
+  const claudeSettings = new URL(settingsPaths.claude, origin);
+  claudeSettings.searchParams.set('memory', '1');
+  claudeSettings.searchParams.set('memorySwitch', 'on');
+  await worker.evaluate(() => {
+    globalThis.fixtureSettingsChecks = new Set();
+    globalThis.observeFixtureSettings = (message, sender) => {
+      if (message?.action === 'memory-auto-off') globalThis.fixtureSettingsChecks.add(sender.tab?.id);
+    };
+    chrome.runtime.onMessage.addListener(globalThis.observeFixtureSettings);
+  });
+  const sameDocument = await context.newPage();
+  await sameDocument.route(url(fixturePaths.claude.chat), route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: fixture(claudeSettings) }));
+  await sameDocument.goto(url(fixturePaths.claude.chat) + '#settings/memory');
+  await bleibReady(sameDocument);
+  const sameTab = await worker.evaluate(async href => (await chrome.tabs.query({})).find(tab => tab.url === href)?.id, sameDocument.url());
+  assert.notEqual(sameTab, undefined, 'the first settings tab exists');
+  for (let i = 0; i < 100 && !await worker.evaluate(tab => globalThis.fixtureSettingsChecks.has(tab), sameTab); i++) await setTimeout(50);
+  assert.equal(await worker.evaluate(tab => globalThis.fixtureSettingsChecks.has(tab), sameTab), true, 'the first settings route was checked');
+  // This owner request is serialized after that check, so the new flag cannot be taken by the old route.
+  assert.equal((await ownerTab.evaluate(() => chrome.runtime.sendMessage({ action: 'tour-exports' }))).state, 'owner_ok');
+  await worker.evaluate(() => chrome.runtime.onMessage.removeListener(globalThis.observeFixtureSettings));
+  await sameDocument.evaluate(() => { window.fixtureSameDocument = true; });
+  assert.equal((await ownerTab.evaluate(() => chrome.runtime.sendMessage({ action: 'memory-switch-off', site: 'claude' }))).state, 'opened');
+  await sameDocument.waitForURL(new URL(settingsPaths.claude, origin).href);
+  await sameDocument.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')].length === 2 &&
+    [...document.querySelectorAll('[role="switch"]')].every(control => control.getAttribute('aria-checked') === 'false'));
+  assert.equal(await sameDocument.evaluate(() => window.fixtureSameDocument), true, 'Claude settings replaced the chat document');
+  assert.deepEqual(await sameDocument.evaluate(() => window.events.filter(event => event.type.startsWith('claude-memory-')).map(event => event.type)), ['claude-memory-pause']);
+  await sameDocument.close();
   const chatgpt = new URL(settingsPaths.chatgpt, origin);
   chatgpt.searchParams.set('memorySwitch', 'on');
   chatgpt.searchParams.set('switchLabels', 'Reference saved memories|Reference record history');
@@ -1308,7 +1394,7 @@ async function memoryGuideEdges(t) {
   });
   // The page repainting on its own (here a same-page route change, on CI a late storage or route event) must not take
   // the prompt away before the person has read it and chosen Done.
-  await unseen.evaluate(() => history.pushState(null, '', location.href + '#repaint'));
+  await unseen.evaluate(() => { history.pushState(null, '', location.href + '#repaint'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await setTimeout(800);
   assert.equal(await prompt.getByText(couldnt, { exact: true }).isVisible(), true, 'A page repaint took the Switch It Off prompt away');
   const shape = await prompt.evaluate(node => ({ title: node.querySelector('.chat-title-text')?.textContent,
@@ -1324,11 +1410,23 @@ async function memoryGuideEdges(t) {
   const enable = enabled => panel.evaluate(enabled => chrome.runtime.sendMessage({ action: 'enable', site: 'chatgpt', enabled }), enabled);
   const panel = await pageAt(base + '/options.html');
   assert.equal((await enable(false)).state, 'updated');
-  const paused = await pageAt(changed.href);
+  const paused = await pageAt(url(fixturePaths.chatgpt.chat));
   await sized(paused, 360, 'light');
-  await authorisedSwitch(paused, 'chatgpt');
+  await bleibReady(paused);
+  assert.equal(await paused.locator('aside .chat-card').count(), 0, 'A paused page stays quiet before the request');
+  // Use the real owner handoff and serve the changed switch at the settings URL it opens. Setting the one-use flag on
+  // an already loading settings page could let that document consume it before the test reloaded the page.
+  await paused.route(url(settingsPaths.chatgpt), route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: fixture(changed) }));
+  await paused.goto(url(settingsPaths.chatgpt));
+  await bleibReady(paused);
+  assert.equal((await switchOffWithPendingOldDocument(paused, 'chatgpt')).state, 'opened');
+  await paused.waitForURL(url(settingsPaths.chatgpt));
   const pausedPrompt = paused.locator('aside > .tour-card');
   await pausedPrompt.getByText(couldnt, { exact: true }).waitFor({ timeout: 15_000 });
+  assert.equal(await paused.getByRole('switch').getAttribute('aria-checked'), 'true', 'bleib pressed a control it does not recognise while paused');
+  await paused.evaluate(() => { history.pushState(null, '', location.href + '#repaint'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await setTimeout(800);
+  assert.equal(await pausedPrompt.getByText(couldnt, { exact: true }).isVisible(), true, 'A page repaint took the paused Switch It Off prompt away');
   await pausedPrompt.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
   await pausedPrompt.waitFor({ state: 'detached' });
   await paused.close();
