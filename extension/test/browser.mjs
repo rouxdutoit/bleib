@@ -429,6 +429,17 @@ async function browserOptionsRoute(t, locale) {
   assert.equal(context.pages().some(page => page.url().includes('/options.html')), false, 'the transient browser options page closes');
   assert.equal(context.pages().filter(page => /\/owner\.html(?:#|$)/u.test(page.url())).length, 1, 'Settings reuses the open owner window');
   for (const color of ['light', 'dark']) await screenshot(existing, locale, color, 'options', 'body');
+  await existing.setViewportSize({ width: 1280, height: 800 });
+  const zoom = factor => existing.evaluate(async factor => {
+    const tab = await chrome.tabs.getCurrent();
+    await chrome.tabs.setZoom(tab.id, factor);
+  }, factor);
+  try {
+    await zoom(2);
+    await existing.waitForFunction(() => innerWidth <= 640);
+    assert.equal(await existing.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
+      'Settings fits at 200% browser zoom');
+  } finally { await zoom(1); }
   // Keep the harness tab distinct from the user-facing owner window in later open-place checks.
   await existing.goto(base + '/owner.html?harness');
   await unlockOwner(existing, t);
