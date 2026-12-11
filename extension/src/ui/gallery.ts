@@ -359,7 +359,8 @@ function displayStates() {
     text('Needs your OK', 'Braucht dein OK'));
   ask.row.classList.add('chat-card-sample');
   ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
-  const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
+  const example = pill(text('I prefer aisle seats.', 'Ich bevorzuge Gangplätze.'), 'preferences',
+    { text: text('Aisle seat', 'Gangplatz'), symbol: 'flight' });
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
   const details = cardPills(example, symbolPill(text('10k run · spring', '10-km-Lauf · Frühling'), 'directions_run'),
     symbolPill(text('Vegetarian', 'Vegetarisch'), 'eco'), symbolPill(text('Metric units', 'Metrische Einheiten'), 'tune'));

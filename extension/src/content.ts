@@ -686,7 +686,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // composer or the window moved, and the guide outline only while a tour runs.
   let placedFor = '';
   function placement() {
-    const frame = page.state === 'chat' ? composerFrame(page.editor, sendSelector).getBoundingClientRect() : undefined;
+    const frame = page.state === 'chat' ? composerFrame(page.editor, sendSelector, destination(href)?.site).getBoundingClientRect() : undefined;
     return frame ? [frame.top, frame.left, frame.width, frame.height, innerWidth, innerHeight].join() : '';
   }
 
@@ -699,7 +699,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const touring = () => tour.blocking() !== undefined || !outline.hidden;
 
   function positionBanner() {
-    const frame = page.state === 'chat' ? composerFrame(page.editor, sendSelector) : undefined;
+    const frame = page.state === 'chat' ? composerFrame(page.editor, sendSelector, destination(href)?.site) : undefined;
     anchor.place(frame);
     noRoom.hidden = !controls.hasAttribute('data-no-room') || !controls.querySelector(':scope > .chat-card');
     noRoomAnchor.place(noRoom.hidden ? undefined : frame);
@@ -709,7 +709,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function composerIsRtl(editor: HTMLElement) {
-    return getComputedStyle(composerFrame(editor, sendSelector)).direction === 'rtl';
+    return getComputedStyle(composerFrame(editor, sendSelector, destination(href)?.site)).direction === 'rtl';
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {

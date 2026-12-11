@@ -466,7 +466,6 @@
   --context-fill: #efefef;
   --context-ink: #282828;
   --context-muted: #515151;
-  --context-edge: #2b2b2b26;
   --health-fill: #f3f3f3;
   --health-ink: var(--notice-pill-ink);
   --sidebar-glyph: var(--accent-emphasis);
@@ -547,7 +546,6 @@
     --context-fill: #323232;
     --context-ink: #f7f7f7;
     --context-muted: #dadada;
-    --context-edge: #ffffff36;
     --brand-tile: #191919;
     --brand-mark-ink: #ffffff;
     --focus: #dddddd;
@@ -1285,12 +1283,7 @@ html:has(> body.popup) { overflow: hidden; }
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
 }
 .pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
-.bleib-card.chat-card .pill { background: var(--cell); }
-:is(.chat-ask, .bleib-card.chat-card) .context-pill {
-  background: var(--context-fill); color: var(--context-ink);
-  box-shadow: inset 0 0 0 var(--rule) var(--context-edge);
-}
-.context-pill :is(.symbol, .notice-x) { color: var(--context-muted); }
+.bleib-card.save-offer .pill { background: var(--cell); }
 :is(.context-pill, .approval-kind, .bleib-card .approval-kind)[data-privacy="health"] {
   background: var(--health-fill); color: var(--health-ink);
 }

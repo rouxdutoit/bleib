@@ -10,6 +10,7 @@ import { checkTokenDocs } from './design-tokens.mjs';
 import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { readPillPalettes } from './chat-pill-palette.mjs';
 import { checkSidebar } from './sidebar.mjs';
 import { checkSheets } from './sheets.mjs';
 
@@ -33,34 +34,13 @@ const axe = async page => {
   audits++;
 };
 async function checkPillPalette(page) {
-  const samples = await page.locator('#tells .chat-card-sample .pill:not(summary)').evaluateAll(pills => {
-    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    const rgb = (...colors) => {
-      canvas.clearRect(0, 0, 1, 1);
-      for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); }
-      return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
-    };
-    const luminance = color => color.map(value => value / 255)
-      .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
-      .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
-    return pills.map(pill => {
-      const card = pill.closest('.chat-card-sample');
-      const base = getComputedStyle(document.body).backgroundColor;
-      const background = getComputedStyle(card).backgroundColor;
-      const fill = getComputedStyle(pill).backgroundColor;
-      const label = pill.querySelector('.private-words, .private-label, .pill-preview-label') ?? pill;
-      const foreground = getComputedStyle(label).color;
-      const adjacent = rgb(base, background);
-      const capsule = rgb(base, background, fill);
-      const contrast = [luminance(capsule), luminance(rgb(foreground))].sort((a, b) => b - a);
-      return { label: label.textContent, distinct: String(adjacent) !== String(capsule),
-        ratio: (contrast[0] + .05) / (contrast[1] + .05) };
-    });
-  });
-  assert.equal(samples.length, 6);
-  for (const { label, distinct, ratio } of samples) {
-    assert.ok(distinct, `Pill fill equals its card fill: ${label}`);
-    assert.ok(ratio >= 4.5, `Pill text contrast ${ratio}: ${label}`);
+  const samples = await page.locator('#tells .chat-card-sample .pill:not(summary), .chat-suggestion.chat-card-sample .pill:not(summary)')
+    .evaluateAll(readPillPalettes);
+  assert.equal(samples.length, 10);
+  for (const { label, lighter, textRatio, symbolRatio } of samples) {
+    assert.ok(lighter, `Pill fill must be lighter than its card: ${label}`);
+    assert.ok(textRatio >= 4.5, `Pill text contrast ${textRatio}: ${label}`);
+    assert.ok(symbolRatio >= 3, `Pill symbol contrast ${symbolRatio}: ${label}`);
   }
 }
 

@@ -19,13 +19,13 @@ const markers = {
   claude: '<button data-testid="user-menu-button" data-account-id="account-a1" data-organization-id="workspace-a1">Profile</button>',
   gemini: '<a href="https://accounts.google.com/SignOutOptions?authuser=0" aria-label="Google Account: Synthetic (synthetic@example.test)">Profile</a>',
 };
-const wait = async (read, message, timeout = 15000) => {
+export const wait = async (read, message, timeout = 15000) => {
   const end = Date.now() + timeout;
   do { const value = await read(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 50)); } while (Date.now() < end);
   throw new Error(message);
 };
 
-async function shadowTools(page, context) {
+export async function shadowTools(page, context) {
   const cdp = await context.newCDPSession(page);
   const read = async (body, ...values) => {
     const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });

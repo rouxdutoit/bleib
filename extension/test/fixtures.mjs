@@ -114,9 +114,16 @@ const turns = {
   claude: { user: ['<div class="turn" data-testid="user-message">', '</div>'], ai: ['<div class="turn" data-testid="assistant-message" data-is-streaming="false">', '</div>'] },
   gemini: { user: ['<user-query class="turn">', '</user-query>'], ai: ['<model-response class="turn">', '</model-response>'] },
 };
-const conversation = site => exchanges.map(([question, answer]) => {
+const replyActions = {
+  chatgpt: [['Copy', '▢'], ['Good response', '♡'], ['Read aloud', '◖'], ['Share', '↥'], ['More', '⋯']],
+  claude: [['Copy', '▢', 'action-bar-copy'], ['Read aloud', '◖', 'action-bar-read-aloud'], ['Retry', '↻', 'action-bar-retry']],
+  gemini: [['Copy', '▢'], ['Good response', '♡'], ['More', '⋯']],
+};
+const conversation = (site, ongoing) => exchanges.map(([question, answer], index) => {
   const turn = turns[site] ?? { user: ['', ''], ai: ['', ''] };
-  return `${turn.user[0]}<p class="user-message">${question}</p>${turn.user[1]}${turn.ai[0]}<p class="assistant-message">${answer}</p>${turn.ai[1]}`;
+  const actions = ongoing && index === exchanges.length - 1 ? `<div class="reply-actions">${replyActions[site].map(([label, icon, id]) =>
+    `<button type="button" aria-label="${label}"${id ? ` data-testid="${id}"` : ''}>${icon}</button>`).join('')}</div>` : '';
+  return `${turn.user[0]}<p class="user-message">${question}</p>${turn.user[1]}${turn.ai[0]}<p class="assistant-message">${answer}</p>${actions}${turn.ai[1]}`;
 }).join('');
 
 // The memory switches as each AI labels them today (spike, 29 Nov 2026).
@@ -158,6 +165,7 @@ document.addEventListener('click', event => {
 export function fixture(url) {
   const site = url.pathname.split('/')[1];
   const greeting = url.searchParams.get('greeting');
+  const ongoing = url.searchParams.has('ongoing');
   const linkedGreeting = site === 'chatgpt' && greeting === 'linked';
   const promo = site === 'gemini' && greeting === 'promo';
   const promoMarkup = promo ? `<section class="new-chat-promo">
@@ -165,6 +173,12 @@ export function fixture(url) {
     <button type="button"${url.searchParams.has('promoCopy') ? ' style="visibility:hidden"' : ''}>Explore</button>
   </section>` : '';
   let content = chat[site] ?? '';
+  if (ongoing && site === 'gemini') {
+    // The continuing chat can show Stop in place of Send. The rounded field begins at the plus control,
+    // 55px before the inset rich-textarea.
+    content = `<div class="gemini-field"><button type="button" aria-label="Attach">+</button>${content.replace(send('button', true), '')}
+      <button type="button" aria-label="Stop response">■</button></div>`;
+  }
   if (linkedGreeting) content = content.replace('<form data-type="unified-composer">', '<fieldset aria-label="Draft">').replace('</form>', '</fieldset>');
   if (url.searchParams.has('unknown')) content = '<div contenteditable="true" role="textbox" aria-label="Message"></div>';
   else if (url.searchParams.has('textarea')) content = '<textarea id="prompt-textarea" aria-label="Message"></textarea>';
@@ -181,6 +195,14 @@ export function fixture(url) {
   const isChat = content !== memories[site] && !/settings|saved-info|login/.test(url.pathname) && !url.searchParams.has('memory');
   const name = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site] ?? 'Local fixture';
   const title = isChat ? '<h1>' + name + '</h1>' : '<h1>' + name + ' settings</h1>';
+  const historyPanel = greeting === null ? `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site, ongoing)}</section>` : '';
+  const dock = `<div class="composer-dock${linkedGreeting || promo || ['centred', 'incognito'].includes(greeting) ? ' centred ' + greeting : ''}">${promo ? promoMarkup : greeting === 'centred'
+    ? '<h2 class="greeting">Temporary Chat</h2><p class="greeting-note">This chat won’t appear in your history or be used to train models.</p>'
+    : greeting === 'incognito' ? '<h2 class="greeting">You’re incognito</h2>'
+    : linkedGreeting ? '<h1 class="greeting">Ready when you are, <span><a href="/settings/fixture-name">Demo</a></span>.</h1>'
+    : greeting !== null ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}${promo && url.searchParams.has('blockBelow') ? '<button class="below-composer-action" type="button">More models</button>' : ''}${greeting === 'incognito'
+    ? '<p class="greeting-note incognito-note">Incognito sessions stay out of your history and aren’t used to train models.</p>' : ''}</div>`;
+  const layout = ongoing && site !== 'gemini' ? `<div class="conversation-scroll">${historyPanel}${dock}</div>` : historyPanel + dock;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Local fixture</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -236,15 +258,21 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 #provider-send svg{inline-size:20px;block-size:20px;pointer-events:none}
 .gemini #provider-send svg{inline-size:22px;block-size:22px}
 @media(max-height:380px){.composer-dock{bottom:8px}}
+/* On a continuing Claude or ChatGPT thread, the history and its sticky composer share an overflow container. */
+.conversation-scroll{height:100dvh;overflow-y:auto}
+.conversation-scroll .history{height:auto;overflow:visible;padding-bottom:60px}
+.conversation-scroll .composer-dock{position:sticky;bottom:0;left:auto;translate:none;margin-inline:auto;padding-bottom:4px;background:var(--page)}
+.reply-actions{display:flex;gap:4px}
+.reply-actions button,.gemini-field > button{border:0;background:transparent;color:inherit;width:26px;height:24px;padding:0}
+.gemini:has(.gemini-field) .history{padding-bottom:144px}
+.gemini-field{display:grid;grid-template-columns:54px minmax(0,1fr) 40px;align-items:center;
+  border:1px solid var(--line);border-radius:var(--composer-radius);background:var(--panel)}
+.gemini-field > button{justify-self:center}
+.composer-dock .gemini-field rich-textarea{display:block;border:0;padding:0;background:transparent}
+.composer-dock .gemini-field [contenteditable]{padding-inline:0}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
-  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${url.searchParams.has('greeting')
-    ? '' : `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section>`}<div class="composer-dock${linkedGreeting || promo || ['centred', 'incognito'].includes(greeting) ? ' centred ' + greeting : ''}">${promo ? promoMarkup : greeting === 'centred'
-    ? '<h2 class="greeting">Temporary Chat</h2><p class="greeting-note">This chat won’t appear in your history or be used to train models.</p>'
-    : greeting === 'incognito' ? '<h2 class="greeting">You’re incognito</h2>'
-    : linkedGreeting ? '<h1 class="greeting">Ready when you are, <span><a href="/settings/fixture-name">Demo</a></span>.</h1>'
-    : greeting !== null ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}${promo && url.searchParams.has('blockBelow') ? '<button class="below-composer-action" type="button">More models</button>' : ''}${greeting === 'incognito'
-    ? '<p class="greeting-note incognito-note">Incognito sessions stay out of your history and aren’t used to train models.</p>' : ''}</div>` : content}
+  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${layout}` : content}
 <script>
 window.events = [];
 ${site === 'claude' ? claudeMemoryQuestion : ''}
@@ -254,7 +282,7 @@ document.addEventListener('click', event => {
   const control = event.target.closest('[role="switch"][data-fixture-switch]:not([data-fixture-stuck])');
   if (control) control.setAttribute('aria-checked', String(control.getAttribute('aria-checked') !== 'true'));
 });
-const historyPanel = document.querySelector('.history');
+const historyPanel = document.querySelector('.conversation-scroll, .history');
 if (historyPanel) historyPanel.scrollTop = historyPanel.scrollHeight;
 const site = ${JSON.stringify(site)};
 const receiptJourney = new URLSearchParams(location.search).has('receiptJourney');

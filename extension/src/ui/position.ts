@@ -1,3 +1,4 @@
+import type { Site } from '../providers';
 import { element } from './elements';
 
 function setPoint(control: HTMLElement, block: number, inline: number) {
@@ -16,21 +17,27 @@ export function placePopover(popover: HTMLElement, anchor: HTMLElement) {
   setPoint(popover, Math.max(gutter, top), Math.max(gutter, Math.min(inline, innerWidth - bounds.width - gutter)));
 }
 
-// The composer's drawn frame, which bleib's ask docks to. Gemini draws its rounded frame around rich-textarea and its
-// Send button together, so the closest drawn box that also holds Send is the frame (real-site finding 22: the ask sat
-// 11 px into Gemini's frame when it docked to rich-textarea).
-export function composerFrame(editor: HTMLElement, send: string) {
+// Gemini's Stop can replace Send while the rounded field still surrounds the inset rich-textarea.
+export function composerFrame(editor: HTMLElement, send: string, site?: Site) {
   const known = editor.closest<HTMLElement>('form[data-type="unified-composer"], fieldset');
   if (known) return known;
-  for (let node = editor.parentElement; node && node !== document.body; node = node.parentElement) {
+  const rich = editor.closest<HTMLElement>('rich-textarea');
+  const start = site === 'gemini' && rich ? rich : editor.parentElement;
+  let withSend: HTMLElement | undefined;
+  for (let node = start; node && node !== document.body; node = node.parentElement) {
     if (node.getBoundingClientRect().height > innerHeight / 2) break;
-    if (node.querySelector(send) && drawn(node)) return node;
+    const style = getComputedStyle(node);
+    if (!drawn(style)) continue;
+    if (site === 'gemini' && parseFloat(style.borderStartStartRadius) > 0) return node;
+    if (!withSend && node.querySelector(send)) {
+      if (site !== 'gemini') return node;
+      withSend = node;
+    }
   }
-  return editor.closest<HTMLElement>('rich-textarea') ?? editor;
+  return withSend ?? rich ?? editor;
 }
 
-function drawn(node: HTMLElement) {
-  const style = getComputedStyle(node);
+function drawn(style: CSSStyleDeclaration) {
   return parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)';
 }
 
@@ -161,13 +168,20 @@ function providerControlIn(area: Area, composer: HTMLElement) {
     const box = control.getBoundingClientRect();
     if (!box.width || !box.height || !meets(box, area)) return false;
     if (helpCopyLink(control) || newChatGreetingLink(control)) return false;
-    // Historical Copy/Retry actions scroll with the conversation behind this transient layer. They are not persistent
-    // composer controls; treating their entire scroll panel as a collision would suppress ordinary suggestions.
-    for (let parent = control.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-      if (!parent.contains(composer) && parent.scrollHeight > parent.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(parent).overflowY)) return false;
-    }
-    return true;
+    return !scrollsWithHistory(control, composer);
   });
+}
+
+// The history and composer can share a scroller. Only a separate, scrolling branch can pass behind the ask.
+function scrollsWithHistory(control: HTMLElement, composer: HTMLElement) {
+  for (let branch = control, parent = branch.parentElement; parent && parent !== document.body;
+    branch = parent, parent = branch.parentElement) {
+    const position = getComputedStyle(branch).position;
+    if (position === 'sticky' || position === 'fixed' || branch.contains(composer) || composer.contains(branch)) return false;
+    if (!composer.contains(parent) && parent.scrollHeight > parent.clientHeight + 1 &&
+        /auto|scroll/u.test(getComputedStyle(parent).overflowY)) return true;
+  }
+  return false;
 }
 
 // A length token as the browser reads it on a custom property ("2.5rem", "192px"), in pixels.
