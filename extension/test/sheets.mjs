@@ -84,7 +84,13 @@ export async function checkSheets(browser, url) {
     assert.equal(await focusedName(page), 'Switch Off ChatGPT’s Memory', 'the next step focuses its primary');
     assert.deepEqual(await page.evaluate(revealIssues), [], 'the next step’s measured geometry');
     await page.setViewportSize({ width: 360, height: 800 });
-    assert.deepEqual(await page.evaluate(revealIssues), [], 'the narrow reveal keeps full-width actions in reading order');
+    assert.ok(await reveal.locator('.sheet-actions').evaluate(footer => {
+      const bounds = footer.getBoundingClientRect();
+      const controls = [...footer.children];
+      const boxes = controls.map(control => control.getBoundingClientRect());
+      return controls.length === 2 && controls.at(-1).classList.contains('primary') && boxes.every((box, index) =>
+        Math.abs(box.width - bounds.width) < 1 && (index === 0 || box.top >= boxes[index - 1].bottom));
+    }), 'the narrow reveal keeps full-width actions in reading order');
     await page.setViewportSize({ width: 1280, height: 800 });
     await reveal.getByRole('button', { name: 'Undo Import', exact: true }).click();
     await step.waitFor();
