@@ -2157,6 +2157,13 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
     ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   await photo('language-menu');
   await page.keyboard.press('ArrowDown');
+  const keyboardChoice = page.locator('.language-menu .menu-items button:focus-visible');
+  const keyboardPaint = await keyboardChoice.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { fill: style.backgroundColor, outline: style.outlineStyle, shadow: style.boxShadow };
+  });
+  assert.notEqual(keyboardPaint.fill, 'rgba(0, 0, 0, 0)', 'keyboard focus highlights the menu item');
+  assert.deepEqual([keyboardPaint.outline, keyboardPaint.shadow], ['none', 'none'], 'keyboard focus has no heavy border');
   await photo('language-menu-keyboard');
   await page.getByRole('menuitemradio', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
   await page.waitForFunction(language => document.documentElement.lang === language, alternate);

@@ -2333,8 +2333,6 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   color: var(--selection-ink);
   outline: none;
 }
-/* The keyboard's item also carries the ring, so it reads at more than 3:1 on the menu's glass in light mode. */
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
 /* A dimmed item stays in the menu for the keyboard and VoiceOver: it takes the ring, never the selection. */
 .menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
 .menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
