@@ -56,15 +56,17 @@ export function disclosure(title: string, contents: HTMLElement) {
   return root;
 }
 
+export function backControl(label: string, run: () => void | Promise<void>) {
+  const control = button('', run);
+  control.classList.add('detail-back');
+  control.setAttribute('aria-label', label);
+  control.append(chevron());
+  return control;
+}
+
 export function detailHeading(title: string, back?: { label: string; run(): void | Promise<void> }) {
   const header = element('div', '', 'detail-heading');
-  if (back) {
-    const control = button('', back.run);
-    control.classList.add('plain', 'detail-back');
-    control.setAttribute('aria-label', back.label);
-    control.append(chevron());
-    header.append(control);
-  }
+  if (back) header.append(backControl(back.label, back.run));
   const heading = element('h1', title, 'pane-title');
   heading.tabIndex = -1;
   header.append(heading);
@@ -197,8 +199,6 @@ export function ownerToolbar(title: string, navigation: HTMLElement, back?: { la
   }
   compact.append(navigation);
   const heading = detailHeading(title, back);
-  // Every toolbar item sits on one capsule (macOS 27): Back as well as New, Edit and Lock.
-  heading.querySelector('.detail-back')?.classList.remove('plain');
   bar.append(compact, heading);
   return bar;
 }

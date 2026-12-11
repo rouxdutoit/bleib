@@ -693,7 +693,7 @@ async function run(color) {
     await page.mouse.move(0, 400);
     // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
     // The selected memory fills a 360 px window, so Back leads to the list first.
-    const backToList = page.locator('.memory-detail-toolbar .split-back');
+    const backToList = page.locator('.split-back:visible');
     if (await backToList.isVisible()) await backToList.click();
     const categories = page.locator('.category-popup .menu-trigger.pop-up');
     await categories.waitFor();

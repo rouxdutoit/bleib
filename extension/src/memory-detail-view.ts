@@ -5,7 +5,7 @@ import { clientDisplayName } from '../../wallet/src/client-names';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
+import { backControl, formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindChoiceLabel, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
@@ -161,7 +161,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   title.dir = 'auto';
   title.tabIndex = -1;
   const output = alert();
-  const backButton = button(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
+  const backButton = backControl(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
   // On the toolbar capsule beside Edit, as every toolbar item.
   backButton.classList.add('split-back');
   const editButton = button(copy.edit, () => edit());

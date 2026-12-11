@@ -1902,7 +1902,12 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await page.locator('.split-list').isVisible(), false);
   await photo('memory-collapsed');
   await sized(page, 360, 'light');
-  await page.locator('.split-back').click();
+  const backToList = page.locator('.owner-toolbar .split-back:visible');
+  assert.deepEqual(await backToList.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [box.width, box.height, node.nextElementSibling?.tagName];
+  }), [32, 32, 'H1'], 'compact Back precedes the title in the shared toolbar');
+  await backToList.click();
   await page.locator('.split-list').waitFor();
 
   await sized(page, 1280, 'light');

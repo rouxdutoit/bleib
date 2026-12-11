@@ -10,7 +10,7 @@ import { recordTipEvent, showTip, tipActionPerformed, visibleTip } from './ui/ti
 import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
 import { askQuestions } from './onboarding-questions-view';
 import { plusGlyph } from './ui/icons';
-import { emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
+import { backControl, emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
 import { exportReminder, importPicker } from './owner-import-tour';
@@ -120,6 +120,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   split.root.addEventListener('keydown', event => { selection.keydown(event); });
   stage.classList.add('split-workspace');
   stage.append(split.root);
+  // Below the sidebar breakpoint, Back belongs beside the window title, like a Settings pane.
+  const compactBack = backControl(t('Back to Memories', 'Zurück zu Erinnerungen'), back);
+  compactBack.classList.add('split-back', 'memory-toolbar-back');
+  stage.querySelector('.owner-toolbar .detail-heading')?.prepend(compactBack);
   options.guard(async () => !detail || await detail.canLeave());
   options.categories.listen(key => {
     category = key;
