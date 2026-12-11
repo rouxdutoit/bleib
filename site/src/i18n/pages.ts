@@ -189,7 +189,7 @@ const en: Docs = {
       {
         id: 'permissions',
         h: 'Share just enough',
-        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Private and sensitive details always ask.' }],
+        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. For the first everyday detail, choose Add to put it in this draft once. After two confirmed one-time additions of the same eligible kind, Always Add can appear on the next matching suggestion if bleib can still verify the same account and workspace. If you choose it, bleib can add the selected details when they fit a later draft for that recipient. If bleib can’t verify the recipient, choose Add each time. Private and sensitive details always ask.' }],
       },
       {
         id: 'suggestions',
@@ -267,7 +267,7 @@ const en: Docs = {
           {
             rows: [
               { k: 'Add', v: 'Adds the details to this message, once. The first time with each AI account, this is the only choice.' },
-              { k: 'Always add', v: 'Offered once you’ve added the same kind of detail twice in the same account and workspace. bleib then adds that kind to new chats there by itself. Unused for 90 days, it switches off.' },
+              { k: 'Always Add', v: 'After two confirmed one-time additions of the same eligible kind, the next matching suggestion can offer Always Add in the same verified account and workspace. It switches off after 90 days without use.' },
               { k: 'Allow Once', v: 'For private or sensitive details: you check them in bleib and share them for this request only.' },
             ],
           },
@@ -801,7 +801,7 @@ const de: Docs = {
       {
         id: 'permissions',
         h: 'Nur das Nötige teilen',
-        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
+        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Wähle bei der ersten alltäglichen Angabe „Hinzufügen“. Damit fügst du sie einmal in diesen Entwurf ein. Wenn du passende Angaben derselben Art zweimal einzeln hinzugefügt hast, kann bleib beim nächsten passenden Vorschlag „Immer hinzufügen“ anbieten. Dafür muss bleib dasselbe Konto und denselben Arbeitsbereich weiterhin eindeutig erkennen. Wenn du die Option wählst, kann bleib die ausgewählten Angaben dort in späteren Entwürfen ergänzen, wenn sie zur Aufgabe passen. Ist das Konto oder der Arbeitsbereich unklar, wählst du jedes Mal „Hinzufügen“. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
       },
       {
         id: 'suggestions',
@@ -879,7 +879,7 @@ const de: Docs = {
           {
             rows: [
               { k: 'Hinzufügen', v: 'Fügt die Angaben einmal in diese Nachricht ein. Beim ersten Mal mit einem KI-Konto ist das die einzige Wahl.' },
-              { k: 'Immer hinzufügen', v: 'Gibt es, sobald du Angaben derselben Art im selben Konto und Arbeitsbereich zweimal hinzugefügt hast. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Nach 90 Tagen ohne Nutzung schaltet es sich ab.' },
+              { k: 'Immer hinzufügen', v: 'Nach zwei bestätigten einzelnen Einfügungen derselben Art kann bleib beim nächsten passenden Vorschlag „Immer hinzufügen“ anbieten, wenn es dasselbe Konto und denselben Arbeitsbereich eindeutig erkennt. Nach 90 Tagen ohne Nutzung schaltet sich die Option aus.' },
               { k: 'Einmal erlauben', v: 'Für private oder sensible Angaben: Du prüfst sie in bleib und teilst sie nur für diese Anfrage.' },
             ],
           },
