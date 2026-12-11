@@ -18,10 +18,10 @@ Apple’s guidelines set the interaction patterns. The palette comes from the bl
 
 | Role | Tokens | Use |
 | --- | --- | --- |
-| Surfaces | `--page`, `--tray`, `--card`, `--cell` | Yellow or near-black page, inset groups and distinct cards and cells. Cards inside a chat use the opaque card surface. |
-| Labels and symbols | `--ink`, `--muted`, `--label`, `--label-2`, `--on-card-muted` | Ink for links, plain actions and feature symbols. Use muted ink for supporting text on the yellow page. Use the website’s HIG label tokens for pills and accessory symbols. Use underlines for prose links and a subtle colour change for plain buttons on hover. |
-| Controls | `--btn`, `--btn-ink`, `--focus`, `--fill`, `--hairline` | Primary actions use near-black in light mode and yellow in dark mode; a switch that is on is Apple green (Apple's accessible systemGreen, `#248A3D`) with a white knob in every accent and theme; a frosted notice keeps its ink with a light knob. Use a rounded tint fill for the selected sidebar row and reserve the focus ring for keyboard focus. In menus, a checkmark identifies the saved choice and the active row alone receives a fill. |
-| Feedback | `--bleib`, `--brand-ink`, `--danger` | The pressed action turns yellow with dark text and a drawn tick. Health's heart takes the same category ink as every other category glyph (loop 1 P2-22). Destructive actions stay red. |
+| Surfaces | `--page`, `--tray`, `--card`, `--cell` | Neutral-glass page (light grey or near-black), inset groups and distinct cards and cells. Cards inside a chat use the opaque card surface. |
+| Labels and symbols | `--ink`, `--muted`, `--label`, `--label-2`, `--on-card-muted` | Ink for links, plain actions and feature symbols. Use muted ink for supporting text on the page. Use the website’s HIG label tokens for pills and accessory symbols. Use underlines for prose links and a subtle colour change for plain buttons on hover. |
+| Controls | `--btn`, `--btn-ink`, `--focus`, `--fill`, `--hairline` | Primary actions use near-black in light mode and white in dark mode; a switch that is on is Apple green (Apple's accessible systemGreen, `#248A3D`) with a white knob in every accent and theme; a frosted notice keeps its ink with a light knob. Use a rounded tint fill for the selected sidebar row and reserve the focus ring for keyboard focus. In menus, a checkmark identifies the saved choice and the active row alone receives a fill. |
+| Feedback | `--bleib`, `--brand-ink`, `--danger` | The pressed action shows a drawn tick in its own ink. Health's heart takes the same category ink as every other category glyph (loop 1 P2-22). Destructive actions stay red. |
 
 Use the 15/20 instruction role in setup, backup and recovery. Use the shared 15 px, 500-weight button label for setup and recovery actions.
 

@@ -10,4 +10,4 @@ The site and browser extension use the same monochrome mark with transparent cut
 
 Run `npm --prefix extension ci` and `npm --prefix extension run brand:build`. `test:brand` checks the generated SVGs and PNGs byte for byte. The generator reads the same bundled Latin variable Inter as the website and processes it with pinned, build-only tooling. The source font remains under the [SIL Open Font License](../../site/public/fonts/OFL.txt). The shipped lockup is a set of vector paths that does not load the font.
 
-Use the `-current` SVGs for light and dark surfaces and `bleib-lockup.svg` or `bleib-wordmark.svg` when the artwork needs fixed ink. The `-yellow` variants preserve the previous visual identity. The [website handoff](../../brand/site/README.md) points to the current social images.
+Use the `-current` SVGs for light and dark surfaces and `bleib-lockup.svg` or `bleib-wordmark.svg` when the artwork needs fixed ink. The [website handoff](../../brand/site/README.md) points to the current social images.

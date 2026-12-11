@@ -215,7 +215,7 @@ export function successTell(text: string, ...extra: HTMLElement[]): [string, ...
   return [title, ...(line ? [element('p', line, 'secondary')] : []), ...extra];
 }
 
-// A sheet's own finish: a drawn yellow tick, one short headline and one line, then the sheet's Done.
+// A sheet's own finish: a drawn tick, one short headline and one line, then the sheet's Done.
 export function successMoment(title: string, line?: string) {
   const root = element('div', '', 'success-moment done');
   root.setAttribute('role', 'status');
