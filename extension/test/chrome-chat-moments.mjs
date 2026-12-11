@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome } from './chrome-session.mjs';
+import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { titleCaseIssues } from './title-case.mjs';
@@ -778,19 +778,27 @@ export async function chatMoments({ color, locale, output, found }) {
         } else await delay(800);
       }
 
-      // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.
+      // Locked stays quiet until the person asks bleib to add. The requested ask offers Unlock in place.
       await chat.reload();
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       await command({ action: 'lock' });
       // With no bleib window open (an open one is reused instead, chrome-loop5.mjs checkUnlockReusesWindow), this test's
       // own controller page leaves the bleib window for another extension page until the chat is unlocked.
       await owner.goto(`chrome-extension://${id}/popup.html`);
-      const shiftLocked = await typeAsk(say.query, 'aside.surface:not(.chat-tells) > .chat-card');
-      await capture('locked', shiftLocked);
+      await clear();
+      const beforeUnlock = await chat.evaluate(composerState);
+      await editor.pressSequentially(say.query);
+      await delay(700);
+      assert.ok(!await shown('.chat-locked'), 'A locked wallet stays quiet while typing');
+      await invokeAddDetails(owner, chat);
+      await waitShadow('.chat-locked');
+      const afterUnlock = await chat.evaluate(composerState);
+      await capture('locked', beforeUnlock === afterUnlock ? [] : ['The Unlock ask moved the composer']);
+
       // Unlock opens a small window with only the lock panel, centred on the chat and named for it, never a full tab.
       // Unlocking closes it, brings the chat back and the same draft gets its ask again (loop-1 P1-6).
       const opened = browser.context.waitForEvent('page');
-      await clickShadow('aside.surface:not(.chat-tells) > .chat-card .primary');
+      await clickShadow('.chat-locked .primary');
       const sheet = await opened;
       await sheet.waitForLoadState();
       const key = `${color} ${locale} ${site} unlock-window`;
