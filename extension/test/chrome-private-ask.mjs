@@ -120,6 +120,16 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
       assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill keeps its usual symbol');
     };
     palette(drawn, false);
+    const privateLabel = frame.locator('.private-pill .private-words');
+    await frame.locator('.private-notice').evaluate(node => node.style.setProperty('--private-pill-width', '8.5rem'));
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit'),
+      'a Private name that cannot fit does not fall back to its category');
+    assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the category is clipped');
+    assert.match(await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /asthma/iu, 'the exact preview was lost');
+    await frame.locator('.private-notice').evaluate(node => node.style.removeProperty('--private-pill-width'));
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
+      'the full Private name did not return when it fit');
+    assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the full label is clipped');
     await page.emulateMedia({ colorScheme: 'dark' });
     await delay(300);
     palette(await look(frame), true);

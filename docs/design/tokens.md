@@ -293,7 +293,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--private-secondary` | `var(--notice-secondary)` |
 | `--private-words` | `var(--notice-secondary)` |
 | `--private-pill` | `var(--notice-pill)` |
-| `--private-pill-width` | `9rem` |
+| `--private-pill-width` | `12rem` |
 | `--private-x-fill` | `var(--notice-x-fill)` |
 | `--private-x-hover` | `var(--notice-x-hover)` |
 | `--private-x-active` | `var(--notice-x-active)` |

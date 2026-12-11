@@ -229,6 +229,8 @@ The lock card's passphrase field shows Caps Lock's symbol in its trailing edge w
 
 Memory-card pills use a 12 rem overall cap, with CSS ellipsis on the label alone and fixed symbols and removal circles. The label's own button reveals the untouched fact on hover, focus or tap, while × stays a separate sibling. This composes the existing card, `pageLabel` and native hint Popover with the existing positioned fallback; no additional library is needed. The hint uses generated text on AI pages, remains hoverable, keeps focus where it was and closes on Escape, scroll, resize or removal. `test/pill-preview.mjs` checks EN/DE, both themes, phone/desktop caps, keyboard/touch, accessibility, exact sharing and the closed-root page-search boundary. The private ask's frame is unchanged.
 
+Private pills reserve the same 12 rem width regardless of their words. Inside the sealed frame, a label that cannot fit in full becomes its localized category; the existing hint retains the exact words. This preserves the frame's word-independent geometry and avoids cutting a word in half. The gallery shows the width token and the Private pill specimens.
+
 
 ## 1 December · Composer attachment after Return
 

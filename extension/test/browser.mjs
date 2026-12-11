@@ -635,8 +635,9 @@ async function saveCards(t, locale, color) {
     const style = getComputedStyle(notice);
     return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
       save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter,
-      shadow: style.boxShadow };
+      shadow: style.boxShadow, labelFits: Boolean(words && words.scrollWidth <= words.clientWidth) };
   });
+  assert.equal(shown.labelFits, true, 'the Private label is never clipped');
   assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^Sam · Partner$/u, JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter, shadow: shown.shadow },
     { lock: true, save: true, fill: 'rgb(222, 222, 222)', material: 'none', filter: 'none', shadow: 'none' },

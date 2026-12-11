@@ -103,6 +103,7 @@ function tokenSheet() {
     heading(text('Spacing', 'Abstände')), spaceScale(['--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16']),
     heading(text('Import reveal and scroll edge', 'Import-Moment und Scrollkante')), spaceScale(['--reveal-mark', '--reveal-figure-gap', '--reveal-statement-gap',
       '--reveal-list-gap', '--scroll-edge']),
+    heading(text('Private pill width', 'Breite privater Angaben')), spaceScale(['--private-pill-width']),
     heading(text('Control heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
       '--chat-ask-height', '--target-large', '--row-height', '--toolbar-height']),
     heading(text('Corner radii', 'Eckenradien')), radiusScale(['--radius-segment', '--radius-menu-item', '--radius-control', '--radius-group',
