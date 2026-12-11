@@ -144,6 +144,21 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
     await page.emulateMedia({ colorScheme: 'dark' });
     await delay(300);
     palette(await look(frame), true);
+    const dismissContrast = await frame.locator('.private-pill[data-privacy="health"]').evaluate(pill => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const pixel = colors => {
+        canvas.clearRect(0, 0, 1, 1);
+        for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); }
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const luminance = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+      const fill = getComputedStyle(pill).backgroundColor;
+      const x = getComputedStyle(pill.querySelector('.notice-x')).backgroundColor;
+      const [high, low] = [luminance(pixel([fill])), luminance(pixel([fill, x]))].sort((a, b) => b - a);
+      return (high + .05) / (low + .05);
+    });
+    assert.ok(dismissContrast >= 1.35, `dark Health dismiss circle blends into its pill: ${dismissContrast}`);
     await page.emulateMedia({ colorScheme: 'light' });
     // The frame is the notice: transparent around it, never an opaque box on the page.
     const element = await frame.frameElement();

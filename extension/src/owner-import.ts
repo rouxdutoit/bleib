@@ -164,7 +164,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
         undone();
       };
       if (summary.canUndo && detail) pillRemove(detail, copy.undoImport, undo);
-      else if (summary.canUndo) notice.append(actions(quietButton(de ? 'Import widerrufen' : 'Undo Import', undo)));
+      else if (summary.canUndo) notice.append(actions(quietButton(copy.undoImportButton, undo)));
       confirmation.append(notice);
       finished();
       const [, switchOff] = revealFooter(view, shell, chosen);

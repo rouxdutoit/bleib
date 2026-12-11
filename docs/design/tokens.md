@@ -291,9 +291,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--private-words` | `var(--notice-secondary)` |
 | `--private-pill` | `var(--notice-pill)` |
 | `--private-pill-width` | `12rem` |
-| `--private-x-fill` | `var(--notice-x-fill)` |
-| `--private-x-hover` | `var(--notice-x-hover)` |
-| `--private-x-active` | `var(--notice-x-active)` |
+| `--private-x-fill` | `var(--notice-x-fill)`, `var(--health-x-fill)` |
+| `--private-x-hover` | `var(--notice-x-hover)`, `var(--health-x-hover)` |
+| `--private-x-active` | `var(--notice-x-active)`, `var(--health-x-active)` |
 | `--private-button` | `var(--btn)` |
 | `--private-button-ink` | `var(--btn-ink)` |
 | `--private-button-hover` | `var(--button-primary-hover)` |
@@ -415,6 +415,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
 | `--control-shadow` | `0 .5px 1px rgb(10 10 10 / .14)`, `0 .5px 1px rgb(0 0 0 / .4)` |
+| `--health-x-fill` | `color-mix(in srgb, var(--health-ink) 16%, transparent)` |
+| `--health-x-hover` | `color-mix(in srgb, var(--health-ink) 24%, transparent)` |
+| `--health-x-active` | `color-mix(in srgb, var(--health-ink) 32%, transparent)` |
 | `--window-ink` | `var(--ink)` |
 | `--window-label` | `var(--label)` |
 | `--window-label-2` | `var(--label-2)` |

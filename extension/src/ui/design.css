@@ -544,6 +544,9 @@
     --context-muted: #dadada;
     --health-fill: var(--cell);
     --health-ink: var(--ink);
+    --health-x-fill: color-mix(in srgb, var(--health-ink) 16%, transparent);
+    --health-x-hover: color-mix(in srgb, var(--health-ink) 24%, transparent);
+    --health-x-active: color-mix(in srgb, var(--health-ink) 32%, transparent);
     --brand-tile: #191919;
     --brand-mark-ink: #ffffff;
     --focus: #dddddd;
@@ -1529,6 +1532,13 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 @media (hover: hover) { .private-notice .notice-x:not(:disabled):hover { background: var(--private-x-hover); } }
 .private-notice .notice-x:active:not(:disabled) { background: var(--private-x-active); }
 .private-notice .private-pill[data-privacy="health"] :is(.private-words, .symbol, .notice-x) { color: var(--health-ink); }
+@media (prefers-color-scheme: dark) {
+  .private-notice .private-pill[data-privacy="health"] {
+    --private-x-fill: var(--health-x-fill);
+    --private-x-hover: var(--health-x-hover);
+    --private-x-active: var(--health-x-active);
+  }
+}
 .private-notice .notice-x:focus-visible { outline: var(--focus-ring-width) solid currentColor; outline-offset: var(--focus-ring-offset); }
 @media (forced-colors: active) {
   .private-notice .private-pill { outline: var(--rule) solid CanvasText; outline-offset: calc(-1 * var(--rule)); }
@@ -3094,6 +3104,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner .lock-card .setup-actions > button.primary {
     inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; white-space: normal;
   }
+  .owner dialog:not(.alert-panel) .sheet-actions > button { padding-inline: var(--space-3); white-space: nowrap; }
   .settings-form .text-rows:not(.stacked-rows) .owner-cell:has(> :is(button, .action, select, .menu-anchor)) {
     display: grid; grid-template-columns: minmax(0, 1fr);
   }

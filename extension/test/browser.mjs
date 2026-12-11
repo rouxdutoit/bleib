@@ -1651,6 +1651,19 @@ async function importExport(t, locale, site, width, color, opener) {
     // One tap: bleib switches the memory off itself, so the primary is a button, not a link to the settings.
     assert.equal(await modal.locator('.sheet-actions > button.primary').count(), 1);
     assert.equal(await modal.locator('.import-summary').count(), 0);
+    if (de) {
+      await sized(page, 360, 'light');
+      const buttons = await modal.locator('.sheet-actions > button').evaluateAll(nodes => nodes.map(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const style = getComputedStyle(node);
+        return { height: node.getBoundingClientRect().height, lines: range.getClientRects().length,
+          fits: range.getBoundingClientRect().width <= node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + .5 };
+      }));
+      assert.equal(buttons.length, 2);
+      assert.ok(Math.abs(buttons[0].height - buttons[1].height) < 1 && buttons.every(item => item.lines === 1 && item.fits),
+        `German compact import actions must fit on one line at equal height: ${JSON.stringify(buttons)}`);
+    }
   } else {
     // Nothing everyday came in: the summary, the memory guide, and Done leading the switch-off.
     await modal.getByRole('heading', { name: t.guide(name) }).waitFor();
