@@ -208,6 +208,7 @@ export async function chatMoments({ color, locale, output, found }) {
         throw new Error(`${gone ? 'Still showing' : 'Missing'} ${selector} on ${site} (${locale} ${color})`);
       };
       const clickShadow = async selector => {
+        if (selector.endsWith('.share-confirm')) await waitShadow(selector + ':not([aria-disabled], :disabled)');
         const box = await inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
         if (!box) throw new Error('Cannot click ' + selector);
         await chat.mouse.click(box[0], box[1]);
@@ -676,6 +677,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
           await delay(300);
           const before = await receipts();
+          await waitShadow('.chat-add .share-confirm:not([aria-disabled], :disabled)');
           const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
           await chat.mouse.click(box[0], box[1]);
           if (wait) await delay(wait);
@@ -972,7 +974,12 @@ export async function siteDemo({ locale, found }) {
       return offered();
     };
     const add = async () => {
-      const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+      let box;
+      for (let attempt = 0; attempt < 100 && !box; attempt++) {
+        box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm:not([aria-disabled], :disabled)")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+        if (!box) await delay(50);
+      }
+      assert.ok(box, 'The Add control did not settle');
       await chat.mouse.click(box[0], box[1]);
       await delay(1200);
     };

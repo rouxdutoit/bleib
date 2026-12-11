@@ -329,12 +329,15 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   }
   let add;
   for (let i = 0; i < 200 && !add; i++) {
-    add = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+    add = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm:not([aria-disabled], :disabled)")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
     if (!add) await delay(50);
   }
   if (!add) throw new Error('no ask for the trip in ' + key);
   await chat.mouse.click(add[0], add[1]);
-  await chat.getByRole('textbox', { name: 'Message' }).filter({ hasText: say.tripLine }).waitFor();
+  const draft = chat.getByRole('textbox', { name: 'Message' });
+  await draft.filter({ hasText: say.tripLine }).waitFor().catch(async error => {
+    throw new Error(`${key} draft after Add: ${JSON.stringify(await draft.innerText())}`, { cause: error });
+  });
   await chat.locator('#provider-send').click();
   for (let i = 0; i < 200; i++) {
     const items = await page.evaluate(() => chrome.runtime.sendMessage({ action: 'owner', command: { action: 'receipts', offset: 0 } }));
