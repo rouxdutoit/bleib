@@ -1744,11 +1744,22 @@ async function ownerScreens(t, locale, options) {
     const newState = /^(?:memory-(?!detail$|search$)|learned-default$|duplicate-review$)/u.test(name);
     const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360 : !newState || width !== 360);
     for (const [width] of sizes) for (const color of ['light', 'dark']) {
-      await axe(page, `owner ${name} ${locale}`, width, color);
-      if (width === 360 && await page.locator('.settings-form:not([data-settings-pane="overview"])').count()) {
-        assert.ok(await page.locator('.owner-window > .workspace').evaluate(node => node.getBoundingClientRect().bottom >= innerHeight),
+      // A resize retains the desktop selection. Open a fresh compact view to capture the initial list instead.
+      const fresh = name === 'memories' && width === 360 ? await context.newPage() : undefined;
+      const target = fresh ?? page;
+      if (fresh) {
+        await fresh.setViewportSize({ width, height: 800 });
+        await fresh.goto(base + '/owner.html#your');
+        await unlockOwner(fresh, t);
+        await fresh.locator('.memory-row').first().waitFor();
+        assert.equal(await fresh.locator('.split-list').isVisible(), true, 'a fresh compact library opens on the list');
+        assert.equal(await fresh.locator('.split-detail').isVisible(), false, 'a fresh compact library does not open a detail');
+      }
+      await axe(target, `owner ${name} ${locale}`, width, color);
+      if (width === 360 && await target.locator('.settings-form:not([data-settings-pane="overview"])').count()) {
+        assert.ok(await target.locator('.owner-window > .workspace').evaluate(node => node.getBoundingClientRect().bottom >= innerHeight),
           'a compact Settings pane fills the window');
-        assert.ok(await page.locator('.settings-form .text-rows .owner-cell').evaluateAll(rows => rows.every(row => {
+        assert.ok(await target.locator('.settings-form .text-rows .owner-cell').evaluateAll(rows => rows.every(row => {
           const label = row.querySelector(':scope > .cell-copy');
           const control = row.querySelector(':scope > button, :scope > .action, :scope > select, :scope > .menu-anchor');
           if (!label || !control) return true;
@@ -1757,18 +1768,19 @@ async function ownerScreens(t, locale, options) {
           return b.top >= a.bottom - 0.5 && b.width >= a.width - 1;
         })), 'compact Settings controls stack below their labels');
       }
-      await page.evaluate(() => {
+      await target.evaluate(() => {
         const active = document.activeElement;
         if (active instanceof HTMLElement && !active.closest('.menu-items, dialog[open]')) active.blur();
       });
-      await page.mouse.move(0, 0);
-      await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
+      await target.mouse.move(0, 0);
+      await target.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
       if (name === 'sharing' || name === 'delete') {
         const card = await page.getByRole('alertdialog').screenshot({
           path: join(ownerDir, `${locale}-${color}-${name}-card-${width}.png`),
         });
         if (width === 1280) await writeFile(join(ownerDir, `${locale}-${color}-${name}-card.png`), card);
       }
+      await fresh?.close();
     }
     if (viewport) await page.setViewportSize(viewport);
   };
