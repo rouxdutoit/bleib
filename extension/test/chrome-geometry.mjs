@@ -651,6 +651,7 @@ async function run(color) {
     await chooseChatFeedback(page, 'full');
     await picker.getByRole('button', { name: 'Not Now', exact: true }).click();
     await page.locator('.owner-nav').waitFor();
+    await chooseManualAdding(page);
     // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,
     // and the library's first tip waits until it has gone (P2-8).
     const moment = page.locator('.status-banner .notification');

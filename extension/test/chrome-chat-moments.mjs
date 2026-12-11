@@ -15,7 +15,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { titleCaseIssues } from './title-case.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressShare } from './private-ask-helpers.mjs';
@@ -173,6 +173,7 @@ export async function chatMoments({ color, locale, output, found }) {
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
+    await chooseManualAdding(owner);
     const command = async value => {
       const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
       assert.equal(reply.state, 'owner_ok', value.action);
@@ -924,6 +925,7 @@ export async function siteDemo({ locale, found }) {
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
+    await chooseManualAdding(owner);
     const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
     // Told to bleib, as Tell bleib sends it: everything saves at once, the health note Private.
     const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];
