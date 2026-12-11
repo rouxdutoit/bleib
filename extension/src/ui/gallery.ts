@@ -83,7 +83,7 @@ const heading = (name: string) => element('h3', name, 'gallery-subhead');
 // Tokens: the type scale and hierarchy, spacing, control heights, corners and colours, light and dark side by side.
 function tokenSheet() {
   const types: [string, string][] = [['large-title', text('Large Title', 'Großer Titel')], ['title', text('Title', 'Titel')],
-    ['title-2', text('Title 2', 'Titel 2')], ['title-3', text('Title 3', 'Titel 3')], ['hero-number', '23'], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
+    ['title-2', text('Title 2', 'Titel 2')], ['title-3', text('Title 3', 'Titel 3')], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
     ['body', text('Body', 'Fließtext')], ['control', text('Control', 'Bedienelement')], ['button', text('Large Button', 'Große Taste')],
     ['footnote', text('Footnote', 'Fußnote')], ['section-label', text('Section Label', 'Abschnitt')], ['code', 'npx @bleib/wallet'],
     ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
@@ -101,7 +101,7 @@ function tokenSheet() {
   return [
     heading(text('Type', 'Schrift')), typeScale(types),
     heading(text('Spacing', 'Abstände')), spaceScale(['--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16']),
-    heading(text('Import reveal and scroll edge', 'Import-Moment und Scrollkante')), spaceScale(['--reveal-mark', '--reveal-figure-gap', '--reveal-statement-gap',
+    heading(text('Import reveal and scroll edge', 'Import-Moment und Scrollkante')), spaceScale(['--reveal-mark', '--reveal-statement-gap',
       '--reveal-list-gap', '--scroll-edge']),
     heading(text('Private pill width', 'Breite privater Angaben')), spaceScale(['--private-pill-width']),
     heading(text('Control heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
@@ -221,7 +221,7 @@ function sheetStates() {
     }, cancel);
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
-  // A sheet's next step (restageSheet), as an import ends in its reveal: the mark and title, the hero figure, the count
+  // A sheet's next step (restageSheet), as an import ends in its reveal: the mark and title, the count
   // with its quiet Undo Import, the list, the closing line and the footer change in place, the primary takes focus, and
   // Undo steps back exactly.
   const nextStep = button(text('Show Next Step', 'Nächsten Schritt zeigen'), () => {
@@ -243,10 +243,7 @@ function sheetStates() {
         const undo = quietButton(text('Undo Import', 'Import widerrufen'), () => { dialog.classList.remove('import-reveal'); back(); save.focus(); });
         const glyph = providerIcon('chatgpt');
         glyph.classList.add('reveal-glyph');
-        // The reveal's one hero figure: what the list adds up to, read out as the count's words only.
-        const figure = element('p', '2', 'reveal-figure');
-        figure.setAttribute('aria-hidden', 'true');
-        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph, figure,
+        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph,
           body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealSentences(revealLine(words)), footer: [notNow, primary] });
         dialog.classList.add('import-reveal');
         primary.focus();

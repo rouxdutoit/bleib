@@ -29,10 +29,10 @@ export function describeDialog(shell: HTMLDialogElement, text: string) {
 }
 
 type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string | string[];
-  noteAccessory?: HTMLElement; lead?: Element; figure?: HTMLElement; footer: HTMLElement[] };
+  noteAccessory?: HTMLElement; lead?: Element; footer: HTMLElement[] };
 
 // A sheet that goes on to its next step keeps its frame and changes what it says, as Setup Assistant's pages do: an
-// optional symbol leading the title on its line, the title, an optional hero figure under it, the description (with one
+// optional symbol leading the title on its line, the title, the description (with one
 // quiet control beside it, if any), the closing statement (one sentence per line, with its own quiet control, if any),
 // the scrolling body and the footer. The header is the moment; the list is the last thing before the buttons (loop 3
 // P2-7). It returns the way back to the step before, exactly as it was.
@@ -62,7 +62,7 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
     title = element('div', '', 'sheet-title-row');
     title.append(step.lead, heading);
   }
-  header.replaceChildren(title, ...(step.figure ? [step.figure] : []), row, noteRow);
+  header.replaceChildren(title, row, noteRow);
   shell.setAttribute('aria-describedby', description.id);
   body.replaceChildren(...step.body);
   body.scrollTop = 0;

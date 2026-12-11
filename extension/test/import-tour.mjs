@@ -163,17 +163,17 @@ const memoryChoices = page => page.evaluate(async () => (await chrome.storage.lo
 // list everything they kept, what bleib already had last in each group (loop 3 P1-2), and a line about how AIs should
 // answer is a preference whichever list the AI put it in (loop 3 P2-1).
 const revealExpected = {
-  chatgpt: t => ({ count: t('3 memories, 1 preference', '3 Erinnerungen, 1 Vorliebe'), figure: '4', privateRow: t('I have asthma.', 'Ich habe Asthma.'), groups: {
+  chatgpt: t => ({ count: t('3 memories, 1 preference', '3 Erinnerungen, 1 Vorliebe'), privateRow: t('I have asthma.', 'Ich habe Asthma.'), groups: {
     preferences: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')],
   } }),
-  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), figure: '3', already: 2,
+  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I have asthma.', 'Ich habe Asthma.')],
   } }),
   // Gemini's location setting is a place among the memories, saying where it came from (LOOPFIX 6 finding 25).
-  gemini: t => ({ count: t('2 memories, 3 preferences · 2 already in your bleib', '2 Erinnerungen, 3 Vorlieben · 2 schon in deinem bleib'), figure: '5', already: 2,
+  gemini: t => ({ count: t('2 memories, 3 preferences · 2 already in your bleib', '2 Erinnerungen, 3 Vorlieben · 2 schon in deinem bleib'), already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.'), t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'),
       t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],

@@ -122,13 +122,14 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site 
   const set = shapes[de ? 'de' : 'en'];
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
-  const figure = sheet.locator('.sheet-header > .reveal-figure');
+  const count = async () => (await sheet.locator('.sheet-description-row > p').textContent()).split(' · ')[0]
+    .match(/\d+/gu)?.reduce((total, part) => total + Number(part), 0) ?? 0;
   for (const name of ['mixed', 'json', 'table']) {
     const [text, facts] = set[name];
     await pasteAnswer(page, { locale, provider }, text);
     assert.deepEqual(await rows(sheet), facts, `${locale} ${name}: every fact is a ticked row`);
     assert.equal(await sheet.getByRole('button', { name: t('Show Unread Line', 'Ungelesene Zeile anzeigen') }).count(), 0, `${locale} ${name}: nothing left unread`);
-    assert.equal(await figure.textContent(), String(facts.length));
+    assert.equal(await count(), facts.length);
     assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
     await nothingSaved(page, sheet);
   }
@@ -144,14 +145,14 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site 
   assert.equal(await sheet.getByText(secret).count(), 0, 'the secret is never printed in the reveal');
   await sheet.getByText(t('Looks like a password or key, so bleib leaves it out unless you tick it.',
     'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.'), { exact: true }).waitFor();
-  assert.equal(await figure.textContent(), '1', 'the line bleib left out is not counted');
+  assert.equal(await count(), 1, 'the line bleib left out is not counted');
   await nothingSaved(page, sheet);
 
   // 2 of 5: Show Unread Lines lists the three unticked, and a fixed line ticks itself and counts.
   const [text, facts, unread] = set.partly;
   await pasteAnswer(page, { locale, provider }, text);
   assert.deepEqual(await rows(sheet), facts);
-  assert.equal(await figure.textContent(), '2');
+  assert.equal(await count(), 2);
   const show = sheet.getByRole('button', { name: t('Show Unread Lines', 'Ungelesene Zeilen anzeigen'), exact: true });
   assert.equal(await show.getAttribute('aria-expanded'), 'false');
   const lines = sheet.locator('.import-unread-rows');
@@ -170,11 +171,12 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site 
   assert.equal(await link.isChecked(), false);
   await lines.getByText(t('Remove the link to add this line.', 'Entferne den Link, um diese Zeile hinzuzufügen.'), { exact: true }).waitFor();
   assert.equal(await lines.locator('textarea').nth(1).getAttribute('aria-invalid'), 'true');
-  // Fixing a line ticks it, and the figure follows.
+  // Fixing a line ticks it, and the count follows.
   const fixed = t('I live in Berlin.', 'Ich wohne in Berlin.');
   await lines.locator('textarea').nth(2).fill(fixed);
   assert.equal(await lines.getByRole('checkbox', { name: t(`Add “${fixed}”`, `„${fixed}“ hinzufügen`), exact: true }).isChecked(), true);
-  await page.waitForFunction(() => document.querySelector('dialog.import-reveal .reveal-figure')?.textContent === '3');
+  await page.waitForFunction(() => (document.querySelector('dialog.import-reveal .sheet-description-row > p')?.textContent?.split(' · ')[0]
+    .match(/\d+/gu) ?? []).reduce((total, part) => total + Number(part), 0) === 3);
   await capture(page, locale, 'ap-paste-lines-' + site);
   await page.waitForTimeout(700);
   await nothingSaved(page, sheet);

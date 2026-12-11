@@ -18,7 +18,7 @@ export type RevealItem = { content: string; group: RevealGroup; category: Memory
   // secondary line under it (why it waits, what it differs from), and whether it counts in the hero right now (a line bleib
   // left out for safety counts only once the person ticks it, P2-5).
   control?: HTMLElement; extra?: HTMLElement; counted?: () => boolean; asked?: boolean };
-// What the import's live state lets the caller change: the figure, count and line follow the ticks.
+// What the import's live state lets the caller change: the count follows the ticks.
 export type RevealLive = { refresh(): void; undo?: HTMLButtonElement };
 type Reveal = {
   name: string;
@@ -47,8 +47,8 @@ type Reveal = {
 };
 
 // The peak of an import (founder, 28 Nov): the sheet itself becomes the reveal, drawn as Apple draws a summary moment
-// (Safari's Privacy Report, Health's highlights): the AI's mark leads the title on its line, one hero figure says how much
-// it kept, the count spells it out, and the founder's line is the headline statement, one sentence per line. The list is
+// (Safari's Privacy Report, Health's highlights): the AI's mark leads the title, the count says what it kept,
+// and the founder's line is the headline statement, one sentence per line. The list is
 // the last thing before the footer, which offers switching that AI's Memory off, focused, with Not Now leading. Nothing
 // moves on alone.
 export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Reveal) {
@@ -110,11 +110,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   if (accessories.length > 1) noteAccessory!.append(...accessories);
   const lead = reveal.site ? providerIcon(reveal.site) : undefined;
   lead?.classList.add('reveal-glyph');
-  // The one hero: how much the AI kept, as a figure, with the count spelled out under it. The figure repeats the count,
-  // so assistive tech reads the words only.
-  const figure = element('p', new Intl.NumberFormat(view.language).format(counted().length), 'reveal-figure');
-  figure.setAttribute('aria-hidden', 'true');
-  restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory, lead, figure,
+  restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory, lead,
     body: [output, ...revealGroups(view, reveal.items, reveal.name), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');
@@ -127,7 +123,6 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   reveal.bind?.({ undo, refresh() {
     markCounted();
     paintHeld();
-    figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
     const description = shell.querySelector('.sheet-description-row > p');
     if (description) description.textContent = countText();
   } });

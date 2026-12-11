@@ -25,6 +25,8 @@ Keep the first-run import focused on choosing providers. The optional “Preview
 
 The provider help follows the existing `memory-guide.ts` paths. ChatGPT is Settings → Personalization/Memory, with both saved memories and chat history checked when exposed. Claude is Settings → Memory/Capabilities, with Memory off or Pause memory. Gemini is Personal Intelligence, with Memory off or Past Gemini chats off as exposed. Use the current localized source mapping in the repo. Pay attention to renamed/missing provider controls and provide a link and manual verification. Keep “delete what was saved” separate and user-initiated. The site-style switch is **in progress** for bleib-owned preferences. Provider controls retain native appearance.
 
+The reveal shows its count once in the description; it does not repeat the same number as a separate figure.
+
 ## Keys and states
 
 Tab goes through picker rows or coach controls in reading order, then footer. Return activates a focused choice; in manual paste/custom text area it inserts a newline. For a valid paste use the named review action or Cmd/Ctrl+Return. Escape cancels the active native picker/menu, then a clean owner sheet or dismisses the coach and returns focus to the host editor. Dirty inputs invoke the unsaved changes rule. The host retains Send and text editing. Open the coach without moving focus while typing. Offer Retry for “The chat didn’t open.” or “Your bleib changed. Review your selection again.” “Waiting for {AI}…” and “Checking what’s already in your bleib…” use the inline progress row. Long exact text wraps and scrolls. Lock clears import text, selections and previews, retaining only a valid resume step or nonprivate source metadata.

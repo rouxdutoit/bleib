@@ -16,7 +16,7 @@ export const revealWords = (locale, name) => locale === 'de-DE' ? {
 };
 
 // Measured in the page (founder item 17): the sheet centred in the window, its padding symmetric, header, body and footer
-// on one leading and one trailing edge, the moment centred in order (mark and title, hero figure, count, closing line one
+// on one leading and one trailing edge, the moment centred in order (mark and title, count, closing line one
 // sentence per line), every footer control at one height on one centre line with the primary trailing, and the quiet undo
 // on the count's centre line. Returns a list of problems.
 export function revealIssues() {
@@ -43,11 +43,10 @@ export function revealIssues() {
   }
   const order = parts.map(([, part]) => part?.getBoundingClientRect().top ?? 0);
   if (order.some((top, index) => index && top < order[index - 1])) issues.push('the header, list and footer are out of order');
-  // The moment, centred (reveal polish, 29 Nov): the AI's mark leading the title on its line, one hero figure, the count
+  // The moment, centred: the AI's mark leading the title on its line, the count
   // with its quiet undo beside it, then the founder's line, one sentence per line; the list last before the footer.
   const header = card.querySelector(':scope > .sheet-header');
   const titleRow = header?.querySelector(':scope > .sheet-title-row');
-  const figure = header?.querySelector(':scope > .reveal-figure');
   const description = header?.querySelector(':scope > .sheet-description-row');
   const noteRow = header?.querySelector(':scope > .sheet-note-row');
   const note = noteRow?.querySelector(':scope > .sheet-note');
@@ -73,18 +72,11 @@ export function revealIssues() {
     const [start, end] = [glyph.getBoundingClientRect().left, heading.getBoundingClientRect().right];
     if (!near((start + end) / 2, centre, 1)) issues.push(`the title is ${((start + end) / 2 - centre).toFixed(2)} px off the sheet's centre`);
   }
-  centred(figure, 'hero figure');
   centred(description, 'count');
   centred(note, 'closing line');
-  const sequence = [titleRow, figure, description, noteRow].map(node => node?.getBoundingClientRect());
-  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, figure, count and closing line are out of order');
-  // The figure is the one hero: what every row adds up to, larger than anything else in the sheet.
-  // The reveal is the review (journey loop 4 P1-1): a row bleib left out for safety counts once ticked, a fixed line once added.
-  const listed = card.querySelectorAll('.import-reveal-row:not(.unread):not([data-uncounted])').length +
-    card.querySelectorAll('.import-unread-rows input[type="checkbox"]:checked').length;
-  if (figure && figure.textContent.replace(/\D/gu, '') !== String(listed)) issues.push(`the hero figure reads ${figure.textContent} for ${listed} rows`);
-  if (figure && note && parseFloat(getComputedStyle(figure).fontSize) < 2 * parseFloat(getComputedStyle(note).fontSize)) issues.push('the hero figure does not lead the hierarchy');
-  if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the count');
+  const sequence = [titleRow, description, noteRow].map(node => node?.getBoundingClientRect());
+  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, count and closing line are out of order');
+  if (header?.querySelector('.reveal-figure')) issues.push('the count is repeated as a separate figure');
   // The founder's line is the headline statement: each sentence on its own single line at desktop sizes, German included.
   const lines = note ? [...note.querySelectorAll(':scope > .sheet-note-line')] : [];
   if (note && (!lines.length || lines.some(line => line.textContent.split(/(?<=\.) /u).length > 1))) issues.push('the closing line is not set one sentence per line');
@@ -124,17 +116,16 @@ export function revealIssues() {
 
 // The reveal at the end of a paste import, as the tour drives it: words, count, list, focus, axe and geometry, and that
 // nothing moves on by itself for three seconds.
-export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0 }) {
+export async function checkReveal(page, ai, { locale, provider, count, groups, privateRow, already = 0 }) {
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
   assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), count, 'the reveal counts what came in');
   assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-description-row > p').getAttribute('id'));
   assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
-  // The one hero figure: everything the AI kept, the count's total (reveal polish).
-  if (figure) assert.equal(await sheet.locator('.sheet-header > .reveal-figure').textContent(), figure, 'the reveal’s hero figure');
+  assert.equal(await sheet.locator('.reveal-figure').count(), 0, 'the count appears only once');
   assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), [words.pending], 'the review explains when it saves');
-  // The lines bleib couldn't read keep their own list (fixed there, they count in the figure and the count).
+  // The lines bleib couldn't read keep their own list and count once fixed.
   const listed = await sheet.locator('.sheet-body .grouped-list:not(:has(.import-unread-rows))').evaluateAll(sections => sections.map(section => [
     section.querySelector('.group-heading')?.textContent, [...section.querySelectorAll('.import-reveal-row > .cell-copy')].map(node => node.textContent)]));
   assert.deepEqual(listed, Object.entries(groups).map(([group, items]) => [words.groups[group], items]), 'the reveal lists what came in, grouped as the review');
