@@ -116,7 +116,7 @@
   /* macOS 27's soft scroll edge: how far a scrolling body's content fades out under a fixed header or footer. */
   --scroll-edge: var(--space-6);
   --scroll-edge-top: 0%;
-  /* The reveal's rhythm: title to figure, count to the founder's line, and the extra step before the list. */
+  /* The reveal's rhythm: count to the founder's line, and the extra step before the list. */
   --reveal-statement-gap: var(--space-4);
   --reveal-list-gap: var(--space-2);
   --scroll-edge-bottom: 0%;
@@ -2500,7 +2500,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 /* The quiet line under the statement when bleib left lines out for safety: secondary text with Show, as a footnote. */
 .owner .sheet-note-row :is(.reveal-held-back, .reveal-note-accessories) { display: inline-flex; flex: none; max-inline-size: 100%; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--action-gap); }
 .owner .reveal-held-back[hidden] { display: none; }
-/* In a short window the moment tightens (a smaller figure, closer steps), so the list still shows a run of rows. */
+/* In a short window the moment tightens, so the list still shows a run of rows. */
 @media (max-height: 40rem) {
   :root {
     --reveal-statement-gap: var(--space-3);
