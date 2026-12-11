@@ -40,6 +40,7 @@ async function audit(page, width, name) {
 }
 
 async function desktopBridge(page, home, files) {
+  const unsupported = [];
   await page.exposeFunction('sendOwnerFixture', async data => {
     const { id, data: request } = JSON.parse(data);
     const { action } = request;
@@ -51,7 +52,10 @@ async function desktopBridge(page, home, files) {
       else if (action === 'owner-file') await callOwner(home, {
         action: request.file, passphrase: phrase, path: files[request.file],
       });
-      else throw new Error('Unexpected bridge action');
+      else {
+        unsupported.push(action);
+        throw new Error('Unexpected bridge action');
+      }
       return Buffer.from(JSON.stringify({ id, state: 'owner_ok', value })).toString('base64');
     } catch {
       return Buffer.from(JSON.stringify({ id, state: 'unavailable' })).toString('base64');
@@ -62,6 +66,7 @@ async function desktopBridge(page, home, files) {
       window.bleibOwnerReply(await window.sendOwnerFixture(message));
     } } } };
   });
+  return unsupported;
 }
 
 function ownerNavigation(page) {
@@ -98,20 +103,32 @@ async function auditGerman(page, width, wallet, credential) {
   await audit(page, width, 'Settings and recovery');
   await control('Zurück zu den Einstellungen').click();
   await control('Alles löschen').click();
-  await audit(page, width, 'Typed deletion confirmation');
+  await audit(page, width, 'Deletion confirmation');
   await page.keyboard.press('Escape');
 
   await nav('Dein bleib').click();
   const memory = page.locator('.memory-row').getByRole('button', { name: /^The new tea is mint/ });
   await memory.waitFor();
   await audit(page, width, 'Memories');
-  await memory.press('Enter');
+  // Enter on a selected row opens Edit, so click the row to select it before testing the toolbar.
+  await memory.click();
   await page.getByText('Importiert · OpenClaw', { exact: true }).waitFor();
   const memoryId = await memory.getAttribute('data-memory');
   const original = await wallet.memoryDetail(memoryId);
-  await page.locator('.split-detail').getByRole('button', { name: 'Bearbeiten', exact: true }).press('Enter');
-  const opened = await page.locator('dialog[open]').getByLabel('Erinnerung', { exact: true }).inputValue();
-  assert.equal(opened, original.body, 'Opening Edit with Enter must not alter the memory');
+  const edit = page.locator('.split-detail').getByRole('button', { name: 'Bearbeiten', exact: true });
+  const editor = page.locator('dialog.memory-edit-sheet');
+  const openEdit = async key => {
+    await edit.focus();
+    assert.equal(await edit.evaluate(node => node === document.activeElement), true, 'The Edit button must receive the key');
+    await page.keyboard.press(key);
+    assert.equal(await editor.getByLabel('Erinnerung', { exact: true }).inputValue(), original.body,
+      `Opening Edit with ${key} must preserve the stored memory text`);
+  };
+  await openEdit('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('alertdialog').count(), 0, 'An untouched editor closes without a save prompt');
+  await editor.waitFor({ state: 'detached' });
+  await openEdit('Space');
   await control('Alles aus dem Import von OpenClaw entfernen …').click();
   const removeImport = page.getByRole('alertdialog', { name: 'Alles aus dem Import von OpenClaw entfernen?' });
   await removeImport.getByText(/aus OpenClaw/u).waitFor();
@@ -135,7 +152,7 @@ async function auditGerman(page, width, wallet, credential) {
   await page.getByRole('menuitem', { name: 'Datenexport importieren', exact: true }).click();
   await audit(page, width, 'Data import');
   await page.keyboard.press('Escape');
-  await nav('Sperren').click();
+  await control('Sperren').click();
   await control('Entsperren').waitFor();
   await audit(page, width, 'Native unlock');
   await control('Entsperren').press('Enter');
@@ -159,7 +176,7 @@ async function check(browser, width, colorScheme) {
     wallet.installedClients = () => installedClients(root, []);
     await context.route(/^https?:\/\//, route => route.abort('blockedbyclient'));
     const page = await context.newPage();
-    await desktopBridge(page, home, files);
+    const unsupportedBridgeActions = await desktopBridge(page, home, files);
     await page.goto(ownerPage);
     const nav = ownerNavigation(page);
     const control = name => page.getByRole('button', { name, exact: true });
@@ -246,7 +263,7 @@ async function check(browser, width, colorScheme) {
     await page.locator('.memory-row').first().waitFor();
     await audit(page, width, 'Memories');
     const memory = page.locator('.memory-row').getByRole('button', { name: /^Tastes/ });
-    await memory.press('Enter');
+    await memory.click();
     const details = page.locator('.split-detail');
     await details.getByText('Imported · OpenClaw', { exact: true }).waitFor();
     await details.getByRole('button', { name: 'Edit', exact: true }).press('Enter');
@@ -297,7 +314,18 @@ async function check(browser, width, colorScheme) {
     };
     await (await proposal('I prefer chamomile tea.')).getByRole('button', { name: 'Keep', exact: true }).click();
     await audit(page, width, 'Review queue');
-    await (await proposal('I prefer mint tea.')).getByRole('button', { name: 'Edit', exact: true }).click();
+    const editProposal = (await proposal('I prefer mint tea.')).getByRole('button', { name: 'Edit', exact: true });
+    for (const key of ['Enter', 'Space']) {
+      await editProposal.focus();
+      assert.equal(await editProposal.evaluate(node => node === document.activeElement), true, 'Proposal Edit must receive the key');
+      await page.keyboard.press(key);
+      assert.equal(await dialog().getByLabel('Title', { exact: true }).inputValue(), 'I prefer mint tea.');
+      assert.equal(await dialog().getByLabel('Memory', { exact: true }).inputValue(), 'I prefer mint tea.');
+      if (key === 'Enter') {
+        await page.keyboard.press('Escape');
+        await dialog().waitFor({ state: 'hidden' });
+      }
+    }
     await dialog().getByLabel('Title', { exact: true }).fill('Tea for the next menu');
     await audit(page, width, 'Proposal editor');
     await pop('Keep').click();
@@ -312,36 +340,37 @@ async function check(browser, width, colorScheme) {
 
     await nav('Settings').click();
     await control('AIs and Tools').click();
-    await page.locator('.ai-settings-row').filter({ hasText: 'Fixture AI' }).press('Enter');
-    assert.equal(await page.getByRole('switch', { name: 'Share everyday details automatically' }).count(), 0);
-    await control('Disconnect').click();
-    await control('Disconnected').waitFor();
+    const client = page.locator('.ai-settings-row').filter({ hasText: 'Fixture AI' });
+    await client.press('Enter');
+    const clientDetails = page.getByRole('dialog', { name: 'Fixture AI' });
+    await clientDetails.waitFor();
+    assert.equal(await clientDetails.getByRole('switch').count(), 0);
+    await clientDetails.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    const disconnect = page.getByRole('alertdialog', { name: 'Disconnect Fixture AI?' });
+    await disconnect.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await clientDetails.waitFor({ state: 'detached' });
+    await client.waitFor({ state: 'detached' });
     assert.equal((await wallet.status(credential)).state, 'denied');
     await audit(page, width, 'AI access');
-    await page.keyboard.press('Escape');
 
     await nav('Settings').click();
     await page.locator('[data-settings-link="backup"]').press('Enter');
     await control('Save Recovery Kit…').waitFor();
     await audit(page, width, 'Settings and recovery');
-    await control('Back to Settings').click();
-    await page.locator('[data-settings-link="export"]').press('Enter');
     await control('Export Everything').click();
     await control('Exported').waitFor();
     assert.match(await readFile(files['export-all'], 'utf8'), /Tastes|The new tea is mint/);
-    await control('Back to Settings').click();
-    await page.locator('[data-settings-link="backup"]').press('Enter');
     await control('Back Up Now').click();
     await control('Backup verified').waitFor();
     requireHybridAgeHeader(await readFile(files.backup));
     await control('Back to Settings').click();
     await control('Delete Everything').click();
-    await audit(page, width, 'Typed deletion confirmation');
+    await audit(page, width, 'Deletion confirmation');
     assert.ok(await pop('Delete Everything').isDisabled());
-    await dialog().getByLabel('Type DELETE EVERYTHING').fill('DELETE EVERYTHING');
     await dialog().getByLabel('Passphrase').fill(phrase);
     await pop('Delete Everything').click();
     await control('Unlock').waitFor();
+    assert.deepEqual(unsupportedBridgeActions, [], 'Desktop data deletion must use supported native bridge actions');
     await control('Unlock').press('Enter');
     await nav('Your bleib').click();
     await page.getByText('Your memories will appear here.', { exact: true }).waitFor();
@@ -351,7 +380,7 @@ async function check(browser, width, colorScheme) {
     await nav('Einstellungen').waitFor();
     await audit(page, width, 'Settings and recovery');
     await nav('Dein bleib').click();
-    await page.getByText('Hier findest du deine Erinnerungen.', { exact: true }).waitFor();
+    await page.getByText('Hier erscheinen deine Erinnerungen.', { exact: true }).waitFor();
     await audit(page, width, 'Empty memories');
     workflows++;
     console.log(`${width}px · ${colorScheme} · passed`);
