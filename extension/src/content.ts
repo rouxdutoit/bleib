@@ -326,7 +326,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     attempted = '';
     if (page.state === 'chat' && !emptyDraft(page.editor)) resting();
     tells.show(notification(copy.onFor(providers[site].name)));
-    if (page.state === 'chat' && !emptyDraft(page.editor)) void quietFill(page.editor, draft(page.editor), href);
+    if (page.state !== 'chat') return;
+    const original = typed.read(draft(page.editor));
+    if (original) void quietFill(page.editor, original, href);
   }
   async function offerTurnOn() {
     await tabState.refresh();
@@ -975,6 +977,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         // What the person typed on meanwhile stays where they typed it; bleib's line goes in before it.
         afterInput.settle();
         expected = draft(editor);
+        if (mode === 'automatic' && typed.read(expected) === undefined) return;
         return { ...outcome, ...write };
       } finally { adding = undefined; }
     };
@@ -1977,8 +1980,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));
+        if (message.typedDraft === true) afterInput.settle();
+        const text = current.state === 'chat' ? draft(current.editor) : undefined;
         const ok = matchesChat(message, documentKey) && current.state === 'chat' &&
-          (message.draft === undefined || draft(current.editor) === message.draft || typedOn(current.editor, String(message.draft)));
+          (message.draft === undefined || text === message.draft || typedOn(current.editor, String(message.draft))) &&
+          (message.typedDraft !== true || text !== undefined && typed.read(text) !== undefined);
         return respond({ ok, stableAccount: ok && message.accountCheck === true && stableAccount(message.recipient) });
       }
       return respond({ ok: matchesChat(message, documentKey) && await checkOrInsert(message) });

@@ -457,14 +457,14 @@ async function choice(message: Record<string, unknown>, target: Target) {
   const { mode, include, draft } = message;
   const cancel = mode === 'cancel' || mode === 'dismiss' || mode === 'remove';
   if (mode === 'automatic' && item.defaultAutomatic && (await loadAskPreferences()).askBeforeAdding) return reply('changed');
-  const accountCheck = mode === 'automatic' || mode === 'introduce';
+  const checkDraft = { draft, accountCheck: mode === 'automatic' || mode === 'introduce', typedDraft: mode === 'automatic' };
   if (!cancel && (typeof draft !== 'string' || draft.length > 4096 ||
-      !matchesOfferedDraft(item, draft) || !await activeChat(target, 'chat-check', { draft, accountCheck }))) return reply('changed');
+      !matchesOfferedDraft(item, draft) || !await activeChat(target, 'chat-check', checkDraft))) return reply('changed');
   const generation = releaseGeneration;
   const result = await walletRequest({ action: 'pick', ticket: message.ticket, include, mode }, target);
   if (result.grant_request_id) item.approval = result.grant_request_id;
   if (result.state !== 'released') return result;
-  if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft, accountCheck }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
+  if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', checkDraft, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
   if (result.undo) remember(result.undo, target);
   if (result.alwaysOffer) remember(result.alwaysOffer.ticket, target);
   rememberReceipt(result.receipt_id, target);
