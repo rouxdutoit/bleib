@@ -14,12 +14,11 @@ function link(label: string, path: string, site: URL) {
 }
 
 function availability(lang: Lang, site: URL) {
-  const firefox = link('Firefox Add-ons', INSTALL.firefoxStoreUrl, site);
   const npm = link('@bleib/wallet', INSTALL.walletCli.url, site);
   const timeline = link(lang === 'de' ? 'Entwicklungsfahrplan' : 'Development timeline', routes.developers[lang] + '#roadmap', site);
   const status = lang === 'de'
-    ? `Version ${INSTALL.firefoxVersion} gibt es bei ${firefox}. Das Befehlszeilenprogramm ${npm} (${INSTALL.walletCli.version}) gibt es auf npm: npx @bleib/wallet. Chrome, Edge und das Firefox-Update auf 0.10.x sind in Prüfung. Mehr im ${timeline}.`
-    : `Version ${INSTALL.firefoxVersion} is available on ${firefox}. Run npx @bleib/wallet for the command-line tool ${npm} (${INSTALL.walletCli.version}) on npm. Chrome, Edge and the Firefox 0.10.x update are in review. See the ${timeline}.`;
+    ? `Die erste öffentliche Version von bleib (0.10.x) ist für Chrome, Edge und Firefox in Prüfung. Das Befehlszeilenprogramm ${npm} (${INSTALL.walletCli.version}) gibt es auf npm. Mit npx @bleib/wallet siehst du die verfügbaren Befehle. Es verbindet KI-Apps mit bleib, sobald die Browser-Erweiterung in Version 0.10 installiert ist. Mehr im ${timeline}.`
+    : `bleib 0.10.x, the first public release, is in review for Chrome, Edge and Firefox. The ${npm} command-line tool (${INSTALL.walletCli.version}) is on npm. Run npx @bleib/wallet to see its commands. It connects AI apps to bleib once the 0.10 browser extension is installed. See the ${timeline}.`;
   return `${status} ${releaseUpdated[lang]}`;
 }
 

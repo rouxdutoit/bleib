@@ -1,4 +1,4 @@
-import { GITHUB_URL, releaseUpdated, t, type Lang, type RouteKey } from './strings';
+import { GITHUB_URL, releaseUpdated, type Lang, type RouteKey } from './strings';
 import type { IconName } from '../components/icons';
 import { memoryComparison, type Comparison } from './comparison';
 import { INSTALL } from '../config/install';
@@ -6,7 +6,7 @@ import { INSTALL } from '../config/install';
 const walletCommands = [
   'npx @bleib/wallet',
   ...['claude-desktop', 'claude-code', 'codex', 'cursor', 'gemini'].map(
-    (app) => `npx @bleib/wallet connect ${app} --browser firefox`,
+    (app) => `npx @bleib/wallet connect ${app}`,
   ),
 ];
 
@@ -160,7 +160,7 @@ const en: Docs = {
     description: 'Keep your memory on your device and share only what each request needs.',
     intro: [
       'bleib keeps your memory on your device. Each AI gets only what it needs for the request.',
-      'You can install bleib for Firefox today. See [Works with](/works-with/) for the current browser and command-line options.',
+      'See [Works with](/works-with/) for browser requirements and the status of the first public release.',
       releaseUpdated.en,
     ],
     hub: [
@@ -242,15 +242,19 @@ const en: Docs = {
     visual: 'portability',
     description: 'Use your memory in ChatGPT, Claude and Gemini.',
     intro: [
-      `bleib ${INSTALL.firefoxVersion} is available for Firefox on your computer. The Chrome and Edge extensions and the Firefox 0.10.x update are in review.`,
+      'bleib 0.10.x will be the first public release of the browser extension.',
       releaseUpdated.en,
     ],
-    cta: { label: t('en').hero.getFirefox, href: INSTALL.firefoxStoreUrl },
     sections: [
       {
         h: 'Browser extension',
         blocks: [
-          { p: 'The extension works in Firefox 140 or later. To use passkeys, you need Firefox 150 or later.' },
+          { rows: [
+            { k: 'Chrome', v: '116 or later · In review' },
+            { k: 'Edge', v: '116 or later · In review' },
+            { k: 'Firefox', v: '140 or later · In review' },
+          ] },
+          { p: 'To use passkeys in Firefox, you need version 150 or later.' },
           {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
@@ -264,7 +268,7 @@ const en: Docs = {
       {
         h: 'AI apps on your computer',
         blocks: [
-          { p: `The bleib command-line tool (${INSTALL.walletCli.version}) is on npm. It connects Claude Desktop, Claude Code, Codex CLI, Cursor and Gemini CLI to your browser wallet. bleib asks before sharing for each new connection.` },
+          { p: `The bleib command-line tool (${INSTALL.walletCli.version}) is on npm. Once you have the 0.10 browser extension installed, it connects Claude Desktop, Claude Code, Codex CLI, Cursor and Gemini CLI to your browser wallet. bleib asks before sharing for each new connection.` },
           { p: 'See [Developers](/developers/#cli) for the commands and setup steps.' },
         ],
       },
@@ -334,7 +338,7 @@ const en: Docs = {
     sections: [
       {
         h: 'Connecting AI',
-        blocks: [{ p: 'AI apps on your computer use the Model Context Protocol (MCP) to connect to your browser wallet. The [bleib command-line tool](/developers/#cli) is available on npm.' }],
+        blocks: [{ p: 'AI apps on your computer use the Model Context Protocol (MCP) to connect to your browser wallet. The [bleib command-line tool](/developers/#cli) is available on npm and requires the 0.10 browser extension.' }],
       },
       {
         h: 'Storing your memory',
@@ -403,11 +407,12 @@ const en: Docs = {
         blocks: [
           { p: 'Wave 1 covers the browser extensions, encrypted sync between them and the command-line tool.' },
           { rows: [
-            { k: 'Released', v: `Firefox extension ${INSTALL.firefoxVersion} on Firefox Add-ons since 6 December. Command-line tool ${INSTALL.walletCli.version} on npm.` },
-            { k: 'In review', v: 'Version 0.10.x for the Chrome Web Store and Microsoft Edge Add-ons, plus the 0.10.x update for Firefox.' },
+            { k: 'In review', v: 'bleib 0.10.x for Chrome, Edge and Firefox, the first public release.' },
+            { k: 'Released', v: `Command-line tool ${INSTALL.walletCli.version} on npm.` },
             { k: 'Next', v: 'Encrypted sync between browser extensions.' },
             { k: 'Later', v: 'Wave 2 brings the ChatGPT app, the hosted wallet at my.bleib.dev and plugins for other AI apps. Phone access comes later.' },
           ] },
+          { p: 'An early preview (0.9.13) is still listed on Firefox Add-ons until the update is approved, so wait for 0.10 because neither version can open wallets or backups created by the other.' },
         ],
       },
       {
@@ -415,9 +420,9 @@ const en: Docs = {
         h: 'Connect AI apps on your computer',
         blocks: [
           { refs: [{ name: '@bleib/wallet on npm', href: INSTALL.walletCli.url, v: `Version ${INSTALL.walletCli.version}. Requires Node.js 22.12 or newer.` }] },
-          { p: 'Run the first command to see what the tool can do. To connect an installed AI app, open bleib in Firefox and choose Settings → AIs and Tools → Connect an app.' },
+          { p: 'Run the first command to see what the tool can do. To connect an installed AI app, you need the 0.10 browser extension. Open bleib and choose Settings → AIs and Tools → Connect an app.' },
           { commands: walletCommands },
-          { p: 'Run the command for your app. Paste the connection code into bleib and confirm the connection. Allow the browser permission and restart the AI app. bleib asks before sharing for each new connection.' },
+          { p: 'Run the command shown in bleib for your app. It includes the options your browser needs. Paste the connection code into bleib and confirm the connection. Allow the browser permission and restart the AI app. bleib asks before sharing for each new connection.' },
         ],
       },
       {
@@ -491,7 +496,7 @@ const en: Docs = {
     description: 'bleib is free and open source.',
     intro: ['bleib is free and open source.'],
     sections: [
-      { h: 'What you can use', blocks: [{ p: 'The Firefox extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: releaseUpdated.en }] },
+      { h: 'What’s free', blocks: [{ p: 'The browser extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: releaseUpdated.en }] },
     ],
   },
   privacy: {
@@ -551,7 +556,7 @@ const en: Docs = {
   appPrivacy: {
     title: 'App privacy',
     description: 'How bleib and its browser extension handle your memory.',
-    intro: ['Your memory is encrypted on your device, and you choose what each AI gets. The bleib browser extension is available for Firefox. It has no bleib account, telemetry, analytics or automatic crash reporting. See [Security](/security/) for how encryption, passkeys, receipts and backups work.'],
+    intro: ['Your memory is encrypted on your device, and you choose what each AI gets. The bleib browser extension has no bleib account, telemetry, analytics or automatic crash reporting. See [Security](/security/) for how encryption, passkeys, receipts and backups work.'],
     sections: [
       {
         h: 'In short',
@@ -680,7 +685,7 @@ const en: Docs = {
       { h: 'Operator', blocks: [{ address: OPERATOR }] },
       { h: 'Contact', blocks: [{ address: ['Email hello@bleib.dev', 'Telephone +49 162 7850608'] }] },
       { h: 'Responsible for content', blocks: [{ p: 'Under § 18(2) MStV.' }, { address: OPERATOR }] },
-      { h: 'About bleib', blocks: [{ p: 'bleib is free and open source. The [Firefox extension and command-line tool](/works-with/) are available now. bleib is licensed under AGPL-3.0-or-later. The file format, specification and SDK are under Apache-2.0. Open-source software and models in bleib are credited on the Developers page.' }, { p: releaseUpdated.en }] },
+      { h: 'About bleib', blocks: [{ p: 'bleib is free and open source. See [Works with](/works-with/) for browser requirements and release status. bleib is licensed under AGPL-3.0-or-later. The file format, specification and SDK are under Apache-2.0. Open-source software and models in bleib are credited on the Developers page.' }, { p: releaseUpdated.en }] },
     ],
   },
 };
@@ -775,7 +780,7 @@ const de: Docs = {
     description: 'Dein Gedächtnis bleibt auf deinem Gerät. Du teilst nur, was die KI für die Anfrage braucht.',
     intro: [
       'bleib bewahrt dein Gedächtnis auf deinem Gerät auf. Jede KI bekommt nur das, was sie für die jeweilige Anfrage braucht.',
-      'Du kannst bleib schon in Firefox installieren. Unter [Kompatibilität](/de/kompatibilitaet/) findest du den aktuellen Stand für Browser und die Befehlszeile.',
+      'Unter [Kompatibilität](/de/kompatibilitaet/) erfährst du, welche Browser bleib unterstützt und wie weit die erste öffentliche Version ist.',
       releaseUpdated.de,
     ],
     hub: [
@@ -857,15 +862,19 @@ const de: Docs = {
     visual: 'portability',
     description: 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
     intro: [
-      `bleib ${INSTALL.firefoxVersion} gibt es für Firefox auf dem Computer. Die Erweiterungen für Chrome und Edge und das Firefox-Update auf 0.10.x sind in Prüfung.`,
+      'Mit bleib 0.10.x erscheint die erste öffentliche Version der Browser-Erweiterung.',
       releaseUpdated.de,
     ],
-    cta: { label: t('de').hero.getFirefox, href: INSTALL.firefoxStoreUrl },
     sections: [
       {
         h: 'Browser-Erweiterung',
         blocks: [
-          { p: 'Die Erweiterung läuft ab Firefox 140. Für Passkeys brauchst du Firefox 150 oder neuer.' },
+          { rows: [
+            { k: 'Chrome', v: 'Ab Version 116 · In Prüfung' },
+            { k: 'Edge', v: 'Ab Version 116 · In Prüfung' },
+            { k: 'Firefox', v: 'Ab Version 140 · In Prüfung' },
+          ] },
+          { p: 'Für Passkeys brauchst du Firefox 150 oder neuer.' },
           {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
@@ -879,7 +888,7 @@ const de: Docs = {
       {
         h: 'KI-Apps auf deinem Rechner',
         blocks: [
-          { p: `Das Befehlszeilenprogramm von bleib gibt es in Version ${INSTALL.walletCli.version} auf npm. Es verbindet Claude Desktop, Claude Code, Codex CLI, Cursor und Gemini CLI mit deinem Browser-Wallet. Bei jeder neuen Verbindung fragt bleib vor dem Teilen nach.` },
+          { p: `Das Befehlszeilenprogramm von bleib gibt es in Version ${INSTALL.walletCli.version} auf npm. Sobald du die Browser-Erweiterung in Version 0.10 installiert hast, verbindet es Claude Desktop, Claude Code, Codex CLI, Cursor und Gemini CLI mit deinem Browser-Wallet. Bei jeder neuen Verbindung fragt bleib vor dem Teilen nach.` },
           { p: 'Die Befehle und die Anleitung findest du unter [Für Entwickler](/de/entwickler/#cli).' },
         ],
       },
@@ -949,7 +958,7 @@ const de: Docs = {
     sections: [
       {
         h: 'KI verbinden',
-        blocks: [{ p: 'KI-Apps auf deinem Rechner greifen über das Model Context Protocol (MCP) auf dein Browser-Wallet zu. Das [Befehlszeilenprogramm von bleib](/de/entwickler/#cli) gibt es auf npm.' }],
+        blocks: [{ p: 'KI-Apps auf deinem Rechner greifen über das Model Context Protocol (MCP) auf dein Browser-Wallet zu. Das [Befehlszeilenprogramm von bleib](/de/entwickler/#cli) gibt es auf npm. Es braucht die Browser-Erweiterung in Version 0.10.' }],
       },
       {
         h: 'Dein Gedächtnis speichern',
@@ -1018,11 +1027,12 @@ const de: Docs = {
         blocks: [
           { p: 'Zur ersten Welle gehören die Browser-Erweiterungen, der verschlüsselte Abgleich zwischen ihnen und das Befehlszeilenprogramm.' },
           { rows: [
-            { k: 'Veröffentlicht', v: `Die Erweiterung für Firefox (${INSTALL.firefoxVersion}) gibt es seit dem 6. Dezember bei Firefox Add-ons. Das Befehlszeilenprogramm (${INSTALL.walletCli.version}) gibt es auf npm.` },
-            { k: 'In Prüfung', v: 'Version 0.10.x für den Chrome Web Store und Microsoft Edge Add-ons sowie das Firefox-Update auf 0.10.x.' },
+            { k: 'In Prüfung', v: 'bleib 0.10.x für Chrome, Edge und Firefox, die erste öffentliche Version.' },
+            { k: 'Veröffentlicht', v: `Befehlszeilenprogramm ${INSTALL.walletCli.version} auf npm.` },
             { k: 'Als Nächstes', v: 'Verschlüsselter Abgleich zwischen den Browser-Erweiterungen.' },
             { k: 'Später', v: 'In der zweiten Welle folgen die ChatGPT-App, das Online-Wallet unter my.bleib.dev und Plugins für weitere KI-Apps. Der Zugriff vom Handy kommt später.' },
           ] },
+          { p: 'Bis das Update freigegeben ist, bleibt eine frühe Vorschau (0.9.13) bei Firefox Add-ons gelistet, doch warte auf 0.10, weil Wallets und Sicherungen zwischen den beiden Versionen nicht kompatibel sind.' },
         ],
       },
       {
@@ -1030,9 +1040,9 @@ const de: Docs = {
         h: 'KI-Apps auf deinem Rechner verbinden',
         blocks: [
           { refs: [{ name: '@bleib/wallet auf npm', href: INSTALL.walletCli.url, v: `Version ${INSTALL.walletCli.version}. Du brauchst Node.js 22.12 oder neuer.` }] },
-          { p: 'Der erste Befehl zeigt dir, was das Programm kann. Um eine installierte KI-App zu verbinden, öffne bleib in Firefox und wähle Einstellungen → KIs und Programme → App verbinden.' },
+          { p: 'Der erste Befehl zeigt dir, was das Programm kann. Um eine installierte KI-App zu verbinden, brauchst du die Browser-Erweiterung in Version 0.10. Öffne bleib und wähle Einstellungen → KIs und Programme → App verbinden.' },
           { commands: walletCommands },
-          { p: 'Führe den Befehl für deine App aus. Füge den Verbindungscode in bleib ein und bestätige die Verbindung. Erlaube den Zugriff im Browser und starte die KI-App neu. Bei jeder neuen Verbindung fragt bleib vor dem Teilen nach.' },
+          { p: 'Führe den Befehl aus, den bleib für deine App anzeigt. Er enthält die passenden Optionen für deinen Browser. Füge den Verbindungscode in bleib ein und bestätige die Verbindung. Erlaube den Zugriff im Browser und starte die KI-App neu. Bei jeder neuen Verbindung fragt bleib vor dem Teilen nach.' },
         ],
       },
       {
@@ -1106,7 +1116,7 @@ const de: Docs = {
     description: 'bleib ist kostenlos und quelloffen.',
     intro: ['bleib ist kostenlos und quelloffen.'],
     sections: [
-      { h: 'Was du nutzen kannst', blocks: [{ p: 'Die Firefox-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: releaseUpdated.de }] },
+      { h: 'Was kostenlos ist', blocks: [{ p: 'Die Browser-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: releaseUpdated.de }] },
     ],
   },
   privacy: {
@@ -1166,7 +1176,7 @@ const de: Docs = {
   appPrivacy: {
     title: 'Datenschutz in der App',
     description: 'Wie bleib und die Browser-Erweiterung mit deinem Gedächtnis umgehen.',
-    intro: ['Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und du bestimmst, was jede KI bekommt. Die Browser-Erweiterung gibt es für Firefox. Sie kommt ohne bleib-Konto, Telemetrie, Nutzungsanalyse und automatische Absturzberichte aus. Wie Verschlüsselung, Passkeys, Belege und Sicherungen funktionieren, steht unter [Sicherheit](/de/sicherheit/).'],
+    intro: ['Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und du bestimmst, was jede KI bekommt. Die Browser-Erweiterung kommt ohne bleib-Konto, Telemetrie, Nutzungsanalyse und automatische Absturzberichte aus. Wie Verschlüsselung, Passkeys, Belege und Sicherungen funktionieren, steht unter [Sicherheit](/de/sicherheit/).'],
     sections: [
       {
         h: 'Kurz gesagt',
@@ -1295,7 +1305,7 @@ const de: Docs = {
       { h: 'Anbieter', blocks: [{ address: OPERATOR_DE }] },
       { h: 'Kontakt', blocks: [{ address: ['E-Mail hello@bleib.dev', 'Telefon +49 162 7850608'] }] },
       { h: 'Verantwortlich für den Inhalt', blocks: [{ p: 'Nach § 18 Abs. 2 MStV.' }, { address: OPERATOR_DE }] },
-      { h: 'Über bleib', blocks: [{ p: 'bleib ist kostenlos und quelloffen. Die [Firefox-Erweiterung und das Befehlszeilenprogramm](/de/kompatibilitaet/) sind verfügbar. bleib steht unter AGPL-3.0-or-later. Dateiformat, Spezifikation und SDK stehen unter Apache-2.0. Open-Source-Software und Modelle in bleib sind auf der Seite „Für Entwickler“ genannt.' }, { p: releaseUpdated.de }] },
+      { h: 'Über bleib', blocks: [{ p: 'bleib ist kostenlos und quelloffen. Unter [Kompatibilität](/de/kompatibilitaet/) findest du die Browser-Anforderungen und den Stand der Veröffentlichung. bleib steht unter AGPL-3.0-or-later. Dateiformat, Spezifikation und SDK stehen unter Apache-2.0. Open-Source-Software und Modelle in bleib sind auf der Seite „Für Entwickler“ genannt.' }, { p: releaseUpdated.de }] },
     ],
   },
 };

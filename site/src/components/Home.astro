@@ -13,8 +13,8 @@ interface Props { lang: Lang }
 const { lang } = Astro.props;
 const startLabel = INSTALL.launched
   ? (lang === 'de' ? 'Loslegen' : 'Get started')
-  : t(lang).hero.getFirefox;
-const startHref = INSTALL.launched ? routes.how[lang] : INSTALL.firefoxStoreUrl;
+  : (lang === 'de' ? 'So funktioniert bleib' : 'See how it works');
+const startHref = INSTALL.launched ? routes.how[lang] : '#memory-import';
 const providers = ['ChatGPT', 'Claude', 'Gemini'];
 const copy = lang === 'de' ? {
   openingLead: 'Wem gehört',
@@ -28,7 +28,6 @@ const copy = lang === 'de' ? {
   closingTail: 'gehört dir.',
   closingNote: 'Kostenlos und quelloffen.',
   closingAction: 'Wo funktioniert bleib?',
-  closingCompatibility: 'In Firefox auf dem Computer',
 } : {
   openingLead: 'Who owns',
   openingTail: 'your AI memory?',
@@ -40,7 +39,6 @@ const copy = lang === 'de' ? {
   closingTail: '',
   closingNote: 'Free and open source.',
   closingAction: 'See where bleib works',
-  closingCompatibility: 'In Firefox on your computer',
 };
 ---
 
@@ -75,7 +73,7 @@ const copy = lang === 'de' ? {
         : <>
           <CtaButton primary class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>
           <div class="restart-closing-works">
-            <span id="closing-compatibility">{copy.closingCompatibility}</span>
+            <span id="closing-compatibility">{t(lang).hero.eyebrow}</span>
             <ul role="list" aria-labelledby="closing-compatibility">
               {providers.map((name) => <li><ProviderLogo {name} {lang} size={14} /> {name}</li>)}
             </ul>

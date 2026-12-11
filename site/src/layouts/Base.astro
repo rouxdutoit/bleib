@@ -121,13 +121,11 @@ const pageSchema = {
                 license: 'https://spdx.org/licenses/AGPL-3.0-or-later.html',
                 applicationCategory: 'BrowserApplication',
                 applicationSubCategory: lang === 'de' ? 'Browser-Erweiterung' : 'Browser extension',
-                runtimePlatform: 'Firefox 140+',
+                runtimePlatform: 'Chrome 116+, Edge 116+, Firefox 140+',
                 softwareRequirements: lang === 'de'
-                  ? 'Firefox ab Version 140 auf einem Computer. Für Passkeys brauchst du Firefox 150 oder neuer.'
-                  : 'Firefox 140 or later on a computer. Passkeys require Firefox 150 or later.',
-                softwareVersion: INSTALL.firefoxVersion,
-                downloadUrl: INSTALL.firefoxStoreUrl,
-                creativeWorkStatus: s.hero.status,
+                  ? 'Chrome oder Edge ab Version 116 oder Firefox ab Version 140 auf einem Computer. Für Passkeys in Firefox brauchst du Version 150 oder neuer.'
+                  : 'Chrome or Edge 116 or later, or Firefox 140 or later, on a computer. Using passkeys in Firefox requires version 150 or later.',
+                ...(!INSTALL.launched && { creativeWorkStatus: s.hero.status }),
                 publisher: { '@id': new URL('/#organization', site).href },
               },
               {
