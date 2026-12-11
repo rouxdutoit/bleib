@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Encrypter, generateX25519Identity, identityToRecipient as ageRecipient } from 'age-encryption';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { generateHybridIdentity, hybridFileRequired, hybridIdentityRequired, hybridWalletRequired, parseRecoveryKit, unseal } from '../src/age.js';
+import { generateHybridIdentity, hybridFileRequired, hybridIdentityRequired, oldTestWallet, parseRecoveryKit, unseal } from '../src/age.js';
 import { parseEnvelope } from '../src/crypto.js';
 import { callOwner, startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
@@ -100,7 +100,7 @@ it.each([false, true])('rejects a classical desktop wallet before prompts, backg
   const path = join(home, 'identity.json');
   const classicalEnvelope = { ...await readEnvelope(), version: 1, recipient, identity: '00'.repeat(74) };
   await writeFile(path, JSON.stringify(classicalEnvelope));
-  await expect(desktop(home, cli, background)).rejects.toThrow(hybridWalletRequired);
+  await expect(desktop(home, cli, background)).rejects.toThrow(oldTestWallet);
   expect(mocks.read).not.toHaveBeenCalled();
   expect(mocks.phrase).not.toHaveBeenCalled();
   expect(mocks.host).not.toHaveBeenCalled();

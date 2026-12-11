@@ -3,6 +3,12 @@ import { Decrypter, Encrypter, generateHybridIdentity, identityToRecipient as ag
 import { UserError } from './domain.js';
 
 export class HybridFormatError extends UserError {}
+export class OldTestFormatError extends HybridFormatError {}
+export const oldTestWallet = 'This wallet was made by an older test version of bleib and cannot be opened here; start a new wallet in a different folder and your old files will be left untouched.';
+export const oldTestBackup = {
+  en: 'This backup was made by an older test version of bleib and cannot be opened here; start a new wallet in a different folder and your old files will be left untouched.',
+  de: 'Diese Sicherung wurde mit einer älteren Testversion von bleib erstellt und kann hier nicht geöffnet werden; erstelle ein neues bleib in einem anderen Ordner, deine alten Dateien bleiben unverändert.',
+} as const;
 export const hybridRecipientRequired = 'Use a bleib encryption recipient that starts with age1pq1.';
 export const hybridFileRequired = 'Choose a bleib encrypted file with one hybrid recipient.';
 export const hybridWalletRequired = 'Open a bleib wallet that uses hybrid encryption.';
@@ -48,6 +54,14 @@ export async function identityToRecipient(identity: string) {
 const headerLimit = 2048;
 const hybridHeader = /^age-encryption\.org\/v1\n-> mlkem768x25519 [A-Za-z0-9+/]{1494}\n[A-Za-z0-9+/]{43}\n--- [A-Za-z0-9+/]{43}\n/u;
 const headerDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+const classicalHeader = /^age-encryption\.org\/v1\n-> X25519 [A-Za-z0-9+/]{43}\n[A-Za-z0-9+/]{43}\n--- [A-Za-z0-9+/]{43}\n/u;
+
+// Only recognize the old single-recipient format; mixed or malformed files retain the normal refusal.
+export function rejectOldTestBackup(ciphertext: Uint8Array, language: 'en' | 'de' = 'en') {
+  if (classicalHeader.test(headerDecoder.decode(ciphertext.subarray(0, headerLimit)))) {
+    throw new OldTestFormatError(oldTestBackup[language]);
+  }
+}
 
 export function requireHybridAgeHeader(ciphertext: Uint8Array) {
   if (!hybridHeader.test(headerDecoder.decode(ciphertext.subarray(0, headerLimit)))) {

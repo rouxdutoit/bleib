@@ -82,7 +82,7 @@ async function registerHost(root: string, runtime: string, browser: McpBrowser, 
 
 // Checks an existing connection key without changing it: a private regular file of the user's with a valid key.
 // A missing key passes, and undefined comes back.
-async function checkConnectionKey(path: string) {
+export async function checkConnectionKey(path: string) {
   const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return undefined;
     throw error;
@@ -247,7 +247,7 @@ export type CodexLeftover = { reason: 'missing' | 'broken'; server: string; file
 export type UninstallResult = { removed: string[]; registry: boolean; leftovers?: CodexLeftover[] };
 
 // A manifest bleib wrote for this browser: its name, description and launcher in bleib's connector folder.
-async function ownManifest(file: string, root: string, browser: McpBrowser) {
+export async function ownManifest(file: string, root: string, browser: McpBrowser) {
   const info = await lstat(file).catch(() => undefined);
   if (!info?.isFile()) return false;
   try {

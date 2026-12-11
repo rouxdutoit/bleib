@@ -32,7 +32,7 @@ Run `bleib connect claude-code` in the same environment as Claude Code. Running 
 
 Apps on the same computer account can act for one another: an app that runs commands could use another app’s connection. Keep apps that run commands, like Claude Code, Codex, Cursor and Gemini CLI, on Ask.
 
-If an app can’t reach bleib, run `bleib doctor`. It reads your settings without changing anything. Each line marked Check names the one command that fixes it, such as running `bleib connect <app>` again after a Node.js update.
+If an app can’t reach bleib, run `bleib doctor`. It reads your settings without changing anything. Each line marked Check explains what to do and names a command when one can help; some problems need a manual step first.
 
 `bleib connect codex` also lets Codex use bleib's three tools without asking. bleib asks you before Codex sees anything, unless you chose Always Add for Codex. It always asks before sharing private details like health or money. To remove both, run `bleib disconnect codex` with the same browser option you used to connect.
 

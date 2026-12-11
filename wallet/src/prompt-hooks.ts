@@ -8,9 +8,10 @@ import { codingClient, type CodingClient } from './mcp-protocol.js';
 import { sha256 } from './primitives.js';
 import { ruleCandidate } from './rule-learning.js';
 import { shownPath } from './shown-path.js';
+import { claudeCodeConfigOverride } from './setup.js';
 
 const clientHooks = {
-  'claude-code': ['.claude/settings.json', 'UserPromptSubmit', 'session_id'],
+  'claude-code': ['settings.json', 'UserPromptSubmit', 'session_id'],
   // In Codex's own folder, next to its config.toml.
   codex: ['hooks.json', 'UserPromptSubmit', 'session_id'],
   cursor: ['.cursor/hooks.json', 'beforeSubmitPrompt', 'conversation_id'],
@@ -23,10 +24,11 @@ function shellArgument(value: string) {
   return '"' + value + '"';
 }
 
-// Where an app reads its prompt hooks: Codex in $CODEX_HOME (default ~/.codex), the others under the home folder.
+// Claude Code and Codex both read hooks from their selected profile folders.
 export async function promptHookFile(client: CodingClient, home: string) {
   const [file] = clientHooks[client];
-  const folder = client === 'codex' ? await codexHome(home) : home;
+  const folder = client === 'codex' ? await codexHome(home)
+    : client === 'claude-code' ? claudeCodeConfigOverride() ?? join(home, '.claude') : home;
   return { folder, file, path: join(folder, file) };
 }
 

@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { HybridFormatError, hybridIdentityRequired, parseRecoveryKit, recoveryKitLimit } from './age.js';
+import { HybridFormatError, hybridIdentityRequired, parseRecoveryKit, recoveryKitLimit, rejectOldTestBackup } from './age.js';
 import { backupLimit } from './backup.js';
 import { UserError } from './domain.js';
 import { hasWallet, missing, publish, requirePrivateHome, Store } from './store.js';
@@ -66,8 +66,9 @@ export async function readRecoveryKitFile(path: string, language: 'en' | 'de' = 
 
 export async function restoreBackupFile(home: string, backup: string, kit: string, passphrase: string, language: 'en' | 'de' = 'en') {
   if (await hasWallet(home)) throw new UserError('Restore your backup in a new bleib.');
-  const identity = await readRecoveryKitFile(kit, language);
   const ciphertext = await readLocalFile(backup, backupLimit);
+  rejectOldTestBackup(ciphertext, language);
+  const identity = await readRecoveryKitFile(kit, language);
   await mkdir(home, { mode: 0o700, recursive: true });
   await requirePrivateHome(home);
   const release = await acquireWriterLock(await realpath(home));

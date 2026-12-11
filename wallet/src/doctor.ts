@@ -3,7 +3,9 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { appSettingsFile, bleibEntryCommand, codexConnectorEntries, readAppSettings, type ExtensionServer } from './client-connect.js';
 import { callOwner } from './daemon.js';
-import { connectorArgs, hostRegistration } from './mcp-install.js';
+import { OldTestFormatError } from './age.js';
+import { parseEnvelope } from './crypto.js';
+import { checkConnectionKey, connectorArgs, hostRegistration, ownManifest } from './mcp-install.js';
 import { mcpClients, mcpHost, type McpBrowser, type McpClient } from './mcp-protocol.js';
 import { isOwnPromptHook } from './prompt-hooks.js';
 import { shownPath } from './shown-path.js';
@@ -46,9 +48,8 @@ async function edgeId(files: string[]) {
       const origins = (JSON.parse(await readFile(file, 'utf8')) as { allowed_origins?: unknown }).allowed_origins;
       const id = Array.isArray(origins) ? /^chrome-extension:\/\/([a-p]{32})\/$/u.exec(String(origins[0]))?.[1] : undefined;
       if (id) return id;
-    } catch { /* not readable: the literal placeholder stands in */ }
+    } catch { /* a different registration may still hold the ID */ }
   }
-  return '<id>';
 }
 
 async function reachable(file: string) {
@@ -65,9 +66,19 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
   const shown = (path: string) => shownPath(path, userHome);
 
   // The wallet. In the pilot the browser keeps it, so no wallet here isn't a fault.
-  const walletReady = await initialized(home).catch(() => false);
-  lines.push(walletReady ? `${ok}Your bleib is set up in ${shown(home)}.`
-    : `${none}There’s no bleib in ${shown(home)}. If yours is in another folder, add --home <folder>.`);
+  let walletReady = await initialized(home).catch(() => false);
+  if (walletReady) {
+    try {
+      parseEnvelope(await readFile(join(home, 'identity.json'), 'utf8'));
+      lines.push(`${ok}Your bleib is set up in ${shown(home)}.`);
+    } catch (error) {
+      walletReady = false;
+      lines.push(error instanceof OldTestFormatError ? `${check}${error.message}`
+        : `${check}bleib can’t read the wallet in ${shown(home)}; check the wallet files, as no single command can repair them.`);
+    }
+  } else {
+    lines.push(`${none}There’s no bleib in ${shown(home)}. If yours is in another folder, add --home <folder>.`);
+  }
   if (walletReady) {
     let status: string | undefined;
     try {
@@ -86,7 +97,13 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
     const registration = hostRegistration(browser, userHome, platform, env.XDG_CONFIG_HOME);
     return 'files' in registration ? registration.files : [];
   };
-  const edgeFlags = ` --browser edge --extension-id ${await edgeId(manifests('edge'))}`;
+  const edge = await edgeId(manifests('edge'));
+  const repair = (client: McpClient, browser: McpBrowser, extra = '') => {
+    if (browser === 'edge' && !edge) return `Find the Edge extension ID in bleib, then run bleib connect ${client} --browser edge${extra} ` +
+      'with --extension-id followed by that ID; no single command can fix this before you have it.';
+    const flags = browser === 'edge' ? ` --browser edge --extension-id ${edge}` : browser === 'firefox' ? ' --browser firefox' : '';
+    return `Run bleib connect ${client}${flags}${extra}.`;
+  };
   const paths = (env.PATH ?? '').split(delimiter).filter(Boolean);
 
   // The apps first, so a browser line can name an app that uses it.
@@ -98,7 +115,7 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
     try {
       settings = await appSettingsFile(client, userHome);
     } catch {
-      appLines.push(`${check}bleib can’t read the ${app} settings. Fix them or move them aside, then run bleib connect ${client}.`);
+      appLines.push(`${check}bleib can’t read the ${app} settings; first fix them or move them aside, then run bleib connect ${client}. No single command can fix both steps.`);
       continue;
     }
     const folder = client === 'claude-code' ? (env.CLAUDE_CONFIG_DIR ? resolve(env.CLAUDE_CONFIG_DIR) : join(userHome, '.claude'))
@@ -125,20 +142,28 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
         if (entry !== undefined) entries[server] = entry;
       }
     } catch {
-      appLines.push(`${check}bleib can’t read ${settings.file}. Fix it or move it aside, then run bleib connect ${client}.`);
+      appLines.push(`${check}bleib can’t read ${settings.file}; first fix it or move it aside, then run bleib connect ${client}. No single command can fix both steps.`);
       continue;
     }
     for (const server of Object.keys(entries) as ExtensionServer[]) {
       connected[server] ??= client;
-      const edge = server === 'bleib-edge';
-      const flags = edge ? edgeFlags : '';
+      const forEdge = server === 'bleib-edge';
+      const browser = forEdge ? 'edge' : 'chrome';
       const connector = join(roots[server], 'connector.cjs');
       if (!await isFile(entries[server]!)) {
-        found.push(`${check}${app} uses a Node.js that’s no longer installed. Run bleib connect ${client}${flags} to update it.`);
+        found.push(`${check}${app} uses a Node.js that’s no longer installed. ${repair(client, browser)}`);
       } else if (!await isFile(connector)) {
-        found.push(`${check}${app} can’t reach bleib, because ${shown(connector)} is gone. Run bleib connect ${client}${flags}.`);
+        found.push(`${check}${app} can’t reach bleib, because ${shown(connector)} is gone. ${repair(client, browser)}`);
       } else {
-        found.push(`${ok}${app} is connected${edge ? ' for Edge' : ''} (${settings.file}).`);
+        const keyPath = join(roots[server], client + '.key');
+        const key = await checkConnectionKey(keyPath).then(value => value === undefined ? 'missing' : 'ready', () => 'invalid');
+        if (key !== 'ready') {
+          const extra = key === 'invalid' ? ' --rotate-key' : '';
+          found.push(`${check}${app} can’t use its connection key at ${shown(keyPath)}; it is ${key === 'missing' ? 'missing' : 'unreadable or invalid'}. ` +
+            `${repair(client, browser, extra)} Then reconnect ${app} in bleib with the new code.`);
+        } else {
+          found.push(`${ok}${app} is connected${forEdge ? ' for Edge' : ''} (${settings.file}).`);
+        }
       }
     }
     // Claude Code reads CLAUDE_CONFIG_DIR, so an entry in the default place doesn't count there.
@@ -183,7 +208,7 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
         const shared = browser === 'chrome' && (await Promise.all(manifests('firefox').map(exists))).some(Boolean);
         lines.push(user && !shared
           ? `${check}${name} has no bleib connection, but ${mcpClients[user]} uses it. ` +
-            `Run bleib connect ${user}${browser === 'edge' ? edgeFlags : ' --browser chrome'}.`
+            `${repair(user, browser)}`
           : `${none}${name} has no bleib connection.`);
         continue;
       }
@@ -193,10 +218,13 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
         lines.push(`${ok}${name} can reach bleib.`);
         continue;
       }
-      const app = connected[browser === 'edge' ? 'bleib-edge' : 'bleib-extension'] ?? '<app>';
-      const flags = browser === 'edge' ? edgeFlags : browser === 'firefox' ? ' --browser firefox' : '';
-      lines.push(`${check}${name} can’t reach bleib, because ${shown(broken)} points to a file that’s gone. ` +
-        `Run bleib connect ${app}${flags} again.`);
+      const server: ExtensionServer = browser === 'edge' ? 'bleib-edge' : 'bleib-extension';
+      const app = connected[server];
+      const own = await ownManifest(broken, roots[server], browser);
+      const hint = !own ? 'Inspect this registration first; no single command can safely repair it.'
+        : app ? repair(app, browser)
+          : 'Disconnect any remaining apps first, then run bleib uninstall to remove the unused registration.';
+      lines.push(`${check}${name} can’t reach bleib because its registration ${shown(broken)} is broken. ${hint}`);
     }
   }
   lines.push(...appLines);
