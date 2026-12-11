@@ -261,6 +261,8 @@ async function restoreAndManual(s, locale) {
     await shot(first.page, 'after-' + locale + '-chatgpt-1280-light-menu');
     const off = band + ' [role=menuitemradio][aria-checked=false]';
     await first.tools.click(off);
+    await wait(() => s.owner.evaluate(async () => (await chrome.storage.local.get('askPreferencesV1')).askPreferencesV1?.askBeforeAdding),
+      'global asking setting saved');
     await first.tools.click(band + ' .menu-trigger');
     await wait(() => first.tools.read(`root => Boolean(root.querySelector('${band} [role=menuitemradio][aria-checked=true]'))`), 'manual checkmark');
     await first.page.keyboard.press('Escape');

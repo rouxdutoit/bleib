@@ -430,7 +430,8 @@ async function checkChatFeedback(session) {
       await setFeedback('quiet');
       await notice.waitFor({ state: 'detached' });
       await setFeedback('full');
-      assert.equal(await notice.count(), 0, 'returning to Full revived old feedback');
+      await notice.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'Details did not show the current draft’s context');
       assert.equal(await editor.innerText(), draft, 'changing notifications altered the open draft');
       assert.equal((await latest()).receipt_id, receipt, 'changing notifications altered the Activity receipt');
       results.push('An open notification collapses or disappears immediately; changing modes keeps the draft and Activity receipt');
