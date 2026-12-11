@@ -2038,11 +2038,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     'the safe answer holds initial focus');
   assert.equal(await disclosure.locator('.chevron').count(), 1, 'the sharing disclosure uses the shared chevron');
   assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
+  await photo('sharing');
   await disclosure.press('Enter');
   await disclosure.press('Enter');
   assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'lock');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
-  await photo('sharing');
   const health = approval.locator('.approval-kind[data-privacy="health"]');
   assert.equal(await health.locator('svg').getAttribute('data-symbol'), 'lock');
   for (const colorScheme of ['light', 'dark']) {
