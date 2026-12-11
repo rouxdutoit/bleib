@@ -1257,8 +1257,7 @@ async function relevance(locale, { context, owner }) {
   });
   assert.match(shown.label, /^Sam · Partner$/u, 'P2-4: the private save names what it saves: ' + JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, filter: shown.filter }, { lock: true, save: true, filter: 'none' }, 'P2-4: the private save shows the lock');
-  assert.equal(shown.fill, await partner.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches) ? 'rgb(39, 39, 39)' : 'rgb(246, 246, 246)',
-    'P2-4: the save question uses the neutral card');
+  assert.equal(shown.fill, 'rgb(222, 222, 222)', 'P2-4: the save question uses the shared neutral notice');
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();
   results.push(`${locale} review P1-2/P1-3/P2-3/P2-4: everyday memories are not Private, the review's drafts get short, relevant pills on all three AIs, and a private save names what it saves`);
