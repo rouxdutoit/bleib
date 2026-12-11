@@ -93,12 +93,12 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
     eraseClipboard = setTimeout(() => { pasted = null; }, 0);
   }
 
-  function input(editor: HTMLElement, event: InputEvent) {
+  function input(editor: HTMLElement, event: InputEvent, keyed = false) {
     revision++;
     dismissed.clear();
     dismissedDraft = undefined;
     if (showing?.isConnected) discardNotice();
-    if (!event.isTrusted || !before || event.isComposing && event.inputType !== 'insertCompositionText' || event.inputType !== before.type) {
+    if (!(event.isTrusted || keyed) || !before || event.isComposing && event.inputType !== 'insertCompositionText' || event.inputType !== before.type) {
       provenance.clear();
       before = undefined;
       return;
@@ -210,6 +210,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
 
   signal.addEventListener('abort', () => reset(), { once: true });
   return { reset, check, capturePaste, input, mutating: () => mutating,
+    cancelBeforeInput: () => { before = undefined; },
     visible: () => showing?.isConnected === true,
     dismiss: () => showing?.isConnected && dismissKind?.() === true,
     beforeInput(editor: HTMLElement, event: InputEvent, text: string) {

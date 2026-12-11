@@ -17,6 +17,35 @@ const chat = {
 <div class="tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
   gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask Gemini"><p><br></p></div>${send('button', true)}</rich-textarea>`,
 };
+const claudeKeypress = `
+{
+  const editor = document.querySelector('.tiptap');
+  editor.style.whiteSpace = 'pre-wrap';
+  window.fixtureClaudeInsert = (data, inputType = 'insertText', inputData = data) => {
+    const options = { bubbles: true, inputType, data };
+    editor.dispatchEvent(new InputEvent('beforeinput', { ...options, cancelable: true }));
+    if (!editor.textContent) {
+      editor.replaceChildren(document.createElement('p'));
+      getSelection().collapse(editor.firstChild, 0);
+    }
+    const selection = getSelection();
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const text = document.createTextNode(data);
+    range.insertNode(text);
+    selection.collapse(text, data.length);
+    editor.dispatchEvent(new InputEvent('input', { ...options, data: inputData }));
+  };
+  editor.addEventListener('keypress', event => {
+    if (!event.isTrusted || event.isComposing || [...event.key].length !== 1) return;
+    event.preventDefault();
+    const mode = editor.dataset.fixtureEdit;
+    const letter = mode === 'mismatch' ? 'W' : event.key;
+    window.fixtureClaudeInsert(letter, 'insertText', mode === 'mismatched-input' ? '.' : letter);
+    if (mode === 'second') window.fixtureClaudeInsert(letter);
+  });
+}
+`;
 const memories = {
   chatgpt: `<dialog open aria-label="Memory settings"><h2>Saved memories</h2>
 <ul><li data-testid="memory-item"><p>I prefer window seats.</p><button aria-label="Delete memory">Delete</button></li>
@@ -190,6 +219,7 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 <script>
 window.events = [];
 ${site === 'claude' ? claudeMemoryQuestion : ''}
+${site === 'claude' && isChat && url.searchParams.has('claudeKeys') ? claudeKeypress : ''}
 // The fixture's own memory switches move when clicked, as the AI's do.
 document.addEventListener('click', event => {
   const control = event.target.closest('[role="switch"][data-fixture-switch]:not([data-fixture-stuck])');

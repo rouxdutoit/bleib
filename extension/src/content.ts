@@ -29,6 +29,7 @@ import type { TabStatus } from './tab-status';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, languageKey, loadLanguage, statusPlace, statusText, useLanguage } from './copy';
 import { TypedDraft } from './typed-draft';
+import { composerKey, matchesKey, type ComposerKey } from './keyed-input';
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, setLines } from './ui/elements';
@@ -72,6 +73,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (area === 'local' && changes[mutedKey]) {
       muted = changes[mutedKey].newValue === true;
       if (muted) {
+        discardKeyedInput();
         clearTimeout(timer);
         clearTimeout(ruleTimer);
         privacy.reset();
@@ -121,6 +123,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   if (!isMemorySettings(initialRoute)) void recordTipEvent('chat-visit').then(() => recordTipEvent(visitEvent(initialRoute.site)));
   let typed = new TypedDraft();
   let pendingInput: InputEvent | undefined;
+  let claudeKey: ComposerKey | undefined;
+  let pendingKey: ComposerKey | undefined;
   let href = '';
   let page: ReturnType<typeof surface> = { state: 'paused' };
   let target: Target | undefined;
@@ -621,6 +625,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      discardKeyedInput();
       // A settings route can change without replacing its document; let the new route check for its own request.
       if (href !== location.href) autoOffAsked = false;
       // Sending the first message moves a new chat to its own address; what bleib says about that message stays.
@@ -1525,10 +1530,31 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     cycleChoice = undefined;
   }
 
-  function onInput(event: Event, settledBeforeInput = false) {
+  function discardKeyedInput() {
+    claudeKey = undefined;
+    if (!pendingKey) return;
+    pendingKey = undefined;
+    typed.cancelBeforeInput();
+    privacy.cancelBeforeInput();
+  }
+
+  function onEditorInput(event: Event) {
+    const keyed = event instanceof InputEvent && page.state === 'chat' && href === location.href &&
+      matchesKey(pendingKey, event, page.editor, performance.now());
+    if (keyed) pendingKey = undefined;
+    discardKeyedInput();
+    onInput(event, false, keyed);
+  }
+
+  function claudeTextEdit(event: Event) {
+    return initialRoute.site === 'claude' && event instanceof InputEvent && event.inputType === 'insertText';
+  }
+
+  function onInput(event: Event, settledBeforeInput = false, keyed = false) {
     pendingInput = undefined;
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
-    if (event.isTrusted) tour.edited(page.editor);
+    const personal = event.isTrusted || keyed;
+    if (personal) tour.edited(page.editor);
     // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
     // as it changes; the draft is checked once it is committed, so nothing interrupts the composition.
     const composing = event instanceof InputEvent && event.isComposing;
@@ -1541,14 +1567,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // edits already followed above, so it adds no text of its own.
     const committed = event.type === 'compositionend';
     if (adding) {
-      if (event.isTrusted && event instanceof InputEvent) follow(page.editor, event);
+      if (personal && event instanceof InputEvent) follow(page.editor, event, undefined, keyed);
       return;
     }
     heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
     // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask.
-    if (event.isTrusted) restoreEligible = false;
+    if (personal || claudeTextEdit(event)) restoreEligible = false;
     if (emptyDraft(page.editor)) {
       if (event.isTrusted && tabStatus === 'active') void request('restored-draft-clear');
       startOver();
@@ -1556,10 +1582,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
     if (awaitingDraft) {
-      if ((event.isTrusted && event instanceof InputEvent || committed) && !emptyDraft(page.editor) && controls.querySelector(':scope > .chat-add')) holdAsk();
+      if ((personal && event instanceof InputEvent || committed) && !emptyDraft(page.editor) && controls.querySelector(':scope > .chat-add')) holdAsk();
       else resting();
     }
-    if (!event.isTrusted && !committed) return;
+    if (!personal && !committed) return;
     tells.draftEdited();
     pauses.typed();
     clearTimeout(timer);
@@ -1567,7 +1593,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const editor = page.editor;
     if (!(event instanceof InputEvent) && !committed) return;
     let typedHere = committed || settledBeforeInput;
-    if (event instanceof InputEvent && !settledBeforeInput) follow(editor, event, typed => { typedHere = typed; });
+    if (event instanceof InputEvent && !settledBeforeInput) follow(editor, event, typed => { typedHere = typed; }, keyed);
     queueDraftCheck(editor, () => typedHere);
   }
 
@@ -1608,11 +1634,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Reading the draft now would make the page lay out mid-keystroke; it is read once the edit is drawn.
-  function follow(editor: HTMLElement, event: InputEvent, done?: (typed: boolean) => void) {
+  function follow(editor: HTMLElement, event: InputEvent, done?: (typed: boolean) => void, keyed = false) {
     const now = Date.now();
+    const at = href;
     afterInput.defer(() => {
-      if (signal.aborted) return;
-      privacy.input(editor, event);
+      if (signal.aborted || keyed && (href !== at || location.href !== at || page.state !== 'chat' ||
+          page.editor !== editor || !editor.isConnected)) return;
+      privacy.input(editor, event, keyed);
       const typedHere = typed.input(draft(editor), event.data, event.inputType, now);
       done?.(typedHere);
     });
@@ -1809,8 +1837,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // A first Send can change the route before the batched observer runs. Bind the new chat before its next edit,
     // rather than resetting TypedDraft halfway through the person's next message.
     if (event.isTrusted && href !== location.href) { afterInput.settle(); paint(); }
-    if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
+    if (!event.isTrusted) return;
+    discardKeyedInput();
+    if (page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
     afterInput.settle();
+    // Claude cancels the later keypress and dispatches its own edit. Only keydown opens a pair for that stroke.
+    if (initialRoute.site === 'claude' && !muted && !editing && !privacy.mutating() && href === location.href) {
+      claudeKey = composerKey(event, page.editor, performance.now());
+    }
     if (!muted) noteActivity(event);
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
@@ -1823,6 +1857,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // Option on a Mac and AltGr elsewhere type characters (⌥U, AltGr+E for €); only Control and Command are shortcuts.
     typed.key(event.key, draft(page.editor), Date.now(), (event.ctrlKey || event.metaKey) && !event.getModifierState('AltGraph'));
   }, listening);
+  document.addEventListener('keypress', event => {
+    if (claudeKey && event.isTrusted && !event.isComposing && event.target === claudeKey.editor &&
+        event.key === claudeKey.letter) claudeKey.press = event;
+  }, listening);
+  document.addEventListener('keyup', event => { if (event.isTrusted) discardKeyedInput(); }, listening);
+  document.addEventListener('focusout', event => { if (event.isTrusted) discardKeyedInput(); }, listening);
   // L4: Tab adds the showing ask. It listens last, on the window, so the provider's own Tab handling wins.
   watchTabAdds(signal, enabled => { tabEnabled = enabled; });
   window.addEventListener('keydown', event => {
@@ -1881,6 +1921,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   new MutationObserver(describeControls).observe(controls, { childList: true });
   signal.addEventListener('abort', composerKeys.clear, { once: true });
   document.addEventListener('paste', event => {
+    discardKeyedInput();
     afterInput.settle();
     if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);
   }, listening);
@@ -1888,14 +1929,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     afterInput.settle();
     if (event.isTrusted && href !== location.href) paint();
     pendingInput = undefined;
+    const key = claudeKey;
+    discardKeyedInput();
     if (!(event instanceof InputEvent)) return;
-    if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' &&
+    if (!muted && !editing && !privacy.mutating() && page.state === 'chat' &&
         event.target instanceof Node && page.editor.contains(event.target)) {
-      restoreEligible = false;
+      const keyed = href === location.href && matchesKey(key, event, page.editor, performance.now());
+      // A reported live insertion is an edit even when Claude's event cannot prove typing.
+      if (event.isTrusted || claudeTextEdit(event)) restoreEligible = false;
+      if (!event.isTrusted && !keyed) { typed.beforeInput(event.inputType, null, ''); return; }
       const text = draft(page.editor);
       if (emptyDraft(page.editor)) startOver();
       privacy.beforeInput(page.editor, event, text);
       typed.beforeInput(event.inputType, inputPayload(event), text);
+      if (keyed) { pendingKey = key; return; }
       // Gemini's Lexical editor applies the first character itself, without input. A native input cancels this fallback;
       // otherwise the trusted announcement must explain the entire change, so page-added text never becomes typed.
       if (event.inputType === 'insertText' && !event.isComposing) {
@@ -1920,7 +1967,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void privacy.check(editor, () => !signal.aborted && href === at && href === location.href &&
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
-  document.addEventListener('input', onInput, listening);
+  document.addEventListener('input', onEditorInput, listening);
   // The person's own Send also tells the import tour that its prompt has left.
   const tourSend = () => { if (!muted && page.state === 'chat') tour.sending(page.editor); };
   document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
@@ -1938,7 +1985,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const picker = [statusMark.root, picksMenu.root].find(item => item.contains(event.target as Node));
     if (picker) queueMicrotask(() => { if (!pickerOpen(picker)) focusDraft(); });
   }, listening);
-  document.addEventListener('compositionend', onInput, listening);
+  document.addEventListener('compositionend', onEditorInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });
   // Back from the bleib window, a share that was approved there goes in without another click.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void approvalWait?.run(); }, { signal });
