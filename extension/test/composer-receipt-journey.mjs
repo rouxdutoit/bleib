@@ -53,6 +53,25 @@ export async function confirmedSend(page, site, question, fact, previous, read, 
     site + ' did not confirm the send');
 }
 
+export async function confirmedEmptyAdd(page, choose, fact, read) {
+  const editor = composer(page);
+  assert.equal(await editor.locator(':scope > p:only-child > br:only-child').count(), 1);
+  const previous = (await read())?.receipt_id;
+  await choose(editor);
+  const line = 'About me: ' + fact;
+  await editor.locator(':scope > p:nth-child(2)').waitFor({ timeout: 6000 }).catch(async error => {
+    throw new Error('Empty Claude composer after Add: ' + await editor.innerHTML(), { cause: error });
+  });
+  assert.equal(await editor.locator(':scope > p').count(), 2);
+  assert.equal(await editor.locator(':scope > p').first().innerText(), line);
+  assert.equal(await editor.locator(':scope > p:last-child > br:only-child').count(), 1);
+  const receipt = await waitForReceipt(read, item => item?.receipt_id !== previous && item?.insertion === 'unsent',
+    'Claude did not confirm Add into its empty composer');
+  await send(page, 'claude', await editor.innerText());
+  await waitForReceipt(read, item => item?.receipt_id === receipt.receipt_id && item.insertion === 'sent',
+    'Claude did not confirm Send from the initially empty composer');
+}
+
 export async function confirmedUndo(page, question, read) {
   const previous = (await read())?.receipt_id;
   await page.bringToFront();
@@ -86,24 +105,37 @@ export async function checkEverydayReceipts(open, read, question, fact) {
     } finally { await page.close(); }
   }
 
-  const altered = await type('claude');
-  try {
-    await altered.evaluate(() => {
-      document.addEventListener('input', event => {
-        if (event.inputType === 'insertLineBreak') event.target.lastElementChild.append(' Page change.');
-      });
-    });
-    await add(altered);
-    await altered.locator('.chat-tells').getByText(changed, { exact: true }).waitFor();
-    const content = 'About me: ' + fact + '\n\n' + question + ' Page change.';
-    assert.equal(await composer(altered).innerText(), content);
-    const rejected = await waitForReceipt(read, item => item?.receipt_id !== previous && item?.insertion === 'unconfirmed',
-      'The page change did not leave a new unconfirmed receipt');
-    await send(altered, 'claude', content);
-    // Let the background process any send acknowledgement before checking the rejected receipt again.
-    await delay(500);
-    const latest = await read();
-    assert.equal(latest.receipt_id, rejected.receipt_id);
-    assert.equal(latest.insertion, 'unconfirmed');
-  } finally { await altered.close(); }
+  for (const [site, revision] of [['claude', 'changed text'], ['claude', 'non-paragraph'], ['chatgpt', 'non-Claude paragraphs']]) {
+    const altered = await type(site);
+    try {
+      const expected = 'About me: ' + fact + '\n\n' + question;
+      await altered.evaluate(({ revision, expected }) => {
+        document.addEventListener('input', event => {
+          if (event.inputType !== 'insertLineBreak') return;
+          const editor = event.target;
+          if (revision === 'changed text') editor.lastElementChild.append(' Page change.');
+          else if (revision === 'non-paragraph') {
+            editor.append(Object.assign(document.createElement('span'), { hidden: true }));
+          } else {
+            const paragraphs = expected.split('\n\n').map(textContent =>
+              Object.assign(document.createElement('p'), { textContent }));
+            editor.replaceChildren(...paragraphs);
+          }
+        });
+      }, { revision, expected });
+      await add(altered);
+      await altered.locator('.chat-tells').getByText(changed, { exact: true }).waitFor({ timeout: 6000 });
+      const content = revision === 'changed text' ? expected + ' Page change.' : expected;
+      assert.equal(await composer(altered).innerText(), content);
+      const rejected = await waitForReceipt(read, item => item?.receipt_id !== previous && item?.insertion === 'unconfirmed',
+        revision + ' did not leave a new unconfirmed receipt');
+      await send(altered, site, content);
+      // Let the background process any send acknowledgement before checking the rejected receipt again.
+      await delay(500);
+      const latest = await read();
+      assert.equal(latest.receipt_id, rejected.receipt_id);
+      assert.equal(latest.insertion, 'unconfirmed');
+      previous = latest.receipt_id;
+    } finally { await altered.close(); }
+  }
 }

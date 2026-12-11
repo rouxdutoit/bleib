@@ -1414,6 +1414,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!automatic) show(copy.released_but_changed);
       return;
     }
+    const site = destination(at)?.site;
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
     const userDraft = previous ? original.slice(previous.prefix.length) : original;
     // Each memory goes in as its stored sentence. The second receipt covers the new details; the
@@ -1431,12 +1432,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     let inserted: string | false = false;
     try {
       const ready = !previous || await undoPrefixSettled(editor, userDraft, previous.prefix, document, authorized);
-      inserted = ready && await prependDraftSettled(editor, userDraft, prefix, document, authorized);
+      inserted = ready && await prependDraftSettled(editor, userDraft, prefix, document, authorized, site);
     } finally { editing = false; }
     if (inserted && focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
       focusedControl.focus({ preventScroll: true });
     }
-    if (!inserted || !authorized() || confirmedPrefix(editor, userDraft, prefix) !== inserted) {
+    if (!inserted || !authorized() || confirmedPrefix(editor, userDraft, prefix, site) !== inserted) {
       if (!automatic) show(copy.released_but_changed);
       return;
     }
@@ -1679,7 +1680,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const authorized = () => !signal.aborted && !muted && matchesChat(message, documentKey) &&
       writeInScope(message.recipient, currentRecipient(), write.writeUntil);
     if (target !== bound || !authorized()) return false;
-    const latest = surface(destination(location.href));
+    const route = destination(location.href);
+    const latest = surface(route);
     if (latest.state !== 'chat' || latest.editor !== bound.editor || !emptyDraft(bound.editor)) return false;
     const editor = bound.editor;
     target = undefined;
@@ -1691,9 +1693,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     editing = true;
     try {
       written = prefix.endsWith('\n') && canHandOffContext(content) && content.length <= 4096 &&
-        await prependDraftSettled(editor, '', content, document, authorized);
+        await prependDraftSettled(editor, '', content, document, authorized, route?.site);
     } finally { editing = false; }
-    const ok = Boolean(written && authorized() && confirmedPrefix(editor, '', content) === written);
+    const ok = Boolean(written && authorized() && confirmedPrefix(editor, '', content, route?.site) === written);
     filled = ok;
     if (ok) {
       void request('composer-inserted', { writeTicket: message.writeTicket });

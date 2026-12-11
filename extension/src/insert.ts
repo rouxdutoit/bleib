@@ -1,3 +1,5 @@
+import type { Site } from './providers';
+
 export function draft(editor: HTMLElement) {
   if (editor instanceof HTMLTextAreaElement) return editor.value;
   if (modelEditor(editor)) return modelDraft(editor) ?? editor.innerText;
@@ -51,7 +53,7 @@ export function insertDraft(editor: HTMLElement, content: string, root: Document
   return draft(editor) === content;
 }
 
-export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document, authorized = () => true) {
+export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document, authorized = () => true, site?: Site) {
   if (!editor.isConnected || draft(editor) !== expected || /\r/u.test(prefix) ||
       editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
   editor.focus();
@@ -85,33 +87,35 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     selection?.removeAllRanges();
     selection?.addRange(range);
   }
-  return authorized() ? confirmedPrefix(editor, expected, prefix) : false;
+  return authorized() ? confirmedPrefix(editor, expected, prefix, site) : false;
 }
 
-export function confirmedPrefix(editor: HTMLElement, expected: string, prefix: string) {
+export function confirmedPrefix(editor: HTMLElement, expected: string, prefix: string, site?: Site) {
   if (!editor.isConnected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
   const result = modelEditor(editor) ? modelDraft(editor) : draft(editor);
   if (result === undefined) return false;
   if (result === prefix + expected) return prefix;
   // In an empty editor the closing line break is drawn as a second, empty line.
   if (!expected && prefix.endsWith('\n') && result === prefix + '\n') return result;
-  return paragraphPrefix(editor, expected, prefix, result);
+  return site === 'claude' ? paragraphPrefix(editor, expected, prefix, result) : false;
 }
 
 function paragraphPrefix(editor: HTMLElement, expected: string, prefix: string, result: string) {
-  if (!editor.matches('.ProseMirror[contenteditable], [contenteditable][translate="no"]')) return false;
-  // Claude's ProseMirror puts the inserted line in its own paragraph. innerText reads the boundary as two newlines.
+  const paragraphs = [...editor.childNodes];
+  if (paragraphs.length < 2 || !paragraphs.every(node => node instanceof HTMLParagraphElement)) return false;
+  // Claude's ProseMirror puts the inserted line in its own paragraph. Keep the actual rendered boundary for Undo.
   if (!expected) {
     const lines = prefix.split('\n');
-    const paragraphs = [...editor.childNodes];
-    return result === lines.join('\n\n') && paragraphs.length === lines.length &&
-      paragraphs.every((node, index) => node instanceof HTMLParagraphElement && node.innerText === lines[index]) ? result : false;
+    const rendered = paragraphs.map(node => node.innerText);
+    return result === rendered.join('\n\n') && paragraphs.length === lines.length &&
+      paragraphs.every((node, index) => {
+        const placeholder = node.childNodes.length === 1 && node.firstChild instanceof HTMLBRElement;
+        return (placeholder ? '' : rendered[index]) === lines[index];
+      }) ? result : false;
   }
   const joined = prefix + '\n';
-  if (!prefix.endsWith('\n') || result !== joined + expected) return false;
-  const first = editor.firstChild;
-  return first instanceof HTMLParagraphElement && first.nextSibling instanceof HTMLParagraphElement &&
-    first.innerText === prefix.slice(0, -1) ? joined : false;
+  return prefix.endsWith('\n') && result === joined + expected &&
+    paragraphs[0]!.innerText === prefix.slice(0, -1) ? joined : false;
 }
 
 export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
@@ -236,8 +240,8 @@ async function modelEdit(editor: HTMLElement, expected: string, start: number, e
 }
 
 export async function prependDraftSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,
-  authorized = () => true) {
-  if (!modelEditor(editor)) return prependDraft(editor, expected, prefix, root, authorized);
+  authorized = () => true, site?: Site) {
+  if (!modelEditor(editor)) return prependDraft(editor, expected, prefix, root, authorized, site);
   if (/\r/u.test(prefix)) return false;
   return await modelEdit(editor, expected, 0, 0, prefix, prefix, root, authorized) ? prefix : false;
 }

@@ -16,7 +16,7 @@ import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
-import { checkEverydayReceipts, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
+import { checkEverydayReceipts, confirmedEmptyAdd, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -1445,6 +1445,15 @@ async function checkClaudeKeys({ context, owner }) {
 async function claudeReceipts({ context, owner, base, call }) {
   const read = async () => receiptList(await call({ action: 'receipts' }))[0];
   const open = (site, query) => chat(context, site, query);
+  const empty = await open('claude', receiptQuery);
+  try {
+    await confirmedEmptyAdd(empty, async editor => {
+      await editor.focus();
+      await invokeAddDetails(owner, empty);
+      await empty.getByRole('menuitem', { name: /vegetarian/iu }).click();
+      await byName(empty, 'Add').click();
+    }, 'I am vegetarian.', read);
+  } finally { await empty.close(); }
   const undone = await open('claude', receiptQuery);
   await confirmedUndo(undone, 'What should I cook tonight?', read);
   await undone.close();
@@ -1461,7 +1470,7 @@ async function claudeReceipts({ context, owner, base, call }) {
   await owner.goto(base + '/owner.html#receipts');
   await owner.locator('.activity-inspector .split-list .memory-choice').filter({ hasText: 'Claude' }).first().click();
   await owner.locator('.receipt-card').getByText('Sent with your message', { exact: true }).waitFor();
-  results.push('Claude receipts: Private Share and everyday Add count after Enter, later typing stays tracked, Undo restores the draft, and a page rewrite stays unconfirmed. ChatGPT and Gemini sends still count.');
+  results.push('Claude receipts: Add into an empty composer, Private Share and everyday Add count after Enter. Later typing stays tracked, Undo restores the draft, and changed text, non-paragraph children and non-Claude paragraph tolerance stay unconfirmed. ChatGPT and Gemini sends still count.');
 }
 
 const checks = {
