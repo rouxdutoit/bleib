@@ -2191,6 +2191,8 @@ test('tips and status lines that name a place open it in one click', async () =>
 
 test('import summaries omit zero counts in English and German', async () => {
   const { english, deutsch } = await bundle('owner-copy');
+  assert.equal(english.undoImportButton, 'Undo Import');
+  assert.equal(deutsch.undoImportButton, 'Import widerrufen');
   const counts = { found: 1, kept: 0, sensitive: 1, merged: 0 };
   assert.equal(english.exportSummary('Claude', counts), 'Found 1 memory from Claude: 1 private memory to review');
   assert.equal(deutsch.exportSummary('Claude', counts), '1 Erinnerung aus Claude gefunden: 1 private Erinnerung zur Prüfung');

@@ -16,6 +16,10 @@ import { checkSheets } from './sheets.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
+const languages = process.env.BLEIB_GALLERY_LANGUAGE ? [process.env.BLEIB_GALLERY_LANGUAGE] : ['en', 'de'];
+const appearances = process.env.BLEIB_GALLERY_APPEARANCE ? [process.env.BLEIB_GALLERY_APPEARANCE] : ['light', 'dark'];
+assert.ok(languages.every(language => ['en', 'de'].includes(language)));
+assert.ok(appearances.every(appearance => ['light', 'dark'].includes(appearance)));
 await checkStyleOwnership();
 await checkTokenDocs();
 await checkDesignRules();
@@ -46,7 +50,8 @@ async function checkPillPalette(page) {
 }
 
 try {
-  for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
+  for (const language of languages) for (const colorScheme of appearances) for (const [width, height] of reviewSizes) {
+    console.log(`Checking gallery ${language} ${colorScheme} ${width}px`);
     const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
