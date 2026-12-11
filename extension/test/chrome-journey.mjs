@@ -330,7 +330,7 @@ async function checkFeedbackMotion({ owner, base }) {
   assert.equal(await savedFeedback(owner), undefined, 'previewing and canceling motion saved a choice');
 
   await owner.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
-  await checkFeedbackSetting(owner, words, 'quiet');
+  await checkFeedbackSetting(owner, words, 'logo');
   results.push('Notification preview: the selector is above a borderless sample, motion replays in sequence, and reduced motion shows the complete draft immediately');
 }
 
