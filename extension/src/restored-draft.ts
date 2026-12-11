@@ -37,6 +37,7 @@ export async function restoredOffer(target: Scope, draft: string, result: Reply)
   const saved = await read(target);
   const digest = saved && sha256(saved.salt + '\0' + draft);
   const previous = saved?.entries.find(entry => entry.scope === scopeOf(target) && entry.digest === digest);
-  const pills = result.pills.filter(pill => !previous?.kinds.includes(pill.privateDetail ? 'private' : pill.kind));
+  // Provider-restored text has no trusted typing behind it. Keep Private details out of its offer.
+  const pills = result.pills.filter(pill => !pill.privateDetail && !previous?.kinds.includes(pill.kind));
   return pills.length ? { ...result, pills, automatic: false, automaticIndices: undefined } : { state: 'no_match' };
 }

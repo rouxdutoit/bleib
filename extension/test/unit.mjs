@@ -58,6 +58,28 @@ test('the chat sheet sends on Return and leaves multiline and composing keys to 
   assert.equal(sendsDraft({ ...enter, key: 'Escape' }), false);
 });
 
+test('a provider-restored draft can offer everyday details only', async t => {
+  const { dismissRestoredDraft, restoredOffer } = await bundle('restored-draft');
+  const original = globalThis.chrome;
+  t.after(() => { globalThis.chrome = original; });
+  const storage = {};
+  globalThis.chrome = { storage: { session: {
+    get: async key => ({ [key]: storage[key] }),
+    set: async items => { Object.assign(storage, items); },
+  } } };
+  const target = { tab: 1, href: 'https://example.test/chat' };
+  const draft = 'Plan a trip';
+  const everyday = { index: 4, kind: 'preferences', detail: 'Synthetic preference' };
+  const privatePill = { index: 7, privateDetail: true };
+  const result = { state: 'suggested', ticket: 'fixture-ticket', pills: [everyday, privatePill], automaticIndices: [4] };
+  assert.deepEqual(await restoredOffer(target, draft, result), {
+    state: 'suggested', ticket: 'fixture-ticket', pills: [everyday], automatic: false, automaticIndices: undefined,
+  });
+  assert.deepEqual(await restoredOffer(target, draft, { ...result, pills: [privatePill] }), { state: 'no_match' });
+  await dismissRestoredDraft(target, draft, [everyday.kind]);
+  assert.deepEqual(await restoredOffer(target, draft, result), { state: 'no_match' });
+});
+
 test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
   assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');
   assert.equal(candidateFact('Ich wohne in Berlin'), 'Ich wohne in Berlin');
