@@ -663,7 +663,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (message.accept && !await activeChat(target, 'chat-check', { accountCheck: true })) return reply('changed');
       return walletRequest({ action: 'always-offer', ticket: message.ticket, accept: message.accept }, target);
     }
-    // The message holding bleib's text was seen to go: its receipts now count as shared.
+    // The message holding bleib's text was seen to go. Record which details it still held.
     case 'composer-sent': {
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
       const wallet = sent ? await vault.ready() : undefined;

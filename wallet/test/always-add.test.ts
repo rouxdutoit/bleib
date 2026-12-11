@@ -85,34 +85,53 @@ it('counts only confirmed insertions in the same account and workspace', async (
   expect(canAlwaysAdd(await suggest(await session(otherWorkspace)))).toBe(false);
 });
 
-// Loop 1 P1-8: an add counts as shared only once its message is sent. Before that the receipt reads "not sent" and
-// stays out of the counts, Used and Shared with; a message sent without some details counts only the rest.
-it('counts a draft add as shared only after its message is sent', async () => {
+it('records unconfirmed, unsent and sent browser shares in memory history', async () => {
   const credential = await session(account);
   const shown = await suggest(credential);
   const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [0], mode: 'once' });
   if (released.state !== 'released') throw new Error('Expected a release');
   const seat = (await wallet.entries())[0]!;
   const usedOf = async () => (await wallet.memoryIndex(() => true)).find(item => item.id === seat.id)?.lastUsed;
+  const history = async () => (await wallet.memoryDetail(seat.id, () => true)).history;
+  expect(await history()).toMatchObject([{ id: released.receipt_id, insertion: 'unconfirmed' }]);
+  expect(await usedOf()).toBe((await history())[0]?.time);
   await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(false);
   await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
   expect(await wallet.summary(() => true)).toMatchObject({ agents: 0, facts: 0 });
   expect(await wallet.browserOverview()).toMatchObject({ week: { agents: 0, facts: 0 } });
-  expect(await usedOf()).toBeUndefined();
-  expect((await wallet.memoryDetail(seat.id, () => true)).history).toEqual([]);
+  expect(await history()).toMatchObject([{ id: released.receipt_id, insertion: 'unsent' }]);
+  expect(await usedOf()).toBe((await history())[0]?.time);
   expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'unsent' });
   await expect(wallet.acknowledgeBrowserSend(released.receipt_id, [0], () => true)).resolves.toBe(false);
   await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(true);
   await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(false);
   expect(await wallet.summary(() => true)).toMatchObject({ agents: 1, facts: 1 });
   expect(await wallet.browserOverview()).toMatchObject({ week: { agents: 1, facts: 1 } });
-  expect(await usedOf()).toBeTruthy();
-  expect((await wallet.memoryDetail(seat.id, () => true)).history).toHaveLength(1);
+  expect(await history()).toMatchObject([{ id: released.receipt_id, insertion: 'sent' }]);
+  expect(await usedOf()).toBe((await history())[0]?.time);
   expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'sent' });
   // The sent state survives a lock and reopen.
   await wallet.lock();
   await wallet.unlock(passphrase);
   expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'sent' });
+});
+
+it('keeps draft exposure for a memory removed before a partial Send', async () => {
+  await wallet.newMemory('I am vegetarian.', 'preferences', false, 'food', () => true);
+  const credential = await session(account);
+  const offered = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude',
+    request: 'Plan a weekend in Lisbon', language: 'en' });
+  if (offered.state !== 'suggested') throw new Error('Expected a suggestion');
+  const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: offered.ticket, include: [0, 1], mode: 'once' });
+  if (released.state !== 'released') throw new Error('Expected a release');
+  const [receipt] = await wallet.receipts(released.receipt_id, () => true);
+  expect(receipt?.entries).toHaveLength(2);
+  const [sent, omitted] = receipt!.entries;
+  await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, [0], () => true)).resolves.toBe(true);
+  expect((await wallet.memoryDetail(sent!.id, () => true)).history).toMatchObject([{ id: released.receipt_id, insertion: 'sent' }]);
+  expect((await wallet.memoryDetail(omitted!.id, () => true)).history).toMatchObject([{ id: released.receipt_id, insertion: 'unsent' }]);
+  expect((await wallet.memoryIndex(() => true)).find(entry => entry.id === omitted!.id)?.lastUsed).toBe(receipt!.time);
 });
 
 it('records the details still in a sent message as a strict, ordered subset', () => {

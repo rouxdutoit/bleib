@@ -460,8 +460,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
   }
 
-  // An add counts as shared only for the details its message still held when it went: a detail taken
-  // out with its × or edited away is left out, and an add taken out entirely never counts.
+  // Send updates the receipt only for the details still in the message. Every original detail stays in memory
+  // history because the page could already read it when it was added.
   function sentReceipts(editor: HTMLElement, text: string): SentReceipt[] {
     if (insertion?.editor !== editor) return [];
     return insertion.receipts.flatMap(receipt => {

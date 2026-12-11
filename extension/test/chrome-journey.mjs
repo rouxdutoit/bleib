@@ -1473,7 +1473,37 @@ async function claudeReceipts({ context, owner, base, call }) {
   results.push('Claude receipts: Add into an empty composer, Private Share and everyday Add count after Enter. Later typing stays tracked, Undo restores the draft, and changed text, non-paragraph children and non-Claude paragraph tolerance stay unconfirmed. ChatGPT and Gemini sends still count.');
 }
 
+const draftMemory = 'I am vegetarian.';
+const draftHistorySetup = (locale, color) => () => ({ locale, color, memories: [[draftMemory, 'preferences', 'food']] });
+
+async function memoryDraftHistory({ context, owner, base, call }, de = false) {
+  const page = await chat(context, 'claude', receiptQuery);
+  try {
+    const editor = page.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('What should I cook tonight?', { delay: 15 });
+    await byName(page, de ? 'Hinzufügen' : 'Add').click();
+    await waitFor(async () => (await editor.innerText()).includes(draftMemory), 'the memory did not enter the draft');
+    await waitFor(async () => {
+      const [receipt] = receiptList(await call({ action: 'receipts' }));
+      return receipt?.insertion === 'unsent';
+    }, 'the draft insertion was not confirmed');
+    assert.deepEqual(await page.evaluate(() => window.events.filter(event => /^user-(?:enter|send)$/u.test(event.type))), []);
+
+    await owner.goto(base + '/owner.html#your');
+    const memory = owner.locator('.memory-choice').filter({ hasText: draftMemory });
+    await memory.getByText(de ? /^Verwendet /u : /^Used /u).waitFor();
+    await memory.click();
+    const detail = owner.locator('.memory-detail-content');
+    const label = de ? 'Zu einem Entwurf hinzugefügt · nicht gesendet' : 'Added to a draft · not sent';
+    await detail.getByText(label, { exact: false }).waitFor();
+    await byName(detail, de ? 'Ansehen' : 'View').waitFor();
+    results.push('Memory history shows a confirmed draft addition before Send in ' + (de ? 'German' : 'English'));
+  } finally { await page.close(); }
+}
+
 const checks = {
+  'draft-history-en': { setup: draftHistorySetup('en-US', 'light'), run: memoryDraftHistory },
+  'draft-history-de': { setup: draftHistorySetup('de-DE', 'dark'), run: session => memoryDraftHistory(session, true) },
   'claude-receipts': { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food'],
     ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: claudeReceipts },
   'claude-keys': { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkClaudeKeys },

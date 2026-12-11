@@ -11,7 +11,7 @@ import { menuButton } from './ui/menu';
 import { dialog, kindChoiceLabel, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { ownerCall } from './owner-transport';
-import { formatDate, sharingLabel, storedCategory, words, type MemoryDetail } from './memory-library-copy';
+import { formatDate, receiptStateLabel, sharingLabel, storedCategory, words, type MemoryDetail } from './memory-library-copy';
 import { editWorkingRule, removePack, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
@@ -99,16 +99,16 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
 // Read: who gets this memory, as text. Edit (`choices` given): a pop-up per AI, applied with Done.
 function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const { language } = view;
-  // "Sharing", not "Shared with": the group lists how each connected AI gets this memory, shared yet or not (loop 5
-  // journey P2-14); a row says when it was shared.
   const title = words(language, 'Sharing', 'Teilen');
-  // The dates follow the receipts, the same record as Activity, so it never says "not shared" about a memory an AI
-  // has seen.
-  const shared = new Map<string, string>();
-  for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt.time);
+  // Each AI's row shows the latest receipt. Draft insertions are visible here as soon as the page could read them.
+  const shared = new Map<string, MemoryDetail['history'][number]>();
+  for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt);
   const sharedDetail = (name: string) => {
-    const time = shared.get(name);
-    return time ? words(language, 'Shared ', 'Geteilt am ') + formatDate(time, language) : undefined;
+    const receipt = shared.get(name);
+    if (!receipt) return undefined;
+    const date = formatDate(receipt.time, language);
+    const state = receipt.insertion === 'sent' ? undefined : receiptStateLabel(language, receipt.insertion);
+    return state ? [state, date].filter(Boolean).join(' · ') : words(language, 'Shared ', 'Geteilt am ') + date;
   };
   const elsewhere = [...shared.keys()].filter(name => !entry.choices.some(ai => ai.name === name));
   // Nothing shared yet is one grouped row like every other section of the record, never bare text between groups.
