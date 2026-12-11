@@ -31,11 +31,10 @@
     result.scans = (result.scans ?? 0) + 1;
   }
   try {
-    const mode = new URLSearchParams(location.search).get('adding');
-    if (mode === 'default' || mode === 'manual') {
-      const updated = await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: mode === 'manual' } });
-      check(updated.state === 'ready' && updated.value.askBeforeAdding === (mode === 'manual'), 'Set the requested Add mode');
-      result.adding = mode;
+    if (location.search === '?adding=default') {
+      const updated = await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: false } });
+      check(updated.state === 'ready' && !updated.value.askBeforeAdding, 'Use the shipped Add mode');
+      result.automaticDefault = true;
       watchWallet();
       return;
     }
