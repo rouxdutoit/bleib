@@ -18,7 +18,7 @@ import { titleCaseIssues } from './title-case.mjs';
 import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { askFrame, pressShare } from './private-ask-helpers.mjs';
+import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
@@ -108,7 +108,9 @@ function placement(root, state) {
   if (root.querySelector('.receipt-popover')) issues.push('the chat exposes a receipt action');
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
-    if (offer.querySelector('.save-exact') || !offer.querySelector('.pill .pill-preview-trigger[aria-controls]')) issues.push('Save to bleib? has no full-detail preview');
+    if (!offer.querySelector('iframe') || offer.querySelector('.save-exact, .pill-preview-trigger')) {
+      issues.push('Private Save does not keep its exact preview inside the extension frame');
+    }
   }
   // The warning's … menu opens upward from the row on the composer and covers neither the draft nor Send (loop 1 P2-6).
   if (state === 'warning-menu') {
@@ -238,21 +240,9 @@ export async function chatMoments({ color, locale, output, found }) {
           ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
         if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
       };
-      // Founder item 19: each chat moment teaches once, the first time it comes, whatever other asks were used before
-      // it (loop-1 P1-1). Only the first AI sees them; a later AI has nothing left to teach.
-      const expectTip = async (state, id) => {
-        let shown = '';
-        for (let i = 0; i < 40 && shown !== id; i++) {
-          shown = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].filter(node => node.checkVisibility()).map(node => node.dataset.tip).join(",") || "none"; }');
-          if (shown !== id) await delay(50);
-        }
-        if (shown !== id) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip did not show at its moment (${shown})`);
-        // Promise audit X05: the site can read its composer before Send, so the tip says so and never promises otherwise.
-        const said = await inShadow('function (root, id) { return root.querySelector(`.guidance-tip[data-tip="${id}"]`)?.textContent ?? ""; }', [id]);
-        if (/nothing is sent until|gesendet wird erst/iu.test(said) || (['first-card', 'first-warning'].includes(id) &&
-          !(locale.startsWith('de') ? /auch vor dem Senden/u : /even before you press Send/u).test(said))) {
-          (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip does not say the site can read the box before Send: ${said}`);
-        }
+      const expectQuietTips = async state => {
+        const shown = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].some(node => node.checkVisibility()); }');
+        if (shown) (found[`${color} ${locale} ${site} ${state}`] ??= []).push('a teaching tip appeared on the AI page');
       };
       // An ask never moves the provider's composer, its draft or Send (layout shift 0).
       const typeAsk = async (text, selector) => {
@@ -287,7 +277,7 @@ export async function chatMoments({ color, locale, output, found }) {
       if (askShape.close || !askShape.names.length || !askShape.names.every(name => leaveOut.test(name)))
         shift.push('the add ask is not pills with their own ×: ' + JSON.stringify(askShape));
       await capture('ask', shift);
-      if (site === 'chatgpt') await expectTip('ask', 'first-card');
+      if (site === 'chatgpt') await expectQuietTips('ask');
       let gaps = 0;
       const watch = (async () => { for (let i = 0; i < 40; i++) { if (!await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add") ? true : null; }')) gaps++; await delay(20); } })();
       await editor.pressSequentially(locale === 'de-DE' ? ' bitte' : ' please');
@@ -303,9 +293,8 @@ export async function chatMoments({ color, locale, output, found }) {
         await capture('receipt-stored');
       };
       if (site === 'chatgpt') {
-        // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
-        // the click (loop-1 P2-5).
-        await expectTip('ask-typed-on', 'first-card');
+        // The first Add stays put between the press and click (loop-1 P2-5).
+        await expectQuietTips('ask-typed-on');
         await inShadow(`function (root) {
           const at = () => JSON.stringify(root.querySelector('.chat-add .share-confirm')?.getBoundingClientRect());
           root.addEventListener('pointerdown', () => { root.bleibPressed = at(); }, { capture: true, once: true });
@@ -351,7 +340,7 @@ export async function chatMoments({ color, locale, output, found }) {
             await receipt();
           } else {
             await typeAsk(say.query, '.chat-ask.chat-add[data-always-add]');
-            await expectTip('always-add', 'always-add');
+            await expectQuietTips('always-add');
             await clickShadow('.chat-ask.chat-add .share-more .menu-trigger');
             await waitShadow('.chat-ask.chat-add .menu-items:popover-open');
             const command = locale === 'de-DE' ? 'Immer hinzufügen' : 'Always Add';
@@ -438,6 +427,9 @@ export async function chatMoments({ color, locale, output, found }) {
       await held(say.private, 'save-ask');
       await chat.keyboard.press('Enter');
       await waitShadow('.save-offer');
+      const privateSave = await askFrame(chat);
+      const exact = await privateSave.locator('.private-notice[data-save] .pill-detail-words').textContent();
+      assert.ok(exact.includes(say.private), 'Private Save has the exact sentence in its extension frame');
       await delay(250);
       const after = await chat.evaluate(composerState);
       await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
@@ -473,7 +465,7 @@ export async function chatMoments({ color, locale, output, found }) {
           if (await shown('.save-offer')) { problems.push(`${text} asked first`); await chat.keyboard.press('Escape'); }
           else if (await shown('.chat-tells .chat-saved')) problems.push(`${text} showed a Saved tell on the AI page`);
           if (!item || item.privateEntry || item.kind !== 'preferences') problems.push(`${text} is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
-          // The second diet memory would make the later trip asks ambiguous, so it is taken back with its ×.
+          // The second diet memory would make the later trip asks ambiguous, so it is taken back with Undo in Activity.
           if (text === 'I’m vegetarian.' && item) {
             await undoSaved(item);
             if (await inWallet(text)) problems.push(`${text} stayed after Undo in Activity`);
@@ -505,7 +497,7 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('#provider-send').click();
         try {
           await waitShadow('.save-offer');
-          await clickShadow('.save-offer .save-footer .primary');
+          await pressFrameButton(chat, /^(?:Save|Speichern)$/u, { settle: 800 });
           const item = await saved(medication);
           if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
         } catch { problems.push(`${medication} got no Save to bleib?`); }
@@ -530,10 +522,15 @@ export async function chatMoments({ color, locale, output, found }) {
           await chat.locator('#provider-send').click();
           try {
             await waitShadow('.save-offer');
-            const text = await inShadow("function (root) { return root.querySelector('.save-offer')?.innerText ?? null; }");
-            const title = de ? '„Ich wohne in Berlin.“ auf Hamburg aktualisieren' : 'Update “I live in Berlin.” → Hamburg';
-            if (!text?.includes(title)) problems.push(`the move offers ${JSON.stringify(text)}`);
-            await clickShadow('.save-offer .save-footer .primary');
+            const offer = await inShadow(`function (root) {
+              const ask = root.querySelector('.save-offer');
+              return { approval: ask.innerText, exact: ask.querySelector('.pill-detail-words')?.textContent };
+            }`);
+            if (!offer.approval.includes(de ? 'Ersetzt Berlin' : 'Replaces Berlin') ||
+                !offer.exact?.includes('Berlin') || !offer.exact?.includes('Hamburg')) {
+              problems.push('the update does not name both homes: ' + JSON.stringify(offer));
+            }
+            await clickShadow('.save-offer .primary');
             // A move is kept as the home it names (loop 5 journey P2-14).
             const item = await saved(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
             const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
@@ -584,7 +581,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await chat.keyboard.insertText(token);
       await waitShadow('.draft-warning.chat-ask');
       await capture('warning');
-      if (site === 'chatgpt') await expectTip('warning', 'first-warning');
+      if (site === 'chatgpt') await expectQuietTips('warning');
       await clickShadow('.draft-warning .more-menu');
       await waitShadow('.menu-items:popover-open');
       await capture('warning-menu');
@@ -724,7 +721,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await enter();
           try {
             await waitShadow('.chat-ask.chat-add');
-            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()); }');
+            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill-preview-label")].map(node => node.textContent.trim()); }');
             if (JSON.stringify(pills) !== JSON.stringify(say.receiptPills)) problems.push(`the ${how} ask offers ${JSON.stringify(pills)}`);
           } catch { problems.push(`a ${how} draft got no ask: ${await editor.innerText()}`); }
           if (!problems.length) delete found[`${color} ${locale} ${site} ask-${how}`];
@@ -761,8 +758,7 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude. Claude's offer
-      // teaches in a chat session of its own, since a session shows one teaching tip (design loop 4 P2-8).
+      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
       if (site === 'claude' && color !== 'light') {
         await chat.goto(sites[site]);
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
@@ -773,7 +769,7 @@ export async function chatMoments({ color, locale, output, found }) {
         if (site === 'claude') {
           await waitShadow('.working-rule-ask');
           await capture('working-rule');
-          await expectTip('working-rule', 'working-rule');
+          await expectQuietTips('working-rule');
           await chat.keyboard.press('Escape');
         } else await delay(800);
       }
@@ -966,7 +962,7 @@ export async function siteDemo({ locale, found }) {
     };
     const offered = async () => {
       for (let i = 0; i < 100; i++) {
-        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()) : null; }');
+        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill-preview-label")].map(node => node.textContent.trim()) : null; }');
         if (pills) return pills;
         await delay(50);
       }
