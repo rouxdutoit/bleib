@@ -217,7 +217,13 @@ async function accessModes(s, locale) {
     await page.keyboard.press('Enter');
     checkPlacement(await wait(() => measure(tools, band), 'open at 200% zoom'), 'open at 200% zoom');
     await shot(page, 'after-' + locale + '-chatgpt-zoom-forced-colors');
-  } finally { await page.close(); }
+  } finally {
+    await s.owner.evaluate(async href => {
+      const tab = (await chrome.tabs.query({})).find(item => item.url === href && item.active);
+      if (tab) await chrome.tabs.setZoom(tab.id, 1);
+    }, page.url());
+    await page.close();
+  }
 }
 
 const preference = (s, change) => s.owner.evaluate(change => chrome.runtime.sendMessage({ action: 'ask-preference-change', change }), change);

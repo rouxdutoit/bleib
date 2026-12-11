@@ -1467,7 +1467,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const acknowledged = request('composer-inserted', { writeTicket: result.writeTicket });
     if (previous) privacy.changePrefix(original, previous.prefix, inserted, inserted + userDraft);
     else privacy.shiftPrefix(original, inserted);
-    const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
+    const tickets = [...(previous?.tickets ?? []), ...(!automatic && result.undo ? [result.undo] : [])];
     const newParts: InsertedPart[] = facts?.map((text, index) => ({ text, index, receipt: result.receipt_id,
       ...(automatic && { automaticIndex: indices[index] }) })) ?? [];
     const selectable = (!previous || previous.parts) && newParts.length;
