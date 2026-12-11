@@ -209,9 +209,10 @@ export async function chatMoments({ color, locale, output, found }) {
         }
         throw new Error(`${gone ? 'Still showing' : 'Missing'} ${selector} on ${site} (${locale} ${color})`);
       };
+      const shadowCentre = selector => inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
       const clickShadow = async selector => {
         if (selector.endsWith('.share-confirm')) await waitShadow(selector + ':not([aria-disabled], :disabled)');
-        const box = await inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
+        const box = await shadowCentre(selector);
         if (!box) throw new Error('Cannot click ' + selector);
         await chat.mouse.click(box[0], box[1]);
         await chat.mouse.move(1, 1);
@@ -879,10 +880,13 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
         await clickShadow('.chat-add .share-confirm');
-        await waitShadow('.chat-tells > .bleib-card');
+        const undo = '.chat-tells .pill-remove';
+        await waitShadow(undo);
+        // Keep this timed tell visible while someone edits the inserted line with the keyboard.
+        await chat.mouse.move(...await shadowCentre(undo));
         await editor.press('ControlOrMeta+Home');
         await editor.pressSequentially('X');
-        await clickShadow('.chat-tells .pill-remove');
+        await clickShadow(undo);
         await waitShadow('.chat-tells .removal-failed');
         await capture('undo-failed');
       }
