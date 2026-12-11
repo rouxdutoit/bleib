@@ -84,7 +84,7 @@ In a list grouped by kind, the heading supplies the category. The row shows its 
 
 Each row has a bare 18 px symbol frame, leading label and optional trailing accessory. At desktop widths the row inset is 16 px and the glyph-to-label gap is 12 px. The separator starts at 46 px from the group edge, aligned to the label. The 12/15 semibold heading sits above the rounded group. These are derived values. Suggestions and Chat access use one primary action in a sheet. Completion is shown after a successful action. [Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables), [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets).
 
-Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menus use a checkmark for the stored choice and tint only the hovered or keyboard-active row. Commands are text-led with no leading symbols, as macOS 27 hides menu item icons by default; key equivalents sit trailing in 12/15. Reduced appearance settings continue to use the shared palette or the browser’s system highlight in forced-colours mode. [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars), [Menus](https://developer.apple.com/design/human-interface-guidelines/menus).
+Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menus use a checkmark for the stored choice, a subtle fill for hover and an inverted ink-and-cell fill for keyboard focus that contrasts at least 3:1 with the menu surface. Commands are text-led with no leading symbols, as macOS 27 hides menu item icons by default; key equivalents sit trailing in 12/15. Reduced appearance settings continue to use the shared palette or the browser’s system highlight in forced-colours mode. [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars), [Menus](https://developer.apple.com/design/human-interface-guidelines/menus).
 
 | Meaning | Material Symbols Rounded glyph |
 | --- | --- |
@@ -243,4 +243,4 @@ Port the exact approved pilot tokens, solid/translucent material fallbacks, mono
 
 In dark appearance, the existing health pill uses the dark cell fill and the corresponding light ink. The gallery's colour swatches show both appearances; the lock and label continue to identify the detail.
 
-The import reveal states its localized counts once in the description. Its existing sheet, provider mark, review list and founder's closing line carry the moment without a second copy of the total.
+The import reveal leads with one localized hero figure. Its smaller caption names the kinds without numerals, and its accessible description spells out the counts by kind. The sheet, provider mark, review list and founder's closing line carry the moment without a second visual copy of the total.
