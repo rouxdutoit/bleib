@@ -124,10 +124,12 @@ function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLEleme
   });
 }
 
-function clippedHeading(surface: HTMLElement) {
+export function clippedHeading(surface: HTMLElement) {
   const selector = ':scope > .chat-suggestion:not(.tour-card) :is(.chat-title-text, .chat-ask-sub), ' +
     ':scope > .private-ask :is(.private-title, .private-sub)';
-  return [...surface.querySelectorAll<HTMLElement>(selector)].some(line => line.scrollWidth > line.clientWidth + 1);
+  const labels = ':scope > .chat-add :is(.pill-preview-label, .compact-more summary)';
+  return [...surface.querySelectorAll<HTMLElement>(selector + ', ' + labels)]
+    .some(line => line.scrollWidth > line.clientWidth + 1);
 }
 
 type Area = { top: number; bottom: number; left: number; right: number };
@@ -168,18 +170,30 @@ function providerControlIn(area: Area, composer: HTMLElement) {
     const box = control.getBoundingClientRect();
     if (!box.width || !box.height || !meets(box, area)) return false;
     if (helpCopyLink(control) || newChatGreetingLink(control)) return false;
-    return !scrollsWithHistory(control, composer);
+    return !scrollsWithHistory(control, composer, area.bottom - area.top);
   });
 }
 
-// The history and composer can share a scroller. Only a separate, scrolling branch can pass behind the ask.
-function scrollsWithHistory(control: HTMLElement, composer: HTMLElement) {
+function pinnedBefore(composer: HTMLElement, scroller: HTMLElement) {
+  for (let node: HTMLElement | null = composer; node && node !== scroller; node = node.parentElement) {
+    if (/^(sticky|fixed)$/u.test(getComputedStyle(node).position)) return true;
+  }
+  return false;
+}
+
+// Only a separate branch that can move clear of the ask may pass behind it. Normal-flow nodes move with their
+// scroller even if offsetParent is outside it. Absolute nodes move with their containing blocks.
+function scrollsWithHistory(control: HTMLElement, composer: HTMLElement, travel: number) {
+  const containingBlocks: (Element | null)[] = [];
   for (let branch = control, parent = branch.parentElement; parent && parent !== document.body;
     branch = parent, parent = branch.parentElement) {
     const position = getComputedStyle(branch).position;
     if (position === 'sticky' || position === 'fixed' || branch.contains(composer) || composer.contains(branch)) return false;
-    if (!composer.contains(parent) && parent.scrollHeight > parent.clientHeight + 1 &&
-        /auto|scroll/u.test(getComputedStyle(parent).overflowY)) return true;
+    if (position === 'absolute') containingBlocks.push(branch.offsetParent);
+    if (!composer.contains(parent) && parent.scrollHeight - parent.clientHeight >= travel &&
+        /^(auto|scroll)$/u.test(getComputedStyle(parent).overflowY) &&
+        containingBlocks.every(block => block && parent.contains(block)) &&
+        (!parent.contains(composer) || pinnedBefore(composer, parent))) return true;
   }
   return false;
 }

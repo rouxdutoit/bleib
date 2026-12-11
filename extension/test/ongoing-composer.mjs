@@ -29,7 +29,8 @@ const check = `root => {
   const surface = ask.closest('.surface');
   const palette = (${readPillPalettes})([pill])[0];
   return { ask: box(ask), composer: box(frame), pill: box(pill), palette, shown: shown(ask),
-    noRoom: surface.hasAttribute('data-no-room'), key: shown(root.querySelector('.composer-no-room')),
+    dock: surface.dataset.dock ?? 'above', noRoom: surface.hasAttribute('data-no-room'),
+    key: shown(root.querySelector('.composer-no-room')),
     actions: actions && box(actions.querySelector('button')), scrolled: scroller?.scrollTop > 0,
     hasSharedScroller: scroller?.contains(frame) && scroller.contains(actions) };
 }`;
@@ -74,6 +75,51 @@ async function putPersistentControlInBand(editor, inComposer) {
       document.querySelector('.reply-actions').append(button);
     }
   }, inComposer);
+}
+
+async function checkNewChatScroller(context, task, mode) {
+  const { page, editor, tools } = await open(context, 'chatgpt', false, 'light', 360);
+  try {
+    const layout = await editor.evaluate((editor, mode) => {
+      const dock = editor.closest('.composer-dock');
+      const frame = editor.closest('form');
+      const before = frame.getBoundingClientRect();
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = `position:fixed;top:${before.top - 64}px;left:${before.left}px;width:${before.width}px`;
+      dock.before(wrapper);
+      const scroller = document.createElement('section');
+      scroller.style.cssText = 'height:280px;overflow-y:auto';
+      if (mode !== 'escaped') scroller.style.position = 'relative';
+      wrapper.append(scroller);
+      const chip = document.createElement('button');
+      chip.textContent = 'Starter chip';
+      chip.style.cssText = mode === 'escaped' ? 'position:absolute;top:0;left:0;height:28px' : 'display:block;height:28px';
+      scroller.append(chip);
+      if (mode === 'shared') {
+        dock.querySelectorAll('.greeting, .greeting-note').forEach(node => node.remove());
+        dock.style.cssText = 'position:relative;inset:auto;translate:none;width:100%;margin-top:44px';
+        scroller.append(dock);
+      }
+      const filler = document.createElement('div');
+      filler.style.height = mode === 'short' ? '254px' : '500px';
+      scroller.append(filler);
+      const composer = frame.getBoundingClientRect();
+      const button = chip.getBoundingClientRect();
+      return { overflow: scroller.scrollHeight - scroller.clientHeight, shared: scroller.contains(dock),
+        top: composer.top, chip: button.toJSON(), inside: scroller.contains(chip.offsetParent),
+        pinned: ['sticky', 'fixed'].includes(getComputedStyle(dock).position) };
+    }, mode);
+    assert.equal(layout.shared, mode === 'shared');
+    assert.equal(layout.pinned, mode !== 'shared');
+    assert.equal(layout.inside, mode !== 'escaped');
+    assert.ok(mode === 'short' ? layout.overflow === 2 : layout.overflow > 100, JSON.stringify(layout));
+    await editor.focus();
+    await editor.pressSequentially(task);
+    const value = await wait(() => tools.read(check), mode + ' new-chat scroller');
+    assert.ok(layout.chip.top < layout.top - 8 && layout.chip.bottom > layout.top - 8 - value.ask.height, JSON.stringify(layout));
+    assert.ok(value.shown && !value.noRoom && value.dock === 'below', mode + ' must reserve the chip’s band');
+    assert.ok(Math.abs(value.ask.top - value.composer.bottom - 8) <= .5, mode + ' below gap');
+  } finally { await page.close(); }
 }
 
 async function exercise(dist, baseline) {
@@ -131,6 +177,9 @@ async function exercise(dist, baseline) {
           } finally { await page.close(); }
         }
       }
+      if (!baseline) for (const mode of ['shared', 'short', 'escaped']) {
+        await checkNewChatScroller(s.context, task, mode);
+      }
       if (!baseline) for (const inComposer of [false, true]) {
         const label = locale + (inComposer ? ' sticky composer branch' : ' fixed control within history');
         const { page, editor, tools } = await open(s.context, 'claude', true, 'light', 1280);
@@ -144,7 +193,7 @@ async function exercise(dist, baseline) {
     } finally { await s.close(); }
   }
   if (output) await writeFile(resolve(output, baseline ? 'before' : 'after', 'metrics.json'), JSON.stringify(records, null, 2));
-  console.log(`${baseline ? 'Base' : 'Candidate'}: ${Object.keys(records).length} provider/route/locale/theme/viewport cases; ${baseline ? 'known continuing-chat geometry reproduced' : 'placement, palette and four persistent-control cases passed'}`);
+  console.log(`${baseline ? 'Base' : 'Candidate'}: ${Object.keys(records).length} provider/route/locale/theme/viewport cases; ${baseline ? 'known continuing-chat geometry reproduced' : 'placement, palette, four persistent-control cases and six new-chat scroller cases passed'}`);
   return records;
 }
 
