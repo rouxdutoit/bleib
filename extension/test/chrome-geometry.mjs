@@ -204,8 +204,7 @@ async function protect(page, color) {
   return kit.path();
 }
 
-// Restore starts in the window (journey C P1-7): the backup and its kit open on this device, and the same review as an
-// import brings back what is missing, in the one sheet, with Cancel and the counted default in its footer.
+// Restore previews the missing memories and adds them from the same sheet after both files are verified.
 async function restoreHere(page, color, kitPath, backupPath) {
   const index = await owner({ action: 'memory-index', offset: 0 }, page);
   const lost = index.items.find(item => item.title === 'I work as an editor.');
@@ -220,11 +219,11 @@ async function restoreHere(page, color, kitPath, backupPath) {
     await chooser.setFiles(path);
   }
   await sheet.getByRole('button', { name: 'Open Backup', exact: true }).click();
-  await sheet.getByRole('checkbox', { name: 'I work as an editor.', exact: true }).waitFor();
+  await sheet.getByRole('listitem').filter({ hasText: /^I work as an editor\.$/u }).waitFor();
   await measure(page, 'restore-review', color);
   await sheetFooter(sheet, color, 'restore-review');
   if (await page.locator('dialog[open]').count() !== 1) (found[`${color} restore-review`] ??= []).push('the restore opens a second sheet');
-  await sheet.getByRole('button', { name: 'Save 1 Memory', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add Memories', exact: true }).click();
   await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
   const back = await owner({ action: 'memory-index', offset: 0 }, page);
