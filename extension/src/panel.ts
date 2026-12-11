@@ -513,9 +513,7 @@ function popupSubview(module: HTMLElement, header: HTMLElement, main: HTMLElemen
 }
 
 async function options() {
-  // Chat access lives in Settings → Chat Access; the browser's Extension options link goes there.
-  // The offline fixtures keep this page as their consent surface.
-  if (!FIXTURE_ORIGIN) { location.replace(chrome.runtime.getURL('owner.html#settings/chatAccess')); return; }
+  // The offline provider fixtures retain their synthetic consent controls; store builds do not include this page.
   const output = status();
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
@@ -664,13 +662,14 @@ async function fill() {
 
 async function openPanel() {
   if (document.body.classList.contains('fill')) return fill();
+  if (!document.body.classList.contains('popup') && !FIXTURE_ORIGIN) return;
   const popupPage = document.body.classList.contains('popup');
   const ready = popupPage ? send({ action: 'setup-status' }) : undefined;
   const current = await send({ action: 'consent-status' });
   const state = await ready;
   const initialized = state?.state === 'ready' || state?.state === 'wallet_format';
   const unlocked = state?.state === 'ready' && (state.value as { unlocked?: boolean })?.unlocked === true;
-  const showPanel = () => popupPage ? popup(initialized, unlocked) : options();
+  const showPanel = () => popupPage ? popup(initialized, unlocked) : FIXTURE_ORIGIN ? options() : undefined;
   // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone.
   if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();
   const output = status();

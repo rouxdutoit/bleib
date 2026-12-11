@@ -1277,7 +1277,7 @@ async function prepareDailyFixture(page, locale) {
   await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.getByRole('navigation').waitFor();
   const options = await context.newPage();
-  await options.goto(base + '/options.html');
+  await options.goto(base + '/fixture-options.html');
   await byName(options, t('Allow bleib to Read Drafts', 'Lesen von Entwürfen erlauben')).click();
   await byName(options, t('Open bleib', 'Dein bleib öffnen')).waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);

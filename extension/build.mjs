@@ -86,7 +86,7 @@ async function browser(target, folder, fixtureOrigin = '') {
       ...(!fixtureOrigin ? { externally_connectable: { matches: [installationSite] } } : {}), ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
   };
   const { metafile } = await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', 'src/private-ask.ts',
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/options.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', 'src/private-ask.ts',
       ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
     // The Material Symbols licence ships once, in THIRD-PARTY-NOTICES.txt, not again at the end of every bundle.
     bundle: true, minify: true, legalComments: 'none', format: 'iife', target: ['chrome116', 'firefox140'], outdir,
@@ -118,8 +118,9 @@ async function browser(target, folder, fixtureOrigin = '') {
     writeFile(`${outdir}/private-ask.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="private-ask.js"></script></head><body class="private-ask-page"></body></html>\n`),
     ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
     ...sizes.map(size => cp(`assets/${size}.png`, `${outdir}/icons/${size}.png`)),
-    ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
+    writeFile(`${outdir}/options.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>bleib</title>${favicon}<script defer src="options.js"></script></head><body></body></html>\n`),
+    ...['popup', 'fill', ...(fixtureOrigin ? ['fixture-options'] : [])].map(surface => writeFile(`${outdir}/${surface}.html`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface === 'fixture-options' ? 'options' : surface}"><main id="app"></main></body></html>\n`)),
   ]);
 }
 

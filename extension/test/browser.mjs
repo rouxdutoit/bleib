@@ -361,7 +361,7 @@ const labels = {
 async function providerConsent(t) {
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
   const memory = await pageAt(url(fixturePaths.claude.memory));
-  const settings = await pageAt(base + '/options.html');
+  const settings = await pageAt(base + '/fixture-options.html');
   const popup = await pageAt(base + '/popup.html');
   const read = message => settings.evaluate(message => chrome.runtime.sendMessage(message), message);
   const scripts = () => settings.evaluate(() => chrome.scripting.getRegisteredContentScripts());
@@ -406,6 +406,18 @@ async function providerConsent(t) {
   for (const page of [chat, memory, settings]) await page.close();
 }
 
+async function browserOptionsRoute(t) {
+  const existing = await pageAt(base + '/owner.html#your');
+  await unlockOwner(existing, t);
+  await existing.evaluate(() => chrome.runtime.openOptionsPage());
+  await existing.waitForURL(/\/owner\.html#settings$/u);
+  await existing.locator('.settings-form').waitFor();
+  for (let tries = 0; tries < 50 && context.pages().some(page => page.url().includes('/options.html')); tries++) await setTimeout(100);
+  assert.equal(context.pages().some(page => page.url().includes('/options.html')), false, 'the transient browser options page closes');
+  assert.equal(context.pages().filter(page => /\/owner\.html(?:#|$)/u.test(page.url())).length, 1, 'Settings reuses the open owner window');
+  await existing.close();
+}
+
 async function unlockOwner(page, t) {
   assert.ok(/^(chrome|moz)-extension:\/\/[^/]+\/owner\.html/.test(page.url()), page.url());
   const lock = page.getByRole('button', { name: t.owner.lock, exact: true });
@@ -419,7 +431,7 @@ async function unlockOwner(page, t) {
 }
 
 async function readyOptions(t) {
-  const options = await pageAt(base + '/options.html');
+  const options = await pageAt(base + '/fixture-options.html');
   await options.getByText(t.ready, { exact: true }).waitFor();
   return options;
 }
@@ -1428,7 +1440,7 @@ async function memoryGuideEdges(t) {
   await unseen.close();
   // J39 second review: with bleib paused on ChatGPT, Switch It Off from bleib still tells the person it couldn't.
   const enable = enabled => panel.evaluate(enabled => chrome.runtime.sendMessage({ action: 'enable', site: 'chatgpt', enabled }), enabled);
-  const panel = await pageAt(base + '/options.html');
+  const panel = await pageAt(base + '/fixture-options.html');
   assert.equal((await enable(false)).state, 'updated');
   const paused = await pageAt(url(fixturePaths.chatgpt.chat));
   await sized(paused, 360, 'light');
@@ -2312,7 +2324,7 @@ function firefoxOwner(driver) {
         const url = new URL(href);
         const value = url.protocol === 'moz-extension:' && url.pathname === path && url.searchParams.get('fixture');
         if (!value) continue;
-        if (path === '/options.html' && match(value)) return value;
+        if (path === '/fixture-options.html' && match(value)) return value;
         if (path === '/owner.html') {
           const result = JSON.parse(value);
           if (result.error) throw new Error(`Firefox owner fixture: ${result.error}`);
@@ -2461,7 +2473,7 @@ async function firefoxFixtures() {
   for (const name of ['owner', 'options']) {
     await cp(join(dir, `test/firefox-${name}-fixture.js`), join(addon, 'fixture-' + name + '.js'));
     if (name === 'owner') await appendFile(join(addon, name + '.html'), '<script defer src="axe.js"></script>\n');
-    await appendFile(join(addon, name + '.html'), `<script defer src="fixture-${name}.js"></script>\n`);
+    await appendFile(join(addon, name === 'owner' ? 'owner.html' : 'fixture-options.html'), `<script defer src="fixture-${name}.js"></script>\n`);
   }
   const profile = join(temp, 'firefox-owner');
   const loaded = await launchFirefox(profile, addon, { env: { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
@@ -2474,7 +2486,7 @@ async function firefoxFixtures() {
   try {
     const first = await owner.statuses('/owner.html', result => result.ready);
     scans += first.scans;
-    await owner.statuses('/options.html', status => status === 'consent_granted');
+    await owner.statuses('/fixture-options.html', status => status === 'consent_granted');
     const { value: optionsUrl } = await loaded.driver.call('WebDriver:GetCurrentURL');
     switchFixture = new URL('/fixture-switch.html', optionsUrl);
     const site = await context.newPage();
@@ -2555,6 +2567,7 @@ try {
     // `chromium` runs both languages' full Chromium matrix without the Firefox part (`firefox` runs that alone).
     if (selected && !['owner', 'automatic', 'composer', 'chromium', locale].includes(selected)) continue;
     await launch(locale);
+    await browserOptionsRoute(t);
     await providerConsent(t);
     flows++;
     const options = await readyOptions(t);

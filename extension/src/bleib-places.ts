@@ -3,7 +3,7 @@
 export const settingsPanes = ['suggestions', 'backup', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais',
   'setupCheck', 'whatsNew', 'keyboard', 'appearance'] as const;
 export type SettingsPane = typeof settingsPanes[number];
-const windowPlaces = { 'working-rules': 'your/working-rules', review: 'review', activity: 'receipts' } as const;
+const windowPlaces = { 'working-rules': 'your/working-rules', review: 'review', activity: 'receipts', settings: 'settings' } as const;
 
 export function placeRoute(place: unknown): string | undefined {
   if (typeof place === 'string' && Object.hasOwn(windowPlaces, place)) return windowPlaces[place as keyof typeof windowPlaces];

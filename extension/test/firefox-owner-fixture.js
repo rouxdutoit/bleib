@@ -92,8 +92,8 @@
       await globalThis.bleibFirefoxAP({ send, command, check, result, report: reportTour });
       return;
     }
-    // The fixture's consent surface is the old options page; bleib's own routes open Settings → Chat Access instead.
-    await chrome.runtime.openOptionsPage();
+    // This temporary test add-on has a synthetic provider-consent surface, separate from the store options route.
+    await chrome.tabs.create({ url: chrome.runtime.getURL('fixture-options.html') });
     result.ready = true;
     report();
     watchWallet();

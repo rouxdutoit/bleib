@@ -2171,7 +2171,8 @@ test('tips and status lines that name a place open it in one click', async () =>
   assert.equal(placeRoute('defaults'), 'settings/defaults');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
   assert.equal(placeRoute('working-rules'), 'your/working-rules');
-  for (const place of ['', 'settings', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
+  assert.equal(placeRoute('settings'), 'settings');
+  for (const place of ['', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
   assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
   const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full']) {

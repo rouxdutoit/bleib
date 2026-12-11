@@ -324,7 +324,7 @@ async function lowEndCard(browser, page, end) {
   await command(page, { action: 'import-provider-export', provider: 'ChatGPT',
     entries: [{ content: 'I prefer aisle seats.', source: 'memory' }, { content: 'I am vegetarian.', source: 'memory' }] });
   const options = await browser.newPage();
-  await options.goto(new URL('options.html', page.url()).href);
+  await options.goto(new URL('fixture-options.html', page.url()).href);
   await consent(options);
   await chooseChatFeedback(page, 'full');
   const chat = await browser.newPage();
@@ -737,7 +737,7 @@ async function sensitivePasskeyApproval(page) {
   await command(page, { action: 'edit', id: entry.id, version: entry.version, title: original, body: original,
     kind: 'health', sensitive: true, ownerOnly: false });
   const options = await browser.newPage();
-  await options.goto(new URL('options.html', page.url()).href);
+  await options.goto(new URL('fixture-options.html', page.url()).href);
   await consent(options);
   const chat = await browser.newPage();
   await chat.goto(origin + fixturePaths.claude.chat);
