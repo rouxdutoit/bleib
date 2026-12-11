@@ -13,6 +13,9 @@ const not = (never: string[], item: RelevanceTask): RelevanceTask => ({ ...item,
 const meals = ['p71', 'p05', 'p37', 'p06', 'p07', 'p24', 'p28', 'p44', 'p59', 'p50'];
 
 export const positiveTasks: RelevanceTask[] = [
+  not(['museum-visit'], t('en', 'What should I ask at my dentist appointment?', 'dentist-visit')),
+  not(['museum-visit'], t('de', 'Was soll ich bei meinem Zahnarzttermin fragen?', 'dentist-visit')),
+  not(['museum-visit'], t('de', 'Was soll ich bei meinem Zahnarztbesuch fragen?', 'dentist-visit')),
   t('en', 'Find a manufacturer for a small production run of 50 lamp bases', 'w02', 'w29', 'w45', 'w09', 'w37', 'w01'),
   t('en', 'Help me prepare a pitch for investors', 'w06', 'w19', 'w01', 'w03', 'w14', 'w43'),
   t('en', 'Write a product description for my new lamp', 'w24', 'w01', 'w16', 'w30', 'w10'),

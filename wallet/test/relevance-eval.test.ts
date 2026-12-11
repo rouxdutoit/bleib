@@ -105,3 +105,13 @@ it('offers the reading line for a book and the diet line for every meal and shop
 it('offers at most three details', async () => {
   for (const item of positiveTasks) expect((await offered(item)).length, item.task).toBeLessThanOrEqual(3);
 }, 120_000);
+
+it('matches a dentist visit to appointments in English and German while keeping unrelated visits out', async () => {
+  for (const item of positiveTasks.filter(task => task.relevant.includes('dentist-visit'))) {
+    const ids = await offered(item);
+    expect(ids, item.task).toContain('dentist-visit');
+    expect(ids, item.task).not.toContain('museum-visit');
+  }
+  expect(await offered({ task: 'What should I bring to my haircut appointment?', language: 'en', relevant: [] }))
+    .not.toContain('dentist-visit');
+});

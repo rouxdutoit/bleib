@@ -1691,7 +1691,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // give 72 bits, add about 50 KB.
     // Activity adds the shared Recently Saved renderer and its one-tap Undo (J39), and a save Undo can no longer take back
     // says where to change it instead, in English and German (J39 review): about 0.3 KB more.
-    for (const [file, maximum] of [['owner.js', 667 * 1024], ['background.js', 900 * 1024]]) {
+    // The appointment concept and its German compound forms add under 256 bytes to the shared lexical index.
+    for (const [file, maximum] of [['owner.js', 667 * 1024 + 256], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
