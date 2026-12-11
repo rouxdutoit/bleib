@@ -527,7 +527,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (tabStatus === 'active') void requestFrom(sent, 'restored-draft-clear');
     startOver();
     retireSentTell();
-    if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
+    if (sent.receipts?.length || sent.recipient) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts ?? [] });
     if (sent.fact) void saveFact(sent, sent.fact);
     else if (sent.facts?.length) void (async () => { for (const note of sent.facts!) await saveFact(sent, note); })();
   }
@@ -985,7 +985,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const drop = outcome?.state === 'released' && await insertChoice(editor, expected, outcome, auto, recipient, true);
       if (!drop) {
         if (activeOffer?.ticket === ticket) resting();
-        if (!signal.aborted && !muted && sameDraft(editor, expected, at) && attempted === original && !stableAccount(recipient)) {
+        if (!signal.aborted && !muted && sameDraft(editor, expected, at) && attempted === original &&
+            (outcome && 'state' in outcome && outcome.state === 'ask_required' || !stableAccount(recipient))) {
           attempted = '';
           await quietFill(editor, expected, at);
         }

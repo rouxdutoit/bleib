@@ -86,6 +86,9 @@ export interface Agent {
   browserConsentWithdrawn?: true;
   browserRecipientUnknown?: true;
   browserAutomatic?: boolean;
+  browserAutomaticPaused?: true;
+  // Receipt chain head at the last confirmed send, including sends without bleib's details.
+  browserSendCheckpoint?: string;
   memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
   memoryDefaults?: Partial<Record<MemoryCategory, SharingChoice>>;
   introduced?: { destination: string; time: string };

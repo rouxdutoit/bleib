@@ -35,6 +35,7 @@ import { taskAbstains, type TaskPick } from './task-rules.js';
 import { searchBrowser } from './browser-search.js';
 
 const tenMinutes = 10 * 60 * 1000;
+const automaticReleaseLimit = 5;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
 const maxPendingPerAgent = 20;
 const maxPendingProposals = 256;
@@ -1104,6 +1105,7 @@ export class WalletCore {
       const defaultMode = Boolean(this.options.browserAutomaticDefault && input.defaultAutomatic && !input.entry && choice !== false);
       const defaultAutomatic = defaultMode && !input.confirmedOnly && !agent.browserRecipientUnknown;
       const automaticEnabled = defaultAutomatic || !input.confirmedOnly && !first && choice !== false && this.isAutomatic(store, agent, now);
+      const automaticPaused = automaticEnabled && this.browserAutomaticPaused(store, agent, now);
       const { projection, privateEntries, scored, pinned, tasks, hinted } = input.entry
         ? await chosenBrowser(store, ask, now, input.entry, input.site)
         : await suggestBrowser(store, ask, now, scores, first || automaticEnabled || input.confirmedOnly === true, entry => this.pinScope(entry, agent), input.site);
@@ -1133,7 +1135,8 @@ export class WalletCore {
           (!defaultAutomatic || !sensitiveMemory(facts[index]!)) &&
           this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language, defaultAutomatic) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
-      const automatic = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now, defaultAutomatic) ? candidates : [];
+      const eligible = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now, defaultAutomatic) ? candidates : [];
+      const automatic = automaticPaused ? [] : eligible;
       const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, tasks, expires: now + tenMinutes,
         removed: new Set(), first, pinned, automatic, defaultAutomatic, privateEntries, confirmedOnly: input.confirmedOnly };
       this.#browserOffers.set(ticket, offer);
@@ -1143,8 +1146,8 @@ export class WalletCore {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         const entry = store.entries.get(ref.id);
-        if (defaultMode && !privateDetail && !automatic.includes(index) &&
-            !asksEveryTime(kind) && !store.grants.get(`automatic:\${agent.id}:\${kind}`)?.revoked && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
+        if (defaultMode && !privateDetail && !eligible.includes(index) &&
+            !asksEveryTime(kind) && !store.grants.get(`automatic:${agent.id}:${kind}`)?.revoked && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
           offer.removed.add(index);
           return [];
         }
@@ -1183,6 +1186,22 @@ export class WalletCore {
   searchBrowser(credential: string, site: BrowserSite, query: string) {
     return this.withAgent(credential, async (store, agent) =>
       ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
+  }
+
+  private recentAutomaticReleases(store: Store, agent: Agent, now: number) {
+    let count = 0;
+    for (const receipt of Array.from(store.receipts.values()).reverse()) {
+      if (receipt.hash === agent.browserSendCheckpoint || Date.parse(receipt.time) <= now - tenMinutes) break;
+      if (receipt.agent_id === agent.id && receipt.destination === agent.destination.value &&
+          (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
+            receipt.decisions?.some(decision => decision.mode === 'automatic'))) count++;
+      if (count === automaticReleaseLimit) break;
+    }
+    return count;
+  }
+
+  private browserAutomaticPaused(store: Store, agent: Agent, now: number) {
+    return agent.browserAutomaticPaused || this.recentAutomaticReleases(store, agent, now) >= automaticReleaseLimit;
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, defaultAutomatic: boolean) {
@@ -1296,6 +1315,7 @@ export class WalletCore {
             : !offer.first || this.hasReleasedTo(store, agent.id)))) {
         return { state: 'stale' } as const;
       }
+      if (automatic && this.browserAutomaticPaused(store, agent, now)) return { state: 'ask_required' } as const;
       const defaultAutomatic = automatic && offer.defaultAutomatic === true;
       if (automatic && this.options.browserAutomaticDefault && this.browserAutomaticChoice(store, agent) === false) return { state: 'stale' } as const;
       const consent = this.consent(store, agent, ask, projection, now, request, automatic, defaultAutomatic);
@@ -1373,7 +1393,9 @@ export class WalletCore {
       }
     }
     const offered = mode === 'once' && !offer.confirmedOnly ? await this.thirdAddCategory(store, agent, projection, now) : undefined;
+    const pauseAutomatic = mode === 'automatic' && this.recentAutomaticReleases(store, agent, now) === automaticReleaseLimit - 1;
     await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
+      ...(pauseAutomatic ? { agents: [{ ...agent, browserAutomaticPaused: true as const }] } : {}),
       ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
       ...(offered ? { agents: [{ ...agent, alwaysOffered: [...agent.alwaysOffered ?? [], offered] }] } : {}),
@@ -2817,9 +2839,24 @@ export class WalletCore {
       const receipt = store?.receipts.get(id);
       if (!store || !receipt?.browser_write || !store.insertedBrowserReceipts.has(id) || store.sentBrowserReceipts.has(id) ||
           kept && !validKept(kept, receipt.entries.length) || !this.live() || !current()) return false;
-      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }] });
+      const agent = store.agents.get(receipt.agent_id);
+      const completed = agent && !agent.revoked && agent.destination.value === receipt.destination && this.browserSendCheckpoint(store, agent);
+      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }], ...(completed ? { agents: [completed] } : {}) });
       return true;
     });
+  }
+
+  acknowledgeBrowserSendWithoutReceipt(credential: string, site: BrowserSite) {
+    return this.withAgent(credential, async (store, agent) => {
+      const completed = this.browserSendCheckpoint(store, agent);
+      if (completed) await store.commit({ agents: [completed] });
+      return { state: 'ready' } as const;
+    }, site);
+  }
+
+  private browserSendCheckpoint(store: Store, agent: Agent) {
+    if (agent.browserRecipientUnknown || !store.lastReceipt || agent.browserSendCheckpoint === store.lastReceipt) return;
+    return { ...agent, browserAutomaticPaused: undefined, browserSendCheckpoint: store.lastReceipt };
   }
 
   acknowledgeBrowserRemoval(id: string, indices: number[], learn: boolean, current: () => boolean) {

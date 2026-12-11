@@ -19,6 +19,7 @@ const otherWorkspace = 'b'.repeat(32);
 const model: Picker = { needs: async () => [{ slot: 'travel.seat', score: 0.99 }], memory: async () => [] };
 let root: string;
 let wallet: Wallet;
+let now: number;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'bleib-always-add-'));
@@ -28,7 +29,8 @@ beforeEach(async () => {
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
   const picker = new LocalPicker(async () => model);
   await picker.load();
-  wallet = new Wallet(home, 'http://127.0.0.1', { idleMs: 60_000, picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, browserAutomaticDefault: true });
+  now = Date.now();
+  wallet = new Wallet(home, 'http://127.0.0.1', { now: () => now, idleMs: 60 * 60_000, picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, browserAutomaticDefault: true });
   await wallet.unlock(passphrase);
   const owner = await wallet.connectBrowser(() => true);
   await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: browserCredential(owner, 'chatgpt'),
@@ -397,4 +399,40 @@ it('does not re-create a revoked automatic grant in default mode', async () => {
   if (manual.state !== 'suggested') throw new Error(manual.state);
   await expect(choose(manual.ticket, 'once')).resolves.toMatchObject({ state: 'released' });
   expect((await wallet.grants()).grants.some(item => item.id === grant)).toBe(false);
+});
+
+it('limits automatic releases within ten minutes per account until a send is confirmed', async () => {
+  const credential = await session(account);
+  const suggestDefault = (which = credential) => wallet.quietBrowser({
+    action: 'quiet', credential: which, site: 'claude', request: draft, language: 'en', defaultAutomatic: true,
+  });
+  const choose = async (offer: Awaited<ReturnType<typeof suggestDefault>>, mode: 'automatic' | 'once' = 'automatic') => {
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    return wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: offer.ticket, include: [0], mode });
+  };
+  await expect(choose(await suggestDefault())).resolves.toMatchObject({ state: 'released' });
+  now += 10 * 60 * 1000 + 1; // One older release does not consume any of the current window.
+  const beforeCap = await suggestDefault();
+  let firstReceipt = '';
+  for (let index = 0; index < 5; index++) {
+    const offer = await suggestDefault();
+    expect(offer).toMatchObject({ automaticIndices: [0] });
+    const result = await choose(offer);
+    if (result.state !== 'released') throw new Error(result.state);
+    if (!index) firstReceipt = result.receipt_id;
+  }
+  await expect(choose(beforeCap)).resolves.toEqual({ state: 'ask_required' });
+  const manual = await suggestDefault();
+  expect(manual).toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ index: 0 }] });
+  await expect(choose(manual, 'once')).resolves.toMatchObject({ state: 'released' });
+  const other = await session(otherWorkspace);
+  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [0] });
+  await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(false);
+  await wallet.acknowledgeBrowserWrite(firstReceipt, () => true);
+  now += 10 * 60 * 1000 + 1;
+  await wallet.lock();
+  await wallet.unlock(passphrase);
+  expect(await suggestDefault()).toMatchObject({ automaticIndices: [] });
+  await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(true);
+  await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
 });
