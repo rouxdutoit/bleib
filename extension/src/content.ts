@@ -7,7 +7,7 @@ import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
-import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
+import { composerAnchor, composerFrame, guideOutline } from './ui/position';
 import { chatTells } from './ui/chat-tells';
 import { automaticAddNotice } from './ui/automatic-add-notice';
 import { chatSurface, type ChatSurface } from './chat-surface';
@@ -106,7 +106,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   });
   tells.region.lang = language;
   const anchor = composerAnchor(controls, tells.region);
-  // When the whole ask cannot fit in its fixed band above the composer, keep the existing Open bleib key in the space
+  // When the whole ask cannot fit beside the composer, keep the existing Open bleib key in the space
   // a small control needs. The hidden preview is never added by a key press; a Private ask opens its same owned window.
   const noRoom = element('div', '', 'surface quiet composer-no-room');
   noRoom.lang = language;
@@ -697,12 +697,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     anchor.place(frame);
     noRoom.hidden = !controls.hasAttribute('data-no-room') || !controls.querySelector(':scope > .chat-card');
     noRoomAnchor.place(noRoom.hidden ? undefined : frame);
-    const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
-      // The ask, a Save to bleib? card or the settings guide: a tell that comes while one shows stacks above it.
-      ? controls.querySelector<HTMLElement>(':scope > .chat-card:not(.tour-card)') ?? undefined : undefined;
-    const stacked = tells.region.hasAttribute('data-above-ask');
-    leaveRoomForAsk(tells.region, ask);
-    if (tells.region.querySelector(':scope > .automatic-add-notice') && stacked !== tells.region.hasAttribute('data-above-ask')) anchor.place(frame);
     // Resizing or growing the composer can replace a visible preview with Open bleib without changing its children.
     // Its description and announcement must follow that placement change too.
     describeControls();

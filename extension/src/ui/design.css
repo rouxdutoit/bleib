@@ -377,7 +377,7 @@
   --composer-width: 100vw;
   /* The composer's leading edge, kept apart from --anchor-inline, which a popover resets to its own anchor. */
   --composer-inline: auto;
-  /* The height of an ask a tell stacks above, always on the upper side of the composer. */
+  /* The space a tell leaves for an ask in the same composer band. */
   --ask-height: 0px;
   --held-height: 0px; /* and the height bleib's private frame drew its notice at (ui/position.ts holdHeight) */
   --anchor-block: auto;
@@ -820,14 +820,14 @@ html:has(> body.popup) { overflow: hidden; }
   pointer-events: none;
 }
 .surface[data-composer-attached] {
-  inset: auto auto var(--composer-bottom) var(--anchor-inline);
+  inset: auto auto calc(var(--composer-bottom) + var(--ask-height)) var(--anchor-inline);
   inline-size: var(--composer-width);
-  max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
+  max-block-size: calc(100dvh - var(--composer-bottom) - var(--ask-height) - var(--chat-anchor-gap));
 }
 @supports (bottom: anchor(top)) {
-  .surface[data-composer-attached] {
+  .surface[data-composer-attached]:not([data-dock="below"]) {
     position-anchor: --bleib-composer;
-    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap));
+    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap) + var(--ask-height));
     left: anchor(left, var(--anchor-inline));
   }
 }
@@ -841,27 +841,22 @@ html:has(> body.popup) { overflow: hidden; }
   inset-block-start: max(var(--tour-card-inset), env(safe-area-inset-top));
   max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
-/* At a chat, a tell docks where the ask was, 8 px above the composer, for both Added and Saved tells
-   never jump to the top of the window. */
+/* Added and Saved tells stay at the composer. A concurrent tell leaves room for the visible ask. */
 .surface.chat-tells[data-composer-attached], .chat-tells[data-composer-attached] .popover-panel.chat-receipt-tell {
-  inset: auto auto var(--composer-bottom) var(--composer-inline);
+  inset: auto auto calc(var(--composer-bottom) + var(--ask-height)) var(--composer-inline);
   margin-inline: 0;
   inline-size: var(--composer-width);
-  max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
+  max-block-size: calc(100dvh - var(--composer-bottom) - var(--ask-height) - var(--chat-anchor-gap));
 }
 @supports (bottom: anchor(top)) {
-  .surface.chat-tells[data-composer-attached] {
-    position-anchor: --bleib-composer;
-    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap));
+  .surface.chat-tells[data-composer-attached]:not([data-dock="below"]) {
+    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap) + var(--ask-height));
     left: anchor(left, var(--anchor-inline));
   }
 }
-/* A tell that comes while the ask still shows (an error after Add) stacks just above the ask. */
-.surface.chat-tells[data-composer-attached][data-above-ask] { bottom: calc(var(--composer-bottom) + var(--ask-height) + var(--chat-anchor-gap)); }
-@supports (bottom: anchor(top)) {
-  .surface.chat-tells[data-composer-attached][data-above-ask] {
-    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--ask-height) + 2 * var(--chat-anchor-gap));
-  }
+.surface[data-composer-attached][data-dock="below"] {
+  inset: calc(var(--anchor-block) + var(--ask-height)) auto auto var(--composer-inline);
+  max-block-size: calc(100dvh - var(--anchor-block) - var(--ask-height) - var(--chat-anchor-gap));
 }
 .automatic-add-notice {
   display: grid;
@@ -1333,7 +1328,6 @@ html:has(> body.popup) { overflow: hidden; }
 .save-exact, .share-exact, .receipt-exact { overflow-wrap: anywhere; white-space: pre-wrap; }
 .memory-steps { margin: 0; padding-inline-start: var(--space-6); }
 .memory-steps li + li { margin-block-start: var(--space-1); }
-.chat-tells[data-ask-has-priority] { visibility: hidden; }
 
 label { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
 label > span { display: block; margin-block-end: var(--space-2); }

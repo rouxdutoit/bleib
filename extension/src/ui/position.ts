@@ -34,9 +34,8 @@ function drawn(node: HTMLElement) {
   return parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)';
 }
 
-// Docks each surface to the composer's top edge, `--chat-anchor-gap` above its frame: the ask and, in its place, the
-// Added and Saved tells.
-export function composerAnchor(...surfaces: HTMLElement[]) {
+// Prefer the band above the composer. If a provider control reserves it, try the band below.
+export function composerAnchor(surface: HTMLElement, ...tells: HTMLElement[]) {
   // A local proxy keeps both sides of the CSS anchor in the same shadow tree.
   const proxy = element('div', '', 'composer-anchor');
   proxy.setAttribute('aria-hidden', 'true');
@@ -48,59 +47,69 @@ export function composerAnchor(...surfaces: HTMLElement[]) {
       if (frame) observer.observe(frame);
       anchor = frame;
     }
-    const bounds = frame?.getBoundingClientRect();
-    const active = Boolean(bounds?.width && bounds.height);
-    proxy.hidden = !active;
-    if (active && bounds) setPoint(proxy, bounds.top, bounds.left);
-    // Measure after applying the public composer width: a previous narrow card's extra wrapping must not decide fit.
-    for (const surface of surfaces) if (bounds) surface.style.setProperty('--composer-width', bounds.width + 'px');
-    const fits = active && bounds && frame ? fitsAbove(bounds, surfaces[0]!, frame) : undefined;
-    for (const surface of surfaces) {
-      const automatic = surface.querySelector(':scope > .automatic-add-notice');
-      const noticeFits = automatic && active && bounds && frame ? fitsAbove(bounds, surface, frame) : fits;
-      attach(surface, active ? bounds : undefined, noticeFits);
-    }
+    const rect = frame?.getBoundingClientRect();
+    const bounds = rect?.width && rect.height ? rect : undefined;
+    proxy.hidden = !bounds;
+    if (bounds) setPoint(proxy, bounds.top, bounds.left);
+    const dock = attach(surface, bounds, frame);
+    const ask = dock && surface.querySelector<HTMLElement>(':scope > .chat-card:not(.tour-card)');
+    const height = ask ? ask.getBoundingClientRect().height : 0;
+    for (const tell of tells) attach(tell, bounds, frame, height && dock ? { dock, height } : undefined);
   }
   return { proxy, place, disconnect: () => observer.disconnect() };
 }
 
-function attach(surface: HTMLElement, bounds: DOMRect | undefined, fits: boolean | undefined) {
+type Dock = 'above' | 'below';
+type Stack = { dock: Dock; height: number };
+
+function attach(surface: HTMLElement, bounds?: DOMRect, composer?: HTMLElement, ask?: Stack) {
   surface.toggleAttribute('data-composer-attached', Boolean(bounds));
-  surface.removeAttribute('data-no-room');
-  surface.removeAttribute('data-dock');
-  if (!bounds) {
-    for (const property of ['--anchor-block', '--anchor-inline', '--composer-inline']) surface.style.removeProperty(property);
+  if (!bounds || !composer) {
+    surface.removeAttribute('data-no-room');
+    surface.removeAttribute('data-dock');
+    for (const property of ['--anchor-block', '--anchor-inline', '--composer-inline', '--ask-height']) surface.style.removeProperty(property);
     return;
   }
-  const gap = parseFloat(getComputedStyle(surface).scrollMargin);
-  surface.toggleAttribute('data-no-room', fits === false || bounds.top <= gap || bounds.top >= innerHeight);
-  surface.style.setProperty('--composer-bottom', (innerHeight - bounds.top + gap) + 'px');
+  // Measure at the composer's width so overflow at a previous width cannot decide fit.
   surface.style.setProperty('--composer-width', bounds.width + 'px');
-  surface.style.setProperty('--anchor-inline', bounds.left + 'px');
-  surface.style.setProperty('--composer-inline', bounds.left + 'px');
-}
-
-// Every attached card stays directly above its composer. A decorative greeting may pass behind this transient layer;
-// a provider control may not. If this one band cannot hold the full preview, the existing Open bleib route takes over.
-function fitsAbove(frame: DOMRect, surface: HTMLElement, composer: HTMLElement) {
   const style = getComputedStyle(surface);
   const gap = parseFloat(style.scrollMargin);
+  surface.style.setProperty('--composer-bottom', (innerHeight - bounds.top + gap) + 'px');
+  surface.style.setProperty('--anchor-block', (bounds.bottom + gap) + 'px');
+  surface.style.setProperty('--anchor-inline', bounds.left + 'px');
+  surface.style.setProperty('--composer-inline', bounds.left + 'px');
+  const dock = availableDock(bounds, surface, composer, gap, style, ask);
+  if (dock === 'below') surface.dataset.dock = dock;
+  else surface.removeAttribute('data-dock');
+  surface.toggleAttribute('data-no-room', !dock);
+  surface.style.setProperty('--ask-height', ask && ask.dock === dock ? (ask.height + gap) + 'px' : '0px');
+  return dock;
+}
+
+function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLElement, gap: number, style: CSSStyleDeclaration, ask?: Stack): Dock | undefined {
+  if (frame.bottom <= 0 || frame.top >= innerHeight) return;
   // The available viewport can cap the layer before this measurement. Its overflowing content still needs its whole
   // height; reading only the capped box would mistake a clipped preview for a card that fits.
   const bounds = surface.getBoundingClientRect();
   const automatic = surface.querySelector<HTMLElement>(':scope > .automatic-add-notice');
   const toggle = automatic?.querySelector<HTMLElement>(':scope > .automatic-add-toggle');
   const collapsed = toggle?.getAttribute('aria-expanded') === 'false';
-  const content = automatic?.querySelector<HTMLElement>('.automatic-add-details > .bleib-card');
+  const content = surface.querySelector<HTMLElement>(':scope > .bleib-card, .automatic-add-details > .bleib-card');
   const height = collapsed ? toggle.getBoundingClientRect().height
     : Math.max(pixels(style.getPropertyValue('--chat-ask-height')), bounds.height, surface.scrollHeight, content?.scrollHeight ?? 0);
-  const offset = automatic && surface.hasAttribute('data-above-ask') ? pixels(style.getPropertyValue('--ask-height')) + gap : 0;
-  const bottom = frame.top - gap - offset;
-  if (bottom - height < gap) return false;
-  // The explicit fallback is a compact leading key. Controls at the opposite edge still block a full card, not this key.
-  const width = collapsed ? toggle.getBoundingClientRect().width : surface.matches('.composer-no-room') ? bounds.width : frame.width;
+  const compact = surface.matches('.composer-no-room');
+  const width = collapsed ? toggle.getBoundingClientRect().width : compact ? bounds.width : frame.width;
   const left = collapsed ? frame.right - width : frame.left;
-  return !providerControlIn({ top: bottom - height, bottom, left, right: left + width }, composer);
+  const right = left + width;
+  if (left < 0 || right > innerWidth) return;
+  // Keep the compact key and automatic mark in their existing band, including when the mark expands.
+  const docks: Dock[] = compact || automatic ? ['above'] : ask?.dock === 'below' ? ['below', 'above'] : ['above', 'below'];
+  return docks.find(dock => {
+    const offset = gap + (ask?.dock === dock ? ask.height + gap : 0);
+    const top = dock === 'above' ? frame.top - offset - height : frame.bottom + offset;
+    const bottom = top + height;
+    return top >= gap && bottom <= innerHeight - gap && !providerControlIn({ top, bottom, left, right }, composer);
+  });
 }
 
 type Area = { top: number; bottom: number; left: number; right: number };
@@ -154,24 +163,6 @@ function providerControlIn(area: Area, composer: HTMLElement) {
 function pixels(value: string) {
   const number = parseFloat(value);
   return value.trim().endsWith('rem') ? number * parseFloat(getComputedStyle(document.documentElement).fontSize) : number;
-}
-
-export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement) {
-  const bounds = ask?.getBoundingClientRect();
-  const shown = Boolean(bounds && bounds.width > 0 && bounds.height > 0);
-  // Docked at the composer, a tell that comes while a card still shows there (an error after Add, a tip beside Save to
-  // bleib?, "Choose Pause memory" over the settings guide) sits just above it, so neither covers the other; the Added
-  // tell replaces the ask in place.
-  if (tells.hasAttribute('data-composer-attached')) {
-    tells.toggleAttribute('data-above-ask', shown);
-    tells.style.setProperty('--ask-height', shown ? `${bounds!.height}px` : '0px');
-    tells.removeAttribute('data-ask-has-priority');
-    return;
-  }
-  const notice = tells.firstElementChild?.getBoundingClientRect();
-  const obstructed = notice && bounds && shown &&
-    bounds.top < notice.bottom && bounds.bottom > notice.top && bounds.left < notice.right && bounds.right > notice.left;
-  tells.toggleAttribute('data-ask-has-priority', Boolean(obstructed));
 }
 
 export function duration(node: HTMLElement, token: '--notification-time' | '--notification-tip-time' | '--typeahead-time' | '--busy-delay' | '--pill-preview-delay' | '--pill-preview-leave') {

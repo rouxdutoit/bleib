@@ -101,6 +101,11 @@ export function fixture(url) {
   const site = url.pathname.split('/')[1];
   const greeting = url.searchParams.get('greeting');
   const linkedGreeting = site === 'chatgpt' && greeting === 'linked';
+  const promo = site === 'gemini' && greeting === 'promo';
+  const promoMarkup = promo ? `<section class="new-chat-promo">
+    <h1 class="greeting">A new model is here</h1><p class="greeting-note">Explore what it can do.</p>
+    <button type="button"${url.searchParams.has('promoCopy') ? ' style="visibility:hidden"' : ''}>Explore</button>
+  </section>` : '';
   let content = chat[site] ?? '';
   if (linkedGreeting) content = content.replace('<form data-type="unified-composer">', '<fieldset aria-label="Draft">').replace('</form>', '</fieldset>');
   if (url.searchParams.has('unknown')) content = '<div contenteditable="true" role="textbox" aria-label="Message"></div>';
@@ -136,6 +141,10 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 .greeting-note{margin:0 0 12px;text-align:center;font-size:14px;line-height:1.4}
 .composer-dock.centred .greeting{margin:0}
 .composer-dock.linked .greeting{margin-bottom:12px}
+.new-chat-promo{text-align:center}
+.new-chat-promo button,.below-composer-action{min-height:28px;font:inherit}
+.new-chat-promo .greeting-note{margin-bottom:6px}
+.below-composer-action{position:absolute;top:calc(100% + 16px);left:50%;translate:-50%}
 /* Claude's new incognito chat: its line sits under the composer, just past the room the ask needs there (re-test of
    0.9.11, N15 residue), so an ask docked below would touch it. */
 .composer-dock.incognito .incognito-note{margin:46px 0 0}
@@ -172,11 +181,11 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
   ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${url.searchParams.has('greeting')
-    ? '' : `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section>`}<div class="composer-dock${linkedGreeting || ['centred', 'incognito'].includes(greeting) ? ' centred ' + greeting : ''}">${greeting === 'centred'
+    ? '' : `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section>`}<div class="composer-dock${linkedGreeting || promo || ['centred', 'incognito'].includes(greeting) ? ' centred ' + greeting : ''}">${promo ? promoMarkup : greeting === 'centred'
     ? '<h2 class="greeting">Temporary Chat</h2><p class="greeting-note">This chat won’t appear in your history or be used to train models.</p>'
     : greeting === 'incognito' ? '<h2 class="greeting">You’re incognito</h2>'
     : linkedGreeting ? '<h1 class="greeting">Ready when you are, <span><a href="/settings/fixture-name">Demo</a></span>.</h1>'
-    : greeting !== null ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}${greeting === 'incognito'
+    : greeting !== null ? '<h2 class="greeting">Ready when you are.</h2>' : ''}${content}${promo && url.searchParams.has('blockBelow') ? '<button class="below-composer-action" type="button">More models</button>' : ''}${greeting === 'incognito'
     ? '<p class="greeting-note incognito-note">Incognito sessions stay out of your history and aren’t used to train models.</p>' : ''}</div>` : content}
 <script>
 window.events = [];
