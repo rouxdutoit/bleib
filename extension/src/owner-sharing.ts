@@ -476,7 +476,7 @@ async function tools(view: OwnerView) {
 function connectTool(view: OwnerView, tool: Tool) {
   const { copy } = view;
   dialog(view, `${copy.connect} · ${tool.name}`, () => {
-    const destination = select([['', '—'], ['local', copy.onDevice], ['provider', copy.hosted]], '');
+    const destination = select([['', '—'], ['local', copy.onDeviceChoice], ['provider', copy.hostedChoice]], '');
     const provider = input('', 'text', 100);
     const providerField = field(copy.provider, provider);
     providerField.hidden = true;
