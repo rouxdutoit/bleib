@@ -102,9 +102,9 @@ const sentReceipt = z.strictObject({ id, kept: z.array(z.number().int().min(0)).
 
 const markdown = z.string().min(1).max(backupLimit)
   .refine(text => byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
-export const backupVersion = 2 as const;
+export const backupVersion = 3 as const;
 const backup = z.strictObject({
-  formatVersion: z.literal(backupVersion).optional(),
+  formatVersion: z.literal([2, backupVersion]).optional(),
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
   serverReceipts: z.array(receipt).optional(),

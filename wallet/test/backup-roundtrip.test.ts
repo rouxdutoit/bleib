@@ -91,6 +91,12 @@ async function fill() {
   if (released.state !== 'released') throw new Error(released.state);
   await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
   expect(await wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).toBe(true);
+  const next = await wallet.quietBrowser({ action: 'quiet', credential, site: 'chatgpt', request: 'Plan a flight to Lisbon', language: 'en' });
+  if (next.state !== 'suggested') throw new Error(next.state);
+  const removedDraft = await wallet.pickBrowser({ action: 'pick', site: 'chatgpt', credential, ticket: next.ticket, include: [0], mode: 'once' });
+  if (removedDraft.state !== 'released') throw new Error(removedDraft.state);
+  await wallet.acknowledgeBrowserWrite(removedDraft.receipt_id, () => true);
+  expect(await wallet.acknowledgeBrowserRemoval(removedDraft.receipt_id, [0], false, () => true)).toBe(true);
 }
 
 it('restores every kind of memory, its privacy, the receipts and their sent state in a new bleib', async () => {
@@ -107,7 +113,9 @@ it('restores every kind of memory, its privacy, the receipts and their sent stat
   expect(entries.some(entry => entry.workingRule?.disabled)).toBe(true);
   expect(entries.some(entry => entry.version === 2)).toBe(true);
   expect(entries.some(entry => entry.alwaysAdd)).toBe(true);
+  expect(contents.formatVersion).toBe(3);
   expect(contents.sentBrowserReceipts).toHaveLength(1);
+  expect(contents.removedBrowserReceipts).toEqual([{ id: expect.any(String), indices: [0] }]);
   expect(contents.ruleLearning).toHaveLength(1);
   expect(contents.proposals.length).toBeGreaterThanOrEqual(2);
 
