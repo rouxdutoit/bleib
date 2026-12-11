@@ -7,7 +7,7 @@ import { downloadFile, type FileAction } from './vault-files';
 import type { ActivityReceipt, Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
-import { shortLabel } from './short-label';
+import { sharedLabels } from './receipt-labels';
 import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
 import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
@@ -20,7 +20,6 @@ import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
 import { providers } from './providers';
-import { aboutFacts } from '../../wallet/src/about-line';
 
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
@@ -259,15 +258,6 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   await refresh();
 }
 
-// The short labels of what a receipt shared ("Aisle seat", "Vegetarian", "Train"), as the ask and the chat receipt
-// name them; a message sent without some of the added details names only those it held.
-function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
-  if (!entry.content) return [];
-  const facts = aboutFacts(entry.content, entry.kinds.length) ?? entry.content.split('\n');
-  return entry.kinds.flatMap((kind, index) => entry.sent_entries && !entry.sent_entries.includes(index) ? []
-    : [shortLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language)]);
-}
-
 // A list row reads as a person would say it: the task, then what went ("Trip planning · Aisle seat, Vegetarian, Train").
 function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
@@ -347,7 +337,7 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const fingerprint = disclosure(copy.fingerprint, technical);
   const withheld = element('div', '', 'receipt-withheld');
   const label = element('h3', '');
-  label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
+  label.append(ownerIcon('visibility_off'), document.createTextNode(copy.stayed));
   withheld.append(label, stayed);
   const working: [string, string][] = entry.working_rules ? [[language === 'de' ? 'Arbeitsregeln' : 'Working rules', String(entry.working_rules.count)],
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];

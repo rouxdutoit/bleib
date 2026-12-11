@@ -172,6 +172,24 @@ test('pills use fixed labels for both stored facts and browser projections, in e
 });
 
 const { shortLabel } = await bundle('short-label', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+const { sharedLabels } = await bundle('receipt-labels');
+
+test('receipt pills use the privacy recorded at disclosure and keep everyday symbols', () => {
+  const receipt = {
+    content: 'I have asthma.\nI am vegetarian.\nMy dentist visit moved to Friday.',
+    kinds: ['health', 'preferences', 'private'], sensitive_kinds: ['health'],
+  };
+  for (const language of ['en', 'de']) {
+    const labels = sharedLabels(language, receipt);
+    assert.deepEqual(labels.map(label => label.symbol), ['lock', 'eco', 'lock']);
+    assert.equal(labels[0].text, shortLabel('I have asthma.', 'health', language).text);
+    assert.equal(labels[2].text, shortLabel('My dentist visit moved to Friday.', 'private', language).text);
+    assert.deepEqual(sharedLabels(language, { ...receipt, sent_entries: [1] }).map(label => label.symbol), ['eco']);
+    assert.equal(sharedLabels(language, { ...receipt, sensitive_kinds: ['preferences'] })[1].symbol, 'lock');
+    assert.equal(sharedLabels(language, { ...receipt, sensitive_kinds: undefined })[2].symbol, 'lock');
+  }
+});
+
 test('Tell bleib shows the memory itself with its category symbol, and food likes are Food', async () => {
   const memoryLabel = shortLabel;
   for (const [note, en, de, symbol] of [

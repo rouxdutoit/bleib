@@ -1916,6 +1916,8 @@ async function ownerReceipts(page, t, photo, nav, de) {
   const destination = card.locator('.owner-cell').filter({ hasText: de ? /^Wo/u : /^Where/u }).locator(':scope > .secondary').first();
   assert.match(await destination.textContent(), de ? /^Chat in (?:ChatGPT|Claude|Gemini)$/u : /^(?:ChatGPT|Claude|Gemini)’s chat$/u);
   assert.ok(await card.locator('.shared-values .pill [data-symbol]').count());
+  const notShared = card.getByRole('heading', { name: de ? 'Nicht geteilt' : 'Not shared', exact: true });
+  assert.equal(await notShared.locator('[data-symbol]').getAttribute('data-symbol'), 'visibility_off');
   await axe(page, 'owner receipt filters and exact text', 360, 'dark');
   await page.setViewportSize({ width: 1280, height: 800 });
 }

@@ -251,6 +251,7 @@ async function check(browser, width, colorScheme) {
     await receipt.getByText('Exact text', { exact: true }).press('Enter');
     await receipt.getByText(answer.content, { exact: true }).and(receipt.locator('p.receipt-exact')).waitFor();
     await page.getByRole('heading', { name: 'Not shared', exact: true }).waitFor();
+    assert.equal(await receipt.getByRole('heading', { name: 'Not shared', exact: true }).locator('[data-symbol]').getAttribute('data-symbol'), 'visibility_off');
     await audit(page, width, 'Receipt and summary');
     await page.locator('.owner-toolbar').getByRole('button', { name: 'More', exact: true }).press('Enter');
     await page.getByRole('menuitem', { name: 'Export Receipts', exact: true }).click();
