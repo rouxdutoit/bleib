@@ -2324,10 +2324,19 @@ async function firefoxMemoryKeyboard(driver, owner) {
     }
     throw new Error('Firefox keyboard Edit fixture could not find ' + selector);
   };
-  await driver.call('WebDriver:ElementClick', { id: await find('.memory-choice') });
+  const act = async (method, selector, text) => {
+    for (let attempt = 0; ; attempt++) {
+      const id = await find(selector);
+      try { return await driver.call(method, { id, ...(text !== undefined && { text }) }); }
+      catch (error) {
+        // The owner renders as its asynchronous memory index settles. Reacquire only a detached control.
+        if (attempt === 2 || !/element.*is stale/iu.test(error.message)) throw error;
+      }
+    }
+  };
+  await act('WebDriver:ElementClick', '.memory-choice');
   for (const [label, key] of [['Enter', '\uE007'], ['Space', ' ']]) {
-    const edit = await find('.memory-detail-toolbar button:not(.split-back)');
-    await driver.call('WebDriver:ElementSendKeys', { id: edit, text: key });
+    await act('WebDriver:ElementSendKeys', '.memory-detail-toolbar button:not(.split-back)', key);
     const field = await find('dialog.memory-edit-sheet[open] textarea');
     const { value } = await driver.call('WebDriver:GetElementProperty', { id: field, name: 'value' });
     assert.equal(value, stored, `Firefox toolbar Edit with ${label} must preserve the stored memory text`);
