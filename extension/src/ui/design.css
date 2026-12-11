@@ -1693,7 +1693,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .owner .card-identity h2 { flex: 1; min-inline-size: 0; }
 
 .owner .weekly-widget {
-  padding: var(--space-4); gap: var(--space-1); inline-size: min(100%, var(--form-width));
+  padding: var(--space-4) var(--row-inset); gap: var(--space-1); inline-size: min(100%, var(--form-width));
   background: var(--owner-group); color: var(--ink);
 }
 .owner .widget-heading { display: flex; align-items: center; gap: var(--space-2); font: var(--type-section-label); letter-spacing: var(--track-section-label); }
@@ -2764,6 +2764,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .split-list { border-inline-end: 0; }
   .split-view:not(.split-has-selection) .split-detail,
   .split-view.split-has-selection .split-list { display: none; }
+  .owner-window .workspace:has(> .activity-inspector.split-has-selection) > :is(.activity-overview, .receipt-filters) { display: none; }
   .split-back { display: inline-flex; margin-inline-end: auto; }
 }
 #split-example { grid-column: 1 / -1; }
@@ -3084,6 +3085,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
 }
 @media (max-width: 29.999em) {
+  .split-view[data-empty] .memory-list-body { padding-inline: var(--space-4); }
   .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) {
     display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
   }

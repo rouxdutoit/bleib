@@ -1067,6 +1067,25 @@ async function p19({ owner, context, base }) {
   await owner.locator('.activity-inspector .empty-state').getByText('No receipts for Money.', { exact: true }).waitFor();
   await owner.locator('.activity-inspector .empty-state').getByRole('button', { name: 'Clear Filters', exact: true }).click();
   await owner.locator('.activity-inspector .memory-choice').first().waitFor();
+  // A compact receipt is a drill-down: its overview and filters return when Back returns to the list.
+  await owner.setViewportSize({ width: 360, height: 800 });
+  await owner.reload();
+  const overview = owner.locator('.activity-overview');
+  const filters = owner.locator('.receipt-filters');
+  await owner.locator('.activity-inspector .memory-choice').first().waitFor();
+  assert.equal(await overview.isVisible(), true);
+  assert.equal(await filters.isVisible(), true);
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  await owner.locator('.activity-inspector .receipt-card').waitFor();
+  assert.equal(await overview.isHidden(), true, 'compact receipt detail must not be crowded by the overview');
+  assert.equal(await filters.isHidden(), true, 'compact receipt detail must not be crowded by the filters');
+  await shot(owner, 'activity-compact-detail');
+  await owner.getByRole('button', { name: 'Back to receipts', exact: true }).click();
+  assert.equal(await overview.isVisible(), true, 'Back restores the activity overview');
+  assert.equal(await filters.isVisible(), true, 'Back restores the activity filters');
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  assert.equal(await overview.isVisible(), true, 'desktop detail keeps the activity overview');
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 

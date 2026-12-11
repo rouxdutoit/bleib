@@ -112,9 +112,10 @@ async function localWallet(locale, target) {
       if (width === 360) assert.ok(await ownerTab.locator('.memory-list-body .empty-state > .actions').evaluate(actions => {
         const bounds = actions.getBoundingClientRect();
         const controls = [...actions.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect());
-        return controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
+        return Math.abs(bounds.left - 16) < 1 && Math.abs(innerWidth - bounds.right - 16) < 1 &&
+          controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
           (index === 0 || box.top >= controls[index - 1].bottom));
-      }), 'compact empty-library actions are full width in reading order');
+      }), 'compact empty-library actions use the window gutter and are full width in reading order');
       await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-empty-${width}.png`) });
     }
   }
