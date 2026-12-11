@@ -13,6 +13,14 @@
     result.scans = (result.scans ?? 0) + 1;
   }
   try {
+    if (location.search === '?keyboard-edit') {
+      const { value: entries } = await command({ action: 'entries' });
+      check(entries.items.length === 1, 'Expected one stored memory for keyboard Edit');
+      const { value: entry } = await command({ action: 'entry', id: entries.items[0].id });
+      result.keyboardEdit = entry.body;
+      report();
+      return;
+    }
     const heading = () => document.querySelector('h1')?.textContent;
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
     check(['Choose a passphrase', 'Create your bleib'].includes(heading()), 'First-run offers an available unlock method');

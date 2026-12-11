@@ -1986,13 +1986,39 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await detail.getByRole('heading', { name: original, exact: true }).waitFor();
   await photo('memory-detail');
   await sized(page, 1280, 'light');
-  await healthRow.press('Enter');
+  const edit = detail.getByRole('button', { name: t.owner.edit, exact: true });
+  const editor = page.locator('dialog.memory-edit-sheet');
+  const field = editor.getByLabel(t.owner.memory, { exact: true });
+  const stored = await daemon.wallet.entry(await healthRow.getAttribute('data-memory'));
+  const pressFocused = async (control, key) => {
+    await control.focus();
+    assert.equal(await control.evaluate(node => node === document.activeElement), true, `${key} must start on the opening control`);
+    await page.keyboard.press(key);
+  };
+  const closeCleanEdit = async activation => {
+    assert.equal(await field.inputValue(), stored.body, `${activation} must preserve the stored memory text`);
+    assert.equal(await field.evaluate(node => node === document.activeElement), true, `${activation} must focus the memory field`);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('alertdialog').count(), 0, `${activation} must allow Escape without a save prompt`);
+    await editor.waitFor({ state: 'detached' });
+  };
+  for (const key of ['Enter', 'Space']) {
+    await pressFocused(edit, key);
+    await closeCleanEdit(`Toolbar Edit with ${key}`);
+    await pressFocused(healthRow, 'Shift+F10');
+    await pressFocused(page.getByRole('menuitem', { name: t.owner.edit, exact: true }), key);
+    await closeCleanEdit(`Context menu Edit with ${key}`);
+  }
+  await pressFocused(healthRow, 'Enter');
+  await closeCleanEdit('Selected row with Enter');
+  await newMemoryKeyboard(page, pressFocused);
+
   const literal = 'literal <script>window.untrustedExecuted = true</script>';
   // Edit is a sheet over the window; Done is its default, so Command-Return saves from the field.
-  const editor = page.locator('dialog.memory-edit-sheet');
-  await editor.getByLabel(t.owner.memory, { exact: true }).fill(literal);
+  await healthRow.press('Enter');
+  await field.fill(literal);
   await photo('edit');
-  await editor.getByLabel(t.owner.memory, { exact: true }).press('ControlOrMeta+Enter');
+  await field.press('ControlOrMeta+Enter');
   await editor.waitFor({ state: 'detached' });
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
@@ -2019,6 +2045,24 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
   for (let tries = 0; tries < 50 && (await teaEntry())?.sensitive; tries++) await setTimeout(100);
   assert.equal((await teaEntry()).sensitive, false);
+}
+
+async function newMemoryKeyboard(page, pressFocused) {
+  const add = page.getByRole('button', { name: /^(New memory|Neue Erinnerung)$/u });
+  const composer = page.locator('dialog.memory-composer');
+  const draft = composer.locator('.site-composer textarea');
+  const rule = composer.getByRole('textbox', { name: /^(Rule|Regel)$/u });
+  for (const key of ['Enter', 'Space']) {
+    await pressFocused(add, key);
+    assert.equal(await draft.inputValue(), '', `New memory with ${key} must open with an empty draft`);
+    await pressFocused(composer.getByRole('button', { name: /^(More|Mehr)$/u }), key);
+    await pressFocused(composer.getByRole('menuitem', { name: /^(Add a Working Rule|Arbeitsregel hinzufügen)/u }), key);
+    assert.equal(await rule.inputValue(), '', `Add a Working Rule with ${key} must open with an empty draft`);
+    await page.keyboard.press('Escape');
+    await rule.waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');
+    await composer.waitFor({ state: 'detached' });
+  }
 }
 
 async function ownerSettings(page, t, photo, nav, control, locale) {
@@ -2238,6 +2282,38 @@ function firefoxOwner(driver) {
   return { statuses, close: driver.close };
 }
 
+async function firefoxMemoryKeyboard(driver, owner) {
+  const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+  const address = new URL('?keyboard-edit#your', href);
+  await driver.call('WebDriver:Navigate', { url: address.href });
+  const { keyboardEdit: stored } = await owner.statuses('/owner.html', result => result.keyboardEdit);
+  const elements = async selector => {
+    const result = await driver.call('WebDriver:FindElements', { using: 'css selector', value: selector });
+    return (result.value ?? result).map(element => Object.values(element)[0]);
+  };
+  const find = async selector => {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const [id] = await elements(selector);
+      if (id) return id;
+      await setTimeout(100);
+    }
+    throw new Error('Firefox keyboard Edit fixture could not find ' + selector);
+  };
+  await driver.call('WebDriver:ElementClick', { id: await find('.memory-choice') });
+  for (const [label, key] of [['Enter', '\uE007'], ['Space', ' ']]) {
+    const edit = await find('.memory-detail-toolbar button:not(.split-back)');
+    await driver.call('WebDriver:ElementSendKeys', { id: edit, text: key });
+    const field = await find('dialog.memory-edit-sheet[open] textarea');
+    const { value } = await driver.call('WebDriver:GetElementProperty', { id: field, name: 'value' });
+    assert.equal(value, stored, `Firefox toolbar Edit with ${label} must preserve the stored memory text`);
+    const { value: active } = await driver.call('WebDriver:GetActiveElement');
+    assert.equal(Object.values(active)[0], field, `Firefox toolbar Edit with ${label} must focus the memory field`);
+    await driver.call('WebDriver:ElementSendKeys', { id: field, text: '\uE00C' });
+    assert.deepEqual(await elements('dialog[open]'), [], `Firefox toolbar Edit with ${label} must allow Escape without a save prompt`);
+  }
+  console.log('Firefox passed keyboard Edit with Enter and Space, including clean Escape.');
+}
+
 // Firefox presents Private Save and Private Share in an extension-owned window.
 async function firefoxPrivateAsk(t, driver) {
   const handles = () => driver.call('WebDriver:GetWindowHandles');
@@ -2388,6 +2464,10 @@ async function firefoxFixtures() {
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     await chat.close();
     await captured.close();
+    if (selected !== 'firefox-private') {
+      await owner.statuses('/owner.html', result => result.entries === 1);
+      await firefoxMemoryKeyboard(loaded.driver, owner);
+    }
     await firefoxPrivateAsk(t, loaded.driver);
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
