@@ -634,12 +634,13 @@ async function saveCards(t, locale, color) {
     const words = pill?.querySelector('.private-words');
     const style = getComputedStyle(notice);
     return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
-      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
+      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter,
+      shadow: style.boxShadow };
   });
   assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^Sam · Partner$/u, JSON.stringify(shown));
-  assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter },
-    { lock: true, save: true, fill: color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', material: 'none', filter: 'none' },
-    'The save question uses the neutral card');
+  assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter, shadow: shown.shadow },
+    { lock: true, save: true, fill: 'rgb(222, 222, 222)', material: 'none', filter: 'none', shadow: 'none' },
+    'The save question uses the same solid neutral notice as a Private share');
   assert.ok((await (await frame.frameElement()).boundingBox()).height <= 96);
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);

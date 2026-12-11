@@ -288,11 +288,11 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tip-glyph` | `var(--space-4)` |
 | `--tip-title-line` | `var(--space-4)` |
 | `--notice-edit-max` | `20rem` |
-| `--private-fill` | `var(--tell-fill)`, `var(--card)` |
+| `--private-fill` | `var(--tell-fill)` |
 | `--private-ink` | `var(--notice-ink)` |
 | `--private-secondary` | `var(--notice-secondary)` |
 | `--private-words` | `var(--notice-secondary)` |
-| `--private-pill` | `var(--notice-pill)`, `var(--cell)` |
+| `--private-pill` | `var(--notice-pill)` |
 | `--private-pill-width` | `9rem` |
 | `--private-x-fill` | `var(--notice-x-fill)` |
 | `--private-x-hover` | `var(--notice-x-hover)` |

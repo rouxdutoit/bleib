@@ -1478,12 +1478,6 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
   border: 0; border-radius: var(--radius-chat-card); background: var(--private-fill); color: var(--private-ink);
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
 }
-.private-notice[data-save] {
-  --private-fill: var(--card); --private-ink: var(--ink); --private-secondary: var(--muted);
-  --private-pill: var(--cell); --private-words: var(--ink); --private-button: var(--btn); --private-button-ink: var(--btn-ink);
-  --private-button-hover: var(--button-primary-hover);
-  box-shadow: inset 0 0 0 var(--rule) var(--line), var(--shadow);
-}
 .private-notice.arrive { animation: private-arrive var(--private-motion) var(--private-ease); }
 @keyframes private-arrive { from { opacity: 0; transform: var(--private-arrive); } }
 /* Tile on the left, as tall as both lines; line one and Share on top, line two below across the full width. */
