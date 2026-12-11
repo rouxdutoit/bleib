@@ -227,6 +227,14 @@ async function pressAction(control, color) {
   return before;
 }
 
+// Add stays dimmed (aria-disabled) until its card has held still for the settle dwell (J66); every press waits for it.
+async function settled(control) {
+  await control.waitFor();
+  for (const start = Date.now(); !await control.isEnabled(); await setTimeout(50)) {
+    assert.ok(Date.now() - start < 5000, 'Add did not settle');
+  }
+  return control;
+}
 const addAction = (page, t) => page.getByRole('button', { name: t.add, exact: true })
   .or(page.getByRole('button', { name: t.once, exact: true }));
 
@@ -566,7 +574,7 @@ async function quietFill(t, site, width, color) {
   const add = addAction(chat, t);
   await add.waitFor();
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
-  await add.click();
+  await (await settled(add)).click();
   await chat.waitForFunction(({ field, expected }) => {
     const text = field.value ?? field.innerText;
     return /^(?:About me|Über mich): /u.test(text) && text.endsWith(expected);
@@ -574,7 +582,9 @@ async function quietFill(t, site, width, color) {
   assert.equal(await chat.locator('main').getAttribute('data-provider-memory'), 'off');
   const combined = await editor.evaluate(el => el.value ?? el.innerText);
   assert.ok(combined.endsWith(original));
-  assert.match(combined, /^(?:About me|Über mich): [^\n]{1,270}\nPlan a flight$/u);
+  // Claude's ProseMirror puts the inserted line in its own paragraph, which innerText renders with a blank line (J62).
+  assert.match(combined, site === 'claude' ? /^(?:About me|Über mich): [^\n]{1,270}\n\n?Plan a flight$/u :
+    /^(?:About me|Über mich): [^\n]{1,270}\nPlan a flight$/u);
   const [receipt] = await daemon.wallet.receipts();
   assert.ok(combined.startsWith(receipt.content));
   assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
@@ -704,6 +714,8 @@ async function shareOffer(t, locale, color) {
   const command = (await worker.evaluate(() => chrome.commands.getAll())).find(item => item.name === 'add-details');
   if (command?.shortcut) await chat.locator('aside button[aria-keyshortcuts]:visible').first().waitFor();
   else assert.equal(await add.getAttribute('aria-keyshortcuts'), null);
+  // Add stays dimmed until the card has held still for the settle dwell (J66), for every kind of press.
+  await settled(add);
   await add.press('Enter');
   const completed = chat.getByRole('heading', { name: t.added, exact: true });
   await completed.locator('.bleib-card-mark svg.brand-mark').waitFor();
@@ -768,7 +780,7 @@ async function inPageAsk(t, locale) {
   await editor.pressSequentially(task);
   await ask(chat).waitFor();
   await expectPills(chat, de ? ['Gangplatz', 'Vegan'] : ['Aisle seat', 'Vegetarian'], ['airline_seat', 'eco']);
-  await addAction(chat, t).click();
+  await (await settled(addAction(chat, t))).click();
   await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
   assert.deepEqual(await editor.evaluate(node => ({ paragraphs: node.querySelectorAll('p').length, breaks: node.querySelectorAll('br').length,
     literal: node.textContent.includes('\n') })), { paragraphs: 1, breaks: 0, literal: true }, 'the fixture has ChatGPT’s real composer shape');
@@ -789,7 +801,7 @@ async function inPageAsk(t, locale) {
   await clearBox(chat);
   await editor.pressSequentially(task);
   await ask(chat).waitFor();
-  await addAction(chat, t).click();
+  await (await settled(addAction(chat, t))).click();
   await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
   // Finding 17: a removal that can't be made says so. Here the person changed bleib's line first.
   await editor.press('ControlOrMeta+Home');
@@ -988,9 +1000,10 @@ async function automaticAndShortcut(t, locale) {
       await sized(first, 360, 'light');
     }
     if (attempt === 2) {
+      await settled(add);
       await first.locator('.chat-add .more-menu').click();
       await first.getByRole('menuitem', { name: mode, exact: true }).click();
-    } else await add.press('Enter');
+    } else await (await settled(add)).press('Enter');
     const done = first.getByRole('heading', { name: t.added, exact: true });
     await done.waitFor();
     if (attempt === 2) {
@@ -1133,6 +1146,8 @@ async function automaticAndShortcut(t, locale) {
   const address = shortcut.url();
   await shortcut.getByRole('textbox', { name: 'Message' }).pressSequentially(draft);
   assert.equal(await addAction(shortcut, t).count(), 0);
+  // The shortcut acts only once the ask has held still for the settle dwell (J66).
+  await shortcut.locator('.chat-add .share-confirm:not([aria-disabled])').waitFor({ state: 'attached' });
   // Playwright sends keys to the page, so use the extension's own tab message for browser chrome commands.
   const registered = await worker.evaluate(() => chrome.commands.getAll());
   assert.ok(registered.some(command => command.name === 'add-details'));
@@ -1208,7 +1223,7 @@ async function failedReceipt(t) {
   });
   try {
     await editor.pressSequentially('Plan a weekend in Lisbon');
-    await addAction(chat, t).click();
+    await (await settled(addAction(chat, t))).click();
     await chat.getByLabel('bleib notifications').getByText('bleib couldn’t do that. Try again.', { exact: true }).waitFor();
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     assert.equal((await daemon.wallet.ownerStatus()).unlocked, false);
@@ -1467,7 +1482,7 @@ async function withdrawDuringFill(t, options) {
       return globalThis.realTabsSend(...args);
     };
   });
-  const pressed = add.click();
+  const pressed = (await settled(add)).click();
   try {
     for (let count = 0; count < 50 && !await worker.evaluate(() => globalThis.releaseWaiting); count++) await setTimeout(50);
     assert.equal(await worker.evaluate(() => globalThis.releaseWaiting), true);
@@ -1950,7 +1965,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     assert.deepEqual(await health.evaluate(node => {
       const style = getComputedStyle(node);
       return [style.backgroundColor, style.color];
-    }), ['rgb(222, 222, 222)', 'rgb(37, 37, 37)']);
+    }), ['rgb(243, 243, 243)', 'rgb(37, 37, 37)']);
   }
   await axe(page, 'owner sharing alert', 360, 'light');
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
