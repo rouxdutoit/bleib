@@ -35,6 +35,8 @@ async function ownerIssues(surface) {
     const selection = getComputedStyle(probe).backgroundColor;
     probe.style.backgroundColor = 'var(--fill)';
     const inactiveSelection = getComputedStyle(probe).backgroundColor;
+    probe.style.backgroundColor = 'var(--ink)';
+    const focusFill = getComputedStyle(probe).backgroundColor;
     const formLimit = parseFloat(getComputedStyle(probe).width);
     probe.style.width = 'var(--toolbar-height)';
     const toolbarHeight = parseFloat(getComputedStyle(probe).width);
@@ -98,12 +100,22 @@ async function ownerIssues(surface) {
     for (const menu of find('.menu-items')) {
       const items = [...menu.querySelectorAll('button:not(:disabled, [aria-disabled=true])')];
       const hovered = menu.hasAttribute('data-pointer-open') ? undefined : items.find(item => item.matches(':hover'));
-      const active = hovered ?? items.find(item => item.matches(':focus-visible'));
+      const luminance = value => {
+        const parts = (value.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number);
+        const channels = value.startsWith('color(srgb') ? parts : parts.map(part => part / 255);
+        return channels.map(part => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
+      };
       for (const item of items) {
         const style = getComputedStyle(item);
-        const expected = item === active ? selection : transparent;
+        const ringed = item.matches(':focus-visible');
+        const expected = ringed ? focusFill : item === hovered ? selection : transparent;
         if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || style.boxShadow !== 'none') {
-          problem(item, 'menu highlights only the active row');
+          problem(item, 'menu must distinguish keyboard focus and pointer hover with fills');
+        }
+        if (ringed) {
+          const [high, low] = [luminance(style.backgroundColor), luminance(getComputedStyle(menu).backgroundColor)].sort((a, b) => b - a);
+          if ((high + 0.05) / (low + 0.05) < 3) problem(item, 'keyboard focus must contrast at least 3:1 with the menu surface');
         }
         if (item.matches('[aria-checked]') && item.querySelector('.menu-check')?.textContent.trim() !==
           (item.getAttribute('aria-checked') === 'true' ? '✓' : '')) problem(item, 'menu selection must follow its checkmark');

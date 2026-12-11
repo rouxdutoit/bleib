@@ -2723,6 +2723,12 @@ try {
       }));
       await screenshot(popup, locale, color, 'popup', 'body');
     }
+    await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true }).click();
+    const popupBack = popup.getByRole('button', { name: locale === 'de-DE' ? 'Zurück' : 'Back', exact: true });
+    await popupBack.waitFor();
+    assert.equal(await popupBack.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)', 'popup Back is quiet');
+    for (const color of ['light', 'dark']) await screenshot(popup, locale, color, 'popup-site-access', 'body');
+    await popupBack.click();
     await memoryGuideEdges(t);
     await providerDesignMatrix(t, locale);
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);

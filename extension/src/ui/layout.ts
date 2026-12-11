@@ -66,7 +66,11 @@ export function backControl(label: string, run: () => void | Promise<void>) {
 
 export function detailHeading(title: string, back?: { label: string; run(): void | Promise<void> }) {
   const header = element('div', '', 'detail-heading');
-  if (back) header.append(backControl(back.label, back.run));
+  if (back) {
+    const control = backControl(back.label, back.run);
+    control.classList.add('plain');
+    header.append(control);
+  }
   const heading = element('h1', title, 'pane-title');
   heading.tabIndex = -1;
   header.append(heading);
@@ -199,6 +203,7 @@ export function ownerToolbar(title: string, navigation: HTMLElement, back?: { la
   }
   compact.append(navigation);
   const heading = detailHeading(title, back);
+  heading.querySelector('.detail-back')?.classList.remove('plain');
   bar.append(compact, heading);
   return bar;
 }

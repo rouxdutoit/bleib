@@ -2324,20 +2324,19 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   letter-spacing: var(--track-body);
   text-align: start;
 }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
-.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover:not(:focus-visible) {
   background: var(--selection-fill);
   color: var(--selection-ink);
+  outline: none;
+}
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible {
+  background: var(--ink);
+  color: var(--cell);
   outline: none;
 }
 /* A dimmed item stays in the menu for the keyboard and VoiceOver: it takes the ring, never the selection. */
 .menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
 .menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
-.menu-items:not([data-pointer-open]):has(button:hover:not(:disabled, [aria-disabled=true])) button:focus-visible:not(:hover) {
-  background: transparent;
-  color: inherit;
-  box-shadow: none;
-}
 @media (forced-colors: active) {
   .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
   .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
