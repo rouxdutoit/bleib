@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { hybridFileRequired, hybridIdentityRequired, hybridWalletRequired } from './age.js';
+import { hybridFileRequired, hybridIdentityRequired, hybridWalletRequired, oldTestBackup, oldTestWallet } from './age.js';
 import { browserCommand } from './browser-memory.js';
 import { callBrowser, callBrowserOwner } from './daemon.js';
 import { UserError } from './domain.js';
@@ -130,8 +130,9 @@ export function ownerError(error: unknown) {
   if (/^Choose a (?:new file|file outside)/.test(error.message)) return 'choose_file';
   if (/^Share something/.test(error.message)) return 'share_first';
   if (/^Restore your backup in a new bleib/.test(error.message)) return 'restore_new';
-  if (error.message === hybridWalletRequired) return 'wallet_format';
+  if (error.message === hybridWalletRequired || error.message === oldTestWallet) return 'wallet_format';
   if (error.message === hybridFileRequired || error.message === hybridIdentityRequired.en ||
-      error.message === hybridIdentityRequired.de || error.message.startsWith('This backup could not be opened')) return 'restore_invalid';
+      error.message === hybridIdentityRequired.de || error.message === oldTestBackup.en || error.message === oldTestBackup.de ||
+      error.message.startsWith('This backup could not be opened')) return 'restore_invalid';
   return 'unavailable';
 }

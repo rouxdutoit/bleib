@@ -1,4 +1,4 @@
-import { HybridFormatError, requireHybridIdentity, seal, unseal } from './age.js';
+import { HybridFormatError, rejectOldTestBackup, requireHybridIdentity, seal, unseal } from './age.js';
 import { byteLength, journalKey, macHex } from './primitives.js';
 import { equal, UserError } from './domain.js';
 
@@ -18,6 +18,7 @@ function fingerprint(identity: string, data: string) {
 export async function openBackup(identity: string, ciphertext: Uint8Array) {
   try {
     if (ciphertext.byteLength > backupLimit) throw new Error('Backup size limit');
+    rejectOldTestBackup(ciphertext);
     const wrapper = JSON.parse(await unseal(identity, ciphertext)) as { format: unknown; data: string; mac: string };
     if (wrapper.format !== 'bleib-backup/1' || typeof wrapper.data !== 'string' ||
         typeof wrapper.mac !== 'string' || !equal(wrapper.mac, fingerprint(identity, wrapper.data))) {

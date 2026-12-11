@@ -1,7 +1,7 @@
 import { bech32 } from '@scure/base';
 import { Decrypter, Encrypter, generateX25519Identity, identityToRecipient as ageRecipient } from 'age-encryption';
 import { expect, it } from 'vitest';
-import { generateHybridIdentity, hybridFileRequired, hybridIdentityRequired, hybridRecipientRequired, hybridWalletRequired,
+import { generateHybridIdentity, hybridFileRequired, hybridIdentityRequired, hybridRecipientRequired, hybridWalletRequired, oldTestBackup, oldTestWallet,
   identityToRecipient, requireHybridAgeHeader, seal, unseal } from '../src/age.js';
 import { createBackup, openBackup } from '../src/backup.js';
 import { parseEnvelope, unwrapIdentity, wrapIdentity } from '../src/crypto.js';
@@ -44,7 +44,7 @@ it('authenticates the version 2 hybrid envelope and rejects unsupported versions
   expect(envelope.identity).toHaveLength(154);
   expect(await unwrapIdentity(parseEnvelope(JSON.stringify(envelope)), passphrase)).toBe(identity);
   const classicalRecipient = await ageRecipient(await generateX25519Identity());
-  expect(() => parseEnvelope(JSON.stringify({ ...envelope, version: 1, recipient: classicalRecipient }))).toThrow(hybridWalletRequired);
+  expect(() => parseEnvelope(JSON.stringify({ ...envelope, version: 1, recipient: classicalRecipient }))).toThrow(oldTestWallet);
   expect(() => parseEnvelope(JSON.stringify({ ...envelope, recipient: changeChecksum(envelope.recipient) }))).toThrow(hybridWalletRequired);
   await expect(unwrapIdentity({ ...envelope, recipient: classicalRecipient }, passphrase)).rejects.toThrow(hybridWalletRequired);
   const otherRecipient = await identityToRecipient(await generateHybridIdentity());
@@ -80,7 +80,7 @@ it('rejects classical-only, mixed in either order, and multiple hybrid stanzas b
   for (const invalid of [classicalOnlyFile, mixedHybridFirstFile, mixedClassicalFirstFile, twoHybridStanzasFile]) {
     expect(() => requireHybridAgeHeader(invalid)).toThrow(hybridFileRequired);
     await expect(unseal(hybridIdentity, invalid)).rejects.toThrow(hybridFileRequired);
-    await expect(openBackup(hybridIdentity, invalid)).rejects.toThrow(hybridFileRequired);
+    await expect(openBackup(hybridIdentity, invalid)).rejects.toThrow(invalid === classicalOnlyFile ? oldTestBackup.en : hybridFileRequired);
   }
   await expect(createBackup(classicalIdentity, hybrid, text)).rejects.toThrow(hybridIdentityRequired.en);
   await expect(createBackup(hybridIdentity, classical, text)).rejects.toThrow(hybridRecipientRequired);

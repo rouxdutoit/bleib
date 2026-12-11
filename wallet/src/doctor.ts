@@ -3,6 +3,8 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { appSettingsFile, bleibEntryCommand, codexConnectorEntries, readAppSettings, type ExtensionServer } from './client-connect.js';
 import { callOwner } from './daemon.js';
+import { OldTestFormatError } from './age.js';
+import { parseEnvelope } from './crypto.js';
 import { connectorArgs, hostRegistration } from './mcp-install.js';
 import { mcpClients, mcpHost, type McpBrowser, type McpClient } from './mcp-protocol.js';
 import { isOwnPromptHook } from './prompt-hooks.js';
@@ -65,9 +67,19 @@ export async function runDoctor({ home, version, userHome = homedir(), env = pro
   const shown = (path: string) => shownPath(path, userHome);
 
   // The wallet. In the pilot the browser keeps it, so no wallet here isn't a fault.
-  const walletReady = await initialized(home).catch(() => false);
-  lines.push(walletReady ? `${ok}Your bleib is set up in ${shown(home)}.`
-    : `${none}There’s no bleib in ${shown(home)}. If yours is in another folder, add --home <folder>.`);
+  let walletReady = await initialized(home).catch(() => false);
+  if (walletReady) {
+    try {
+      parseEnvelope(await readFile(join(home, 'identity.json'), 'utf8'));
+      lines.push(`${ok}Your bleib is set up in ${shown(home)}.`);
+    } catch (error) {
+      walletReady = false;
+      lines.push(error instanceof OldTestFormatError ? `${check}${error.message}`
+        : `${check}bleib can’t read the wallet in ${shown(home)}; check the wallet files, as no single command can repair them.`);
+    }
+  } else {
+    lines.push(`${none}There’s no bleib in ${shown(home)}. If yours is in another folder, add --home <folder>.`);
+  }
   if (walletReady) {
     let status: string | undefined;
     try {

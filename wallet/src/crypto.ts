@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
-import { HybridFormatError, hybridIdentityLength, hybridIdentityRequired, hybridWalletRequired, identityToRecipient, isHybridRecipient } from './age.js';
+import { HybridFormatError, hybridIdentityLength, hybridIdentityRequired, hybridWalletRequired, identityToRecipient,
+  isHybridRecipient, oldTestWallet, OldTestFormatError } from './age.js';
 import { z } from 'zod';
 import { UserError } from './domain.js';
 
@@ -55,6 +56,10 @@ export async function wrapIdentity(identity: string, passphrase: string, storage
 }
 
 function validateEnvelope(value: unknown) {
+  if (value && typeof value === 'object' && 'version' in value && value.version === 1 && 'recipient' in value &&
+      typeof value.recipient === 'string' && /^age1[0-9a-z]{58}$/u.test(value.recipient)) {
+    throw new OldTestFormatError(oldTestWallet);
+  }
   const envelope = envelopeSchema.safeParse(value);
   if (!envelope.success) throw new HybridFormatError(hybridWalletRequired);
   return envelope.data;
