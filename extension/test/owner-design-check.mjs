@@ -96,15 +96,13 @@ async function ownerIssues(surface) {
       if (getComputedStyle(row).backgroundColor !== fill) problem(row, 'selected row must retain its fill under the pointer');
     }
     for (const menu of find('.menu-items')) {
-      const items = [...menu.querySelectorAll('button:not(:disabled)')];
+      const items = [...menu.querySelectorAll('button:not(:disabled, [aria-disabled=true])')];
       const hovered = menu.hasAttribute('data-pointer-open') ? undefined : items.find(item => item.matches(':hover'));
       const active = hovered ?? items.find(item => item.matches(':focus-visible'));
       for (const item of items) {
         const style = getComputedStyle(item);
         const expected = item === active ? selection : transparent;
-        // The keyboard's item also carries an inset ring, so it reads at 3:1 on light glass (accessibility P1-3).
-        const ringed = item === active && !hovered && item.matches(':focus-visible');
-        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || (style.boxShadow === 'none') === ringed) {
+        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || style.boxShadow !== 'none') {
           problem(item, 'menu highlights only the active row');
         }
         if (item.matches('[aria-checked]') && item.querySelector('.menu-check')?.textContent.trim() !==
