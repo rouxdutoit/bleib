@@ -13,7 +13,7 @@ import { emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layo
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
 import { exportReminder, importPicker } from './owner-import-tour';
-import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
+import { kindChoiceLabel, kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { removeImport, removeMemories } from './memory-bulk-delete';
@@ -146,8 +146,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (indexed && !items.some(item => item.key === category)) category = 'all';
     options.categories.show(items, category);
     const focused = picker.contains(document.activeElement);
-    const label = items.find(item => item.key === category)?.label ?? t('All', 'Alle');
-    const menu = menuButton(label, items.map(item => ({ label: item.label, name: true, checked: item.key === category, run: () => {
+    const choiceLabel = (item: typeof items[number]) => item.key === 'all' ? item.label : kindChoiceLabel(view, item.key);
+    const selected = items.find(item => item.key === category);
+    const label = selected ? choiceLabel(selected) : t('All', 'Alle');
+    const menu = menuButton(label, items.map(item => ({ label: choiceLabel(item), name: true, checked: item.key === category, run: () => {
       category = item.key;
       rerender();
       picker.querySelector('button')?.focus();

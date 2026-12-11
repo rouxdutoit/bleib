@@ -7,7 +7,7 @@ import { cardPills, pillRemove } from './ui/bleib-card';
 import { formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
-import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
+import { dialog, kindChoiceLabel, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { ownerCall } from './owner-transport';
 import { formatDate, sharingLabel, storedCategory, words, type MemoryDetail } from './memory-library-copy';
@@ -23,9 +23,9 @@ function categoryMenu(view: OwnerView, current: MemoryCategory, change: (categor
   // In the order of their names, as a pop-up of peers is.
   const offered = (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules' && category !== 'private')
     .sort((a, b) => kindLabel(view, a).localeCompare(kindLabel(view, b), view.language));
-  const menu = menuButton(kindLabel(view, current), offered.map(category => ({
-    label: kindLabel(view, category), name: true, checked: category === current, run: () => change(category),
-  })), view.copy.kind + ', ' + kindLabel(view, current), 'popup');
+  const menu = menuButton(kindChoiceLabel(view, current), offered.map(category => ({
+    label: kindChoiceLabel(view, category), name: true, checked: category === current, run: () => change(category),
+  })), view.copy.kind + ', ' + kindChoiceLabel(view, current), 'popup');
   return menu.root;
 }
 

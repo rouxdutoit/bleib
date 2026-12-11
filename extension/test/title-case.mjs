@@ -68,6 +68,7 @@ export function titleCaseIssues(root = document) {
   const names = new Set(['Claude', 'Gemini', 'Cursor', 'Codex', 'Chrome', 'Firefox', 'Google', 'Edge', 'Safari', 'Mac', 'Windows',
     'Linux', 'English', 'British', 'American', 'Deutsch', 'German', 'Markdown', 'Git', 'Alt', 'Shift', 'Tab', 'Return', 'Enter', 'Escape',
     'Personal', 'Intelligence', 'Desktop', 'Code', 'CLI', 'Pilot', 'Skills', 'Settings', 'Personalization', 'I',
+    'Fixture', // The desktop browser test names its synthetic app “Fixture AI”.
     ...'Jan Feb Mar Apr May Jun Jul Aug Sep Sept Oct Nov Dec January February March April June July August September October November December'.split(' ')]);
   const sentence = (node, text, what) => {
     const words = text.replace(/[“„«‹"][^”“«»‹›"]*[”“»›"]/gu, ' x ').replace(/[…()]/gu, ' ').split(/\s+/u).filter(Boolean);

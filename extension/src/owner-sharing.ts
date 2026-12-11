@@ -10,7 +10,7 @@ import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
 import { complete } from './ui/button-state';
 import { focusQuietly } from './ui/focus';
-import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
+import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { showAlert } from './ui/dialog';
@@ -537,7 +537,7 @@ function ruleSettings(view: OwnerView, rules: Rule[], agents: Grants['agents']) 
   const operation = select([['all', copy.blockAll], ['hosted', copy.blockHosted],
     ...(agents.length ? [['ai', copy.onlyAI] as [string, string]] : []), ['budget', copy.budget]], 'all');
   const kinds = Object.keys(kindLabels).filter(kind => kind !== 'travel' && kind !== 'food') as Kind[];
-  const kind = select(kinds.map(kind => [kind, kindLabel(view, kind)]), 'health');
+  const kind = select(kinds.map(kind => [kind, kindChoiceLabel(view, kind)]), 'health');
   const who = select(agents.map(agent => [agent.name, agent.name]), agents[0]?.name ?? '');
   const topic = input('', 'text', 80);
   const limit = input('', 'text', 12);

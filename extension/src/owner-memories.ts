@@ -3,7 +3,7 @@ import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
 import { kinds, type Approval, type Kind, type Proposal } from '../../wallet/src/domain';
 import { actions, button, element } from './ui/elements';
-import { dialog, doneAction, kindLabel, kindPill, type OwnerView, type Page } from './owner-controls';
+import { dialog, doneAction, kindChoiceLabel, kindPill, type OwnerView, type Page } from './owner-controls';
 import { alert, field, fieldError, input, select } from './ui/forms';
 import { ownerIcon, providerIcon } from './ui/layout';
 import type { SymbolName } from './ui/icons';
@@ -192,7 +192,7 @@ function editProposal(view: OwnerView, item: Proposal) {
     const body = element('textarea');
     body.value = item.content;
     body.rows = 6;
-    const kind = select(kinds.map(kind => [kind, kindLabel(view, kind)]), item.kind);
+    const kind = select(kinds.map(kind => [kind, kindChoiceLabel(view, kind)]), item.kind);
     const output = alert();
     const save = doneAction(view, copy.keep, copy.saved, () => ownerCall({
       action: 'decide-proposal', id: item.id, choice: 'save',

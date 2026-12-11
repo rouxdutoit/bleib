@@ -8,7 +8,7 @@ import type { ActivityReceipt, Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
 import { shortLabel } from './short-label';
-import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
+import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
 import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
 import { formatDate, formatDateTime } from './memory-library-copy';
@@ -188,11 +188,11 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       ...(sources.value as [string, string][]).map(([id, name]) => ({ label: name, checked: id === agent,
         run: () => { agent = id; return refresh(); } })),
     ], copy.who + ' · ' + (selected ?? copy.anyAI), 'popup');
-    const byKind = menuButton(kind ? kindLabel(view, kind) : copy.anyKind, [
+    const byKind = menuButton(kind ? kindChoiceLabel(view, kind) : copy.anyKind, [
       { label: copy.anyKind, checked: !kind, run: () => { kind = undefined; return refresh(); } },
-      ...kinds.map(value => ({ label: kindLabel(view, value), checked: kind === value,
+      ...kinds.map(value => ({ label: kindChoiceLabel(view, value), checked: kind === value,
         run: () => { kind = value; return refresh(); } })),
-    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'popup');
+    ], copy.kind + ' · ' + (kind ? kindChoiceLabel(view, kind) : copy.anyKind), 'popup');
     switchers.replaceChildren(byAI.root, byKind.root);
   }
 
