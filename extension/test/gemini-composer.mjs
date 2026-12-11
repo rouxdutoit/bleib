@@ -139,7 +139,8 @@ export async function checkGeminiComposer(dist = resolve(dir, 'dist/chrome')) {
     assert.equal(await page.evaluate(() => window.geminiInputs.includes(1)), false, 'the fixture emitted a first-character input');
     const cdp = await s.context.newCDPSession(page);
     const add = await waitFor(async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.find(node =>
-      !node.ignored && node.role?.value === 'button' && node.name?.value === 'Add'), 'the observed Gemini form never left the paused canary');
+      !node.ignored && node.role?.value === 'button' && node.name?.value === 'Add' &&
+      !node.properties?.some(prop => prop.name === 'disabled' && prop.value.value)), 'the Gemini Add preview did not settle');
     assert.equal((await s.call({ action: 'verify-receipts' })).value.count, before, 'a suggestion wrote a receipt before Add');
     const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: add.backendDOMNodeId });
     await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);

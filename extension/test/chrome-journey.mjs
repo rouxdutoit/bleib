@@ -352,7 +352,10 @@ async function checkChatFeedback(session) {
     const editor = editorFor(ai);
     await editor.click();
     await ai.keyboard.type(plan, { delay: 15 });
-    if (index === 2) await ai.locator('.chat-add .more-menu').click();
+    if (index === 2) {
+      await waitFor(() => byName(ai, 'Add').isEnabled(), 'the Always Add preview did not settle');
+      await ai.locator('.chat-add .more-menu').click();
+    }
     const add = index === 2 ? ai.getByRole('menuitem', { name: 'Always Add', exact: true }) : byName(ai, 'Add');
     await add.click({ timeout: 8000 }).catch(async error => {
       throw new Error(`Missing authorization for ${plan}: ${await ai.locator('aside.surface').allInnerTexts()}`, { cause: error });
@@ -746,6 +749,7 @@ async function b2({ context }) {
     await ai.close();
   }
   const third = await ask('Plan a weekend in Copenhagen');
+  await waitFor(() => byName(third, 'Add').isEnabled(), 'the Always Add preview did not settle');
   await third.locator('.chat-add .more-menu').click();
   await third.getByRole('menuitem', { name: 'Always Add', exact: true }).click();
   await waitFor(async () => /About me/u.test(await draftText(third)), 'Always Add left the draft unchanged');

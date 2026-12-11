@@ -15,6 +15,7 @@
 //   transform, a slide under the pointer, a focus the page moved and synthetic events share nothing.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
+import { shadowTools } from './composer-placement.mjs';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -146,12 +147,71 @@ export async function checkClickjacking(dist) {
     assert.equal(await editor.innerText(), task, 'a click on the decoy added to the draft through the covered ask');
     assert.ok(await control('button', 'Add'), 'the covered ask is still waiting');
 
-    // The cover goes; the person sees the ask and one click on Add adds.
     await uncover();
-    await delay(400);
+    const tools = await shadowTools(chat, browser.context);
+    const pill = await tools.read(`root => root.querySelector('.chat-add .pill-preview-label').getBoundingClientRect().toJSON()`);
+    assert.ok(pill.width > 0 && pill.right < point.x, 'cover must only intersect the pill');
+    await chat.evaluate(({ x, y, width, height }) => {
+      const cover = document.createElement('div');
+      cover.id = 'decoy';
+      cover.popover = 'manual';
+      cover.style.cssText = `position:fixed;inset:auto;left:${x}px;top:${y}px;width:${width}px;height:${height}px;
+        margin:0;border:0;padding:0;background:#fafafa;pointer-events:none`;
+      document.body.append(cover);
+      cover.showPopover();
+    }, pill);
     await chat.mouse.click(point.x, point.y);
-    await waitFor(async () => (await editor.innerText()) !== task, 'Add did nothing once the ask was visible again');
+    await invokeAddDetails(owner, chat);
+    await editor.press('Tab');
+    await delay(500);
+    assert.equal(await editor.innerText(), task, 'covering only the pill must block pointer and keyboard Add');
+    await uncover();
+
+    // Give the label a clipped layout while the heading and Add keep their original width.
+    const preview = await tools.read(`root => {
+      const label = root.querySelector('.chat-add .pill-preview-label');
+      label.style.maxInlineSize = '1px';
+      return { visible: label.clientWidth, full: label.scrollWidth };
+    }`);
+    assert.ok(preview.visible > 0 && preview.full > preview.visible + 1);
+    await chat.setViewportSize({ width: 1280, height: 801 });
+    await waitFor(() => tools.read(`root => root.querySelector('.chat-add').closest('.surface').hasAttribute('data-no-room')`),
+      'a clipped pill left Add available');
+    await chat.mouse.click(point.x, point.y);
+    await delay(450);
+    assert.equal(await editor.innerText(), task, 'a clipped pill allowed Add');
+    await tools.read(`root => { root.querySelector('.chat-add .pill-preview-label').style.removeProperty('max-inline-size'); }`);
+    await chat.setViewportSize({ width: 1280, height: 800 });
+    const ready = () => tools.read(`root => Boolean(root.querySelector('.chat-add .share-confirm:not([aria-disabled])'))`);
+    await waitFor(ready, 'Add did not recover when the pill fit again');
+
+    // Moving the composer moves Add. A real press at its new position must wait for the full dwell.
+    await chat.locator('.composer-dock').evaluate(dock => { dock.style.bottom = '80px'; });
+    await chat.setViewportSize({ width: 1280, height: 801 });
+    const moved = await waitFor(async () => {
+      const button = await control('button', 'Add');
+      const at = button && await centre(button);
+      return at && Math.abs(at.y - point.y) > 40 && at;
+    }, 'Add did not move with the composer');
+    await chat.mouse.click(moved.x, moved.y);
+    await delay(550);
+    assert.equal(await editor.innerText(), task, 'a press during the dwell added to the draft');
+    await chat.mouse.click(moved.x, moved.y);
+    await waitFor(async () => (await editor.innerText()) !== task, 'a steady Add press did nothing');
     assert.match(await editor.innerText(), /vegetarian|aisle/iu);
+
+    for (const key of ['Tab', 'shortcut']) {
+      await chat.goto('https://chatgpt.com/?key=' + key);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.pressSequentially(task);
+      await waitFor(ready, 'the keyboard Add preview did not settle');
+      await editor.dispatchEvent('keydown', { key: 'Tab' });
+      assert.equal(await editor.innerText(), task, 'a page-synthesised Tab allowed Add');
+      if (key === 'Tab') await editor.press('Tab');
+      else await invokeAddDetails(owner, chat);
+      await waitFor(async () => (await editor.innerText()) !== task, key + ' did not add from the settled card');
+      assert.match(await editor.innerText(), /vegetarian|aisle/iu);
+    }
 
     // P2-4: storage.local is shared with content scripts. Rewriting the vault's marker, this AI's credential scope and
     // the app connection switch there neither fakes "storage lost", nor breaks the next ask, nor starts anything.

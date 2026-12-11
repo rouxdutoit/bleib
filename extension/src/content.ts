@@ -7,18 +7,18 @@ import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
-import { composerAnchor, composerFrame, guideOutline } from './ui/position';
+import { clippedHeading, composerAnchor, composerFrame, guideOutline } from './ui/position';
 import { chatTells } from './ui/chat-tells';
 import { automaticAddNotice } from './ui/automatic-add-notice';
 import { chatSurface, type ChatSurface } from './chat-surface';
 import { compactPills } from './ui/compact-pills';
 import { watchChatFeedback, type ChatFeedback } from './chat-feedback';
 import { appendCardPill, cardPills, exactPill, noticeClose, pillRemove } from './ui/bleib-card';
-import { guardHost } from './ui/click-guard';
+import { everydayAskReady, guardHost, watchEverydayAsk } from './ui/click-guard';
 import { compactLabel, shortLabel } from './short-label';
 import { categoryName, moreDetails, pill, shareCard, type AskExclusion } from './cards';
 import { privateAskFrame } from './private-ask-frame';
-import type { ButtonBox } from './private-ask-view';
+import { privateSettle, type ButtonBox } from './private-ask-view';
 import { announcer, cardSentence } from './ui/announcer';
 import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar, toolbarControls } from './ask-toolbar';
 import { menuButton, type MenuEntry } from './ui/menu';
@@ -144,7 +144,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let heldFact: { editor: HTMLElement; text: string; note: string } | undefined;
   let lastSend: { at: string; time: number; editor?: HTMLElement; recipient?: string } = { at: '', time: 0 };
   let awaitingDraft = false;
-  let shortcutAdd: (() => Promise<void>) | undefined;
+  let shortcutAdd: ((picked?: boolean) => Promise<void>) | undefined;
   let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
   // L4: the last keyboard add, which Alt+Shift+U cycles while its draft is untouched, and the choice being re-added.
   type KeyCycle = { editor: HTMLElement; original: string; at: string; choices: string[][]; step: number };
@@ -286,7 +286,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       await offerChoice(site, editor, '', at, recipient, result);
       // A first share or a private detail still asks; anything else is added by the one choice.
-      if (!result.first && !result.pills.some(item => item.privateDetail) && emptyDraft(editor)) await shortcutAdd?.();
+      if (!result.first && !result.pills.some(item => item.privateDetail) && emptyDraft(editor)) await shortcutAdd?.(true);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) walletUnavailable(result.state, () => usePick(id));
     else showStatus(result.state);
   }
@@ -1023,6 +1023,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     const offer = shareCard(pills, Boolean(result.first), providers[site].name, !restored && stableAccount(recipient) && !filled,
       async (include, mode) => {
+      if (clippedHeading(controls) || mode === 'introduce' && !everydayAskReady(offer.card)) return;
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
@@ -1072,12 +1073,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       positionControls();
     }, change => { void excludeFromAsk(change, dismiss); });
     // A keyboard add (Alt+Shift+U or Tab) can be cycled while the draft stays as bleib left it.
-    const addByKey = async () => {
+    const addByKey = async (picked = false) => {
       positionBanner();
       if (controls.hasAttribute('data-no-room') || !offer.card.checkVisibility({ visibilityProperty: true })) {
         await openNoRoom();
         return;
       }
+      // Choosing a named memory from bleib's picker was already an explicit action on that detail.
+      if (!everydayAskReady(offer.card, !picked)) return;
       const before = insertion;
       await offer.shortcut();
       const added = insertion;
@@ -1107,6 +1110,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       waiting.placed(offer.card);
     }
     positionBanner();
+    watchEverydayAsk(offer.card, controls, privateSettle, positionBanner);
     const always = offer.card.hasAttribute('data-always-add');
     if (always) void recordTipEvent('always-add-offered');
     askUsed(offer.card, 'add-ask-used', ...always ? ['always-used'] : []);

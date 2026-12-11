@@ -49,6 +49,9 @@ export async function shadowTools(page, context) {
   return { read, click, cdp, ready: () => read('root => Boolean(root.querySelector("aside.surface"))') };
 }
 
+const waitForAdd = tools => wait(() => tools.read(`root => Boolean(
+  root.querySelector('.chat-add:not([inert]) .share-confirm:not([aria-disabled], :disabled)'))`), 'Add preview did not settle');
+
 const measure = `(root,selector)=>{
   const node=root.querySelector(selector);if(!node)return;
   const editor=document.querySelector('.composer-dock :is([role=textbox],textarea)');
@@ -185,6 +188,7 @@ async function checkGeminiPromo({ context, owner }, locale, output) {
     if (dock === 'below' && theme === 'dark' && width === 360) {
       await page.emulateMedia({ colorScheme: theme, forcedColors: 'active', reducedMotion: 'reduce' });
       anchored(await tools.read(measure, '.chat-suggestion:not([data-refreshing])'), key + ' forced colors', dock);
+      await waitForAdd(tools);
       await editor.press('Alt+Shift+ArrowDown');
       assert.match(await tools.read('root=>root.activeElement?.className'), /share-confirm/u);
       await page.keyboard.press('Enter');
@@ -304,6 +308,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           if(added) {
             await editor.pressSequentially('What should I cook tonight?');
             await wait(()=>tools.read(measure,'.chat-suggestion:not([data-refreshing])'),site+locale+' first Add ask');
+            await waitForAdd(tools);
             await tools.click('.chat-suggestion .share-confirm');
             await wait(async()=> (await readDraft()).includes('I like spicy food.'),site+locale+' first Add');
             addedReceipt=await wait(async()=>{
@@ -420,6 +425,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             throw error;
           });
           anchored(next, key + ' bottom ask');
+          await waitForAdd(tools);
           await editor.press('Alt+Shift+ArrowDown');
           assert.match(await tools.read(`root=>root.activeElement?.className??''`), /share-confirm/u);
           await page.keyboard.press('Enter');
@@ -607,6 +613,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             const previous=new Set((await s.call({action:'receipts',offset:0})).value.items.map(item=>item.receipt_id));
             await editor.pressSequentially('What should I cook tonight?');
             await wait(()=>tools.read(measure,'.chat-suggestion:not([data-refreshing])'),locale+' delayed first ask');
+            await waitForAdd(tools);
             await tools.click('.chat-suggestion .share-confirm');
             const inserted=await wait(async()=> (await s.call({action:'receipts',offset:0})).value.items.find(item=>!previous.has(item.receipt_id)&&item.insertion==='unsent'),locale+' delayed receipt');
             await editor.focus();await editor.press('Enter');
