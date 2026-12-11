@@ -685,6 +685,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (next.state === 'chat') tabState.observe(true);
       else if (!/^#settings/iu.test(route.hash) && !document.querySelector('[role="dialog"], dialog[open]') && !challengePage()) tabState.observe(false);
     }
+    if (latestAutomatic && insertion && !editing && !adding && !draft(insertion.editor).startsWith(insertion.prefix)) {
+      // A provider redraw can remove staged text without a trusted deletion. Retire the mark without learning from it.
+      retireAutomaticTell();
+    }
     if (changed || placement() !== placedFor) positionControls();
     void tour.paint().then(() => {
       if (touring()) positionControls();
