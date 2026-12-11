@@ -1,4 +1,5 @@
 import { openShadow } from '../content-instance';
+import { overshoot } from './position';
 
 // A bleib control on an AI's page acts only when the person could see it. Page script can
 // open its own top-layer element over bleib's, draw a decoy on it and let the click fall through (pointer-events:
@@ -81,7 +82,10 @@ export function watchEverydayAsk(card: HTMLElement, surface: HTMLElement, dwell:
   let since = 0;
   function sample(reset = false) {
     const { x, y, width, height } = card.getBoundingClientRect();
-    const visible = width > 0 && height > 0 && !surface.hasAttribute('data-no-room') &&
+    // On screen, not merely rendered: checkVisibility doesn't test the viewport (J66/J67 review S-1).
+    const onScreen = x >= -overshoot && y >= -overshoot && x + width <= innerWidth + overshoot &&
+      y + height <= innerHeight + overshoot;
+    const visible = width > 0 && height > 0 && onScreen && !surface.hasAttribute('data-no-room') &&
       card.checkVisibility(shown) && document.visibilityState === 'visible';
     const next = [x, y, width, height, visible].join();
     const now = performance.now();

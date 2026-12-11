@@ -113,7 +113,11 @@ function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLEleme
   const compact = surface.matches('.composer-no-room');
   const card = compact || surface.hasAttribute('data-content-width') ? bounds : frame;
   const { left, right } = collapsed ? toggle.getBoundingClientRect() : card;
-  if (left < 0 || right > innerWidth) return;
+  // Some composers overshoot the viewport by a pixel or two at narrow widths, and a mark flush with their edge must
+  // still show (CI: automatic tell at 360 px). The allowance is capped: a page that pushes its composer frame far
+  // offscreen must not dock bleib's ask out of sight (J66/J67 review S-1).
+  if (left < Math.max(-overshoot, Math.min(0, frame.left)) ||
+      right > Math.min(innerWidth + overshoot, Math.max(innerWidth, frame.right))) return;
   // Keep the compact key and automatic mark in their existing band, including when the mark expands.
   const docks: Dock[] = compact || automatic ? ['above'] : ask?.dock === 'below' ? ['below', 'above'] : ['above', 'below'];
   return docks.find(dock => {
@@ -123,6 +127,9 @@ function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLEleme
     return top >= gap && bottom <= innerHeight - gap && !providerControlIn({ top, bottom, left, right }, composer);
   });
 }
+
+// The most a composer frame may overshoot the viewport and still carry bleib's ask, in CSS pixels.
+export const overshoot = 2;
 
 export function clippedHeading(surface: HTMLElement) {
   const selector = ':scope > .chat-suggestion:not(.tour-card) :is(.chat-title-text, .chat-ask-sub), ' +
