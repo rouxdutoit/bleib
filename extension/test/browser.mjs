@@ -1743,7 +1743,8 @@ async function ownerScreens(t, locale, options) {
   const photo = async name => {
     const viewport = page.viewportSize();
     const newState = /^(?:memory-(?!detail$|search$)|learned-default$|duplicate-review$)/u.test(name);
-    const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360 : !newState || width !== 360);
+    const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360
+      : name === 'memory-collapsed-long' || !newState || width !== 360);
     for (const [width] of sizes) for (const color of ['light', 'dark']) {
       // A resize retains the desktop selection. Open a fresh compact view to capture the initial list instead.
       const fresh = name === 'memories' && width === 360 ? await context.newPage() : undefined;
@@ -1903,6 +1904,20 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await page.locator('.split-list').isVisible(), false);
   await photo('memory-collapsed');
   await sized(page, 360, 'light');
+  const detailTitle = page.locator('.memory-detail-heading h2');
+  const originalTitle = await detailTitle.textContent();
+  await detailTitle.evaluate((node, text) => { node.textContent = text; }, de
+    ? 'Ich trinke morgens gern grünen Tee mit meiner Familie.' : 'I enjoy green tea with my family every morning.');
+  assert.ok(await page.locator('.memory-detail-heading').evaluate(row => {
+    const title = row.querySelector('h2');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const lines = [...range.getClientRects()];
+    const icon = row.querySelector('svg').getBoundingClientRect();
+    return lines.length > 1 && icon.top < lines[0].bottom && icon.bottom <= lines[1].top + 1;
+  }), 'the category glyph aligns with the first line of a long title');
+  await photo('memory-collapsed-long');
+  await detailTitle.evaluate((node, text) => { node.textContent = text; }, originalTitle);
   const backToList = page.locator('.owner-toolbar .split-back:visible');
   assert.deepEqual(await backToList.evaluate(node => {
     const box = node.getBoundingClientRect();
