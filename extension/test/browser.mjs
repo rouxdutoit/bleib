@@ -19,6 +19,7 @@ import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, privateSettle, probe } from './private-ask-helpers.mjs';
 import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
 import { attachPopup } from './chrome-session.mjs';
+import { checkEverydayReceipts, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic offline wallet test passphrase';
@@ -510,7 +511,7 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   } else {
     await panel.bringToFront();
     await insert.click();
-    await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
+    await chat.waitForFunction(text => window.events.some(event => event.value === text), site === 'claude' ? exact.replaceAll('\n', '\n\n') : exact);
     const [receipt] = await daemon.wallet.timeline().then(result => result.receipts);
     assert.equal(receipt.content, exact.split('\n')[0]);
     await chat.getByRole('button', { name: t.remove, exact: true }).click();
@@ -711,7 +712,7 @@ async function shareOffer(t, locale, color) {
   const [receipt] = await daemon.wallet.receipts();
   assert.match(receipt.content, /^(?:About me|Über mich): /u);
   assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
-  assert.equal(await editor.innerText(), receipt.content + '\n' + task);
+  assert.equal(await editor.innerText(), receipt.content + '\n\n' + task);
   await axe(chat, 'share added card', 360, color, 'aside');
   await completed.blur();
   await screenshot(chat, locale, color, 'added');
@@ -2323,7 +2324,7 @@ async function firefoxMemoryKeyboard(driver, owner) {
 }
 
 // Firefox presents Private Save and Private Share in an extension-owned window.
-async function firefoxPrivateAsk(t, driver) {
+async function firefoxPrivateAsk(t, driver, readReceipt) {
   const handles = () => driver.call('WebDriver:GetWindowHandles');
   const key = value => driver.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'private-ask', actions: [
     { type: 'keyDown', value }, { type: 'keyUp', value },
@@ -2374,24 +2375,25 @@ async function firefoxPrivateAsk(t, driver) {
   await told.close();
 
   const task = 'Plan a hike for this weekend.';
-  async function offer(query) {
-    const chat = await pageAt(url(fixturePaths.chatgpt.chat + query));
+  async function offer(site, query) {
+    const chat = await pageAt(url(fixturePaths[site].chat + query));
     await bleibReady(chat);
     const editor = chat.getByRole('textbox', { name: 'Message' });
     const ask = await openAsk(chat, () => editor.pressSequentially(task));
-    assert.equal((await driver.call('WebDriver:GetElementText', { id: await find('.private-title') })).value, 'Share with ChatGPT?');
+    assert.equal((await driver.call('WebDriver:GetElementText', { id: await find('.private-title') })).value, `Share with ${providerNames[site]}?`);
     assert.deepEqual(await chat.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false });
     assert.equal(await editor.innerText(), task);
     return { chat, editor, ask };
   }
 
-  const dismissed = await offer('?firefoxPrivateDismiss');
+  const dismissed = await offer('chatgpt', '?firefoxPrivateDismiss');
   await key('\uE00C');
   await closed(dismissed.ask);
   assert.equal(await dismissed.editor.innerText(), task);
   await dismissed.chat.close();
 
-  const approved = await offer('?firefoxPrivateShare');
+  const previous = (await readReceipt())?.receipt_id;
+  const approved = await offer('claude', receiptQuery);
   const share = await find('.private-share');
   await key('\uE004');
   const { value: active } = await driver.call('WebDriver:GetActiveElement');
@@ -2399,9 +2401,9 @@ async function firefoxPrivateAsk(t, driver) {
   await setTimeout(privateSettle + 100);
   await key(' ');
   await closed(approved.ask);
-  assert.match(await approved.editor.innerText(), /asthma/iu);
+  await confirmedSend(approved.chat, 'claude', task, 'I have asthma.', previous, readReceipt);
   await approved.chat.close();
-  console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window.');
+  console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window. The Claude Share receipt was confirmed after Enter.');
 }
 
 async function firefoxFixtures() {
@@ -2456,27 +2458,25 @@ async function firefoxFixtures() {
     await sendDraft(captured);
     assert.equal(await captured.locator('.chat-saved').count(), 0);
     await owner.statuses('/owner.html', result => result.entries === 1);
-    const chat = await pageAt(url(fixturePaths.claude.chat));
+    const readReceipt = async () => (await owner.statuses('/owner.html', result => 'latestReceipt' in result)).latestReceipt;
+    const chat = await pageAt(url(fixturePaths.claude.chat + receiptQuery));
     await bleibReady(chat);
-    const editor = chat.getByRole('textbox', { name: 'Message' });
-    await editor.pressSequentially('Plan a weekend in Lisbon');
-    await chat.bringToFront();
-    await addAction(chat, t).click();
-    await chat.getByRole('heading', { name: t.added, exact: true }).waitFor().catch(async error => {
-      throw new Error(`Firefox share: ${await chat.locator('aside.quiet').innerText()} | ${await editor.innerText()} | ${JSON.stringify(await chat.evaluate(() => window.events.slice(-4)))}`, { cause: error });
-    });
-    assert.match(await editor.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
+    await confirmedUndo(chat, 'Plan a weekend in Lisbon', readReceipt);
     const receipt = await owner.statuses('/owner.html', result => result.receipts === 1);
     assert.match(receipt.head, /^[a-f0-9]{64}$/u);
-    await chat.locator('.chat-tells .pill-remove').click();
-    assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     await chat.close();
     await captured.close();
     if (selected !== 'firefox-private') {
+      await checkEverydayReceipts(async (site, query) => {
+        const page = await pageAt(url(fixturePaths[site].chat + query));
+        await bleibReady(page);
+        return page;
+      }, readReceipt, 'Plan a weekend in Lisbon', 'I prefer aisle seats.');
+      console.log('Firefox receipt journeys passed Claude Add, later typing, Undo and page rewrite, plus ChatGPT and Gemini sends.');
       await owner.statuses('/owner.html', result => result.entries === 1);
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
-    await firefoxPrivateAsk(t, loaded.driver);
+    await firefoxPrivateAsk(t, loaded.driver, readReceipt);
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {

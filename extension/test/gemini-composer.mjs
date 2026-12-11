@@ -93,7 +93,7 @@ export async function checkGeminiComposer(dist = resolve(dir, 'dist/chrome')) {
       const retained=bleibInsert.draft(e);
       return{inserted,exact,content,refused,retained,pastes};
     });
-    assert.equal(manual.inserted,true,'empty-composer manual/approval insertion failed');
+    assert.equal(manual.inserted,manual.content,'empty-composer manual/approval insertion failed');
     assert.equal(manual.exact,manual.content,'manual insertion changed multiline text, blank lines or spaces');
     assert.equal(manual.refused,false,'Undo overwrote a later user edit');
     assert.equal(manual.retained,manual.content+' later user edit');

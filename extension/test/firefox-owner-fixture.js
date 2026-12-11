@@ -7,6 +7,24 @@
   const result = {};
   const report = () => history.replaceState({}, '', '?fixture=' + encodeURIComponent(JSON.stringify(result)));
   const check = (condition, message) => { if (!condition) throw new Error(message); };
+  function watchWallet() {
+    setInterval(async () => {
+      try {
+        const { value: entries } = await command({ action: 'entries' });
+        const { value: receipts } = await command({ action: 'verify-receipts' });
+        const { value: recent } = await command({ action: 'receipts', offset: 0 });
+        const latest = recent.items[0];
+        result.entries = entries.items.length;
+        result.receipts = receipts.count;
+        result.head = receipts.head;
+        result.latestReceipt = latest ? { receipt_id: latest.receipt_id, insertion: latest.insertion } : null;
+        report();
+      } catch (error) {
+        result.error = error.message;
+        report();
+      }
+    }, 400);
+  }
   async function scan() {
     const audit = await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
     check(!audit.violations.length, JSON.stringify(audit.violations.map(item => item.id)));
@@ -19,6 +37,7 @@
       const { value: entry } = await command({ action: 'entry', id: entries.items[0].id });
       result.keyboardEdit = entry.body;
       report();
+      watchWallet();
       return;
     }
     const heading = () => document.querySelector('h1')?.textContent;
@@ -77,19 +96,7 @@
     await chrome.runtime.openOptionsPage();
     result.ready = true;
     report();
-    setInterval(async () => {
-      try {
-        const entries = await command({ action: 'entries' });
-        const receipts = await command({ action: 'verify-receipts' });
-        result.entries = entries.value.items.length;
-        result.receipts = receipts.value.count;
-        result.head = receipts.value.head;
-        report();
-      } catch (error) {
-        result.error = error.message;
-        report();
-      }
-    }, 400);
+    watchWallet();
   } catch (error) {
     result.error = error.message;
     report();

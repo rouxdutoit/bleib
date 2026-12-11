@@ -33,7 +33,7 @@ import { composerKey, matchesKeyedBeforeInput, matchesKeyedInput, type ComposerK
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, setLines } from './ui/elements';
-import { draft, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, undoPrefixSettled } from './insert';
+import { confirmedPrefix, draft, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, undoPrefixSettled } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
 import { activeSwitch, isMemorySettings, memoryState, settledMemoryState, switchMemoryOff } from './memory-guide';
@@ -1428,28 +1428,29 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     const focusedControl = shadow.activeElement;
     editing = true;
-    let inserted = false;
+    let inserted: string | false = false;
     try {
       const ready = !previous || await undoPrefixSettled(editor, userDraft, previous.prefix, document, authorized);
       inserted = ready && await prependDraftSettled(editor, userDraft, prefix, document, authorized);
     } finally { editing = false; }
-    if (!inserted) {
+    if (inserted && focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
+      focusedControl.focus({ preventScroll: true });
+    }
+    if (!inserted || !authorized() || confirmedPrefix(editor, userDraft, prefix) !== inserted) {
       if (!automatic) show(copy.released_but_changed);
       return;
     }
     filled = true;
-    if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
-      focusedControl.focus({ preventScroll: true });
-    }
     void request('composer-inserted', { writeTicket: result.writeTicket });
-    if (!previous) privacy.shiftPrefix(original, prefix);
+    if (previous) privacy.changePrefix(original, previous.prefix, inserted, inserted + userDraft);
+    else privacy.shiftPrefix(original, inserted);
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
     const newParts: InsertedPart[] = facts?.map(text => ({ text })) ?? [];
     const selectable = (!previous || previous.parts) && newParts.length;
     // Receipts for text still in the draft stay with it until the message goes, whichever add came first.
     const kept = insertion?.editor === editor ? insertion.receipts : [];
     const receipt = result.receipt_id ? [{ id: result.receipt_id, facts, line: result.content.slice(result.content.indexOf(': ') + 2) }] : [];
-    const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined, [...kept, ...receipt]);
+    const added = trackInsertion(editor, inserted, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined, [...kept, ...receipt]);
     return async (index: number) => {
       const part = newParts[indices.indexOf(index)];
       return part ? removeInserted(added, part) : false;
@@ -1476,7 +1477,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (part && !parts?.includes(part)) return false;
     const current = draft(editor);
     const rest = part ? parts!.filter(item => item !== part) : [];
-    const separator = '\n';
+    const separator = prefix.match(/\n+$/u)?.[0] ?? '\n';
     const revised = rest.length ? aboutLine(language, rest.map(item => item.text)) + separator : '';
     const at = href;
     const intact = () => insertion === added && !signal.aborted && page.state === 'chat' && page.editor === editor &&
@@ -1686,16 +1687,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const content = write.content ?? '';
     const original = typeof message.original === 'string' ? message.original : '';
     const prefix = original && content.endsWith(original) ? content.slice(0, -original.length) : '';
-    let ok = false;
+    let written: string | false = false;
     editing = true;
     try {
-      ok = prefix.endsWith('\n') && canHandOffContext(content) && content.length <= 4096 && await prependDraftSettled(editor, '', content, document, authorized);
+      written = prefix.endsWith('\n') && canHandOffContext(content) && content.length <= 4096 &&
+        await prependDraftSettled(editor, '', content, document, authorized);
     } finally { editing = false; }
+    const ok = Boolean(written && authorized() && confirmedPrefix(editor, '', content) === written);
     filled = ok;
     if (ok) {
       void request('composer-inserted', { writeTicket: message.writeTicket });
       const line = prefix.trimEnd();
-      const added = trackInsertion(editor, prefix, [], undefined, write.receipt_id ? [{ id: write.receipt_id, line: line.slice(line.indexOf(': ') + 2) }] : []);
+      const actualPrefix = written === content || written === content + '\n' ? prefix : prefix.replaceAll('\n', '\n\n');
+      const added = trackInsertion(editor, actualPrefix, [], undefined, write.receipt_id ? [{ id: write.receipt_id, line: line.slice(line.indexOf(': ') + 2) }] : []);
       const detail = pill('', undefined, { text: copy.aboutMe, symbol: 'badge' });
       pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
       controls.replaceChildren();
