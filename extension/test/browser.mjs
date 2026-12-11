@@ -97,7 +97,8 @@ async function localWallet(locale, target) {
   await create.click();
   await skipFirstImport(ownerTab, { feedback: 'full' });
   if (selected && ['owner', locale].includes(selected)) {
-    await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
+    // An empty bleib has a single full-width empty library, not a visible detail pane.
+    await ownerTab.getByText(de ? 'Hier erscheinen deine Erinnerungen.' : 'Your memories will appear here.', { exact: true }).waitFor();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
       await ownerTab.setViewportSize({ width, height });
       await axe(ownerTab, `owner empty ${locale}`, width, color);
