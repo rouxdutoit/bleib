@@ -94,6 +94,10 @@ export function validKept(kept: number[], count: number) {
   return kept.length > 0 && kept.length < count && kept.every((index, at) => Number.isInteger(index) && index >= 0 && index < count &&
     (at === 0 || index > kept[at - 1]!));
 }
+export function validRemoved(indices: number[], count: number) {
+  return indices.length === count ? indices.every((index, at) => index === at) && count > 0 : validKept(indices, count);
+}
+const removedReceipt = z.strictObject({ id, indices: z.array(z.number().int().min(0)).max(32) });
 const sentReceipt = z.strictObject({ id, kept: z.array(z.number().int().min(0)).max(64).optional() });
 
 const markdown = z.string().min(1).max(backupLimit)
@@ -106,6 +110,7 @@ const backup = z.strictObject({
   serverReceipts: z.array(receipt).optional(),
   insertedBrowserReceipts: z.array(id).optional(),
   sentBrowserReceipts: z.array(sentReceipt).optional(),
+  removedBrowserReceipts: z.array(removedReceipt).optional(),
   ruleLearning: z.array(ruleLearning).max(256).optional(),
 });
 
@@ -132,9 +137,12 @@ export function parseBackup(data: string): BackupContents {
     const prepared = new Set(records.receipts.filter(receipt => receipt.browser_write).map(receipt => receipt.receipt_id));
     const inserted = records.insertedBrowserReceipts ?? [];
     const sent = records.sentBrowserReceipts ?? [];
+    const removed = records.removedBrowserReceipts ?? [];
     const sizes = new Map(records.receipts.map(receipt => [receipt.receipt_id, receipt.entries.length]));
     if (!unique(inserted) || inserted.some(id => !prepared.has(id)) ||
         !unique(sent.map(item => item.id)) || sent.some(({ id, kept }) => !inserted.includes(id) || kept && !validKept(kept, sizes.get(id)!)) ||
+        !unique(removed.map(item => item.id)) || removed.some(({ id, indices }) =>
+          !inserted.includes(id) || !validRemoved(indices, sizes.get(id)!)) ||
         !unique(records.entries.map(item => item.entry.id)) ||
         !unique(records.rules.map(item => item.id)) ||
         !unique(records.proposals.map(item => item.id)) ||

@@ -16,7 +16,7 @@ type ReadableMemory = {
 type ReadableExport = { memories: ReadableMemory[]; receipts: ActivityReceipt[] };
 export type ReadableFormat = 'markdown' | 'json';
 // What each receipt records, as Activity shows it: a chat add counts as sent only once its message went.
-type ReceiptState = 'sent' | 'sent_automatically' | 'not_sent' | 'not_confirmed' | 'shared' | 'nothing_shared';
+type ReceiptState = 'sent' | 'sent_automatically' | 'not_sent' | 'removed' | 'not_confirmed' | 'shared' | 'nothing_shared';
 export type ReadableFile = { name: string; type: string; blob: Blob };
 type Language = 'en' | 'de';
 
@@ -29,7 +29,7 @@ const words = {
   en: { title: 'Your bleib', exported: 'Exported', private: 'Private', added: 'Added', memories: 'Memories', noMemories: 'No memories yet.',
     receipts: 'Receipts', noReceipts: 'No receipts yet.', where: 'Where', when: 'When', why: 'Why', account: 'Account hint',
     shared: 'What was shared', notShared: 'Not shared', state: 'State', onDevice: 'On this device', chat: (name: string) => `${name}’s chat`,
-    states: { sent: 'Sent with your message', sent_automatically: 'Added automatically · sent', not_sent: 'Added to a draft · not sent', not_confirmed: 'Insertion not confirmed',
+    states: { sent: 'Sent with your message', sent_automatically: 'Added automatically · sent', not_sent: 'Added to a draft · not sent', not_confirmed: 'Insertion not confirmed', removed: 'Removed before sending',
       shared: 'Shared', nothing_shared: 'Nothing was shared.' },
     importDetails: { told: 'Told to the AI', inferred: 'AI’s guess', since: 'Since', sensitive: 'AI marked private', hints: 'Offered when you talk about' },
     from: { user: 'You added it', import: 'Imported', chat: 'Saved from a chat', agent: 'Saved by an AI',
@@ -39,7 +39,7 @@ const words = {
   de: { title: 'Dein bleib', exported: 'Exportiert', private: 'Privat', added: 'Hinzugefügt', memories: 'Erinnerungen', noMemories: 'Noch keine Erinnerungen.',
     receipts: 'Belege', noReceipts: 'Noch keine Belege.', where: 'Wo', when: 'Wann', why: 'Warum', account: 'Kontohinweis',
     shared: 'Was geteilt wurde', notShared: 'Nicht geteilt', state: 'Status', onDevice: 'Auf diesem Gerät', chat: (name: string) => `Chat in ${name}`,
-    states: { sent: 'Mit deiner Nachricht gesendet', sent_automatically: 'Automatisch hinzugefügt · gesendet', not_sent: 'Zu einem Entwurf hinzugefügt · nicht gesendet', not_confirmed: 'Einfügen nicht bestätigt',
+    states: { sent: 'Mit deiner Nachricht gesendet', sent_automatically: 'Automatisch hinzugefügt · gesendet', not_sent: 'Zu einem Entwurf hinzugefügt · nicht gesendet', not_confirmed: 'Einfügen nicht bestätigt', removed: 'Vor dem Senden entfernt',
       shared: 'Geteilt', nothing_shared: 'Es wurde nichts geteilt.' },
     importDetails: { told: 'Der KI mitgeteilt', inferred: 'Vermutung der KI', since: 'Seit', sensitive: 'Von der KI als privat markiert', hints: 'Stichwörter' },
     from: { user: 'Von dir hinzugefügt', import: 'Importiert', chat: 'Aus einem Chat gespeichert', agent: 'Von einer KI gespeichert',
@@ -79,6 +79,7 @@ const siteNames: Record<string, string> = { chatgpt: 'ChatGPT', claude: 'Claude'
 
 function receiptState(receipt: ActivityReceipt): ReceiptState {
   if (receipt.insertion === 'unconfirmed') return 'not_confirmed';
+  if (receipt.insertion === 'removed') return 'removed';
   if (receipt.insertion === 'unsent') return 'not_sent';
   if (receipt.insertion === 'sent') return receipt.browser_share_mode === 'automatic' ? 'sent_automatically' : 'sent';
   return receipt.content ? 'shared' : 'nothing_shared';

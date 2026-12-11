@@ -181,6 +181,24 @@ function draftRange(editor: HTMLElement, expected: string, start: number, end: n
   }
 }
 
+// Use the browser's own deletion range to distinguish a removed bleib detail from identical words in the draft.
+export function deletionCovers(editor: HTMLElement, text: string, start: number, end: number, event: InputEvent) {
+  if (editor instanceof HTMLTextAreaElement) return editor.selectionStart <= start && editor.selectionEnd >= end;
+  const detail = draftRange(editor, text, start, end);
+  if (!detail) return false;
+  const selected = event.getTargetRanges();
+  const fallback = document.getSelection();
+  const ranges = selected.length ? selected : fallback?.rangeCount ? [fallback.getRangeAt(0)] : [];
+  return ranges.some(range => {
+    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return false;
+    const target = document.createRange();
+    target.setStart(range.startContainer, range.startOffset);
+    target.setEnd(range.endContainer, range.endOffset);
+    return target.compareBoundaryPoints(Range.START_TO_START, detail) <= 0 &&
+      target.compareBoundaryPoints(Range.END_TO_END, detail) >= 0;
+  });
+}
+
 export function replaceDraftRange(editor: HTMLElement, expected: string, start: number, end: number, replacement: string) {
   if (!editor.isConnected || draft(editor) !== expected || start < 0 || end > expected.length || end <= start) return false;
   editor.focus({ preventScroll: true });

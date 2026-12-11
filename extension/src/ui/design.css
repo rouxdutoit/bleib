@@ -862,7 +862,6 @@ html:has(> body.popup) { overflow: hidden; }
   inline-size: var(--target);
   max-inline-size: 100%;
   max-block-size: inherit;
-  margin-inline-start: auto;
 }
 .automatic-add-notice:has(> [aria-expanded=true]) { inline-size: 100%; }
 .automatic-add-toggle {
@@ -890,12 +889,6 @@ html:has(> body.popup) { overflow: hidden; }
   --focus: var(--notice-ink);
 }
 .automatic-add-toggle[aria-expanded=true] > .brand-mark { visibility: hidden; }
-/* A two-line receipt centres its tile in the heading, rather than at the card's top inset. */
-@supports not ((anchor-scope: --automatic-add-mark) and (top: anchor(center))) {
-  .automatic-add-notice:has(.chat-title-text > br) > .automatic-add-toggle[aria-expanded=true] {
-    margin-block-start: calc(var(--bleib-card-inset) - var(--toggle-overhang) + (var(--notice-header-tile) - var(--bleib-card-tile)) / 2);
-  }
-}
 /* Tether to the tile itself when available, including headings that wrap to further lines. */
 @supports (anchor-scope: --automatic-add-mark) and (top: anchor(center)) {
   .automatic-add-notice { position: relative; anchor-scope: --automatic-add-mark; }
@@ -918,6 +911,18 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .automatic-add-details:not([inert]) { grid-template-rows: minmax(0, 1fr); opacity: 1; visibility: inherit; }
 .automatic-add-details > .bleib-card { min-block-size: 0; }
+.automatic-add-details:has(> [data-automatic-context]):not([inert]) { overflow: visible; }
+.automatic-add-details > [data-automatic-context] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  overflow: visible;
+}
+.bleib-card[data-automatic-context] > .chat-title { grid-column: 1; }
+.bleib-card[data-automatic-context] > .compact-pills { grid-column: 2; }
+.bleib-card[data-automatic-context] > .share-more { grid-column: 3; }
+[data-automatic-context]:not([data-show-details]) .chat-title-text { display: none; }
+[data-automatic-context][data-show-details] .chat-title-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-automatic-context][data-show-details] > .chat-title { max-inline-size: var(--memory-pill-max); }
 @media (prefers-reduced-motion: reduce) {
   .automatic-add-notice, .automatic-add-details { transition: none; }
 }
@@ -1073,7 +1078,7 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
 .chat-ask > .chat-ask-symbol { --symbol-size: var(--chat-ask-mark); color: var(--ink); }
 /* The … is the ask's 24 px accessory, as tall as the row's other controls and shaped like its ×. */
-.chat-ask .more-menu { flex: none; inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--chat-ask-button-height); padding: 0; }
+:is(.chat-ask, [data-automatic-context]) .more-menu { flex: none; inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--chat-ask-button-height); padding: 0; }
 :is(.more-menu, .add-menu) .button-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 .menu-trigger.add-menu {
   inline-size: var(--composer-send-size); min-inline-size: var(--composer-send-size); min-block-size: var(--composer-send-size);
@@ -3149,6 +3154,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .feedback-preview-notification { display: grid; min-inline-size: 0; }
 .feedback-preview-notification > * { grid-area: 1 / 1; align-self: end; }
 .feedback-preview-notification > .feedback-preview-reserve { visibility: hidden; }
+.feedback-preview-reserve[data-automatic-context] { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 .feedback-preview-draft {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);

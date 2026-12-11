@@ -20,6 +20,7 @@ export type MemoryDetail = Entry & {
 
 export function receiptStateLabel(language: 'en' | 'de', insertion: ActivityReceipt['insertion'], automatic = false) {
   if (insertion === 'unconfirmed') return words(language, 'Insertion not confirmed', 'Einfügen nicht bestätigt');
+  if (insertion === 'removed') return words(language, 'Removed before sending', 'Vor dem Senden entfernt');
   if (insertion === 'unsent') return words(language, 'Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet');
   if (insertion === 'sent') return automatic ? words(language, 'Added automatically · sent', 'Automatisch hinzugefügt · gesendet')
     : words(language, 'Sent with your message', 'Mit deiner Nachricht gesendet');

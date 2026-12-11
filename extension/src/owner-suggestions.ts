@@ -1,5 +1,5 @@
 import type { AskPreferenceChange } from './ask-preferences';
-import { send, type Reply } from './messages';
+import { send } from './messages';
 import { kindLabels } from './owner-copy';
 import { kindSymbol, type OwnerView } from './owner-controls';
 import { words } from './memory-library-copy';
@@ -14,7 +14,8 @@ import { removableRow } from './ui/settings-rows';
 // L4, Settings → Suggestions: the Tab key's switch and the exceptions the ask's "…" menu added, each removable as in
 // Passwords' Never Saved list. Removing an exception is its undo.
 type Exclusion = { type: 'site' | 'kind'; id: string; site?: Site; at: number; undo: AskPreferenceChange };
-type Preferences = { exclusions: Exclusion[]; tabAdds: boolean };
+type LearnedExclusion = { type: 'learned'; entry: string; site: Site; title: string; at: number };
+type Preferences = { exclusions: Exclusion[]; tabAdds: boolean; askBeforeAdding: boolean };
 type Kind = keyof typeof kindLabels;
 
 const isKind = (kind: string): kind is Kind => Object.hasOwn(kindLabels, kind);
@@ -52,29 +53,26 @@ export async function keyboardShortcuts(view: OwnerView): Promise<HTMLElement[]>
   return [group];
 }
 
-function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement) {
-  const t = (en: string, de: string) => words(view.language, en, de);
-  const label = t('Tab adds suggestions', 'Tab fügt Vorschläge hinzu');
+function suggestionSwitch(view: OwnerView, label: string, help: string | undefined, enabled: boolean, output: HTMLElement,
+  type: 'tab-adds' | 'ask-before-adding') {
   const toggle = input('', 'checkbox');
   toggle.checked = enabled;
   toggle.addEventListener('change', async event => {
     if (!event.isTrusted) return;
     toggle.disabled = true;
-    const result = await send({ action: 'ask-preference-change', change: { type: 'tab-adds', enabled: toggle.checked } });
+    const result = await send({ action: 'ask-preference-change', change: { type, enabled: toggle.checked } });
     if (result.state !== 'ready') {
       toggle.checked = !toggle.checked;
       view.report(result, output);
     }
     toggle.disabled = false;
   });
-  const group = formGroup('', [[textPair(label, t('While a suggestion shows, Tab adds it to your message.',
-    'Solange ein Vorschlag angezeigt wird, fügt Tab ihn deiner Nachricht hinzu.')), switchField(label, toggle, false)]]);
-  group.dataset.tabAdds = '';
-  return group;
+  return [textPair(label, help), switchField(label, toggle, false, type === 'ask-before-adding' ? 'regular' : 'mini')] as const;
 }
 
 // With no exceptions there is no group and no sentence in its place (System Settings never shows an empty group).
-function exceptionsGroup(view: OwnerView, exclusions: readonly Exclusion[], output: HTMLElement, changed: (reply: Reply) => void) {
+function exceptionsGroup(view: OwnerView, exclusions: readonly (Exclusion | LearnedExclusion)[],
+  remove: (item: Exclusion | LearnedExclusion, control: HTMLElement) => Promise<void>) {
   const t = (en: string, de: string) => words(view.language, en, de);
   if (!exclusions.length) {
     const none = element('div');
@@ -83,13 +81,15 @@ function exceptionsGroup(view: OwnerView, exclusions: readonly Exclusion[], outp
   }
   const rows = listRows();
   for (const item of exclusions) {
-    const name = exclusionName(view, item);
-    rows.append(removableRow(exclusionIcon(item), name, t('Not suggested', 'Wird nicht vorgeschlagen'),
-      t(`Remove ${name}`, `${name} entfernen`), async () => {
-        const result = await send({ action: 'ask-preference-change', change: item.undo });
-        if (result.state === 'ready') changed(result);
-        else view.report(result, output);
-      }));
+    const learned = item.type === 'learned';
+    const name = learned ? item.title : exclusionName(view, item);
+    const icon = learned ? providerIcon(providers[item.site].name) : exclusionIcon(item);
+    const detail = learned ? t(`Skipped in ${providers[item.site].name}`, `Wird in ${providers[item.site].name} ausgelassen`)
+      : t('Not suggested', 'Wird nicht vorgeschlagen');
+    const label = learned ? t(`Allow ${name} in ${providers[item.site].name}`, `${name} in ${providers[item.site].name} wieder zulassen`)
+      : t(`Remove ${name}`, `${name} entfernen`);
+    const row = removableRow(icon, name, detail, label, async () => { await remove(item, row); });
+    rows.append(row);
   }
   const group = rowList(t('Exceptions', 'Ausnahmen'), rows);
   group.dataset.exceptions = '';
@@ -100,29 +100,40 @@ export async function suggestionPreferences(view: OwnerView): Promise<HTMLElemen
   const t = (en: string, de: string) => words(view.language, en, de);
   const output = alert();
   const root: HTMLElement[] = [];
-  const reply = await send({ action: 'ask-preferences' });
+  const [reply, learned] = await Promise.all([send({ action: 'ask-preferences' }), send({ action: 'suggestion-exclusions' })]);
   if (reply.state !== 'ready') {
     const retry = button(t('Try Again', 'Erneut versuchen'), () => view.reload());
     return [formGroup(t('Exceptions', 'Ausnahmen'), [[textPair(t('This setting didn’t load. Try again.',
       'Diese Einstellung wurde nicht geladen. Versuch es noch einmal.')), retry]])];
   }
-  const preferences = reply.value as Preferences;
-  const tab = tabGroup(view, preferences.tabAdds, output);
-  // After a removal the list redraws in place, and focus moves to the next row's − or, with none left, the Tab switch.
-  const show = (next: Reply, position = 0) => {
+  let preferences = reply.value as Preferences;
+  let learnedItems = learned.state === 'ready' ? learned.value as Omit<LearnedExclusion, 'type'>[] : [];
+  const ask = suggestionSwitch(view, t('Ask before adding everyday details', 'Vor dem Hinzufügen von Alltagsangaben fragen'),
+    undefined, preferences.askBeforeAdding, output, 'ask-before-adding');
+  const tab = suggestionSwitch(view, t('Tab adds suggestions', 'Tab fügt Vorschläge hinzu'),
+    t('While a suggestion shows, Tab adds it to your message.', 'Solange ein Vorschlag angezeigt wird, fügt Tab ihn deiner Nachricht hinzu.'),
+    preferences.tabAdds, output, 'tab-adds');
+  const group = formGroup('', [[...ask], [...tab]]);
+  group.dataset.tabAdds = '';
+  async function remove(item: Exclusion | LearnedExclusion, row: HTMLElement) {
     const current = root[1]!;
-    const exclusions = (next.value as Preferences).exclusions;
-    const replacement = exceptionsGroup(view, exclusions, output, result => show(result, positionOf(current)));
+    const position = [...row.parentElement!.children].indexOf(row);
+    const result = await send(item.type === 'learned'
+      ? { action: 'restore-suggestion', site: item.site, entry: item.entry }
+      : { action: 'ask-preference-change', change: item.undo });
+    if (result.state !== 'ready') { view.report(result, output); return; }
+    if (item.type === 'learned') learnedItems = result.value as typeof learnedItems;
+    else preferences = result.value as Preferences;
+    const replacement = exceptions();
     current.replaceWith(replacement);
     root[1] = replacement;
     const removes = replacement.querySelectorAll<HTMLElement>('.row-remove');
-    const focus = removes[Math.min(position, removes.length - 1)] ?? tab.querySelector<HTMLElement>('[role=switch]');
-    focus?.focus();
-  };
-  const positionOf = (group: HTMLElement) =>
-    Math.max(0, [...group.querySelectorAll('.row-remove')].indexOf(document.activeElement as Element));
-  root.push(tab);
-  root.push(exceptionsGroup(view, preferences.exclusions, output, result => show(result, positionOf(root[1]!))));
-  root.push(output);
+    (removes[Math.min(position, removes.length - 1)] ?? tab[1].querySelector<HTMLElement>('[role=switch]'))?.focus();
+  }
+  function exceptions() {
+    const entries = [...preferences.exclusions, ...learnedItems.map(item => ({ ...item, type: 'learned' as const }))];
+    return exceptionsGroup(view, entries.sort((a, b) => b.at - a.at), remove);
+  }
+  root.push(group, exceptions(), output);
   return root;
 }

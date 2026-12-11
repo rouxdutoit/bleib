@@ -79,7 +79,7 @@ function attach(surface: HTMLElement, bounds?: DOMRect, composer?: HTMLElement, 
     for (const property of ['--anchor-block', '--composer-inline', '--composer-width', '--ask-height']) surface.style.removeProperty(property);
     return;
   }
-  const contentWidth = surface.matches('.chat-tells:not(:has(> .automatic-add-notice))') ||
+  const contentWidth = surface.matches('.chat-tells') ||
     Boolean(surface.querySelector(':scope > :is(.chat-suggestion:not(.tour-card), .private-ask)'));
   surface.toggleAttribute('data-content-width', contentWidth);
   // Apply the composer's direction and cap before testing the candidate bands.
@@ -119,7 +119,9 @@ function availableDock(frame: DOMRect, surface: HTMLElement, composer: HTMLEleme
   if (left < Math.max(-overshoot, Math.min(0, frame.left)) ||
       right > Math.min(innerWidth + overshoot, Math.max(innerWidth, frame.right))) return;
   // Keep the compact key and automatic mark in their existing band, including when the mark expands.
-  const docks: Dock[] = compact || automatic ? ['above'] : ask?.dock === 'below' ? ['below', 'above'] : ['above', 'below'];
+  const docks: Dock[] = compact && !ask ? ['above'] :
+    automatic && !collapsed ? [surface.dataset.dock === 'below' ? 'below' : 'above'] :
+      ask?.dock === 'below' ? ['below', 'above'] : ['above', 'below'];
   return docks.find(dock => {
     const offset = gap + (ask?.dock === dock ? ask.height + gap : 0);
     const top = dock === 'above' ? frame.top - offset - height : frame.bottom + offset;

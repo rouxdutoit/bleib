@@ -1,13 +1,16 @@
 import { backupEntryRestrictions } from './backup-merge.js';
 import * as z from 'zod';
 import { createBackup, openBackup, unverifiedBackup } from './backup.js';
-import { backupVersion, parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
+import { backupVersion, parseBackup, validKept, validRemoved, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
 import { canonical, equal, sha256, UserError, validReceiptChain } from './domain.js';
 import { authenticate, base64url, journalKey, macHex, randomUUID } from './primitives.js';
+import type { BrowserSite } from './browser-memory.js';
 import type { Rule } from './policy.js';
 import type { PickerLearning } from './picker-learning.js';
 import type { LearningRecord } from './rule-learning.js';
 import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryChange, Kind } from './domain.js';
+
+export type BrowserSuggestionRemoval = { site: BrowserSite; entry: string; count: number; at: number };
 
 export interface Change {
   rules?: Rule[];
@@ -29,6 +32,8 @@ export interface Change {
   insertedBrowserReceipts?: string[];
   // A composer receipt whose message was seen to go; `kept` lists the receipt's entries still in it when some were removed.
   sentBrowserReceipts?: SentBrowserReceipt[];
+  removedBrowserReceipts?: BackupContents['removedBrowserReceipts'];
+  browserSuggestionRemovals?: BrowserSuggestionRemoval[];
   memoryChanges?: MemoryChange[];
   reviewShownAt?: number;
   privateKinds?: Kind[];
@@ -72,6 +77,8 @@ export abstract class JournalStore {
   readonly serverReceipts = new Map<string, Receipt>();
   readonly insertedBrowserReceipts = new Set<string>();
   readonly sentBrowserReceipts = new Map<string, number[] | undefined>();
+  readonly removedBrowserReceipts = new Map<string, number[]>();
+  readonly browserSuggestionRemovals = new Map<string, BrowserSuggestionRemoval>();
   readonly memoryChanges = new Map<string, MemoryChange>();
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
@@ -114,13 +121,13 @@ export abstract class JournalStore {
   }
 
   protected async restoreContents(ciphertext: Uint8Array) {
-    const { entries, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
+    const { entries, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, removedBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
       // A restored backup cannot grant authority to a connected app.
       restored.push(await this.putEntry(backupEntryRestrictions(entry), markdown));
     }
-    await this.commit({ entries: restored, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
+    await this.commit({ entries: restored, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, removedBrowserReceipts, ruleLearning });
   }
 
   /**
@@ -145,6 +152,7 @@ export abstract class JournalStore {
     if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()];
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
     if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
+    if (this.removedBrowserReceipts.size) data.removedBrowserReceipts = this.removedList();
     if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
     const ciphertext = await createBackup(this.identity, this.recipient, JSON.stringify(data));
     await RestoreRehearsal.verify(this.identity, this.recipient, ciphertext, data);
@@ -233,8 +241,22 @@ export abstract class JournalStore {
       if (!receipt?.browser_write || kept && !validKept(kept, receipt.entries.length)) throw new Error('Unknown composer receipt');
       this.sentBrowserReceipts.set(id, kept);
     }
+    for (const { id, indices } of change.removedBrowserReceipts ?? []) {
+      const receipt = this.receipts.get(id);
+      if (!receipt || !this.insertedBrowserReceipts.has(id) || !validRemoved(indices, receipt.entries.length)) throw new Error('Unknown composer receipt');
+      this.removedBrowserReceipts.set(id, indices);
+    }
+    for (const removal of change.browserSuggestionRemovals ?? []) {
+      const key = removal.site + ':' + removal.entry;
+      if (removal.count) this.browserSuggestionRemovals.set(key, removal);
+      else this.browserSuggestionRemovals.delete(key);
+    }
     this.sequence = transaction.sequence;
     this.head = mac;
+  }
+
+  private removedList() {
+    return [...this.removedBrowserReceipts].map(([id, indices]) => ({ id, indices }));
   }
 
   private sentList(): SentBrowserReceipt[] {
@@ -269,6 +291,8 @@ export abstract class JournalStore {
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
       receipts: [...this.receipts.values()], serverReceipts: [...this.serverReceipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
+      removedBrowserReceipts: this.removedList(),
+      browserSuggestionRemovals: [...this.browserSuggestionRemovals.values()].filter(item => !remove.has(item.entry)),
       pickerLearning: this.pickerLearning, templateRulesVersion: this.templateRulesVersion,
       ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
@@ -311,6 +335,7 @@ class RestoreRehearsal extends JournalStore {
       await rehearsal.restoreContents(ciphertext);
       if (rehearsal.entries.size !== data.entries.length || rehearsal.receipts.size !== data.receipts.length ||
           rehearsal.serverReceipts.size !== (data.serverReceipts?.length ?? 0) ||
+          rehearsal.removedBrowserReceipts.size !== (data.removedBrowserReceipts?.length ?? 0) ||
           rehearsal.sentBrowserReceipts.size !== (data.sentBrowserReceipts?.length ?? 0) ||
           rehearsal.proposals.size !== data.proposals.length || rehearsal.rules.size !== data.rules.length ||
           rehearsal.privateKinds.size !== data.privateKinds.length) throw new Error('Restore rehearsal lost records');

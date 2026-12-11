@@ -285,7 +285,7 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
   // A switch that can't turn on is dimmed with a footnote that says why and what to do, as Apple dims a setting it can't
   // apply; it never flips and snaps back (LOOPFIX 8).
   const blocked = !ai.automatic && ai.browserSite ? ai.automaticBlocked : undefined;
-  automatic.disabled = Boolean(blocked) || !ai.introduced && !ai.automatic;
+  automatic.disabled = Boolean(blocked) || !ai.browserSite && !ai.introduced && !ai.automatic;
   const why = element('p', blocked ? copy.automaticBlocked(blocked, ai.name, ai.browserSite) : '', 'secondary automatic-footnote');
   why.hidden = !blocked;
   let disconnected = false;

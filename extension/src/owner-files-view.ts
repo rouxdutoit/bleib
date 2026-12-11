@@ -267,14 +267,19 @@ function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
   return [purposeTasks(entry.purpose).join(', '), shared].filter(Boolean).join(' · ');
 }
 
-const unsent = (entry: ActivityReceipt) => Boolean(entry.content) && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed');
+const unsent = (entry: ActivityReceipt) => Boolean(entry.content) && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed' || entry.insertion === 'removed');
 
 function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
   // Plain secondary text, as the chat receipt shows it: a box would read as a field to type in.
   const exact = element('p', entry.content, 'secondary receipt-exact');
   exact.dir = 'auto';
-  return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))), disclosure(copy.exactText, exact)];
+  const removed = entry.insertion !== 'removed' && entry.removed_entries?.length
+    ? sharedLabels(language, { ...entry, sent_entries: entry.removed_entries.filter(index => !entry.sent_entries?.includes(index)) }) : [];
+  const removedDetails = removed.length ? [element('h3', receiptStateLabel(language, 'removed')),
+    pillList(removed.map(label => symbolPill(label.text, label.symbol)))] : [];
+  return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))),
+    ...removedDetails, disclosure(copy.exactText, exact)];
 }
 
 function pillList(pills: HTMLElement[]) {

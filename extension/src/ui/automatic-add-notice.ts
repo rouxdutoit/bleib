@@ -2,7 +2,7 @@ import { element, iconButton } from './elements';
 import { mark } from './icons';
 
 export function automaticAddNotice(card: HTMLElement, label: string,
-  changed: (expanded: boolean, fromUser: boolean) => void = () => {}) {
+  changed: (expanded: boolean, fromUser: boolean) => void = () => {}, leave?: () => void) {
   const root = element('div', '', 'automatic-add-notice');
   const details = element('div', '', 'automatic-add-details');
   details.id = `automatic-add-details-${crypto.randomUUID()}`;
@@ -16,7 +16,10 @@ export function automaticAddNotice(card: HTMLElement, label: string,
   setExpanded(false);
   root.append(toggle, details);
   root.addEventListener('keydown', event => {
-    if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape' && collapse()) event.preventDefault();
+    if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape' && (collapse() || leave)) {
+      event.preventDefault();
+      leave?.();
+    }
   });
 
   function setExpanded(expanded: boolean, fromUser = false) {

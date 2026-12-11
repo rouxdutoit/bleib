@@ -2,7 +2,7 @@ export const chatFeedbackModes = ['quiet', 'logo', 'full'] as const;
 export type ChatFeedback = typeof chatFeedbackModes[number];
 
 const key = 'chatFeedback';
-const fallback: ChatFeedback = 'quiet';
+const fallback: ChatFeedback = 'logo';
 
 function modeOf(value: unknown): ChatFeedback {
   return chatFeedbackModes.find(mode => mode === value) ?? fallback;

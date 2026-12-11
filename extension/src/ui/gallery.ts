@@ -567,9 +567,18 @@ function pillStates() {
   const detail = chatPanel(text('A short label keeps the whole meaning', 'Kurze Angabe, ganze Bedeutung'), cardPills(diet));
   const automaticPill = exactPill(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight'),
     text('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.'));
-  const automaticCard = chatPanel(text('bleib remembered', 'bleib hat daran gedacht'), cardPills(automaticPill));
-  const automatic = automaticAddNotice(automaticCard, text('bleib remembered', 'bleib hat daran gedacht'));
-  pillRemove(automaticPill, text('Undo Aisle seat', 'Gangplatz rückgängig machen'), () => {
+  const automaticPills = cardPills(automaticPill);
+  compactPills(automaticPills, count => text(`${count} more details`, `${count} weitere Angaben`));
+  const automaticName = text('Added details', 'Hinzugefügte Angaben');
+  const automaticCard = chatPanel(automaticName, automaticPills);
+  automaticCard.dataset.automaticContext = '';
+  const more = menuButton('', [{ label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
+    { label: text('Ask Before Adding', 'Vor dem Hinzufügen fragen'), checked: false, run() {} }],
+    text('More Options', 'Weitere Optionen'), 'more');
+  more.root.classList.add('share-more');
+  automaticCard.append(more.root);
+  const automatic = automaticAddNotice(automaticCard, automaticName);
+  pillRemove(automaticPill, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => {
     automaticPill.closest('li')?.remove();
     automatic.collapse();
   });

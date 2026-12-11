@@ -22,7 +22,7 @@ function feedbackCopy(language: Language) {
     captions: {
       quiet: t('Allowed details appear quietly in your draft.', 'Freigegebene Details erscheinen leise im Entwurf.'),
       logo: t('A small bleib icon shows when details were added.', 'Ein kleines bleib-Symbol zeigt, dass Details ergänzt wurden.'),
-      full: t('A card above the draft shows what bleib added.', 'Eine Karte über dem Entwurf zeigt, was bleib ergänzt hat.'),
+      full: t('A short row by the draft shows what bleib added.', 'Eine kurze Zeile am Entwurf zeigt, was bleib ergänzt hat.'),
     },
     private: t('Sharing permissions, private approvals, and password or key warnings apply in every mode.',
       'Freigaben, Rückfragen zu Privatem und Warnungen bei möglichen Passwörtern oder Schlüsseln gelten in jedem Modus.'),
@@ -30,7 +30,6 @@ function feedbackCopy(language: Language) {
     fact: t('I usually cook for two.', 'Ich koche meistens für zwei.'),
     pill: t('Cooks for two', 'Kocht für zwei'),
     draft: t('Suggest a quick dinner.', 'Schlag ein schnelles Abendessen vor.'),
-    ai: t('your AI', 'deine KI'),
     done: t('Done', 'Fertig'),
     preview: t('Preview…', 'Ansehen …'),
     saveError: t('Couldn’t save your choice. Try again.', 'Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.'),
@@ -62,11 +61,11 @@ function notificationExample(language: Language, copy: ReturnType<typeof feedbac
   stage.append(example, slot, draft);
 
   const pill = symbolPill(copy.pill, 'restaurant');
-  pillRemove(pill, chat.undoDetail(copy.pill), () => {});
-  const card = bleibCard(chat.remembered, cardPills(pill));
-  card.querySelector('.chat-title-text')?.append(document.createElement('br'), chat.justWhat(copy.ai));
-  card.classList.add('chat-remembered');
-  const notice = automaticAddNotice(card, chat.remembered);
+  pillRemove(pill, chat.leaveOut(copy.pill), () => {});
+  const card = bleibCard(chat.addedDetails, cardPills(pill));
+  card.dataset.automaticContext = '';
+  card.dataset.showDetails = '';
+  const notice = automaticAddNotice(card, chat.addedDetails);
   // Keep the example draft in place even when the full notice wraps at a narrow width.
   const reserve = card.cloneNode(true) as HTMLElement;
   reserve.classList.add('feedback-preview-reserve');
@@ -141,7 +140,7 @@ export async function openFeedbackPreview(view: OwnerView, onSave?: (mode: ChatF
 export function feedbackSettings(view: OwnerView) {
   const copy = feedbackCopy(view.language);
   const label = textPair(copy.title);
-  const current = element('span', copy.names.quiet, 'secondary');
+  const current = element('span', copy.names.logo, 'secondary');
   const update = (mode: ChatFeedback) => { current.textContent = copy.names[mode]; };
   label.append(current);
   const preview = button(copy.preview, () => openFeedbackPreview(view, update));

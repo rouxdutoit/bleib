@@ -53,7 +53,7 @@ const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
 type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
-type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; privateSave?: string; receipt?: true };
+type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string[]; approval?: string; privateSave?: string; receipt?: true; defaultAutomatic?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
 const composerReleases = new ComposerReleases();
@@ -446,14 +446,20 @@ const privateAsk = privateAsks({
   firefox: FIREFOX,
 });
 
+function matchesOfferedDraft(item: Ticket, draft: string) {
+  const digest = sha256(draft);
+  return item.draft === digest || item.afterAutomatic?.includes(digest) === true;
+}
+
 async function choice(message: Record<string, unknown>, target: Target) {
   const item = scopedTicket(message.ticket, target);
   if (!item) return reply('stale');
   const { mode, include, draft } = message;
   const cancel = mode === 'cancel' || mode === 'dismiss' || mode === 'remove';
+  if (mode === 'automatic' && item.defaultAutomatic && (await loadAskPreferences()).askBeforeAdding) return reply('changed');
   const accountCheck = mode === 'automatic' || mode === 'introduce';
   if (!cancel && (typeof draft !== 'string' || draft.length > 4096 ||
-      ![item.draft, item.afterAutomatic].includes(sha256(draft)) || !await activeChat(target, 'chat-check', { draft, accountCheck }))) return reply('changed');
+      !matchesOfferedDraft(item, draft) || !await activeChat(target, 'chat-check', { draft, accountCheck }))) return reply('changed');
   const generation = releaseGeneration;
   const result = await walletRequest({ action: 'pick', ticket: message.ticket, include, mode }, target);
   if (result.grant_request_id) item.approval = result.grant_request_id;
@@ -462,7 +468,11 @@ async function choice(message: Record<string, unknown>, target: Target) {
   if (result.undo) remember(result.undo, target);
   if (result.alwaysOffer) remember(result.alwaysOffer.ticket, target);
   rememberReceipt(result.receipt_id, target);
-  if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
+  if (mode === 'automatic') {
+    // Claude may serialize the new paragraph as two visual line breaks.
+    const joins = target.site === 'claude' ? ['\n', '\n\n'] : ['\n'];
+    item.afterAutomatic = joins.map(join => sha256(result.content + join + draft));
+  }
   else tickets.delete(message.ticket as string);
   const { content, receipt_id, ...metadata } = result;
   if (!content || !receipt_id) return reply('released_but_changed');
@@ -593,13 +603,18 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
       if (!check) return reply('changed');
       const restored = message.restored === true;
+      const defaultAutomatic = !preferences.askBeforeAdding && message.manual !== true;
       const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
+        ...(defaultAutomatic && { defaultAutomatic: true }),
         ...((restored || !check.stableAccount) && { confirmedOnly: true }) }, target);
       const filtered = withCategories(withoutExcludedKinds(offered, preferences));
       const result = restored ? await restoredOffer(target, message.request, filtered) : filtered;
       // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
       if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
-      if (result.ticket) remember(result.ticket, target, message.request);
+      if (result.ticket) {
+        remember(result.ticket, target, message.request);
+        if (defaultAutomatic) tickets.get(result.ticket)!.defaultAutomatic = true;
+      }
       return result;
     }
     // Use from bleib at an empty composer lists what fits this AI, and a choice is offered as an ask would offer it,
@@ -622,9 +637,12 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const offered = withCategories(await walletRequest({ action: 'quiet', request: 'Use from bleib', entry: message.entry,
         language: message.language, offer: true, ...(!check.stableAccount && { confirmedOnly: true }) }, target));
       if (offered.ticket) remember(offered.ticket, target, '');
-      return offered;
+      const { askBeforeAdding } = await loadAskPreferences();
+      return askBeforeAdding ? offered : { ...offered, first: false };
     }
-    case 'ask-exclude': return askExclusionFromChat(site, message.change);
+    case 'ask-exclude':
+      if (await providerTextAccess(site) !== 'allowed' || !await activeChat(target, 'chat-check')) return reply('denied');
+      return askExclusionFromChat(site, message.change);
     case 'whats-new':
     case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
@@ -650,7 +668,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'quiet-choice': return message.mode === 'private' ? reply('denied') : choice(message, target);
     case 'private-ask-open': {
       const item = scopedTicket(message.ticket, target);
-      if (!item || typeof message.draft !== 'string' || item.draft !== sha256(message.draft)) return reply('stale');
+      if (!item || typeof message.draft !== 'string' || !matchesOfferedDraft(item, message.draft)) return reply('stale');
       return privateAsk.open(target, message, providers[site].name);
     }
     case 'private-ask-frame': return reply(privateAsk.registerFrame(target, message.id, message.nonce) ? 'ready' : 'stale');
@@ -674,6 +692,15 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         await wallet.acknowledgeBrowserSend(id, subset, () => vault.activeNow());
       }
       return reply('ready');
+    }
+    case 'composer-removed': {
+      const { id, indices } = message;
+      if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt ||
+          !Array.isArray(indices) || indices.length > 32 || !indices.every(Number.isInteger) ||
+          await providerTextAccess(site) !== 'allowed') return reply('denied');
+      const wallet = await vault.ready();
+      if (!wallet) return reply('locked');
+      return reply(await wallet.acknowledgeBrowserRemoval(id, indices as number[], () => vault.activeNow()) ? 'ready' : 'stale');
     }
     case 'composer-inserted': {
       if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket)) return reply('denied');
@@ -990,6 +1017,17 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'mcp-open') {
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
+  }
+  if (ownerTab && ['suggestion-exclusions', 'restore-suggestion'].includes(String(message.action))) {
+    const wallet = await vault.ready();
+    if (!wallet) return reply('locked');
+    if (message.action === 'restore-suggestion') {
+      const { site, entry } = message;
+      if (typeof site !== 'string' || !sites.includes(site as Site) ||
+          typeof entry !== 'string' || !identifier.test(entry)) return reply('invalid');
+      await wallet.restoreBrowserSuggestion(site as Site, entry);
+    }
+    return { state: 'ready', value: await wallet.browserSuggestionExclusions() };
   }
   if ((ownerTab || panel) && ['ask-preferences', 'ask-preference-change'].includes(String(message.action))) {
     return askPreferenceReply(message);
