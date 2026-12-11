@@ -45,8 +45,8 @@ async function waitFor(read, message, timeout = 15_000) {
 
 const hike = 'Plan a hike for this weekend.';
 const approvalWindows = s => s.context.pages().filter(page => /#approve\/|private-ask\.html\?window/u.test(page.url()));
-async function privateSession(build) {
-  const s = await session(build);
+async function privateSession(build, manual) {
+  const s = await session(build, { manual });
   assert.equal((await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false })).state, 'owner_ok');
   assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
   await giveChatAccess(s.owner);
@@ -60,7 +60,7 @@ async function chat(s, query) {
   return { page, editor: page.getByRole('textbox', { name: 'Message' }) };
 }
 
-export async function checkClickjacking(dist) {
+export async function checkClickjacking(dist, manual = true) {
   const path = await mkdtemp(join(tmpdir(), 'bleib-clickjack-'));
   let browser;
   try {
@@ -84,7 +84,7 @@ export async function checkClickjacking(dist) {
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
-    await chooseManualAdding(owner);
+    if (manual) await chooseManualAdding(owner);
     const call = command => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
     const saved = {};
     for (const [body, category] of [['I prefer aisle seats.', 'travel'], ['I am vegetarian.', 'food']]) {
@@ -100,6 +100,18 @@ export async function checkClickjacking(dist) {
     await chat.goto('https://chatgpt.com/');
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     const editor = chat.getByRole('textbox', { name: 'Message' });
+    if (!manual) {
+      // Keep the shipped default on and exercise Add with explicitly chosen per-memory asks.
+      await editor.pressSequentially('Explain how a bicycle works.');
+      const account = await waitFor(async () => (await call({ action: 'grants' })).value.agents
+        .find(item => item.browserSite === 'chatgpt' && /\/[a-f0-9]{32}$/u.test(item.destination.value)), 'The fixture account was not recognised');
+      for (const { id } of Object.values(saved)) {
+        const reply = await call({ action: 'memory-sharing', id, version: 1, agent: account.id, choice: 'ask' });
+        assert.equal(reply.state, 'owner_ok');
+      }
+      await editor.press('ControlOrMeta+a');
+      await editor.press('Backspace');
+    }
     const task = 'Plan a weekend trip to Lisbon';
     await editor.pressSequentially(task);
     const control = async (role, name) => {
@@ -305,8 +317,8 @@ export async function checkClickjacking(dist) {
 // through a page layer over it, on a frame drawn see-through, filtered or transformed, just after the page moved it,
 // from a page that focused bleib's frame, or as synthetic events and messages does nothing; the person's own Tab then
 // Return, and their steady press, share. The page's own styles can't restyle bleib's layer at all.
-export async function checkPrivateClickjack(build) {
-  const s = await privateSession(build);
+export async function checkPrivateClickjack(build, manual = true) {
+  const s = await privateSession(build, manual);
   try {
     const fresh = async query => {
       const view = await chat(s, query);
@@ -428,7 +440,8 @@ export async function checkPrivateClickjack(build) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
-  await checkClickjacking(resolve(dir, 'dist/chrome'));
-  await checkPrivateClickjack(resolve(dir, 'dist/chrome'));
-  console.log(JSON.stringify({ clickjacking: 'green' }));
+  const manual = !process.argv.includes('--default');
+  await checkClickjacking(resolve(dir, 'dist/chrome'), manual);
+  await checkPrivateClickjack(resolve(dir, 'dist/chrome'), manual);
+  console.log(JSON.stringify({ clickjacking: 'green', mode: manual ? 'manual' : 'default' }));
 }

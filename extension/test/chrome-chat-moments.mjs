@@ -385,7 +385,18 @@ export async function chatMoments({ color, locale, output, found }) {
       // bleib saves what you say once you send it, never while you type, as Passwords offers after you submit
       // (loop 1 P1-7): typing alone saves nothing, Send or Return saves, and a fact typed then changed is dropped.
       const shown = selector => inShadow('function (root, selector) { return root.querySelector(selector)?.checkVisibility() ? true : null; }', [selector]);
-      const inWallet = async text => (await command({ action: 'memory-index' })).items.some(item => item.title === text);
+      const memory = async text => (await command({ action: 'memory-index' })).items.find(item => item.title === text);
+      const inWallet = async text => Boolean(await memory(text));
+      const saved = async text => {
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const item = await memory(text);
+          if (item) return item;
+          await delay(100);
+        }
+      };
+      const undoSaved = async item => {
+        assert.equal((await owner.evaluate(id => chrome.runtime.sendMessage({ action: 'undo-recent-chat-save', id }), item.id)).state, 'undone');
+      };
       const held = async (text, step) => {
         await delay(900);
         const early = [await shown('.chat-tells .chat-saved') && 'a Saved tell', await shown('.save-offer') && 'Save to bleib?',
@@ -403,15 +414,11 @@ export async function chatMoments({ color, locale, output, found }) {
       await editor.pressSequentially(say.save);
       await held(say.save, 'saved');
       await chat.locator('#provider-send').click();
-      await waitShadow('.chat-tells .chat-saved');
-      await delay(600);
-      if (!await shown('.chat-tells .chat-saved')) (found[`${color} ${locale} ${site} saved`] ??= []).push('the Saved tell left when the chat changed address');
-      await capture('saved');
-      if (site === 'chatgpt') await expectTip('saved', 'first-saved');
-      await clickShadow('.chat-tells .chat-saved .pill-remove');
-      await waitShadow('.chat-tells .chat-saved', true);
-      // One tip at a time: the next moment's tip waits until the saved tell and its tip have gone.
-      if (site === 'chatgpt') await waitShadow('.chat-tells > *', true);
+      const kept = await saved(say.save);
+      assert.ok(kept, 'The first message saves after Send');
+      assert.equal(await shown('.chat-tells .chat-saved'), null, 'Saving after Send stays quiet on the AI page');
+      await capture('saved-quietly');
+      await undoSaved(kept);
       await clear();
       await editor.pressSequentially(say.save);
       await delay(400);
@@ -434,12 +441,6 @@ export async function chatMoments({ color, locale, output, found }) {
       await delay(250);
       const after = await chat.evaluate(composerState);
       await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
-      if (site === 'chatgpt') {
-        // The Saved tip was this chat session's one teaching tip, so Save to bleib? shows none (design loop 4 P2-8).
-        await delay(600);
-        const extra = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].map(node => node.dataset.tip).join(",") || null; }');
-        if (extra) (found[`${color} ${locale} ${site} save-ask`] ??= []).push(`a second tip showed in one chat session: ${extra}`);
-      }
       await chat.keyboard.press('Escape');
       await waitShadow('.save-offer', true);
       if (site === 'chatgpt') {
@@ -463,28 +464,19 @@ export async function chatMoments({ color, locale, output, found }) {
           if (locale === 'de-DE') await typeKeys(text);
           else await editor.pressSequentially(text);
         };
-        const stored = async text => {
-          for (let i = 0; i < 60; i++) {
-            const item = (await command({ action: 'memory-index' })).items.find(memory => memory.title === text);
-            if (item) return item;
-            await delay(100);
-          }
-        };
         for (const text of quiet) {
           const problems = found[`${color} ${locale} ${site} save-as-you-go`] ??= [];
           await clear();
           await typeIn(text);
           await chat.locator('#provider-send').click();
-          const item = await stored(text);
+          const item = await saved(text);
           if (await shown('.save-offer')) { problems.push(`${text} asked first`); await chat.keyboard.press('Escape'); }
-          else if (!await shown('.chat-tells .chat-saved')) problems.push(`${text} showed no Saved tell`);
+          else if (await shown('.chat-tells .chat-saved')) problems.push(`${text} showed a Saved tell on the AI page`);
           if (!item || item.privateEntry || item.kind !== 'preferences') problems.push(`${text} is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
           // The second diet memory would make the later trip asks ambiguous, so it is taken back with its ×.
           if (text === 'I’m vegetarian.' && item) {
-            await clickShadow('.chat-tells .chat-saved .pill-remove');
-            await waitShadow('.chat-tells .chat-saved', true);
-            await delay(300);
-            if ((await command({ action: 'memory-index' })).items.some(memory => memory.title === text)) problems.push(`${text} stayed after its ×`);
+            await undoSaved(item);
+            if (await inWallet(text)) problems.push(`${text} stayed after Undo in Activity`);
           }
           if (!problems.length) delete found[`${color} ${locale} ${site} save-as-you-go`];
         }
@@ -514,7 +506,7 @@ export async function chatMoments({ color, locale, output, found }) {
         try {
           await waitShadow('.save-offer');
           await clickShadow('.save-offer .save-footer .primary');
-          const item = await stored(medication);
+          const item = await saved(medication);
           if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
         } catch { problems.push(`${medication} got no Save to bleib?`); }
         if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
@@ -527,7 +519,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await clear();
           await typeIn(fact + (de ? ' Schlag mir einen Snack für heute Abend vor.' : ' Suggest a snack for tonight.'));
           await chat.locator('#provider-send').click();
-          const tea = await stored(fact);
+          const tea = await saved(fact);
           if (!tea || tea.privateEntry || tea.kind !== 'preferences') problems.push(`${fact} inside a task is stored as ${JSON.stringify(tea && { kind: tea.kind, private: tea.privateEntry })}`);
           if (tea) await command({ action: 'delete', id: tea.id, version: tea.version ?? 1 });
           const home = de ? 'Ich wohne in Berlin.' : 'I live in Berlin.';
@@ -543,7 +535,7 @@ export async function chatMoments({ color, locale, output, found }) {
             if (!text?.includes(title)) problems.push(`the move offers ${JSON.stringify(text)}`);
             await clickShadow('.save-offer .save-footer .primary');
             // A move is kept as the home it names (loop 5 journey P2-14).
-            const item = await stored(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
+            const item = await saved(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
             const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
             if (!item || item.privateEntry) problems.push(`the new home is stored as ${JSON.stringify(item && { private: item.privateEntry })}`);
             if (titles.includes(home)) problems.push('the old home stayed after Update');
@@ -744,11 +736,10 @@ export async function chatMoments({ color, locale, output, found }) {
           await clear();
           await compose(fact);
           await chat.locator('#provider-send').click();
-          try { await waitShadow('.chat-tells .chat-saved'); } catch { problems.push(`${fact} composed was not saved after Send`); }
-          if (await inWallet(fact)) {
-            await clickShadow('.chat-tells .chat-saved .pill-remove');
-            await waitShadow('.chat-tells .chat-saved', true);
-          } else problems.push(`${fact} is not in the wallet`);
+          const item = await saved(fact);
+          if (await shown('.chat-tells .chat-saved')) problems.push(`${fact} showed a Saved tell on the AI page`);
+          if (item) await undoSaved(item);
+          else problems.push(`${fact} is not in the wallet`);
           if (!problems.length) delete found[`${color} ${locale} ${site} save-composed`];
         }
         // A key typed through an IME or dictated is still flagged before Send.

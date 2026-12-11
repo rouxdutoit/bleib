@@ -70,7 +70,10 @@ async function setup(build, locale) {
       const site = Object.keys(urls).find(key => new URL(urls[key]).origin === request.origin);
       if (!site) return route.abort();
       const fixtureUrl = new URL(fixturePaths[site].chat + '?greeting=centred', request.origin);
-      return route.fulfill({ contentType: 'text/html', body: fixture(fixtureUrl).replace('</main>', accounts[site] + '</main>') });
+      let body = fixture(fixtureUrl);
+      if (request.searchParams.has('restored')) body = body.replace('<p><br></p>', '<p>' + taskFor(locale) + '</p>');
+      if (!request.searchParams.has('unknownAccount')) body = body.replace('</main>', accounts[site] + '</main>');
+      return route.fulfill({ contentType: 'text/html', body });
     });
     return s;
   } catch (error) {
@@ -79,11 +82,13 @@ async function setup(build, locale) {
   }
 }
 
-async function open(s, site, width, theme) {
+async function open(s, site, width, theme, query = '') {
   const page = await s.context.newPage();
   await page.setViewportSize({ width, height: width <= 390 ? 800 : 900 });
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto(urls[site]);
+  const url = new URL(urls[site]);
+  for (const [key, value] of new URLSearchParams(query)) url.searchParams.set(key, value);
+  await page.goto(url.href);
   const editor = page.getByRole('textbox', { name: 'Message' });
   await editor.focus();
   const tools = await shadowTools(page, s.context);
@@ -121,6 +126,7 @@ async function everyday(s, baseline, site, locale, width, theme) {
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'textbox');
     assert.equal(await tools.read(`root => root.querySelector('${mark}').getAttribute('aria-expanded')`), 'false');
+    await sendAndCheck(s, page);
     return [value, opened];
   } finally { await page.close(); }
 }
@@ -142,29 +148,63 @@ async function privateAsk(s, site, locale, width, theme) {
   } finally { await page.close(); }
 }
 
-async function removeTwice(s, locale) {
-  const receipts = async () => (await s.call({ action: 'receipts', offset: 0 })).value.items;
+const receipts = async s => (await s.call({ action: 'receipts', offset: 0 })).value.items;
+const sawSend = async page => page.locator('#provider-send').click();
+
+async function sendAndCheck(s, page) {
+  const receipt = await wait(async () => (await receipts(s)).find(item => item.insertion === 'unsent' &&
+    item.browser_share_mode === 'automatic'), 'confirmed automatic insertion');
+  assert.ok(receipt, 'an addition must be confirmed before Send');
+  await sawSend(page);
+  await wait(async () => (await receipts(s)).find(item => item.receipt_id === receipt.receipt_id)?.insertion === 'sent', 'confirmed send');
+}
+
+async function draftRemovals(s, locale) {
   const task = taskFor(locale);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const before = new Set((await receipts()).map(item => item.receipt_id));
-    const { page, editor, tools } = await open(s, 'chatgpt', 1280, 'light');
+  const addedDraft = async () => {
+    const before = new Set((await receipts(s)).map(item => item.receipt_id));
+    const fixture = await open(s, 'chatgpt', 1280, 'light');
+    await fixture.editor.pressSequentially(task);
+    const added = await wait(async () => (await receipts(s)).find(item => !before.has(item.receipt_id) && item.insertion === 'unsent'), 'confirmed insertion');
+    assert.equal(added.browser_share_mode, 'automatic');
+    return { ...fixture, added };
+  };
+  const removed = async (fixture, expected) => {
+    await wait(async () => (await receipts(s)).find(item => item.receipt_id === fixture.added.receipt_id)?.insertion === 'removed',
+      'removed before sending receipt', 5000);
+    assert.equal((await fixture.editor.innerText()).trim(), expected);
+  };
+  for (const key of ['Delete', 'Control+x']) {
+    const fixture = await addedDraft();
     try {
-      await editor.pressSequentially(task);
-      await wait(async () => (await editor.innerText()).includes(fact), 'ChatGPT repeat addition');
-      const added = await wait(async () => (await receipts()).find(item => !before.has(item.receipt_id) && item.insertion === 'unsent'), 'confirmed insertion');
-      assert.equal(added.browser_share_mode, 'automatic');
-      if (attempt === 0) {
-        await editor.press('Control+Home');
-        await editor.press('Shift+End');
-        await editor.press('Delete');
+      await fixture.editor.press('Control+a');
+      await fixture.editor.press(key);
+      await removed(fixture, '');
+    } finally { await fixture.page.close(); }
+  }
+  const exclusions = () => s.owner.evaluate(async () =>
+    (await chrome.runtime.sendMessage({ action: 'suggestion-exclusions' })).value);
+  assert.deepEqual(await exclusions(), [], 'abandoning drafts did not teach an exclusion');
+  for (const method of ['one character at a time', 'model handled Delete']) {
+    const fixture = await addedDraft();
+    const { editor, page } = fixture;
+    try {
+      await editor.press('Control+Home');
+      if (method === 'one character at a time') {
+        const prefix = (await editor.innerText()).split('\n')[0];
+        for (const character of prefix) await editor.press('Delete');
       } else {
-        await tools.click(mark);
-        await tools.click(band + ' .pill-remove');
+        await editor.press('Shift+End');
+        await editor.evaluate(node => node.addEventListener('keydown', event => {
+          if (!event.isTrusted || event.key !== 'Delete') return;
+          event.preventDefault();
+          node.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'deleteContentForward' }));
+          document.getSelection().deleteFromDocument();
+        }, { once: true }));
+        await editor.press('Delete');
       }
-      await wait(async () => (await receipts()).find(item => item.receipt_id === added.receipt_id)?.insertion === 'removed',
-        'removed before sending receipt', 5000);
-      assert.equal(await tools.read(`root => Boolean(root.querySelector('${mark}'))`), false);
-      assert.equal((await editor.innerText()).trim(), task);
+      await removed(fixture, task);
+      assert.equal((await exclusions()).length, method === 'one character at a time' ? 0 : 1);
     } finally { await page.close(); }
   }
   const { page, editor } = await open(s, 'chatgpt', 1280, 'light');
@@ -172,7 +212,82 @@ async function removeTwice(s, locale) {
     await editor.pressSequentially(task);
     await delay(500);
     assert.equal(await editor.innerText(), task);
+    await sawSend(page);
   } finally { await page.close(); }
+}
+
+async function checkDraftProof(s, locale) {
+  const task = taskFor(locale);
+  const before = (await receipts(s)).length;
+  for (const site of Object.keys(urls)) {
+    const checks = [
+      ['untrusted input', async editor => editor.evaluate((node, text) => {
+        node.textContent = text;
+        node.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '?' }));
+        for (const type of ['beforeinput', 'input']) {
+          node.dispatchEvent(new InputEvent(type, { bubbles: true, data: text, inputType: 'insertText' }));
+        }
+      }, task)],
+      ['programmatic editor insertion', editor => editor.evaluate((node, text) => {
+        node.focus();
+        document.execCommand('insertText', false, text);
+      }, task)],
+      ['provider redraw after typing', async editor => {
+        await editor.pressSequentially(task[0]);
+        await editor.evaluate((node, text) => { node.textContent = text; }, task.slice(0, -1));
+        await editor.press('End');
+        await editor.pressSequentially(task.at(-1));
+      }],
+    ];
+    for (const [label, apply] of checks) {
+      const fixture = await open(s, site, 1280, 'light');
+      try {
+        await apply(fixture.editor);
+        await delay(550);
+        assert.equal(await fixture.editor.innerText(), task, `${site}: ${label}`);
+      } finally { await fixture.page.close(); }
+    }
+  }
+  for (const scenario of ['restored', 'unknownAccount', 'account switch']) {
+    const { editor, page } = await open(s, 'chatgpt', 1280, 'light', scenario === 'account switch' ? '' : scenario + '=1');
+    try {
+      if (scenario === 'account switch') {
+        await page.locator('[data-account-id]').evaluate(node => {
+          node.dataset.accountId = 'second-fixture-account';
+          node.href = '/w/fixture-workspace/second-fixture-account';
+        });
+        await delay(400);
+      }
+      if (scenario !== 'restored') await editor.pressSequentially(task);
+      await delay(700);
+      assert.equal(await editor.innerText(), task, scenario);
+    } finally { await page.close(); }
+  }
+  assert.equal((await receipts(s)).length, before, 'draft proof failures never commit an automatic release');
+}
+
+async function unavailableWallet(s, locale) {
+  const task = taskFor(locale);
+  assert.equal((await preference(s, { type: 'ask-before-adding', enabled: false })).value.askBeforeAdding, false);
+  assert.equal((await s.call({ action: 'lock' })).state, 'owner_ok');
+  const status = () => s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
+  assert.equal((await status()).value.unlocked, false);
+  async function noInsertion(label) {
+    const { page, editor } = await open(s, 'chatgpt', 1280, 'light');
+    try {
+      await editor.pressSequentially(task);
+      await delay(700);
+      assert.equal(await editor.innerText(), task, label);
+    } finally { await page.close(); }
+  }
+  await noInsertion('locked');
+  await s.owner.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase('bleib-vault');
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  }));
+  assert.equal((await status()).value.phase, 'storage_lost');
+  await noInsertion('storage_lost');
 }
 
 async function settings(s, locale, width, theme) {
@@ -217,6 +332,8 @@ async function accessModes(s, locale) {
     await page.keyboard.press('Enter');
     checkPlacement(await wait(() => measure(tools, band), 'open at 200% zoom'), 'open at 200% zoom');
     await shot(page, 'after-' + locale + '-chatgpt-zoom-forced-colors');
+    await page.keyboard.press('Escape');
+    await sendAndCheck(s, page);
   } finally {
     await s.owner.evaluate(async href => {
       const tab = (await chrome.tabs.query({})).find(item => item.url === href && item.active);
@@ -259,13 +376,16 @@ async function restoreAndManual(s, locale) {
     await first.tools.click(band + ' .menu-trigger');
     await wait(() => first.tools.read("root => Boolean(root.querySelector('[data-automatic-context] .menu-items:popover-open'))"), 'mark menu');
     await shot(first.page, 'after-' + locale + '-chatgpt-1280-light-menu');
-    const off = band + ' [role=menuitemradio][aria-checked=false]';
+    const off = band + ' [role=menuitemcheckbox][aria-checked=false]';
     await first.tools.click(off);
     await wait(() => s.owner.evaluate(async () => (await chrome.storage.local.get('askPreferencesV1')).askPreferencesV1?.askBeforeAdding),
       'global asking setting saved');
     await first.tools.click(band + ' .menu-trigger');
-    await wait(() => first.tools.read(`root => Boolean(root.querySelector('${band} [role=menuitemradio][aria-checked=true]'))`), 'manual checkmark');
+    await wait(() => first.tools.read(`root => Boolean(root.querySelector('${band} [role=menuitemcheckbox][aria-checked=true]'))`), 'manual checkmark');
+    assert.equal(await first.tools.read(`root => root.querySelector('${band} [role=menuitemcheckbox][aria-checked=true]').getAttribute('aria-disabled')`), 'true');
     await first.page.keyboard.press('Escape');
+    await first.tools.click(band + ' .pill-remove');
+    await wait(async () => (await first.editor.innerText()).trim() === taskFor(locale), 'Leave out removed the detail');
   } finally { await first.page.close(); }
 
   const manual = await open(s, 'chatgpt', 1280, 'light');
@@ -293,13 +413,15 @@ for (const [phase, build] of builds) for (const locale of matrix ? ['en-US', 'de
       if (!baseline) await privateAsk(s, site, locale, width, theme);
     }
     if (!baseline) {
+      await checkDraftProof(s, locale);
       if (matrix) for (const site of Object.keys(urls)) for (const width of widths) for (const theme of themes) {
         await paused(s, site, locale, width, theme);
       }
       await accessModes(s, locale);
-      await removeTwice(s, locale);
+      await draftRemovals(s, locale);
       for (const width of widths) for (const theme of themes) await settings(s, locale, width, theme);
       await restoreAndManual(s, locale);
+      await unavailableWallet(s, locale);
     }
     console.log(phase, locale, 'passed');
   } finally { await s.close(); }

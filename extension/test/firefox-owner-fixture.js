@@ -17,7 +17,7 @@
         result.entries = entries.items.length;
         result.receipts = receipts.count;
         result.head = receipts.head;
-        result.latestReceipt = latest ? { receipt_id: latest.receipt_id, insertion: latest.insertion } : null;
+        result.latestReceipt = latest ? { receipt_id: latest.receipt_id, insertion: latest.insertion, mode: latest.browser_share_mode } : null;
         report();
       } catch (error) {
         result.error = error.message;
@@ -31,6 +31,14 @@
     result.scans = (result.scans ?? 0) + 1;
   }
   try {
+    const mode = new URLSearchParams(location.search).get('adding');
+    if (mode === 'default' || mode === 'manual') {
+      const updated = await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: mode === 'manual' } });
+      check(updated.state === 'ready' && updated.value.askBeforeAdding === (mode === 'manual'), 'Set the requested Add mode');
+      result.adding = mode;
+      watchWallet();
+      return;
+    }
     if (location.search === '?keyboard-edit') {
       const { value: entries } = await command({ action: 'entries' });
       check(entries.items.length === 1, 'Expected one stored memory for keyboard Edit');

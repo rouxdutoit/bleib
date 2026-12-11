@@ -2422,6 +2422,28 @@ async function firefoxPrivateAsk(t, driver, readReceipt) {
   console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window. The Claude Share receipt was confirmed after Enter.');
 }
 
+async function firefoxAutomaticDefault(driver, owner) {
+  const change = async mode => {
+    const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+    await driver.call('WebDriver:Navigate', { url: new URL('?adding=' + mode, href).href });
+    return owner.statuses('/owner.html', result => result.adding === mode && 'latestReceipt' in result);
+  };
+  const before = await change('default');
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?automatic-default'));
+  try {
+    await bleibReady(chat);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('Plan a flight to Lisbon');
+    await chat.waitForFunction(() => document.querySelector('[role="textbox"]').innerText.includes('I prefer aisle seats'));
+    const after = await owner.statuses('/owner.html', result => result.receipts === before.receipts + 1 &&
+      result.latestReceipt?.insertion === 'unsent');
+    assert.equal(after.latestReceipt.mode, 'automatic');
+    assert.equal(await chat.locator('.chat-add').count(), 0);
+    await change('manual');
+    console.log('Firefox shipped default added a typed draft detail, with a confirmed automatic receipt.');
+  } finally { await chat.close(); }
+}
+
 async function firefoxFixtures() {
   const t = labels['en-US'];
   const before = scans;
@@ -2493,6 +2515,7 @@ async function firefoxFixtures() {
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
     await firefoxPrivateAsk(t, loaded.driver, readReceipt);
+    if (selected !== 'firefox-private') await firefoxAutomaticDefault(loaded.driver, owner);
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {
