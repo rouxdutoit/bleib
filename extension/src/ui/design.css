@@ -27,6 +27,7 @@
   --type-callout: var(--type-body);
   --type-subhead: var(--type-body);
   --type-display-number: var(--type-large-title);
+  --type-hero-number: var(--weight-bold) 3.5rem/1.0714286 var(--font-ui);
   --type-footnote: var(--weight-regular) .75rem/1.25 var(--font-ui);
   --type-section-label: var(--weight-semibold) .75rem/1.25 var(--font-ui);
   --type-site-body: var(--weight-regular) 17px/22px var(--font-ui);
@@ -48,6 +49,7 @@
   --track-callout: var(--track-body);
   --track-subhead: var(--track-body);
   --track-display-number: var(--track-large-title);
+  --track-hero-number: -.024em;
   --track-footnote: 0;
   --track-section-label: var(--track-footnote);
   --track-site-body: -.025em;
@@ -116,7 +118,8 @@
   /* macOS 27's soft scroll edge: how far a scrolling body's content fades out under a fixed header or footer. */
   --scroll-edge: var(--space-6);
   --scroll-edge-top: 0%;
-  /* The reveal's rhythm: count to the founder's line, and the extra step before the list. */
+  /* The reveal's rhythm: title to figure, caption to the founder's line, and the extra step before the list. */
+  --reveal-figure-gap: var(--space-2);
   --reveal-statement-gap: var(--space-4);
   --reveal-list-gap: var(--space-2);
   --scroll-edge-bottom: 0%;
@@ -2485,7 +2488,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .field-error-glyph { flex: none; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--danger); }
 .owner .field-error > p { flex: 1; min-inline-size: 0; margin: 0; color: var(--label); font: var(--type-body); letter-spacing: var(--track-body); }
 .field-error > button { flex: none; }
-/* A sheet's next step (restageSheet): an optional symbol leading the title on its line, the
+/* A sheet's next step (restageSheet): an optional symbol leading the title on its line, an optional hero figure, the
    description with one quiet control beside it, and the closing statement under it, so the header is the moment and the
    list comes last. */
 .sheet-description-row, .sheet-note-row { display: flex; align-items: center; justify-self: stretch; gap: var(--action-gap); min-inline-size: 0; }
@@ -2496,14 +2499,18 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .owner .sheet-note-row > .sheet-note { flex-basis: 100%; color: var(--ink); text-wrap: balance; font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .sheet-note-line { display: block; }
 /* The reveal is a summary moment, centred, as Safari's Privacy Report and Setup Assistant's privacy page are: the AI's
-   mark and the title on one line, the count with its quiet Undo Import
+   mark and the title on one line, the hero figure and its caption with quiet Undo Import
    beside it, then the founder's line as the headline statement. The list below starts a step further down than a plain
    sheet's body, and only it reads from the leading edge. */
 .owner dialog.import-reveal .sheet-header { justify-items: center; gap: 0; margin-block-end: var(--reveal-list-gap); text-align: center; }
 .owner dialog.import-reveal .sheet-title-row { justify-content: center; gap: var(--space-2); }
 .owner dialog.import-reveal .sheet-title-row > .sheet-title { font: var(--type-title-3); letter-spacing: var(--track-title-3); }
 .owner .sheet-title-row > .reveal-glyph { flex: none; inline-size: var(--reveal-mark); block-size: var(--reveal-mark); }
-.owner dialog.import-reveal .sheet-header > .sheet-description-row { justify-content: center; justify-self: center; max-inline-size: 100%; margin-block-start: var(--space-2); }
+.owner .sheet-header > .reveal-figure {
+  margin-block-start: var(--reveal-figure-gap); color: var(--ink); font: var(--type-hero-number); letter-spacing: var(--track-hero-number);
+  font-variant-numeric: tabular-nums;
+}
+.owner dialog.import-reveal .sheet-header > .sheet-description-row { justify-content: center; justify-self: center; max-inline-size: 100%; }
 .owner dialog.import-reveal .sheet-description-row > p { flex: 0 1 auto; }
 .owner dialog.import-reveal .sheet-header > .sheet-note-row { justify-content: center; row-gap: var(--space-1); margin-block-start: var(--reveal-statement-gap); }
 /* The quiet line under the statement when bleib left lines out for safety: secondary text with Show, as a footnote. */
@@ -2512,6 +2519,8 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 /* In a short window the moment tightens, so the list still shows a run of rows. */
 @media (max-height: 40rem) {
   :root {
+    --type-hero-number: var(--weight-bold) 2.5rem/1.1 var(--font-ui);
+    --reveal-figure-gap: var(--space-1);
     --reveal-statement-gap: var(--space-3);
     --reveal-list-gap: 0px;
   }

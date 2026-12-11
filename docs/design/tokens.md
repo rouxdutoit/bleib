@@ -21,6 +21,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-callout` | `var(--type-body)` |
 | `--type-subhead` | `var(--type-body)` |
 | `--type-display-number` | `var(--type-large-title)` |
+| `--type-hero-number` | `var(--weight-bold) 3.5rem/1.0714286 var(--font-ui)`, `var(--weight-bold) 2.5rem/1.1 var(--font-ui)` |
 | `--type-footnote` | `var(--weight-regular) .75rem/1.25 var(--font-ui)` |
 | `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` |
 | `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
@@ -39,6 +40,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--track-callout` | `var(--track-body)` |
 | `--track-subhead` | `var(--track-body)` |
 | `--track-display-number` | `var(--track-large-title)` |
+| `--track-hero-number` | `-.024em` |
 | `--track-footnote` | `0` |
 | `--track-section-label` | `var(--track-footnote)` |
 | `--track-site-body` | `-.025em` |
@@ -96,6 +98,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--reveal-mark` | `var(--space-5)` |
 | `--scroll-edge` | `var(--space-6)` |
 | `--scroll-edge-top` | `0%` |
+| `--reveal-figure-gap` | `var(--space-2)`, `var(--space-1)` |
 | `--reveal-statement-gap` | `var(--space-4)`, `var(--space-3)` |
 | `--reveal-list-gap` | `var(--space-2)`, `0px` |
 | `--scroll-edge-bottom` | `0%` |

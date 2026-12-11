@@ -486,9 +486,11 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     if (!primary) {
       // A line bleib couldn't read waits behind Show Unread Line. Fixing it adds it to the staged selection.
       assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
+      const before = Number(await sheet.locator('.reveal-figure').textContent());
       await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
       await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
       assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
+      assert.equal(Number(await sheet.locator('.reveal-figure').textContent()), before + 1, 'fixing a line updates the hero figure');
       await byName(sheet, t('Hide Unread Line', 'Ungelesene Zeile ausblenden')).click();
       await byName(sheet, words.primary).focus();
     }
@@ -721,7 +723,8 @@ async function exportsGuide(page, locale, site) {
     // A data export from an AI ends in the same reveal as a pasted answer; Not Now closes the sheet.
     const words = revealWords(locale, brands[places.indexOf(site)]);
     const reveal = page.getByRole('dialog', { name: words.title, exact: true });
-    await reveal.locator('.sheet-description-row > p').filter({ hasText: t('1 memory', '1 Erinnerung') }).waitFor();
+    await reveal.locator('.sheet-description-row > p').filter({ hasText: t('memory', 'Erinnerung') }).waitFor();
+    assert.equal(await reveal.locator('.reveal-figure').textContent(), '1');
     assert.deepEqual(await reveal.locator('.import-reveal-row > .cell-copy').allTextContents(), [t('I always book an aisle seat.', 'Ich buche immer einen Gangplatz.')]);
     assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
     await capture(page, locale, 'ap-export-reveal-' + site);
@@ -732,7 +735,8 @@ async function exportsGuide(page, locale, site) {
     const words = revealWords(locale, brands[places.indexOf(site)]);
     const reveal = page.getByRole('dialog', { name: words.title, exact: true });
     await reveal.locator('.import-reveal-row.already').first().waitFor();
-    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
+    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), t('memory · already in your bleib', 'Erinnerung · schon in deinem bleib'));
+    assert.equal(await reveal.locator('.sheet-description-row > p').getAttribute('aria-label'), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
     assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
     await capture(page, locale, 'ap-export-imported-' + site);
     await byName(reveal, words.notNow).click();

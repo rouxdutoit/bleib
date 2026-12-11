@@ -2519,7 +2519,13 @@ test('the store builds never mention a desktop app or Touch ID', async () => {
 // The reveal after an import (founder, 28 Nov): its count says singular and plural correctly in both languages and
 // leaves out a part that is zero; its title, line and primary name the AI, with the right possessive.
 test('the import reveal counts what came in and names the AI in English and German', async () => {
-  const { possessive, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  const { possessive, revealCaption, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  assert.equal(revealCaption('en', 1, 0), 'memory');
+  assert.equal(revealCaption('en', 3, 1, 2), 'memories, preference · some already in your bleib');
+  assert.equal(revealCaption('en', 0, 1, 1), 'preference · already in your bleib');
+  assert.equal(revealCaption('de', 2, 1, 2), 'Erinnerungen, Vorliebe · teilweise schon in deinem bleib');
+  assert.equal(revealCaption('de', 1, 0, 1), 'Erinnerung · schon in deinem bleib');
+  assert.equal(revealCaption('en', 0, 0), '');
   assert.equal(revealCount('en', 47, 12), '47 memories, 12 preferences');
   assert.equal(revealCount('en', 1, 1), '1 memory, 1 preference');
   assert.equal(revealCount('en', 2, 0), '2 memories');

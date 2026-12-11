@@ -514,7 +514,8 @@ async function a2(session) {
     assert.doesNotMatch(await reveal.locator('.import-reveal-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
   // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
-  await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
+  assert.equal(await reveal.locator('.reveal-figure').textContent(), '6');
+  assert.equal(await reveal.locator('.sheet-description-row > p').getAttribute('aria-label'), '5 memories, 1 preference');
   // Loop 5 security P1-1: opening the reveal saves nothing; the person's choice does.
   await delay(3000);
   assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');

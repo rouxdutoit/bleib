@@ -1,7 +1,7 @@
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import { kindPill, type OwnerView } from './owner-controls';
-import { alreadyPill, askedNote, heldBackLine, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
+import { alreadyPill, askedNote, heldBackLine, leftPill, importGroupLabel, importGroupOrder, revealCaption, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
 import { announcer } from './ui/announcer';
 import { focusQuietly } from './ui/focus';
 import { restageSheet } from './ui/dialog';
@@ -47,7 +47,7 @@ type Reveal = {
 };
 
 // The peak of an import (founder, 28 Nov): the sheet itself becomes the reveal, drawn as Apple draws a summary moment
-// (Safari's Privacy Report, Health's highlights): the AI's mark leads the title, the count says what it kept,
+// (Safari's Privacy Report, Health's highlights): the AI's mark leads the title and the figure says how much it kept,
 // and the founder's line is the headline statement, one sentence per line. The list is
 // the last thing before the footer, which offers switching that AI's Memory off, focused, with Not Now leading. Nothing
 // moves on alone.
@@ -57,11 +57,13 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const markCounted = () => {
     for (const item of reveal.items) if (item.counted) item.control?.closest('.import-reveal-row')?.toggleAttribute('data-uncounted', !item.counted());
   };
-  const countText = () => {
+  const counts = (): [number, number, number] => {
     const items = counted();
     const preferences = items.filter(item => item.group === 'preferences').length;
-    return revealCount(view.language, items.length - preferences, preferences, items.filter(item => item.already).length);
+    return [items.length - preferences, preferences, items.filter(item => item.already).length];
   };
+  const countText = () => revealCount(view.language, ...counts()) || t(view, '0 memories', '0 Erinnerungen');
+  const captionText = () => revealCaption(view.language, ...counts());
   const title = revealTitle(view.language, reveal.name);
   const count = countText();
   const unread = reveal.unread ?? [];
@@ -110,7 +112,10 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   if (accessories.length > 1) noteAccessory!.append(...accessories);
   const lead = reveal.site ? providerIcon(reveal.site) : undefined;
   lead?.classList.add('reveal-glyph');
-  restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory, lead,
+  // The caption's accessible label spells out the breakdown, so the visual total is not read twice.
+  const figure = element('p', new Intl.NumberFormat(view.language).format(counted().length), 'reveal-figure');
+  figure.setAttribute('aria-hidden', 'true');
+  restore = restageSheet(shell, { title, description: captionText(), descriptionLabel: count, accessory: undo, note: revealSentences(line), noteAccessory, lead, figure,
     body: [output, ...revealGroups(view, reveal.items, reveal.name), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');
@@ -123,8 +128,12 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   reveal.bind?.({ undo, refresh() {
     markCounted();
     paintHeld();
+    figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
     const description = shell.querySelector('.sheet-description-row > p');
-    if (description) description.textContent = countText();
+    if (description) {
+      description.textContent = captionText();
+      description.setAttribute('aria-label', countText());
+    }
   } });
   // Where the footer's actions report a problem while the reveal shows.
   return output;

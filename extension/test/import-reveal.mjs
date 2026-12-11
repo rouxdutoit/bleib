@@ -47,6 +47,7 @@ export function revealIssues() {
   // with its quiet undo beside it, then the founder's line, one sentence per line; the list last before the footer.
   const header = card.querySelector(':scope > .sheet-header');
   const titleRow = header?.querySelector(':scope > .sheet-title-row');
+  const figure = header?.querySelector(':scope > .reveal-figure');
   const description = header?.querySelector(':scope > .sheet-description-row');
   const noteRow = header?.querySelector(':scope > .sheet-note-row');
   const note = noteRow?.querySelector(':scope > .sheet-note');
@@ -72,11 +73,17 @@ export function revealIssues() {
     const [start, end] = [glyph.getBoundingClientRect().left, heading.getBoundingClientRect().right];
     if (!near((start + end) / 2, centre, 1)) issues.push(`the title is ${((start + end) / 2 - centre).toFixed(2)} px off the sheet's centre`);
   }
-  centred(description, 'count');
+  centred(figure, 'hero figure');
+  centred(description, 'caption');
   centred(note, 'closing line');
-  const sequence = [titleRow, description, noteRow].map(node => node?.getBoundingClientRect());
-  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, count and closing line are out of order');
-  if (header?.querySelector('.reveal-figure')) issues.push('the count is repeated as a separate figure');
+  const sequence = [titleRow, figure, description, noteRow].map(node => node?.getBoundingClientRect());
+  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, figure, caption and closing line are out of order');
+  const listed = card.querySelectorAll('.import-reveal-row:not(.unread):not([data-uncounted])').length +
+    card.querySelectorAll('.import-unread-rows input[type="checkbox"]:checked').length;
+  if (figure && figure.textContent.replace(/\D/gu, '') !== String(listed)) issues.push(`the hero figure reads ${figure.textContent} for ${listed} rows`);
+  if (figure && note && parseFloat(getComputedStyle(figure).fontSize) < 2 * parseFloat(getComputedStyle(note).fontSize)) issues.push('the hero figure does not lead the hierarchy');
+  if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the accessible breakdown');
+  if (/\d/u.test(description?.textContent ?? '')) issues.push('the caption repeats a numeral');
   // The founder's line is the headline statement: each sentence on its own single line at desktop sizes, German included.
   const lines = note ? [...note.querySelectorAll(':scope > .sheet-note-line')] : [];
   if (note && (!lines.length || lines.some(line => line.textContent.split(/(?<=\.) /u).length > 1))) issues.push('the closing line is not set one sentence per line');
@@ -120,10 +127,11 @@ export async function checkReveal(page, ai, { locale, provider, count, groups, p
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
-  assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), count, 'the reveal counts what came in');
+  assert.equal(await sheet.locator('.sheet-description-row > p').getAttribute('aria-label'), count, 'the accessible description counts what came in');
+  assert.doesNotMatch(await sheet.locator('.sheet-description-row > p').textContent(), /\d/u, 'the caption does not repeat a numeral');
   assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-description-row > p').getAttribute('id'));
   assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
-  assert.equal(await sheet.locator('.reveal-figure').count(), 0, 'the count appears only once');
+  assert.equal(await sheet.locator('.reveal-figure').count(), 1, 'the reveal has one hero figure');
   assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), [words.pending], 'the review explains when it saves');
   // The lines bleib couldn't read keep their own list and count once fixed.
   const listed = await sheet.locator('.sheet-body .grouped-list:not(:has(.import-unread-rows))').evaluateAll(sections => sections.map(section => [

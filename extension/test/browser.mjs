@@ -1644,7 +1644,9 @@ async function importExport(t, locale, site, width, color, opener) {
     // An everyday memory came in, so the sheet becomes the reveal (founder, 28 Nov): what ChatGPT kept, counted and listed,
     // the private one waiting below, Not Now leading and the one primary opening ChatGPT's Memory settings.
     await modal.getByRole('heading', { name: de ? `Das hat ${name} über dich gespeichert.` : `This is what ${name} kept about you.`, exact: true }).waitFor();
-    assert.equal(await modal.locator('.sheet-description-row > p').textContent(), de ? '1 Erinnerung' : '1 memory');
+    assert.equal(await modal.locator('.reveal-figure').textContent(), '1');
+    assert.equal(await modal.locator('.sheet-description-row > p').textContent(), de ? 'Erinnerung' : 'memory');
+    assert.equal(await modal.locator('.sheet-description-row > p').getAttribute('aria-label'), de ? '1 Erinnerung' : '1 memory');
     assert.deepEqual(await modal.locator('.import-reveal-row > .cell-copy').allTextContents(), ['I like tea.']);
     assert.deepEqual(await modal.locator('.sheet-actions > *').allTextContents(),
       de ? [`Gedächtnis von ${name} anlassen`, `Gedächtnis von ${name} ausschalten`] : [`Leave ${name}’s Memory On`, `Switch Off ${name}’s Memory`]);
