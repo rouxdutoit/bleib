@@ -1967,7 +1967,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     assert.deepEqual(await health.evaluate(node => {
       const style = getComputedStyle(node);
       return [style.backgroundColor, style.color];
-    }), ['rgb(243, 243, 243)', 'rgb(37, 37, 37)']);
+    }), colorScheme === 'light' ? ['rgb(243, 243, 243)', 'rgb(37, 37, 37)'] : ['rgb(36, 36, 36)', 'rgb(244, 243, 241)']);
   }
   await axe(page, 'owner sharing alert', 360, 'light');
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
