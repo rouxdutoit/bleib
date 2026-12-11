@@ -5,6 +5,7 @@ import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
+import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
@@ -381,7 +382,7 @@ export async function ais(view: OwnerView) {
   if (!agents.length) rows.append(placeholderRow(copy.noAIs));
   const connected = rowList(copy.connectedAIs, rows);
   // What stays private and what an AI may keep is said once, under the AIs it is about.
-  connected.append(groupFooter(copy.alwaysAsk + ' ' + copy.providerMayKeep));
+  connected.append(groupFooter(copy.alwaysAsk), groupFooter(copy.providerMayKeep));
   stage.append(connected);
   if (!desktop) stage.append(...await connectApps(view, agents), ...await appRulesGroup(view));
   if (grants.length) {
@@ -431,7 +432,7 @@ async function alwaysAdd(view: OwnerView) {
         if (!view.report(result, output)) control.checked = !enabled;
         control.disabled = false;
       });
-      rows.append(rowContent(element('div'), ownerIcon(kindSymbol(entry.kind)), textPair(entry.title), switchField(entry.title, control, false)), output);
+      rows.append(rowContent(element('div'), ownerIcon(kindSymbol(memoryCategory(entry))), textPair(entry.title), switchField(entry.title, control, false)), output);
     }
   });
 }

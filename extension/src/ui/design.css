@@ -2717,6 +2717,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
 .split-detail { min-inline-size: 0; min-block-size: 0; padding: var(--panel-inset) var(--window-gutter); }
 .memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
+.split-detail:has(> .memory-detail-empty) { display: grid; place-items: center; }
 .owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
 .memory-detail-title:focus { outline: none; }
 .memory-detail-toolbar { justify-content: end; }
@@ -2990,7 +2991,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
 .memory-list-body .empty-state > button { justify-self: center; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }
-.memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
+.memory-detail-heading { display: flex; align-items: baseline; gap: var(--row-gap); }
 .memory-detail-content .grouped-list .check { flex-direction: row; }
 .memory-detail-content .category-pill { min-block-size: var(--target); }
 .memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); padding-block: 0; }

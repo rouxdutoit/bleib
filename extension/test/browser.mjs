@@ -2018,6 +2018,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();
+  const aiGroups = page.locator('[data-settings-pane="ais"] > .grouped-list');
+  assert.equal(await aiGroups.first().locator('.group-footer').count(), 2, 'the privacy notes have their own spacing');
+  assert.ok(await aiGroups.evaluateAll(groups => {
+    const visible = groups.filter(group => group.checkVisibility());
+    return visible.slice(1).every((group, index) => group.getBoundingClientRect().top - visible[index].getBoundingClientRect().bottom >= 15.5);
+  }), 'AI groups keep the shared gap');
   const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
   await aiRow.waitFor();
   const browserSwitch = options.getByRole('switch', { name: 'Gemini', exact: true });
