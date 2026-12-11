@@ -2023,11 +2023,18 @@ async function ownerAssistances(page, t, photo, nav, de) {
 }
 
 async function ownerReceipts(page, t, photo, nav, de) {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await nav(t.owner.receipts).click();
   const inspector = page.locator('.activity-inspector');
   // Drafts never sent fold under Not Sent below what reached an AI (0.9.11 P2), so the receipt with an exact text is
   // found by what it shared, not by its place.
   const listed = inspector.locator('.split-list .memory-choice').filter({ hasNotText: /Nothing shared|Nichts geteilt/u }).first();
+  await listed.waitFor();
+  // Capture the overview on its own in a compact window before opening a receipt.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole('button', { name: de ? 'Zurück zu den Belegen' : 'Back to receipts', exact: true }).click();
+  await photo('activity-overview');
+  await page.setViewportSize({ width: 1280, height: 800 });
   await listed.click();
   const summary = de ? 'Genauer Wortlaut' : 'Exact text';
   const exact = inspector.locator('.split-detail .receipt-disclosure').filter({ has: page.locator('summary').filter({ hasText: summary }) });
