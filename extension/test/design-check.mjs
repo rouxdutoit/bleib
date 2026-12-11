@@ -116,7 +116,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       'padding:0 var(--control-inline-inset);gap:var(--button-gap);width:var(--button-icon-size)';
     surface.append(controlStyle);
     const controlReference = getComputedStyle(controlStyle);
-    const footer = ':is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action), :is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger';
+    const footer = ':is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action), ' +
+      ':is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger, ' +
+      '.review-split .split-detail .actions > button:not(.pill-remove)';
     let reference = footerReference;
     const pixels = token => {
       const value = expected[token];
