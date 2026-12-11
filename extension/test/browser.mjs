@@ -1738,6 +1738,10 @@ async function ownerScreens(t, locale, options) {
     const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360 : !newState || width !== 360);
     for (const [width] of sizes) for (const color of ['light', 'dark']) {
       await axe(page, `owner ${name} ${locale}`, width, color);
+      if (width === 360 && await page.locator('.settings-form:not([data-settings-pane="overview"])').count()) {
+        assert.ok(await page.locator('.owner-window > .workspace').evaluate(node => node.getBoundingClientRect().bottom >= innerHeight),
+          'a compact Settings pane fills the window');
+      }
       await page.evaluate(() => {
         const active = document.activeElement;
         if (active instanceof HTMLElement && !active.closest('.menu-items, dialog[open]')) active.blur();
