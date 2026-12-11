@@ -763,6 +763,8 @@ html:has(> body.popup) { overflow: hidden; }
 .popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
 .popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
+.popup .popup-header .brand-mark { inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
+.popup .search-field input { min-block-size: var(--target-capsule); }
 /* L3: the active AI's status as one quiet row, the mark leading and the change trailing. */
 .popup .popup-tab-status {
   display: flex; align-items: center; gap: var(--row-gap); min-block-size: var(--control-height); padding: 0 var(--space-2);

@@ -19,7 +19,7 @@ import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton, setLines } from './ui/elements';
-import { materialSymbol } from './ui/icons';
+import { mark, materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
 import { send } from './messages';
 import { reportCopy } from './page-report';
@@ -301,7 +301,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const output = element('div', '', 'popup-feedback');
   output.setAttribute('aria-live', 'polite');
   const title = element('h1', '', 'module-title');
-  title.append(brandLockup());
+  title.append(mark(), element('span', 'bleib'));
   const header = element('div', '', 'popup-header');
   header.append(title);
   const list = element('div', '', 'module-list');
@@ -339,8 +339,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
   void chatFillRow(list, output);
   const search = memorySearch(output);
   const main = element('div', '', 'popup-main');
-  const access = FIXTURE_ORIGIN ? undefined : siteAccessPopup(language, popupSubview(module, header, main));
-  if (access) list.append(access.row);
+  const access = siteAccessPopup(language, popupSubview(module, header, main));
+  list.append(access.row);
   const requests = element('div');
   requests.hidden = true;
   const summary = element('p', '', 'popup-status');
@@ -376,7 +376,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
   // Until an AI is allowed bleib does nothing in chats; a tip says so and points at Use bleib with an AI, which keeps its place.
-  const noAI = access ? !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed') : false;
+  const noAI = !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed');
   // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
   // codes with AIs.
   if (!site && module.isConnected) {

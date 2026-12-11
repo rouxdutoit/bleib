@@ -2597,6 +2597,8 @@ try {
     }
     const popup = await pageAt(base + '/popup.html');
     await popup.getByRole('button', { name: t.open }).waitFor();
+    assert.ok(await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).isVisible(),
+      'the access row remains in the popup');
     for (const site of Object.keys(fixturePaths)) {
       const guide = options.getByRole('heading', { name: t.guide(providerNames[site]) }).locator('..');
       const link = new URL(await guide.getByRole('link').getAttribute('href'));
