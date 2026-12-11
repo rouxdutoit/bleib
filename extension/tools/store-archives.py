@@ -2,6 +2,7 @@ from hashlib import sha256
 from pathlib import Path
 import json
 import re
+import shutil
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -12,7 +13,7 @@ FILES = {
     'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
     'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
     'fill.html', 'owner.html', 'private-ask.html', 'private-ask.js', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
-    'THIRD-PARTY-NOTICES.txt',
+    'THIRD-PARTY-NOTICES.txt', 'LICENSE-BIP39.txt',
     '_locales/en/messages.json', '_locales/de/messages.json',
     'picker/save-static.bin', 'picker/request-static.bin',
     'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
@@ -27,13 +28,23 @@ NOTICES = 'THIRD-PARTY-NOTICES.txt'
 COMPONENTS = (
     'Inter (OFL-1.1)', 'LobeHub Icons (MIT)', 'Google Material Symbols Rounded (Apache-2.0)',
     'Argon2 reference implementation (CC0-1.0 OR Apache-2.0)', 'IBM Granite Embedding 97M Multilingual R2 (Apache-2.0)',
+    'BIP-39 English word list (MIT)',
 )
+BIP39 = Path('../wallet/docs/LICENSE-BIP39.txt')
 SEPARATOR = '\n\n' + '-' * 72 + '\n\n'
 ARCHIVES = (
     ('chrome', 'chrome-web-store', '.zip'),
+    ('chrome', 'edge-addons', '.zip'),
     ('chrome', 'chrome-pilot', '.zip'),
     ('firefox', 'firefox-amo', '.xpi'),
 )
+TOUR_FILES = tuple(f'extension/test/{name}' for name in (
+    'import-tour.mjs', 'fixtures.mjs', 'ay-chat.mjs', 'chrome-dev2.mjs', 'chrome-session.mjs',
+    'component-bounds.mjs', 'design-check.mjs', 'design-tokens.mjs', 'firefox.mjs', 'first-import.mjs',
+    'geometry.mjs', 'import-paste.mjs', 'import-reveal.mjs', 'marionette.mjs', 'owner-design-check.mjs',
+    'private-ask-helpers.mjs', 'setup-helpers.mjs', 'title-case.mjs', 'firefox-ap-fixture.js',
+    'firefox-owner-fixture.js', 'firefox-session-fixture.js',
+))
 
 
 def browser_files(browser):
@@ -46,7 +57,7 @@ def archive_path(label, suffix):
 
 def release_file(browser, label, name):
     contents = (DIST / browser / name).read_bytes()
-    if name == 'manifest.json' and label == 'chrome-web-store':
+    if name == 'manifest.json' and label in ('chrome-web-store', 'edge-addons'):
         manifest = json.loads(contents)
         del manifest['key']
         return (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
@@ -55,17 +66,28 @@ def release_file(browser, label, name):
 
 def create_archives():
     (DIST / 'store').mkdir(exist_ok=True)
+    for browser in ('chrome', 'firefox'):
+        shutil.copyfile(BIP39, DIST / browser / 'LICENSE-BIP39.txt')
     for browser, label, suffix in ARCHIVES:
         path = archive_path(label, suffix)
-        with ZipFile(path, 'w') as archive:
-            # Fixed timestamps, mode, ordering and compression level keep the deflated ZIP reproducible.
-            for name in sorted(browser_files(browser)):
-                entry = ZipInfo(name)
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                entry.compress_type = ZIP_DEFLATED
-                archive.writestr(entry, release_file(browser, label, name), compresslevel=9)
+        if label == 'edge-addons':
+            shutil.copyfile(archive_path('chrome-web-store', '.zip'), path)
+        else:
+            with ZipFile(path, 'w') as archive:
+                # Fixed timestamps, mode, ordering and compression level keep the deflated ZIP reproducible.
+                for name in sorted(browser_files(browser)):
+                    entry = ZipInfo(name)
+                    entry.create_system = 3
+                    entry.external_attr = 0o100644 << 16
+                    entry.compress_type = ZIP_DEFLATED
+                    archive.writestr(entry, release_file(browser, label, name), compresslevel=9)
         print(f'{sha256(path.read_bytes()).hexdigest()}  {path}')
+    (DIST / 'store' / 'SHA256SUMS').write_text(checksums())
+
+
+def checksums():
+    paths = [archive_path(label, suffix) for _, label, suffix in ARCHIVES]
+    return ''.join(f'{sha256(path.read_bytes()).hexdigest()}  {path.name}\n' for path in paths)
 
 
 def licence_file(name):
@@ -89,6 +111,7 @@ def check_notices(browser, notices):
     for component in COMPONENTS:
         assert f'== {component}' in sections, f'{NOTICES} is missing {component}'
         assert len(sections[f'== {component}']) > 400, f'{NOTICES} has no licence text for {component}'
+    assert BIP39.read_text().strip() in sections['== BIP-39 English word list (MIT)'], f'{NOTICES} lacks the complete BIP-39 notice'
     trademarks = Path('src/owner-icons/TRADEMARKS.md').read_text().split('\n\n', 1)[1].strip()
     assert trademarks in sections['== LobeHub Icons (MIT)'], f'{NOTICES} is missing the provider trademark notice'
     openai_mark = (DIST / browser / 'owner-icons/openai.svg').read_bytes()
@@ -101,7 +124,7 @@ def check_source_archive():
     assert Path(NOTICES).read_bytes() == (DIST / 'firefox' / NOTICES).read_bytes(), f'Run npm run package to refresh extension/{NOTICES}'
     script = Path('tools/amo-source.sh').read_text()
     for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets', 'site/public/fonts/OFL.txt',
-                 'site/src/assets/fonts/inter-latin-variable.woff2'):
+                 'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/docs/LICENSE-BIP39.txt', *TOUR_FILES):
         assert name in script, f'amo-source.sh does not include {name}'
     path = DIST / 'store' / f'bleib-{VERSION}-firefox-source.zip'
     if path.exists():
@@ -109,7 +132,8 @@ def check_source_archive():
             for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets/fonts/OFL.txt',
                          'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt',
                          'extension/src/owner-icons/TRADEMARKS.md',
-                         'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/tools/bundled-licences.mjs'):
+                         'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/tools/bundled-licences.mjs',
+                         'wallet/docs/LICENSE-BIP39.txt', *TOUR_FILES):
                 assert name in archive.namelist(), f'{path} is missing {name}'
         print(f'Checked source archive: {path}')
 
@@ -174,6 +198,7 @@ def check_archives():
         with ZipFile(path) as archive:
             assert archive.namelist() == sorted(browser_files(browser)), f'Unexpected files in {path}'
             assert archive.read('SUPPORT.txt') == Path('assets/SUPPORT.txt').read_bytes()
+            assert archive.read('LICENSE-BIP39.txt') == BIP39.read_bytes(), f'{path} has an incomplete BIP-39 licence'
             check_notices(browser, archive.read(NOTICES).decode())
             for name in expected:
                 assert archive.read(name) == release_file(browser, label, name), name
@@ -207,6 +232,8 @@ def check_archives():
                 gecko = manifest['browser_specific_settings']['gecko']
                 assert (gecko['id'], gecko['strict_min_version']) == ('bleib@bleib.dev', '140.0')
         print(f'Checked release contents: {path}')
+    assert archive_path('edge-addons', '.zip').read_bytes() == archive_path('chrome-web-store', '.zip').read_bytes(), 'Edge and Chrome store archives differ'
+    assert (DIST / 'store' / 'SHA256SUMS').read_text() == checksums(), 'Store SHA256SUMS does not match the release archives'
     check_source_archive()
 
 

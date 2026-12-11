@@ -19,7 +19,23 @@ npm --prefix extension run package
 npm --prefix extension run test:package
 ```
 
-The unsigned AMO upload is `extension/dist/store/bleib-0.10.0-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root. Every archive, including the source ZIP, carries `THIRD-PARTY-NOTICES.txt` with the licence of each bundled package, font, icon set and the Granite model credit. `npm run test:package` fails if a notice is missing or the checked-in copy is stale.
+The unsigned AMO upload is `extension/dist/store/bleib-0.10.0-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
+
+```sh
+cmp extension/dist/store/bleib-0.10.0-firefox-amo.xpi /path/to/submitted/bleib-0.10.0-firefox-amo.xpi
+```
+
+`npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the Firefox build before the separate BIP-39 licence is added. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` in a Git checkout. Every release archive carries `THIRD-PARTY-NOTICES.txt` and `LICENSE-BIP39.txt`; the source ZIP carries the notices and the licence source at `wallet/docs/LICENSE-BIP39.txt`. `npm run test:package` checks the notices, licences, release contents, the Chrome/Edge byte match and `extension/dist/store/SHA256SUMS`.
+
+## Account-free provider fixtures
+
+The source ZIP includes the synthetic ChatGPT, Claude and Gemini fixtures and the guided-tour runner and its helpers under `extension/test/`. It excludes screenshots, browser profiles and accounts. After the installation above, use a Chromium binary compatible with the pinned Playwright version and run from the extracted root:
+
+```sh
+BLEIB_AP_QUICK=1 npm --prefix extension run test:tour -- en-US
+```
+
+Playwright normally finds its browser in its own cache; set `PLAYWRIGHT_BROWSERS_PATH` if it is installed elsewhere. The runner serves its fictional provider pages on loopback, blocks other page HTTP requests, and builds a special fixture extension with loopback permission. It exercises guided import, simulated provider Memory switches and a practice add without any provider account. This fixture build is for testing: the submitted XPI does not grant loopback access. The included Firefox variant timed out waiting for the import stage in this candidate; use the Chromium fixture and the Firefox walkthrough below while that test is investigated.
 
 ## WebAssembly and data files
 
@@ -42,7 +58,7 @@ bleib does not collect telemetry, crash reports, site-wide browsing history or a
 ## Reviewer walkthrough
 
 1. Open the toolbar action and create your bleib in one step. Use a passkey in Firefox 150 or later with a compatible provider, or use the passphrase bleib suggests (Use This Passphrase), or Choose My Own. Add a fictional memory from **Your bleib** with **+**.
-2. Open **Bring your memories** and choose **Paste Memories**. Paste a fictional preference such as “I prefer aisle seats” and review it before saving. There is no bleib account to create. The full repository includes offline provider fixtures for the chat and import flows.
+2. Open **Bring your memories** and choose **Paste Memories**. Paste a fictional preference such as “I prefer aisle seats” and review it before saving. There is no bleib account to create. The source ZIP also includes the offline provider fixtures described above.
 3. Open **Settings → Backup and recovery** and choose **Set up protection**. Save both files in that sheet and restore them in a fresh Firefox profile. If Firefox asks where to save, choose a folder and wait for the completed download before continuing.
 
 Switch Off changes only the person's own memory preference in their own AI account, on that AI's own settings page, after the person taps Switch Off in bleib. bleib brings the page to the front, outlines the switch, flips it in view with a one-line card and reads it back before returning to the bleib window. It never acts in a background tab, never deletes anything (Claude's question is answered with Pause memory, never Reset memory) and never bypasses a limit, sign-in, verification or safety measure of the AI service; on a changed page it clicks nothing and asks the person to tap the outlined switch.
