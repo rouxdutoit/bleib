@@ -2059,18 +2059,21 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await sized(page, 1280, 'light');
   await page.locator('.status-banner .pill-remove').press('Enter');
   await editedRow.waitFor();
-  // Private and the category change right in the record: select, then flip (journey loop 4 P2-12).
+  // The record is read-only; the Private switch remains available in Edit.
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   await tea.click();
   const teaEntry = async () => (await daemon.wallet.entries()).find(item => item.title === 'I like tea.');
   assert.equal(Boolean((await teaEntry()).sensitive), false);
-  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
-  for (let tries = 0; tries < 50 && !(await teaEntry())?.sensitive; tries++) await setTimeout(100);
-  assert.equal((await teaEntry()).sensitive, true, 'the detail pane’s Private switch marks the memory Private');
-  await detail.getByRole('switch', { name: /^(?:Private|Privat)$/u }).waitFor({ state: 'attached' });
-  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
-  for (let tries = 0; tries < 50 && (await teaEntry())?.sensitive; tries++) await setTimeout(100);
-  assert.equal((await teaEntry()).sensitive, false);
+  assert.equal(await detail.getByRole('switch', { name: /^(?:Private|Privat)$/u }).count(), 0);
+  assert.equal(await detail.locator('.grouped-list .menu-trigger').count(), 0, 'read values are not controls');
+  for (const isPrivate of [true, false]) {
+    await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
+    await editor.getByRole('switch', { name: /^(?:Private|Privat)$/u }).click();
+    await editor.getByRole('button', { name: /^(?:Done|Fertig)$/u }).click();
+    await editor.waitFor({ state: 'detached' });
+    for (let tries = 0; tries < 50 && Boolean((await teaEntry())?.sensitive) !== isPrivate; tries++) await setTimeout(100);
+    assert.equal(Boolean((await teaEntry()).sensitive), isPrivate, 'Edit saves the Private choice');
+  }
 }
 
 async function newMemoryKeyboard(page, pressFocused) {

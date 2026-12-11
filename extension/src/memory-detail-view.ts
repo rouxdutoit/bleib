@@ -152,28 +152,6 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
 
-// Category and Private change right in the record, as Reminders' info pane does, so marking a memory Private is two
-// clicks, not Edit, the switch and Done. The Edit sheet keeps both for a fuller change.
-function detailCategory(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
-  return categoryMenu(view, memoryCategory(entry), category => {
-    if (category === memoryCategory(entry)) return;
-    const forced = Boolean(privacyReason(view, entry, category, entry.body));
-    return changeMemory(view, entry, { category, sensitive: forced || entry.privateEntry, ownerOnly: entry.ownerOnly }, update, output);
-  });
-}
-
-function detailPrivacy(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
-  const toggle = input('', 'checkbox');
-  toggle.checked = entry.privateEntry;
-  toggle.addEventListener('change', async event => {
-    if (!event.isTrusted) return;
-    toggle.disabled = true;
-    await changeMemory(view, entry, { sensitive: toggle.checked, ownerOnly: toggle.checked && entry.ownerOnly }, update, output);
-    if (toggle.isConnected) { toggle.checked = entry.privateEntry; toggle.disabled = false; }
-  });
-  return switchField(view.copy.private, toggle, false);
-}
-
 // `removeImport` takes out everything the import this memory came from brought; `leaving` runs once it has.
 export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>,
   removeImport?: (source: string, leaving: () => void) => Promise<void>) {
@@ -194,9 +172,9 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   // A kind that is always private shows a lock and its value, never a switch that cannot move (blueprint 02).
   const alwaysPrivate = () => lockedValue(words(language, 'Always private', 'Immer privat'));
   const info = formGroup(words(language, 'Details', 'Details'), [
-    [textPair(copy.kind), detailCategory(view, entry, update, output)],
+    [textPair(copy.kind), value(kindLabel(view, memoryCategory(entry)))],
     [textPair(copy.private), entry.fixedPrivacy || privacyReason(view, entry, memoryCategory(entry), entry.body) ? alwaysPrivate()
-      : detailPrivacy(view, entry, update, output)],
+      : value(entry.privateEntry ? words(language, 'On', 'Ein') : words(language, 'Off', 'Aus'))],
   ]);
   let beforeLeave: (() => Promise<boolean>) | undefined;
   let confirmation: Promise<boolean> | undefined;
