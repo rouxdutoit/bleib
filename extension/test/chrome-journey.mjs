@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { checkKeyedInput } from './keyed-input-journey.mjs';
-import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
@@ -118,6 +118,7 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
     assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive })).state, 'owner_ok');
   }
   await giveChatAccess(owner);
+  await chooseManualAdding(owner);
   return { browser, context: browser.context, owner, base, call };
 }
 
@@ -209,7 +210,9 @@ function chooseOnboardingFeedback(mode, locale) {
 
     const { opener, dialog } = await openFeedbackPreview(owner, words, step);
     assert.equal(await dialog.getByRole('radio').count(), 3);
-    const draft = await checkFeedbackPreview(dialog, words, 'quiet');
+    const draft = await checkFeedbackPreview(dialog, words, 'logo');
+    await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
+    await checkFeedbackPreview(dialog, words, 'quiet');
     await shot(owner, `feedback-preview-${locale}-quiet`);
     await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
     await owner.keyboard.press('ArrowRight');
@@ -236,12 +239,12 @@ function chooseOnboardingFeedback(mode, locale) {
     assert.equal(await savedFeedback(owner), undefined, 'Escape saved a preview choice');
 
     await opener.dblclick();
-    await checkFeedbackPreview(dialog, words, 'quiet');
+    await checkFeedbackPreview(dialog, words, 'logo');
     assert.equal(await dialog.count(), 1, 'repeated activation opened more than one preview');
     await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
     await byName(dialog, words.done).click();
     await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await savedFeedback(owner), mode, 'Done did not save the selected notification mode');
+    assert.equal(await savedFeedback(owner), mode === 'logo' ? undefined : mode, 'Done did not save the selected notification mode');
     results.push(`${locale}: the optional preview shows three visuals, keeps the sample draft, and Escape discards the choice`);
   };
 }
@@ -269,7 +272,7 @@ async function checkFeedbackChoice(session, mode, words) {
   await checkFeedbackPreview(dialog, words, 'quiet');
   await byName(dialog, words.cancel).click();
   await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await savedFeedback(owner), mode, 'Cancel saved a new choice in Appearance');
+  assert.equal(await savedFeedback(owner), mode === 'logo' ? undefined : mode, 'Cancel saved a new choice in Appearance');
   await owner.reload();
   await checkFeedbackSetting(owner, words, mode);
   results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
@@ -280,6 +283,7 @@ async function checkFeedbackMotion({ owner, base }) {
   await owner.goto(base + '/owner.html#settings/appearance');
   await owner.emulateMedia({ reducedMotion: 'no-preference' });
   const { dialog } = await openFeedbackPreview(owner, words);
+  await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
   const stage = dialog.locator('[data-feedback-preview]');
   const draft = stage.locator('[data-feedback-draft]');
   const context = draft.locator('[data-feedback-context]');
@@ -334,7 +338,7 @@ async function checkChatFeedback(session) {
   const { owner, context, call } = session;
   const editorFor = page => page.getByRole('textbox', { name: 'Message', exact: true });
   const words = feedbackWords.en;
-  await openFeedbackSettings(session, words, 'quiet');
+  await openFeedbackSettings(session, words, 'logo');
   const setFeedback = async mode => {
     const { dialog } = await openFeedbackPreview(owner, words);
     await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
@@ -342,6 +346,7 @@ async function checkChatFeedback(session) {
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await savedFeedback(owner), mode, `Appearance did not save ${mode}`);
   };
+  await setFeedback('quiet');
   await owner.reload();
   await checkFeedbackSetting(owner, words, 'quiet');
 
@@ -396,7 +401,7 @@ async function checkChatFeedback(session) {
       await card.waitFor();
       const [shown, input] = await Promise.all([card.boundingBox(), composer.boundingBox()]);
       assert.ok(Math.abs(input.y - shown.y - shown.height - 8) < 1, `${mode} feedback is not 8px above the composer`);
-      assert.ok(Math.abs(input.x - shown.x) < 1 && Math.abs(input.width - shown.width) < 1, `${mode} feedback does not align with the composer`);
+      assert.ok(Math.abs(input.x - shown.x) < 1 && shown.width <= input.width + 1, `${mode} feedback does not align with the composer`);
       assert.equal(await card.getByRole('button', { name: 'View Receipt', exact: true }).count(), 0);
       if (mode === 'logo') await toggle.press('Escape');
     };

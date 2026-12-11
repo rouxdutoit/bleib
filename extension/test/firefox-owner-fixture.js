@@ -55,6 +55,8 @@
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
     await chrome.storage.local.set({ chatFeedback: 'full' });
+    check((await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: true } })).state === 'ready',
+      'Enable manual Add for the consent and receipt journeys');
     const created = await send({ action: 'vault-status' });
     check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
     const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });

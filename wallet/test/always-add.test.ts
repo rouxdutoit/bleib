@@ -26,7 +26,7 @@ beforeEach(async () => {
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
   const picker = new LocalPicker(async () => model);
   await picker.load();
-  wallet = new Wallet(home, 'http://127.0.0.1', { idleMs: 60_000, picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true });
+  wallet = new Wallet(home, 'http://127.0.0.1', { idleMs: 60_000, picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, browserAutomaticDefault: true });
   await wallet.unlock(passphrase);
   const owner = await wallet.connectBrowser(() => true);
   await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: browserCredential(owner, 'chatgpt'),
@@ -277,4 +277,60 @@ it('never offers to add a Private category by itself', async () => {
     expect(released).not.toHaveProperty('alwaysOffer');
     await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
   }
+});
+
+it('defaults to the same scoped automatic grant on a first high-confidence draft', async () => {
+  const credential = await session(account);
+  const suggestDefault = (request = draft) => wallet.quietBrowser({
+    action: 'quiet', credential, site: 'claude', request, language: 'en', defaultAutomatic: true,
+  });
+  const ai = (await wallet.grants(() => true)).agents.find(agent => agent.browserSite === 'claude' && agent.destination.value.endsWith(account))!;
+  expect(ai.automatic).toBe(true);
+  await expect(suggestDefault('Explain how photosynthesis works')).resolves.toEqual({ state: 'no_match' });
+  const suggested = await suggestDefault();
+  if (suggested.state !== 'suggested') throw new Error('Expected a first-draft suggestion');
+  expect(suggested.automaticIndices).toEqual([0]);
+  const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: suggested.ticket, include: [0], mode: 'automatic' });
+  if (released.state !== 'released') throw new Error('Expected an automatic release');
+  const [receipt] = await wallet.activityReceipts(released.receipt_id, () => true);
+  expect(receipt).toMatchObject({ browser_share_mode: 'automatic', insertion: 'unconfirmed',
+    decisions: [{ mode: 'automatic', grant_id: `automatic:${ai.id}:preferences` }] });
+  await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([]);
+  await wallet.automatic(ai.id, false, () => true);
+  expect(await suggestDefault()).toMatchObject({ state: 'suggested', automaticIndices: [] });
+});
+
+it('learns from two distinct automatic draft removals on one provider and can restore the detail', async () => {
+  const credential = await session(account);
+  const suggestDefault = () => wallet.quietBrowser({
+    action: 'quiet', site: 'claude', credential, request: draft, language: 'en', defaultAutomatic: true,
+  });
+  const remove = async () => {
+    const suggested = await suggestDefault();
+    if (suggested.state !== 'suggested') throw new Error('Expected an automatic suggestion');
+    const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: suggested.ticket, include: [0], mode: 'automatic' });
+    if (released.state !== 'released') throw new Error('Expected an automatic release');
+    const acknowledge = () => wallet.acknowledgeBrowserRemoval(released.receipt_id, [0], () => true);
+    await expect(acknowledge()).resolves.toBe(false);
+    await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+    await expect(acknowledge()).resolves.toBe(true);
+    await expect(acknowledge()).resolves.toBe(true);
+    expect((await wallet.activityReceipts(released.receipt_id, () => true))[0]).toMatchObject({ insertion: 'removed', removed_entries: [0] });
+  };
+  await remove();
+  expect(await wallet.browserSuggestionExclusions(() => true)).toEqual([]);
+  await remove();
+  await wallet.lock();
+  await wallet.unlock(passphrase);
+  const [excluded] = await wallet.browserSuggestionExclusions(() => true);
+  expect(excluded).toMatchObject({ site: 'claude', title: 'I prefer aisle seats' });
+  await expect(suggestDefault()).resolves.toEqual({ state: 'no_match' });
+  const other = browserCredential('separate ChatGPT account', 'chatgpt');
+  await wallet.browserCredentialFor('chatgpt', other, otherWorkspace);
+  await expect(wallet.quietBrowser({
+    action: 'quiet', credential: other, site: 'chatgpt', request: draft, language: 'en', defaultAutomatic: true,
+  })).resolves.toMatchObject({ automaticIndices: [0] });
+  await wallet.restoreBrowserSuggestion('claude', excluded!.entry, () => true);
+  await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
 });

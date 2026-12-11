@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { session } from './chrome-loop5.mjs';
@@ -84,6 +84,7 @@ export async function checkClickjacking(dist) {
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
+    await chooseManualAdding(owner);
     const call = command => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
     const saved = {};
     for (const [body, category] of [['I prefer aisle seats.', 'travel'], ['I am vegetarian.', 'food']]) {

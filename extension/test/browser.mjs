@@ -14,7 +14,7 @@ import { checkKeyedInput } from './keyed-input-journey.mjs';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, privateSettle, probe } from './private-ask-helpers.mjs';
 import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
@@ -96,6 +96,7 @@ async function localWallet(locale, target) {
   await ownerTab.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(passphrase);
   await create.click();
   await skipFirstImport(ownerTab, { feedback: 'full' });
+  await chooseManualAdding(ownerTab);
   if (selected && ['owner', locale].includes(selected)) {
     await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
@@ -1159,7 +1160,7 @@ async function automaticAndShortcut(t, locale) {
     const text = document.querySelector('[role="textbox"]')?.innerText ?? '';
     return /^(?:About me|Über mich): /u.test(text) && text.endsWith(task);
   }, draft);
-  assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, false);
+  assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, true);
   await shortcut.close();
   flows += 4;
 }

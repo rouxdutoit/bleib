@@ -15,7 +15,7 @@ import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
-import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
@@ -539,6 +539,7 @@ async function windowLocale(color, locale) {
     await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('offline geometry fixture passphrase');
     await page.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(page, { feedback: 'full' });
+    await chooseManualAdding(page);
     for (const [body, kind, category] of say.memories) await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     await owner({ action: 'working-rule-save', text: say.rule, fields: { target: 'all' } }, page);
     await giveChatAccess(page);
