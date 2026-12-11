@@ -421,6 +421,9 @@ async function browserOptionsRoute(t, locale) {
   assert.equal(context.pages().some(page => page.url().includes('/options.html')), false, 'the transient browser options page closes');
   assert.equal(context.pages().filter(page => /\/owner\.html(?:#|$)/u.test(page.url())).length, 1, 'Settings reuses the open owner window');
   for (const color of ['light', 'dark']) await screenshot(existing, locale, color, 'options', 'body');
+  // Keep the harness tab distinct from the user-facing owner window in later open-place checks.
+  await existing.goto(base + '/owner.html?harness');
+  await unlockOwner(existing, t);
 }
 
 async function unlockOwner(page, t) {
