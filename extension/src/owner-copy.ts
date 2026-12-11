@@ -66,7 +66,7 @@ export const english = {
     : code === 'automatic_share' ? `Add a detail in ${name} once first.` : `Choose Always Add on an ask in ${name} first.`,
   automatic_account: 'bleib can’t tell which account this is, so it asks each time.', automatic_share: 'Add a detail in this AI once first.',
   automatic_choose: 'Choose Always Add on an ask in this AI first.',
-  accessDecisions: 'Sharing choices', remove: 'Remove', privateKinds: 'Always ask for these categories',
+  accessDecisions: 'Sharing Permissions', remove: 'Remove', privateKinds: 'Always ask for these categories',
   tools: 'Installed tools', connections: 'Browser connections', connect: 'Connect', connected: 'Connected',
   connectExplain: 'Compare the code with the one in your browser before you approve the request.',
   matchingCode: (code: string) => `Code ${code}`,

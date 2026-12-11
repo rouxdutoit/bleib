@@ -227,7 +227,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     // was shared.
     const shown = [...receipts.filter(receipt => !unsent(receipt)), ...receipts.filter(unsent)];
     queue.update(shown.map(receipt => ({
-      group: unsent(receipt) ? t('Not Sent', 'Nicht gesendet') : formatDate(receipt.time, language),
+      group: unsent(receipt) ? t('Not sent', 'Nicht gesendet') : formatDate(receipt.time, language),
       title: receipt.agent, detail: receiptSubtitle(view, receipt),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
     })), { header: summary, footer: next === null ? undefined : actions(more), empty: filteredEmpty() });

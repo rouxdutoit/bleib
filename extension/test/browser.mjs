@@ -319,7 +319,7 @@ const labels = {
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
       auto: 'Allow and turn on Automatic', keep: 'Keep', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
-      requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
+      requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Switch off ${name}’s memory?`, switchOff: name => `Switch Off ${name}’s Memory`, done: 'Done',
     pauseAdvice: 'Choose Pause memory. Reset deletes what Claude remembers.', imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => state === 'on' ? `${name}’s own memory is still on.` : `${name}’s memory is off.`, checkMemory: name => `Check in ${name}`,

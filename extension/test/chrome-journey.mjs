@@ -1055,7 +1055,7 @@ async function p19({ owner, context, base }) {
   // in it names the filter.
   const groups = await owner.locator('.activity-inspector .split-list .grouped-list').evaluateAll(nodes => nodes.map(node =>
     [node.querySelector('.group-heading')?.textContent, [...node.querySelectorAll('.memory-choice .secondary')].map(line => line.textContent)]));
-  assert.deepEqual(groups.map(([heading]) => heading), ['Not Sent'], 'an unsent draft is not folded under Not Sent: ' + JSON.stringify(groups));
+  assert.deepEqual(groups.map(([heading]) => heading), ['Not sent'], 'an unsent draft is not folded under Not sent: ' + JSON.stringify(groups));
   assert.ok(groups[0][1].every(line => !/Not sent/u.test(line)), 'a Not Sent row repeats it: ' + groups[0][1].join(' | '));
   await owner.locator('.receipt-filters .menu-trigger').nth(1).click();
   await owner.getByRole('menuitemradio', { name: 'Money', exact: true }).click();
