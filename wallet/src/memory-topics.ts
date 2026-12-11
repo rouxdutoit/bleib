@@ -47,13 +47,14 @@ const sensitiveTopics: [Kind, RegExp][] = [
     'therap(?:y|ist)|physio(?:therapy|therapist)?|psychiatrist|psychologist|counsell?ing|mental health|depression|depressed|anxiety|panic attacks?|burn-?out',
     'adhd|autis(?:m|tic)|bipolar|ptsd|ocd|eating disorder|anorexia|bulimia|insomnia|sleep apnoea|sleep apnea|migraines?|epilep(?:sy|tic)|asthma(?:tic)?',
     'diabet(?:es|ic)|cancer|tumou?r|hiv|hepatitis|arthritis|arthrosis|chronic (?:pain|illness|condition)|back pain|herniated|slipped disc|blood pressure|cholesterol',
+    'ibs|irritable bowel(?: syndrome)?|(?:my|our|his|her|their|your) (?:\\p{L}[\\p{L}-]* ){0,4}conditions?|(?:medical|underlying|pre-existing|long-term|digestive|bladder) conditions?',
     'heart (?:condition|disease|attack)|stroke|allerg(?:y|ies|ic)|intoleran(?:t|ce)|coeliac|celiac|pregnan(?:t|cy)|ivf|miscarriage|fertility|menopause|contracepti(?:on|ve)',
     'disabilit(?:y|ies)|disabled|wheelchair|hearing aid|blind in|rehab(?:ilitation)?|hospital(?:ised|ized)?|doctor|dentist|gp appointment|my health|health (?:issue|condition|problem)s?',
     'antihistamines?|hay fever|side effects|symptoms?|illness|sick leave|knee (?:problem|injury|pain)|bad knee|recovering from|recovery from',
   ].join('|'))],
   // German joins a condition onto its cause ("Erdnussallergie", "Laktoseintoleranz"): these endings count mid-word.
   ['health', stems('\\p{L}*(?:allergi|unverträglich|intoleranz|erkrankung|krankheit)')],
-  ['health', stems('operation|knie-?op|verletz|gebroch|bänderriss|kreuzband|meniskus|diagnos|medikament|therap|psychiat|psycholog(?:e|in)(?![\\p{L}])|depress|angststörung|panikattack|burnout|migräne|epilep|asthma|diabet|krebs|tumor|allergi|allergisch|unverträglich|zöliakie|schwanger|krankheit|erkrank|chronisch|rückenschmerz|bandscheib|blutdruck|herzinfarkt|schlaganfall|behinder|rollstuhl|hörgerät|reha(?![\\p{L}])|krankenhaus|arzt|ärzt|zahnarzt|gesundheit|symptom|krankgeschrieben')],
+  ['health', stems('reizdarm|reizkolon|blasenleiden|blasenbeschwerden|(?:mein|dein|sein|ihr|unser)(?:e[mnrs]?)? (?:gesundheitliche[emnrs]? )?(?:beschwerden|leiden)|operation|knie-?op|verletz|gebroch|bänderriss|kreuzband|meniskus|diagnos|medikament|therap|psychiat|psycholog(?:e|in)(?![\\p{L}])|depress|angststörung|panikattack|burnout|migräne|epilep|asthma|diabet|krebs|tumor|allergi|allergisch|unverträglich|zöliakie|schwanger|krankheit|erkrank|chronisch|rückenschmerz|bandscheib|blutdruck|herzinfarkt|schlaganfall|behinder|rollstuhl|hörgerät|reha(?![\\p{L}])|krankenhaus|arzt|ärzt|zahnarzt|gesundheit|symptom|krankgeschrieben')],
   ['finances', words([
     'salary|salaries|my rent|rent is|my income|i earn|earning \\p{Sc}?\\d|net worth|my savings|savings of|my debts?|in debt|loans?|mortgage|credit card(?: number)?|credit score',
     'bank account|account number|iban|bic|sort code|routing number|tax (?:return|id|number|bill|debt)|social security|pension pot|overdraft|bankrupt(?:cy)?|alimony|child support',

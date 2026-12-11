@@ -1124,9 +1124,11 @@ export class WalletCore {
       });
       // Kind-scoped Always Add adds by itself only what this draft's task needs, so the receipt can name the task.
       const scoped = this.options.kindScopedBrowserAutomatic;
+      const facts = browserFacts(projection);
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
         !privateEntries.has(ref.id) && !hinted?.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
           (pinned.has(ref.id) || tasks.has(ref.id) || projection.releasedKinds[index] === workingRulesKind)) &&
+          (!defaultAutomatic || !sensitiveMemory(facts[index]!)) &&
           this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language, defaultAutomatic) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const automatic = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now, defaultAutomatic) ? candidates : [];
@@ -1135,7 +1137,6 @@ export class WalletCore {
       this.#browserOffers.set(ticket, offer);
       const repeated = !first && !input.confirmedOnly
         ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : new Set<Kind>();
-      const facts = browserFacts(projection);
       const pills = projection.entries.flatMap((ref, index) => {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
@@ -1299,6 +1300,7 @@ export class WalletCore {
       if (!consent) return { state: 'denied' } as const;
       if (automatic && (include.some(index => !offer.automatic.includes(index)) || projection.sensitiveKinds.length || consent.needed.length ||
           ![...consent.grants.values()].every(grant => grant.duration === 'automatic') ||
+          defaultAutomatic && browserFacts(projection).some(sensitiveMemory) ||
           !include.every(index => this.autoCandidate(store, agent, offer.projection.entries[index]!.id, offer.observations[index]!, ask.language, defaultAutomatic)) ||
           projection.entries.some(ref => {
             const entry = store.entries.get(ref.id);

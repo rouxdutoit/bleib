@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { browserCredential } from '../src/browser-memory.js';
 import { LocalPicker, type Picker } from '../src/picker.js';
-import { prepareKit } from '../src/store.js';
+import { formatMemory } from '../src/memory.js';
+import { sensitiveMemory } from '../src/memory-assistance.js';
+import { prepareKit, Store } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
 import { validKept } from '../src/backup-records.js';
 
@@ -333,4 +335,30 @@ it('learns from two distinct automatic draft removals on one provider and can re
   })).resolves.toMatchObject({ automaticIndices: [0] });
   await wallet.restoreBrowserSuggestion('claude', excluded!.entry, () => true);
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
+});
+
+it.each([
+  ['I am vegetarian because of my IBS.', 'food.diet', 'What should I cook tonight?', 'en'],
+  ['I prefer aisle seats because of my bladder condition.', 'travel.seat', draft, 'en'],
+  ['Ich esse wegen meines Reizdarms vegetarisch.', 'food.diet', 'Was soll ich heute kochen?', 'de'],
+  ['Ich bevorzuge Gangplätze wegen meiner Blasenbeschwerden.', 'travel.seat', 'Plane einen Flug nach Porto', 'de'],
+] as const)('keeps a legacy everyday memory with Private wording out of automatic Add (%s)', async (body, slot, request, language) => {
+  expect(sensitiveMemory(body)).toBe(true);
+  await wallet.lock();
+  const store = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    const [entry] = store.entries.values();
+    const legacy = { ...entry!, title: body, kind: 'preferences' as const, sensitive: false, slot };
+    const saved = await store.putEntry(legacy, formatMemory(body, {}, {
+      ...legacy, updated: new Date().toISOString(), created: new Date().toISOString(),
+    }));
+    await store.commit({ entries: [saved] });
+  } finally { store.close(); }
+  await wallet.unlock(passphrase);
+  const credential = await session(account);
+  const query = { action: 'quiet', credential, site: 'claude', request, language } as const;
+  expect(await wallet.quietBrowser(query)).toMatchObject({ state: 'suggested' });
+  const result = await wallet.quietBrowser({ ...query, defaultAutomatic: true });
+  expect(result.state === 'no_match' || result.state === 'suggested' && !result.automaticIndices.length).toBe(true);
+  expect(await wallet.activityReceipts(undefined, () => true)).toEqual([]);
 });
