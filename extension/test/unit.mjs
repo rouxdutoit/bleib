@@ -990,10 +990,13 @@ test('only a fresh canceled composer keystroke can match a synthetic single-char
 
 test('only the next fresh input can complete a pending keyed announcement, with or without metadata', () => {
   const editor = {};
-  const pending = { editor, letter: 'W', at: 1000 };
+  const pending = { editor, letter: 'W', at: 1000, press: { isTrusted: true, defaultPrevented: true } };
   const input = { type: 'input', target: editor, inputType: '', data: null };
   assert.equal(matchesKeyedInput(undefined, input, editor, 1010), false);
   assert.equal(matchesKeyedInput(pending, input, editor, 1100), true);
+  assert.equal(matchesKeyedInput({ ...pending, press: undefined }, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput({ ...pending, press: { ...pending.press, isTrusted: false } }, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput({ ...pending, press: { ...pending.press, defaultPrevented: false } }, input, editor, 1010), false);
   assert.equal(matchesKeyedInput(pending, input, editor, 1101), false);
   assert.equal(matchesKeyedInput(pending, input, editor, 999), false);
   assert.equal(matchesKeyedInput(pending, input, {}, 1010), false);

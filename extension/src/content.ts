@@ -74,6 +74,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       muted = changes[mutedKey].newValue === true;
       if (muted) {
         discardKeyedInput();
+        cancelKeyedEdit();
         clearTimeout(timer);
         clearTimeout(ruleTimer);
         privacy.reset();
@@ -2006,6 +2007,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Back from the bleib window, a share that was approved there goes in without another click.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void approvalWait?.run(); }, { signal });
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
+  if (initialRoute.site === 'claude') {
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    navigation?.addEventListener('currententrychange', event => {
+      if (!(event as Event & { navigationType?: string }).navigationType) return;
+      discardKeyedInput();
+      cancelKeyedEdit();
+    }, { signal });
+  }
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
   window.addEventListener('pageshow', paint, { signal });

@@ -55,8 +55,20 @@ const keyedInput = hasMetadata => `
     if (mode === 'pending') return;
     if (mode === 'blur') { editor.blur(); editor.focus(); }
     if (mode === 'route') history.pushState({}, '', location.href + '&afterBeforeInput');
+    if (mode === 'child-input' || mode === 'other-input') {
+      write(letter);
+      const target = mode === 'child-input' ? editor.firstElementChild : document.querySelector('#other-editor');
+      target.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      return;
+    }
     if (mode === 'long-input') window.fixtureKeyedInput(letter, 'Wxyz', true);
     else window.fixtureKeyedInput(letter);
+    if (mode === 'second-bare') window.fixtureKeyedInput(letter);
+    if (mode === 'route-roundtrip') {
+      const original = location.href;
+      history.pushState({}, '', original + '&away');
+      history.pushState({}, '', original);
+    }
     if (mode === 'late-cancel') event.preventDefault();
     if (mode === 'extra-text') write('lan');
     if (mode === 'second') window.fixtureKeyedInsert(letter);

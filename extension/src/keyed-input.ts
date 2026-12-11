@@ -20,6 +20,7 @@ export function matchesKeyedBeforeInput(key: ComposerKey | undefined, event: Inp
 
 // Claude signals completion with a bare InputEvent. The matching beforeinput supplies the edit payload.
 export function matchesKeyedInput(pending: ComposerKey | undefined, event: InputEvent, editor: EventTarget, now: number): boolean {
-  return sameStroke(pending, event, editor, now) && event.type === 'input' &&
+  return sameStroke(pending, event, editor, now) && pending.press?.isTrusted === true && pending.press.defaultPrevented &&
+    event.type === 'input' &&
     (event.inputType === '' || event.inputType === 'insertText') && (event.data === null || event.data === pending.letter);
 }

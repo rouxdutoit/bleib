@@ -69,6 +69,25 @@ export async function checkKeyedInput(openChat, { paste, setMuted } = {}) {
     await page.keyboard.type(prompt.slice(-1));
   });
 
+  for (const [setting, label, text] of [
+    ['route-roundtrip', 'A→B→A after input and before the draft read', prompt],
+    ['second-bare', 'a second bare input with another DOM edit before the draft read', prompt + 'n'],
+    ['child-input', 'bare input on a child of the composer', prompt],
+    ['other-input', 'bare input on a second contenteditable', prompt],
+  ]) {
+    await check(label + ' offers no Add', async (page, editor) => {
+      if (setting === 'other-input') await page.evaluate(() => {
+        const other = document.createElement('div');
+        other.id = 'other-editor';
+        other.contentEditable = 'true';
+        document.body.append(other);
+      });
+      await page.keyboard.type(prompt.slice(0, -1));
+      await mode(editor, setting);
+      await page.keyboard.type(prompt.slice(-1));
+    }, { text });
+  }
+
   for (const [label, interrupt] of [
     ['100 ms', () => delay(120)],
     ['keyup', page => page.keyboard.up('P')],
