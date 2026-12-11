@@ -616,6 +616,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      // A settings route can change without replacing its document; let the new route check for its own request.
+      if (href !== location.href) autoOffAsked = false;
       // Sending the first message moves a new chat to its own address; what bleib says about that message stays.
       const sentRoute = lastSend.at ? destination(lastSend.at) : undefined;
       const carried = Date.now() - lastSend.time < 10_000 && sentRoute?.site === route?.site;
