@@ -881,6 +881,15 @@ export async function chatMoments({ color, locale, output, found }) {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
         await clickShadow('.chat-add .share-confirm');
         const undo = '.chat-tells .pill-remove';
+        const question = '.chat-tells .added-question';
+        await waitShadow(undo + ', ' + question);
+        if (await shown(question)) {
+          // The third manual Add may show the category question in place of the Added tell.
+          await clickShadow(question + ' .chat-ask-button:not(.primary)');
+          await waitShadow(question, true);
+          await typeAsk(say.query, '.chat-add');
+          await clickShadow('.chat-add .share-confirm');
+        }
         await waitShadow(undo);
         // Keep this timed tell visible while someone edits the inserted line with the keyboard.
         await chat.mouse.move(...await shadowCentre(undo));
