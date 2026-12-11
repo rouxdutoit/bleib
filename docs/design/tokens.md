@@ -397,8 +397,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--context-fill` | `#efefef`, `#323232` |
 | `--context-ink` | `#282828`, `#f7f7f7` |
 | `--context-muted` | `#515151`, `#dadada` |
-| `--health-fill` | `#f3f3f3` |
-| `--health-ink` | `var(--notice-pill-ink)` |
+| `--health-fill` | `#f3f3f3`, `var(--cell)` |
+| `--health-ink` | `var(--notice-pill-ink)`, `var(--ink)` |
 | `--sidebar-glyph` | `var(--accent-emphasis)` |
 | `--focus` | `#445baa`, `#dddddd`, `var(--notice-ink)`, `var(--notice-pill-ink)` |
 | `--brand-tile` | `#ffffff`, `#191919` |

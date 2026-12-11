@@ -107,6 +107,12 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
         color: dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)' });
       const { symbol, exact, words, background } = rendered.pills.find(item => item.private);
       assert.notEqual(background, notice.backgroundColor, 'the Private Health capsule blends into its card');
+      if (dark) {
+        const health = rendered.pills.find(item => item.private);
+        assert.equal(health.background, 'rgb(36, 36, 36)', 'dark Health uses the dark cell fill');
+        assert.equal(health.wordsColor, 'rgb(244, 243, 241)', 'dark Health keeps readable ink');
+        assert.equal(health.symbolColor, health.wordsColor, 'the lock keeps the same readable ink');
+      }
       assert.deepEqual({ symbol, exact, words }, {
         symbol: 'lock', exact: t('Health', 'Gesundheit') + ': ' + asthma, words: t('Health', 'Gesundheit') + ' · Asthma',
       }, 'the private pill shows a lock and short label, and its sealed preview has the exact words');

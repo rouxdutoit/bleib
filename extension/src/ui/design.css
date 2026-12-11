@@ -546,6 +546,8 @@
     --context-fill: #323232;
     --context-ink: #f7f7f7;
     --context-muted: #dadada;
+    --health-fill: var(--cell);
+    --health-ink: var(--ink);
     --brand-tile: #191919;
     --brand-mark-ink: #ffffff;
     --focus: #dddddd;
