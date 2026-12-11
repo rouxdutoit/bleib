@@ -416,7 +416,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await chat.locator('#provider-send').click();
       const kept = await saved(say.save);
       assert.ok(kept, 'The first message saves after Send');
-      assert.equal(await shown('.chat-tells .chat-saved'), null, 'Saving after Send stays quiet on the AI page');
+      assert.ok(!await shown('.chat-tells .chat-saved'), 'Saving after Send stays quiet on the AI page');
       await capture('saved-quietly');
       await undoSaved(kept);
       await clear();

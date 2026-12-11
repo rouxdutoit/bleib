@@ -264,6 +264,12 @@ export async function checkClickjacking(dist, manual = true) {
     // bleib's own window reconnects (loop 5 security P2-2).
     const grants = await call({ action: 'grants' });
     const agent = grants.value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
+    if (!manual) {
+      for (const { id } of Object.values(saved)) {
+        const reply = await call({ action: 'memory-sharing', id, version: 1, agent: agent.id, choice: null });
+        assert.equal(reply.state, 'owner_ok');
+      }
+    }
     assert.equal((await call({ action: 'revoke', target: agent.id })).state, 'owner_ok');
     const disconnected = async () => (await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'disconnected-sites' }))).value.includes('chatgpt');
     await waitFor(disconnected, 'ChatGPT did not disconnect');
@@ -302,11 +308,21 @@ export async function checkClickjacking(dist, manual = true) {
     assert.equal(await disconnected(), true, 'Turn On in the chat reconnected before bleib’s window was confirmed');
     const confirm = confirmWindow.getByRole('button', { name: 'Turn On', exact: true });
     await confirmWindow.getByRole('heading', { name: 'Turn On bleib for ChatGPT?', exact: true }).waitFor();
+    const before = !manual ? (await call({ action: 'receipts', offset: 0 })).value.items.length : undefined;
+    if (!manual) {
+      // The provider restores a draft while bleib is off. Reconnecting cannot establish typing provenance for it.
+      await editor.evaluate((node, text) => { node.textContent = text; }, task);
+    }
     const closed = confirmWindow.waitForEvent('close');
     await confirm.click();
     await closed;
     await waitFor(async () => !await disconnected(), 'Turn On in bleib’s window did not reconnect');
     await waitFor(() => control('StaticText', 'bleib is on for ChatGPT.'), 'the chat did not say bleib is on');
+    if (!manual) {
+      await delay(700);
+      assert.equal(await editor.innerText(), task, 'Turn On must leave provider-restored text untouched');
+      assert.equal((await call({ action: 'receipts', offset: 0 })).value.items.length, before);
+    }
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });
