@@ -10,6 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
+import { checkKeyedInput } from './keyed-input-journey.mjs';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
@@ -2502,6 +2503,12 @@ async function firefoxFixtures() {
     }
     await paused(t, width, color);
   }
+  const keyed = await checkKeyedInput(async (site, query) => {
+    const page = await pageAt(url(fixturePaths[site].chat + query));
+    await bleibReady(page);
+    return page;
+  });
+  console.log(keyed.map(label => 'Firefox keyed input: ' + label).join('\n'));
   await context.close();
   context = undefined;
   console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 1 installation marker check, 28 provider surface checks and ${scans - before} axe scans and ${desktopChecksPassed()} desktop design checks.`);

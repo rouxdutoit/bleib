@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
+import { checkKeyedInput } from './keyed-input-journey.mjs';
 import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
@@ -1424,69 +1425,20 @@ async function f16({ context }) {
   results.push('LOOPFIX 6 P1-3 everyday Add is the consent: ' + budget.join('; ') + '; a Private detail goes in on one tap, with no window');
 }
 
-async function checkClaudeKeys({ context }) {
-  const prompt = 'What should I cook tonight?';
-  const withDraft = async (label, edit, expected, offers = false) => {
-    const page = await chat(context, 'claude', '?claudeKeys');
-    try {
-      const editor = page.getByRole('textbox', { name: 'Message' });
-      await editor.click();
-      await edit(page, editor);
-      assert.equal(await editor.innerText(), expected, label);
-      const add = byName(page, 'Add');
-      if (offers) await add.waitFor({ timeout: 5000 });
-      else await assert.rejects(add.waitFor({ timeout: 650 }), { name: 'TimeoutError' }, label);
-      results.push('Claude keyed input: ' + label);
-    } finally { await page.close(); }
-  };
-  await withDraft('typing and native Backspace offer Add', async (page, editor) => {
-    await page.keyboard.type('Wx');
-    await editor.press('Backspace');
-    await page.keyboard.type(prompt.slice(1));
-  }, prompt, true);
-  await withDraft('a page insertion alone offers no Add', page =>
-    page.evaluate(text => window.fixtureClaudeInsert(text), prompt), prompt);
-  await withDraft('a synthetic key replay offers no Add', async (page, editor) => {
-    await editor.evaluate(node => {
-      const options = { bubbles: true, cancelable: true, key: 'W' };
-      node.dispatchEvent(new KeyboardEvent('keydown', options));
-      node.dispatchEvent(new KeyboardEvent('keypress', options));
-      window.fixtureClaudeInsert('W');
-    });
-    await page.keyboard.type(prompt.slice(1));
-  }, prompt);
-  for (const [mode, key] of [['mismatch', 'x'], ['mismatched-input', 'W']]) {
-    await withDraft(mode + ' offers no Add', async (page, editor) => {
-      await editor.evaluate((node, value) => { node.dataset.fixtureEdit = value; }, mode);
-      await page.keyboard.type(key);
-      await editor.evaluate(node => { delete node.dataset.fixtureEdit; });
-      await page.keyboard.type(prompt.slice(1));
-    }, prompt);
-  }
-  await withDraft('a second insertion for one key offers no Add', async (page, editor) => {
-    await page.keyboard.type('What should I');
-    await editor.evaluate(node => { node.dataset.fixtureEdit = 'second'; });
-    await page.keyboard.type(' ');
-    await editor.evaluate(node => { delete node.dataset.fixtureEdit; });
-    await page.keyboard.type('cook tonight?');
-  }, 'What should I  cook tonight?');
+async function checkClaudeKeys({ context, owner }) {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-  await withDraft('native paste offers no Add', async (page, editor) => {
-    await page.evaluate(text => navigator.clipboard.writeText(text), prompt);
-    await editor.press('Control+v');
-  }, prompt);
-  const page = await chat(context, 'claude', '?claudeKeys');
-  try {
-    const editor = page.getByRole('textbox', { name: 'Message' });
-    await editor.click();
-    await page.keyboard.type('My key is ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');
-    await page.getByRole('heading', { name: 'Possible API key', exact: true }).waitFor({ timeout: 5000 });
-    results.push('Claude keyed input: a synthetic fixture credential gets the draft warning');
-  } finally { await page.close(); }
+  const checks = await checkKeyedInput((site, query) => chat(context, site, query), {
+    async paste(page, editor, text) {
+      await page.evaluate(value => navigator.clipboard.writeText(value), text);
+      await editor.press('Control+v');
+    },
+    setMuted: value => setPolicyKeys(owner, { 'muted:claude': value }),
+  });
+  results.push(...checks.map(label => 'Keyed input: ' + label));
 }
 
 const checks = {
-  'claude-keys': { setup: () => ({ memories: [['I usually cook for two.', 'preferences', 'food']] }), run: checkClaudeKeys },
+  'claude-keys': { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkClaudeKeys },
   'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
     memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
   'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }),

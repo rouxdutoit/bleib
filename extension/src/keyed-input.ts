@@ -8,9 +8,18 @@ export function composerKey(event: KeyboardEvent, editor: EventTarget, now: numb
   return { editor, letter: event.key, at: now };
 }
 
-export function matchesKey(key: ComposerKey | undefined, event: InputEvent, editor: EventTarget, now: number): key is ComposerKey {
+function sameStroke(key: ComposerKey | undefined, event: InputEvent, editor: EventTarget, now: number): key is ComposerKey {
   return key !== undefined && key.editor === editor && event.target === editor &&
-    key.press?.isTrusted === true && key.press.defaultPrevented &&
-    !event.isTrusted && !event.isComposing && event.inputType === 'insertText' && event.data === key.letter &&
-    now >= key.at && now - key.at <= keyWindow;
+    !event.isTrusted && !event.isComposing && now >= key.at && now - key.at <= keyWindow;
+}
+
+export function matchesKeyedBeforeInput(key: ComposerKey | undefined, event: InputEvent, editor: EventTarget, now: number): key is ComposerKey {
+  return sameStroke(key, event, editor, now) && key.press?.isTrusted === true && key.press.defaultPrevented &&
+    event.type === 'beforeinput' && event.inputType === 'insertText' && event.data === key.letter;
+}
+
+// Claude signals completion with a bare InputEvent. The matching beforeinput supplies the edit payload.
+export function matchesKeyedInput(pending: ComposerKey | undefined, event: InputEvent, editor: EventTarget, now: number): boolean {
+  return sameStroke(pending, event, editor, now) && event.type === 'input' &&
+    (event.inputType === '' || event.inputType === 'insertText') && (event.data === null || event.data === pending.letter);
 }

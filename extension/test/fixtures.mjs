@@ -17,13 +17,13 @@ const chat = {
 <div class="tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
   gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask Gemini"><p><br></p></div>${send('button', true)}</rich-textarea>`,
 };
-const claudeKeypress = `
+const keyedInput = hasMetadata => `
 {
-  const editor = document.querySelector('.tiptap');
+  const editor = document.querySelector('[contenteditable]');
   editor.style.whiteSpace = 'pre-wrap';
-  window.fixtureClaudeInsert = (data, inputType = 'insertText', inputData = data) => {
-    const options = { bubbles: true, inputType, data };
-    editor.dispatchEvent(new InputEvent('beforeinput', { ...options, cancelable: true }));
+  const before = data => editor.dispatchEvent(new InputEvent('beforeinput',
+    { bubbles: true, cancelable: true, inputType: 'insertText', data }));
+  function write(data) {
     if (!editor.textContent) {
       editor.replaceChildren(document.createElement('p'));
       getSelection().collapse(editor.firstChild, 0);
@@ -34,15 +34,32 @@ const claudeKeypress = `
     const text = document.createTextNode(data);
     range.insertNode(text);
     selection.collapse(text, data.length);
-    editor.dispatchEvent(new InputEvent('input', { ...options, data: inputData }));
+  }
+  window.fixtureKeyedInput = (text, inputData = text, hasMetadata = ${hasMetadata}) => {
+    write(text);
+    editor.dispatchEvent(hasMetadata
+      ? new InputEvent('input', { bubbles: true, inputType: 'insertText', data: inputData })
+      : new InputEvent('input'));
+  };
+  window.fixtureKeyedInsert = text => {
+    before(text);
+    window.fixtureKeyedInput(text);
   };
   editor.addEventListener('keypress', event => {
     if (!event.isTrusted || event.isComposing || [...event.key].length !== 1) return;
-    event.preventDefault();
     const mode = editor.dataset.fixtureEdit;
-    const letter = mode === 'mismatch' ? 'W' : event.key;
-    window.fixtureClaudeInsert(letter, 'insertText', mode === 'mismatched-input' ? '.' : letter);
-    if (mode === 'second') window.fixtureClaudeInsert(letter);
+    if (mode === 'native') return;
+    if (mode !== 'late-cancel') event.preventDefault();
+    const letter = mode === 'mismatch' ? 'P' : event.key;
+    if (mode !== 'bare-only') before(mode === 'long-before' ? 'Wxyz' : letter);
+    if (mode === 'pending') return;
+    if (mode === 'blur') { editor.blur(); editor.focus(); }
+    if (mode === 'route') history.pushState({}, '', location.href + '&afterBeforeInput');
+    if (mode === 'long-input') window.fixtureKeyedInput(letter, 'Wxyz', true);
+    else window.fixtureKeyedInput(letter);
+    if (mode === 'late-cancel') event.preventDefault();
+    if (mode === 'extra-text') write('lan');
+    if (mode === 'second') window.fixtureKeyedInsert(letter);
   });
 }
 `;
@@ -219,7 +236,7 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 <script>
 window.events = [];
 ${site === 'claude' ? claudeMemoryQuestion : ''}
-${site === 'claude' && isChat && url.searchParams.has('claudeKeys') ? claudeKeypress : ''}
+${isChat && url.searchParams.has('keyedInputFixture') ? keyedInput(url.searchParams.get('keyedInputFixture') === 'metadata') : ''}
 // The fixture's own memory switches move when clicked, as the AI's do.
 document.addEventListener('click', event => {
   const control = event.target.closest('[role="switch"][data-fixture-switch]:not([data-fixture-stuck])');

@@ -959,24 +959,24 @@ test('the watcher skips absent sessions and rejects malformed session state', ()
 });
 
 const { TypedDraft } = await bundle('typed-draft');
-const { composerKey, matchesKey } = await ts('keyed-input');
+const { composerKey, matchesKeyedBeforeInput, matchesKeyedInput } = await ts('keyed-input');
 
 test('only a fresh canceled composer keystroke can match a synthetic single-character edit', () => {
   const editor = {};
   const keydown = { isTrusted: true, target: editor, key: 'a', getModifierState: () => false };
   const key = composerKey(keydown, editor, 1000);
-  const edit = { target: editor, inputType: 'insertText', data: 'a' };
-  assert.equal(matchesKey(undefined, edit, editor, 1010), false);
-  assert.equal(matchesKey(key, edit, editor, 1010), false, 'keydown alone cannot authorize an edit');
+  const edit = { type: 'beforeinput', target: editor, inputType: 'insertText', data: 'a' };
+  assert.equal(matchesKeyedBeforeInput(undefined, edit, editor, 1010), false);
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1010), false, 'keydown alone cannot authorize an edit');
   key.press = { isTrusted: true, defaultPrevented: false };
-  assert.equal(matchesKey(key, edit, editor, 1010), false, 'a native insertion may still follow');
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1010), false, 'a native insertion may still follow');
   key.press.defaultPrevented = true;
-  assert.equal(matchesKey(key, edit, editor, 1010), true);
-  assert.equal(matchesKey(key, edit, editor, 1101), false, 'the key expired');
-  assert.equal(matchesKey(key, edit, {}, 1010), false, 'the editor changed');
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1010), true);
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1101), false, 'the key expired');
+  assert.equal(matchesKeyedBeforeInput(key, edit, {}, 1010), false, 'the editor changed');
   for (const fields of [{ target: {} }, { data: 'A' }, { data: 'ab' }, { isTrusted: true }, { isComposing: true },
-    { inputType: 'insertFromPaste' }, { inputType: 'deleteContentBackward' }]) {
-    assert.equal(matchesKey(key, { ...edit, ...fields }, editor, 1010), false);
+    { type: 'input' }, { inputType: '' }, { data: null }, { inputType: 'insertFromPaste' }, { inputType: 'deleteContentBackward' }]) {
+    assert.equal(matchesKeyedBeforeInput(key, { ...edit, ...fields }, editor, 1010), false);
   }
   for (const fields of [{ isTrusted: false }, { target: {} }, { key: 'Backspace' }, { key: 'Enter' },
     { key: 'Dead' }, { isComposing: true }, { ctrlKey: true }, { metaKey: true }]) {
@@ -986,6 +986,24 @@ test('only a fresh canceled composer keystroke can match a synthetic single-char
   draft.beforeInput('insertText', 'a', '');
   draft.cancelBeforeInput();
   assert.equal(draft.input('a', 'a', 'insertText', 1010), false, 'an abandoned announcement cannot authorize a later input');
+});
+
+test('only the next fresh input can complete a pending keyed announcement, with or without metadata', () => {
+  const editor = {};
+  const pending = { editor, letter: 'W', at: 1000 };
+  const input = { type: 'input', target: editor, inputType: '', data: null };
+  assert.equal(matchesKeyedInput(undefined, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput(pending, input, editor, 1100), true);
+  assert.equal(matchesKeyedInput(pending, input, editor, 1101), false);
+  assert.equal(matchesKeyedInput(pending, input, editor, 999), false);
+  assert.equal(matchesKeyedInput(pending, input, {}, 1010), false);
+  for (const inputType of ['', 'insertText']) for (const data of [null, 'W']) {
+    assert.equal(matchesKeyedInput(pending, { ...input, inputType, data }, editor, 1010), true);
+  }
+  for (const fields of [{ type: 'beforeinput' }, { type: 'compositionend' }, { target: {} }, { isTrusted: true },
+    { isComposing: true }, { inputType: 'insertFromPaste' }, { data: 'Wxyz' }, { data: '' }, { data: 'w' }]) {
+    assert.equal(matchesKeyedInput(pending, { ...input, ...fields }, editor, 1010), false);
+  }
 });
 
 test('quiet capture accepts only fresh typed text and refuses page rewrites and paste', () => {

@@ -29,7 +29,7 @@ import type { TabStatus } from './tab-status';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, languageKey, loadLanguage, statusPlace, statusText, useLanguage } from './copy';
 import { TypedDraft } from './typed-draft';
-import { composerKey, matchesKey, type ComposerKey } from './keyed-input';
+import { composerKey, matchesKeyedBeforeInput, matchesKeyedInput, type ComposerKey } from './keyed-input';
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, setLines } from './ui/elements';
@@ -124,7 +124,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let typed = new TypedDraft();
   let pendingInput: InputEvent | undefined;
   let claudeKey: ComposerKey | undefined;
-  let pendingKey: ComposerKey | undefined;
+  let pendingKey: { key: ComposerKey; before: InputEvent } | undefined;
   let href = '';
   let page: ReturnType<typeof surface> = { state: 'paused' };
   let target: Target | undefined;
@@ -1534,26 +1534,34 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     claudeKey = undefined;
     if (!pendingKey) return;
     pendingKey = undefined;
+    cancelKeyedEdit();
+  }
+
+  function cancelKeyedEdit() {
     typed.cancelBeforeInput();
     privacy.cancelBeforeInput();
   }
 
   function onEditorInput(event: Event) {
-    const keyed = event instanceof InputEvent && page.state === 'chat' && href === location.href &&
-      matchesKey(pendingKey, event, page.editor, performance.now());
+    const keyed = pendingKey && !muted && !editing && !privacy.mutating() &&
+      event instanceof InputEvent && page.state === 'chat' && href === location.href &&
+      matchesKeyedInput(pendingKey.key, event, page.editor, performance.now()) ? pendingKey.before : undefined;
     if (keyed) pendingKey = undefined;
     discardKeyedInput();
+    // Bind the new route before marking its reused composer as edited, so this edit cannot look restored.
+    if (href !== location.href && page.state === 'chat' && event.target === page.editor && claudeTextEdit(event)) paint();
     onInput(event, false, keyed);
   }
 
   function claudeTextEdit(event: Event) {
-    return initialRoute.site === 'claude' && event instanceof InputEvent && event.inputType === 'insertText';
+    return initialRoute.site === 'claude' && event instanceof InputEvent &&
+      (event.inputType === 'insertText' || event.type === 'input' && event.inputType === '' && event.data === null);
   }
 
-  function onInput(event: Event, settledBeforeInput = false, keyed = false) {
+  function onInput(event: Event, settledBeforeInput = false, keyed?: InputEvent) {
     pendingInput = undefined;
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
-    const personal = event.isTrusted || keyed;
+    const personal = event.isTrusted || keyed !== undefined;
     if (personal) tour.edited(page.editor);
     // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
     // as it changes; the draft is checked once it is committed, so nothing interrupts the composition.
@@ -1562,7 +1570,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (event.isTrusted && event.inputType === 'insertCompositionText') follow(page.editor, event);
       return;
     }
-    if (tour.blocking()) { void tour.paint(); return; }
+    if (tour.blocking()) {
+      if (keyed) cancelKeyedEdit();
+      void tour.paint();
+      return;
+    }
     // A committed composition ends with compositionend, which Chrome may not mark trusted; it only starts the check of
     // edits already followed above, so it adds no text of its own.
     const committed = event.type === 'compositionend';
@@ -1634,14 +1646,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Reading the draft now would make the page lay out mid-keystroke; it is read once the edit is drawn.
-  function follow(editor: HTMLElement, event: InputEvent, done?: (typed: boolean) => void, keyed = false) {
+  function follow(editor: HTMLElement, event: InputEvent, done?: (typed: boolean) => void, keyed?: InputEvent) {
     const now = Date.now();
     const at = href;
     afterInput.defer(() => {
-      if (signal.aborted || keyed && (href !== at || location.href !== at || page.state !== 'chat' ||
-          page.editor !== editor || !editor.isConnected)) return;
-      privacy.input(editor, event, keyed);
-      const typedHere = typed.input(draft(editor), event.data, event.inputType, now);
+      if (keyed && (muted || !sameEditor(editor, at))) {
+        cancelKeyedEdit();
+        return;
+      }
+      if (signal.aborted) return;
+      privacy.input(editor, keyed ?? event, keyed !== undefined);
+      const current = draft(editor);
+      const typedHere = keyed ? typed.settleBeforeInput(current, now) : typed.input(current, event.data, event.inputType, now);
       done?.(typedHere);
     });
   }
@@ -1934,7 +1950,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!(event instanceof InputEvent)) return;
     if (!muted && !editing && !privacy.mutating() && page.state === 'chat' &&
         event.target instanceof Node && page.editor.contains(event.target)) {
-      const keyed = href === location.href && matchesKey(key, event, page.editor, performance.now());
+      const keyed = href === location.href && matchesKeyedBeforeInput(key, event, page.editor, performance.now());
       // A reported live insertion is an edit even when Claude's event cannot prove typing.
       if (event.isTrusted || claudeTextEdit(event)) restoreEligible = false;
       if (!event.isTrusted && !keyed) { typed.beforeInput(event.inputType, null, ''); return; }
@@ -1942,7 +1958,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (emptyDraft(page.editor)) startOver();
       privacy.beforeInput(page.editor, event, text);
       typed.beforeInput(event.inputType, inputPayload(event), text);
-      if (keyed) { pendingKey = key; return; }
+      if (keyed) { pendingKey = { key, before: event }; return; }
       // Gemini's Lexical editor applies the first character itself, without input. A native input cancels this fallback;
       // otherwise the trusted announcement must explain the entire change, so page-added text never becomes typed.
       if (event.inputType === 'insertText' && !event.isComposing) {
