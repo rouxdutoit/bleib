@@ -83,6 +83,9 @@ export async function checkSheets(browser, url) {
     assert.deepEqual((await reveal.locator('.sheet-actions > *').allTextContents()), ['Leave ChatGPT’s Memory On', 'Switch Off ChatGPT’s Memory']);
     assert.equal(await focusedName(page), 'Switch Off ChatGPT’s Memory', 'the next step focuses its primary');
     assert.deepEqual(await page.evaluate(revealIssues), [], 'the next step’s measured geometry');
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert.deepEqual(await page.evaluate(revealIssues), [], 'the narrow reveal keeps full-width actions in reading order');
+    await page.setViewportSize({ width: 1280, height: 800 });
     await reveal.getByRole('button', { name: 'Undo Import', exact: true }).click();
     await step.waitFor();
     assert.equal(await step.innerHTML(), before, 'Undo steps back to the sheet as it was');

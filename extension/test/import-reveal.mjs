@@ -96,7 +96,10 @@ export function revealIssues() {
   const rects = controls.map(node => node.getBoundingClientRect());
   if (controls.length !== 2) issues.push(`the footer holds ${controls.length} controls`);
   if (rects.some(rect => !near(rect.height, rects[0].height))) issues.push('footer controls differ in height: ' + rects.map(rect => rect.height).join(', '));
-  if (rects.some(rect => !near(rect.top + rect.height / 2, rects[0].top + rects[0].height / 2))) issues.push('footer controls are not on one centre line');
+  if (innerWidth < 480) {
+    if (rects.some((rect, index) => !near(rect.width, right - left) || index && rect.top < rects[index - 1].bottom))
+      issues.push('narrow footer controls are not full width in reading order');
+  } else if (rects.some(rect => !near(rect.top + rect.height / 2, rects[0].top + rects[0].height / 2))) issues.push('footer controls are not on one centre line');
   if (!controls.at(-1)?.matches('.primary') || !near(rects.at(-1)?.right ?? 0, right)) issues.push('the primary does not trail the footer');
   if (controls.filter(node => node.matches('.primary')).length !== 1) issues.push('the footer needs exactly one primary');
   const row = card.querySelector('.sheet-description-row');
@@ -142,10 +145,10 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   for (const pill of await quiet.locator('.pill').allTextContents()) assert.equal(pill.trim(), words.already);
   const footer = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.classList.contains('primary')]));
   assert.deepEqual(footer, [[words.notNow, false], [words.primary, true]], 'Not Now leads and the one primary trails');
-  // Side by side, the primary trails on the same line; stacked (German, larger text), it sits on top as NSAlert's does.
+  // Side by side the primary trails; when stacked the controls follow their reading order.
   const [leading, trailing] = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
   if (Math.abs(leading.top - trailing.top) < 1) assert.ok(trailing.left > leading.right, 'the primary does not trail');
-  else assert.ok(trailing.bottom <= leading.top, 'the stacked reveal buttons put the primary below');
+  else assert.ok(leading.bottom <= trailing.top, 'the stacked reveal buttons follow their reading order');
   assert.equal(await sheet.getByRole('button', { name: words.primary, exact: true }).evaluate(node => node === document.activeElement), true, 'the primary is focused');
   // The reveal saves nothing until the person chooses (loop 5 security P1-1), so there is no import to undo while it shows.
   await page.waitForTimeout(500);

@@ -1994,11 +1994,9 @@ dialog > .card > .sheet-actions { flex: none; }
   .chat-sheet .site-composer { margin-block-start: auto; }
 }
 .sheet-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--action-gap); }
-/* The reveal's two choices both name the AI ("Leave ChatGPT's Memory On", "Switch Off ChatGPT's Memory"): the sheet is
-   wide enough for them side by side, and where they still don't fit (a narrow window, larger text) they stack as
-   NSAlert's do, the primary on top. */
+/* The reveal's two choices both name the AI; where they do not fit, they follow their reading order. */
 .owner dialog.import-reveal { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--reveal-width)); }
-.import-reveal .sheet-actions { flex-wrap: wrap-reverse; }
+.import-reveal .sheet-actions { flex-wrap: wrap; }
 .owner .sheet-actions > button { white-space: nowrap; }
 .file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
 .file-selection {
@@ -2203,12 +2201,11 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
 }
-/* At phone width a setup page grows with its content and the window scrolls, as an iPhone setup screen does: no small
-   scroller inside the panel, and its buttons stack at full width, the primary on top, rather than wrapping apart. */
+/* At phone width a setup page grows with its content and the window scrolls, with no small scroller inside the panel. */
 @media (max-width: 400px) {
   .setup-flow { block-size: auto; overflow: visible; }
   .setup-flow .setup-body { overflow: visible; }
-  .setup-flow .setup-actions { flex-direction: column-reverse; align-items: stretch; }
+  .setup-flow .setup-actions { flex-direction: column; align-items: stretch; }
   .setup-flow .setup-actions > :is(button, .menu-anchor) { inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; }
   .setup-flow .setup-actions > .menu-anchor > .menu-trigger { inline-size: 100%; }
 }
@@ -3087,6 +3084,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
 }
 @media (max-width: 29.999em) {
+  .owner :is(.setup-actions, .footer-actions, dialog:not(.alert-panel) .sheet-actions) {
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+  }
+  .owner :is(.setup-actions, .footer-actions, dialog:not(.alert-panel) .sheet-actions) > :is(button, .action, .menu-anchor),
+  .owner :is(.setup-actions, .footer-actions) > .menu-anchor > .menu-trigger,
+  .owner .lock-card .setup-actions > button.primary {
+    inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; white-space: normal;
+  }
   .settings-form .text-rows:not(.stacked-rows) .owner-cell:has(> :is(button, .action, select, .menu-anchor)) {
     display: grid; grid-template-columns: minmax(0, 1fr);
   }
