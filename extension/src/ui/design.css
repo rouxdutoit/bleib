@@ -2822,6 +2822,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .review-split .request-card { inline-size: min(100%, var(--memory-detail-width)); justify-self: start; margin-inline: 0; }
 .review-split .split-detail .card:not(.empty-state) > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
 .review-split .split-detail .actions { justify-content: end; }
+.review-split .split-detail .actions > button:not(.pill-remove) {
+  min-block-size: var(--button-height); padding: var(--button-block-inset) var(--button-inline-inset);
+  font: var(--type-button); letter-spacing: var(--track-button);
+}
 .review-split .split-back { margin-block-end: var(--space-2); }
 .review-conflict-choice { min-inline-size: 0; border: 0; padding: 0; }
 .memory-comparison {

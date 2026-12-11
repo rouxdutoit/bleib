@@ -1987,6 +1987,8 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     const pane = card.parentElement;
     return Math.abs(card.getBoundingClientRect().left - pane.getBoundingClientRect().left - parseFloat(getComputedStyle(pane).paddingLeft)) < 1;
   }), 'sharing requests start at the Review detail inset');
+  assert.equal(await request.locator('.actions > button').first().evaluate(node => node.getBoundingClientRect().height), 36,
+    'Review actions use the standard capsule height');
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
