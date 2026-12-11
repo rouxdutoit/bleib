@@ -19,7 +19,8 @@ addEventListener('pagehide', stopWatchingAccent, { once: true });
 // Opened on its own (not in a page, not as bleib's window) it shows nothing and connects to nothing.
 const framed = window.top !== window;
 const send = (message: FromFrame) => { try { port?.postMessage(message); } catch { /* the ask is gone */ } };
-const port = framed || windowed ? chrome.runtime.connect({ name: privateAskPort }) : undefined;
+// The fragment was registered before this frame was inserted and is visible only to bleib's contexts.
+const port = framed || windowed ? chrome.runtime.connect({ name: privateAskPort + (windowed ? '' : location.hash) }) : undefined;
 
 let notice: Notice | undefined;
 let shownAt = Infinity;

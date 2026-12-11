@@ -547,7 +547,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
           scopedTicket(ticket, { ...target, href: sentHref })?.privateSave !== sha256(note) ||
           await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('stale');
       return privateAsk.mount(target, ticket, '', providers[site].name,
-        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], message.rtl === true, true);
+        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], message.rtl === true, message.nonce, true);
     }
     case 'working-rule-observe': {
       if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
@@ -653,7 +653,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (!item || typeof message.draft !== 'string' || item.draft !== sha256(message.draft)) return reply('stale');
       return privateAsk.open(target, message, providers[site].name);
     }
-    case 'private-ask-frame': privateAsk.expectFrame(target); return reply('ready');
+    case 'private-ask-frame': return reply(privateAsk.registerFrame(target, message.id, message.nonce) ? 'ready' : 'stale');
     case 'private-ask-window': return reply(await privateAsk.showWindow(target, message.id) ? 'opened' : 'stale');
     case 'private-ask-key': privateAsk.armed(target); return reply('ready');
     case 'private-ask-close': privateAsk.close(target.tab, typeof message.id === 'string' ? message.id : null); return reply('ready');
@@ -663,7 +663,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (message.accept && !await activeChat(target, 'chat-check', { accountCheck: true })) return reply('changed');
       return walletRequest({ action: 'always-offer', ticket: message.ticket, accept: message.accept }, target);
     }
-    // The message holding bleib's text was seen to go: its receipts now count as shared.
+    // The message holding bleib's text was seen to go. Record which details it still held.
     case 'composer-sent': {
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
       const wallet = sent ? await vault.ready() : undefined;

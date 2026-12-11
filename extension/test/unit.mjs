@@ -80,6 +80,61 @@ test('a provider-restored draft can offer everyday details only', async t => {
   assert.deepEqual(await restoredOffer(target, draft, result), { state: 'no_match' });
 });
 
+test('Private ask accepts only the registered frame once per registration', async t => {
+  const { privateAsks } = await bundle('private-ask-service');
+  const original = globalThis.chrome;
+  t.after(() => { globalThis.chrome = original; });
+  globalThis.chrome = { runtime: { id: 'bleib', getURL: page => 'chrome-extension://dynamic/' + page } };
+  const notices = [];
+  const service = privateAsks({
+    generation: () => 'fixture-generation',
+    tell: async (target, action) => { notices.push(action); },
+    firefox: false,
+  });
+  const target = { tab: 1, frameId: 0, href: 'https://example.test/chat', document: 'content', documentId: 'original', site: 'chatgpt' };
+  const nonce = 'a'.repeat(32);
+  const fresh = 'b'.repeat(32);
+  const opened = service.mount(target, 'ticket', 'draft', 'AI', [{ index: 0, kind: 'private', text: 'Synthetic detail', private: true }], false, nonce);
+  assert.equal(opened.state, 'ready');
+
+  function connect(fragment, { tab = target.tab, frameId = 2 } = {}) {
+    let message;
+    let disconnect;
+    const views = [];
+    const port = {
+      name: 'private-ask' + fragment,
+      sender: { id: 'bleib', tab: { id: tab }, frameId, url: 'chrome-extension://dynamic/private-ask.html' + fragment },
+      onMessage: { addListener(listener) { message = listener; } },
+      onDisconnect: { addListener(listener) { disconnect = listener; } },
+      postMessage(value) { views.push(value); },
+      disconnect() { this.closed = true; disconnect?.(); },
+    };
+    assert.equal(service.connect(port), true);
+    message?.({ type: 'ready' });
+    return { port, views };
+  }
+
+  for (const unregistered of [connect(''), connect('#' + fresh), connect('#' + nonce, { tab: 2 }), connect('#' + nonce, { frameId: 0 })]) {
+    assert.equal(unregistered.port.closed, true);
+    assert.deepEqual(unregistered.views, []);
+  }
+  assert.deepEqual(notices, []);
+  const paired = connect('#' + nonce);
+  assert.equal(paired.views[0].view.pills[0].text, 'Synthetic detail');
+  assert.equal(connect('#' + nonce).port.closed, true);
+  assert.equal(service.registerFrame(target, 'different ask', fresh), false);
+  assert.equal(service.registerFrame({ ...target, documentId: 'replacement' }, opened.value.id, fresh), false);
+  assert.equal(service.registerFrame(target, opened.value.id, fresh), true);
+  assert.equal(paired.port.closed, true);
+  assert.equal(connect('#' + nonce).port.closed, true);
+  const replacement = connect('#' + fresh);
+  assert.equal(replacement.views[0].type, 'view');
+  assert.deepEqual(notices, ['private-ask-paired', 'private-ask-paired']);
+  service.close(target.tab, opened.value.id);
+  assert.equal(replacement.port.closed, true);
+  assert.equal(connect('#' + fresh).port.closed, true);
+});
+
 test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
   assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');
   assert.equal(candidateFact('Ich wohne in Berlin'), 'Ich wohne in Berlin');

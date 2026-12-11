@@ -17,7 +17,7 @@ import { appendCardPill, cardPills, exactPill, noticeClose, pillRemove } from '.
 import { everydayAskReady, guardHost, watchEverydayAsk } from './ui/click-guard';
 import { compactLabel, shortLabel } from './short-label';
 import { categoryName, moreDetails, pill, shareCard, type AskExclusion } from './cards';
-import { privateAskFrame } from './private-ask-frame';
+import { privateAskFrame, privateAskNonce } from './private-ask-frame';
 import { privateSettle, type ButtonBox } from './private-ask-view';
 import { announcer, cardSentence } from './ui/announcer';
 import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar, toolbarControls } from './ask-toolbar';
@@ -165,7 +165,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     id: string;
     open: () => Promise<void>;
     close: () => void;
-    paired: () => void;
+    paired: (nonce: unknown) => void;
     fit: (height: number) => void;
     check: (button: ButtonBox | undefined, windowed: boolean) => Record<string, unknown>;
     released: (outcome: Reply, include: number[]) => Promise<boolean>;
@@ -187,6 +187,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   const request = (action: string, values: Record<string, unknown> = {}) =>
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
+  async function registerPrivateFrame(id: string, nonce = privateAskNonce()) {
+    return (await request('private-ask-frame', { id, nonce })).state === 'ready' ? nonce : undefined;
+  }
   async function openNoRoom() {
     if (privateSession) await privateSession.open();
     else await request('wallet');
@@ -457,8 +460,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
   }
 
-  // An add counts as shared only for the details its message still held when it went: a detail taken
-  // out with its × or edited away is left out, and an add taken out entirely never counts.
+  // Send updates the receipt only for the details still in the message. Every original detail stays in memory
+  // history because the page could already read it when it was added.
   function sentReceipts(editor: HTMLElement, text: string): SentReceipt[] {
     if (insertion?.editor !== editor) return [];
     return insertion.receipts.flatMap(receipt => {
@@ -772,19 +775,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const at = href;
     const site = destination(at)?.site;
     if (!site || !sameEditor(editor, at)) return;
-    const opened = await request('private-save-open', { ticket, note, kind, sentHref: sent.at, rtl: composerIsRtl(editor) });
+    const nonce = FIREFOX ? undefined : privateAskNonce();
+    const opened = await request('private-save-open', { ticket, note, kind, sentHref: sent.at, rtl: composerIsRtl(editor), nonce });
     if (opened.state !== 'ready') return;
     const { id, url } = opened.value as { id: string; url?: string };
     const close = () => { void request('private-ask-close', { id }); };
     if (!sameEditor(editor, at)) { void close(); return; }
     let paired = false;
     let fallback: HTMLElement | undefined;
-    const ask = FIREFOX ? undefined : privateAskFrame([{ index: 0, privateDetail: true }], providers[site].name, url,
+    const ask = nonce ? privateAskFrame([{ index: 0, privateDetail: true }], providers[site].name, url, nonce,
       () => ({ text: '', kind: 'private' }), () => {
         if (fallback?.isConnected) return;
         if (privateSession === session) privateSession = undefined;
         void close();
-      }, true);
+      }, true) : undefined;
     const dismiss = async () => {
       if (privateSession === session) privateSession = undefined;
       ask?.stop();
@@ -794,7 +798,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const session: PrivateSession = {
       id, close,
       async open() { await request('private-ask-window', { id }); },
-      paired() { paired = true; },
+      paired(source) { if (source === nonce) paired = true; },
       fit(height) { ask?.fit(height); positionBanner(); },
       check(button, windowed) {
         const shown = ask ? ask.card.isConnected || Boolean(windowed && fallback?.isConnected) : windowed;
@@ -1125,7 +1129,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // the ask) never leaves silence (LOOPFIX 8, P0): the everyday details are offered as always, with a way to share the
     // Private detail in bleib's own window.
     async function offerPrivate() {
-      const opened = await request('private-ask-open', { ticket, draft: expected, rtl: composerIsRtl(editor) });
+      let nonce = FIREFOX ? undefined : privateAskNonce();
+      const opened = await request('private-ask-open', { ticket, draft: expected, rtl: composerIsRtl(editor), nonce });
       await pauses.settled();
       const openedId = (opened.value as { id?: unknown } | undefined)?.id;
       if (activeOffer?.ticket !== ticket || !matches()) {
@@ -1145,17 +1150,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       let paired = false;
       // The everyday ask that stands in for a frame that never paired, while the Private detail waits in bleib's window.
       let fallback: HTMLElement | undefined;
-      const ask = FIREFOX ? undefined : privateAskFrame(pills, providers[site].name, url, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '', slot: item.slot }), () => {
+      const ask = nonce ? privateAskFrame(pills, providers[site].name, url, nonce, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '', slot: item.slot }), () => {
         if (fallback) return;
         if (privateSession === session) privateSession = undefined;
         void close();
-      });
+      }) : undefined;
       const session: PrivateSession = {
         id, close,
         async open() {
           if ((await request('private-ask-window', { id })).state !== 'opened') await request('wallet');
         },
-        paired() { paired = true; },
+        paired(source) { if (source === nonce) paired = true; },
         fit(height) { ask?.fit(height); positionBanner(); },
         check(button, windowed) {
           const shown = ask ? fallback?.isConnected ?? ask.card.isConnected : windowed;
@@ -1198,9 +1203,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           } else {
             // The same notice says it's done and stays, as the Added tell does, until Send or the next edit.
             ask.done();
-            ask.moveTo(tells.region, () => { void request('private-ask-frame'); });
+            const moved = await ask.moveTo(tells.region, async () => {
+              const fresh = await registerPrivateFrame(id);
+              return privateSession === session ? fresh : undefined;
+            });
+            if (privateSession !== session) return true;
             controls.replaceChildren();
-            showRoutineTell(ask.card, undefined, true);
+            if (moved) showRoutineTell(ask.card, undefined, true);
+            else {
+              ask.stop();
+              privateSession = undefined;
+              showRoutineTell(addedTell(include), undefined, true);
+              void close();
+            }
           }
           positionControls();
           void tipActionPerformed('chat-added');
@@ -1251,13 +1266,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren(ask.card);
       positionBanner();
       // Paired, or loaded once more from this script's own address, or else the everyday ask with bleib's window.
+      const waiting = () => privateSession === session && activeOffer?.ticket === ticket && matches();
       for (const again of [true, false]) {
         await new Promise(resolve => { setTimeout(resolve, privatePairing); });
-        if (paired || privateSession !== session || activeOffer?.ticket !== ticket || !matches()) return;
+        if (paired || !waiting()) return;
         if (!again) break;
-        await request('private-ask-frame');
+        nonce = privateAskNonce();
+        const fresh = await registerPrivateFrame(id, nonce);
+        if (!waiting()) return;
+        if (!fresh) break;
         ask.raise(host);
-        ask.retry();
+        ask.retry(fresh);
       }
       ask.stop();
       ask.card.remove();
@@ -1833,7 +1852,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (typeof message?.action === 'string' && message.action.startsWith('private-ask-')) {
         const session = privateSession;
         if (!session || message.id !== session.id || !matchesChat(message, documentKey)) return respond({ ok: false });
-        if (message.action === 'private-ask-paired') { session.paired(); return respond({ ok: true }); }
+        if (message.action === 'private-ask-paired') { session.paired(message.nonce); return respond({ ok: true }); }
         if (message.action === 'private-ask-size') {
           if (typeof message.height === 'number') session.fit(message.height);
           return respond({ ok: true });

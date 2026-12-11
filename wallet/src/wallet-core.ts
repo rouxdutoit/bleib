@@ -2219,7 +2219,8 @@ export class WalletCore {
     return this.owner(async store => {
       await this.migrateSlots(store, 32);
       this.startSlotMigration(store);
-      const activity = this.memoryActivity(store);
+      // A receipt can document exposure before Send, even when the insertion could not be confirmed.
+      const activity = this.memoryActivity(store.receipts.values());
       const agents = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked &&
         this.isAutomatic(store, agent, this.now()) && this.hasReleasedTo(store, agent.id));
       return [...store.entries.values()].filter(entry => !entry.supersededBy).map(entry => {
@@ -2256,9 +2257,9 @@ export class WalletCore {
     }, authorize);
   }
 
-  private memoryActivity(store: Store) {
+  private memoryActivity(receipts: Iterable<Receipt>) {
     const activity = new Map<string, string>();
-    for (const receipt of this.sharedReceipts(store)) for (const { id } of receipt.entries) {
+    for (const receipt of receipts) for (const { id } of receipt.entries) {
       if (receipt.time > (activity.get(id) ?? '')) activity.set(id, receipt.time);
     }
     return activity;
@@ -2277,8 +2278,13 @@ export class WalletCore {
       const origin = (metadata.source as { origin?: string } | undefined)?.origin;
       const source = (metadata.x_import as { format?: string } | undefined)?.format ??
         (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
-      const history = this.sharedReceipts(store).filter(receipt => receipt.entries.some(ref => ref.id === id))
-        .slice(-3).reverse().map(({ time, agent, receipt_id }) => ({ time, agent, id: receipt_id }));
+      const history = [...store.receipts.values()].reverse().filter(receipt => receipt.entries.some(ref => ref.id === id))
+        .map(receipt => {
+          const { time, agent, receipt_id, insertion, sent_entries } = this.activityReceipt(receipt, store);
+          // A partial Send leaves draft exposure for details removed before the message went.
+          const omitted = sent_entries && !receipt.entries.some((ref, index) => ref.id === id && sent_entries.includes(index));
+          return { time, agent, id: receipt_id, insertion: omitted ? 'unsent' as const : insertion };
+        });
       const always = !!await alwaysAddCandidate(store, entry, now);
       const rows = this.siteAgents(store, entry).map(agent => ({ agent, row: {
         id: agent.id, name: agent.name,
@@ -2442,7 +2448,7 @@ export class WalletCore {
   }
 
   private async findTidyMemories(store: Store, now: number) {
-    const activity = this.memoryActivity(store);
+    const activity = this.memoryActivity(this.sharedReceipts(store));
     const rows = [];
     for (const entry of [...store.entries.values()].reverse().filter(item => !item.supersededBy).slice(0, 200)) {
       const { body, metadata } = splitMarkdown(await store.readEntry(entry));
@@ -2782,8 +2788,7 @@ export class WalletCore {
     return [...store.receipts.values()].filter(receipt => !receipt.browser_write || store.insertedBrowserReceipts.has(receipt.receipt_id));
   }
 
-  // What an AI actually received: a composer receipt counts once its message was sent, and only for the details still
-  // in it. Counts, Used and Shared with read this, never a draft that was not sent.
+  // The weekly summary counts direct releases and observed sends here. Draft exposure has its own weekly totals.
   private sharedReceipts(store: Store) {
     return [...store.receipts.values()].flatMap(receipt => {
       if (!receipt.browser_write) return [receipt];

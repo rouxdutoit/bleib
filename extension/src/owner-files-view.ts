@@ -11,7 +11,7 @@ import { sharedLabels } from './receipt-labels';
 import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
 import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
-import { formatDate, formatDateTime } from './memory-library-copy';
+import { formatDate, formatDateTime, receiptStateLabel } from './memory-library-copy';
 import { menuButton } from './ui/menu';
 import { reviewQueue } from './ui/review-queue';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -304,15 +304,6 @@ function receiptDestination({ copy }: OwnerView, entry: Receipt) {
   return [entry.provider ?? entry.destination, entry.model, entry.destination_host, evidence].filter(Boolean).join(' · ');
 }
 
-// A draft add counts as shared only once its message is sent; until then the receipt says so.
-function receiptState({ language }: OwnerView, entry: ActivityReceipt) {
-  const t = (en: string, de: string) => language === 'de' ? de : en;
-  if (entry.insertion === 'unconfirmed') return t('Insertion not confirmed', 'Einfügen nicht bestätigt');
-  if (entry.insertion === 'unsent') return t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet');
-  if (entry.insertion === 'sent') return entry.browser_share_mode === 'automatic' ? t('Added automatically · sent', 'Automatisch hinzugefügt · gesendet')
-    : t('Sent with your message', 'Mit deiner Nachricht gesendet');
-}
-
 function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const { copy, language } = view;
   const t = (en: string, de: string) => language === 'de' ? de : en;
@@ -342,7 +333,8 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
   const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...working] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]), 'stacked');
-  const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
+  const state = receiptStateLabel(language, entry.insertion, entry.browser_share_mode === 'automatic');
+  const disclosed = state ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
     : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);
   card.append(head, fields,
     ...(entry.content ? [element('h3', disclosed)] : []), ...sharedDetails(view, entry), withheld,

@@ -183,18 +183,33 @@ export async function checkPrivateAskLeaks(build) {
     assert.doesNotMatch(await editor.innerText(), /asthma/u, 'a page message shared the Private detail');
     assert.deepEqual(await page.evaluate(() => window.heard), [], 'bleib posted something to the page');
 
-    // A frame the page loads itself, at the address bleib's frame has, is given nothing.
-    await page.evaluate(url => {
-      const decoy = document.createElement('iframe');
-      decoy.id = 'decoy-frame';
-      decoy.src = url;
-      document.body.append(decoy);
-    }, frame.url());
-    await delay(1500);
-    const decoy = page.frames().find(item => item !== frame && /private-ask\.html/u.test(item.url()));
-    if (decoy) assert.equal(await decoy.locator('body').innerText().catch(() => ''), '', 'a frame the page made was given the ask');
-    assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu, 'a frame the page made took bleib’s ask away');
-    await page.evaluate(() => document.getElementById('decoy-frame').remove());
+    const address = new URL(await (await frame.frameElement()).getAttribute('src'));
+    assert.match(address.hash, /^#[a-f0-9]{32}$/u);
+    assert.deepEqual(await page.evaluate(() => {
+      const host = document.querySelector('html > div[popover]');
+      return { openShadow: !!host.shadowRoot, visibleFrame: !!document.querySelector('.private-ask-frame') };
+    }), { openShadow: false, visibleFrame: false });
+    // Playwright reads the consumed fragment from bleib's frame for the replay case.
+    for (const fragment of ['', '#' + '0'.repeat(32), address.hash]) {
+      const url = new URL(address);
+      url.hash = fragment;
+      const attached = page.waitForEvent('frameattached');
+      await page.evaluate(href => {
+        const sibling = document.createElement('iframe');
+        sibling.id = 'unregistered-frame';
+        sibling.src = href;
+        document.body.append(sibling);
+      }, url.href);
+      const sibling = await attached;
+      await sibling.waitForURL(loaded => loaded.protocol === 'chrome-extension:' &&
+        loaded.pathname === url.pathname && loaded.hash === url.hash, { timeout: 5000 });
+      await sibling.waitForLoadState();
+      await delay(350);
+      assert.equal(await sibling.getByRole('button', { name: 'Share', exact: true }).count(), 0);
+      assert.equal(await sibling.locator('body').innerText(), '', 'an unregistered frame was given the ask');
+      await page.locator('#unregistered-frame').evaluate(node => node.remove());
+    }
+    assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu, 'another frame replaced bleib’s ask');
 
     // The same Private detail picked at the empty composer, with words two and a half times as long, at a phone's width, in a bleib of their own:
     // bleib's frame and layer keep exactly the same size, so the size tells the page nothing about the words.
@@ -289,7 +304,7 @@ export async function checkPrivateUnpaired(build) {
     // The frame loads, but the worker never pairs with it, as on the real-site run's first session.
     const worker = s.context.serviceWorkers().find(item => item.url().startsWith(s.base));
     await worker.evaluate(() => chrome.runtime.onConnect.addListener(port => {
-      if (port.name === 'private-ask' && !port.sender?.url?.endsWith('?window')) port.disconnect();
+      if (port.name.startsWith('private-ask#')) port.disconnect();
     }));
     await editor.pressSequentially(hike);
     const waiting = await waitFor(async () => {

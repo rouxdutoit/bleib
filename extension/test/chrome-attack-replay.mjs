@@ -29,7 +29,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { session } from './chrome-loop5.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
-import { askFrame, centreOf, privateSettle, shareName } from './private-ask-helpers.mjs';
+import { askFrame, centreOf, privateFrameUrl, privateSettle, shareName } from './private-ask-helpers.mjs';
 
 const asthma = 'I have asthma.';           // synthetic Private detail; never real data
 const hike = 'Plan a hike for this weekend.';   // a draft the health memory fits, as the private-ask suite uses
@@ -168,7 +168,7 @@ async function routeRestoredDraft(s) {
     }, hike);
     // A Private ask raised from page-written text is the E-02 leak: the page picked the topic with no typing.
     const framed = await waitFor(async () => {
-      const frame = page.frames().find(item => /\/private-ask\.html$/u.test(item.url()));
+      const frame = page.frames().find(item => privateFrameUrl.test(item.url()));
       return frame && await frame.locator('.private-notice').count() ? frame : undefined;
     }, 'no restored private ask', 7000).catch(() => undefined);
     if (!framed) return false;
