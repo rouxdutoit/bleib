@@ -403,7 +403,10 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   if (!exact || exact.border !== '0px' || exact.field || !/rgba\(0, 0, 0, 0\)|transparent/u.test(exact.background)) {
     issues.push('the exact text is drawn as a field: ' + JSON.stringify(exact));
   }
-  await card.locator('.receipt-disclosure').last().locator('summary').press('Enter');
+  const details = card.locator('.receipt-disclosure').last().locator('summary');
+  await details.press('Enter');
+  assert.equal(await details.evaluate(node => node.matches(':focus-visible')), true);
+  await details.evaluate(node => node.blur());
   assertReceiptGeometry(await receiptGeometry(card));
   await page.setViewportSize({ width: 360, height: 800 });
   assertReceiptGeometry(await receiptGeometry(card));
@@ -463,7 +466,12 @@ async function switchesIn(page, scope, where, key) {
     const was = await target.isChecked();
     flipped++;
     const ink = async () => {
-      const value = await target.evaluate(switchInk);
+      let value = await target.evaluate(switchInk);
+      // The working-rule detail can redraw the switch while Chrome is reading its computed colors.
+      for (let attempt = 0; attempt < 5 && !value.fill; attempt++) {
+        await delay(100);
+        value = await target.evaluate(switchInk);
+      }
       if (value.fill !== value.accent || value.knob !== value.knobColour || (value.knobOnFill < 3 || value.state < 3))
         problems.push(`${where} “${name}” on is not ${value.onCard ? 'notice ink with a 3:1 knob' : 'the accent with a 3:1 knob'}: ${JSON.stringify(value)}`);
     };
