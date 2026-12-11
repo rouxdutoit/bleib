@@ -3084,11 +3084,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
 }
 @media (max-width: 29.999em) {
-  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, dialog:not(.alert-panel) .sheet-actions) {
+  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) {
     display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
   }
-  .owner .empty-state > .actions { inline-size: 100%; }
-  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, dialog:not(.alert-panel) .sheet-actions) > :is(button, .action, .menu-anchor),
+  .owner :is(.empty-state > .actions, .review-split .split-detail .actions:has(> button + button)) { inline-size: 100%; }
+  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) > :is(button, .action, .menu-anchor),
   .owner :is(.setup-actions, .footer-actions) > .menu-anchor > .menu-trigger,
   .owner .lock-card .setup-actions > button.primary {
     inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; white-space: normal;

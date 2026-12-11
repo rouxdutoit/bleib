@@ -1982,6 +1982,14 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await chocolate().click();
   await duplicate.waitFor();
   assert.equal(await duplicate.locator('h2').first().textContent(), de ? 'Doppelte Erinnerungen' : 'Duplicate memories');
+  await sized(page, 360, 'light');
+  assert.ok(await duplicate.locator('.actions').evaluate(actions => {
+    const bounds = actions.getBoundingClientRect();
+    const controls = [...actions.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect());
+    return controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
+      (index === 0 || box.top >= controls[index - 1].bottom));
+  }), 'compact Review actions are full width in reading order');
+  await sized(page, 1280, 'light');
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? '2 Objekte zusammenführen' : 'Merge 2 Items', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
