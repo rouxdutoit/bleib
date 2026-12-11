@@ -151,6 +151,10 @@ describe.skipIf(process.platform !== 'linux')('bleib doctor', () => {
     expect((await doctorLines()).stdout).toContain('unreadable or invalid. Run bleib connect claude-code --rotate-key.');
     expect((await run(['connect', 'claude-code', '--rotate-key'])).code).toBe(0);
     expect((await doctorLines()).code).toBe(0);
+    await chmod(key, 0o000);
+    expect((await doctorLines()).stdout).toContain('unreadable or invalid. Run bleib connect claude-code --rotate-key.');
+    expect((await run(['connect', 'claude-code', '--rotate-key'])).code).toBe(0);
+    expect((await doctorLines()).code).toBe(0);
   });
 
   it('names uninstall for an orphaned registration and explains malformed JSON needs a first step', async () => {
