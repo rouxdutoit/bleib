@@ -1951,6 +1951,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.locator('.review-split .memory-choice').first().waitFor();
   await photo('review');
   await nav(t.owner.requests).click();
+  const request = page.locator('.review-split .split-detail .request-card');
+  assert.ok(await request.evaluate(card => {
+    const pane = card.parentElement;
+    return Math.abs(card.getBoundingClientRect().left - pane.getBoundingClientRect().left - parseFloat(getComputedStyle(pane).paddingLeft)) < 1;
+  }), 'sharing requests start at the Review detail inset');
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');

@@ -2828,6 +2828,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-2); overflow: auto; }
 .review-split .split-detail { padding: var(--panel-inset) var(--window-gutter); }
 .review-split .split-detail > .card { max-inline-size: var(--memory-detail-width); padding: 0; }
+.owner .review-split .request-card { inline-size: min(100%, var(--memory-detail-width)); justify-self: start; margin-inline: 0; }
 .review-split .split-detail .card:not(.empty-state) > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
 .review-split .split-detail .actions { justify-content: end; }
 .review-split .split-back { margin-block-end: var(--space-2); }
