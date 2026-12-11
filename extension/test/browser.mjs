@@ -411,6 +411,9 @@ async function browserOptionsRoute(t, locale) {
   const existing = ownerTab;
   await existing.goto(base + '/owner.html#your');
   await unlockOwner(existing, t);
+  for (const page of context.pages()) {
+    if (page !== existing && page.url().startsWith(base + '/owner.html')) await page.close();
+  }
   await existing.evaluate(() => chrome.runtime.openOptionsPage());
   await existing.waitForURL(/\/owner\.html#settings$/u);
   await existing.locator('.settings-form').waitFor();
