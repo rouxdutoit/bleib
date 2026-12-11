@@ -20,12 +20,13 @@ bleib is a free, open source wallet for what your AIs know about you. Your notes
 
 ## Try it
 
+Open and set up bleib in the browser extension. After the CLI package is published, install it with:
+
 ```sh
 npm install --global @bleib/wallet
-bleib init --recovery-kit /path/to/private-storage/bleib-recovery.txt
 ```
 
-Then follow [`wallet/README.md`](wallet/README.md) and the [client setup guide](wallet/docs/setup.md) for Claude Desktop, Claude Code, OpenClaw, Hermes and Cursor.
+Then follow the [`wallet/README.md`](wallet/README.md) to connect Claude Code, Codex CLI or another supported AI app to your browser wallet.
 
 ## How it's built
 

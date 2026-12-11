@@ -62,7 +62,7 @@ async function desktopRequest(home: string, input: z.infer<typeof request>) {
 
 export async function desktopView(home: string) {
   const resources = process.env.BLEIB_DESKTOP_RESOURCES;
-  if (!resources || !isAbsolute(resources)) throw new UserError('Open the installed bleib desktop app.');
+  if (!resources || !isAbsolute(resources)) throw new UserError('The bleib desktop app isn’t available yet; open bleib in the browser extension.');
   const page = join(resources, 'owner', 'owner.html');
   const child = process.platform === 'darwin'
     ? spawn(join(resources, 'bleib-owner'), [page], { stdio: ['pipe', 'pipe', 'ignore'] })

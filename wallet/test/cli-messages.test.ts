@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { UserError } from '../src/domain.js';
 import { ownerError } from '../src/native-host.js';
 import { Wallet } from '../src/wallet.js';
+import { prepareKit } from '../src/store.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const catchAll = 'could not complete that command';
@@ -22,7 +23,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 function run(args: string[], extra: NodeJS.ProcessEnv = {}) {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config') };
-  for (const name of ['BLEIB_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'LC_ALL', 'LC_MESSAGES', 'LANG']) delete env[name];
+  for (const name of ['BLEIB_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'LC_ALL', 'LC_MESSAGES', 'LANG', 'BLEIB_DESKTOP_RESOURCES']) delete env[name];
   Object.assign(env, extra);
   return new Promise<{ stdout: string; stderr: string; code: number }>(resolve => {
     execFile(process.execPath, [cli, ...args], { env, cwd: root, timeout: 30_000 },
@@ -52,6 +53,38 @@ it.each([
   expect(result.stdout).toBe('');
   // Nothing was written, not even the connector folder.
   expect(await readdir(home)).toEqual([]);
+});
+
+it.skipIf(process.platform !== 'linux')('bleib ui points to the extension when desktop resources are missing', async () => {
+  const phrase = 'synthetic test passphrase';
+  const setup = await prepareKit(join(home, '.bleib'), join(root, 'kit.txt'));
+  await setup.confirm(setup.word, phrase);
+  const preload = join(root, 'mock-dialog.cjs');
+  await writeFile(preload, `
+    const childProcess = require('node:child_process');
+    const { EventEmitter } = require('node:events');
+    const { PassThrough } = require('node:stream');
+    const spawn = childProcess.spawn;
+    childProcess.spawn = function (executable, args, options) {
+      if (executable !== '/usr/bin/zenity') return spawn.call(this, executable, args, options);
+      const child = new EventEmitter();
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      process.nextTick(() => {
+        if (args.includes('--entry')) child.stdout.write('synthetic test passphrase\\n');
+        if (args.includes('--error')) process.stderr.write(args[args.indexOf('--text') + 1] + '\\n');
+        child.stdout.end();
+        child.stderr.end();
+        child.emit('close', args.includes('--question') ? 1 : 0);
+      });
+      return child;
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  const result = await run(['ui'], { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require=${preload}`.trim() });
+  expect(result).toEqual({ code: 1, stdout: '',
+    stderr: 'The bleib desktop app isn’t available yet; open bleib in the browser extension.\n' });
 });
 
 it('names a missing recovery-kit folder and a kit inside the bleib folder', async () => {
