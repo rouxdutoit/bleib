@@ -14,7 +14,7 @@ const chat = {
   chatgpt: `<form data-type="unified-composer">
 <div class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-composer-markdown="" data-placeholder="Ask anything"><p><br></p></div>${send('submit')}<button type="button" data-testid="stop-button" aria-label="Stop streaming" class="stop-idle"></button></form>`,
   claude: `<fieldset aria-label="Draft">
-<div class="tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
+<div class="tiptap ProseMirror" contenteditable="true" translate="no" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
   gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask Gemini"><p><br></p></div>${send('button', true)}</rich-textarea>`,
 };
 const keyedInput = hasMetadata => `
@@ -244,22 +244,49 @@ document.addEventListener('click', event => {
 });
 const historyPanel = document.querySelector('.history');
 if (historyPanel) historyPanel.scrollTop = historyPanel.scrollHeight;
+const site = ${JSON.stringify(site)};
+const receiptJourney = new URLSearchParams(location.search).has('receiptJourney');
+if (site === 'claude') {
+  // Claude reconciles insertLineBreak to a paragraph boundary in its editor model.
+  document.addEventListener('input', event => {
+    if (event.inputType !== 'insertLineBreak' || !event.target.matches('.tiptap.ProseMirror')) return;
+    const br = event.target.querySelector('p > br');
+    if (!br) return;
+    const first = br.parentElement;
+    const tail = document.createRange();
+    tail.setStartAfter(br);
+    tail.setEnd(first, first.childNodes.length);
+    const next = document.createElement('p');
+    next.append(tail.extractContents());
+    if (!next.textContent && !next.firstChild) next.append(document.createElement('br'));
+    br.remove();
+    first.after(next);
+    getSelection().collapse(next, 0);
+  });
+  if (receiptJourney) document.addEventListener('keydown', event => {
+    if (!event.isTrusted || event.key !== 'Enter' || event.shiftKey || !event.target.matches('.tiptap.ProseMirror')) return;
+    event.preventDefault();
+    submitDraft(event.target, 'user-enter');
+    history.pushState({}, '', '/claude/chat/receipt-fixture');
+  });
+}
 document.addEventListener('click', event => {
   const send = event.target.closest('#provider-send');
   if (!send) return;
   event.preventDefault();
   const editor = send.parentElement.querySelector('[contenteditable], textarea');
-  if (editor) {
-    if (editor instanceof HTMLTextAreaElement) editor.value = '';
-    else editor.replaceChildren();
-    editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  }
   // A person's own click is trusted; bleib clicking Send for them would not be.
-  window.events.push({ type: event.isTrusted ? 'user-send' : 'script-send' });
+  if (editor) submitDraft(editor, event.isTrusted ? 'user-send' : 'script-send');
 });
+function submitDraft(editor, type) {
+  const value = editor.value ?? editor.innerText;
+  if (editor instanceof HTMLTextAreaElement) editor.value = '';
+  else editor.replaceChildren();
+  editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  window.events.push(receiptJourney ? { type, value } : { type });
+}
 // The AI's reply to what was sent, as its page writes it: a new reply turn whose code block streams in, marked as writing
 // until it is done. 'where' puts the block somewhere else instead, for the checks that it is never read there.
-const site = ${JSON.stringify(site)};
 const turns = ${JSON.stringify(turns[site] ?? null)};
 window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamMs = 600 } = {}) => {
   const pre = document.createElement('pre');

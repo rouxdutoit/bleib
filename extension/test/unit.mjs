@@ -589,7 +589,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   editor.value = 'Plan a flight\nwith a window seat';
   const original = editor.value;
   const prefix = 'About me: aisle seats\n';
-  assert.equal(prependDraft(editor, original, prefix, root), true);
+  assert.equal(prependDraft(editor, original, prefix, root), prefix);
   assert.equal(editor.value, prefix + original);
   editor.value += ' please';
   assert.equal(undoPrefix(editor, original, prefix, root), false);

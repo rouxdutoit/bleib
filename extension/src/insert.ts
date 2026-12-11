@@ -78,16 +78,40 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     const parts = prefix.split('\n');
     for (let index = 0; index < parts.length; index++) {
       if (parts[index] && (!authorized() || !root.execCommand('insertText', false, parts[index]))) return false;
-      if (index < parts.length - 1 && !root.execCommand('insertLineBreak', false)) return false;
+      if (index < parts.length - 1 && (!authorized() || !root.execCommand('insertLineBreak', false))) return false;
     }
     range.selectNodeContents(editor);
     range.collapse(false);
     selection?.removeAllRanges();
     selection?.addRange(range);
   }
-  const result = draft(editor);
+  return authorized() ? confirmedPrefix(editor, expected, prefix) : false;
+}
+
+export function confirmedPrefix(editor: HTMLElement, expected: string, prefix: string) {
+  if (!editor.isConnected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+  const result = modelEditor(editor) ? modelDraft(editor) : draft(editor);
+  if (result === undefined) return false;
+  if (result === prefix + expected) return prefix;
   // In an empty editor the closing line break is drawn as a second, empty line.
-  return result === prefix + expected || !expected && prefix.endsWith('\n') && result === prefix + '\n';
+  if (!expected && prefix.endsWith('\n') && result === prefix + '\n') return result;
+  return paragraphPrefix(editor, expected, prefix, result);
+}
+
+function paragraphPrefix(editor: HTMLElement, expected: string, prefix: string, result: string) {
+  if (!editor.matches('.ProseMirror[contenteditable], [contenteditable][translate="no"]')) return false;
+  // Claude's ProseMirror puts the inserted line in its own paragraph. innerText reads the boundary as two newlines.
+  if (!expected) {
+    const lines = prefix.split('\n');
+    const paragraphs = [...editor.childNodes];
+    return result === lines.join('\n\n') && paragraphs.length === lines.length &&
+      paragraphs.every((node, index) => node instanceof HTMLParagraphElement && node.innerText === lines[index]) ? result : false;
+  }
+  const joined = prefix + '\n';
+  if (!prefix.endsWith('\n') || result !== joined + expected) return false;
+  const first = editor.firstChild;
+  return first instanceof HTMLParagraphElement && first.nextSibling instanceof HTMLParagraphElement &&
+    first.innerText === prefix.slice(0, -1) ? joined : false;
 }
 
 export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
@@ -215,7 +239,7 @@ export async function prependDraftSettled(editor: HTMLElement, expected: string,
   authorized = () => true) {
   if (!modelEditor(editor)) return prependDraft(editor, expected, prefix, root, authorized);
   if (/\r/u.test(prefix)) return false;
-  return modelEdit(editor, expected, 0, 0, prefix, prefix, root, authorized);
+  return await modelEdit(editor, expected, 0, 0, prefix, prefix, root, authorized) ? prefix : false;
 }
 
 export async function undoPrefixSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,

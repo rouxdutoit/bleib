@@ -16,6 +16,7 @@ import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
+import { checkEverydayReceipts, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -50,7 +51,11 @@ function serve() {
   const server = createServer((request, response) => {
     const url = new URL(request.url, origin);
     const site = url.pathname.split('/')[1];
-    const label = memorySwitchLabels[site][0];
+    const label = memorySwitchLabels[site]?.[0];
+    if (!label) {
+      response.writeHead(404).end();
+      return;
+    }
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(fixture(url).replace('</main>', `${markers[site] ?? ''}<script>
   const refresh = () => {
@@ -1437,7 +1442,31 @@ async function checkClaudeKeys({ context, owner }) {
   results.push(...checks.map(label => 'Keyed input: ' + label));
 }
 
+async function claudeReceipts({ context, owner, base, call }) {
+  const read = async () => receiptList(await call({ action: 'receipts' }))[0];
+  const open = (site, query) => chat(context, site, query);
+  const undone = await open('claude', receiptQuery);
+  await confirmedUndo(undone, 'What should I cook tonight?', read);
+  await undone.close();
+  await checkEverydayReceipts(open, read, 'What should I cook tonight?', 'I am vegetarian.');
+
+  const previous = (await read()).receipt_id;
+  const page = await open('claude', receiptQuery);
+  const question = 'Plan a weekend in Lisbon';
+  await page.getByRole('textbox', { name: 'Message' }).pressSequentially(question, { delay: 15 });
+  await pressShare(page);
+  await confirmedSend(page, 'claude', question, 'I prefer aisle seats. I am vegetarian.', previous, read);
+  await page.close();
+
+  await owner.goto(base + '/owner.html#receipts');
+  await owner.locator('.activity-inspector .split-list .memory-choice').filter({ hasText: 'Claude' }).first().click();
+  await owner.locator('.receipt-card').getByText('Sent with your message', { exact: true }).waitFor();
+  results.push('Claude receipts: Private Share and everyday Add count after Enter, later typing stays tracked, Undo restores the draft, and a page rewrite stays unconfirmed. ChatGPT and Gemini sends still count.');
+}
+
 const checks = {
+  'claude-receipts': { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food'],
+    ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: claudeReceipts },
   'claude-keys': { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkClaudeKeys },
   'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
     memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
