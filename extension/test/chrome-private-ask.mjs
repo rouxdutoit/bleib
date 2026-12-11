@@ -130,6 +130,17 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
     await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
       'the full Private name did not return when it fit');
     assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the full label is clipped');
+    const zoom = factor => s.owner.evaluate(async ({ href, factor }) => {
+      const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+      if (tab?.id === undefined) throw new Error('The fixture chat tab was not found');
+      await chrome.tabs.setZoom(tab.id, factor);
+    }, { href: page.url(), factor });
+    await zoom(2);
+    await waitFor(async () => await privateLabel.evaluate(node => node.checkVisibility() && node.scrollWidth <= node.clientWidth),
+      'the Private label is clipped at 200% browser zoom');
+    await zoom(1);
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
+      'the full Private label did not return after zoom');
     await page.emulateMedia({ colorScheme: 'dark' });
     await delay(300);
     palette(await look(frame), true);
