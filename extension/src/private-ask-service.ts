@@ -7,8 +7,7 @@ import { privateAskPage, privateAskPort, type ButtonBox, type FramePill, type Fr
 // Private detail; bleib's own frame on that tab then connects, and only it gets the words, from the wallet, here. Share
 // arrives only from that frame (the content script can never share a Private detail: background.ts refuses its
 // 'private' choice), and goes ahead only once the content script confirms the frame has sat still, uncovered and drawn
-// as it is, for the settle time. In Firefox, which can't see through the page's styling from inside the frame, a frame
-// the content script finds covered, transparent, filtered or transformed hands the question to bleib's own window.
+// as it is, for the settle time. Firefox presents the ask in bleib's own window.
 
 export type AskTarget = { tab: number; href: string; document: string; recipient?: string; documentId?: string; site: string };
 type Ask = {
@@ -31,7 +30,7 @@ type Deps = {
 const page = () => chrome.runtime.getURL(privateAskPage);
 // bleib's own window is an extension page, not a frame on the AI's page: it opens at the extension's fixed address, which
 // stays right even when the per-session address a page must use (use_dynamic_url) does not reach the page.
-const windowPage = () => new URL(privateAskPage + '?window', self.location.origin).href;
+const windowPage = () => new URL(privateAskPage + '?window', self.location.href).href;
 const isKind = (kind: string): kind is Kind => (kinds as readonly string[]).includes(kind);
 
 export function privateAsks(deps: Deps) {
@@ -39,6 +38,7 @@ export function privateAsks(deps: Deps) {
 
   const post = (port: chrome.runtime.Port | undefined, message: ToFrame) => { try { port?.postMessage(message); } catch { /* gone */ } };
   const current = (ask: Ask) => asks.get(ask.target.tab) === ask && deps.generation() === ask.generation;
+  const tell = (ask: Ask, action: string, fields?: Record<string, unknown>) => deps.tell(ask.target, action, { ...fields, id: ask.id });
   const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills, save: ask.save });
   const showAll = (ask: Ask) => {
     if (!current(ask)) return;
@@ -73,14 +73,14 @@ export function privateAsks(deps: Deps) {
       ? { index, kind, text, slot, private: true, category: isKind(kind) ? memoryCategory({ kind, title: text, slot: slot as never }) : 'private' }
       : { index, kind, text, slot });
     const id = crypto.randomUUID();
-    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: true, save });
-    return { state: 'ready', value: { url: page(), id } };
+    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', expectFrame: !deps.firefox, save });
+    return { state: 'ready', value: { id, ...(!deps.firefox && { url: page() }) } };
   }
 
   // The content script is about to put the frame on the page again (it moved): the next frame from this tab is it.
   function expectFrame(target: AskTarget) {
     const ask = asks.get(target.tab);
-    if (ask && same(ask.target, target)) ask.expectFrame = true;
+    if (!deps.firefox && ask && same(ask.target, target)) ask.expectFrame = true;
   }
 
   const same = (a: AskTarget, b: AskTarget) => a.href === b.href && a.document === b.document && a.recipient === b.recipient;
@@ -95,22 +95,17 @@ export function privateAsks(deps: Deps) {
     const viaWindow = from === ask.window?.port;
     ask.state = 'sharing';
     try {
-      const check = await deps.tell(ask.target, 'private-ask-check', { button, window: viaWindow }) as Check | undefined;
+      const check = await tell(ask, 'private-ask-check', { button, window: viaWindow }) as Check | undefined;
       if (!current(ask)) return;
       if (!check?.ok || typeof check.draft !== 'string') { ask.state = 'ask'; return; }
-      if (!viaWindow && !check.steady) { ask.state = 'ask'; post(from, { type: 'reask' }); return; }
-      if (!viaWindow && (!check.clear || !check.drawn)) {
-        ask.state = 'ask';
-        // Chrome sees the frame's own visibility (IntersectionObserver v2) and asks again; Firefox can't, so a frame the
-        // page has tampered with hands the question to bleib's own window.
-        if (deps.firefox && check.steady) await openWindow(ask);
-        else post(from, { type: 'reask' });
+      if (!viaWindow && (!check.steady || !check.clear || !check.drawn)) {
+        post(from, { type: 'reask' });
         return;
       }
       const include = ask.pills.map(item => item.index);
       const outcome = ask.save ? { state: 'confirm_save' } : await deps.release(ask.target, ask.ticket, include, check.draft);
       if (!current(ask)) return;
-      const inserted = await deps.tell(ask.target, 'private-ask-released', { outcome, include });
+      const inserted = await tell(ask, 'private-ask-released', { outcome, include });
       if (!current(ask)) return;
       if (ask.save && inserted?.ok !== true) { post(from, { type: 'reask' }); return; }
       if (ask.save || inserted?.ok !== true) { close(ask.target.tab); return; }
@@ -128,23 +123,34 @@ export function privateAsks(deps: Deps) {
       if (ask.window.id !== undefined) await chrome.windows.update(ask.window.id, { focused: true }).catch(() => {});
       return;
     }
-    ask.window = {};
-    const created = await chrome.windows.create({ url: windowPage(), type: 'popup', width: 420, height: 220, focused: true }).catch(() => undefined);
-    if (!created || !current(ask)) {
-      if (created?.id !== undefined) void chrome.windows.remove(created.id).catch(() => {});
-      return;
+    const opening: NonNullable<Ask['window']> = {};
+    ask.window = opening;
+    // Bind the new tab before loading the approval so concurrent windows can only connect to their own ask.
+    const created = await chrome.windows.create({ url: 'about:blank', type: 'popup', width: 420, height: 220, focused: true }).catch(() => undefined);
+    const tab = created?.tabs?.[0]?.id;
+    if (created?.id !== undefined && tab !== undefined && current(ask)) {
+      opening.id = created.id;
+      opening.tab = tab;
+      if (await chrome.tabs.update(tab, { url: windowPage() }).then(() => true, () => false)) return;
     }
-    ask.window = { id: created.id, tab: created.tabs?.[0]?.id };
+    if (ask.window === opening) ask.window = undefined;
+    if (created?.id !== undefined) {
+      void chrome.windows.remove(created.id).catch(() => {});
+    }
   }
 
   async function remove(ask: Ask, index: number) {
     if (!ask.pills.some(item => item.index === index) || ask.state === 'sharing') return;
-    const result = await deps.tell(ask.target, 'private-ask-remove', { index, done: ask.state === 'done' });
+    const result = await tell(ask, 'private-ask-remove', { index, done: ask.state === 'done' });
     if (!current(ask) || result?.ok !== true) return;
     ask.pills = ask.pills.filter(item => item.index !== index);
     // An ask left without a Private detail, or with nothing at all, is the content script's to answer now.
     if (!ask.pills.length || ask.state === 'ask' && !ask.pills.some(item => item.private)) { close(ask.target.tab); return; }
     showAll(ask);
+  }
+
+  function dismiss(ask: Ask) {
+    void tell(ask, 'private-ask-dismiss').finally(() => close(ask.target.tab, ask.id));
   }
 
   function connect(port: chrome.runtime.Port) {
@@ -156,8 +162,8 @@ export function privateAsks(deps: Deps) {
     if (!sender || sender.id !== chrome.runtime.id || tab === undefined || !url || !/^(?:chrome|moz)-extension:$/u.test(url.protocol) ||
         url.pathname !== '/' + privateAskPage) { port.disconnect(); return true; }
     const windowed = url.search === '?window';
-    const ask = windowed ? [...asks.values()].find(item => item.window && !item.window.port && (item.window.tab ?? tab) === tab)
-      : !url.search && sender.frameId !== 0 ? asks.get(tab) : undefined;
+    const ask = windowed ? [...asks.values()].find(item => item.window?.tab === tab && !item.window.port && sender.frameId === 0)
+      : !deps.firefox && !url.search && sender.frameId !== 0 ? asks.get(tab) : undefined;
     // Only the frame the content script just placed, the first one to connect, is the ask's; any other is refused.
     if (!ask || !current(ask) || !windowed && !ask.expectFrame) { port.disconnect(); return true; }
     if (windowed) ask.window!.port = port;
@@ -167,24 +173,25 @@ export function privateAsks(deps: Deps) {
       ask.frame = port;
     }
     port.onMessage.addListener((message: FromFrame) => {
-      if (!current(ask)) return;
+      if (!current(ask) || (windowed ? ask.window?.port !== port : ask.frame !== port)) return;
       if (message?.type === 'ready') {
         post(port, { type: 'view', view: view(ask) });
         // The content script waits for this before it counts on the frame: a frame that never pairs gives way to the
         // everyday ask and a way to share the Private detail in bleib's own window (P0, LOOPFIX 8).
-        if (!windowed) void deps.tell(ask.target, 'private-ask-paired', { id: ask.id });
-      }
-      else if (message?.type === 'size' && !windowed && Number.isFinite(message.height) && message.height > 0 && message.height < 800) {
-        void deps.tell(ask.target, 'private-ask-size', { height: Math.ceil(message.height) });
+        if (!windowed) void tell(ask, 'private-ask-paired');
+      } else if (message?.type === 'size' && !windowed && Number.isFinite(message.height) && message.height > 0 && message.height < 800) {
+        void tell(ask, 'private-ask-size', { height: Math.ceil(message.height) });
       } else if (message?.type === 'share') void share(ask, port, message.button);
       else if (message?.type === 'remove' && Number.isInteger(message.index)) void remove(ask, message.index);
-      else if (message?.type === 'dismiss') void deps.tell(ask.target, 'private-ask-dismiss').then(() => close(ask.target.tab));
-      else if (message?.type === 'leave' && !windowed) void deps.tell(ask.target, 'private-ask-leave', { back: message.back === true });
+      else if (message?.type === 'dismiss') dismiss(ask);
+      else if (message?.type === 'leave' && !windowed) void tell(ask, 'private-ask-leave', { back: message.back === true });
     });
     port.onDisconnect.addListener(() => {
       if (ask.frame === port) ask.frame = undefined;
-      // Closing bleib's window is Not Now for that window only; the ask stays on the page.
-      if (ask.window?.port === port) ask.window = undefined;
+      if (ask.window?.port === port) {
+        ask.window = undefined;
+        if (deps.firefox && current(ask) && ask.state === 'ask') dismiss(ask);
+      }
     });
     return true;
   }

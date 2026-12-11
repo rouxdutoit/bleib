@@ -88,8 +88,11 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
   try {
     await memories(s);
     const { page, editor } = await chat(s, '?look');
+    const host = page.locator('html > div[popover]');
+    await host.evaluate(element => element.hidePopover());
     await editor.pressSequentially(hike);
     const frame = await askFrame(page);
+    assert.equal(await host.evaluate(element => element.matches(':popover-open')), true, 'showing the ask reopens bleib’s top layer');
     const drawn = await look(frame);
     const palette = (rendered, dark) => {
       const { notice, title, sub, tile, share } = rendered;
@@ -127,15 +130,15 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
     assert.match(await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /I have asthma\./u);
     await frame.locator('.private-pill .pill-preview-trigger').press('Escape');
 
-    // The browser's visibility check must clear an unobstructed control before a trusted tap is eligible.
-    const visibility = await frame.locator('.private-share').evaluate(button => new Promise(resolve => {
+    // The browser must see the whole notice before a tap is eligible.
+    const visibility = await frame.locator('.private-notice').evaluate(notice => new Promise(resolve => {
       const observer = new IntersectionObserver(([entry]) => {
         observer.disconnect();
         resolve({ inView: entry.intersectionRatio === 1, visible: entry.isVisible });
       }, { threshold: 1, trackVisibility: true, delay: 100 });
-      observer.observe(button);
+      observer.observe(notice);
     }));
-    assert.deepEqual(visibility, { inView: true, visible: true }, 'Chrome must verify that the sealed Share button is visible');
+    assert.deepEqual(visibility, { inView: true, visible: true }, 'Chrome must verify that the whole sealed notice is visible');
 
     // One tap is the consent: the details go in at once, with no window and no passkey.
     await pressShare(page);
@@ -295,11 +298,13 @@ export async function checkPrivateUnpaired(build) {
     assert.ok(waiting.some(node => node.role?.value === 'button' && node.name?.value === 'Add'), 'the everyday detail went with the frame');
     assert.deepEqual(await page.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'the page read the words');
     assert.deepEqual(await page.evaluate(probe, 'Health'), { dom: false, find: false, framed: false, titled: false }, 'the page read the category');
-    const opened = s.context.waitForEvent('page', { predicate: item => /private-ask\.html\?window$/u.test(item.url()), timeout: 10_000 });
     const button = waiting.find(node => node.role?.value === 'button' && node.name?.value === 'Open bleib to share your private detail');
     const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: button.backendDOMNodeId });
-    await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
-    const window = await opened;
+    const [window] = await Promise.all([
+      s.context.waitForEvent('page', { timeout: 10_000 }),
+      page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2),
+    ]);
+    await window.waitForURL(/private-ask\.html\?window$/u);
     const share = window.getByRole('button', { name: 'Share', exact: true });
     await share.waitFor();
     assert.match(await window.locator('.private-pill .pill-detail').getAttribute('aria-label'), /asthma/u, 'bleib’s window does not keep the exact Private words');

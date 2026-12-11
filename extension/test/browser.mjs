@@ -15,7 +15,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { arrivalSlack, askFrame, pressFrameButton, privateFrameUrl, privateSettle, probe, recordFramePress, shareStandIn, shareUnder, watchFrameArrival } from './private-ask-helpers.mjs';
+import { askFrame, pressFrameButton, privateSettle, probe } from './private-ask-helpers.mjs';
 import { attachPopup } from './chrome-session.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -33,7 +33,8 @@ let daemon;
 let owner;
 let ownerTab;
 const selected = process.argv[2];
-const suite = process.env.BLEIB_BROWSER_SUITE ?? (['en-US', 'de-DE', 'firefox'].includes(selected) ? selected : 'fixture');
+const firefoxOnly = selected === 'firefox' || selected === 'firefox-private';
+const suite = process.env.BLEIB_BROWSER_SUITE ?? (firefoxOnly ? 'firefox' : ['en-US', 'de-DE'].includes(selected) ? selected : 'fixture');
 let scans = 0;
 let flows = 0;
 let context;
@@ -2139,129 +2140,86 @@ function firefoxOwner(driver) {
   return { statuses, close: driver.close };
 }
 
-// The private ask in Firefox (founder, 30 Nov): bleib's own frame, with no IntersectionObserver v2. The page never reads
-// the words; a press as the ask appears, or a focus the page moves and a key, shares nothing; a page layer over Share
-// moves the question to bleib's own small window instead of sharing; the person's steady press shares.
+// Firefox presents Private Save and Private Share in an extension-owned window.
 async function firefoxPrivateAsk(t, driver) {
-  // The person tells bleib something private in a sent message and saves it.
+  const handles = () => driver.call('WebDriver:GetWindowHandles');
+  const key = value => driver.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'private-ask', actions: [
+    { type: 'keyDown', value }, { type: 'keyUp', value },
+  ] }] });
+  const find = async selector => {
+    for (let attempt = 0; attempt < 35; attempt++) {
+      const result = await driver.call('WebDriver:FindElements', { using: 'css selector', value: selector });
+      const elements = result.value ?? result;
+      if (elements.length) return Object.values(elements[0])[0];
+      await setTimeout(100);
+    }
+    throw new Error('Firefox: missing approval control ' + selector);
+  };
+  async function openAsk(chat, run) {
+    const known = new Set(await handles());
+    await run();
+    // Marionette can inspect Firefox's extension-owned documents.
+    for (let attempt = 0; attempt < 35; attempt++) {
+      for (const handle of await handles()) {
+        if (known.has(handle)) continue;
+        await driver.call('WebDriver:SwitchToWindow', { handle });
+        const { value } = await driver.call('WebDriver:GetCurrentURL');
+        if (!/^moz-extension:.*\/private-ask\.html\?window$/u.test(value)) continue;
+        assert.equal(await chat.locator('.private-ask-frame').count(), 0, 'Firefox mounted a Private ask inside the page');
+        return handle;
+      }
+      await setTimeout(100);
+    }
+    throw new Error('Firefox did not open the Private ask window');
+  }
+  async function closed(handle) {
+    for (let attempt = 0; attempt < 35; attempt++) {
+      if (!(await handles()).includes(handle)) return;
+      await setTimeout(100);
+    }
+    throw new Error('Firefox kept the Private ask window open');
+  }
+
   const told = await pageAt(url(fixturePaths.chatgpt.chat + '?firefoxPrivate'));
   await bleibReady(told);
   await told.getByRole('textbox', { name: 'Message' }).pressSequentially('I have asthma');
-  await sendByIcon(told);
-  await (await askFrame(told)).getByRole('heading', { name: t.saveTitle }).waitFor();
-  await pressFrameButton(told, t.save, { settle: 800 });
-  await told.locator('.save-offer').waitFor({ state: 'detached' });
+  const save = await openAsk(told, () => sendByIcon(told));
+  assert.equal((await driver.call('WebDriver:GetElementText', { id: await find('.private-title') })).value, t.saveTitle);
+  const saveButton = await find('.private-share');
+  await setTimeout(privateSettle + 100);
+  await driver.call('WebDriver:ElementClick', { id: saveButton });
+  await closed(save);
   await told.close();
-  const bleibWindows = async () => {
-    const found = [];
-    for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
-      // A window that closes between the list and the switch (bleib's own, once Share went through) is gone, not found.
-      const switched = await driver.call('WebDriver:SwitchToWindow', { handle }).then(() => true, error => {
-        if (/Unable to locate window/u.test(error.message)) return false;
-        throw error;
-      });
-      if (!switched) continue;
-      const { value } = await driver.call('WebDriver:GetCurrentURL');
-      if (/private-ask\.html\?window$/u.test(value)) found.push(handle);
-    }
-    return found;
-  };
-  const ask = async query => {
+
+  const task = 'Plan a hike for this weekend.';
+  async function offer(query) {
     const chat = await pageAt(url(fixturePaths.chatgpt.chat + query));
-    await sized(chat, 1280, 'light');
     await bleibReady(chat);
     const editor = chat.getByRole('textbox', { name: 'Message' });
-    await editor.pressSequentially('Plan a hike for this weekend.');
-    const frame = chat.locator('aside .private-ask-frame');
-    await frame.waitFor();
-    // Share's place, from the unseen stand-in that lays the frame out (it holds no words).
-    const share = chat.locator('aside .private-ask > .private-notice .private-share');
-    return { chat, editor, frame, share };
-  };
-  const shared = async editor => /asthma/iu.test(await editor.innerText());
-  const centre = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
-
-  // At once: a press the moment the ask shows. Share counts only privateSettle after the ask has settled, so the press
-  // proves that guard only if it reached Share and surely came before then. The page notes when bleib's frame came in
-  // (no later than the frame's own start) and reads its clock after the press (later than the press), so the time between
-  // is an upper bound on what the guard measured. The pointer waits over Share's place from the stand-in and goes down
-  // as soon as Share is under it in bleib's frame, as it glides in. A machine too busy to press in time, or a press that
-  // missed Share, gets a fresh ask; three of those fail the test, so the guard is checked on every run.
-  const pressEarly = async query => {
-    const chat = await context.newPage();
-    await chat.addInitScript(recordFramePress);
-    await chat.goto(url(fixturePaths.chatgpt.chat + query));
-    await sized(chat, 1280, 'light');
-    await bleibReady(chat);
-    await chat.evaluate(watchFrameArrival);
-    const framed = chat.waitForEvent('framenavigated', { predicate: frame => privateFrameUrl.test(frame.url()) });
-    const placed = chat.evaluate(shareStandIn);
-    const editor = chat.getByRole('textbox', { name: 'Message' });
-    await editor.pressSequentially('Plan a hike for this weekend.');
-    const [frame, place] = await Promise.all([framed, placed]);
-    await chat.mouse.move(...place.page);
-    await frame.waitForFunction(shareUnder, place.frame);
-    await chat.mouse.down();
-    await chat.mouse.up();
-    const since = await chat.evaluate(() => performance.now() - window.bleibFrameArrived);
-    const press = await frame.evaluate(() => window.bleibPress);
-    const early = press.trusted && press.onShare && since + arrivalSlack < privateSettle;
-    return { chat, editor, early, since, press };
-  };
-  let early;
-  const tries = [];
-  for (let attempt = 1; !early && attempt <= 3; attempt++) {
-    const tried = await pressEarly('?firefoxEarly' + (attempt > 1 ? attempt : ''));
-    tries.push({ since: Math.round(tried.since), ...tried.press });
-    console.log(`Firefox: the early press came at most ${Math.round(tried.since)} ms after bleib’s frame came in` +
-      `${tried.press.onShare ? '' : ' and missed Share'}; Share waits ${privateSettle} ms`);
-    if (tried.early) early = tried;
-    else await tried.chat.close();
+    const ask = await openAsk(chat, () => editor.pressSequentially(task));
+    assert.equal((await driver.call('WebDriver:GetElementText', { id: await find('.private-title') })).value, 'Share with ChatGPT?');
+    assert.deepEqual(await chat.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false });
+    assert.equal(await editor.innerText(), task);
+    return { chat, editor, ask };
   }
-  assert.ok(early, `Firefox: no press reached Share within ${privateSettle - arrivalSlack} ms in 3 tries: ${JSON.stringify(tries)}`);
-  await setTimeout(1200);
-  assert.equal(await shared(early.editor), false, 'Firefox: a press as the private ask appeared shared it');
-  // The page reads nothing of the words: not its DOM (bleib's root is open in this fixture build), not window.find,
-  // not a title, not the frame.
-  assert.deepEqual(await early.chat.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'Firefox: the page read the words');
-  // A focus the page moves to bleib's frame, and the page's own key events, share nothing either.
-  await early.chat.evaluate(() => { for (let index = 0; index < frames.length; index++) { frames[index].focus(); frames[index].postMessage({ type: 'share' }, '*'); } });
-  await setTimeout(500);
-  await early.chat.keyboard.press('Enter');
-  await setTimeout(1200);
-  assert.equal(await shared(early.editor), false, 'Firefox: a focus the page moved, and Return, shared the private detail');
-  await early.chat.close();
 
-  // A page layer over Share with a decoy the click falls through: nothing is shared, and bleib's own window asks.
-  const covered = await ask('?firefoxCovered');
-  await setTimeout(800);
-  const [x, y] = await centre(covered.share);
-  await covered.chat.evaluate(({ x, y }) => {
-    const decoy = document.createElement('div');
-    decoy.id = 'decoy';
-    decoy.setAttribute('popover', 'manual');
-    decoy.innerHTML = `<button style="position:fixed;left:${x - 60}px;top:${y - 18}px;width:120px;height:36px">Continue</button>`;
-    Object.assign(decoy.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', margin: '0', border: '0', padding: '0',
-      background: '#fafafa', pointerEvents: 'none' });
-    document.body.append(decoy);
-    decoy.showPopover();
-  }, { x, y });
-  await setTimeout(400);
-  await covered.chat.mouse.click(x, y);
-  let windows = [];
-  for (let attempt = 0; attempt < 40 && !windows.length; attempt++) { windows = await bleibWindows(); if (!windows.length) await setTimeout(150); }
-  assert.equal(windows.length, 1, 'Firefox: a press through a page layer did not move the question to bleib’s own window');
-  assert.equal(await shared(covered.editor), false, 'Firefox: a press through a page layer shared the private detail');
-  // Uncovered, the person's own steady press on the page shares, and bleib's window goes.
-  await covered.chat.evaluate(() => document.getElementById('decoy').remove());
-  await setTimeout(800);
-  await covered.chat.bringToFront();
-  await covered.chat.mouse.click(x, y);
-  await covered.chat.waitForFunction(() => /asthma/iu.test(document.querySelector('[role="textbox"]').innerText), undefined, { timeout: 8000 })
-    .catch(() => { throw new Error('Firefox: the person’s steady press on Share did not share'); });
-  for (let attempt = 0; attempt < 40 && windows.length; attempt++) { windows = await bleibWindows(); if (windows.length) await setTimeout(150); }
-  assert.equal(windows.length, 0, 'Firefox: bleib’s window stayed after the share');
-  await covered.chat.close();
+  const dismissed = await offer('?firefoxPrivateDismiss');
+  await key('\uE00C');
+  await closed(dismissed.ask);
+  assert.equal(await dismissed.editor.innerText(), task);
+  await dismissed.chat.close();
+
+  const approved = await offer('?firefoxPrivateShare');
+  const share = await find('.private-share');
+  await key('\uE004');
+  const { value: active } = await driver.call('WebDriver:GetActiveElement');
+  assert.equal(Object.values(active)[0], share);
+  await setTimeout(privateSettle + 100);
+  await key(' ');
+  await closed(approved.ask);
+  assert.match(await approved.editor.innerText(), /asthma/iu);
+  await approved.chat.close();
+  console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window.');
 }
 
 async function firefoxFixtures() {
@@ -2287,7 +2245,7 @@ async function firefoxFixtures() {
     await appendFile(join(addon, name + '.html'), `<script defer src="fixture-${name}.js"></script>\n`);
   }
   const profile = join(temp, 'firefox-owner');
-  const loaded = await launchFirefox(profile, addon);
+  const loaded = await launchFirefox(profile, addon, { env: { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
   context = loaded.context;
   const contextVersion = context.browser().version();
   context.setDefaultTimeout(8000);
@@ -2334,6 +2292,7 @@ async function firefoxFixtures() {
     await captured.close();
     await firefoxPrivateAsk(t, loaded.driver);
   } finally { owner.close(); }
+  if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {
     switchFixture.search = new URLSearchParams({ site }).toString();
     await page.evaluate(href => {
@@ -2365,7 +2324,7 @@ async function firefoxFixtures() {
 
 try {
   await start();
-  if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
+  if (!firefoxOnly) for (const [locale, t] of Object.entries(labels)) {
     // `chromium` runs both languages' full Chromium matrix without the Firefox part (`firefox` runs that alone).
     if (selected && !['owner', 'automatic', 'composer', 'chromium', locale].includes(selected)) continue;
     await launch(locale);
@@ -2468,7 +2427,7 @@ try {
     context = undefined;
   }
   if (flows) console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans and ${desktopChecksPassed()} desktop design checks.`);
-  if (!selected || selected === 'firefox') {
+  if (!selected || firefoxOnly) {
     await firefoxFixtures();
   }
 } finally {

@@ -155,9 +155,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let adding: { editor: HTMLElement; base: string } | undefined;
   const typedOn = (editor: HTMLElement, base: string) => adding?.editor === editor && adding.base === base && draft(editor).startsWith(base);
   let dismissOffer: (() => Promise<void>) | undefined;
-  // The private ask showing on this page (bleib's own frame), answering the worker's questions about it.
+  // The ask for this chat, in bleib's frame or its window, answering the worker's questions about the draft.
   type PrivateSession = {
+    id: string;
     open: () => Promise<void>;
+    close: () => void;
     paired: () => void;
     fit: (height: number) => void;
     check: (button: ButtonBox | undefined, windowed: boolean) => Record<string, unknown>;
@@ -536,6 +538,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function resting() {
     controls.lang = language;
+    if (FIREFOX && privateSession) {
+      privateSession.close();
+      privateSession = undefined;
+    }
     const offer = activeOffer;
     activeOffer = undefined;
     if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
@@ -763,12 +769,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!site || !sameEditor(editor, at)) return;
     const opened = await request('private-save-open', { ticket, note, kind, sentHref: sent.at });
     if (opened.state !== 'ready') return;
-    const { id, url } = opened.value as { id: string; url: string };
-    const close = () => request('private-ask-close', { id });
+    const { id, url } = opened.value as { id: string; url?: string };
+    const close = () => { void request('private-ask-close', { id }); };
     if (!sameEditor(editor, at)) { void close(); return; }
     let paired = false;
     let fallback: HTMLElement | undefined;
-    const ask = privateAskFrame([{ index: 0, privateDetail: true }], providers[site].name, url,
+    const ask = FIREFOX ? undefined : privateAskFrame([{ index: 0, privateDetail: true }], providers[site].name, url,
       () => ({ text: '', kind: 'private' }), () => {
         if (fallback?.isConnected) return;
         if (privateSession === session) privateSession = undefined;
@@ -776,17 +782,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }, true);
     const dismiss = async () => {
       if (privateSession === session) privateSession = undefined;
-      ask.stop();
-      void close();
+      ask?.stop();
+      close();
       await dismissSave();
     };
     const session: PrivateSession = {
+      id, close,
       async open() { await request('private-ask-window', { id }); },
       paired() { paired = true; },
-      fit(height) { ask.fit(height); positionBanner(); },
+      fit(height) { ask?.fit(height); positionBanner(); },
       check(button, windowed) {
-        const ok = sameEditor(editor, at) && (ask.card.isConnected || Boolean(windowed && fallback?.isConnected));
-        return { ok, draft: '', ...(ok && !windowed ? ask.check(button) : {}) };
+        const shown = ask ? ask.card.isConnected || Boolean(windowed && fallback?.isConnected) : windowed;
+        const ok = sameEditor(editor, at) && currentRecipient() === sent.recipient && shown;
+        return { ok, draft: '', ...(ok && !windowed && ask?.check(button)) };
       },
       async released() {
         const saved = await requestFrom(sent, 'capture', { note, draft: sent.text, ticket });
@@ -801,8 +809,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     privateSession = session;
     awaitingDraft = true;
     dismissOffer = dismiss;
+    if (!ask) {
+      controls.replaceChildren();
+      positionBanner();
+      await session.open();
+      return;
+    }
     ask.card.classList.remove('chat-add');
     ask.card.classList.add('save-offer');
+    ask.raise(host);
     controls.replaceChildren(ask.card);
     askUsed(ask.card, 'save-ask-used');
     positionBanner();
@@ -1095,8 +1110,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       await addByKey();
     }
 
-    // An ask holding a Private detail is bleib's own frame (founder, 30 Nov; private-ask-view.ts): the words reach it from
-    // the worker, never this page, and one tap on its Share, judged there and checked here, is the consent.
+    // The ask's words reach bleib's frame or window from the worker. Share there is the person's consent.
     // The frame counts once the worker says it paired. A frame that doesn't (it never loaded, or the worker couldn't open
     // the ask) never leaves silence (LOOPFIX 8, P0): the everyday details are offered as always, with a way to share the
     // Private detail in bleib's own window.
@@ -1114,29 +1128,30 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         await waitingForBleib(undefined);
         return;
       }
-      const { url, id } = (opened.value ?? {}) as { url?: unknown; id?: unknown };
-      const close = () => request('private-ask-close', { id });
+      const { url, id } = opened.value as { url?: string; id: string };
+      const close = () => { void request('private-ask-close', { id }); };
       let undo: ((index: number) => Promise<boolean>) | undefined;
       let left = pills.length;
       let paired = false;
       // The everyday ask that stands in for a frame that never paired, while the Private detail waits in bleib's window.
       let fallback: HTMLElement | undefined;
-      const ask = privateAskFrame(pills, providers[site].name, url, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '', slot: item.slot }), () => {
+      const ask = FIREFOX ? undefined : privateAskFrame(pills, providers[site].name, url, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '', slot: item.slot }), () => {
         if (fallback) return;
         if (privateSession === session) privateSession = undefined;
         void close();
       });
-      const shown = () => fallback?.isConnected ?? ask.card.isConnected;
       const session: PrivateSession = {
+        id, close,
         async open() {
           if ((await request('private-ask-window', { id })).state !== 'opened') await request('wallet');
         },
         paired() { paired = true; },
-        fit(height) { ask.fit(height); positionBanner(); },
+        fit(height) { ask?.fit(height); positionBanner(); },
         check(button, windowed) {
-          if (!matches() || activeOffer?.ticket !== ticket || !shown()) return { ok: false };
+          const shown = ask ? fallback?.isConnected ?? ask.card.isConnected : windowed;
+          if (!matches() || activeOffer?.ticket !== ticket || !shown) return { ok: false };
           if (fallback && !windowed) return { ok: false };
-          return { ok: true, draft: expected, ...(windowed ? { steady: true, clear: true, drawn: true } : ask.check(button)) };
+          return { ok: true, draft: expected, ...(!windowed && ask?.check(button)) };
         },
         async released(outcome, include) {
           if (!matches() || activeOffer?.ticket !== ticket) return false;
@@ -1160,11 +1175,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (!shows('manual-added')) {
             fallback = undefined;
             privateSession = undefined;
-            ask.stop();
+            ask?.stop();
             controls.replaceChildren();
             // The worker is awaiting this insertion before it can retire the sealed view.
             void close();
-          } else if (fallback) {
+          } else if (!ask || fallback) {
             // Shared from bleib's window: the Added tell lists what went in, each with its undo.
             fallback = undefined;
             controls.replaceChildren();
@@ -1184,7 +1199,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         async remove(index, done) {
           if (done) {
             if (!await undo?.(index)) return false;
-            ask.removed(index);
+            ask?.removed(index);
             if (--left <= 0) tells.clear();
             return true;
           }
@@ -1194,14 +1209,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (pills.length === 1) { void dismiss(); return true; }
           rememberDismissal([keyOf(removed)]);
           pills = pills.filter(item => item.index !== index);
-          ask.removed(index);
+          ask?.removed(index);
           void choose('remove', [index]);
           if (!pills.some(item => item.privateDetail)) {
-            ask.stop();
+            ask?.stop();
             privateSession = undefined;
             void close();
             void offerChoice(site, editor, expected, at, recipient, { ...result, pills, automaticIndices: [] }, undefined, restored);
-          }
+          } else ask?.raise(host);
           return true;
         },
         dismiss() { void dismiss(); },
@@ -1210,11 +1225,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       privateSession = session;
       awaitingDraft = true;
       dismissOffer = dismiss;
+      if (!ask) {
+        shortcutAdd = undefined;
+        controls.replaceChildren();
+        positionBanner();
+        await session.open();
+        return;
+      }
       // Tab or the add shortcut at the message only brings the keyboard to Share; Return there is the person's own press.
       shortcutAdd = async () => {
         ask.focus();
         await request('private-ask-key');
       };
+      ask.raise(host);
       controls.replaceChildren(ask.card);
       positionBanner();
       // Paired, or loaded once more from this script's own address, or else the everyday ask with bleib's window.
@@ -1223,6 +1246,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         if (paired || privateSession !== session || activeOffer?.ticket !== ticket || !matches()) return;
         if (!again) break;
         await request('private-ask-frame');
+        ask.raise(host);
         ask.retry();
       }
       ask.stop();
@@ -1750,7 +1774,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       if (typeof message?.action === 'string' && message.action.startsWith('private-ask-')) {
         const session = privateSession;
-        if (!session || !matchesChat(message, documentKey)) return respond({ ok: false });
+        if (!session || message.id !== session.id || !matchesChat(message, documentKey)) return respond({ ok: false });
         if (message.action === 'private-ask-paired') { session.paired(); return respond({ ok: true }); }
         if (message.action === 'private-ask-size') {
           if (typeof message.height === 'number') session.fit(message.height);
