@@ -27,6 +27,6 @@ Nach einem Update von Node.js führst du denselben Installationsbefehl noch einm
 
 Bei Codex CLI erlaubt der Installationsbefehl außerdem die drei Werkzeuge von bleib in Codex. Codex fragt nicht nach, bevor es bleib verwendet. bleib fragt dich, bevor Codex etwas sieht, außer du hast für Codex „Immer hinzufügen“ gewählt. Bei privaten Angaben wie Gesundheit oder Geld fragt bleib jedes Mal. Um die Verbindung und diese Einstellung zu entfernen, führe `bleib disconnect codex` genauso aus wie den Installationsbefehl. Für Edge ergänze `--browser edge`.
 
-Wenn eine App bleib nicht erreicht, führe `bleib doctor` aus. Der Befehl ändert nichts, und jede Zeile mit „Check“ nennt den Befehl, der das Problem behebt.
+Wenn eine App bleib nicht erreicht, führe `bleib doctor` aus. Der Befehl ändert nichts. Jede Zeile mit „Check“ erklärt, was du tun kannst. Die meisten nennen einen Befehl, der das Problem behebt; manche erfordern zuerst einen manuellen Schritt.
 
 Wenn die App meldet, dass bleib gesperrt ist, entsperre dein bleib im verbundenen Browser und lass die Anfrage wiederholen. Bei einer signierten Chrome-Erweiterung gib die ID mit `--extension-id` an. Du findest sie unter `chrome://extensions`. In der [Dokumentation zur Verbindung](../architecture/mcp.md) stehen die unterstützten Systeme und die Testergebnisse. ChatGPT Desktop verwendet einen eigenen Weg über lokale Plugins.
