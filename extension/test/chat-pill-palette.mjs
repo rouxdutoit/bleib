@@ -24,7 +24,9 @@ export function readPillPalettes(pills) {
     };
     return {
       label: label.dataset.label ?? label.textContent,
+      distinct: capsule !== adjacent,
       lighter: capsule > adjacent,
+      health: pill.dataset.privacy === 'health',
       textRatio: contrast(getComputedStyle(label).color),
       symbolRatio: symbol ? contrast(getComputedStyle(symbol).fill) : 0,
     };

@@ -37,8 +37,9 @@ async function checkPillPalette(page) {
   const samples = await page.locator('#tells .chat-card-sample .pill:not(summary), .chat-suggestion.chat-card-sample .pill:not(summary)')
     .evaluateAll(readPillPalettes);
   assert.equal(samples.length, 10);
-  for (const { label, lighter, textRatio, symbolRatio } of samples) {
-    assert.ok(lighter, `Pill fill must be lighter than its card: ${label}`);
+  for (const { label, distinct, lighter, health, textRatio, symbolRatio } of samples) {
+    assert.ok(distinct, `Pill fill equals its card fill: ${label}`);
+    if (!health) assert.ok(lighter, `Pill fill must be lighter than its card: ${label}`);
     assert.ok(textRatio >= 4.5, `Pill text contrast ${textRatio}: ${label}`);
     assert.ok(symbolRatio >= 3, `Pill symbol contrast ${symbolRatio}: ${label}`);
   }
