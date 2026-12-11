@@ -27,6 +27,6 @@ After a Node.js update, run the same install command again. bleib updates its en
 
 With Codex CLI, the install command also allows bleib’s three tools in Codex. Codex won’t ask before using bleib. bleib asks you before Codex sees anything, unless you chose Always Add for Codex. It always asks before sharing private details like health or money. To remove the connector and this setting, run `bleib disconnect codex` the same way you ran the install command. For Edge, add `--browser edge`.
 
-If an app can’t reach bleib, run `bleib doctor`. It changes nothing, and each line marked Check names the command that fixes it.
+If an app can’t reach bleib, run `bleib doctor`. It changes nothing. Each `Check` line explains what to do. Most name a command to fix the problem; some need a manual step first.
 
 If the app says bleib is locked, unlock it in the connected browser and ask the app to retry. For a signed Chrome extension, pass `--extension-id` followed by the ID shown at `chrome://extensions`. See the [connector documentation](../architecture/mcp.md) for platform support and tests. ChatGPT Desktop uses a separate route through local plugins.

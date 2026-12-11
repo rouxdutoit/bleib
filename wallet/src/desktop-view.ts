@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
@@ -60,9 +61,23 @@ async function desktopRequest(home: string, input: z.infer<typeof request>) {
   return callOwner(home, { action: input.file, passphrase, path });
 }
 
-export async function desktopView(home: string) {
+const desktopUnavailable = () => new UserError('The bleib desktop app isn’t available yet; open bleib in the browser extension.');
+
+function desktopResourcePath() {
   const resources = process.env.BLEIB_DESKTOP_RESOURCES;
-  if (!resources || !isAbsolute(resources)) throw new UserError('Open the installed bleib desktop app.');
+  if (!resources || !isAbsolute(resources)) throw desktopUnavailable();
+  return resources;
+}
+
+export async function checkDesktopResources() {
+  const resources = desktopResourcePath();
+  const files = ['owner/owner.html', 'owner/owner.js', 'owner/design.css', process.platform === 'darwin' ? 'bleib-owner' : 'owner.py'];
+  const present = await Promise.all(files.map(file => stat(join(resources, file)).then(info => info.isFile(), () => false)));
+  if (present.some(found => !found)) throw desktopUnavailable();
+}
+
+export async function desktopView(home: string) {
+  const resources = desktopResourcePath();
   const page = join(resources, 'owner', 'owner.html');
   const child = process.platform === 'darwin'
     ? spawn(join(resources, 'bleib-owner'), [page], { stdio: ['pipe', 'pipe', 'ignore'] })

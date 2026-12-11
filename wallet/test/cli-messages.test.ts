@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { UserError } from '../src/domain.js';
 import { ownerError } from '../src/native-host.js';
 import { Wallet } from '../src/wallet.js';
+import { prepareKit } from '../src/store.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const catchAll = 'could not complete that command';
@@ -22,12 +23,62 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 function run(args: string[], extra: NodeJS.ProcessEnv = {}) {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config') };
-  for (const name of ['BLEIB_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'LC_ALL', 'LC_MESSAGES', 'LANG']) delete env[name];
+  for (const name of ['BLEIB_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'LC_ALL', 'LC_MESSAGES', 'LANG', 'BLEIB_DESKTOP_RESOURCES']) delete env[name];
   Object.assign(env, extra);
   return new Promise<{ stdout: string; stderr: string; code: number }>(resolve => {
     execFile(process.execPath, [cli, ...args], { env, cwd: root, timeout: 30_000 },
       (error, stdout, stderr) => resolve({ stdout, stderr, code: error ? 1 : 0 }));
   });
+}
+
+async function mockDesktopDialogs() {
+  const preload = join(root, 'mock-dialog.cjs');
+  await writeFile(preload, `
+    const childProcess = require('node:child_process');
+    const { EventEmitter } = require('node:events');
+    const { PassThrough } = require('node:stream');
+    const spawn = childProcess.spawn;
+    childProcess.spawn = function (executable, args, options) {
+      if (executable === '/usr/bin/python3' && args[1]?.endsWith('/owner.py')) {
+        process.stderr.write('owner: launched\\n');
+        const child = new EventEmitter();
+        child.stdin = new PassThrough();
+        child.stdout = new PassThrough();
+        child.exitCode = null;
+        process.nextTick(() => {
+          child.exitCode = 1;
+          child.stdout.end();
+          child.emit('close', 1);
+        });
+        return child;
+      }
+      if (executable !== '/usr/bin/zenity' && executable !== '/usr/bin/osascript') return spawn.call(this, executable, args, options);
+      process.stderr.write('dialog: ' + args[0] + '\\n');
+      const child = new EventEmitter();
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      process.nextTick(() => {
+        if (args.includes('--entry')) child.stdout.write('synthetic test passphrase\\n');
+        if (args.includes('--error')) process.stderr.write(args[args.indexOf('--text') + 1] + '\\n');
+        child.stdout.end();
+        child.stderr.end();
+        child.emit('close', args.includes('--question') || args.includes('--file-selection') ? 1 : 0);
+      });
+      return child;
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  return `${process.env.NODE_OPTIONS ?? ''} --require=${preload}`.trim();
+}
+
+async function desktopResources() {
+  const resources = join(root, 'resources');
+  await mkdir(join(resources, 'owner'), { recursive: true });
+  for (const file of ['owner/owner.html', 'owner/owner.js', 'owner/design.css', 'owner.py']) {
+    await writeFile(join(resources, file), 'synthetic desktop resource');
+  }
+  return resources;
 }
 
 it('prints the installed version', async () => {
@@ -51,6 +102,56 @@ it.each([
   expect(result.stderr).toBe(message + '\n');
   expect(result.stdout).toBe('');
   // Nothing was written, not even the connector folder.
+  expect(await readdir(home)).toEqual([]);
+});
+
+it.each(['unset', 'relative', 'missing', 'incomplete'])('bleib ui leaves a fresh home untouched when resources are %s', async state => {
+  const resources = join(root, 'resources');
+  if (state === 'incomplete') {
+    await mkdir(join(resources, 'owner'), { recursive: true });
+    await writeFile(join(resources, 'owner', 'owner.html'), 'synthetic owner');
+  }
+  const separateHome = join(root, 'separate', 'wallet');
+  const args = state === 'unset' ? ['ui'] : ['ui', '--home', separateHome];
+  const result = await run(args, {
+    NODE_OPTIONS: await mockDesktopDialogs(),
+    ...(state === 'unset' ? {} : { BLEIB_DESKTOP_RESOURCES: state === 'relative' ? 'relative/resources' : resources }),
+  });
+  expect(result).toEqual({ code: 1, stdout: '',
+    stderr: 'The bleib desktop app isn’t available yet; open bleib in the browser extension.\n' });
+  expect(await readdir(home)).toEqual([]);
+  await expect(lstat(join(root, 'separate'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('bleib ui leaves an existing wallet untouched when desktop resources are missing', async () => {
+  const phrase = 'synthetic test passphrase';
+  const setup = await prepareKit(join(home, '.bleib'), join(root, 'kit.txt'));
+  await setup.confirm(setup.word, phrase);
+  const before = await readdir(home, { recursive: true });
+  const result = await run(['ui'], { NODE_OPTIONS: await mockDesktopDialogs() });
+  expect(result).toEqual({ code: 1, stdout: '',
+    stderr: 'The bleib desktop app isn’t available yet; open bleib in the browser extension.\n' });
+  expect(await readdir(home, { recursive: true })).toEqual(before);
+});
+
+it.skipIf(process.platform !== 'linux')('bleib ui still starts setup when desktop resources are present', async () => {
+  const result = await run(['ui'], { BLEIB_DESKTOP_RESOURCES: await desktopResources(), NODE_OPTIONS: await mockDesktopDialogs() });
+  expect(result).toEqual({ code: 1, stdout: '',
+    stderr: 'dialog: --question\ndialog: --file-selection\ndialog: --error\nSave your recovery kit to continue.\n' });
+  expect(await readdir(home)).toEqual([]);
+});
+
+it.skipIf(process.platform !== 'linux')('bleib ui still opens the owner view for an existing wallet with resources', async () => {
+  const setup = await prepareKit(join(home, '.bleib'), join(root, 'kit.txt'));
+  await setup.confirm(setup.word, 'synthetic test passphrase');
+  const result = await run(['ui'], { BLEIB_DESKTOP_RESOURCES: await desktopResources(), NODE_OPTIONS: await mockDesktopDialogs() });
+  expect(result).toEqual({ code: 1, stdout: '',
+    stderr: 'dialog: --entry\ndialog: --question\nowner: launched\ndialog: --error\nThe bleib window could not open.\n' });
+});
+
+it('keeps the desktop background command unchanged without resources', async () => {
+  const result = await run(['desktop', '--background'], { NODE_OPTIONS: await mockDesktopDialogs() });
+  expect(result).toEqual({ code: 0, stdout: '', stderr: '' });
   expect(await readdir(home)).toEqual([]);
 });
 

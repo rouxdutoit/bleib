@@ -5,6 +5,7 @@ import { alreadyConnected, connectInstructions, disconnectMessage, uninstallMess
 import { terminalLanguage } from './extension-places.js';
 import { runDoctor } from './doctor.js';
 import { desktop } from './desktop.js';
+import { checkDesktopResources } from './desktop-view.js';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -220,6 +221,7 @@ async function main(argv: string[]) {
       break;
     case 'ui':
     case 'desktop':
+      if (command === 'ui') await checkDesktopResources();
       try {
         await desktop(home, await realpath(process.argv[1]!), values.background);
       } catch (error) {
