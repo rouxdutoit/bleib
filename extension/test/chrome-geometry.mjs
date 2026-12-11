@@ -1034,8 +1034,7 @@ async function run(color) {
     if (shadowIssues.length) found[`${color} chat-ask`] = shadowIssues;
     await chat.close();
 
-    // LOOPFIX 8 P1-7: at 360 and 390 px no notice has a scrollbar. Pills wrap to another row, a pill wider than the row
-    // ellipsizes its label, and every × and Add stay whole on screen and inside the card.
+    // The compact ask stays in one band. A visible +N keeps overflow reachable, and Open bleib is the no-room fallback.
     await owner({ action: 'new-memory', body: 'I am planning a trip to Japan in October.', kind: 'activities', sensitive: false }, page);
     await owner({ action: 'new-memory', body: 'I prefer window seats on long flights.', kind: 'preferences', category: 'travel', sensitive: false }, page);
     for (const width of [360, 390]) {
@@ -1057,34 +1056,63 @@ async function run(color) {
         }
         return results.filter(Boolean);
       };
+      let ready = false;
+      for (let attempt = 0; attempt < 200 && !ready; attempt++) {
+        [ready] = await narrowShadow('root => Boolean(root.querySelector("aside.quiet"))');
+        if (!ready) await delay(50);
+      }
+      assert.ok(ready, 'bleib reached the narrow composer');
       await narrow.getByRole('textbox', { name: 'Message' }).pressSequentially('Book me a flight to Tokyo for my Japan trip');
       let measured;
-      for (let i = 0; i < 200 && !measured?.pills; i++) {
+      for (let i = 0; i < 200 && !measured; i++) {
         [measured] = await narrowShadow(`function (root) {
           const ask = root.querySelector('.chat-ask.chat-add');
+          const shown = node => node?.checkVisibility({ visibilityProperty: true });
           if (!ask) return;
+          const fallback = root.querySelector('.composer-no-room button');
+          if (!shown(ask) && shown(fallback)) {
+            const box = fallback.getBoundingClientRect();
+            return { fallback: true, named: fallback.getAttribute('aria-label') === 'Open bleib',
+              fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
+          }
+          if (!shown(ask)) return;
           const card = ask.getBoundingClientRect();
           const inside = box => box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5 &&
             box.left >= 0 && box.right <= innerWidth;
-          const scrollers = [ask, ...ask.querySelectorAll('*')].filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1 ||
-            ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1).map(node => node.className);
-          const xs = [...ask.querySelectorAll('.pill .notice-x')];
+          const scrollers = [ask, ...ask.querySelectorAll('*')].filter(shown)
+            .filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1 ||
+              ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1).map(node => node.className);
+          const pills = [...ask.querySelectorAll('.context-pill')].filter(shown);
+          const overflow = [...ask.querySelectorAll('.compact-overflow .context-pill')];
+          const more = ask.querySelector('.compact-more summary');
+          const visible = shown(more) ? [...pills, more] : pills;
+          const tops = visible.map(node => node.getBoundingClientRect().top);
           const add = ask.querySelector('.share-confirm');
-          return { pills: ask.querySelectorAll('.pill').length, scrollers, cardRight: card.right, width: innerWidth,
-            xs: xs.length, hiddenX: xs.filter(node => !inside(node.getBoundingClientRect())).length,
-            add: add ? inside(add.getBoundingClientRect()) : false,
-            cut: [...ask.querySelectorAll('.pill')].filter(node => !inside(node.getBoundingClientRect())).length };
+          return { pills: pills.length, scrollers, cardRight: card.right, width: innerWidth,
+            removesFit: pills.every(pill => {
+              const remove = pill.querySelector('.notice-x');
+              return shown(remove) && inside(remove.getBoundingClientRect());
+            }),
+            overflowReachable: overflow.length ? shown(more) && Number(more.textContent.slice(1)) === overflow.length &&
+              overflow.every(pill => pill.querySelector('.notice-x')) : !shown(more),
+            oneRow: Math.max(...tops) - Math.min(...tops) <= 1,
+            add: shown(add) && inside(add.getBoundingClientRect()),
+            cut: visible.filter(node => !inside(node.getBoundingClientRect())).length };
         }`);
-        if (!measured?.pills) await delay(50);
+        if (!measured) await delay(50);
       }
       surfaces++;
       await narrow.screenshot({ path: join(output, `${color}-chat-ask-${width}.png`), animations: 'disabled' });
       const problems = [];
-      if (!measured?.pills) problems.push('no ask at ' + width + ' px');
+      if (measured?.fallback) {
+        if (!measured.named || !measured.fits) problems.push('Open bleib is unnamed or cut off');
+      } else if (!measured?.pills) problems.push('no ask at ' + width + ' px');
       else {
         if (measured.scrollers.length) problems.push('a scrollbar inside the ask: ' + measured.scrollers.join(', '));
         if (measured.cardRight > measured.width) problems.push('the ask runs off the screen');
-        if (measured.xs < measured.pills || measured.hiddenX) problems.push(`a pill’s × is hidden (${measured.hiddenX} of ${measured.xs})`);
+        if (!measured.removesFit) problems.push('a visible pill’s × is hidden or cut off');
+        if (!measured.overflowReachable) problems.push('overflow pills are unreachable through +N');
+        if (!measured.oneRow) problems.push('the pill band wraps');
         if (measured.cut) problems.push(`${measured.cut} pill(s) cut off`);
         if (!measured.add) problems.push('Add is cut off');
       }
