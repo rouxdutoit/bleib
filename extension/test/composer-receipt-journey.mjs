@@ -53,7 +53,7 @@ export async function confirmedSend(page, site, question, fact, previous, read, 
     site + ' did not confirm the send');
 }
 
-export async function confirmedEmptyAdd(page, choose, fact, read) {
+export async function confirmedEmptyAdd(page, choose, fact, read, { question, retry, undo }) {
   const editor = composer(page);
   assert.equal(await editor.locator(':scope > p:only-child > br:only-child').count(), 1);
   const previous = (await read())?.receipt_id;
@@ -67,7 +67,22 @@ export async function confirmedEmptyAdd(page, choose, fact, read) {
   assert.equal(await editor.locator(':scope > p:last-child > br:only-child').count(), 1);
   const receipt = await waitForReceipt(read, item => item?.receipt_id !== previous && item?.insertion === 'unsent',
     'Claude did not confirm Add into its empty composer');
-  await send(page, 'claude', await editor.innerText());
+  if (question) {
+    await editor.pressSequentially(question, { delay: 15 });
+    assert.deepEqual(await editor.locator(':scope > p').allInnerTexts(), [line, question]);
+  }
+  if (undo) {
+    await undo();
+    if (question) assert.equal(await editor.innerText(), question);
+    else assert.equal(await editor.textContent(), '');
+    return;
+  }
+  await delay(350);
+  await retry();
+  assert.equal(await page.getByRole('button', { name: 'Add', exact: true }).count(), 0, 'a second request reopened Add');
+  assert.equal(await editor.innerText(), line + '\n\n' + question);
+  assert.equal((await read()).receipt_id, receipt.receipt_id);
+  await send(page, 'claude', line + '\n\n' + question);
   await waitForReceipt(read, item => item?.receipt_id === receipt.receipt_id && item.insertion === 'sent',
     'Claude did not confirm Send from the initially empty composer');
 }

@@ -95,6 +95,9 @@ export function confirmedPrefix(editor: HTMLElement, expected: string, prefix: s
   const result = modelEditor(editor) ? modelDraft(editor) : draft(editor);
   if (result === undefined) return false;
   if (result === prefix + expected) return prefix;
+  if (site === 'claude' && !expected && prefix.endsWith('\n') && claudePlaceholder(editor, result, prefix + '\n')) {
+    return prefix + '\n';
+  }
   // In an empty editor the closing line break is drawn as a second, empty line.
   if (!expected && prefix.endsWith('\n') && result === prefix + '\n') return result;
   return site === 'claude' ? paragraphPrefix(editor, expected, prefix, result) : false;
@@ -118,10 +121,25 @@ function paragraphPrefix(editor: HTMLElement, expected: string, prefix: string, 
     paragraphs[0]!.innerText === prefix.slice(0, -1) ? joined : false;
 }
 
-export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
-  if (!editor.isConnected || draft(editor) !== prefix + expected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+// ProseMirror draws a trailing <br> until the person types. The two paragraph separators stay in the draft.
+function claudePlaceholder(editor: HTMLElement, current: string, prefix: string) {
+  const [line, placeholder] = editor.childNodes;
+  return current === prefix + '\n' && editor.childNodes.length === 2 && line instanceof HTMLParagraphElement &&
+    prefix === line.innerText + '\n\n' && placeholder instanceof HTMLParagraphElement &&
+    placeholder.childNodes.length === 1 && placeholder.firstChild instanceof HTMLBRElement;
+}
+
+export function draftAfterPrefix(editor: HTMLElement, current: string, prefix: string, site?: Site) {
+  if (!current.startsWith(prefix)) return;
+  return site === 'claude' && claudePlaceholder(editor, current, prefix) ? '' : current.slice(prefix.length);
+}
+
+export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document, site?: Site) {
+  const intact = () => draftAfterPrefix(editor, draft(editor), prefix, site) === expected &&
+    !editor.querySelector('img, [contenteditable="false"], [data-mention]');
+  if (!editor.isConnected || !intact()) return false;
   editor.focus();
-  if (draft(editor) !== prefix + expected || root.activeElement !== editor || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+  if (!intact() || root.activeElement !== editor) return false;
   if (editor instanceof HTMLTextAreaElement) {
     if (editor.readOnly || editor.disabled) return false;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, expected);
@@ -247,8 +265,8 @@ export async function prependDraftSettled(editor: HTMLElement, expected: string,
 }
 
 export async function undoPrefixSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,
-  authorized = () => true) {
-  if (!modelEditor(editor)) return undoPrefix(editor, expected, prefix, root);
+  authorized = () => true, site?: Site) {
+  if (!modelEditor(editor)) return undoPrefix(editor, expected, prefix, root, site);
   return modelEdit(editor, prefix + expected, 0, prefix.length, '', '', root, authorized);
 }
 

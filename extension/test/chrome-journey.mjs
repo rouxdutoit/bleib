@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { checkKeyedInput } from './keyed-input-journey.mjs';
 import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
@@ -1446,18 +1446,46 @@ async function checkClaudeKeys({ context, owner }) {
   results.push(...checks.map(label => 'Keyed input: ' + label));
 }
 
-async function claudeReceipts({ context, owner, base, call }) {
+async function undoEmptyClaudeAdd(page, browser, base) {
+  const pillUndo = page.locator('.chat-tells .pill-remove');
+  if (await pillUndo.isVisible()) { await pillUndo.click(); return; }
+  // An Always Add question can replace the Added tell. The toolbar still offers Undo for the current draft.
+  await page.bringToFront();
+  const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
+  await worker.evaluate(() => chrome.action.openPopup());
+  const command = await waitFor(() => attachPopup(browser.protocol, base + '/popup.html').catch(() => undefined), 'Undo popup');
+  const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  try {
+    const point = await waitFor(() => read(`(() => {
+      const undo = [...document.querySelectorAll('button')].find(button => button.textContent === 'Remove added details');
+      if (!undo) return null;
+      const box = undo.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`), 'Remove added details');
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    }
+    await waitFor(async () => await read("document.querySelector('.popup-feedback')?.textContent") === 'Removed from your draft.', 'Undo did not complete');
+  } finally { await read('window.close()').catch(() => {}); }
+}
+
+async function claudeReceipts({ browser, context, owner, base, call }) {
   const read = async () => receiptList(await call({ action: 'receipts' }))[0];
   const open = (site, query) => chat(context, site, query);
-  const empty = await open('claude', receiptQuery);
-  try {
-    await confirmedEmptyAdd(empty, async editor => {
-      await editor.focus();
-      await invokeAddDetails(owner, empty);
-      await empty.getByRole('menuitem', { name: /vegetarian/iu }).click();
-      await byName(empty, 'Add').click();
-    }, 'I am vegetarian.', read);
-  } finally { await empty.close(); }
+  for (const [question, undo] of [['What should I cook tonight?', false], ['What should I cook tonight?', true], [undefined, true]]) {
+    const empty = await open('claude', receiptQuery);
+    const retry = () => invokeAddDetails(owner, empty);
+    try {
+      await confirmedEmptyAdd(empty, async editor => {
+        await editor.focus();
+        await retry();
+        await empty.getByRole('menuitem', { name: /vegetarian/iu }).click();
+        const add = byName(empty, 'Add').and(empty.locator('.share-confirm:not([aria-disabled])'));
+        await add.or(editor.locator(':scope > p:nth-child(2)')).first().waitFor();
+        if (await add.isVisible()) await add.click();
+      }, 'I am vegetarian.', read, { question, retry, undo: undo ? () => undoEmptyClaudeAdd(empty, browser, base) : undefined });
+    } finally { await empty.close(); }
+  }
   const undone = await open('claude', receiptQuery);
   await confirmedUndo(undone, 'What should I cook tonight?', read);
   await undone.close();
@@ -1474,7 +1502,7 @@ async function claudeReceipts({ context, owner, base, call }) {
   await owner.goto(base + '/owner.html#receipts');
   await owner.locator('.activity-inspector .split-list .memory-choice').filter({ hasText: 'Claude' }).first().click();
   await owner.locator('.receipt-card').getByText('Sent with your message', { exact: true }).waitFor();
-  results.push('Claude receipts: Add into an empty composer, Private Share and everyday Add count after Enter. Later typing stays tracked, Undo restores the draft, and changed text, non-paragraph children and non-Claude paragraph tolerance stay unconfirmed. ChatGPT and Gemini sends still count.');
+  results.push('Claude receipts: Empty-composer Add survives typing and a second shortcut, then counts after Enter or undoes back to the typed draft. Private Share and everyday Add count after Enter, and changed text, non-paragraph children and non-Claude paragraph tolerance stay unconfirmed. ChatGPT and Gemini sends still count.');
 }
 
 const checks = {

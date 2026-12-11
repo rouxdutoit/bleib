@@ -33,7 +33,7 @@ import { composerKey, matchesKeyedBeforeInput, matchesKeyedInput, type ComposerK
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, setLines } from './ui/elements';
-import { confirmedPrefix, draft, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, undoPrefixSettled } from './insert';
+import { confirmedPrefix, draft, draftAfterPrefix, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, undoPrefixSettled } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
 import { activeSwitch, isMemorySettings, memoryState, settledMemoryState, switchMemoryOff } from './memory-guide';
@@ -1084,7 +1084,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const before = insertion;
       await offer.shortcut();
       const added = insertion;
-      if (!added || added === before || !sameDraft(editor, added.prefix + original, at)) return;
+      if (!added || added === before || !sameEditor(editor, at) ||
+          draftAfterPrefix(editor, draft(editor), added.prefix, site) !== original) return;
       const { choices, step } = cycling ?? { choices: cycleChoices(pills.map(detailKey)), step: 0 };
       keyCycle = { editor, original, at, added, choices, step };
     };
@@ -1420,7 +1421,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     const site = destination(at)?.site;
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
-    const userDraft = previous ? original.slice(previous.prefix.length) : original;
+    const userDraft = previous ? draftAfterPrefix(editor, original, previous.prefix, site)! : original;
     // Each memory goes in as its stored sentence. The second receipt covers the new details; the
     // already shared ones stay in the same line.
     const facts = result.facts?.length === indices.length ? result.facts : aboutFacts(result.content, indices.length);
@@ -1435,7 +1436,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     editing = true;
     let inserted: string | false = false;
     try {
-      const ready = !previous || await undoPrefixSettled(editor, userDraft, previous.prefix, document, authorized);
+      const ready = !previous || await undoPrefixSettled(editor, userDraft, previous.prefix, document, authorized, site);
       inserted = ready && await prependDraftSettled(editor, userDraft, prefix, document, authorized, site);
     } finally { editing = false; }
     if (inserted && focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
@@ -1481,6 +1482,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const { editor, prefix, tickets, parts } = added;
     if (part && !parts?.includes(part)) return false;
     const current = draft(editor);
+    const site = destination(href)?.site;
+    const userDraft = draftAfterPrefix(editor, current, prefix, site);
     const rest = part ? parts!.filter(item => item !== part) : [];
     const separator = prefix.match(/\n+$/u)?.[0] ?? '\n';
     const revised = rest.length ? aboutLine(language, rest.map(item => item.text)) + separator : '';
@@ -1490,9 +1493,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     editing = true;
     let restored = false;
     try {
-      restored = intact() && current.startsWith(prefix) && (revised
+      restored = intact() && userDraft !== undefined && (revised
           ? await replaceDraftRangeSettled(editor, current, 0, prefix.length - separator.length, revised.slice(0, -separator.length), document, intact)
-          : await undoPrefixSettled(editor, current.slice(prefix.length), prefix, document, intact));
+          : await undoPrefixSettled(editor, userDraft, prefix, document, intact, site));
     } finally { editing = false; }
     if (!restored) { removalFailed(); return false; }
     privacy.changePrefix(current, prefix, revised, draft(editor));
@@ -1524,7 +1527,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function keyCycleIntact() {
     const cycle = keyCycle;
-    return Boolean(cycle && insertion === cycle.added && sameDraft(cycle.editor, cycle.added.prefix + cycle.original, cycle.at));
+    return Boolean(cycle && insertion === cycle.added && sameEditor(cycle.editor, cycle.at) &&
+      draftAfterPrefix(cycle.editor, draft(cycle.editor), cycle.added.prefix, destination(cycle.at)?.site) === cycle.original);
   }
 
   // Takes the last keyboard add out again and asks for the same draft once more, adding the next choice.
