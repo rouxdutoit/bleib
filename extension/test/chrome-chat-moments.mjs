@@ -31,11 +31,11 @@ const markers = {
 };
 const phrase = 'offline chat moments fixture passphrase';
 const words = {
-  'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
+  'en-US': { query: 'Plan a weekend in Lisbon', flight: 'Plan a flight to Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
     aboutLine: 'About me: I prefer aisle seats. I am vegetarian.', receiptPills: ['Aisle seat', 'Vegetarian'],
     more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
       ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
-  'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
+  'de-DE': { query: 'Plane ein Wochenende in Lissabon', flight: 'Plane einen Flug nach Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
     aboutLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch.', receiptPills: ['Gangplatz', 'Vegetarisch'],
     more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
       ['Ich esse vegetarisch.', 'preferences', 'food'], ['Ich habe Asthma.', 'health']] },
@@ -340,7 +340,7 @@ export async function chatMoments({ color, locale, output, found }) {
             await waitShadow('.chat-tells > .bleib-card');
             await receipt();
           } else {
-            await typeAsk(say.query, '.chat-ask.chat-add[data-always-add]');
+            await typeAsk(say.flight, '.chat-ask.chat-add[data-always-add]');
             await expectQuietTips('always-add');
             await clickShadow('.chat-ask.chat-add .share-more .menu-trigger');
             await waitShadow('.chat-ask.chat-add .menu-items:popover-open');
