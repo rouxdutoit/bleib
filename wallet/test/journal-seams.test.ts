@@ -345,3 +345,31 @@ it('settles a pending deletion when a verified purge arrives before the local Un
   expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
   expect(await journalText()).not.toContain(entry.title);
 });
+
+it.each(['local', 'remote'])('purges both logical IDs of a merged history on %s deletion', async source => {
+  const a = await addEntry('Fictional rose preference', { memoryId: randomUUID() });
+  const b = await addEntry('Fictional lily preference', { memoryId: randomUUID() });
+  const merged = await store.putEntry({ id: randomUUID(), version: 1, title: 'Fictional flower preferences', kind: 'preferences',
+    sensitive: false, memoryId: a.memoryId }, 'Fictional rose and lily preferences');
+  const rose = v1({ content: 'Shared fictional rose', entries: [{ id: a.memoryId!, version: 1 }] });
+  await store.commit({ receipts: [rose] });
+  const lily = v1({ content: 'Shared fictional lily', entries: [{ id: b.memoryId!, version: 1 }] });
+  await store.commit({ receipts: [lily], entries: [merged, { ...a, supersededBy: merged.id }, { ...b, supersededBy: merged.id }] });
+
+  const until = now + 600_000;
+  if (source === 'local') {
+    await store.commit({ deletions: [{ id: merged.id, expires: until }] });
+  } else {
+    const tombstone: Tombstone = { id: randomUUID(), memory: b.memoryId!, entries: [b.id], undoUntil: until, author: peer };
+    await remoteApply({ tombstones: [tombstone], purges: [{ memory: b.memoryId!, tombstones: [tombstone.id], time: until }] }, pin(1));
+  }
+  await store.purgeDeletions(until);
+  await reopen();
+  for (const id of [a.id, a.memoryId!, b.id, b.memoryId!, merged.id]) expect(store.purgedAt(id)).toEqual({ time: until });
+  for (const receipt of [rose, lily]) expect(store.receipts.get(receipt.receipt_id)).not.toHaveProperty('content');
+  expect(store.entries.size).toBe(0);
+  expect(await readdir(join(home, 'entries'))).toEqual([]);
+  const journal = await journalText();
+  expect(journal).not.toContain('Shared fictional rose');
+  expect(journal).not.toContain('Shared fictional lily');
+});

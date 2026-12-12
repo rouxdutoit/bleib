@@ -96,6 +96,29 @@ function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
   return chain;
 }
 
+// Follow both revision links and persisted logical IDs, including the losing side of a merge.
+function purgeHistory(entries: ReadonlyMap<string, Entry>, memory: string, ids: Iterable<string>) {
+  const links = new Map<string, Set<string>>();
+  const link = (a: string, b: string) => {
+    const linked = links.get(a) ?? new Set<string>();
+    linked.add(b);
+    links.set(a, linked);
+  };
+  for (const { id, memoryId, supersededBy } of entries.values()) {
+    if (memoryId && memoryId !== id) {
+      link(id, memoryId);
+      link(memoryId, id);
+    }
+    if (supersededBy && entries.has(supersededBy)) {
+      link(id, supersededBy);
+      link(supersededBy, id);
+    }
+  }
+  const references = new Set([memory, ...ids]);
+  for (const id of references) for (const related of links.get(id) ?? []) references.add(related);
+  return references;
+}
+
 export const purgeGrace = 24 * 60 * 60 * 1000;
 
 // bleib-sync/1 purge planning (ops.ts#planAppend): the deleting install may purge once its Undo deadline passes,
@@ -199,8 +222,7 @@ export abstract class JournalStore {
   // Legacy histories resolve to their first entry ID. Persist the mapping on the next save, before a later
   // compaction can remove the predecessor that established it.
   private mappedEntries(entries: Entry[]) {
-    const combined = new Map(this.entries);
-    for (const deleted of this.#deleted.values()) for (const entry of deleted.entries) combined.set(entry.id, entry);
+    const combined = this.revisionsIncludingDeleted();
     for (const entry of entries) {
       const known = combined.get(entry.id);
       if (known?.memoryId && entry.memoryId && known.memoryId !== entry.memoryId) {
@@ -521,6 +543,12 @@ export abstract class JournalStore {
     this.#redactedSinceCompaction = true;
   }
 
+  private revisionsIncludingDeleted() {
+    const revisions = new Map(this.entries);
+    for (const { entries } of this.#deleted.values()) for (const entry of entries) revisions.set(entry.id, entry);
+    return revisions;
+  }
+
   // The scrubbed form of a tombstone, for a purge at the given time.
   private scrubbed(tombstone: Tombstone, time: number | null): PurgedTombstone {
     return { id: tombstone.id, memory: purgedDigest(tombstone.memory), entries: tombstone.entries.map(purgedDigest).sort(),
@@ -553,14 +581,13 @@ export abstract class JournalStore {
     for (const item of change.purged ?? []) this.recordPurged(item);
     for (const { memory, tombstones, time } of change.purges ?? []) {
       const ids = new Set(tombstones);
-      const resolve = logicalMemoryIds(this.entries);
-      const retained = [...this.entries.values()].filter(entry => resolve(entry.id) === memory);
-      const deleted = [...this.#deleted.values()].flatMap(item =>
-        item.entries.some(entry => (entry.memoryId ?? entry.id) === memory) ? item.entries : []);
-      const references = [...retained, ...deleted].map(entry => purgedDigest(entry.id));
-      for (const entry of retained) this.markDeleted(entry.id, 0);
+      const revisions = this.revisionsIncludingDeleted();
+      const named = [...ids].flatMap(id => this.tombstones.get(id)?.entries ?? []);
+      const history = purgeHistory(revisions, memory, named);
+      const references = [...history].map(purgedDigest);
+      for (const id of history) this.markDeleted(id, 0);
       for (const tombstone of [...this.tombstones.values()]) {
-        if (tombstone.memory !== memory && !ids.has(tombstone.id)) continue;
+        if (!history.has(tombstone.memory) && !ids.has(tombstone.id)) continue;
         const item = this.scrubbed(tombstone, time);
         this.recordPurged({ ...item, entries: [...new Set([...item.entries, ...references])].sort() });
       }
@@ -705,20 +732,20 @@ export abstract class JournalStore {
   }
 
   protected snapshot(remove: Set<string>) {
-    const pending = [...this.#deleted].filter(([id]) => !remove.has(id));
-    const proposals = [...this.proposals.values()].filter(item => {
-      const source = this.#proposalEntries.get(item.id);
-      return item.status !== 'saved' || (source !== undefined && !remove.has(source));
-    });
     // Deletions purged by this compaction purge their tombstones, and every tombstone of a purged memory is kept only in
     // its scrubbed form. The snapshot holds the redacted v1 receipts, so their text leaves the disk with the old journal.
     const time = this.#purgeClock ?? Date.now();
     const purged = new Map(this.#purged);
     const refs = new Map(this.#purgedRefs);
-    const purgeMemory = (memory: string, at: number | null) => {
+    const revisions = this.revisionsIncludingDeleted();
+    const purgeMemory = (memory: string, at: number | null, ids: string[] = []) => {
+      const history = purgeHistory(revisions, memory, ids);
+      const digests = [...history].map(purgedDigest);
+      for (const id of history) if (revisions.has(id)) remove.add(id);
       for (const tombstone of this.tombstones.values()) {
-        if (tombstone.memory !== memory || purged.has(tombstone.id)) continue;
-        const item = this.scrubbed(tombstone, at);
+        if (!history.has(tombstone.memory) || purged.has(tombstone.id)) continue;
+        const base = this.scrubbed(tombstone, at);
+        const item = { ...base, entries: [...new Set([...base.entries, ...digests])].sort() };
         purged.set(item.id, item);
         for (const digest of [item.memory, ...item.entries]) refs.set(digest, refs.has(digest) ? earliest(refs.get(digest), at) : at);
       }
@@ -727,12 +754,17 @@ export abstract class JournalStore {
       const tombstone = item.tombstone === undefined ? undefined : this.tombstones.get(item.tombstone);
       if (remove.has(id) && tombstone) {
         const at = this.#settleUndo && tombstone.author === this.installId ? Math.max(time, tombstone.undoUntil) : time;
-        purgeMemory(tombstone.memory, at);
+        purgeMemory(tombstone.memory, at, tombstone.entries);
       }
     }
     for (const tombstone of [...this.tombstones.values()]) {
       if (refs.has(purgedDigest(tombstone.memory))) purgeMemory(tombstone.memory, refs.get(purgedDigest(tombstone.memory)) ?? null);
     }
+    const pending = [...this.#deleted].filter(([, item]) => !item.entries.some(entry => remove.has(entry.id)));
+    const proposals = [...this.proposals.values()].filter(item => {
+      const source = this.#proposalEntries.get(item.id);
+      return item.status !== 'saved' || (source !== undefined && !remove.has(source));
+    });
     const redactions = new Map(this.#redactions);
     const receipts = [...this.receipts.values()].map(receipt => {
       if (!isV1Receipt(receipt)) return receipt;
