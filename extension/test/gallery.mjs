@@ -219,6 +219,25 @@ try {
     await page.screenshot({ path: file.replace(/\.png$/u, '-menu.png'), fullPage: true });
     await page.keyboard.press(language === 'en' ? 'T' : 'R');
     assert.equal(await page.locator('[role=menuitemradio]:focus').innerText(), language === 'en' ? 'Travel' : 'Reisen');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    const unavailable = page.getByRole('menuitem', { name: language === 'en' ? 'Unavailable' : 'Nicht verfügbar', exact: true });
+    assert.equal(await unavailable.evaluate(item => item === document.activeElement && item.getAttribute('aria-disabled') === 'true'), true);
+    assert.equal(await unavailable.evaluate(item => {
+      const detail = document.createElement('span');
+      detail.className = 'menu-detail';
+      item.append(detail);
+      const matches = getComputedStyle(detail).color === getComputedStyle(item).color;
+      detail.remove();
+      return matches;
+    }), true, 'a focused unavailable item keeps its details legible');
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'focused unavailable gallery menu item');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-menu-unavailable.png'), fullPage: true });
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getByRole('menu').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await menu.evaluate(item => item === document.activeElement), true);
     await menu.press('Shift+F10');

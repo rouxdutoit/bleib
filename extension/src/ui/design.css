@@ -2342,16 +2342,17 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   color: var(--selection-ink);
   outline: none;
 }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible {
+.menu-items button:not(:disabled):focus-visible {
   background: var(--ink);
   color: var(--cell);
   outline: none;
 }
-/* A dimmed item stays in the menu for the keyboard and VoiceOver: it takes the ring, never the selection. */
+/* A dimmed item stays reachable, with dimmed text on the same strong keyboard-focus fill. */
 .menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
-.menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
+.menu-items button[aria-disabled=true]:focus-visible { opacity: 1; }
+.menu-items button[aria-disabled=true]:focus-visible > * { opacity: var(--dimmed-opacity); }
 @media (forced-colors: active) {
-  .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
+  .menu-items button:not(:disabled):focus-visible,
   .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
     background: Highlight;
     color: HighlightText;
@@ -2706,7 +2707,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-item .menu-label { grid-column: 2; }
 .menu-item :is(.menu-submenu, .menu-shortcut, .menu-detail) { grid-column: 3; }
 .menu-shortcut, .menu-detail { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible :is(.menu-shortcut, .menu-detail),
+.menu-items button:not(:disabled):focus-visible :is(.menu-shortcut, .menu-detail),
 .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover :is(.menu-shortcut, .menu-detail) { color: inherit; }
 /* Search Your bleib at the composer: the search field over the matches as menu rows, one glass sheet. */
 .composer-search {

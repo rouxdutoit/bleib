@@ -98,8 +98,8 @@ async function ownerIssues(surface) {
       if (getComputedStyle(row).backgroundColor !== fill) problem(row, 'selected row must retain its fill under the pointer');
     }
     for (const menu of find('.menu-items')) {
-      const items = [...menu.querySelectorAll('button:not(:disabled, [aria-disabled=true])')];
-      const hovered = menu.hasAttribute('data-pointer-open') ? undefined : items.find(item => item.matches(':hover'));
+      const items = [...menu.querySelectorAll('button:not(:disabled)')];
+      const hovered = menu.hasAttribute('data-pointer-open') ? undefined : items.find(item => item.matches(':hover:not([aria-disabled=true])'));
       const luminance = value => {
         const parts = (value.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number);
         const channels = value.startsWith('color(srgb') ? parts : parts.map(part => part / 255);
@@ -110,7 +110,7 @@ async function ownerIssues(surface) {
         const style = getComputedStyle(item);
         const ringed = item.matches(':focus-visible');
         const expected = ringed ? focusFill : item === hovered ? selection : transparent;
-        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || style.boxShadow !== 'none') {
+        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || style.boxShadow !== 'none' || (ringed && style.opacity !== '1')) {
           problem(item, 'menu must distinguish keyboard focus and pointer hover with fills');
         }
         if (ringed) {
