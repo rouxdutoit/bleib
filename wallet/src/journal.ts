@@ -781,8 +781,9 @@ export abstract class JournalStore {
     const remove = withPredecessors(this.entries.values(), orphaned);
     for (const { entries, expires, tombstone } of this.#deleted.values()) {
       const state = tombstone === undefined ? undefined : this.tombstones.get(tombstone);
-      if (state ? state.author !== this.installId || !purgeDue(state, this.installId, clock) : expires > now) continue;
-      for (const entry of entries) remove.add(entry.id);
+      const settled = tombstone !== undefined && this.#purged.has(tombstone);
+      const due = state ? state.author === this.installId && purgeDue(state, this.installId, clock) : expires <= now;
+      if (settled || due) for (const entry of entries) remove.add(entry.id);
     }
     return remove;
   }

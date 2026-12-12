@@ -324,3 +324,21 @@ it('purges a peer deletion after catch-up at the verified head without a restore
   expect(store.purgedAt(memory)).toEqual({ time: now + purgeGrace + 1 });
   expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
 });
+
+it('settles a pending deletion when a verified purge arrives before the local Undo deadline', async () => {
+  const entry = await addEntry('Fictional tea preference');
+  const memory = entry.id;
+  const tombstone: Tombstone = { id: randomUUID(), memory, entries: [entry.id], undoUntil: now + 30_000, author: peer };
+  await store.applyRemote({ tombstones: [tombstone] }, pin(1), null, [{ memory, status: 'deleted', withdrawals: [], history: [] }]);
+
+  await remoteApply({ purges: [{ memory, tombstones: [tombstone.id], time: tombstone.undoUntil }] }, pin(2));
+  expect(store.compactionNeeded).toBe(true);
+  await store.purgeDeletions(now);
+  await store.purgeDeletions(now - 30_000, true);
+  await reopen();
+  expect(store.nextPurgeAt()).toBe(Infinity);
+  expect(store.tombstones.size).toBe(0);
+  expect(store.purgedAt(memory)).toEqual({ time: tombstone.undoUntil });
+  expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
+  expect(await journalText()).not.toContain(entry.title);
+});
