@@ -118,6 +118,8 @@ const families = [
       [{ en: /\bmy (?:child|daughter|son|kid)\b/u, de: /\bmein\p{L}* (?:kind|tochter|sohn)\b/u }, 'people.child'],
       [{ en: /\bmy (?:brother|sister|sibling)\b/u, de: /\bmein\p{L}* (?:bruder|schwester)\b/u }, 'people.sibling'],
       [{ en: /\bmy (?:parents?|mum|mom|dad|mother|father)\b/u, de: /\bmein\p{L}* (?:mama|papa|mutter|vater|eltern)\b/u }, 'people.parent'],
+      [{ en: /\bmy (?:grandparents?|grandmother|grandfather)\b/u, de: /\bmein\p{L}* großeltern\b/u }, 'people.grandparent'],
+      [{ en: /\bmy in-laws\b/u, de: /\bmein\p{L}* schwiegereltern\b/u }, 'people.in_law'],
       [{ en: /\bmy (?:partner|wife|husband|girlfriend|boyfriend)\b/u, de: /\bmein\p{L}* (?:partner\p{L}*|freund\p{L}*|ehefrau|ehemann)\b/u }, 'people.partner'],
       [{ en: /\b(?:host gift|hosts?|having me over|invited over)\b/u, de: /\b(?:mitbringsel|mitbringen|gastgeschenk|gastgeber\p{L}*)\b/u }, 'shopping.host_gift'],
     ],

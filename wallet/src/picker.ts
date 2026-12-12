@@ -15,7 +15,7 @@ export interface Picker {
 }
 
 // Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
-export const templateRulesVersion = 4;
+export const templateRulesVersion = 5;
 
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],

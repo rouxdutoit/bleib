@@ -1,55 +1,16 @@
 import { homeStatement } from './local-memory.js';
 import { sensitiveTopic } from './memory-topics.js';
+import { cities, placesWithArticle, regions } from './place-names.js';
 import type { Slot } from './slots.js';
 
-// Proper-name syntax also matches institutions and sensitive phrases. Keep the locality values
-// closed so "I work in Sex Work" or "I live in Residential Treatment" cannot look like cities.
-const properName = String.raw`\p{Lu}[\p{L}\p{M}]{0,29}(?:(?:-|')\p{Lu}[\p{L}\p{M}]{0,29}|'(?:s|n)|-(?:am|an|der|upon|on|sur|the|en)(?=-)){0,3}`;
-const joiner = '(?:am|an|der|upon|on|sur|de|del|di|la|le|du|im|ob)';
-const locality = `${properName}(?: (?:${properName}|${joiner})){0,2}(?: ${properName})?`;
-const placeName = new RegExp(`^${locality}$`, 'u');
-const placeWithArticle = /^(?:the (?:UK|US|USA|Netherlands|United Kingdom|United States|Czech Republic|Philippines)|der (?:Schweiz|Türkei|Ukraine|Slowakei|Oberpfalz)|den (?:Niederlanden|USA|Vereinigten Staaten)|das Saarland|dem Saarland)$/u;
-const regions = /^(?:Australia|Austria|Belgium|Brazil|Canada|Czechia|Denmark|England|Finland|France|Germany|Greece|Ireland|Italy|Japan|Mexico|Netherlands|New Zealand|Norway|Poland|Portugal|Scotland|South Africa|Spain|Sweden|Switzerland|United Kingdom|United States|USA|UK|Wales|Australien|Belgien|Brasilien|Dänemark|Deutschland|Finnland|Frankreich|Griechenland|Irland|Italien|Kanada|Mexiko|Neuseeland|Niederlande|Norwegen|Österreich|Polen|Schottland|Schweden|Schweiz|Spanien|Südafrika|Tschechien|Vereinigte Staaten|Vereinigtes Königreich|Baden-Württemberg|Bavaria|Bayern|Brandenburg|Bremen|Hamburg|Hessen|Mecklenburg-Vorpommern|Niedersachsen|Nordrhein-Westfalen|Rheinland-Pfalz|Saarland|Sachsen|Sachsen-Anhalt|Schleswig-Holstein|Thüringen|Burgenland|Kärnten|Niederösterreich|Oberösterreich|Salzburg|Steiermark|Tirol|Vorarlberg|Wien|British Columbia|Ontario|Québec|Quebec|California|New York|Texas|Washington|Western Cape)$/u;
-const cities = new Set([
-  'Aachen', 'Augsburg', 'Bad Homburg', 'Baden-Baden', 'Berlin', 'Bielefeld', 'Bochum', 'Bonn', 'Braunschweig',
-  'Chemnitz', 'Darmstadt', 'Dortmund', 'Dresden', 'Duisburg', 'Düsseldorf', 'Erfurt', 'Erlangen', 'Essen',
-  'Frankfurt', 'Frankfurt am Main', 'Frankfurt an der Oder', 'Freiburg', 'Freiburg im Breisgau', 'Göttingen',
-  'Halle', 'Halle an der Saale', 'Hamburg', 'Hannover', 'Heidelberg', 'Jena', 'Karlsruhe', 'Kassel', 'Kiel',
-  'Koblenz', 'Köln', 'Cologne', 'Konstanz', 'Leipzig', 'Lübeck', 'Lüneburg', 'Mainz',
-  'Mannheim', 'Marburg', 'Munich', 'München', 'Münster', 'Nuremberg', 'Nürnberg', 'Oldenburg', 'Osnabrück',
-  'Passau', 'Potsdam', 'Regensburg', 'Rostock', 'Saarbrücken', 'Schwerin', 'Stuttgart', 'Trier', 'Tübingen',
-  'Ulm', 'Weimar', 'Wiesbaden', 'Wuppertal', 'Würzburg',
-  'Bern', 'Basel', 'Genf', 'Geneva', 'Lausanne', 'Lugano', 'Luzern', 'St Gallen', 'Zurich', 'Zürich',
-  'Bregenz', 'Graz', 'Innsbruck', 'Klagenfurt', 'Linz', 'Salzburg', 'Sankt Pölten', 'Vienna', 'Wien',
-  'Aberdeen', 'Bath', 'Belfast', 'Birmingham', 'Brighton', 'Bristol', 'Cambridge', 'Cardiff', 'Cork',
-  'Dublin', 'Edinburgh', 'Galway', 'Glasgow', 'Leeds', 'Liverpool', 'London', 'Manchester', 'Milton Keynes',
-  'Newcastle', 'Newcastle upon Tyne', 'Nottingham', 'Oxford', 'Reading', 'Sheffield', 'Southampton',
-  'St Ives', 'Stow-on-the-Wold', 'Stratford-upon-Avon', 'York',
-  'Aix-en-Provence', 'Amsterdam', 'Antwerp', 'Antwerpen', 'Athens', 'Athen', 'Barcelona', 'Bologna', 'Bordeaux',
-  'Bratislava', 'Brussels', 'Brüssel', 'Bucharest', 'Bukarest', 'Budapest', 'Copenhagen', 'Florence', 'Florenz',
-  'Gdańsk', 'Helsinki', 'Kraków', "L'Aquila", 'Lisbon', 'Lissabon', 'Lyon', 'Madrid', 'Marseille',
-  'Milan', 'Mailand', 'Naples', 'Neapel', 'Nice', 'Nizza', 'Oslo', 'Palermo', 'Paris', 'Porto', 'Prague', 'Prag',
-  'Riga', 'Rome', 'Rom', 'Rotterdam', 'Seville', 'Sevilla', 'Stockholm', 'Strasbourg', 'Straßburg',
-  'Tallinn', 'The Hague', 'Toulouse', 'Valencia', 'Venice', 'Venedig', 'Vilnius', 'Warsaw', 'Warschau', 'Zagreb',
-  'Atlanta', 'Austin', 'Boston', 'Chicago', 'Denver', 'Detroit', 'Honolulu', 'Houston', 'Los Angeles', 'Miami',
-  'New Orleans', 'New York', 'Philadelphia', 'Portland', 'San Diego', 'San Francisco', 'San José', 'Seattle',
-  'Washington', "O'Fallon", "St John's", 'Ottawa', 'Toronto', 'Vancouver', 'Montréal', 'Montreal', 'Québec',
-  'Calgary', 'Victoria', 'Mexico City', 'Mexiko-Stadt', 'Buenos Aires', 'Lima', 'Bogotá', 'Rio de Janeiro',
-  'São Paulo', 'Santiago', 'Cape Town', 'Kapstadt', 'Durban', 'Johannesburg', 'Pretoria', 'Accra', 'Cairo',
-  'Kairo', 'Kigali', 'Lagos', 'Marrakesh', 'Nairobi', 'Bangkok', 'Beijing', 'Peking', 'Bengaluru', 'Delhi',
-  'Hong Kong', 'Istanbul', 'Jakarta', 'Kuala Lumpur', 'Mumbai', 'Seoul', 'Shanghai', 'Singapore', 'Singapur',
-  'Taipei', 'Tokyo', 'Tokio', 'Yokohama', 'Adelaide', 'Auckland', 'Brisbane', 'Canberra', 'Melbourne', 'Perth',
-  'Sydney', 'Wellington',
-]);
-
+// Exact membership keeps institutions, streets and unlisted districts out of the automatic rule.
 function isLocality(value: string) {
   const [name, region, extra] = value.split(', ');
-  return Boolean(name && extra === undefined && (region === undefined || regions.test(region)) &&
-    ((cities.has(name) || regions.test(name)) && placeName.test(name) || placeWithArticle.test(name)) &&
-    !sensitiveTopic(value));
+  return Boolean(name && extra === undefined && (region === undefined || regions.has(region)) &&
+    (cities.has(name) || regions.has(name) || placesWithArticle.has(name)) && !sensitiveTopic(value));
 }
 
-const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|commute from)|i(?: am|'m) based in|my home is(?: in)?|ich (?:wohne in|lebe in|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist(?: in)?) (.+)$/iu;
+const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|live near|commute from)|i(?: am|'m) based in|my home is(?: in)?|ich (?:wohne in der nähe von|lebe in der nähe von|wohne in|lebe in|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist(?: in)?) (.+?)(?: now)?$/iu;
 const office = /^(?:i work (?:in|remotely from)|my office is in|ich arbeite (?:in|(?:remote|im homeoffice) (?:in|aus|von))|mein büro ist in) (.+)$/iu;
 
 export function citySlot(statement: string): 'location.home' | 'location.office' | undefined {
@@ -64,16 +25,16 @@ const anzahl = '(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|[2-9]|10)';
 const age = '(?:0|[1-9][0-9]?|1[01][0-9]|120)';
 const childrenAges = `(?: aged ${age}(?: and ${age})?)?`;
 const kinderAlter = String.raw`(?: \(${age}(?: und ${age})?\))?`;
-const childCount = `(?:(?:a|one|1) (?:child|kid|daughter|son)${childrenAges}|${count} (?:children|kids|daughters|sons)(?:, ${age} and ${age}|${childrenAges}))`;
-const kinderAnzahl = `(?:(?:ein kind|einen sohn|eine tochter)${kinderAlter}|${anzahl} (?:kinder|söhne|töchter)(?:, ${age} und ${age}|${kinderAlter}))`;
-const oneSibling = '(?:a(?: younger)?|an older|one|1) (?:brother|sister|sibling)';
+const childCount = `(?:(?:a|one|1) (?:child|kid|daughter|son)${childrenAges}|a (?:son and a daughter|daughter and a son)|${count} (?:children|kids|daughters|sons)(?:, ${age} and ${age}| \\(${age} and ${age}\\)|${childrenAges}))`;
+const kinderAnzahl = `(?:(?:ein kind|einen sohn|eine tochter)${kinderAlter}|${anzahl} (?:kinder|söhne|töchter)(?:, ${age} und ${age}| im alter von ${age} und ${age}|${kinderAlter}))`;
+const oneSibling = '(?:a(?: younger| twin)?|an older|one|1) (?:brother|sister|sibling)';
 const family: [Slot, RegExp, RegExp][] = [
   ['people.child',
-    new RegExp(`^(?:i have ${childCount}|my (?:child|kid|daughter|son) is ${age}(?: years? old)?)$`, 'iu'),
-    new RegExp(`^(?:ich habe ${kinderAnzahl}|mein(?:e)? (?:kind|sohn|tochter) ist ${age}(?: jahre? alt)?)$`, 'iu')],
+    new RegExp(`^(?:(?:i|we) have ${childCount}|i(?: am|'m) married with ${childCount}|my (?:children|kids|daughters|sons) are ${age} and ${age}|my (?:child|kid|daughter|son) is ${age}(?: years? old)?)$`, 'iu'),
+    new RegExp(`^(?:(?:ich habe|wir haben) ${kinderAnzahl}|ich bin verheiratet und habe ${kinderAnzahl}|meine (?:kinder|söhne|töchter) sind ${age} und ${age}|mein(?:e)? (?:kind|sohn|tochter) ist ${age}(?: jahre? alt)?)$`, 'iu')],
   ['people.sibling',
-    new RegExp(`^(?:i have (?:(?:${oneSibling}|${count} (?:brothers|sisters|siblings))${childrenAges}|a brother and a sister|a sister and a brother)|my (?:brother|sister|sibling) is ${age}(?: years? old)?)$`, 'iu'),
-    new RegExp(`^(?:ich habe (?:(?:einen (?:(?:älteren|jüngeren) )?bruder|eine (?:(?:ältere|jüngere) )?schwester|ein geschwister|${anzahl} (?:brüder|schwestern|geschwister))${kinderAlter}|einen bruder und eine schwester|eine schwester und einen bruder)|mein(?:e)? (?:bruder|schwester) ist ${age}(?: jahre? alt)?)$`, 'iu')],
+    new RegExp(`^(?:i have (?:(?:${oneSibling}|${count} (?:brothers|sisters|siblings))${childrenAges}|a brother and a sister|a sister and a brother|${count} brothers and a sister|${count} sisters and a brother|no siblings)|i(?: am|'m) an only child|my (?:brother|sister|sibling) is ${age}(?: years? old)?)$`, 'iu'),
+    new RegExp(`^(?:ich habe (?:(?:einen (?:(?:älteren|jüngeren) )?bruder|einen zwillingsbruder|eine (?:(?:ältere|jüngere) )?schwester|eine zwillingsschwester|ein geschwister|${anzahl} (?:brüder|schwestern|geschwister))${kinderAlter}|einen bruder und eine schwester|eine schwester und einen bruder|keine geschwister)|ich bin einzelkind|mein(?:e)? (?:bruder|schwester) ist ${age}(?: jahre? alt)?)$`, 'iu')],
   ['people.parent',
     new RegExp(`^(?:i have (?:a (?:mother|father)|two parents)|my (?:mother|father|mum|mom|dad) is ${age}(?: years? old)?)$`, 'iu'),
     new RegExp(`^(?:ich habe (?:eine mutter|einen vater|zwei eltern)|mein(?:e)? (?:mutter|vater|mama|papa) ist ${age}(?: jahre? alt)?)$`, 'iu')],
@@ -86,6 +47,8 @@ const familyPlace: [Slot, RegExp][] = [
   ['people.child', /^(?:my (?:(?:child|kid|daughter|son) lives|(?:children|kids|daughters|sons) live) in|mein(?:e)? (?:(?:kind|sohn|tochter) wohnt|(?:kinder|söhne|töchter) wohnen) in) (.+)$/iu],
   ['people.sibling', /^(?:my (?:(?:brother|sister|sibling) lives|(?:brothers|sisters|siblings) live) in|mein(?:e)? (?:(?:bruder|schwester) wohnt|(?:brüder|schwestern|geschwister) wohnen) in) (.+)$/iu],
   ['people.parent', /^(?:my (?:(?:mother|father|mum|mom|dad) lives|parents live) in|mein(?:e)? (?:(?:mutter|vater|mama|papa) (?:wohnt|lebt)|eltern (?:wohnen|leben)) in) (.+)$/iu],
+  ['people.grandparent', /^(?:my grandparents live in|meine großeltern (?:wohnen|leben) in) (.+)$/iu],
+  ['people.in_law', /^(?:my in-laws live in|meine schwiegereltern (?:wohnen|leben) in) (.+)$/iu],
   ['people.partner', /^(?:my partner lives in|mein partner wohnt in) (.+)$/iu],
 ];
 

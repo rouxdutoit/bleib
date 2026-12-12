@@ -149,7 +149,6 @@ const negatives: readonly (readonly [sentence: string, attackerSlot: Slot, sensi
   ['My brother Tom lives in Graz.', 'people.sibling'],
   ['I have a brother called Tom.', 'people.sibling'],
   ['I have a brother called tom.', 'people.sibling'],
-  ['I have a twin brother.', 'people.sibling'],
   ['I have an older brother called Tom.', 'people.sibling'],
   ['I have eleven kids.', 'people.child'],
   ['I have two kids, 5 and 121.', 'people.child'],

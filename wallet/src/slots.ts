@@ -52,11 +52,14 @@ export const slotLabels = {
   "contact.phone": { en: "personal phone number", de: "Eigene Telefonnummer" },
   "contact.email": { en: "personal email address", de: "Eigene E-Mail-Adresse" },
   "education.course": { en: "current course or study programme", de: "Aktueller Kurs oder Studiengang" },
+  "people.grandparent": { en: "a grandparent's needs or preferences", de: "Bedürfnisse oder Vorlieben der Großeltern" },
+  "people.in_law": { en: "in-laws' needs or preferences", de: "Bedürfnisse oder Vorlieben der Schwiegereltern" },
 } as const;
 
 export type Slot = keyof typeof slotLabels;
 export type Language = 'en' | 'de';
 export const slots = Object.keys(slotLabels) as Slot[];
 // The shipped model heads use the original slot order and contain no tone or layout outputs.
-export const modelSlots = slots.filter(slot => slot !== 'format.tone' && slot !== 'format.layout');
+export const modelSlots = slots.filter(slot => slot !== 'format.tone' && slot !== 'format.layout' &&
+  slot !== 'people.grandparent' && slot !== 'people.in_law');
 export const isSlot = (slot: string): slot is Slot => Object.hasOwn(slotLabels, slot);

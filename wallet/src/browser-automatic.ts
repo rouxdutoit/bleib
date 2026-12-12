@@ -24,6 +24,8 @@ const automaticSafeSlots: ReadonlySet<Slot> = new Set([
   'people.child',
   'people.sibling',
   'people.parent',
+  'people.grandparent',
+  'people.in_law',
   'people.partner',
   'travel.transport',
   'travel.room',
