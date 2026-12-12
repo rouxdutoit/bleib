@@ -91,6 +91,10 @@ async function fill() {
   if (released.state !== 'released') throw new Error(released.state);
   await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
   expect(await wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).toBe(true);
+  const previous = parseBackup(await openBackup(await recoveryKey(), await backupBytes()));
+  expect(previous.formatVersion).toBe(2);
+  expect(previous.sentBrowserReceipts).toHaveLength(1);
+  expect(previous.removedBrowserReceipts).toBeUndefined();
   const next = await wallet.quietBrowser({ action: 'quiet', credential, site: 'chatgpt', request: 'Plan a flight to Lisbon', language: 'en' });
   if (next.state !== 'suggested') throw new Error(next.state);
   const removedDraft = await wallet.pickBrowser({ action: 'pick', site: 'chatgpt', credential, ticket: next.ticket, include: [0], mode: 'once' });
