@@ -16,6 +16,7 @@ import { validKept, type BackupContents } from './backup-records.js';
 import { mergeBackup, planBackupMerge } from './backup-merge.js';
 import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
+import { SyncError } from './receipt-v1.js';
 import { exportReceiptViews, receiptRedactionOf, receiptViews, type ReceiptView } from './receipt-export.js';
 import { summarize } from './summary.js';
 import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, modelSlotFits, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
@@ -1703,7 +1704,13 @@ export class WalletCore {
     const last = batch.filter(receipt => receipt.chain === chain && receipt.origin === origin).at(-1);
     const memory = logicalMemoryIds(store.entries);
     const reference = ({ id, version }: { id: string; version: number }) => ({ id: memory(id), version });
-    const receipt = createV1Receipt({
+    const purpose = browserWhy || (agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose);
+    const provider = observed?.provider ?? agent.destination.provider;
+    const model = observed?.model ?? agent.destination.model;
+    if ([purpose, provider, model].some(value => value !== null && /[\uD800-\uDFFF]/u.test(value))) {
+      throw new UserError('A receipt contains invalid text.');
+    }
+    const input: Parameters<typeof createV1Receipt>[0] = {
       receipt_id: randomUUID(), chain, origin, previous: last ? { index: last.index, hash: last.hash } : store.v1Head(chain, origin),
       time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
@@ -1712,10 +1719,10 @@ export class WalletCore {
       ...(browserShareMode ? { browser_share_mode: browserShareMode } : {}),
       ...(working && { working_rules: { tool: working.tool, count: working.count, ...(working.project === undefined ? {} : { project: working.project }) } }),
       ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' as const } : {}),
-      provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
+      provider, model,
       // The outbound digest is salted over today's sha-256 hex of the payload.
       ...(observed ? { destination_host: new URL(observed.origin).host, ...(outboundDigest ? { observed_outbound_hex: outboundDigest } : {}) } : {}),
-      purpose: browserWhy || (agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose),
+      purpose,
       kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
       not_shared_kinds: kinds.filter(kind => !projection.releasedKinds.includes(kind) &&
         [...store.entries.values()].some(entry => !entry.supersededBy && entry.kind === kind)),
@@ -1727,8 +1734,13 @@ export class WalletCore {
       sensitive_kinds: projection.sensitiveKinds,
       ...(projection.skipped?.length ? { skipped: projection.skipped.map(item => ({ ...item, entry: reference(item.entry) })) } : {}),
       entries: projection.entries.map(reference),
-    });
-    return { ...receipt, content: projection.content };
+    };
+    try {
+      return { ...createV1Receipt(input), content: projection.content };
+    } catch (error) {
+      if (error instanceof SyncError) throw new UserError('A receipt could not be created for this request.');
+      throw error;
+    }
   }
 
   private prepareReference(store: Store, agent: Agent, ask: Ask, fingerprint: string, grants: Map<Kind, Grant>, now: number, limits: string[]): ToolReply {
