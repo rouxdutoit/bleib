@@ -1018,6 +1018,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
   }
+  if (ownerTab && (message.action === 'automatic-pause' || message.action === 'automatic-resume')) {
+    const wallet = await vault.ready();
+    if (!wallet) return reply('locked');
+    if (message.action === 'automatic-resume') await wallet.resumeBrowserAutomatic();
+    return { state: 'ready', value: await wallet.browserAutomaticPause() };
+  }
   if (ownerTab && ['suggestion-exclusions', 'restore-suggestion'].includes(String(message.action))) {
     const wallet = await vault.ready();
     if (!wallet) return reply('locked');

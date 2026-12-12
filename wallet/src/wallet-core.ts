@@ -1192,10 +1192,10 @@ export class WalletCore {
   }
 
   // The account budget resets after its own confirmed send. The site budget spans accounts and sends.
-  private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoint?: string) {
+  private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoints: ReadonlySet<string>) {
     for (const receipt of Array.from(store.receipts.values()).reverse()) {
       const expires = Date.parse(receipt.time) + tenMinutes;
-      if (receipt.hash === checkpoint || expires <= now) break;
+      if (checkpoints.has(receipt.hash) || expires <= now) break;
       if (matches(receipt) && (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
           receipt.decisions?.some(decision => decision.mode === 'automatic')) && --limit === 0) return expires;
     }
@@ -1204,15 +1204,49 @@ export class WalletCore {
 
   private accountAutomaticUntil(store: Store, agent: Agent, now: number) {
     return this.automaticLimitUntil(store, now, automaticReleaseLimit, receipt =>
-      receipt.agent_id === agent.id && receipt.destination === agent.destination.value, agent.browserSendCheckpoint);
+      receipt.agent_id === agent.id && receipt.destination === agent.destination.value,
+    new Set(agent.browserSendCheckpoint ? [agent.browserSendCheckpoint] : []));
   }
 
   private siteAutomaticUntil(store: Store, site: BrowserSite, now: number) {
-    return this.automaticLimitUntil(store, now, automaticSiteReleaseLimit, receipt => receipt.browser_site === site);
+    const checkpoints = new Set([...store.agents.values()].flatMap(agent =>
+      agent.browserSite === site && agent.browserAutomaticResume ? [agent.browserAutomaticResume] : []));
+    return this.automaticLimitUntil(store, now, automaticSiteReleaseLimit, receipt => receipt.browser_site === site, checkpoints);
   }
 
   private browserAutomaticPaused(store: Store, agent: Agent, now: number) {
     return Boolean(this.accountAutomaticUntil(store, agent, now) || agent.browserSite && this.siteAutomaticUntil(store, agent.browserSite, now));
+  }
+
+  private automaticPauses(store: Store, now: number) {
+    const sites = new Map<BrowserSite, number>();
+    const accounts = [];
+    for (const agent of store.agents.values()) {
+      if (!agent.browserSite || agent.revoked || agent.browserRecipientUnknown || this.browserAutomaticChoice(store, agent) === false) continue;
+      if (!sites.has(agent.browserSite)) sites.set(agent.browserSite, this.siteAutomaticUntil(store, agent.browserSite, now));
+      const until = this.accountAutomaticUntil(store, agent, now);
+      if (until || sites.get(agent.browserSite)) accounts.push({ agent, until });
+    }
+    return { sites, accounts };
+  }
+
+  browserAutomaticPause(authorize?: OwnerGuard) {
+    return this.owner((store, now) => {
+      const { accounts, sites } = this.automaticPauses(store, now);
+      return Math.max(0, ...accounts.map(({ until }) => until), ...sites.values());
+    }, authorize);
+  }
+
+  resumeBrowserAutomatic(authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const { accounts, sites } = this.automaticPauses(store, now);
+      const head = store.lastReceipt;
+      if (!accounts.length || !head) return;
+      await store.commit({ agents: accounts.map(({ agent, until }) => ({ ...agent,
+        ...(until ? { browserSendCheckpoint: head } : {}),
+        ...(sites.get(agent.browserSite!) ? { browserAutomaticResume: head } : {}),
+      })) });
+    }, authorize);
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, defaultAutomatic: boolean) {
