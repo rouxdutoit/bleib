@@ -30,7 +30,7 @@ const rules: [Slot, RegExp][] = [
   // A diet with its exceptions is still the diet, and the most useful line for any meal: "I eat
   // fish once a week, otherwise vegetarian.", "I don't eat meat.", "Ich esse kein Fleisch."
   ['food.diet', /^(?:(?:i am|i['’]m|ich bin) (?:a )?(?:mostly |strict |mainly )?(?:pescatarian|pescetarian|flexitarian|vegetarian|vegan|pescetarier(?:in)?|flexitarier(?:in)?|vegetarier(?:in)?|veganer(?:in)?)(?:,? (?:but|except|aber|außer) .{2,60})?|i (?:don['’]t|do not|never) eat (?:meat|fish|pork|beef|any meat)(?: or (?:meat|fish|pork|beef))?|i eat (?:meat|fish|seafood|chicken)\b.{0,40}?,? (?:but )?(?:otherwise|else|mostly|the rest of the time) (?:i(?: am|['’]m) |i eat )?(?:vegetarian|vegan|plant-based)|ich esse (?:kein(?:en)? (?:fleisch|fisch)(?: und (?:kein(?:en)? )?(?:fleisch|fisch))?|(?:.{1,30} )?(?:fleisch|fisch)\b.{0,40}?,? (?:sonst|ansonsten) (?:vegetarisch|vegan)))$/iu],
-  ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
+  ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine|cold|iced|herbal|chamomile|oolong|peppermint) tea|ich (?:bevorzuge|mag) (?:(?:grünen|schwarzen|kalten) )?tee)$/iu],
   ['food.servings', new RegExp(`^${servingsPattern}$`, 'iu')],
   ['food.drink', /^(?:i (?:like|prefer|love) (?:my coffee strong|(?:oat|soy) milk in (?:my )?coffee)|ich (?:mag|liebe|bevorzuge) (?:(?:hafer|soja)milch im kaffee|starken kaffee))$/iu],
   ['format.length', /^(?:i prefer (?:concise|detailed) (?:replies|answers)|ich bevorzuge (?:knappe|ausführliche) antworten)$/iu],
@@ -84,7 +84,6 @@ export function templateSlot(text: string): Slot | undefined {
   if (medicationFact(statement)) return 'health.medication';
   switch (assessFact(statement).slot) {
     case 'seat': return 'travel.seat';
-    case 'tea': return 'food.drink';
     case 'residence': return 'location.home';
   }
 }
