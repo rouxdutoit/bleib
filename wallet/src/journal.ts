@@ -46,6 +46,7 @@ export interface Change {
   // the memory (as a bleib-sync/1 purge does); a compaction keeps purged tombstones only in their scrubbed form.
   tombstones?: Tombstone[];
   restores?: string[];
+  restoredBackupTombstones?: string[];
   purges?: Purge[];
   purged?: PurgedTombstone[];
   receiptRedactions?: ReceiptRedaction[];
@@ -147,6 +148,7 @@ export abstract class JournalStore {
   #deviceHead: string | null = null;
   #v1Heads = new Map<string, V1Head>();
   #redactions = new Map<string, Omit<ReceiptRedaction, 'id'>>();
+  #restoredBackupTombstones = new Set<string>();
   #purged = new Map<string, PurgedTombstone>();
   #purgedRefs = new Map<string, number | null>();
   #redactedSinceCompaction = false;
@@ -386,6 +388,7 @@ export abstract class JournalStore {
     // pre-sync chain. Neither is ever eligible to sync from here.
     await this.commit({ installId: this.localInstall, entries: restored, receipts, serverReceipts, proposals, privateKinds,
       rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning, tombstones, restores,
+      ...(tombstones?.length && { restoredBackupTombstones: tombstones.map(item => item.id) }),
       ...(purged?.length ? { purged } : {}), ...(receiptRedactions?.length ? { receiptRedactions } : {}) });
   }
 
@@ -528,6 +531,7 @@ export abstract class JournalStore {
     const purged = known ? { ...known, time: earliest(known.time, item.time) } : item;
     this.#purged.set(item.id, purged);
     this.tombstones.delete(item.id);
+    this.#restoredBackupTombstones.delete(item.id);
     for (const digest of [purged.memory, ...purged.entries]) {
       this.#purgedRefs.set(digest, this.#purgedRefs.has(digest) ? earliest(this.#purgedRefs.get(digest), purged.time) : purged.time);
     }
@@ -538,7 +542,9 @@ export abstract class JournalStore {
       const known = this.tombstones.get(tombstone.id);
       if (!known && !this.#purged.has(tombstone.id)) this.tombstones.set(tombstone.id, { ...tombstone, restored: false });
     }
+    for (const id of change.restoredBackupTombstones ?? []) this.#restoredBackupTombstones.add(id);
     for (const id of change.restores ?? []) {
+      this.#restoredBackupTombstones.delete(id);
       // A purge dominates every restore, including one that races it.
       const tombstone = this.tombstones.get(id);
       if (tombstone) tombstone.restored = true;
@@ -752,6 +758,7 @@ export abstract class JournalStore {
       ...(this.installId === null ? {} : { installId: this.installId }),
       tombstones: tombstones.map(({ id, memory, entries, undoUntil, author }) => ({ id, memory, entries, undoUntil, author })),
       restores: tombstones.filter(item => item.restored).map(item => item.id),
+      restoredBackupTombstones: tombstones.filter(item => this.#restoredBackupTombstones.has(item.id)).map(item => item.id),
       purged: [...purged.values()], receiptRedactions: [...redactions].map(([id, redaction]) => ({ id, ...redaction })),
       ...(this.syncPin === null ? {} : { syncPin: this.syncPin }),
       ...(this.lastIgnoredRemote && { ignoredRemote: this.lastIgnoredRemote }),
@@ -768,7 +775,26 @@ export abstract class JournalStore {
       if (!state || state.restored || state.author !== this.installId) continue;
       next = Math.min(next, state.undoUntil);
     }
+    for (const id of this.#restoredBackupTombstones) {
+      const tombstone = this.tombstones.get(id);
+      if (tombstone) next = Math.min(next, tombstone.undoUntil);
+    }
     return next;
+  }
+
+  // A restored backup is a new install with its own local copy and no Undo session. Its pending tombstones
+  // still need to redact receipts at their original deadlines, even when the deleted entries were left out.
+  protected async purgeRestoredTombstones(now: number) {
+    if (!Number.isSafeInteger(now)) return;
+    const due = new Map<string, string[]>();
+    for (const id of this.#restoredBackupTombstones) {
+      const tombstone = this.tombstones.get(id);
+      if (!tombstone || tombstone.undoUntil > now) continue;
+      const ids = due.get(tombstone.memory) ?? [];
+      ids.push(id);
+      due.set(tombstone.memory, ids);
+    }
+    if (due.size) await this.commit({ purges: [...due].map(([memory, tombstones]) => ({ memory, tombstones, time: now })) });
   }
 
   // A finite time is the caller's clock. Infinity settles only legacy Undo records across a lock or reopen.
@@ -795,6 +821,7 @@ export abstract class JournalStore {
     for (const [id, receipt] of target.receipts) this.receipts.set(id, receipt);
     for (const [id, entry] of target.entries) this.entries.set(id, entry);
     this.#redactions = new Map(target.#redactions);
+    this.#restoredBackupTombstones = new Set(target.#restoredBackupTombstones);
     this.#purged = new Map(target.#purged);
     this.#purgedRefs = new Map(target.#purgedRefs);
     this.tombstones.clear();

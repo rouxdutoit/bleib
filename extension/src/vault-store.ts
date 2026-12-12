@@ -166,8 +166,9 @@ export class BrowserStore extends JournalStore {
   }
 
   async purgeDeletions(now: number, compact = false) {
+    await this.purgeRestoredTombstones(Number.isFinite(now) ? now : Date.now());
     const remove = this.deletionsDue(now);
-    if (!compact && !remove.size) return;
+    if (!compact && !remove.size && !this.compactionNeeded) return;
     await this.verifyReceipts();
     const change = this.snapshot(remove);
     const names = new Set(change.entries.map(entry => entry.file));

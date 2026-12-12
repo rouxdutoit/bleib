@@ -430,6 +430,7 @@ export class Store extends JournalStore {
   }
 
   async purgeDeletions(now: number, compact = false) {
+    await this.purgeRestoredTombstones(Number.isFinite(now) ? now : Date.now());
     const remove = this.deletionsDue(now);
     const change = this.snapshot(remove);
     const removeFiles = await this.obsoleteEntryFiles(change.entries, remove);

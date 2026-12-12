@@ -113,7 +113,8 @@ it('backs up every chain, redactions and purges in v3, and a restore keeps them 
   const pending = await store.putEntry({ id: randomUUID(), version: 1, title: 'Fictional orchard', kind: 'preferences',
     sensitive: false }, 'A fictional orchard is nearby.');
   await store.commit({ entries: [pending] });
-  await store.commit({ deletions: [{ id: pending.id, expires: now + 600_000 }] });
+  const undoUntil = Date.now() + 600_000;
+  await store.commit({ deletions: [{ id: pending.id, expires: undoUntil }] });
   const tombstone = [...store.tombstones.values()][0]!;
 
   const ciphertext = await store.backup();
@@ -122,7 +123,7 @@ it('backs up every chain, redactions and purges in v3, and a restore keeps them 
   expect(data.receipts.map(item => item.receipt_id)).toEqual([before, everyday, purged, local, privateOne].map(item => item.receipt_id));
   expect(data.receiptRedactions).toEqual([{ id: purged.receipt_id, reason: 'purge', time: now }]);
   expect(data.purged).toHaveLength(1);
-  expect(data.tombstones).toMatchObject([{ id: tombstone.id, memory: pending.id, undoUntil: now + 600_000 }]);
+  expect(data.tombstones).toMatchObject([{ id: tombstone.id, memory: pending.id, undoUntil }]);
   expect(JSON.stringify(data)).not.toContain('Fictional orchard');
   // The purged memory's text and title are not in the backup; its receipt keeps only digests.
   expect(JSON.stringify(data)).not.toContain('Shared: fictional pond');
@@ -158,4 +159,35 @@ it('is refused by the v2 reader of 0.10.0, refuses a newer format clearly, and r
   expect(() => parseBackup(JSON.stringify({ ...data, receipts: [...data.receipts, after.receipts[0]] }))).toThrow(invalid);
   const unseen = { id: randomUUID(), reason: 'owner', time: null };
   expect(parseBackup(JSON.stringify({ ...data, receiptRedactions: [unseen] })).receiptRedactions).toEqual([unseen]);
+});
+
+it('redacts receipts and scrubs a restored pending tombstone at its deadline', async () => {
+  const { store, identity } = await wallet('source');
+  const entry = await store.putEntry({ id: randomUUID(), version: 1, title: 'Fictional orchard', kind: 'preferences',
+    sensitive: false }, 'A fictional orchard is nearby.');
+  await store.commit({ entries: [entry] });
+  const receipt = v1(store, { content: 'Shared: fictional orchard', entries: [{ id: entry.id, version: 1 }] });
+  await store.commit({ receipts: [receipt] });
+  const undoUntil = Date.now() + 600_000;
+  await store.commit({ deletions: [{ id: entry.id, expires: undoUntil }] });
+  const [tombstone] = store.tombstones.values();
+  const ciphertext = await store.backup();
+  const restored = await restore(identity, ciphertext);
+
+  expect(restored.entries.size).toBe(0);
+  expect(restored.nextPurgeAt()).toBe(undoUntil);
+  await restored.purgeDeletions(undoUntil - 1, true);
+  expect(restored.receipts.get(receipt.receipt_id)).toEqual(receipt);
+  expect(restored.tombstones.has(tombstone!.id)).toBe(true);
+  await restored.purgeDeletions(undoUntil);
+  expect(restored.nextPurgeAt()).toBe(Infinity);
+  expect(restored.tombstones.size).toBe(0);
+  expect(restored.redaction(receipt.receipt_id)).toEqual({ reason: 'purge', time: undoUntil });
+  const after = restored.receipts.get(receipt.receipt_id);
+  expect(after?.hash).toBe(receipt.hash);
+  for (const field of ['content', 'purpose', 'salt']) expect(after).not.toHaveProperty(field);
+  const scrubbed = parseBackup(await openBackup(identity, await restored.backup()));
+  expect(scrubbed.tombstones).toBeUndefined();
+  expect(scrubbed.purged).toMatchObject([{ id: tombstone!.id, time: undoUntil }]);
+  expect(scrubbed.purged![0]!.memory).not.toBe(entry.id);
 });
