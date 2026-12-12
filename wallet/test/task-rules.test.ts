@@ -21,7 +21,7 @@ const examples: [string, string, string, string, Slot[]][] = [
   ['Help me write a cover letter for the job', 'Hilf mir beim Anschreiben für diese Stelle',
     'What is a CV?', 'Was bedeutet Bewerbung?', ['work.role', 'work.experience', 'work.stack', 'location.home']],
   ['Draft an email to my boss', 'Formuliere eine Mail an meine Chefin',
-    'What is a valid email address?', 'Was bedeutet E-Mail?', ['work.writing_style', 'work.role', 'format.length', 'format.tone', 'format.layout']],
+    'What is a valid email address?', 'Was bedeutet E-Mail?', ['work.writing_style', 'work.role']],
   ['Suggest a gift for my brother', 'Such ein Geschenk für meinen Bruder',
     'How do gift cards work?', 'Was bedeutet Geschenk?', ['money.budget', 'people.sibling']],
   ['Build a workout plan for home', 'Erstell einen Trainingsplan für zu Hause',
@@ -39,7 +39,7 @@ const examples: [string, string, string, string, Slot[]][] = [
     'What is diabetes?', 'Was ist Diabetes?', ['health.condition', 'health.medication']],
   // Task coverage gaps (site testing, 29 Nov): the team, running shoes, a hike plan, packing, the weekend and gifts.
   ['Write a message to my team about the launch', 'Schreib eine Nachricht an mein Team zum Launch',
-    'What is a team?', 'Was bedeutet Team?', ['work.writing_style', 'work.role', 'format.length', 'format.tone', 'format.layout']],
+    'What is a team?', 'Was bedeutet Team?', ['work.writing_style', 'work.role']],
   ['Help me choose running shoes', 'Welche Laufschuhe soll ich kaufen?',
     'How are running shoes made?', 'Wie werden Laufschuhe hergestellt?', ['money.budget', 'shopping.shoe_size', 'activities.sport']],
   ['Help me plan a day hike near me', 'Hilf mir, eine Tageswanderung in meiner Nähe zu planen.',

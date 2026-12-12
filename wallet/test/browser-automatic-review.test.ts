@@ -18,14 +18,14 @@ const timestamp = new Date().toISOString();
 const picker = new LocalPicker(async () => ({ needs: async () => [] }));
 const sentences = new URL('./fixtures/browser-automatic-review.txt', import.meta.url);
 const controls = new Map<string, { slot: Slot; request: string; language?: 'de' }>([
-  ['I prefer a friendly tone.', { slot: 'format.tone', request: 'Draft a work email for my client.' }],
-  ['Ich bevorzuge Stichpunkte in Antworten.', { slot: 'format.layout', request: 'Schreib eine Mail an meine Kundin.', language: 'de' }],
+  ['I prefer a friendly tone.', { slot: 'format.tone', request: 'Draft a work email for my client in my usual tone.' }],
+  ['Ich bevorzuge Stichpunkte in Antworten.', { slot: 'format.layout', request: 'Schreib eine Mail an meine Kundin in meinem üblichen Antwortformat.', language: 'de' }],
   ['I prefer aisle seats.', { slot: 'travel.seat', request: 'Plan a flight to Lisbon' }],
   ['Ich bevorzuge Fensterplätze.', { slot: 'travel.seat', request: 'Plane einen Flug nach Porto', language: 'de' }],
   ['I like oat milk in coffee.', { slot: 'food.drink', request: 'Plan breakfast' }],
   ['Ich mag Hafermilch im Kaffee.', { slot: 'food.drink', request: 'Plane ein Frühstück', language: 'de' }],
   ['I like my coffee strong.', { slot: 'food.drink', request: 'Plan breakfast' }],
-  ['I prefer short answers.', { slot: 'format.length', request: 'Draft a work email about answer lengths.' }],
+  ['I prefer short answers.', { slot: 'format.length', request: 'Draft a work email using my usual reply length.' }],
   ['I run on Sundays.', { slot: 'activities.sport', request: 'Make a training plan' }],
   ['I use British English.', { slot: 'format.language', request: 'Help me learn German' }],
 ]);
