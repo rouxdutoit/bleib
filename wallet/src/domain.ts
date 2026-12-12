@@ -1,8 +1,8 @@
-import { sha256 } from './primitives.js';
+import { canonical, sha256 } from './primitives.js';
 import type { ChoiceHistory, MemoryCategory, SharingChoice } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import type { RuleMeta } from './working-rules.js';
-export { equal, secret, sha256 } from './primitives.js';
+export { canonical, equal, secret, sha256 } from './primitives.js';
 import type { Ask, Proposed } from './request-schema.js';
 export type { Ask, Proposed } from './request-schema.js';
 
@@ -205,14 +205,6 @@ export type ToolReply =
 export class UserError extends Error {}
 export const credentialPattern = /^[A-Za-z0-9_-]{43}$/;
 export const normalize = (s: string) => s.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
-
-export function canonical(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  const record = value as Record<string, unknown>;
-  return `{${Object.keys(record).sort().filter(key => record[key] !== undefined)
-    .map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;
-}
 
 export interface MemoryChange {
   id: string;

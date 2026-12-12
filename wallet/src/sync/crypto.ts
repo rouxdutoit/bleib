@@ -1,21 +1,13 @@
 import { bech32 } from '@scure/base';
 import { Decrypter } from 'age-encryption';
 import { identityToRecipient, isHybridIdentity, isHybridRecipient, requireHybridAgeHeader, seal } from '../age.js';
-import { equal, macHex, sha256, utf8 } from '../primitives.js';
+import { equal, macHex, utf8 } from '../primitives.js';
+import { structured } from '../receipt-v1.js';
 import { as64, check, decodeBytes, encode, from64, limits, SyncError } from './codec.js';
 import type { AgeIdentity, AgeRecipient, Base64url, Hex } from './types.js';
 
-// Every protocol hash, MAC, signature and KDF input starts with this purpose label.
-export const prefix = (purpose: string) => 'bleib-sync/1 ' + purpose + '\n';
-export const structured = (purpose: string, value: unknown) => prefix(purpose) + encode(value);
-export const hash = (purpose: string, value: unknown): Hex => sha256(structured(purpose, value));
-export function bytesHash(purpose: string, bytes: Uint8Array): Hex {
-  const label = utf8(prefix(purpose));
-  const input = new Uint8Array(label.length + bytes.length);
-  input.set(label);
-  input.set(bytes, label.length);
-  return sha256(input);
-}
+// The purpose-labelled hashes live with the v1 receipt rule (receipt-v1.ts).
+export { bytesHash, hash, prefix, structured } from '../receipt-v1.js';
 export const mac = (purpose: string, key: Uint8Array, value: unknown): Hex => macHex(key, structured(purpose, value));
 export const same = (left: unknown, right: unknown) => encode(left) === encode(right);
 

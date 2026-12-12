@@ -44,8 +44,15 @@ export type JournalHeader = GenesisHeader | CommitHeader | RosterHeader | Transi
 export type Header = JournalHeader | SnapshotHeader | WrapperHeader | LinkGrantHeader;
 export type Envelope<T extends Header = Header> = { header: T; body: Uint8Array };
 
-export type Kind = 'identity' | 'contact' | 'preferences' | 'work' | 'education' | 'location' |
-  'schedule' | 'activities' | 'health' | 'finances' | 'relationships' | 'credentials' | 'private';
+// The receipt record and error vocabulary live with the v1 receipt rule (receipt-v1.ts).
+import type {
+  Redaction, SyncKind as Kind, SyncReceipt as Receipt, SyncReceiptHead as ReceiptHead, V1Chain as ReceiptChain,
+} from '../receipt-v1.js';
+export type {
+  LocalReceiptKind, ReceiptDecision, ReceiptDraft, ReceiptEntryRef, ReceiptText, Redaction, SkippedFact,
+  SyncKind as Kind, SyncLocalReceipt as LocalReceipt, SyncReceipt as Receipt, SyncReceiptHead as ReceiptHead,
+  V1Chain as ReceiptChain, WorkingRules, WorkingRulesInput,
+} from '../receipt-v1.js';
 export type Label = { sensitive: boolean; ownerOnly: boolean; providers: string[] | null };
 type Op<T extends string> = { type: T; id: Id };
 type MemoryOp<T extends string> = Op<T> & { memory: Id };
@@ -65,42 +72,7 @@ export type Restore = MemoryOp<'restore'> & {
   tombstones: Id[]; revision: Id; source: Id; previous: Id[]; privacy: Id[];
 };
 export type Purge = MemoryOp<'purge'> & { tombstones: Id[]; time?: number };
-// id is the stable logical memory UUID sealed at receipt creation.
-export type ReceiptEntryRef = { id: Id; version: number };
-export type ReceiptChain = 'everyday' | 'private' | 'local';
 export type WalletReceiptChain = ReceiptChain | 'device' | 'server' | undefined;
-export type LocalReceiptKind = Kind | 'working-rules';
-export type ReceiptDecision<K extends LocalReceiptKind = Kind> = { kind: K; grant_id: string;
-  mode: 'once' | 'always' | 'automatic'; decided_at?: string };
-export type SkippedFact = { entry: ReceiptEntryRef; reason: 'unsafe_fact' | 'fact_limit' };
-type ReceiptFields<K extends LocalReceiptKind = Kind> = {
-  origin: Id; receiptId: Id; previous: Hex | null; index: number; time: number; agent: string;
-  agentId: string; destination: string; destinationBasis: 'declared' | 'observed';
-  browserSite?: string; browserAccountHint?: string; browserShareMode?: 'automatic' | 'tap'; browserWrite?: 'acknowledge';
-  destinationHost?: string; outboundDigest?: Hex; decisions?: ReceiptDecision<K>[];
-  provider: string | null; model: string | null; kinds: K[];
-  grantId: string; grantIds: string[]; contentDigest: Hex; purposeDigest: Hex; sensitiveKinds?: K[];
-  notSharedKinds?: K[]; skipped?: SkippedFact[]; entries: ReceiptEntryRef[]; hash: Hex;
-};
-type WorkingRulesFields = { tool: string; count: number };
-export type WorkingRulesInput = WorkingRulesFields & { project?: string };
-type UnredactedWorkingRules = WorkingRulesFields & (
-  { project: string; projectDigest: Hex } | { project?: never; projectDigest?: never });
-type RedactedWorkingRules = WorkingRulesFields & { project?: never; projectDigest?: Hex };
-export type WorkingRules = UnredactedWorkingRules | RedactedWorkingRules;
-export type ReceiptText = { content: string; purpose: string; salt: Base64url };
-type RedactedReceiptText = { content?: never; purpose?: never; salt?: never };
-export type Receipt = ReceiptFields & (ReceiptText | RedactedReceiptText) & {
-  chain: Exclude<ReceiptChain, 'local'>; workingRules?: never;
-};
-export type LocalReceipt = ReceiptFields<LocalReceiptKind> & { chain: 'local' } & (
-  (ReceiptText & { workingRules?: UnredactedWorkingRules }) |
-  (RedactedReceiptText & { workingRules?: RedactedWorkingRules }));
-type ReceiptDraftFields<K extends LocalReceiptKind> =
-  Omit<ReceiptFields<K>, 'hash' | 'contentDigest' | 'purposeDigest' | 'outboundDigest'> &
-  Pick<ReceiptText, 'content' | 'purpose'> & { observedOutboundHex?: Hex };
-export type ReceiptDraft = (ReceiptDraftFields<Kind> & { chain: Receipt['chain']; workingRules?: never }) |
-  (ReceiptDraftFields<LocalReceiptKind> & { chain: 'local'; workingRules?: WorkingRulesInput });
 export type ReceiptAppend = Op<'receipt-append'> & { receipt: Receipt; privateSync?: Id };
 export type ReceiptRedact = Op<'receipt-redact'> & { receipts: Id[]; time?: number };
 export type Insert = Op<'insert'> & { receipt: Id; privateSync?: Id };
@@ -119,12 +91,10 @@ export type MemoryProjection = {
   memory: Id; status: MemoryStatus; heads: Id[];
   suppressed: Id[]; tombstones: Id[]; activeTombstones: Id[]; label: Label; history: ProjectedRevision[]; withdrawals: Id[]; withdrawnHeads: Id[];
 };
-export type Redaction = { reason: 'purge' | 'owner'; time: number | null };
 export type Activity = {
   receipt: Receipt; insertion: 'unconfirmed' | 'unsent' | 'sent' | null; kept: number[] | null; redaction: Redaction | null;
 };
-export type PreSyncPurgeNotice = 'from before sync; the text stays on this device';
-export type ReceiptHead = { install: Id; chain: Exclude<ReceiptChain, 'local'>; index: number; hash: Hex };
+export type { PreSyncPurgeNotice } from '../receipt-export.js';
 export type Projection = { memories: MemoryProjection[]; privateKinds: Kind[]; privateSync: PrivateSyncState; activity: Activity[]; receiptHeads: ReceiptHead[] };
 export type Checkpoint = { context: Hex; ledger: LedgerItem[]; projection: Projection; accepted: Accepted[]; mac: Hex };
 export type ContinuityProof = { start: Pin; end: Pin; headers: JournalHeader[] };
@@ -154,6 +124,7 @@ export type JournalState = {
   seen: Id[]; seenSign: Base64url[]; seenWrap: AgeRecipient[]; seenRecovery: Base64url[];
   seenRecipient: AgeRecipient[]; ledger: LedgerItem[]; accepted: Accepted[]; counters: Counter[]; complete: boolean;
 };
+
 export type Repair = 'LOWER_HEAD' | 'FORK' | 'CONTINUITY' | 'UNAUTH_EPOCH' | 'PERSISTENT_GAP';
 export type ErrorCode = Repair | 'ACCOUNT' | 'BASE64' | 'CANONICAL' | 'CAUSAL' | 'CHECKPOINT' | 'COUNTER' |
   'COUNTER_REUSED' | 'DECODED_SHAPE' | 'DECRYPT' | 'DIGEST' | 'EPOCH' | 'ERASED' | 'FRAME' | 'FROZEN' |

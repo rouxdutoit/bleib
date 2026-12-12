@@ -116,6 +116,21 @@ describe('sync browser safety', () => {
     expect(await audit({ entryPoints: [path.join(syncDir, name)] })).toEqual({ builtins: [], globals: [] });
   });
 
+  // The v1 receipt rule and the receipt export it feeds live outside src/sync, for the CLI, and stay browser-safe.
+  const walletModules = ['receipt-v1.ts', 'receipt-export.ts'];
+  it.each(walletModules)('bundles the wallet module %s for the browser without Node globals or built-ins', async name => {
+    expect(await audit({ entryPoints: [path.join(wallet, 'src', name)] })).toEqual({ builtins: [], globals: [] });
+  });
+
+  it('finds no Node global in the v1 receipt rule or what it imports, and no path into src/sync', () => {
+    const host: Host = { fileExists: ts.sys.fileExists, readFile: name => readFileSync(name, 'utf8'),
+      directoryExists: ts.sys.directoryExists, realpath: ts.sys.realpath, getCurrentDirectory: () => wallet };
+    const { files, uses } = nodeGlobals(walletModules.map(name => path.join(wallet, 'src', name)), host, compilerOptions(), wallet);
+    expect(uses).toEqual([]);
+    expect(files).toEqual(expect.arrayContaining(['receipt-v1.ts', 'primitives.ts'].map(name => path.join(wallet, 'src', name))));
+    expect(files.filter(file => file.startsWith(syncDir + path.sep))).toEqual([]);
+  });
+
   it('flags built-ins and Node globals, including through globalThis, self and window, in a control module', async () => {
     const contents = "import { readFileSync } from 'node:fs';\nimport os from 'os';\n" +
       "export const bad = [readFileSync, os, Buffer.from('x'), process.env.HOME, typeof global,\n" +

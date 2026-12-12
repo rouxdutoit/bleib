@@ -1,5 +1,9 @@
 import { byteLength } from './primitives.js';
-import type { Kind, Receipt } from './domain.js';
+import { validReceiptChain, type Kind, type Receipt } from './domain.js';
+
+// The local notice for a pre-sync receipt whose memory was purged: the release hash covers the text, so it stays.
+export const preSyncPurgeNotice = 'from before sync; the text stays on this device';
+export type PreSyncPurgeNotice = typeof preSyncPurgeNotice;
 
 const dpv = 'https://w3id.org/dpv#';
 const pd = 'https://w3id.org/dpv/pd#';
@@ -61,5 +65,29 @@ export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: numb
         previous_hash: receipt.prev_hash, receipt_hash: receipt.hash,
       },
     })),
+  };
+}
+
+// Pre-sync receipts keep their release bytes and verification. A purge of a referenced memory adds a local notice
+// outside the hashed record, because the release hash covers the text.
+export function projectPreSyncReceipts(receipts: readonly Receipt[], chain: 'device' | 'server',
+  purged: ReadonlySet<string>, resolveMemory: (entry: Receipt['entries'][number]) => string | undefined, includeContent = false) {
+  const head = { count: receipts.length, head: receipts.at(-1)?.hash ?? null };
+  const activity = receipts.map(receipt => {
+    const references = [...receipt.entries, ...(receipt.skipped ?? []).map(item => item.entry)];
+    const affected = references.some(entry => {
+      const memory = resolveMemory(entry);
+      return memory !== undefined && purged.has(memory);
+    });
+    return { receipt, redaction: null, ...(affected ? { notice: preSyncPurgeNotice } : {}) };
+  });
+  const exported = exportReceipts(receipts, head, includeContent);
+  return {
+    valid: validReceiptChain(receipts, chain),
+    activity,
+    export: { ...exported, receipts: exported.receipts.map((receipt, index) => {
+      const notice = activity[index]?.notice;
+      return notice ? { ...receipt, notice } : receipt;
+    }) },
   };
 }

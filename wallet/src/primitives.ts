@@ -26,3 +26,13 @@ export function equal(a: string, b: string) {
   for (let index = 0; index < first.length; index++) difference |= first[index]! ^ second[index]!;
   return difference === 0;
 }
+
+// Canonical JSON: names sorted by UTF-16 code units, undefined members left out. bleib-sync/1 validates the restricted
+// domain before using it (receipt-v1.ts#encode).
+export function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().filter(key => record[key] !== undefined)
+    .map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;
+}
