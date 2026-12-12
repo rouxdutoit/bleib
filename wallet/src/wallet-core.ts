@@ -219,7 +219,7 @@ export class WalletCore {
 
   private async lockState() {
     try {
-      await this.#state?.purgeDeletions(this.now(), this.#state.compactionNeeded);
+      await this.#state?.purgeDeletions(this.now(), this.#state.compactionNeeded, true);
     } finally {
       this.close();
     }

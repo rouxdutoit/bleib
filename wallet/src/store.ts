@@ -201,8 +201,8 @@ export class Store extends JournalStore {
       await store.cleanRetiredJournal(await store.readJournalState());
       // A new wallet gets its install ID at its first open, and an older wallet at its first open after the receipt seam.
       await store.ensureInstallId();
-      // Legacy Undo is session-scoped. D5 deletions keep their own deadlines.
-      await store.purgeDeletions(Infinity);
+      // Undo cannot survive a reopen. Settle this install's pending deletions before exposing the wallet.
+      await store.purgeDeletions(Date.now(), false, true);
       if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
     } catch (error) {
@@ -429,9 +429,9 @@ export class Store extends JournalStore {
       entryFileName.test(file) && !keep.has(file) && !remove.has(entryFileId(file)));
   }
 
-  async purgeDeletions(now: number, compact = false) {
-    await this.purgeRestoredTombstones(Number.isFinite(now) ? now : Date.now());
-    const remove = this.deletionsDue(now);
+  async purgeDeletions(now: number, compact = false, settleUndo = false) {
+    await this.purgeRestoredTombstones(now);
+    const remove = this.deletionsDue(now, settleUndo);
     const change = this.snapshot(remove);
     const removeFiles = await this.obsoleteEntryFiles(change.entries, remove);
     if (!compact && !remove.size && !removeFiles.length && !this.compactionNeeded) return;

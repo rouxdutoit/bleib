@@ -153,6 +153,7 @@ export abstract class JournalStore {
   #purgedRefs = new Map<string, number | null>();
   #redactedSinceCompaction = false;
   #purgeClock?: number;
+  #settleUndo = false;
   #proposalEntries = new Map<string, string>();
   #deleted = new Map<string, { entries: Entry[]; expires: number; tombstone?: string }>();
   protected sequence = 0;
@@ -168,7 +169,7 @@ export abstract class JournalStore {
   abstract putEntry(entry: Omit<Entry, 'file' | 'digest'>, markdown: string): Promise<Entry>;
   abstract readEntry(entry: Entry): Promise<string>;
   abstract verifyReceipts(): Promise<{count: number; head: string | null}>;
-  abstract purgeDeletions(now: number, compact?: boolean): Promise<void>;
+  abstract purgeDeletions(now: number, compact?: boolean, settleUndo?: boolean): Promise<void>;
   abstract erase(home: string, passphrase: string): Promise<void>;
 
   protected authenticate(text: string) {
@@ -724,7 +725,10 @@ export abstract class JournalStore {
     };
     for (const [id, item] of this.#deleted) {
       const tombstone = item.tombstone === undefined ? undefined : this.tombstones.get(item.tombstone);
-      if (remove.has(id) && tombstone) purgeMemory(tombstone.memory, time);
+      if (remove.has(id) && tombstone) {
+        const at = this.#settleUndo && tombstone.author === this.installId ? Math.max(time, tombstone.undoUntil) : time;
+        purgeMemory(tombstone.memory, at);
+      }
     }
     for (const tombstone of [...this.tombstones.values()]) {
       if (refs.has(purgedDigest(tombstone.memory))) purgeMemory(tombstone.memory, refs.get(purgedDigest(tombstone.memory)) ?? null);
@@ -797,10 +801,10 @@ export abstract class JournalStore {
     if (due.size) await this.commit({ purges: [...due].map(([memory, tombstones]) => ({ memory, tombstones, time: now })) });
   }
 
-  // A finite time is the caller's clock. Infinity settles only legacy Undo records across a lock or reopen.
-  protected deletionsDue(now: number) {
-    const clock = Number.isFinite(now) ? now : Date.now();
-    this.#purgeClock = clock;
+  // Closing an Undo session settles this install's deletes and legacy local deletes.
+  protected deletionsDue(now: number, settleUndo: boolean) {
+    this.#purgeClock = now;
+    this.#settleUndo = settleUndo;
     // Old compactions could leave predecessors pointing to a head that had already been purged.
     const orphaned = [...this.entries.values()].filter(({ supersededBy }) =>
       supersededBy && supersededBy !== 'undone' && !this.entries.has(supersededBy)).map(({ id }) => id);
@@ -808,7 +812,8 @@ export abstract class JournalStore {
     for (const { entries, expires, tombstone } of this.#deleted.values()) {
       const state = tombstone === undefined ? undefined : this.tombstones.get(tombstone);
       const settled = tombstone !== undefined && this.#purged.has(tombstone);
-      const due = state ? state.author === this.installId && purgeDue(state, this.installId, clock) : expires <= now;
+      const due = state ? state.author === this.installId && !state.restored && (settleUndo || state.undoUntil <= now)
+        : settleUndo || expires <= now;
       if (settled || due) for (const entry of entries) remove.add(entry.id);
     }
     return remove;

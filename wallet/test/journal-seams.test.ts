@@ -171,9 +171,12 @@ it('plans purges on the D5 clock: the deleter at Undo end, a peer 24 hours later
   expect(store.purgePlan(now + purgeGrace)).toEqual([own.id]);
   expect(store.purgePlan(now + purgeGrace + 1)).toEqual([own.id, remote.id]);
   expect(purgeDue({ ...remote, restored: true }, store.localInstall, now + purgeGrace + 1)).toBe(false);
-  // Closing and reopening within Undo preserves the tombstone and the ability to plan it at its deadline.
+  // Reopen settles this install's deletion, but a sync purge is still planned at the original deadline.
   await reopen();
-  expect(store.purgedAt(own.memory)).toBeUndefined();
+  expect(store.purgedAt(own.memory)).toEqual({ time: own.undoUntil });
+  expect(store.purgedTombstones()).toMatchObject([{ id: own.id, author: own.author, time: own.undoUntil }]);
+  expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
+  expect(await journalText()).not.toContain(entry.title);
   expect(store.purgePlan(now)).toEqual([]);
   expect(store.purgePlan(now + 600_000)).toEqual([own.id]);
   expect(store.tombstones.get(remote.id)).toMatchObject({ restored: false });

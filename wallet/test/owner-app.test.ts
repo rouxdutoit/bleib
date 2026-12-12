@@ -437,25 +437,24 @@ it('retries obsolete version cleanup after an interrupted compaction', async () 
   }
 });
 
-it('keeps D5 deadlines across owner lock and purges the due removal on shutdown', async () => {
+it('purges pending local deletions on owner lock and shutdown', async () => {
   const [first, second] = await entries();
   await owner({ action: 'delete', id: first!.id, version: first!.version });
   await owner({ action: 'lock' });
-  await expect(stat(join(home, 'entries', first!.file))).resolves.toBeDefined();
+  await expect(stat(join(home, 'entries', first!.file))).rejects.toMatchObject({ code: 'ENOENT' });
   await owner({ action: 'unlock', passphrase });
   expect((await entries()).map(item => item.id)).not.toContain(first!.id);
   await owner({ action: 'delete', id: second!.id, version: second!.version });
-  now += 10 * 60_000;
   await daemon.close();
   await expect(stat(join(home, 'entries', first!.file))).rejects.toMatchObject({ code: 'ENOENT' });
   await expect(stat(join(home, 'entries', second!.file))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-it('replays an interrupted deletion and removes its encrypted record at the next unlock', async () => {
+it('purges a still-pending interrupted deletion at the next unlock', async () => {
   const [entry] = await entries();
   await daemon.close();
   const store = await Store.unlock(home, passphrase);
-  await store.commit({ deletions: [{ id: entry!.id, expires: now - 1 }] });
+  await store.commit({ deletions: [{ id: entry!.id, expires: now + 600_000 }] });
   store.close();
   expect(await stat(join(home, 'entries', entry!.file))).toBeDefined();
   daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });

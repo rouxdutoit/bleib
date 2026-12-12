@@ -65,7 +65,7 @@ export class BrowserStore extends JournalStore {
     const store = new BrowserStore(identity, root);
     try {
       await store.replay(history);
-      await store.purgeDeletions(Infinity);
+      await store.purgeDeletions(Date.now(), false, true);
       return store;
     } catch (error) {
       store.close();
@@ -165,9 +165,9 @@ export class BrowserStore extends JournalStore {
     void chrome.storage?.session?.set({ vaultRevision: { revision: next.revision, writer } }).catch(() => {});
   }
 
-  async purgeDeletions(now: number, compact = false) {
-    await this.purgeRestoredTombstones(Number.isFinite(now) ? now : Date.now());
-    const remove = this.deletionsDue(now);
+  async purgeDeletions(now: number, compact = false, settleUndo = false) {
+    await this.purgeRestoredTombstones(now);
+    const remove = this.deletionsDue(now, settleUndo);
     if (!compact && !remove.size && !this.compactionNeeded) return;
     await this.verifyReceipts();
     const change = this.snapshot(remove);
