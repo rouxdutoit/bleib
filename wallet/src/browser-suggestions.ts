@@ -1,4 +1,4 @@
-import { asksEveryTime } from './browser-automatic.js';
+import { asksEveryTime, automaticSafe } from './browser-automatic.js';
 import { activeMemory, activeMemoryNote, availableToProvider, keptFromAIs } from './memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';
 import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
@@ -34,10 +34,10 @@ export const alwaysAddLimit = 4;
 // The ask shows at most three details: what the task needs most, never a list to read.
 const askOfferLimit = 3;
 
-export async function alwaysAddCandidate(store: Store, entry: Entry, now: number): Promise<Candidate | undefined> {
+export async function alwaysAddCandidate(store: Store, entry: Entry, now: number, safeOnly = false): Promise<Candidate | undefined> {
   if (!entry.slot || !isSlot(entry.slot)) return;
   const body = (await activeMemory(store, entry, now))?.trim();
-  if (!body || asksEveryTime(entry.kind, entry.slot, body) || browserFactSensitive(store, entry, body)) return;
+  if (!body || asksEveryTime(entry.kind, entry.slot, body) || browserFactSensitive(store, entry, body) || safeOnly && !automaticSafe(entry, body)) return;
   const preview = renderCandidates([{ entry, body }], store, { purpose: '', kinds: [entry.kind] });
   if (preview.content) return { entry, body };
 }

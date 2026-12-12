@@ -11,6 +11,8 @@ const automaticSafeSlots: ReadonlySet<Slot> = new Set([
   'food.cuisine', // Favourite dishes, cuisines and spice levels.
   'food.dessert', // Favourite sweets and desserts.
   'food.drink', // Coffee, tea and other ordinary drink tastes.
+  'format.layout', // Bullets, numbered lists or plain text in replies.
+  'format.tone', // A generic tone for the reply.
   'format.language', // Language or locale for replies.
   'format.length', // How short or detailed replies should be.
   'format.units', // Metric or imperial measurements.

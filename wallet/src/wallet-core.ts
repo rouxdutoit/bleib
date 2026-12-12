@@ -1147,8 +1147,8 @@ export class WalletCore {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         const entry = store.entries.get(ref.id);
-        if (defaultMode && !privateDetail && entry && !this.pinFor(entry, agent) && agent.browserSite &&
-            effectiveChoice(entry, agent) !== 'ask' && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + ref.id)?.count ?? 0) >= 2) {
+        if (defaultMode && !privateDetail && entry &&
+            effectiveChoice(entry, agent) !== 'ask' && this.learnedBrowserExclusion(store, agent, entry)) {
           offer.removed.add(index);
           return [];
         }
@@ -1264,12 +1264,17 @@ export class WalletCore {
     return entry.alwaysAdd || !this.options.kindScopedBrowserAutomatic ? true : 'task';
   }
 
+  private learnedBrowserExclusion(store: Store, agent: Agent, entry: Entry) {
+    return Boolean(agent.browserSite && !this.pinFor(entry, agent) &&
+      (store.browserSuggestionRemovals.get(agent.browserSite + ':' + entry.id)?.count ?? 0) >= 2);
+  }
+
   private autoCandidate(store: Store, agent: Agent, id: string, sentence: string, { slot, score }: Observation, language: Ask['language'], defaultAutomatic = false) {
     const entry = store.entries.get(id);
     if (!entry || entry.workingRule?.pack || asksEveryTime(entry.kind, entry.slot, sentence) ||
         this.options.browserAutomaticDefault && !automaticSafe(entry, sentence)) return false;
     // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
-    if (agent.browserSite && !this.pinFor(entry, agent) && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
+    if (this.learnedBrowserExclusion(store, agent, entry)) return false;
     return !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||
       entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
       effectiveChoice(entry, agent) === 'always' ||
@@ -1281,7 +1286,7 @@ export class WalletCore {
     return this.owner(async (store, now) => {
       const entries = [];
       for (const entry of store.entries.values()) {
-        if (await alwaysAddCandidate(store, entry, now)) entries.push(entry);
+        if (await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) entries.push(entry);
       }
       return entries.sort((a, b) => Number(Boolean(b.alwaysAdd)) - Number(Boolean(a.alwaysAdd)));
     }, authorize);
@@ -1290,7 +1295,8 @@ export class WalletCore {
   setAlwaysAdd(id: string, version: number, enabled: boolean, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
-      if (!entry || entry.version !== version || !await alwaysAddCandidate(store, entry, now)) {
+      if (!entry || entry.version !== version ||
+          (enabled || !entry.alwaysAdd) && !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) {
         throw new UserError('Choose a current everyday memory.');
       }
       if (enabled && !entry.alwaysAdd &&
@@ -1437,7 +1443,7 @@ export class WalletCore {
       let pins = [...store.entries.values()].filter(item => !item.supersededBy && this.pinFor(item, agent)).length;
       for (const ref of projection.entries) {
         const entry = store.entries.get(ref.id);
-        if (!entry || entry.workingRule || this.pinFor(entry, agent) || pins >= alwaysAddLimit || !await alwaysAddCandidate(store, entry, now)) continue;
+        if (!entry || entry.workingRule || this.pinFor(entry, agent) || pins >= alwaysAddLimit || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) continue;
         alwaysEntries.push({ ...entry, sharing: { ...entry.sharing, [agent.id]: 'always' } });
         pins++;
       }
@@ -2397,7 +2403,7 @@ export class WalletCore {
           const removed = removed_entries?.some(index => receipt.entries[index]?.id === id && !sent_entries?.includes(index));
           return { time, agent, id: receipt_id, insertion: removed ? 'removed' as const : omitted ? 'unsent' as const : insertion };
         });
-      const always = !!await alwaysAddCandidate(store, entry, now);
+      const always = !!await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault);
       const rows = this.siteAgents(store, entry).map(agent => ({ agent, row: {
         id: agent.id, name: agent.name,
         allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
@@ -2460,7 +2466,7 @@ export class WalletCore {
         throw new UserError('Open the current memory and try again.');
       }
       if (choice === 'always' && (agent.browserRecipientUnknown || !this.isAutomatic(store, agent, now) ||
-          !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now))) {
+          !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault))) {
         throw new UserError('Choose Always Add for this account in a chat first.');
       }
       if (choice === 'always' && !this.pinFor(entry, agent) && [...store.entries.values()].filter(item =>
@@ -2474,7 +2480,7 @@ export class WalletCore {
       if (choice === 'ask') for (const other of this.siteAgents(store, entry)) if (other.browserSite === agent.browserSite) sharing[other.id] = 'ask';
       const histories = { ...agent.memoryChoices };
       if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
-          await alwaysAddCandidate(store, entry, now)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
+          await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
       // Always Add on the memory is the same choice as Always Add in the chat, so it also opens the memory's kind for
       // this AI account when the chat never did.
       const grants: Grant[] = choice === 'always' && !this.automaticKind(store, agent, entry.kind, now)
@@ -2510,7 +2516,7 @@ export class WalletCore {
     if (!this.isAutomatic(store, agent, now)) return categories;
     for (const entry of store.entries.values()) {
       if (entry.supersededBy || entry.ownerOnly || !availableToProvider(entry, agent.browserSite) || !this.automaticKind(store, agent, entry.kind, now) ||
-          !(this.pinFor(entry, agent) || effectiveChoice(entry, agent) === 'always') || !await alwaysAddCandidate(store, entry, now)) continue;
+          !(this.pinFor(entry, agent) || effectiveChoice(entry, agent) === 'always') || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) continue;
       categories.add(memoryCategory(entry));
     }
     return categories;

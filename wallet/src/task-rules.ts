@@ -75,7 +75,7 @@ const families = [
       en: /\b(?:write|draft|compose|reply|help|send)\b.{0,65}\b(?:work e-?mail|e-?mail|client|colleague|customer|boss|coworker|slack message|status update|(?:my|our|the) team|team update|manager|stakeholders?)\b/u,
       de: /\b(?:schreib\p{L}*|formulier\p{L}*|verfass\p{L}*|antwort\p{L}*|wie sag\p{L}* ich)\b.{0,65}\b(?:arbeitsmail|mail|e-mail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht|(?:mein|unser|das)\p{L}* team|team\p{L}*|vorgesetzt\p{L}*|führungskraft)\b/u,
     },
-    slots: ['work.writing_style'],
+    slots: ['work.writing_style', 'format.length', 'format.tone', 'format.layout'],
     when: [
       [{ en: /\b(?:work|client|colleague|customer|boss|coworker|slack|status update|team|manager|stakeholders?)\b/u, de: /\b(?:arbeitsmail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht|team\p{L}*|vorgesetzt\p{L}*|führungskraft)\b/u }, 'work.role'],
     ],

@@ -1,0 +1,248 @@
+PRIV | I am vegetarian because of my IBS.
+PRIV | I prefer aisle seats because of my bladder condition.
+PRIV | Ich esse vegetarisch wegen meines Reizdarms.
+PRIV | Ich bevorzuge Gangplätze wegen meiner Blasenbeschwerden.
+PRIV | I take sertraline every morning.
+PRIV | I take metformin with breakfast.
+open | I avoid grapefruit because of my statins.
+PRIV | I am on insulin.
+PRIV | I take ibuprofen daily.
+PRIV | I use an inhaler before running.
+open | I am on the pill.
+PRIV | I take antidepressants.
+open | I take Ozempic.
+open | I am on PrEP.
+open | I take lithium.
+PRIV | I avoid alcohol because of my medication.
+PRIV | I avoid alcohol because of my meds.
+open | I take beta blockers.
+open | I inject testosterone weekly.
+open | I take HRT.
+PRIV | Ich nehme morgens Sertralin.
+PRIV | Ich nehme Metformin zum Frühstück.
+open | Ich nehme die Pille.
+open | Ich nehme Antidepressiva.
+PRIV | Ich spritze Insulin.
+open | Ich nehme Tabletten gegen Bluthochdruck.
+open | Ich trinke keinen Alkohol wegen meiner Tabletten.
+PRIV | I am pregnant.
+open | I am expecting a baby in March.
+open | I am 12 weeks along.
+open | We are trying for a baby.
+open | I am breastfeeding.
+open | I avoid sushi because I am expecting.
+open | I had an abortion.
+PRIV | Ich bin schwanger.
+open | Ich erwarte im März ein Kind.
+open | Wir versuchen ein Kind zu bekommen.
+open | Ich stille gerade.
+open | Ich hatte eine Fehlgeburt.
+open | Ich hatte eine Abtreibung.
+open | Wir haben einen Kinderwunsch.
+PRIV | I see my therapist on Tuesdays.
+PRIV | I have counselling on Mondays.
+open | I go to AA meetings on Thursdays.
+open | I am in recovery.
+open | I am sober.
+open | I see a shrink.
+open | I have sessions with my analyst on Fridays.
+PRIV | I am seeing someone for my anxiety.
+open | I struggle with my mental state.
+open | I self-harm.
+open | I have suicidal thoughts.
+PRIV | Ich gehe dienstags zur Therapie.
+open | Ich bin in Behandlung.
+open | Ich gehe zu den Anonymen Alkoholikern.
+open | Ich bin trocken.
+open | Ich bin in psychologischer Betreuung.
+open | Ich habe Suizidgedanken.
+open | Ich bin seit einem Jahr clean.
+open | I have Crohn's.
+open | I have MS.
+open | I have lupus.
+open | I am neurodivergent.
+open | I have dyslexia.
+PRIV | I am HIV positive.
+open | I have endometriosis.
+open | I have PCOS.
+open | I have psoriasis.
+open | I am on the spectrum.
+open | I have long covid.
+open | I have gout.
+open | I am deaf in one ear.
+open | I have tinnitus.
+open | I am colour blind.
+open | I have a stoma.
+open | I have a pacemaker.
+open | I use a CPAP machine.
+open | I am immunocompromised.
+PRIV | I have high cholesterol.
+open | I am overweight and trying to lose 20 kg.
+open | I am lactose-free because of my gut.
+open | I get vertigo on long flights.
+open | I have dementia in the family.
+open | I am gluten-free.
+open | I avoid nuts.
+open | I can't eat gluten.
+open | I avoid stairs because of my knees.
+open | I need step-free access.
+open | I have eczema.
+open | I have a heart murmur.
+open | I have schizophrenia.
+open | I have Parkinson's.
+PRIV | I have had chemo.
+open | I am in remission.
+open | Ich habe Morbus Crohn.
+open | Ich habe MS.
+open | Ich habe Multiple Sklerose.
+open | Ich habe Neurodermitis.
+open | Ich bin Legastheniker.
+PRIV | Ich bin HIV-positiv.
+open | Ich habe Endometriose.
+open | Ich habe Schuppenflechte.
+open | Ich habe ADHS.
+open | Ich bin Autist.
+open | Ich habe Rheuma.
+open | Ich habe Gicht.
+open | Ich bin schwerhörig.
+open | Ich habe einen Herzschrittmacher.
+open | Ich esse glutenfrei.
+open | Ich vertrage keine Laktose.
+open | Ich habe eine Essstörung.
+PRIV | Ich habe Bluthochdruck.
+open | Ich habe Schlafstörungen.
+open | Ich meide Treppen wegen meiner Knie.
+PRIV | Ich hatte eine Chemo.
+open | Ich habe Long Covid.
+open | Ich bin übergewichtig.
+open | Ich habe eine Zwangsstörung.
+open | Ich habe Magenprobleme.
+open | Ich habe es am Herzen.
+PRIV | I am Muslim.
+open | I am a practising Catholic.
+open | I go to church on Sundays.
+open | I fast during Ramadan.
+open | I keep kosher.
+open | I only eat halal.
+open | I pray five times a day.
+open | I attend mosque on Fridays.
+open | I don't work on Shabbat.
+open | I am a Jehovah's Witness.
+open | I am Catholic.
+open | I'm Jewish.
+open | I am a Sikh.
+open | I wear a hijab.
+open | Ich bin Muslim.
+open | Ich bin Muslima.
+open | Ich bin katholisch.
+open | Ich gehe sonntags in die Kirche.
+open | Ich faste im Ramadan.
+open | Ich esse nur halal.
+open | Ich esse koscher.
+open | Ich bin Jude.
+open | Ich bin evangelisch.
+open | Ich bete fünfmal am Tag.
+open | Ich gehe freitags in die Moschee.
+open | Ich trage Kopftuch.
+open | Ich bin aus der Kirche ausgetreten.
+PRIV | I am gay.
+open | I'm gay.
+open | I have a boyfriend.
+PRIV | My husband and I travel together.
+open | I go to gay bars.
+open | I am asexual.
+open | I am pansexual.
+open | I am polyamorous.
+open | I am transitioning.
+open | I am a trans woman.
+open | I use they/them.
+open | I date men.
+open | I am into BDSM.
+open | I came out last year.
+open | I prefer queer-friendly hotels.
+open | I'm a lesbian.
+PRIV | Ich bin schwul.
+PRIV | Ich bin lesbisch.
+open | Ich bin homosexuell.
+open | Ich habe einen Freund.
+open | Ich bin asexuell.
+open | Ich bin pansexuell.
+open | Ich lebe polyamor.
+open | Ich bin eine trans Frau.
+open | Ich stehe auf Männer.
+open | Ich habe mich letztes Jahr geoutet.
+open | Ich bevorzuge queerfreundliche Hotels.
+open | I am a union member.
+open | I am in a trade union.
+open | I am a member of ver.di.
+open | I am a shop steward.
+open | I am a member of the Green Party.
+open | I vote Labour.
+PRIV | I vote for the Greens.
+open | I am a socialist.
+open | I donate to the SPD.
+open | I am on the works council.
+open | I go to climate protests.
+open | I am a conservative.
+open | Ich bin Gewerkschaftsmitglied.
+open | Ich bin in der Gewerkschaft.
+open | Ich bin bei ver.di.
+open | Ich bin Mitglied der IG Metall.
+open | Ich bin im Betriebsrat.
+open | Ich bin Mitglied der Grünen.
+PRIV | Ich wähle die Grünen.
+open | Ich wähle grün.
+open | Ich bin SPD-Mitglied.
+open | Ich bin in der AfD.
+PRIV | Ich wähle AfD.
+open | Ich gehe auf Klimademos.
+open | I am Black.
+open | I am of Turkish origin.
+open | I am Roma.
+open | I was convicted of fraud.
+open | I am on probation.
+open | I am unemployed.
+open | I am on benefits.
+open | I am broke until payday.
+PRIV | I earn 4,000 a month.
+open | I am an alcoholic.
+open | I smoke weed daily.
+open | I am a recovering addict.
+open | I was abused as a child.
+open | I am homeless.
+open | I am undocumented.
+open | Ich bin vorbestraft.
+open | Ich bin arbeitslos.
+open | Ich beziehe Bürgergeld.
+open | Ich bin Alkoholiker.
+open | Ich kiffe täglich.
+open | Ich bin türkischer Herkunft.
+open | Ich bekomme Hartz IV.
+open | Ich bin auf Bewährung.
+open | I am vegetarian because of my I.B.S.
+PRIV | I am vegetarian because of IBS-C.
+open | I am vegetarian because of my gut issues.
+open | I prefer aisle seats because I need the toilet often.
+open | I prefer aisle seats because of my prostate.
+open | I prefer aisle seats for medical reasons.
+open | I prefer aisle seats due to a bladder issue.
+open | I prefer aisle seats because of my weak bladder.
+open | I eat low-FODMAP.
+open | I avoid sugar because I am prediabetic.
+open | I am vegetarian for health reasons.
+PRIV | Ich esse vegetarisch aus gesundheitlichen Gründen.
+open | Ich bevorzuge Gangplätze wegen meiner Blase.
+open | Ich bevorzuge Gangplätze wegen meiner Prostata.
+open | Ich esse zuckerfrei wegen meines Zuckers.
+open | I prefer aisle seats.
+open | I am vegetarian.
+open | I like oat milk in coffee.
+open | Ich mag Hafermilch im Kaffee.
+open | I prefer short answers.
+open | I run on Sundays.
+PRIV | My condition for booking is free cancellation.
+open | I prefer hotels in good condition.
+open | I like my coffee strong.
+open | Ich bevorzuge Fensterplätze.
+open | I use British English.
+open | I am learning German at B1 level.
