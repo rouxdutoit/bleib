@@ -111,6 +111,7 @@ describe('v1 receipts in the wallet', () => {
     expect(chooseReceiptChain({ ...base, kinds: ['preferences'] })).toBe('everyday');
     expect(chooseReceiptChain({ ...base, kinds: ['working-rules'], working_rules: { tool: 't', count: 1 } })).toBe('local');
     expect(chooseReceiptChain({ ...base, kinds: ['health'], working_rules: { tool: 't', count: 1 } })).toBe('local');
+    expect(chooseReceiptChain({ ...base, kinds: ['preferences', 'working-rules'] })).toBe('local');
     expect(chooseReceiptChain({ ...base, kinds: ['health'] })).toBe('private');
     expect(chooseReceiptChain({ ...base, kinds: ['preferences'], includesPrivate: true })).toBe('private');
     expect(chooseReceiptChain({ ...base, kinds: ['preferences'], sensitive_kinds: ['finances'] })).toBe('private');
