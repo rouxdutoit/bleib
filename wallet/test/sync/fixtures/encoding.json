@@ -1,0 +1,192 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "jcs-subset",
+      "description": "JCS UTF-16 sort, escaping and safe integer rendering",
+      "input": {
+        "kind": "encode",
+        "value": {
+          "1": [
+            false,
+            9007199254740991,
+            -9007199254740991
+          ],
+          "€": 1,
+          "\r": null,
+          "דּ": true,
+          "": "é",
+          "😀": "unescaped UTF-8 / and control \u000f",
+          "ö": "\\\"\n"
+        }
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "utf8": "7b225c72223a6e756c6c2c2231223a5b66616c73652c393030373139393235343734303939312c2d393030373139393235343734303939315d2c22c280223a22c3a9222c22c3b6223a225c5c5c225c6e222c22e282ac223a312c22f09f9880223a22756e65736361706564205554462d38202f20616e6420636f6e74726f6c205c7530303066222c22efacb3223a747275657d",
+          "text": "{\"\\r\":null,\"1\":[false,9007199254740991,-9007199254740991],\"\":\"é\",\"ö\":\"\\\\\\\"\\n\",\"€\":1,\"😀\":\"unescaped UTF-8 / and control \\u000f\",\"דּ\":true}"
+        }
+      }
+    },
+    {
+      "id": "undefined-property",
+      "description": "The wallet canonicalizer must never silently omit undefined",
+      "input": {
+        "kind": "undefined"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "float",
+      "description": "Finite non-integer fails before signing",
+      "input": {
+        "kind": "encode",
+        "value": [
+          1.5
+        ]
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "unsafe-integer",
+      "description": "An integer beyond the safe range fails",
+      "input": {
+        "kind": "encode",
+        "value": [
+          9007199254740992
+        ]
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "lone-surrogate",
+      "description": "A lone UTF-16 surrogate fails",
+      "input": {
+        "kind": "encode",
+        "value": {
+          "x": "\ud800"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "duplicate-field",
+      "description": "Repeated field is noncanonical",
+      "input": {
+        "kind": "decode",
+        "text": "{\"x\":1,\"x\":1}"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "negative-zero",
+      "description": "Canonical zero uses a single byte",
+      "input": {
+        "kind": "decode",
+        "text": "-0"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "CANONICAL"
+      }
+    },
+    {
+      "id": "base64url",
+      "description": "Unpadded base64url round trips",
+      "input": {
+        "kind": "b64",
+        "text": "_w"
+      },
+      "expect": {
+        "result": "ok",
+        "state": "_w"
+      }
+    },
+    {
+      "id": "base64-tail",
+      "description": "Discarded bits must be zero",
+      "input": {
+        "kind": "b64",
+        "text": "_x"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "BASE64"
+      }
+    },
+    {
+      "id": "base64-padding",
+      "description": "Padding is forbidden",
+      "input": {
+        "kind": "b64",
+        "text": "_w=="
+      },
+      "expect": {
+        "result": "reject",
+        "error": "BASE64"
+      }
+    },
+    {
+      "id": "frame",
+      "description": "Read u32 big-endian and strict canonical UTF-8",
+      "input": {
+        "kind": "frame",
+        "frame": "commitA"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "header": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "author": "00000000-0000-4000-8000-00000000000b",
+            "bodyHash": "ebbd0d5178174719b80f15685cdcf4cd7d26eefc66e0c9782d3c13bbdf4733c1",
+            "epoch": 1,
+            "op": 2,
+            "parent": "96f6c86724651bd4438666390a4866d29872ab4fdeb61adad5aa4dc81a1b9551",
+            "seq": 3,
+            "sig": "wrf-Nk9kIP-5VNmPU9H0W-r0uELr7rylS_MSvbx630bpUfcFi1ppDwAh4aIgYLi3c0eRHBPFQ5v15th9TDJVCA",
+            "suite": "bleib-sync-suite/1",
+            "type": "commit",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "bodyBytes": 2165
+        }
+      }
+    }
+  ]
+}

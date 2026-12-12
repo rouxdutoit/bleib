@@ -1,0 +1,250 @@
+{
+  "format": "bleib-sync-vectors/1",
+  "suite": "bleib-sync-suite/1",
+  "test_only": true,
+  "keys": {
+    "identities": {
+      "epoch1": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+      "epoch2": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+      "wrapA": "AGE-SECRET-KEY-PQ-1RU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0378CLRU0SM7WKX0",
+      "wrapB": "AGE-SECRET-KEY-PQ-1YQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSQAURTS3",
+      "wrapC": "AGE-SECRET-KEY-PQ-1YYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSSCW63XN",
+      "classical": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+    },
+    "signingSeeds": {
+      "a": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws",
+      "b": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+      "c": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0",
+      "recovery1": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+      "recovery2": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+    }
+  },
+  "cases": [
+    {
+      "id": "replacement-kit",
+      "description": "Replacement kit authenticates the prospective signed epoch-two pin",
+      "input": {
+        "kind": "kit",
+        "next": true
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "identity": "AGE-SECRET-KEY-PQ-1ZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTQHQDAWS",
+          "clear": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "anchor": {
+              "epoch": 2,
+              "head": "8c08c7221ecc9fbda5c72cb58b2e7b24dbb0f20daad2df02ab555c417210b51b",
+              "seq": 6
+            },
+            "recipient": "age1pq10fuy9wyy8s7cdntaq8z027ft65aqac9c8s0hhwa7s3epcrrkkfa3vhc2x07ttz628gdcqhr9klz2e59r2xq5cksnqqphc65e6s7yfuhq2p5v5agvxa30jvv8qdfq4r8mv8dd54ydxrz77yj2q2myfkzvpjmlyh0mrgtql332cq7pju6rhz4dycfftjs97syfl3rr7ktxjhcg9t4n0zlt5dk8mvw96rke2pawp2k0z55zcx50gszsvyunygndq8d7ajkcmgue92jtunwp40vwvgtvfweej9uf2s39u8qtc0jdrvtjwyxnkly79skxpyrm3kkxd8pveqxxhyqy0navzepsxv9pfgwjuc2gjyq6srz9drpv84zdxfds4xep93rrng325uc34upaxn0fs7kjqyz76rrvnwyqrge3klptkynr2d3cesn4zx8rnkxwdnl2rz67yj4u2cr9z06fqrtvz09rrpr89xp23m34y77cxav8dwelnsgrhgccn99p87vv3gv53fgw0scwjgd77te9thqzt5qfszxnuq4y66f94uwyl953k5azqptw5elh6rzwa3sprlgph7m70yvnxy7ap44r82cgphvfkmxm53p4v8pl6kura0q479mhgfsjetvaet95mxm3u2am08lzt5sszvqn33p4axusf3teywpzc6uf5sxupy36c2wfeaq3ufsuv9cvdrv8dsg32yrqtdc656gpxmrrw4p04w3nl4ytmtwxtpqq3amzg4p2txa6vkdsf4zr2gkndl7zdf9029xct4gnqxfe2re9xjlqjmxu6p8pvceglh9nhckse23v3nwr747w43vdtytsvygvvzwcwte52ff2r37z895qmrzht2meht6w57hsl2mtvmpz4wkevvz2xt6x3xza42666sdyynm2ephj5knncpshad7t40xxm87s2cft308qrqx3kpsatxueydd6qswdwx658jnyvz2qcwuzkq8e48qwendq9xskdd2hjj7vt8xvn90s2ruj8f3dg4cjgld2ckypfafj53aa9frwurpun9dyu3tn236ynqp6xcgjesq0edy629n6fpusv9d8px2094y4l3t6gqzqpq0aywnn83vm7e3mzeu9j5vfzn748sdv7qxhzvdfwxzg60jyzjtuvt5ltzu2f3vhgpp3q6fx86yn22n3hj8dm2f7wr36zp54jgswjcq4c3sagwp6zsnswyq6k0s5dwltcqxp0gj32n4vzgc3dku0fgruvaz5x7qrghqz5c3nwzl5qzl4y3we25dnhdn2h6jnwe3vt2wv7uln73t094jpz0hcnnymyldrhjpw3u9tgddkmta8zrd60zg6ukulgpexgerkylykpjev333afytr8dsfkwvx4qzjhn6jr390x78pagp0v2v2k9x6ygp2x2p50yvhzv2nl3vehszqt9ujzp3a0x2zlueluu9r8xj4xqnlhztw2g45ukr8vlav605e27y6k43s73fswf2kykgtrgkxqtdlqk0mx6j8vkeg93fmz0pz9hd9j3s72aaypwm5xfnqt0qt5zhxhfxzm09hhur403yjq3tjs9a8n0k2dfnt49d9f8dua7zsvk57qdvm0yf70ur34zaq3mr5sqaqva2snv602q4zzxu60a65tgueqv97uptadgp8rtq8nd7cwr0sskmgd0yg9j4w3herzuntth0jy2ztyx4y3fjvv862mq6n55wlddsrlv7tcv6rpdyejcdgxufar8ldsrpnw7dr80p87z2gzwjdjtu2rxvp9v5jhf329s2qzn7p399eueuxzukwkgrsqf3kz9t3xljp54zh9enzfk9kxect9adyx4cs4el97qv9vzqxn9yqxtnw64gl3hlsejljxxc9qdynxqfzzxw3lwkpcytungzcvdpt3gjx7jrket097yvv0vds3zq8",
+            "recovery": "GX9rI-FshTLGq8g4-s1ep4m-DHaykgM0A5v6iz02jWE",
+            "seed": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio",
+            "suite": "bleib-sync-suite/1",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "bytes": 5493
+        }
+      }
+    },
+    {
+      "id": "kit-en",
+      "description": "English recovery kit opens and binds independent recovery key",
+      "input": {
+        "kind": "kit",
+        "language": "en"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "identity": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+          "clear": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "anchor": {
+              "epoch": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d",
+              "seq": 1
+            },
+            "recipient": "age1pq1aka9xureesy728v53gufpackr6dg6khn4l96205efv6nhpsa0j4sm7j6fseu5df3jpa30xv8srssu7t69zjzkse7qec7yx6eangvdtqmduwp4zqhktp5adz55ds4zqw5vfxag49yms4t2j7yp05shnh426zt4n0yvgn3c5kwnfxqt4wszkz2xm4g23ten7cjcq9plvc3sgvs33a2g2zxeuc4r9547rv20cg4q3gjcv6s362d49esjfsy59n500u56tp4pzngf47q0dcufj0qefwrcqcc99nuc9234l3hx58fy2fz4fw0gs2gq9m3f3cftjthzx7f3xvh5pp8hqey66nez5zhfqgp8g3aj79sh34fq0w3hsu8xtj2khryhzafzqes2fv638c3g0ejvsdu2syqlvzv05z2d77dz2aujzuzxtq43ya3x99nt5y3q4f2l24s8ktnd3nv3cl4g9ae3fh2ptxfwk3dgrg6px6n0y3cjfzd60yl9hz2qt33ldnpvmum5cxdjwrmyfvdej48v0lfdn9as77w8qgm4cgg7z429s8ge6zw24nhke46cfgy00ccvju3ef6mwnj9gxg22a3u7hwreg0qhwk4yl203284ygch3j9y05v53k0spq54vjz3sjtl6drrmsus397ggwezcnp6u55w2rxp6vhysuu8q3tc3vx4f798lj28vpympj75qyvhke77s9sg0dak265x9krr3n5llwddtrycpvyvc0j8ppsxv9j0zauuacmpk4vynru92l6xg9mpy6flqppwdeayjzp6kdxt0wvnvmrpe7xvxyjk7yxyw672wdca3v8lpualtxwy3tfye7ezk62smsv43cmf4scnpavzwlnv3v7ef20s89pfp42y2cvmc8ycwrjgsuxt0yu37rapcalm5wewnv940qrpnhym8e9heghm3z2ekl346g0vgvuh3unqywgxxxe0xvvzp3fpr54mey6gzf2qj3q5g3epqqhd4km3wvd4dz8qtxnajxzj5py9mky9etzjcsd30u8fsdkmvas8mknel4gyxumvj2075petczjkjvc7hcufuxjqytsznw65ufjw4ceru2y2rjem5hu9k5850tp8sz6m83fgtv5g3hwwcw0g2culsxzt5722wcyxtrf9t054xj7fkev5k9eqcpdh9wqpqgg990yrwv7ymzgmg4ne859ctzp6h3tdl3p3s8cq0wp4s3at5zn3wyqfrv22g355v9egqf8get58uet729pn2antcev85wmtx868g26d4cs98ean47y2pw9qs8l40wx0pecf62sp5l8hhgdqg5jmv2pqndkdg4pv47dpf96vcm7re9ta67rsleg4w80grr6h8ndxu7k283uvkl2n9g6gvp9tzd6yq3lvtsz9jvufmhdz5jkvc9qkrnqrl6c895aq8mkxeg3ks00nwz0tx5jf9y6vxlcuc6m3sy9m6sqzvf38zy5gg0yhvu3kyreavd8azen8y0fyxq9nkg9d0sav3dxlsuqjly5p6zjtqfktj929e9d6ad56vy4nxmwgx6gwhrt4lgehr258synnlg7jf6xkdf00lzkuezqns75mxhzy2t5h3366p2n8kda9mp5gcxqjjxquhvt3yqdsf4akfy53u3mm4gj2x7l2yx2fz45wxesj7gm3qmqkp0vhk9y4xw3n6r4ry23uhyf3cwgmjwau6ypjqcz8fl4ev0m99wzt8xu3fq4z7hs2yqdecj9mt8wjhnxxz2ucjpv6yqzaqf6cp3kgyflrxkg4tynczv2f82fr03m4n2jv0pq7zrtmlddut88f0xck0zr5mwk9cmnpj6t66rphkvzs3u8m5d262437w8jmn37f6t40lc4cuksvnrsjmxutr42c8xcyyasstwsaj846yr6tejua7r9j6yzxr54nvvfavh98",
+            "recovery": "-kg0FH9uaQw2k-_2EzYEZAPNiuKhTzGzxAc1hWkjlWU",
+            "seed": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+            "suite": "bleib-sync-suite/1",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "bytes": 5493
+        }
+      }
+    },
+    {
+      "id": "kit-de-crlf",
+      "description": "German recovery kit accepts CRLF from a text editor",
+      "input": {
+        "kind": "kit",
+        "language": "de",
+        "crlf": true
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "identity": "AGE-SECRET-KEY-PQ-1Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52329G4Z52S6K26MC",
+          "clear": {
+            "account": "KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg",
+            "anchor": {
+              "epoch": 1,
+              "head": "02014632489ed36541d3173ad4ebb5d8eb7f80e886b59b672a58a6424822c29d",
+              "seq": 1
+            },
+            "recipient": "age1pq1aka9xureesy728v53gufpackr6dg6khn4l96205efv6nhpsa0j4sm7j6fseu5df3jpa30xv8srssu7t69zjzkse7qec7yx6eangvdtqmduwp4zqhktp5adz55ds4zqw5vfxag49yms4t2j7yp05shnh426zt4n0yvgn3c5kwnfxqt4wszkz2xm4g23ten7cjcq9plvc3sgvs33a2g2zxeuc4r9547rv20cg4q3gjcv6s362d49esjfsy59n500u56tp4pzngf47q0dcufj0qefwrcqcc99nuc9234l3hx58fy2fz4fw0gs2gq9m3f3cftjthzx7f3xvh5pp8hqey66nez5zhfqgp8g3aj79sh34fq0w3hsu8xtj2khryhzafzqes2fv638c3g0ejvsdu2syqlvzv05z2d77dz2aujzuzxtq43ya3x99nt5y3q4f2l24s8ktnd3nv3cl4g9ae3fh2ptxfwk3dgrg6px6n0y3cjfzd60yl9hz2qt33ldnpvmum5cxdjwrmyfvdej48v0lfdn9as77w8qgm4cgg7z429s8ge6zw24nhke46cfgy00ccvju3ef6mwnj9gxg22a3u7hwreg0qhwk4yl203284ygch3j9y05v53k0spq54vjz3sjtl6drrmsus397ggwezcnp6u55w2rxp6vhysuu8q3tc3vx4f798lj28vpympj75qyvhke77s9sg0dak265x9krr3n5llwddtrycpvyvc0j8ppsxv9j0zauuacmpk4vynru92l6xg9mpy6flqppwdeayjzp6kdxt0wvnvmrpe7xvxyjk7yxyw672wdca3v8lpualtxwy3tfye7ezk62smsv43cmf4scnpavzwlnv3v7ef20s89pfp42y2cvmc8ycwrjgsuxt0yu37rapcalm5wewnv940qrpnhym8e9heghm3z2ekl346g0vgvuh3unqywgxxxe0xvvzp3fpr54mey6gzf2qj3q5g3epqqhd4km3wvd4dz8qtxnajxzj5py9mky9etzjcsd30u8fsdkmvas8mknel4gyxumvj2075petczjkjvc7hcufuxjqytsznw65ufjw4ceru2y2rjem5hu9k5850tp8sz6m83fgtv5g3hwwcw0g2culsxzt5722wcyxtrf9t054xj7fkev5k9eqcpdh9wqpqgg990yrwv7ymzgmg4ne859ctzp6h3tdl3p3s8cq0wp4s3at5zn3wyqfrv22g355v9egqf8get58uet729pn2antcev85wmtx868g26d4cs98ean47y2pw9qs8l40wx0pecf62sp5l8hhgdqg5jmv2pqndkdg4pv47dpf96vcm7re9ta67rsleg4w80grr6h8ndxu7k283uvkl2n9g6gvp9tzd6yq3lvtsz9jvufmhdz5jkvc9qkrnqrl6c895aq8mkxeg3ks00nwz0tx5jf9y6vxlcuc6m3sy9m6sqzvf38zy5gg0yhvu3kyreavd8azen8y0fyxq9nkg9d0sav3dxlsuqjly5p6zjtqfktj929e9d6ad56vy4nxmwgx6gwhrt4lgehr258synnlg7jf6xkdf00lzkuezqns75mxhzy2t5h3366p2n8kda9mp5gcxqjjxquhvt3yqdsf4akfy53u3mm4gj2x7l2yx2fz45wxesj7gm3qmqkp0vhk9y4xw3n6r4ry23uhyf3cwgmjwau6ypjqcz8fl4ev0m99wzt8xu3fq4z7hs2yqdecj9mt8wjhnxxz2ucjpv6yqzaqf6cp3kgyflrxkg4tynczv2f82fr03m4n2jv0pq7zrtmlddut88f0xck0zr5mwk9cmnpj6t66rphkvzs3u8m5d262437w8jmn37f6t40lc4cuksvnrsjmxutr42c8xcyyasstwsaj846yr6tejua7r9j6yzxr54nvvfavh98",
+            "recovery": "-kg0FH9uaQw2k-_2EzYEZAPNiuKhTzGzxAc1hWkjlWU",
+            "seed": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk",
+            "suite": "bleib-sync-suite/1",
+            "v": "bleib-sync/1",
+            "vault": "00000000-0000-4000-8000-000000000001"
+          },
+          "bytes": 5533
+        }
+      }
+    },
+    {
+      "id": "kit-extra",
+      "description": "Second secret line is rejected",
+      "input": {
+        "kind": "kit",
+        "append": "AGE-SECRET-KEY-1YG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3Q0KAHAN"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "KIT"
+      }
+    },
+    {
+      "id": "kit-wrong-account",
+      "description": "Kit must bind the recovery account",
+      "input": {
+        "kind": "kit",
+        "trusted": {
+          "account": "SkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSko"
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "error": "ACCOUNT"
+      }
+    },
+    {
+      "id": "challenge-valid",
+      "description": "Current single-use recovery challenge verifies",
+      "input": {
+        "kind": "challenge",
+        "before": "tail"
+      },
+      "expect": {
+        "result": "ok",
+        "state": {
+          "hash": "f35c6cdb9f9dc178fe956eca84c40dcc6187a387dbedffd4d60234283bb8d3c4",
+          "sig": "sebrZ8dShKvLk_WvnQe0Xb0qfQoH-QuT1G5grcFq4Nh2x8VnoGQKlCU69LWEhFstfPkn8A2WvL3pPw1H3RWBBw"
+        }
+      }
+    },
+    {
+      "id": "challenge-stale-epoch",
+      "description": "Recovery challenge cannot cross an epoch rotation",
+      "input": {
+        "kind": "challenge",
+        "before": "rotated"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "EPOCH"
+      }
+    },
+    {
+      "id": "challenge-expired",
+      "description": "Expired challenge is unusable",
+      "input": {
+        "kind": "challenge",
+        "before": "tail",
+        "now": 1796342700000
+      },
+      "expect": {
+        "result": "reject",
+        "error": "RECOVERY_EXPIRED"
+      }
+    },
+    {
+      "id": "recovery-kit-classical-only",
+      "description": "Authenticated raw age negative at recovery-kit",
+      "input": {
+        "kind": "kit",
+        "age": "classical-only.vector"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "recovery-kit-mixed-classical-first",
+      "description": "Authenticated raw age negative at recovery-kit",
+      "input": {
+        "kind": "kit",
+        "age": "mixed-classical-first.vector"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "recovery-kit-mixed-hybrid-first",
+      "description": "Authenticated raw age negative at recovery-kit",
+      "input": {
+        "kind": "kit",
+        "age": "mixed-hybrid-first.vector"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "recovery-kit-duplicate-hybrid",
+      "description": "Authenticated raw age negative at recovery-kit",
+      "input": {
+        "kind": "kit",
+        "age": "duplicate-hybrid.vector"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "HYBRID"
+      }
+    },
+    {
+      "id": "recovery-kit-classical-identity",
+      "description": "Classical identity cannot be used at recovery-kit",
+      "input": {
+        "kind": "kit",
+        "identity": "classical"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "IDENTITY"
+      }
+    },
+    {
+      "id": "recovery-kit-classical-recipient",
+      "description": "Classical recipient cannot be used at recovery-kit",
+      "input": {
+        "kind": "sealClassical",
+        "ingress": "recovery-kit"
+      },
+      "expect": {
+        "result": "reject",
+        "error": "RECIPIENT"
+      }
+    }
+  ]
+}
