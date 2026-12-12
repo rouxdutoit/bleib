@@ -5,7 +5,7 @@ import { byteLength } from './primitives.js';
 import * as z from 'zod';
 import { pairingCode } from './browser-memory.js';
 import { kindSchema } from './request-schema.js';
-import { credentialPattern, displayActivityReceipt, UserError } from './domain.js';
+import { activityKinds, credentialPattern, displayActivityReceipt, UserError } from './domain.js';
 import type { WalletCore } from './wallet-core.js';
 import { ruleFields, ruleFileLimit, ruleScope } from './working-rules.js';
 
@@ -222,7 +222,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'receipts': {
       const memory = cmd.memory && await wallet.logicalMemoryId(cmd.memory, allowed);
       const receipts = (await wallet.activityReceipts(cmd.id, allowed)).filter(item =>
-        (!cmd.agent || item.agent_id === cmd.agent) && (!cmd.kind || item.kinds.includes(cmd.kind)) &&
+        (!cmd.agent || item.agent_id === cmd.agent) && (!cmd.kind || activityKinds(item).includes(cmd.kind)) &&
         (!cmd.memory || item.entries.some(entry => entry.id === cmd.memory || entry.id === memory)));
       return cmd.offset === undefined && !paginate ? receipts : page(paginate ? receipts.map(displayActivityReceipt) : receipts, cmd.offset);
     }

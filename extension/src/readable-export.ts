@@ -1,8 +1,8 @@
 import type { ImportMetadata } from '../../wallet/src/import-metadata';
 import { shortImportDate } from './ui/import-metadata';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
-import type { ActivityReceipt } from '../../wallet/src/domain';
-import { aboutFacts } from '../../wallet/src/about-line';
+import { activityKinds, type ActivityReceipt } from '../../wallet/src/domain';
+import { receiptFacts } from './receipt-details';
 import { kindLabels } from './owner-copy';
 import { reply, type Reply } from './messages';
 
@@ -94,15 +94,15 @@ function receiptWhere(receipt: ActivityReceipt, language: Language) {
 
 function readableReceipt(receipt: ActivityReceipt, language: Language): ReadableReceipt {
   const kept = (_: unknown, index: number) => !receipt.sent_entries || receipt.sent_entries.includes(index);
-  const facts = receipt.content ? aboutFacts(receipt.content, receipt.kinds.length) : [];
-  const shared = facts ? facts.filter(kept) : receipt.content.split('\n').filter(Boolean);
+  const facts = receiptFacts(receipt);
+  const shared = facts ? facts.filter(kept) : receipt.sent_entries ? [] : receipt.content.split('\n').filter(Boolean);
   const account = receipt.browser_share_mode === 'automatic' && receipt.browser_account_hint
     ? receipt.browser_account_hint.slice(0, 8) : undefined;
   return {
     id: receipt.receipt_id, ai: receipt.agent, where: receiptWhere(receipt, language),
     ...(receipt.browser_site && { site: receipt.browser_site }), ...(account && { account }),
     time: receipt.time, state: receiptState(receipt), purpose: receipt.purpose, shared,
-    kinds: receipt.kinds.filter(kept).map(kind => categoryName(kind, language)),
+    kinds: activityKinds(receipt).map(kind => categoryName(kind, language)),
     ...(receipt.not_shared_kinds && { notShared: receipt.not_shared_kinds.map(kind => categoryName(kind, language)) }),
     exactText: receipt.content, fingerprint: receipt.hash,
   };

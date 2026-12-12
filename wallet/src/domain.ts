@@ -389,6 +389,8 @@ export function validReceiptChain(receipts: readonly Receipt[], chain: ReceiptCh
 // `sent_entries` lists the entries still in a message from which some were removed.
 export type ReceiptActivity = Receipt & {
   insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[];
+  // Local display information; only known v1 entry kinds have a value at their position.
+  entry_kinds?: (Kind | null)[];
   // A v1 receipt whose text was removed is "redacted", not a failure; a pre-sync receipt carries the purge notice.
   redaction?: { status: 'redacted'; reason?: 'purge' | 'owner'; at: string | null }; notice?: string;
 };
@@ -396,6 +398,18 @@ export type ReceiptActivity = Receipt & {
 export type ActivityReceipt = ReceiptActivity & { content: string; purpose: string };
 export function displayActivityReceipt(receipt: ReceiptActivity): ActivityReceipt {
   return { ...receipt, content: receipt.content ?? '', purpose: receipt.purpose ?? '' };
+}
+
+export function activityEntryKind(receipt: ReceiptActivity, index: number): Kind | undefined {
+  return isV1Receipt(receipt)
+    ? receipt.entry_kinds?.[index] ?? (receipt.kinds.length === 1 ? receipt.kinds[0] : undefined)
+    : receipt.kinds[index];
+}
+
+export function activityKinds(receipt: ReceiptActivity): readonly Kind[] {
+  return receipt.sent_entries
+    ? [...new Set(receipt.sent_entries.flatMap(index => activityEntryKind(receipt, index) ?? []))]
+    : receipt.kinds;
 }
 
 export type ToolReply =

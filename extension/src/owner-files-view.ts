@@ -3,7 +3,7 @@ import { tipContents, tipRules } from './tip-catalog';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { type VaultStatus } from './vault-onboarding';
 import { downloadFile, type FileAction } from './vault-files';
-import type { ActivityReceipt, Kind, Receipt } from '../../wallet/src/domain';
+import { activityEntryKind, type ActivityReceipt, type Kind, type Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
 import { shortLabel } from './short-label';
@@ -19,7 +19,7 @@ import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
 import { providers } from './providers';
-import { aboutFacts } from '../../wallet/src/about-line';
+import { receiptFacts } from './receipt-details';
 
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
@@ -257,9 +257,14 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
 // name them; a message sent without some of the added details names only those it held.
 function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
   if (!entry.content) return [];
-  const facts = aboutFacts(entry.content, entry.kinds.length) ?? entry.content.split('\n');
-  return entry.kinds.flatMap((kind, index) => entry.sent_entries && !entry.sent_entries.includes(index) ? []
-    : [shortLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language)]);
+  if (!entry.entries.length) return entry.kinds.map(kind => shortLabel('', kind, language));
+  const facts = receiptFacts(entry);
+  return entry.entries.flatMap((_, index) => {
+    if (entry.sent_entries && !entry.sent_entries.includes(index)) return [];
+    const kind = activityEntryKind(entry, index);
+    const fact = facts?.[index];
+    return kind || fact ? [shortLabel(fact ?? '', kind, language)] : [];
+  });
 }
 
 // A list row reads as a person would say it: the task, then what went ("Trip planning · Aisle seat, Vegetarian, Train").

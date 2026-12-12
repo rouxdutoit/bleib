@@ -75,7 +75,7 @@ it('counts only confirmed insertions in the same account and workspace', async (
   // The receipt stays even when the write is never confirmed; Activity marks it Insertion not confirmed, and a
   // confirmed one Added to a draft · not sent until its message goes.
   expect((await wallet.activityReceipts(undefined, () => true)).map(item => 'insertion' in item && item.insertion))
-    .toEqual(['unsent', 'unconfirmed']);
+    .toEqual(['unconfirmed', 'unsent']);
   const unconfirmed = await suggest(credential);
   expect(canAlwaysAdd(unconfirmed)).toBe(false);
   await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: unconfirmed.ticket, include: [0], mode: 'introduce' }))

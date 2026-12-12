@@ -2782,7 +2782,7 @@ export class WalletCore {
   readableExport(authorize: OwnerGuard) {
     return this.owner(async store => ({
       memories: await this.readableMemories(store),
-      receipts: this.receiptViews(store).map(view => displayActivityReceipt(this.activityReceipt(view, store))),
+      receipts: this.activityRows(store).map(displayActivityReceipt),
     }), authorize);
   }
 
@@ -2881,9 +2881,12 @@ export class WalletCore {
   // The committed v1 kind set has no positional relation to entries. Use a matching local revision for display.
   private receiptKinds(store: Store) {
     const memoryOf = logicalMemoryIds(store.entries);
-    const revisions = new Map<string, Kind>();
-    for (const { id, kind, version } of store.entries.values()) revisions.set(memoryOf(id) + ' ' + version, kind);
-    return ({ id, version }: Receipt['entries'][number]) => revisions.get(id + ' ' + version);
+    const revisions = new Map<string, Kind | null>();
+    for (const { id, kind, version } of store.entries.values()) {
+      const key = memoryOf(id) + ' ' + version;
+      revisions.set(key, !revisions.has(key) || revisions.get(key) === kind ? kind : null);
+    }
+    return ({ id, version }: Receipt['entries'][number]) => revisions.get(id + ' ' + version) ?? undefined;
   }
 
   private sharingSummary(store: Store, now: number) {
@@ -2908,8 +2911,19 @@ export class WalletCore {
     }
   }
 
-  private activityReceipt({ receipt, redaction, notice }: ReceiptView, store: Store): ReceiptActivity {
+  private activityRows(store: Store, receipts?: Iterable<Receipt>) {
+    const kindOf = this.receiptKinds(store);
+    return this.receiptViews(store, receipts).reverse().map(view => this.activityReceipt(view, store, kindOf));
+  }
+
+  private activityReceipt({ receipt, redaction, notice }: ReceiptView, store: Store,
+    kindOf: ReturnType<WalletCore['receiptKinds']>): ReceiptActivity {
+    const entryKinds = isV1Receipt(receipt) && receipt.kinds.length > 1 ? receipt.entries.map(ref => {
+      const kind = kindOf(ref);
+      return kind && receipt.kinds.includes(kind) ? kind : null;
+    }) : undefined;
     const shown: ReceiptActivity = { ...receipt,
+      ...(entryKinds && { entry_kinds: entryKinds }),
       ...(redaction ? { redaction: receiptRedactionOf(redaction) } : {}),
       ...(notice ? { notice } : {}) };
     if (!receipt.browser_write) return shown;
@@ -2922,7 +2936,7 @@ export class WalletCore {
     return this.owner(store => {
       const receipt = id && (store.receipts.get(id) ?? store.serverReceipts.get(id));
       if (id && !receipt) throw new UserError('That receipt was not found.');
-      return this.receiptViews(store, receipt ? [receipt] : undefined).map(view => this.activityReceipt(view, store));
+      return this.activityRows(store, receipt ? [receipt] : undefined);
     }, authorize);
   }
 

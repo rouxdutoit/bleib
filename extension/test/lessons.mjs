@@ -28,10 +28,10 @@ const receiptBase = { destination_basis: 'observed', provider: null, model: null
 const receipts = [
   { ...receiptBase, receipt_id: 'r3', time: '2026-11-26T09:30:00.000Z', agent: 'ChatGPT', agent_id: 'a1', destination: 'chatgpt.com',
     browser_site: 'chatgpt', browser_share_mode: 'automatic', browser_account_hint: '0123456789abcdef0123456789abcdef',
-    purpose: 'Plan a trip to Lisbon', kinds: ['travel', 'food'], content: 'About me: I prefer an aisle seat. I’m vegetarian.',
+    purpose: 'Plan a trip to Lisbon', kinds: ['travel', 'food'], entries: [{ id: '3', version: 1 }, { id: '1', version: 1 }], content: 'About me: I prefer an aisle seat. I’m vegetarian.',
     not_shared_kinds: ['health'], insertion: 'sent', hash: 'h3' },
   { ...receiptBase, receipt_id: 'r2', time: '2026-11-25T08:00:00.000Z', agent: 'Claude', agent_id: 'a2', destination: 'claude.ai',
-    browser_site: 'claude', browser_write: 'acknowledge', purpose: 'Dinner ideas', kinds: ['food'], content: 'About me: I’m vegetarian.',
+    browser_site: 'claude', browser_write: 'acknowledge', purpose: 'Dinner ideas', kinds: ['food'], entries: [{ id: '1', version: 1 }], content: 'About me: I’m vegetarian.',
     not_shared_kinds: [], insertion: 'unsent', hash: 'h2' },
   { ...receiptBase, receipt_id: 'r1', time: '2026-11-24T07:00:00.000Z', agent: 'Cursor', agent_id: 'a3', destination: 'api.example.com',
     provider: 'Example', purpose: 'Code review', kinds: [], content: '', hash: 'h1' },
@@ -98,6 +98,18 @@ test('X09: the readable export carries every receipt with its AI, account, date,
   // A message sent without one of the added details lists only the detail it held.
   const trimmed = JSON.parse(readableJson({ memories, receipts: [{ ...receipts[0], sent_entries: [1] }] }, exportedAt));
   assert.deepEqual([trimmed.receipts[0].shared, trimmed.receipts[0].kinds], [['I’m vegetarian.'], ['Food']]);
+});
+
+test('readable export uses v1 entry positions for kept facts and category labels', async () => {
+  const { readableJson } = await bundle('readable-export');
+  const draft = { ...receipts[0], chain: 'everyday', kinds: ['location', 'preferences'],
+    entries: ['a', 'b', 'c'].map(id => ({ id, version: 1 })), entry_kinds: ['preferences', 'preferences', 'location'],
+    content: 'About me: I like jasmine tea. I prefer an aisle seat. I live in Lisbon.', sent_entries: [1, 2] };
+  const exported = receipt => JSON.parse(readableJson({ memories: [], receipts: [receipt] }, exportedAt)).receipts[0];
+  const { shared, kinds } = exported(draft);
+  assert.deepEqual(shared, ['I prefer an aisle seat.', 'I live in Lisbon.']);
+  assert.deepEqual(kinds, ['Preferences', 'Places']);
+  assert.deepEqual(exported({ ...draft, entry_kinds: undefined }).kinds, []);
 });
 
 test('L1: the readable export asks the owner proof runner every time and passes its refusal on unchanged', async () => {

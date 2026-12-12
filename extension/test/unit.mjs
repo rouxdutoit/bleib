@@ -1598,7 +1598,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // progress, stall message and summary sheet, the practice task, Claude's Pause question, Select and bulk Delete, and
     // the open-text classifier; the suggested passphrase's own word lists, 4,096 English and 4,096 German words so six
     // give 72 bits, add about 50 KB.
-    for (const [file, maximum] of [['owner.js', 664 * 1024], ['background.js', 900 * 1024]]) {
+    // SYNC-03b keeps the shared v1 backup receipt validator on the owner path. The Chrome bundle grew from
+    // 679,921 to 682,681 bytes including the entry-aware Activity labels; Firefox measured 679,721 bytes.
+    for (const [file, maximum] of [['owner.js', 668 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
