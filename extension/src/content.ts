@@ -2097,10 +2097,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);
   }, listening);
   function removalGesture(event: Event) {
-    if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor) return;
-    if (event instanceof KeyboardEvent && (event.isComposing || event.key !== 'Delete' && event.key !== 'Backspace')) return;
+    if (!event.isTrusted || page.state !== 'chat' || !(event.target instanceof Node) || !page.editor.contains(event.target)) return;
+    let gesture: DeleteGesture = 'cut';
+    if (event instanceof KeyboardEvent) {
+      if (event.isComposing) return;
+      if (event.key === 'Backspace') gesture = 'backward';
+      else if (event.key === 'Delete') gesture = 'forward';
+      else if (event.key.toLowerCase() !== 'x' || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    } else if (deletion?.gesture === 'cut') return;
     finishDraftRemoval();
-    captureDraftRemoval(page.editor, event instanceof KeyboardEvent ? event.key === 'Backspace' ? 'backward' : 'forward' : 'cut');
+    captureDraftRemoval(page.editor, gesture);
   }
   window.addEventListener('keydown', removalGesture, listening);
   window.addEventListener('cut', removalGesture, listening);
