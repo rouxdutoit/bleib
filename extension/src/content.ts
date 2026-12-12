@@ -481,8 +481,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Which of a receipt's sentences the draft still holds; a receipt without sentences counts as one line.
   function keptFacts({ facts, line, removed }: InsertedReceipt, text: string) {
-    if (!facts) return text.includes(line) ? [0] : [];
-    return facts.flatMap((fact, index) => !removed?.has(index) && text.includes(fact) ? [index] : []);
+    const kept = (fact: string) => {
+      if (text.includes(fact)) return true;
+      const body = fact.replace(/[\p{P}\s]+$/u, '');
+      if (!body) return false;
+      return text.split(body).slice(1).some(tail => /^\s*(?:$|[\p{P}\n])/u.test(tail));
+    };
+    if (!facts) return kept(line) ? [0] : [];
+    return facts.flatMap((fact, index) => !removed?.has(index) && kept(fact) ? [index] : []);
   }
 
   function composerEmptied(editor: HTMLElement) {
