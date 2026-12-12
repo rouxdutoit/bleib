@@ -23,7 +23,7 @@ import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observe
 import { assessFact, cleanFact, homeStatement } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
-import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+import { browserCredential, browserFacts, browserFactSensitive, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateRulesVersion, templateSlot } from './picker.js';
@@ -153,7 +153,7 @@ function schedule(callback: () => void, delay: number) {
 // A like or habit with nothing sensitive in its words: Preferences by its words, in no kind the person keeps Private.
 function everydayLike(store: Store, note: string, assessment: ReturnType<typeof assessBrowserCapture>) {
   const defaults = memoryDefaults(note);
-  return defaults.kind === 'preferences' && !defaults.sensitive && !store.privateKinds.has('preferences') &&
+  return defaults.kind === 'preferences' && !browserFactSensitive(store, defaults, note) &&
     (assessment.kind === 'private' || !sensitiveKind(assessment.kind) || automaticSafe({ kind: defaults.kind }, note));
 }
 

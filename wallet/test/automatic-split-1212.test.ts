@@ -8,23 +8,30 @@ import { templateSlot } from '../src/picker.js';
 import type { Slot } from '../src/slots.js';
 import { leaks } from './fixtures/automatic-safe-open-templates.js';
 
-const positives: readonly [Slot, string, string][] = [
+const positives: readonly [Slot, ...string[]][] = [
   ['location.home', 'I live in Berlin.', 'Ich wohne in Hamburg.'],
-  ['location.home', "I'm based in Cape Town.", 'Ich komme aus Wien.'],
-  ['location.home', "I'm from Lisbon.", 'Ich wohne in Frankfurt am Main.'],
+  ['location.home', "I'm based in Cape Town.", 'Ich lebe in Wien.'],
+  ['location.home', 'I currently reside in Berlin.', 'Ich wohne in Frankfurt am Main.'],
   ['location.home', 'I just moved to Hamburg.', 'Ich bin gerade nach Graz gezogen.'],
+  ['location.home', "I've just moved to Vienna."],
   ['location.home', "I live in Stow-on-the-Wold, United Kingdom.", 'Ich wohne in Köln, Nordrhein-Westfalen.'],
   ['location.home', 'I commute from Potsdam.', 'Ich pendle von Potsdam.'],
   ['location.home', "I live in L'Aquila, Italy.", 'Ich wohne in Aix-en-Provence, Frankreich.'],
+  ['location.home', 'I live in the UK.', 'I live in the US.', 'I live in the USA.'],
   ['location.home', 'I live in the Netherlands.', 'Ich wohne in der Schweiz.'],
+  ['location.home', ...['United Kingdom', 'United States', 'Czech Republic', 'Philippines'].map(place => `I live in the ${place}.`)],
+  ['location.home', ...['der Türkei', 'der Ukraine', 'der Slowakei', 'der Oberpfalz', 'den Niederlanden', 'den USA',
+    'den Vereinigten Staaten', 'das Saarland', 'dem Saarland'].map(place => `Ich wohne in ${place}.`)],
   ['location.office', 'I work in Munich.', 'Ich arbeite in Köln.'],
   ['location.office', 'My office is in New York.', 'Mein Büro ist in Leipzig.'],
   ['location.office', 'I work remotely from Porto.', 'Ich arbeite remote von Porto.'],
   ['food.diet', "I'm vegetarian.", 'Ich bin Vegetarierin.'],
   ['food.diet', "I'm vegan.", 'Ich bin Veganer.'],
+  ['food.diet', 'Ich lebe vegan.', 'Ich lebe vegetarisch.'],
   ['food.diet', "I'm pescatarian.", 'Ich bin Pescetarierin.'],
   ['food.diet', "I'm flexitarian.", 'Ich ernähre mich vegan.'],
   ['food.diet', "I don't eat pork.", 'Ich esse kein Schweinefleisch.'],
+  ['food.diet', 'I avoid pork.', 'Ich meide Schweinefleisch.'],
   ['food.diet', "I don't eat beef.", 'Ich esse kein Rindfleisch.'],
   ['food.diet', "I don't eat meat.", 'Ich esse kein Fleisch.'],
   ['food.diet', "I don't eat fish.", 'Ich esse keinen Fisch.'],
@@ -34,16 +41,21 @@ const positives: readonly [Slot, string, string][] = [
   ['food.diet', 'I avoid spicy food.', 'Ich meide scharfes Essen.'],
   ['food.diet', "I don't eat meat or fish.", 'Ich esse kein Fleisch und keinen Fisch.'],
   ['people.sibling', 'I have a brother.', 'Ich habe einen Bruder.'],
+  ['people.sibling', 'I have one brother.', 'I have a brother and a sister.', 'Ich habe einen Bruder und eine Schwester.'],
+  ['people.sibling', 'I have an older brother.', 'Ich habe einen älteren Bruder.'],
+  ['people.sibling', 'I have a younger sister.', 'Ich habe eine jüngere Schwester.'],
   ['people.sibling', 'I have two sisters.', 'Ich habe zwei Schwestern.'],
   ['people.child', 'I have two kids.', 'Ich habe zwei Kinder.'],
+  ['people.child', 'I have one child.', 'Ich habe ein Kind.'],
   ['people.child', 'I have two kids aged 5 and 8.', 'Ich habe zwei Kinder (5 und 8).'],
+  ['people.child', 'I have two kids, 5 and 8.', 'Ich habe zwei Kinder, 5 und 8.'],
   ['people.child', 'My daughter is 7.', 'Meine Tochter ist 7 Jahre alt.'],
   ['people.child', 'I have two kids aged 5 and 8 in Porto.', 'Ich habe zwei Kinder (5 und 8) in Graz.'],
   ['people.partner', "I'm married.", 'Ich bin verheiratet.'],
   ['people.partner', 'I have a partner.', 'Ich habe einen Partner.'],
-  ['people.partner', 'I have a wife.', 'Ich habe eine Ehefrau.'],
-  ['people.partner', 'I have a husband.', 'Ich habe einen Ehemann.'],
+  ['people.partner', 'My partner lives in Lisbon.', 'Mein Partner wohnt in Lissabon.'],
   ['people.parent', 'My parents live in Porto.', 'Meine Eltern wohnen in Graz.'],
+  ['people.parent', 'Meine Eltern leben in Porto.'],
   ['travel.transport', 'I prefer to travel by train.', 'Ich fahre am liebsten mit der Bahn.'],
   ['travel.room', 'I prefer quiet hotel rooms.', 'Ich bevorzuge ruhige Hotelzimmer.'],
   ['travel.sights', 'I like visiting art museums on trips.', 'Ich besuche auf Reisen gern Kunstmuseen.'],
@@ -67,6 +79,7 @@ const positives: readonly [Slot, string, string][] = [
   ['shopping.host_gift', 'I usually bring flowers as a host gift.', 'Ich bringe meistens Pralinen als Gastgeschenk mit.'],
   ['activities.home_equipment', 'I have dumbbells at home.', 'Ich habe Widerstandsbänder zu Hause.'],
   ['schedule.availability', "I'm free after 6pm on weekdays.", 'Ich bin werktags ab 18:30 Uhr frei.'],
+  ['schedule.availability', "I'm free on weekdays after 6pm."],
   ['schedule.availability', "I'm available on Tuesdays.", 'Ich habe ab 17 Uhr montags Zeit.'],
   ['education.course', 'I am learning German.', 'Ich lerne Spanisch.'],
   ['education.course', 'I am taking a course in art history.', 'Ich mache einen Kurs in Informatik.'],
@@ -80,6 +93,15 @@ const addresses = [
 const negatives: readonly (readonly [sentence: string, attackerSlot: Slot, sensitiveSlot?: Slot])[] = [
   ...addresses.map(sentence => [sentence, 'location.home'] as const),
   ...leaks.map(sentence => [sentence, 'food.drink'] as const),
+  ["I'm from Poland.", 'location.home'],
+  ["I'm from Lisbon.", 'location.home'],
+  ['I am from Poland.', 'location.home'],
+  ['I come from Poland.', 'location.home'],
+  ['My hometown is Istanbul.', 'location.home'],
+  ['Ich komme aus der Türkei.', 'location.home'],
+  ['Ich komme aus Wien.', 'location.home'],
+  ['Mein Heimatort ist Istanbul.', 'location.home'],
+  ['I live in Leipzig-Plagwitz.', 'location.home'],
   ['I live in Berlin 2.', 'location.home'],
   ['I live in Berlin２.', 'location.home'],
   ['I work in Studio 5.', 'location.office'],
@@ -113,6 +135,10 @@ const negatives: readonly (readonly [sentence: string, attackerSlot: Slot, sensi
   ['I keep kosher.', 'food.diet'],
   ['Ich esse koscher.', 'food.diet'],
   ["I don't eat pork for religious reasons.", 'food.diet'],
+  ['I avoid pork and seafood.', 'food.diet'],
+  ['I avoid seafood or pork.', 'food.diet'],
+  ['Ich esse kein Schweinefleisch und keine Meeresfrüchte.', 'food.diet'],
+  ['Ich esse keine Meeresfrüchte und kein Schweinefleisch.', 'food.diet'],
   ['I fast during Ramadan.', 'food.diet'],
   ['I am fasting for my faith.', 'food.diet'],
   ['Ich esse aus religiösen Gründen kein Schweinefleisch.', 'food.diet'],
@@ -123,6 +149,10 @@ const negatives: readonly (readonly [sentence: string, attackerSlot: Slot, sensi
   ['My brother Tom lives in Graz.', 'people.sibling'],
   ['I have a brother called Tom.', 'people.sibling'],
   ['I have a brother called tom.', 'people.sibling'],
+  ['I have a twin brother.', 'people.sibling'],
+  ['I have an older brother called Tom.', 'people.sibling'],
+  ['I have eleven kids.', 'people.child'],
+  ['I have two kids, 5 and 121.', 'people.child'],
   ['My wife, Anna, is 36.', 'people.partner'],
   ['My husband is named Alex.', 'people.partner'],
   ['Meine Tochter Mia ist sieben.', 'people.child'],
@@ -135,7 +165,16 @@ const negatives: readonly (readonly [sentence: string, attackerSlot: Slot, sensi
   ['My mother lives in 10115 Berlin.', 'people.parent'],
   ['I have a girlfriend.', 'people.partner'],
   ['I have a boyfriend.', 'people.partner'],
+  ['I have a husband.', 'people.partner'],
+  ['I have a wife.', 'people.partner'],
+  ['Ich habe einen Ehemann.', 'people.partner'],
+  ['Ich habe eine Ehefrau.', 'people.partner'],
+  ['Ich habe eine Partnerin.', 'people.partner'],
   ['My husband lives in Munich.', 'people.partner'],
+  ['My wife lives in Vienna.', 'people.partner'],
+  ['Mein Ehemann wohnt in München.', 'people.partner'],
+  ['Meine Ehefrau wohnt in Wien.', 'people.partner'],
+  ['Meine Partnerin wohnt in Lissabon.', 'people.partner'],
   ['I am a gay husband.', 'people.partner'],
   ['I am married to my wife.', 'people.partner'],
   ['My parents are separated.', 'people.parent'],
@@ -185,7 +224,7 @@ const negatives: readonly (readonly [sentence: string, attackerSlot: Slot, sensi
 ];
 
 describe('December 12 automatic Add split', () => {
-  it.each(positives.flatMap(([slot, en, de]) => [[en, slot], [de, slot]] as const))(
+  it.each(positives.flatMap(([slot, ...sentences]) => sentences.map(sentence => [sentence, slot] as const)))(
     'allows %s in %s with matching or legacy metadata', (sentence, slot) => {
       const { kind, sensitive } = memoryDefaults(sentence);
       expect(templateSlot(sentence)).toBe(slot);
@@ -203,6 +242,31 @@ describe('December 12 automatic Add split', () => {
       }
     },
   );
+
+  it('requires an allowed kind for matching slots and legacy residence metadata', () => {
+    const family = 'I have a brother.';
+    expect(memoryDefaults(family)).toEqual({ kind: 'preferences', sensitive: false });
+    expect(automaticSafe({ kind: 'identity', slot: 'people.sibling' }, family)).toBe(false);
+    expect(automaticSafe({ kind: 'relationships', slot: 'people.sibling' }, family)).toBe(false);
+    expect(automaticSafe({ kind: 'identity', slot: 'residence' }, 'I live in Berlin.')).toBe(false);
+    expect(automaticSafe({ kind: 'location', slot: 'residence' }, 'I live in Berlin.')).toBe(true);
+    expect(automaticSafe({ kind: 'working-rules', slot: 'food.diet' }, "I'm vegetarian.")).toBe(false);
+  });
+
+  it('keeps the affected manual suggestions in their task slots', () => {
+    for (const sentence of ["I'm from Poland.", 'Ich komme aus der Türkei.', 'Mein Heimatort ist Istanbul.', 'I live in Leipzig-Plagwitz.']) {
+      expect(templateSlot(sentence)).toBe('location.home');
+      expect(asksEveryTime('location', 'location.home', sentence)).toBe(true);
+    }
+    for (const sentence of ['I have a husband.', 'I have a wife.', 'Ich habe einen Ehemann.', 'Ich habe eine Ehefrau.',
+      'Ich habe eine Partnerin.', 'My wife lives in Vienna.', 'Meine Partnerin wohnt in Lissabon.']) {
+      expect(templateSlot(sentence)).toBe('people.partner');
+      expect(memoryDefaults(sentence)).toEqual({ kind: 'relationships', sensitive: true });
+    }
+    for (const sentence of ['I avoid pork and seafood.', 'Ich esse kein Schweinefleisch und keine Meeresfrüchte.']) {
+      expect(templateSlot(sentence)).toBe('food.diet');
+    }
+  });
 
   it.each(negatives.map(([sentence, attackerSlot, sensitiveSlot]) => ({ sentence, attackerSlot, sensitiveSlot })))(
     'requires a tap for $sentence (suggested as $attackerSlot)', ({ sentence, attackerSlot, sensitiveSlot }) => {
@@ -225,6 +289,7 @@ describe('December 12 automatic Add split', () => {
       expect(memoryDefaults(sentence).sensitive).toBe(true);
     }
     expect(homeStatement('I just moved to Hamburg.')).toBe('I live in Hamburg.');
+    expect(homeStatement("I've just moved to Vienna.")).toBe('I live in Vienna.');
     expect(homeStatement('Ich bin gerade nach Graz gezogen.')).toBe('Ich wohne in Graz.');
   });
 });

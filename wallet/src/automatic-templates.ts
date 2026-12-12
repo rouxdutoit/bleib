@@ -8,14 +8,14 @@ const properName = String.raw`\p{Lu}[\p{L}\p{M}]{0,29}(?:(?:-|')\p{Lu}[\p{L}\p{M
 const joiner = '(?:am|an|der|upon|on|sur|de|del|di|la|le|du|im|ob)';
 const locality = `${properName}(?: (?:${properName}|${joiner})){0,2}(?: ${properName})?`;
 const placeName = new RegExp(`^${locality}$`, 'u');
-const placeWithArticle = /^(?:the (?:Netherlands|United Kingdom|United States|Czech Republic|Philippines)|der (?:Schweiz|Türkei|Ukraine|Slowakei|Oberpfalz)|den (?:Niederlanden|USA|Vereinigten Staaten)|das Saarland|dem Saarland)$/u;
+const placeWithArticle = /^(?:the (?:UK|US|USA|Netherlands|United Kingdom|United States|Czech Republic|Philippines)|der (?:Schweiz|Türkei|Ukraine|Slowakei|Oberpfalz)|den (?:Niederlanden|USA|Vereinigten Staaten)|das Saarland|dem Saarland)$/u;
 const regions = /^(?:Australia|Austria|Belgium|Brazil|Canada|Czechia|Denmark|England|Finland|France|Germany|Greece|Ireland|Italy|Japan|Mexico|Netherlands|New Zealand|Norway|Poland|Portugal|Scotland|South Africa|Spain|Sweden|Switzerland|United Kingdom|United States|USA|UK|Wales|Australien|Belgien|Brasilien|Dänemark|Deutschland|Finnland|Frankreich|Griechenland|Irland|Italien|Kanada|Mexiko|Neuseeland|Niederlande|Norwegen|Österreich|Polen|Schottland|Schweden|Schweiz|Spanien|Südafrika|Tschechien|Vereinigte Staaten|Vereinigtes Königreich|Baden-Württemberg|Bavaria|Bayern|Brandenburg|Bremen|Hamburg|Hessen|Mecklenburg-Vorpommern|Niedersachsen|Nordrhein-Westfalen|Rheinland-Pfalz|Saarland|Sachsen|Sachsen-Anhalt|Schleswig-Holstein|Thüringen|Burgenland|Kärnten|Niederösterreich|Oberösterreich|Salzburg|Steiermark|Tirol|Vorarlberg|Wien|British Columbia|Ontario|Québec|Quebec|California|New York|Texas|Washington|Western Cape)$/u;
 const cities = new Set([
   'Aachen', 'Augsburg', 'Bad Homburg', 'Baden-Baden', 'Berlin', 'Bielefeld', 'Bochum', 'Bonn', 'Braunschweig',
   'Chemnitz', 'Darmstadt', 'Dortmund', 'Dresden', 'Duisburg', 'Düsseldorf', 'Erfurt', 'Erlangen', 'Essen',
   'Frankfurt', 'Frankfurt am Main', 'Frankfurt an der Oder', 'Freiburg', 'Freiburg im Breisgau', 'Göttingen',
   'Halle', 'Halle an der Saale', 'Hamburg', 'Hannover', 'Heidelberg', 'Jena', 'Karlsruhe', 'Kassel', 'Kiel',
-  'Koblenz', 'Köln', 'Cologne', 'Konstanz', 'Leipzig', 'Leipzig-Plagwitz', 'Lübeck', 'Lüneburg', 'Mainz',
+  'Koblenz', 'Köln', 'Cologne', 'Konstanz', 'Leipzig', 'Lübeck', 'Lüneburg', 'Mainz',
   'Mannheim', 'Marburg', 'Munich', 'München', 'Münster', 'Nuremberg', 'Nürnberg', 'Oldenburg', 'Osnabrück',
   'Passau', 'Potsdam', 'Regensburg', 'Rostock', 'Saarbrücken', 'Schwerin', 'Stuttgart', 'Trier', 'Tübingen',
   'Ulm', 'Weimar', 'Wiesbaden', 'Wuppertal', 'Würzburg',
@@ -49,7 +49,7 @@ function isLocality(value: string) {
     !sensitiveTopic(value));
 }
 
-const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|come from|commute from)|i(?: am|'m) (?:based in|from)|my (?:home|hometown) is(?: in)?|ich (?:wohne in|lebe in|komme aus|pendle (?:aus|von))|mein(?:e)? (?:wohnort|heimatort|zuhause) ist(?: in)?) (.+)$/iu;
+const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|commute from)|i(?: am|'m) based in|my home is(?: in)?|ich (?:wohne in|lebe in|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist(?: in)?) (.+)$/iu;
 const office = /^(?:i work (?:in|remotely from)|my office is in|ich arbeite (?:in|(?:remote|im homeoffice) (?:in|aus|von))|mein büro ist in) (.+)$/iu;
 
 export function citySlot(statement: string): 'location.home' | 'location.office' | undefined {
@@ -64,25 +64,29 @@ const anzahl = '(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|[2-9]|10)';
 const age = '(?:0|[1-9][0-9]?|1[01][0-9]|120)';
 const childrenAges = `(?: aged ${age}(?: and ${age})?)?`;
 const kinderAlter = String.raw`(?: \(${age}(?: und ${age})?\))?`;
+const childCount = `(?:(?:a|one|1) (?:child|kid|daughter|son)${childrenAges}|${count} (?:children|kids|daughters|sons)(?:, ${age} and ${age}|${childrenAges}))`;
+const kinderAnzahl = `(?:(?:ein kind|einen sohn|eine tochter)${kinderAlter}|${anzahl} (?:kinder|söhne|töchter)(?:, ${age} und ${age}|${kinderAlter}))`;
+const oneSibling = '(?:a(?: younger)?|an older|one|1) (?:brother|sister|sibling)';
 const family: [Slot, RegExp, RegExp][] = [
   ['people.child',
-    new RegExp(`^(?:i have (?:a (?:child|kid|daughter|son)|${count} (?:children|kids|daughters|sons))${childrenAges}|my (?:child|kid|daughter|son) is ${age}(?: years? old)?)$`, 'iu'),
-    new RegExp(`^(?:ich habe (?:ein kind|einen sohn|eine tochter|${anzahl} (?:kinder|söhne|töchter))${kinderAlter}|mein(?:e)? (?:kind|sohn|tochter) ist ${age}(?: jahre? alt)?)$`, 'iu')],
+    new RegExp(`^(?:i have ${childCount}|my (?:child|kid|daughter|son) is ${age}(?: years? old)?)$`, 'iu'),
+    new RegExp(`^(?:ich habe ${kinderAnzahl}|mein(?:e)? (?:kind|sohn|tochter) ist ${age}(?: jahre? alt)?)$`, 'iu')],
   ['people.sibling',
-    new RegExp(`^(?:i have (?:a (?:brother|sister|sibling)|${count} (?:brothers|sisters|siblings))${childrenAges}|my (?:brother|sister|sibling) is ${age}(?: years? old)?)$`, 'iu'),
-    new RegExp(`^(?:ich habe (?:einen bruder|eine schwester|ein geschwister|${anzahl} (?:brüder|schwestern|geschwister))${kinderAlter}|mein(?:e)? (?:bruder|schwester) ist ${age}(?: jahre? alt)?)$`, 'iu')],
+    new RegExp(`^(?:i have (?:(?:${oneSibling}|${count} (?:brothers|sisters|siblings))${childrenAges}|a brother and a sister|a sister and a brother)|my (?:brother|sister|sibling) is ${age}(?: years? old)?)$`, 'iu'),
+    new RegExp(`^(?:ich habe (?:(?:einen (?:(?:älteren|jüngeren) )?bruder|eine (?:(?:ältere|jüngere) )?schwester|ein geschwister|${anzahl} (?:brüder|schwestern|geschwister))${kinderAlter}|einen bruder und eine schwester|eine schwester und einen bruder)|mein(?:e)? (?:bruder|schwester) ist ${age}(?: jahre? alt)?)$`, 'iu')],
   ['people.parent',
     new RegExp(`^(?:i have (?:a (?:mother|father)|two parents)|my (?:mother|father|mum|mom|dad) is ${age}(?: years? old)?)$`, 'iu'),
     new RegExp(`^(?:ich habe (?:eine mutter|einen vater|zwei eltern)|mein(?:e)? (?:mutter|vater|mama|papa) ist ${age}(?: jahre? alt)?)$`, 'iu')],
+  // The grammatically masculine German “einen Partner” is the generic form.
   ['people.partner',
-    /^(?:i(?: am|'m) married|i have a (?:partner|husband|wife))$/iu,
-    /^ich (?:bin verheiratet|habe (?:einen (?:partner|ehemann)|eine (?:partnerin|ehefrau)))$/iu],
+    /^(?:i(?: am|'m) married|i have a partner)$/iu,
+    /^ich (?:bin verheiratet|habe einen partner)$/iu],
 ];
 const familyPlace: [Slot, RegExp][] = [
   ['people.child', /^(?:my (?:(?:child|kid|daughter|son) lives|(?:children|kids|daughters|sons) live) in|mein(?:e)? (?:(?:kind|sohn|tochter) wohnt|(?:kinder|söhne|töchter) wohnen) in) (.+)$/iu],
   ['people.sibling', /^(?:my (?:(?:brother|sister|sibling) lives|(?:brothers|sisters|siblings) live) in|mein(?:e)? (?:(?:bruder|schwester) wohnt|(?:brüder|schwestern|geschwister) wohnen) in) (.+)$/iu],
-  ['people.parent', /^(?:my (?:(?:mother|father|mum|mom|dad) lives|parents live) in|mein(?:e)? (?:(?:mutter|vater|mama|papa) wohnt|eltern wohnen) in) (.+)$/iu],
-  ['people.partner', /^(?:my partner lives in|mein(?:e)? partner(?:in)? wohnt in) (.+)$/iu],
+  ['people.parent', /^(?:my (?:(?:mother|father|mum|mom|dad) lives|parents live) in|mein(?:e)? (?:(?:mutter|vater|mama|papa) (?:wohnt|lebt)|eltern (?:wohnen|leben)) in) (.+)$/iu],
+  ['people.partner', /^(?:my partner lives in|mein partner wohnt in) (.+)$/iu],
 ];
 
 export function familySlot(statement: string): Slot | undefined {
@@ -115,10 +119,14 @@ const shoeSize = String.raw`(?:(?:[3-4][0-9]|5[0-2])|(?:[3-9]|1[0-6])(?:\.5)?)`;
 const deShoeSize = '(?:[3-4][0-9]|5[0-2])(?:[,.]5)?';
 const foodExclusion = '(?:any meat|pork|beef|meat|fish|seafood|mushrooms|olives|spicy food)';
 const essenAusschluss = '(?:kein (?:fleisch|schweinefleisch|rindfleisch|scharfes essen)|keinen fisch|keine (?:meeresfrüchte|pilze|oliven))';
+const dietExclusions = `(?:i (?:don't eat|do not eat|never eat|avoid) ${foodExclusion}(?: (?:or|and) ${foodExclusion}){0,2}|ich esse ${essenAusschluss}(?: und ${essenAusschluss}){0,2}|ich (?:meide|vermeide) (?:scharfes essen|fleisch|schweinefleisch|rindfleisch|fisch|meeresfrüchte|pilze|oliven))`;
+const singlePork = String.raw`(?!(?=.*\b(?:pork|schweinefleisch)\b).*\b(?:and|or|und)\b)`;
+export const manuallyAddedDietExclusions = new RegExp(`^${dietExclusions}$`, 'iu');
 
 export const everydayAutomaticRules: readonly [Slot, RegExp][] = [
   ['food.diet', /^(?:(?:i(?: am|'m) (?:a )?|i (?:eat|cook) )(?:vegetarian|vegan|pesc[ae]tarian|flexitarian|plant-based)|ich (?:bin (?:vegetarier(?:in)?|veganer(?:in)?|pescetarier(?:in)?|flexitarier(?:in)?)|(?:esse|koche|ernähre mich) (?:vegetarisch|vegan|pescetarisch|flexitarisch)))$/iu],
-  ['food.diet', new RegExp(`^(?:i (?:don't eat|do not eat|never eat|avoid) ${foodExclusion}(?: (?:or|and) ${foodExclusion}){0,2}|ich esse ${essenAusschluss}(?: und ${essenAusschluss}){0,2}|ich (?:meide|vermeide) (?:scharfes essen|fleisch|schweinefleisch|rindfleisch|fisch|meeresfrüchte|pilze|oliven))$`, 'iu')],
+  ['food.diet', /^ich lebe (?:vegan|vegetarisch)$/iu],
+  ['food.diet', new RegExp(`^${singlePork}${dietExclusions}$`, 'iu')],
   ['travel.room', /^(?:i prefer (?:quiet hotel rooms|hotel rooms (?:with (?:a balcony|a sea view|twin beds|a double bed)|on a high floor))|ich bevorzuge (?:ruhige hotelzimmer|hotelzimmer (?:mit (?:balkon|meerblick|einzelbetten|doppelbett)|in einem oberen stockwerk)))$/iu],
   ['travel.sights', /^(?:i (?:like visiting|prefer to visit) (?:art museums|castles|botanical gardens|historic old towns|architecture museums) (?:when i travel|on trips)|ich besuche auf reisen gern (?:kunstmuseen|burgen|botanische gärten|historische altstädte|architekturmuseen))$/iu],
   ['travel.pace', /^(?:i prefer (?:a relaxed pace when i travel|slow travel|(?:one|two|three|[1-3]) activities? a day on trips)|ich bevorzuge (?:ein gemütliches reisetempo|langsames reisen|(?:eine|zwei|drei|[1-3]) aktivitäten? pro tag auf reisen))$/iu],
@@ -136,6 +144,6 @@ export const everydayAutomaticRules: readonly [Slot, RegExp][] = [
   ['shopping.headphones', /^(?:i prefer (?:wired|wireless|over-ear|on-ear|noise-cancelling) headphones|ich bevorzuge (?:kabelgebundene|kabellose|ohrumschließende|aufliegende) kopfhörer|ich bevorzuge kopfhörer mit geräuschunterdrückung)$/iu],
   ['shopping.host_gift', /^(?:i (?:usually |always )?bring (?:flowers|chocolates|tea) (?:as a host gift|for my hosts)|ich bringe (?:meistens |immer )?(?:blumen|pralinen|tee) als gastgeschenk mit)$/iu],
   ['activities.home_equipment', /^(?:i have (?:dumbbells|resistance bands|a yoga mat|a kettlebell|a pull-up bar|an exercise bike) at home|ich habe (?:kurzhanteln|widerstandsbänder|eine yogamatte|eine kettlebell|eine klimmzugstange|einen heimtrainer) zu hause)$/iu],
-  ['schedule.availability', new RegExp(`^(?:i(?: am|'m) (?:free|available) (?:(?:after|before|from) ${enTime} )?on ${enDays}|i(?: am|'m) (?:free|available) ${enDays} after ${enTime}|ich (?:bin ${deDays} (?:(?:ab|vor) ${deTime} )?frei|habe ${deDays}(?: (?:ab|vor) ${deTime})? zeit|habe (?:ab|vor) ${deTime} ${deDays} zeit))$`, 'iu')],
+  ['schedule.availability', new RegExp(`^(?:i(?: am|'m) (?:free|available) (?:(?:(?:after|before|from) ${enTime} )?on ${enDays}|(?:on )?${enDays} after ${enTime})|ich (?:bin ${deDays} (?:(?:ab|vor) ${deTime} )?frei|habe ${deDays}(?: (?:ab|vor) ${deTime})? zeit|habe (?:ab|vor) ${deTime} ${deDays} zeit))$`, 'iu')],
   ['education.course', /^(?:i (?:study|am studying|'m studying|am taking a course in|'m taking a course in) (?:mathematics|maths|statistics|history|art history|physics|chemistry|biology|computer science|design|photography|literature)|ich (?:lerne|studiere|mache einen kurs in) (?:mathematik|statistik|geschichte|kunstgeschichte|physik|chemie|biologie|informatik|design|fotografie|literatur))$/iu],
 ];

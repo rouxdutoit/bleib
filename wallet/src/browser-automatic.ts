@@ -63,7 +63,7 @@ export function asksEveryTime(kind: Kind, slot?: string, sentence = '') {
 }
 
 export function automaticSafe(entry: Pick<Entry, 'kind' | 'slot'>, sentence: string) {
-  if (sensitiveKind(entry.kind) || sentence.length > 240 || pickerAbstains(sentence) ||
+  if (!automaticSafeKinds.has(entry.kind) || sensitiveKind(entry.kind) || sentence.length > 240 || pickerAbstains(sentence) ||
       personalReason.test(plainQuotes(sentence).replace(/\s+/gu, ' '))) return false;
   const closed = everydayTemplateSlot(sentence);
   const slot = closed ?? templateSlot(sentence);
@@ -71,5 +71,5 @@ export function automaticSafe(entry: Pick<Entry, 'kind' | 'slot'>, sentence: str
   if (closed ? sensitiveTopic(sentence, slot.startsWith('people.')) :
     !originalAutomaticSlots.has(slot) || sensitiveMemory(sentence)) return false;
   if (entry.slot === 'residence') return slot === 'location.home';
-  return !entry.slot || entry.slot === 'unclassified' ? automaticSafeKinds.has(entry.kind) : entry.slot === slot;
+  return !entry.slot || entry.slot === 'unclassified' || entry.slot === slot;
 }

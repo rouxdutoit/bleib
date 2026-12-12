@@ -60,7 +60,7 @@ const seat = /^(?:i prefer|ich bevorzuge) (?:an? |einen? )?(aisle seats?|window 
 // Hamburg gezogen" update the home city.
 const household = '(?:with (?:my )?(?:partner|wife|husband|girlfriend|boyfriend|family|kids|children|dog|cat|flatmates?|roommates?|parents) )?';
 const haushalt = '(?:mit (?:meine[mnr]|unsere[mnr]) (?:partner(?:in)?|frau|mann|freund(?:in)?|familie|kindern|hund|katze|mitbewohner(?:in|n|innen)?|eltern) )?';
-const residence = new RegExp('^(?:i (?:(?:now |currently )?live ' + household + 'in|(?:just |recently )?moved to|(?:have|[\'’]ve) (?:just |recently )?moved to)' +
+const residence = new RegExp('^(?:i (?:(?:now |currently )?live ' + household + 'in|(?:just |recently )?moved to)|i(?: have|[\'’]ve) (?:just |recently )?moved to' +
   '|ich (?:(?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?' + haushalt + 'in|bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach))' +
   ' ([\\p{L}][\\p{L} -]{1,60}?)(?: gezogen)?[.!]?$', 'iu');
 // Personal places can be written under any kind, including Preferences. Match the statement, not a city list.
@@ -71,7 +71,7 @@ export function personalPlace(text: string) {
 }
 
 // A move is kept as the home it names: "I just moved to Hamburg" becomes "I live in Hamburg."
-const move = /^(?:i (?:(?:just |recently )?moved to|(?:have|'ve) (?:just |recently )?moved to) ([\p{L}\p{M} ',.-]{2,100}?)|ich bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach ([\p{L}\p{M} ',.-]{2,100}?) gezogen)[.!]?$/iu;
+const move = /^(?:(?:i (?:just |recently )?moved to|i(?: have|'ve) (?:just |recently )?moved to) ([\p{L}\p{M} ',.-]{2,100}?)|ich bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach ([\p{L}\p{M} ',.-]{2,100}?) gezogen)[.!]?$/iu;
 export function homeStatement(text: string) {
   const content = plainQuotes(text).trim();
   const places = move.exec(content);

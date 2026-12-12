@@ -1,5 +1,5 @@
 import { medicationFact, servingsPattern } from './browser-capture.js';
-import { citySlot, everydayAutomaticRules, familySlot } from './automatic-templates.js';
+import { citySlot, everydayAutomaticRules, familySlot, manuallyAddedDietExclusions } from './automatic-templates.js';
 import { everydayFact } from './everyday-facts.js';
 import { assessFact, personalPlace } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
@@ -15,7 +15,7 @@ export interface Picker {
 }
 
 // Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
-export const templateRulesVersion = 3;
+export const templateRulesVersion = 4;
 
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],
@@ -28,6 +28,7 @@ const rules: [Slot, RegExp][] = [
   ['activities.sport', /^(?:i(?: am|['’]m) (?:currently |now )?training for (?:a |an |the |my (?:first |next )?)?(?:5k|10k|half[- ]marathon|marathon|triathlon|(?:5|10|21|42)[- ]?km)(?: run| race)?(?: in (?:the )?(?:spring|summer|autumn|fall|winter))?|i (?:run|jog|swim|cycle|go running|go swimming|go cycling|go climbing|go bouldering|do yoga|play (?:tennis|football|soccer|basketball|badminton|squash|padel|volleyball|golf|hockey)) (?:once|twice|three times|four times|[1-7] times|every (?:day|week|morning|evening|weekend)|on (?:mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|weekends)|most (?:days|mornings|evenings))(?: a week| per week)?|i play (?:tennis|football|soccer|basketball|badminton|squash|padel|volleyball|golf|hockey)|ich trainiere (?:gerade |jetzt )?für (?:einen |den |meinen (?:ersten |nächsten )?)?(?:5-km-lauf|10-km-lauf|(?:5|10) km lauf|zehn-kilometer-lauf|halbmarathon|marathon|triathlon)|ich (?:laufe|jogge|schwimme|gehe (?:laufen|joggen|schwimmen|klettern|bouldern)|mache yoga|spiele (?:tennis|fußball|basketball|badminton|squash|padel|volleyball|golf|hockey)) (?:einmal|zweimal|dreimal|viermal|[1-7] mal|jeden (?:tag|morgen|abend)|am wochenende|meistens)(?: (?:pro|die|in der) woche)?|ich spiele (?:tennis|fußball|basketball|badminton|squash|padel|volleyball|golf|hockey))$/iu],
   ['food.cuisine', /^(?:i (?:like|love|prefer) spicy (?:food|meals)|ich (?:mag|liebe) (?:scharfes essen|es scharf))$/iu],
   ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
+  ['food.diet', manuallyAddedDietExclusions],
   // A diet with its exceptions is still the diet, and the most useful line for any meal: "I eat
   // fish once a week, otherwise vegetarian.", "I don't eat meat.", "Ich esse kein Fleisch."
   ['food.diet', /^(?:(?:i am|i['’]m|ich bin) (?:a )?(?:mostly |strict |mainly )?(?:pescatarian|pescetarian|flexitarian|vegetarian|vegan|pescetarier(?:in)?|flexitarier(?:in)?|vegetarier(?:in)?|veganer(?:in)?)(?:,? (?:but|except|aber|außer) .{2,60})?|i (?:don['’]t|do not|never) eat (?:meat|fish|pork|beef|any meat)(?: or (?:meat|fish|pork|beef))?|i eat (?:meat|fish|seafood|chicken)\b.{0,40}?,? (?:but )?(?:otherwise|else|mostly|the rest of the time) (?:i(?: am|['’]m) |i eat )?(?:vegetarian|vegan|plant-based)|ich esse (?:kein(?:en)? (?:fleisch|fisch)(?: und (?:kein(?:en)? )?(?:fleisch|fisch))?|(?:.{1,30} )?(?:fleisch|fisch)\b.{0,40}?,? (?:sonst|ansonsten) (?:vegetarisch|vegan)))$/iu],
@@ -46,6 +47,8 @@ const rules: [Slot, RegExp][] = [
   ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
   ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],
   // Who someone close is: a gift for "my partner" can then ask about the partner's memory (it stays private).
+  ['people.partner', /^(?:i have a (?:husband|wife)|ich habe (?:einen ehemann|eine (?:ehefrau|partnerin)))$/iu],
+  ['people.partner', /^(?:my (?:husband|wife) lives in|mein (?:mann|ehemann) (?:wohnt|lebt) in|meine (?:frau|ehefrau|partnerin) (?:wohnt|lebt) in) [\p{L}][\p{L}\p{M} ',.-]{1,99}$/iu],
   ['people.partner', /^(?:my (?:partner|wife|husband|girlfriend|boyfriend)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:partner(?:in)?|frau|mann|freund(?:in)?) (?:heißt|ist)) \p{L}{2,20}$/iu],
   ['people.child', /^(?:my (?:daughter|son|child)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:tochter|sohn|kind) (?:heißt|ist)) \p{L}{2,20}$/iu],
   ['people.sibling', /^(?:my (?:sister|brother)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:schwester|bruder) (?:heißt|ist)) \p{L}{2,20}$/iu],

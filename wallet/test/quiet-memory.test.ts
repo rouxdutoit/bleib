@@ -160,6 +160,23 @@ it('asks once about an everyday like, saves it as everyday, then keeps the next 
   expect(health).not.toHaveProperty('everyday');
 });
 
+it('asks before saving a plain family fact when People is Private', async () => {
+  const parent = { action: 'propose', credential, site: 'chatgpt', note: 'My parents live in Porto.', capture: 'offer' };
+  const pending = await ipc(parent);
+  expect(pending).toMatchObject({ state: 'confirm_save', kind: 'preferences', everyday: true });
+
+  await daemon.wallet.markPrivateKinds(['relationships']);
+  const confirmed = await ipc({ ...parent, ticket: pending.ticket });
+  expect(confirmed).toMatchObject({ state: 'saved', kind: 'preferences', private: true });
+  expect(await capture('I prefer mint tea.')).toMatchObject({ state: 'saved' });
+
+  const sibling = { ...parent, note: 'I have a brother.' };
+  const offer = await ipc(sibling);
+  expect(offer).toMatchObject({ state: 'confirm_save', kind: 'preferences' });
+  expect(offer).not.toHaveProperty('everyday');
+  expect((await daemon.wallet.entries()).map(entry => entry.title)).not.toContain(sibling.note);
+});
+
 it('never offers to save a fact the vault already holds, from another AI either (real-site run, 0.9.11)', async () => {
   const note = 'I am allergic to peanuts.';
   const fromClaude = { action: 'propose', credential, site: 'claude', note, capture: 'offer' };
