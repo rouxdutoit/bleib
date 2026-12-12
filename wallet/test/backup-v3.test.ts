@@ -143,14 +143,14 @@ it('backs up every chain, redactions and purges in v3, and a restore keeps them 
   expect(restored.v1Head('everyday')).toBeNull();
 });
 
-it('is refused by the v2 reader of 0.10.0, refuses a newer format clearly, and refuses broken v1 chains', async () => {
+it('refuses v3 in the v2 reader with an upgrade message and refuses broken v1 chains', async () => {
   const { store, identity } = await wallet('source');
   await store.commit({ receipts: [v1(store)] });
   const text = await openBackup(identity, await store.backup());
   const data = JSON.parse(text) as { formatVersion: number; receipts: V1Receipt[] };
-  // bleib 0.10.0's reader is the v2 validator: it refuses a v3 backup instead of restoring part of it.
-  expect(() => parseBackupV2(text)).toThrow(invalid);
-  expect(() => parseBackupV2(JSON.stringify({ ...JSON.parse(v2Text), formatVersion: 3 }))).toThrow(invalid);
+  // The v2 validator still refuses a v3 backup and now explains the version requirement.
+  expect(() => parseBackupV2(text)).toThrow('This backup was made by a newer bleib.');
+  expect(() => parseBackupV2(JSON.stringify({ ...JSON.parse(v2Text), formatVersion: 3 }))).toThrow('This backup was made by a newer bleib.');
   expect(() => parseBackup(JSON.stringify({ ...data, formatVersion: 4 }))).toThrow('This backup was made by a newer bleib. Update bleib, then restore it.');
   expect(() => parseBackup(JSON.stringify({ ...data, receipts: [{ ...data.receipts[0]!, origin: randomUUID() }] }))).toThrow(invalid);
   expect(() => parseBackup(JSON.stringify({ ...data, receipts: [{ ...data.receipts[0]!, salt: undefined, content: undefined }] })))

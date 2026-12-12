@@ -169,14 +169,26 @@ function validReferences(records: BackupContentsV2 | BackupContents) {
     !validReceiptChain(records.serverReceipts ?? [], 'server'));
 }
 
-/** Reads a v2 backup exactly as bleib 0.10.0 does. */
+const invalidBackup = 'This backup contains invalid bleib data.';
+const newerBackup = 'This backup was made by a newer bleib. Update bleib, then restore it.';
+
+/** Reads the v2 release schema and gives an upgrade message for the v3 format it cannot restore. */
 export function parseBackupV2(data: string): BackupContentsV2 {
+  let value: unknown;
   try {
-    const records = backupV2.parse(JSON.parse(data));
+    value = JSON.parse(data);
+  } catch {
+    throw new UserError(invalidBackup);
+  }
+  if (typeof value === 'object' && value !== null && 'formatVersion' in value && value.formatVersion === 3) {
+    throw new UserError(newerBackup);
+  }
+  try {
+    const records = backupV2.parse(value);
     if (!validReferences(records)) throw new Error('Invalid backup references');
     return records;
   } catch {
-    throw new UserError('This backup contains invalid bleib data.');
+    throw new UserError(invalidBackup);
   }
 }
 
@@ -202,10 +214,10 @@ export function parseBackup(data: string): BackupContents {
     const value: unknown = JSON.parse(data);
     version = typeof value === 'object' && value !== null ? (value as { formatVersion?: unknown }).formatVersion : undefined;
   } catch {
-    throw new UserError('This backup contains invalid bleib data.');
+    throw new UserError(invalidBackup);
   }
   if (typeof version === 'number' && Number.isSafeInteger(version) && version > backupVersion) {
-    throw new UserError('This backup was made by a newer bleib. Update bleib, then restore it.');
+    throw new UserError(newerBackup);
   }
   if (version !== backupVersion) {
     // A v2 backup holds release receipts only, and its records are v3 records without the v3 additions.
@@ -229,6 +241,6 @@ export function parseBackup(data: string): BackupContents {
     }
     return records;
   } catch {
-    throw new UserError('This backup contains invalid bleib data.');
+    throw new UserError(invalidBackup);
   }
 }
