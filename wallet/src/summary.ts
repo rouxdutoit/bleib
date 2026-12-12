@@ -1,4 +1,4 @@
-import { sensitiveKind, type Receipt } from './domain.js';
+import { releasedText, sensitiveKind, type Receipt } from './domain.js';
 
 export function summarize(receipts: Iterable<Receipt>, now: number,
   exposure?: { inserted: Iterable<Receipt>; uncertain: Iterable<Receipt> }) {
@@ -7,7 +7,7 @@ export function summarize(receipts: Iterable<Receipt>, now: number,
   start.setDate(start.getDate() - (start.getDay() + 6) % 7);
   const duringWeek = (rows: Iterable<Receipt>) => [...rows].filter(receipt => {
     const time = Date.parse(receipt.time);
-    return receipt.content.length > 0 && time >= start.getTime() && time <= now;
+    return releasedText(receipt) && time >= start.getTime() && time <= now;
   });
   const week = duringWeek(receipts);
   const seen = exposure ? duringWeek(exposure.inserted) : week;

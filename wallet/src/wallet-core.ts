@@ -9,7 +9,7 @@ import { packKey, projectWorkingRules, putWorkingRule, workingConflict, workingR
 import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
-import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
+import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, ReleaseReceipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
 import { validKept, type BackupContents } from './backup-records.js';
@@ -1667,9 +1667,9 @@ export class WalletCore {
 
   private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
     previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string,
-    working?: Receipt['working_rules'], tapped = false): Receipt {
+    working?: ReleaseReceipt['working_rules'], tapped = false): ReleaseReceipt {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
-    const body: Omit<Receipt, 'hash'> = {
+    const body: Omit<ReleaseReceipt, 'hash'> = {
       receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
@@ -2829,7 +2829,8 @@ export class WalletCore {
     return this.owner(store => {
       const sources = new Map<string, { id: string; title?: string; kind: Kind }>();
       for (const receipt of [...store.receipts.values()].reverse()) {
-        const facts = aboutFacts(receipt.content, receipt.entries.length) ?? receipt.content.split('\n');
+        const content = receipt.content ?? '';
+        const facts = aboutFacts(content, receipt.entries.length) ?? content.split('\n');
         receipt.entries.forEach(({ id }, index) => {
           if (sources.has(id)) return;
           const entry = store.entries.get(id);

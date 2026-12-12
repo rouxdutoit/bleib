@@ -140,9 +140,10 @@ export abstract class JournalStore {
       const markdown = await this.readEntry(entry);
       return { entry: this.projectBackupEntry(entry), markdown };
     }));
-    const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
+    // A v2 backup holds release receipts only; RestoreRehearsal refuses any other record before the backup is used.
+    const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()] as BackupContents['receipts'], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
-    if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()];
+    if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()] as BackupContents['receipts'];
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
     if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
     if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
