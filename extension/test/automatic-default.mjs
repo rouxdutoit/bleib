@@ -277,6 +277,15 @@ async function capAndResume(s, locale) {
     const resume = owner.getByRole('button', { name: locale === 'de-DE' ? 'Fortsetzen' : 'Resume', exact: true });
     await line.waitFor();
     assert.equal(await resume.count(), 1);
+    for (const width of matrix ? [360, 1280, 1440] : [1280]) {
+      await owner.setViewportSize({ width, height: 800 });
+      for (const theme of matrix ? ['light', 'dark'] : ['light']) {
+        await owner.emulateMedia({ colorScheme: theme });
+        assert.ok(await line.isVisible());
+        assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await shot(owner, [locale, 'settings', 'automatic-paused', width, theme].join('-'));
+      }
+    }
     await resume.click();
     await line.waitFor({ state: 'hidden' });
     const resumed = await addedDraft(s, locale);

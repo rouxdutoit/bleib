@@ -99,6 +99,18 @@ it('offers every reviewed sentence as automatic, Add or Private on a real wallet
       results.push([review, result, body].join(' | '));
       store.entries.delete(id);
     }
+    const id = '00000000-0000-4000-8000-000000000999';
+    const title = 'I like spicy food.';
+    const entry = { id, title, kind: 'preferences', sensitive: false, slot: 'food.cuisine', version: 1 } as const;
+    const saved = await store.putEntry(entry, formatMemory(title, {}, { ...entry, updated: timestamp, created: timestamp }));
+    await store.commit({ entries: [saved] });
+    const offer = await wallet.quietBrowser({ action: 'quiet', credential, site, request: 'Plan dinner', defaultAutomatic: true });
+    expect(offer).toMatchObject({ state: 'suggested', automaticIndices: [0] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    // Classification metadata can change while a ticket is open without changing the saved text's version.
+    await store.commit({ entries: [{ ...saved, slot: 'location.office' }] });
+    await expect(wallet.pickBrowser({ action: 'pick', credential, site, ticket: offer.ticket, include: [0], mode: 'automatic' }))
+      .resolves.toEqual({ state: 'stale' });
     const output = process.env.BLEIB_REVIEW_RESULTS;
     if (output) await writeFile(output, results.join('\n') + '\n');
   } finally {
