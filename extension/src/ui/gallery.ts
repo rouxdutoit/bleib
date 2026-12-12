@@ -126,7 +126,7 @@ function buttonStates() {
   const save = completeButton(text('Save', 'Speichern'), text('Saved', 'Gespeichert'), async () => complete(save));
   const done = completeButton(text('Add', 'Einfügen'), text('Added', 'Eingefügt'), async () => {});
   complete(done);
-  // bleib.dev's own buttons, compared with the site by button-reference.mjs; the in-page ask draws Always Add quieter.
+  // bleib.dev's own buttons, compared with the site by button-reference.mjs.
   const reference = actions(
     button(text('Add', 'Hinzufügen'), () => {}, true),
     button(text('Always Add', 'Immer hinzufügen'), () => {}, true),
@@ -368,7 +368,7 @@ function displayStates() {
   compactPills(details, count => text(`${count} more details`, `${count} weitere Angaben`));
   ask.info.append(details);
   // L4: the ask's … menu, text-led: this site, then each category among its details.
-  ask.addAction(menuButton('', [{ label: text('Always Add', 'Immer hinzufügen'), run() {} }, { label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
+  ask.addAction(menuButton('', [{ label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);

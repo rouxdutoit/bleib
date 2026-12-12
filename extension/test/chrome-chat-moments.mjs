@@ -1,6 +1,6 @@
 // Real-Chrome captures and checks of every in-page moment on the provider fixtures (blueprints 10–14, decisions 6, 8–10):
 // the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
-// the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
+// the before-you-send warning and its … menu, a learned working rule, the locked ask, and the journey tips.
 // Asks and tells use content width up to the composer width, aligned to its leading edge. They keep an 8 px gap
 // above the composer or below it when the upper band is blocked. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
 import assert from 'node:assert/strict';
@@ -285,11 +285,11 @@ export async function chatMoments({ color, locale, output, found }) {
       await watch;
       await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
-      const receipt = async () => {
+      const receipt = async (expected = say.aboutLine) => {
         const actions=await inShadow('function(root){return root.querySelectorAll(".receipt-popover").length;}');
         if(actions) (found[`${color} ${locale} ${site} receipt`]??=[]).push('the chat still exposes a receipt action');
         const stored=(await command({action:'receipts',offset:0})).items[0];
-        if(!stored||stored.insertion!=='unsent'||stored.content!==say.aboutLine)
+        if(!stored||stored.insertion!=='unsent'||stored.content!==expected)
           (found[`${color} ${locale} ${site} receipt`]??=[]).push('the exact unsent receipt was not stored');
         await capture('receipt-stored');
       };
@@ -330,30 +330,25 @@ export async function chatMoments({ color, locale, output, found }) {
       } else await receipt();
 
       if (site === 'chatgpt') {
-        // Always add is offered after two confirmed one-time adds of a kind (decision 9), and taught there.
+        // A third manual Add keeps the ordinary Add surface and never presents an Always Add offer.
         for (let add = 0; add < 2; add++) {
           await chat.reload();
           await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-          if (add === 0) {
-            await typeAsk(say.query, '.chat-ask.chat-add');
-            await clickShadow('.chat-add .share-confirm');
-            await waitShadow('.chat-tells > .bleib-card');
-            await receipt();
-          } else {
-            await typeAsk(say.flight, '.chat-ask.chat-add[data-always-add]');
-            await expectQuietTips('always-add');
+          await typeAsk(add ? say.flight : say.query, '.chat-ask.chat-add');
+          if (add) {
             await clickShadow('.chat-ask.chat-add .share-more .menu-trigger');
             await waitShadow('.chat-ask.chat-add .menu-items:popover-open');
-            const command = locale === 'de-DE' ? 'Immer hinzufügen' : 'Always Add';
-            assert.ok(await inShadow(`function (root, command) {
+            assert.equal(await inShadow(`function (root) {
               return [...root.querySelectorAll('.menu-items:popover-open [role=menuitem]')]
-                .some(item => item.getAttribute('aria-label') === command);
-            }`, [command]), 'The manual Always Add command is in More');
-            await capture('always-add');
+                .some(item => /^(Always Add|Immer hinzufügen)$/u.test(item.getAttribute('aria-label') ?? item.textContent.trim()));
+            }`), false);
             await chat.keyboard.press('Escape');
-            await chat.keyboard.press('Escape');
-            await waitShadow('.chat-ask.chat-add', true);
           }
+          await clickShadow('.chat-add .share-confirm');
+          await waitShadow('.chat-tells > .bleib-card');
+          const expected = add ? `${locale === 'de-DE' ? 'Über mich' : 'About me'}: ${say.memories[0][0]}` : say.aboutLine;
+          await receipt(expected);
+          assert.equal(Boolean(await inShadow('function (root) { return root.querySelector("[data-question=always], .added-question") ? true : null; }')), false);
         }
         // Leaving out the last pill is Not Now: the ask goes and does not come back for this draft.
         await chat.reload();
@@ -881,15 +876,6 @@ export async function chatMoments({ color, locale, output, found }) {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
         await clickShadow('.chat-add .share-confirm');
         const undo = '.chat-tells .pill-remove';
-        const question = '.chat-tells .added-question';
-        await waitShadow(undo + ', ' + question);
-        if (await shown(question)) {
-          // The third manual Add may show the category question in place of the Added tell.
-          await clickShadow(question + ' .chat-ask-button:not(.primary)');
-          await waitShadow(question, true);
-          await typeAsk(say.query, '.chat-add');
-          await clickShadow('.chat-add .share-confirm');
-        }
         await waitShadow(undo);
         // Keep this timed tell visible while someone edits the inserted line with the keyboard.
         await chat.mouse.move(...await shadowCentre(undo));
