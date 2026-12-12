@@ -1,10 +1,10 @@
-import type { SuggestedPill } from './messages';
+import { askPillLimit } from '../../wallet/src/about-line';
 import { privateAskPage, privateNotice, privateSettle, type ButtonBox, type FrameView } from './private-ask-view';
 import { clearOfPageLayers } from './ui/click-guard';
 import { holdHeight } from './ui/position';
 
 // The content script's part of the private ask: bleib's frame, docked at the composer like every ask, over an unseen
-// stand-in sized from public copy and a fixed allowance per sealed pill. The frame reports only its single band's
+// stand-in sized from public copy and the maximum number of slots. The frame reports only its single band's
 // height. The page never gets the words: they reach the frame from
 // the worker. This side only watches where the frame sits, and answers the worker's one question before a share: has the
 // frame sat still, and is the whole notice drawn as bleib drew it, with nothing over it?
@@ -45,23 +45,15 @@ function frameAddress(address: string | undefined, nonce: string) {
   return url.href;
 }
 
-export function privateAskFrame(pills: SuggestedPill[], provider: string, address: string | undefined, nonce: string, labels: (item: SuggestedPill) => { kind: string; text: string },
-  gone: () => void, save?: true) {
+export function privateAskFrame(provider: string, address: string | undefined, nonce: string, gone: () => void, save?: true) {
   const card = document.createElement('div');
   // An ask at the composer like any other (positioning, Tab, Escape), drawn by bleib's frame.
   card.className = 'private-ask chat-card chat-add';
   card.dataset.ui = 'private-ask';
-  let shown = pills;
-  let state: FrameView['state'] = 'ask';
-  const replica = () => privateNotice({ state, provider, save, pills: shown.map(item => item.privateDetail
-    ? { index: item.index, kind: 'private', text: '', private: true } : { index: item.index, ...labels(item) }) }, true).root;
-  let stand = replica();
-  // The stand-in follows the frame: the done words, a pill taken out.
-  const redraw = () => {
-    const next = replica();
-    stand.replaceWith(next);
-    stand = next;
-  };
+  const slots = Array.from({ length: save ? 1 : askPillLimit }, (_, index) =>
+    ({ index, kind: 'private', text: '', private: true as const }));
+  const replica = (state: FrameView['state']) => privateNotice({ state, provider, save, pills: slots }, true).root;
+  let stand = replica('ask');
   const frame = document.createElement('iframe');
   frame.className = 'private-ask-frame';
   frame.title = 'bleib';
@@ -125,8 +117,11 @@ export function privateAskFrame(pills: SuggestedPill[], provider: string, addres
     frame,
     check,
     raise,
-    done() { state = 'done'; redraw(); },
-    removed(index: number) { shown = shown.filter(item => item.index !== index); redraw(); },
+    done() {
+      const next = replica('done');
+      stand.replaceWith(next);
+      stand = next;
+    },
     // An in-place move retains the paired document. A move that reloads registers a new fragment first.
     async moveTo(parent: HTMLElement, register: () => Promise<string | undefined>) {
       const move = (parent as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore;

@@ -171,8 +171,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Geändert: bleib nutzt Hybridschlüssel (ML-KEM-768 zusammen mit X25519). Ein bleib aus einer älteren Version lässt sich nicht mehr öffnen. Lege ein neues an und sichere es mit einer verschlüsselten Sicherung und einem Wiederherstellungspaket.',
   } },
   { id: 'automatic-everyday-facts', version: '0.10.1', kind: 'default-changed', text: {
-    en: 'Changed: bleib can now add your home or work city, what you eat and simple family facts like “I have a brother” automatically. It still asks about health, names of people close to you, money and anything private. A street address always asks.',
-    de: 'Geändert: bleib kann jetzt deinen Wohn- oder Arbeitsort, deine Essgewohnheiten und einfache Angaben zur Familie wie „Ich habe einen Bruder“ von selbst hinzufügen. Bei Gesundheit, Namen von Menschen, die dir nahestehen, Geld und allem Privaten fragt bleib weiterhin. Bei einer Straßenadresse fragt bleib immer.',
+    en: 'Changed: bleib can now add your reply style and length, food preferences, home or work city, family members’ ages and cities, marital status, weekly availability, courses, loyalty programme membership, travel preferences and work tools automatically. It still asks about health, religion, names of people close to you and money. A street address or anything Private needs Share.',
+    de: 'Geändert: bleib kann jetzt deinen bevorzugten Antwortstil und die gewünschte Antwortlänge, Essgewohnheiten, deinen Wohn- oder Arbeitsort auf Stadtebene, Alter und Wohnorte von Familienmitgliedern, deinen Familienstand, deine Verfügbarkeit im Wochenverlauf, Kurse, Mitgliedschaften in Bonusprogrammen, Reisevorlieben und Arbeitswerkzeuge von selbst hinzufügen. Bei Gesundheit, Religion, Namen von Menschen, die dir nahestehen, und Geld fragt bleib weiterhin. Eine Straßenadresse oder private Angaben brauchen deine Freigabe.',
   } },
 ];
 

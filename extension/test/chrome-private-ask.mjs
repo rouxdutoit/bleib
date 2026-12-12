@@ -147,8 +147,15 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
       'the frame draws a box around the notice’s rounded corner');
     assert.ok(painted.width < before.width - 4, 'the painted card fills the reserved rectangle');
     const clearPoint = { x: before.x + before.width - 2, y: before.y + 20 };
-    assert.deepEqual(await pixel(clearPoint.x, clearPoint.y), await pixel(before.x + before.width + 2, clearPoint.y),
+    const outsidePoint = { x: before.x + before.width + 2, y: clearPoint.y };
+    assert.deepEqual(await pixel(clearPoint.x, clearPoint.y), await pixel(outsidePoint.x, outsidePoint.y),
       'the unused frame area is opaque');
+    await page.evaluate(() => {
+      window.outsideClicks = 0;
+      document.addEventListener('click', () => window.outsideClicks++);
+    });
+    await page.mouse.click(outsidePoint.x, outsidePoint.y);
+    assert.equal(await page.evaluate(() => window.outsideClicks), 1, 'the transparent area outside the sealed rectangle blocks the page');
     await frame.evaluate(() => { window.fixtureClicks = 0; document.addEventListener('click', () => window.fixtureClicks++); });
     // Move the pointer in from the composer after the media change settles, then click the drawn and clear areas.
     await page.mouse.move(painted.x + 12, clearPoint.y);
@@ -197,7 +204,8 @@ export async function checkPrivateAskLeaks(build) {
     await memories(s);
     const { page, editor } = await chat(s, '?leaks');
     const cdp = await s.context.newCDPSession(page);
-    // The page listens for anything bleib might post to it, and posts its own "share" to every frame.
+    // The page listens for messages from the ask. Its window.frames cannot address the closed shadow frame;
+    // the unregistered-frame checks below exercise the boundary, and chrome-clickjack.mjs checks Share consent.
     await page.evaluate(() => {
       window.heard = [];
       addEventListener('message', event => window.heard.push(JSON.stringify(event.data)));
@@ -210,9 +218,6 @@ export async function checkPrivateAskLeaks(build) {
     assert.deepEqual(await page.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false }, 'the page read the words');
     const { nodes } = await cdp.send('Accessibility.getFullAXTree');
     assert.equal(nodes.some(node => /asthma/iu.test(JSON.stringify(node))), false, 'the words are in the page’s own accessibility tree');
-    await page.evaluate(() => { for (let index = 0; index < frames.length; index++) frames[index].postMessage({ type: 'share', keyboard: false }, '*'); });
-    await delay(800);
-    assert.doesNotMatch(await editor.innerText(), /asthma/u, 'a page message shared the Private detail');
     assert.deepEqual(await page.evaluate(() => window.heard), [], 'bleib posted something to the page');
 
     const address = new URL(await (await frame.frameElement()).getAttribute('src'));
@@ -285,6 +290,89 @@ export async function checkPrivateAskLeaks(build) {
       assert.deepEqual(await long.view.page.evaluate(probe, 'coeliac'), { dom: false, find: false, framed: false, titled: false }, 'the page read the long words');
     } finally { await t.close(); }
   } finally { await s.close(); }
+  await checkPrivateAskFootprint(build);
+}
+
+function observeAskHost() {
+  const host = document.querySelector('html > div[popover]');
+  const sizes = [];
+  const observer = new ResizeObserver(entries => {
+    for (const { contentRect } of entries) sizes.push([contentRect.width, contentRect.height]);
+  });
+  observer.observe(host);
+  window.readAskFootprint = () => {
+    const rect = host.getBoundingClientRect();
+    const hitMap = [];
+    for (let y = 0; y < innerHeight; y += 4) {
+      let row = '';
+      for (let x = 0; x < innerWidth; x += 4) row += document.elementFromPoint(x, y) === host ? '1' : '0';
+      hitMap.push(row);
+    }
+    return {
+      rect: [rect.x, rect.y, rect.width, rect.height],
+      size: [host.offsetWidth, host.offsetHeight, host.scrollWidth, host.scrollHeight],
+      scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+      hitMap,
+      sizes,
+    };
+  };
+}
+
+async function checkPrivateAskFootprint(build) {
+  const samples = [
+    [asthma],
+    [longAsthma],
+    // Keep a recognised injury phrase so the synthetic labels exercise layout through a real suggestion.
+    ['I have a knee injury called Pneumonoultramicroscopicsilicovolcanoconiosislikecondition.'],
+    ['I have 喘息喘息喘息喘息.'],
+    ['I have a knee injury called ربو.'],
+    ['I have a knee injury called ⿕龘龘.'],
+    [asthma, 'I have diabetes.'],
+    [asthma, 'I have diabetes.', 'I have epilepsy.'],
+  ];
+  const baseline = new Map();
+  for (const [sample, words] of samples.entries()) {
+    const s = await session(build);
+    try {
+      for (const body of words) {
+        const saved = await s.call({ action: 'new-memory', body, kind: 'health', sensitive: true });
+        assert.equal(saved.state, 'owner_ok');
+      }
+      await giveChatAccess(s.owner);
+      for (const width of [360, 1280]) {
+        const { page, editor } = await chat(s, '?private-footprint', { width, height: 760 });
+        const label = `case ${sample + 1} at ${width}px`;
+        try {
+          await page.evaluate(observeAskHost);
+          await editor.pressSequentially(hike);
+          const frame = await askFrame(page).catch(error => { throw new Error(`${label}: ${error.message}`, { cause: error }); });
+          await Promise.all([page.evaluate(async () => { await document.fonts.ready; }),
+            frame.evaluate(async () => { await document.fonts.ready; })]);
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          const privatePills = frame.locator('.compact-pills:not(.compact-measure) .private-pill .pill-detail');
+          const labels = await privatePills.evaluateAll(pills => pills.map(pill => pill.getAttribute('aria-label')));
+          assert.equal(labels.length, words.length, `case ${sample + 1} at ${width}px must show every Private detail or keep it in +N`);
+          for (const body of words) assert.ok(labels.some(label => label?.includes(body.normalize('NFKC'))), body);
+
+          const outer = await (await frame.frameElement()).boundingBox();
+          const measured = await page.evaluate(() => window.readAskFootprint());
+          assert.ok(outer && outer.width > 0 && outer.height > 0, label);
+          assert.ok(measured.hitMap.some(row => row.includes('1')), `${label}: page hit map must see the ask`);
+          assert.ok(measured.sizes.length > 0, `${label}: ResizeObserver must have delivered`);
+          const expected = baseline.get(width);
+          if (!expected) baseline.set(width, { outer, measured });
+          else {
+            assert.deepEqual(outer, expected.outer, `${label}: sealed viewport changed`);
+            assert.deepEqual(measured.rect, expected.measured.rect, `${label}: host rect changed`);
+            assert.deepEqual(measured.size, expected.measured.size, `${label}: host scroll or offset size changed`);
+            assert.deepEqual(measured.scroll, expected.measured.scroll, `${label}: document scroll size changed`);
+            assert.ok(measured.hitMap.every((row, index) => row === expected.measured.hitMap[index]), `${label}: host hit map changed`);
+            assert.deepEqual(measured.sizes, expected.measured.sizes, `${label}: host resize events changed`);
+          }
+        } finally { await page.close(); }
+      }
+    } finally { await s.close(); }
+  }
 }
 
 export async function checkPrivateAskLock(build) {

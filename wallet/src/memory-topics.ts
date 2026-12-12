@@ -67,6 +67,7 @@ const sensitiveTopics: [Kind, RegExp][] = [
   ['health', words('pille|tabletten|morbus crohn|multiple sklerose|(?:habe|mit) ms|adhs|ich stille|ich erwarte(?: \\p{L}+){0,4} (?:ein kind|ein baby)|ein kind zu bekommen|in behandlung|ich bin trocken|seit (?:einem jahr|jahren) clean|anonyme[nr]? alkoholiker[nr]?|psychologischer betreuung|keine laktose|laktosefrei\\p{L}*|meine[rn]? (?:blase|prostata|knie)|meines zuckers|am herzen|long covid')],
   ['health', stems('sertralin|metformin|antidepressiv|statin|betablocker|hormontherap|antibabypille|fehlgeburt|abtreib|kinderwunsch|suizidgedanken|selbstverletz|alkoholiker|suchtbehandl|neurodermitis|legasthen|endometrios|schuppenflecht|autis|rheuma|gicht|schwerhör|herzschrittmacher|essstörung|schlafstörung|übergewichtig|zwangsstörung|magenproblem|kiffe')],
   // Religion and belief, ethnicity, politics and unions, genetic and identifying biometric data, and sex life.
+  ['identity', /^(?:i (?:don't eat|do not eat|never eat|avoid) (?:[\p{L} ]+ (?:or|and) )?pork\b|ich (?:(?:meide|vermeide) schweinefleisch|esse (?:[\p{L} ]+ und )?kein schweinefleisch)\b)/iu],
   ['identity', words([
     "muslims?|catholics?|christians?|jewish|jews?|hindus?|buddhists?|sikhs?|atheists?|agnostics?|jehovah's witness(?:es)?|my religious beliefs?|my philosophical beliefs?|secular humanist|ramadan|shabbat|mosques?|synagogues?|hijabs?|sabbath|keep kosher|eat (?:only )?halal|(?:go to|attend|leave|left) (?:a |the )?church|i pray",
     "i(?: am|'m) (?:an? )?(?:gay|lesbian|bisexual|asexual|pansexual|heterosexual|trans(?:gender)?(?: woman| man)?|queer|non[- ]binary|polyamorous|transitioning)|(?:gay|queer)[- ](?:bars?|friendly)|use (?:they/them|he/they|she/they)|i date (?:men|women)|bdsm|i came out|gender identity|sex life",
@@ -78,7 +79,7 @@ const sensitiveTopics: [Kind, RegExp][] = [
   ['identity', stems('moschee|synagoge|kopftuch|(?:zur|in die|aus der) kirche|religionszugehörigkeit|geschlechtsidentität|sexualleben|queerfreundlich|gewerkschaft|betriebsrat|spd-mitglied|klimademo|ethnische herkunft|vorbestraft|gentest|genetische daten|biometrische daten')],
   ['identity', words('halal|kosher|religious reasons|fasting for (?:my )?faith|fasting until sunset|fastenzeit|fastenbrechen|religiöse[nr]? gründe[n]?|freitagsgebet|gottesdienst|mormons?|sexual orientation|(?:gay|lesbian|bisexual|asexual|pansexual|heterosexual|homosexual|queer|non[- ]binary)')],
   ['identity', stems('religiös(?:em|en) gründ|homosexuell|heterosexuell|bisexuell|asexuell|pansexuell|nicht-binär')],
-  ['relationships', words("i have a (?:boyfriend|girlfriend|partner|husband|wife)|ich habe (?:einen freund|eine freundin)|i live with (?:my )?(?:partner|wife|husband|girlfriend|boyfriend|family|kids|children|parents)|i am married|i'm married")],
+  ['relationships', words("i have a (?:boyfriend|girlfriend|partner|husband|wife)|ich habe (?:einen (?:freund|partner)|eine (?:freundin|partnerin))|i live with (?:my )?(?:partner|wife|husband|girlfriend|boyfriend|family|kids|children|parents)|i am married|i'm married")],
   ['finances', words("on benefits|broke until payday|bürgergeld|hartz iv")],
   ['finances', words([
     'salary|salaries|my rent|rent is|my income|i earn|earning \\p{Sc}?\\d|net worth|my savings|savings of|my debts?|in debt|loans?|mortgage|credit card(?: number)?|credit score',

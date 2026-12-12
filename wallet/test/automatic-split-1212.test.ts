@@ -17,11 +17,6 @@ const positives: readonly [Slot, ...string[]][] = [
   ['location.home', "I live in Stow-on-the-Wold, United Kingdom.", 'Ich wohne in Köln, Nordrhein-Westfalen.'],
   ['location.home', 'I commute from Potsdam.', 'Ich pendle von Potsdam.'],
   ['location.home', "I live in L'Aquila, Italy.", 'Ich wohne in Aix-en-Provence, Frankreich.'],
-  ['location.home', 'I live in the UK.', 'I live in the US.', 'I live in the USA.'],
-  ['location.home', 'I live in the Netherlands.', 'Ich wohne in der Schweiz.'],
-  ['location.home', ...['United Kingdom', 'United States', 'Czech Republic', 'Philippines'].map(place => `I live in the ${place}.`)],
-  ['location.home', ...['der Türkei', 'der Ukraine', 'der Slowakei', 'der Oberpfalz', 'den Niederlanden', 'den USA',
-    'den Vereinigten Staaten', 'das Saarland', 'dem Saarland'].map(place => `Ich wohne in ${place}.`)],
   ['location.office', 'I work in Munich.', 'Ich arbeite in Köln.'],
   ['location.office', 'My office is in New York.', 'Mein Büro ist in Leipzig.'],
   ['location.office', 'I work remotely from Porto.', 'Ich arbeite remote von Porto.'],
@@ -30,8 +25,6 @@ const positives: readonly [Slot, ...string[]][] = [
   ['food.diet', 'Ich lebe vegan.', 'Ich lebe vegetarisch.'],
   ['food.diet', "I'm pescatarian.", 'Ich bin Pescetarierin.'],
   ['food.diet', "I'm flexitarian.", 'Ich ernähre mich vegan.'],
-  ['food.diet', "I don't eat pork.", 'Ich esse kein Schweinefleisch.'],
-  ['food.diet', 'I avoid pork.', 'Ich meide Schweinefleisch.'],
   ['food.diet', "I don't eat beef.", 'Ich esse kein Rindfleisch.'],
   ['food.diet', "I don't eat meat.", 'Ich esse kein Fleisch.'],
   ['food.diet', "I don't eat fish.", 'Ich esse keinen Fisch.'],
@@ -52,8 +45,8 @@ const positives: readonly [Slot, ...string[]][] = [
   ['people.child', 'My daughter is 7.', 'Meine Tochter ist 7 Jahre alt.'],
   ['people.child', 'I have two kids aged 5 and 8 in Porto.', 'Ich habe zwei Kinder (5 und 8) in Graz.'],
   ['people.partner', "I'm married.", 'Ich bin verheiratet.'],
-  ['people.partner', 'I have a partner.', 'Ich habe einen Partner.'],
-  ['people.partner', 'My partner lives in Lisbon.', 'Mein Partner wohnt in Lissabon.'],
+  ['people.partner', 'I have a partner.'],
+  ['people.partner', 'My partner lives in Lisbon.'],
   ['people.parent', 'My parents live in Porto.', 'Meine Eltern wohnen in Graz.'],
   ['people.parent', 'Meine Eltern leben in Porto.'],
   ['travel.transport', 'I prefer to travel by train.', 'Ich fahre am liebsten mit der Bahn.'],
@@ -258,11 +251,11 @@ describe('December 12 automatic Add split', () => {
       expect(asksEveryTime('location', 'location.home', sentence)).toBe(true);
     }
     for (const sentence of ['I have a husband.', 'I have a wife.', 'Ich habe einen Ehemann.', 'Ich habe eine Ehefrau.',
-      'Ich habe eine Partnerin.', 'My wife lives in Vienna.', 'Meine Partnerin wohnt in Lissabon.']) {
+      'Ich habe eine Partnerin.', 'Ich habe einen Partner.', 'Mein Partner wohnt in Lissabon.', 'My wife lives in Vienna.', 'Meine Partnerin wohnt in Lissabon.']) {
       expect(templateSlot(sentence)).toBe('people.partner');
       expect(memoryDefaults(sentence)).toEqual({ kind: 'relationships', sensitive: true });
     }
-    for (const sentence of ['I avoid pork and seafood.', 'Ich esse kein Schweinefleisch und keine Meeresfrüchte.']) {
+    for (const sentence of ["I don't eat pork.", 'Ich esse kein Schweinefleisch.', 'I avoid pork and seafood.', 'Ich esse kein Schweinefleisch und keine Meeresfrüchte.']) {
       expect(templateSlot(sentence)).toBe('food.diet');
     }
   });

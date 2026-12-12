@@ -457,7 +457,7 @@ async function choice(message: Record<string, unknown>, target: Target) {
   const { mode, include, draft } = message;
   const cancel = mode === 'cancel' || mode === 'dismiss' || mode === 'remove';
   if (mode === 'automatic' && item.defaultAutomatic && (await loadAskPreferences()).askBeforeAdding) return reply('changed');
-  const checkDraft = { draft, accountCheck: mode === 'automatic' || mode === 'introduce', typedDraft: mode === 'automatic' };
+  const checkDraft = { draft, accountCheck: mode === 'automatic', typedDraft: mode === 'automatic' };
   if (!cancel && (typeof draft !== 'string' || draft.length > 4096 ||
       !matchesOfferedDraft(item, draft) || !await activeChat(target, 'chat-check', checkDraft))) return reply('changed');
   const generation = releaseGeneration;
@@ -664,7 +664,9 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     // A Private detail is shared only from bleib's own frame (private-ask-service.ts), never by the content script.
-    case 'quiet-choice': return message.mode === 'private' ? reply('denied') : choice(message, target);
+    case 'quiet-choice':
+      if (message.mode === 'private' || message.mode === 'introduce') return reply('denied');
+      return choice(message, target);
     case 'private-ask-open': {
       const item = scopedTicket(message.ticket, target);
       if (!item || typeof message.draft !== 'string' || !matchesOfferedDraft(item, message.draft)) return reply('stale');

@@ -4,12 +4,12 @@ import { authenticate, base64url } from './primitives.js';
 import * as z from 'zod';
 import { askSchema } from './request-schema.js';
 import { kinds, type Kind, type Preview, sensitiveKind } from './domain.js';
-import { everydayTemplateSlot, plainFamilySlot, templateSlot } from './picker.js';
+import { everydayTemplateSlot, familyFactHasCity, plainFamilySlot, templateSlot } from './picker.js';
 import { workingRulesKind } from './working-rules.js';
 import { ruleFlag } from './rule-flag.js';
 import { taskNeeds, type TaskPick } from './task-rules.js';
 import { project } from './memory.js';
-import { aboutFacts, aboutLine, aboutSentence } from './about-line.js';
+import { aboutFacts, aboutLine, aboutSentence, askPillLimit } from './about-line.js';
 import { everydayName, sensitiveTopic } from './memory-topics.js';
 import { secretLine, steeringLine } from './draft-secrets.js';
 
@@ -22,8 +22,6 @@ export type BrowserSite = keyof typeof browserSites;
 const site = z.enum(Object.keys(browserSites) as BrowserSite[]);
 const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const pairingCode = z.string().regex(/^[A-Za-z0-9_-]{24}$/);
-// The most details one ask can offer: its pills are chosen by index.
-export const askPillLimit = 6;
 const note = z.string().trim().min(2).max(8000).refine(value => !/[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F]/u.test(value));
 const ask = askSchema.pick({ question: true, language: true }).extend({
   kind: z.enum(kinds).optional(),
@@ -40,7 +38,7 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('picks'), credential, site }),
   z.strictObject({ action: z.literal('pick'), credential, site, ticket: credential,
     include: z.array(z.number().int().min(0).max(askPillLimit - 1)).max(askPillLimit),
-    mode: z.enum(['add', 'once', 'private', 'introduce', 'automatic', 'remove', 'dismiss', 'cancel']) }),
+    mode: z.enum(['add', 'once', 'private', 'automatic', 'remove', 'dismiss', 'cancel']) }),
   z.strictObject({ action: z.literal('undo-add'), credential, site, ticket: credential }),
   z.strictObject({ action: z.literal('ask-words'), credential, site, ticket: credential }),
   z.strictObject({ action: z.literal('review-status'), credential }),
@@ -225,7 +223,12 @@ function ordinaryBrowserFact(kind: Kind, statement: string) {
 export function browserFactSensitive(store: Pick<MemoryStore, 'privateKinds'>, entry: { kind: Kind; sensitive: boolean; slot?: string }, statement: string) {
   if (entry.kind === workingRulesKind) return entry.sensitive || store.privateKinds.has(entry.kind) || !safeChatRule(statement.normalize('NFKC').trim());
   const plainFamily = Boolean(plainFamilySlot(statement));
+  const locationPrivate = store.privateKinds.has('location');
+  const workPrivate = store.privateKinds.has('work');
+  const slot = locationPrivate || workPrivate ? everydayTemplateSlot(statement) ?? entry.slot : undefined;
   return entry.sensitive || store.privateKinds.has(entry.kind) || plainFamily && store.privateKinds.has('relationships') ||
+    locationPrivate && (slot?.startsWith('location.') === true || plainFamily && familyFactHasCity(statement)) ||
+    workPrivate && slot === 'location.office' ||
     Boolean(sensitiveTopic(statement, plainFamily)) || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || sensitiveKind(entry.kind) ||
     !everydayKinds.has(entry.kind) && !ordinaryBrowserFact(entry.kind, statement);
 }

@@ -806,12 +806,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!sameEditor(editor, at)) { void close(); return; }
     let paired = false;
     let fallback: HTMLElement | undefined;
-    const ask = nonce ? privateAskFrame([{ index: 0, privateDetail: true }], providers[site].name, url, nonce,
-      () => ({ text: '', kind: 'private' }), () => {
-        if (fallback?.isConnected) return;
-        if (privateSession === session) privateSession = undefined;
-        void close();
-      }, true) : undefined;
+    const ask = nonce ? privateAskFrame(providers[site].name, url, nonce, () => {
+      if (fallback?.isConnected) return;
+      if (privateSession === session) privateSession = undefined;
+      void close();
+    }, true) : undefined;
     const dismiss = async () => {
       if (privateSession === session) privateSession = undefined;
       ask?.stop();
@@ -1159,7 +1158,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       let paired = false;
       // The everyday ask that stands in for a frame that never paired, while the Private detail waits in bleib's window.
       let fallback: HTMLElement | undefined;
-      const ask = nonce ? privateAskFrame(pills, providers[site].name, url, nonce, item => ({ kind: item.kind ?? 'preferences', text: item.detail ?? '', slot: item.slot }), () => {
+      const ask = nonce ? privateAskFrame(providers[site].name, url, nonce, () => {
         if (fallback) return;
         if (privateSession === session) privateSession = undefined;
         void close();
@@ -1233,7 +1232,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         async remove(index, done) {
           if (done) {
             if (!await undo?.(index)) return false;
-            ask?.removed(index);
             if (--left <= 0) tells.clear();
             return true;
           }
@@ -1243,7 +1241,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (pills.length === 1) { void dismiss(); return true; }
           rememberDismissal([keyOf(removed)]);
           pills = pills.filter(item => item.index !== index);
-          ask?.removed(index);
           void choose('remove', [index]);
           if (!pills.some(item => item.privateDetail)) {
             ask?.stop();

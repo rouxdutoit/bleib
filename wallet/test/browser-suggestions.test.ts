@@ -49,7 +49,7 @@ const credential = (site: BrowserSite) => browserCredential(browser, site);
 const capture = (note: string) => wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note, capture: 'offer' });
 const offer = (request = draft, site: BrowserSite = 'claude') =>
   wallet.quietBrowser({ action: 'quiet', credential: credential(site), site, request, language: 'en' });
-const pick = (ticket: string, include: number[], mode: 'add' | 'once' | 'private' | 'introduce' | 'automatic' | 'remove' | 'dismiss' = 'add', site: BrowserSite = 'claude') =>
+const pick = (ticket: string, include: number[], mode: 'add' | 'once' | 'private' | 'automatic' | 'remove' | 'dismiss' = 'add', site: BrowserSite = 'claude') =>
   wallet.pickBrowser({ action: 'pick', site, credential: credential(site), ticket, include, mode });
 
 async function ticket(request = draft) {
@@ -95,8 +95,10 @@ it('turns Automatic on only with first-share consent, writes the receipt and lea
   if (first.state !== 'suggested') throw new Error('Expected first-use card.');
   expect(first).toMatchObject({ first: true, automaticIndices: [] });
   await expect(pick(first.ticket, [0], 'automatic')).resolves.toEqual({ state: 'stale' });
-  await expect(pick(first.ticket, [0], 'introduce')).resolves.toMatchObject({ state: 'released' });
-  expect((await wallet.grants()).agents.find(agent => agent.browserSite === 'claude')?.automatic).toBe(true);
+  await expect(pick(first.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
+  const ai = (await wallet.grants()).agents.find(agent => agent.browserSite === 'claude')!;
+  expect(ai.automatic).toBe(false);
+  await wallet.automatic(ai.id, true);
   const shown = await offer(ground);
   if (shown.state !== 'suggested') throw new Error('Expected automatic release.');
   expect(shown).toMatchObject({ first: false, automaticIndices: [0] });
@@ -154,7 +156,7 @@ it('keeps pins automatic and lower scores manual, and revalidates settings and k
 it('does not enable automatic or hand back text if the first receipt fails', async () => {
   const first = await ticket();
   failReceipt = true;
-  await expect(pick(first, [0], 'introduce')).rejects.toThrow('Receipt failure');
+  await expect(pick(first, [0], 'once')).rejects.toThrow('Receipt failure');
   failReceipt = false;
   await wallet.unlock(passphrase);
   expect(await wallet.receipts()).toEqual([]);
@@ -222,7 +224,7 @@ it('shares a Private detail on the ask\'s own tap, once, and records the tap', a
   expect(await words('x'.repeat(43))).toMatchObject({ state: 'stale' });
   expect(await wallet.askWordsBrowser({ action: 'ask-words', site: 'chatgpt', credential: credential('chatgpt'), ticket: shown.ticket })).toMatchObject({ state: 'stale' });
   expect(JSON.stringify(shown)).not.toMatch(/health|asthma/iu);
-  await expect(pick(shown.ticket, [0], 'introduce')).resolves.toEqual({ state: 'stale' });
+  await expect(pick(shown.ticket, [0], 'automatic')).resolves.toEqual({ state: 'stale' });
   expect(await pick(shown.ticket, [0], 'once')).toMatchObject({ state: 'approval_required' });
   const again = await offer('Plan a run for my asthma for this weekend');
   if (again.state !== 'suggested') throw new Error('Expected an ask-first pill.');
@@ -305,7 +307,7 @@ it('keeps deterministic-only suggestions behind consent and explains only what w
   expect(first.automaticIndices).toEqual([]);
   await expect(pick(first.ticket, [0], 'automatic')).resolves.toMatchObject({ state: 'stale' });
   expect(await wallet.receipts()).toEqual([]);
-  await expect(pick(first.ticket, [0], 'introduce')).resolves.toMatchObject({ state: 'released' });
+  await expect(pick(first.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
   const [receipt] = await wallet.receipts();
   expect(receipt?.purpose).toMatch(/^Trip planning → seat on a plane/u);
   expect(receipt?.purpose).not.toMatch(/food|London/u);
@@ -317,12 +319,14 @@ it('uses an observed browser identity only as a hint, even if its old grant was 
   scores = [{ slot: 'travel.seat', score: 0.99 }];
   const first = await offer('Plan a flight');
   if (first.state !== 'suggested') throw new Error('Expected a suggestion.');
-  await expect(pick(first.ticket, [0], 'introduce')).resolves.toMatchObject({ state: 'released' });
+  await expect(pick(first.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
+  const ai = (await wallet.grants()).agents.find(agent => agent.browserSite === 'claude')!;
+  await wallet.automatic(ai.id, true);
   const confirmed = await wallet.quietBrowser({ action: 'quiet', credential: credential('claude'), site: 'claude',
     request: 'Plan a flight', language: 'en', confirmedOnly: true });
   if (confirmed.state !== 'suggested') throw new Error('Expected a suggestion.');
   expect(confirmed.automaticIndices).toEqual([]);
-  for (const mode of ['automatic', 'introduce', 'add'] as const) {
+  for (const mode of ['automatic', 'add'] as const) {
     await expect(pick(confirmed.ticket, [0], mode)).resolves.toMatchObject({ state: 'stale' });
   }
   await expect(pick(confirmed.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });

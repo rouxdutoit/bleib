@@ -3,6 +3,9 @@
 const labels = { en: 'About me', de: 'Über mich' } as const;
 const labelled = /^(?:About me|Über mich): /u;
 
+// The most details one ask can offer: its pills are chosen by index.
+export const askPillLimit = 6;
+
 export function aboutSentence(text: string) {
   const sentence = text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
   return /[.!?]$/u.test(sentence) ? sentence : sentence + '.';
