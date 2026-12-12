@@ -8,6 +8,8 @@ import { cardPills, pillRemove } from './ui/bleib-card';
 import { symbolPill } from './ui/forms';
 import { materialSymbol } from './ui/icons';
 import { menuButton } from './ui/menu';
+import { composerFrame } from './ui/position';
+import type { Site } from './providers';
 
 const words: Record<SecretKind, [string, string, string, string]> = {
   token: ['Possible API key', 'Möglicher API-Schlüssel', 'API key', 'API-Schlüssel'],
@@ -25,6 +27,24 @@ const words: Record<SecretKind, [string, string, string, string]> = {
 export const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
 // A click on a send button usually lands on its icon, an SVG element inside it (real-site finding, ChatGPT 0.9.11).
 export const isSendControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(sendSelector));
+
+export function composerSendControl(target: EventTarget | null, editor: HTMLElement, site: Site, point?: { x: number; y: number }) {
+  const button = target instanceof Element ? target.closest(sendSelector) : null;
+  if (!(button instanceof HTMLButtonElement) || button.matches(':disabled, [aria-disabled="true"]') ||
+      button.closest('[inert], [hidden], [aria-hidden="true"]') ||
+      !button.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const region = editor.closest('form, fieldset, rich-textarea, [role="region"], [role="group"]') ?? composerFrame(editor, sendSelector, site);
+  if (!region.contains(button)) return false;
+  const box = button.getBoundingClientRect();
+  const draftBox = editor.getBoundingClientRect();
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // A control carried outside the composer by page layout does not count as its Send.
+  const dx = Math.max(draftBox.left - center.x, center.x - draftBox.right, 0);
+  const dy = Math.max(draftBox.top - center.y, center.y - draftBox.bottom, 0);
+  if (dx > 160 || dy > 160) return false;
+  const { x, y } = point ?? center;
+  return button.contains(document.elementFromPoint(x, y));
+}
 
 function draftSelection(editor: HTMLElement): Span | undefined {
   if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };

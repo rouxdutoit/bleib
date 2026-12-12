@@ -686,12 +686,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
       const wallet = sent ? await vault.ready() : undefined;
       if (!wallet) return reply(sent ? 'locked' : 'denied');
-      if (!items.length && target.recipient && await stableTabAccount(target) && await providerTextAccess(site) === 'allowed') {
-        const session = await vault.credential(site, target.recipient, target.container);
-        if ('wallet' in session && session.wallet === wallet) {
-          return wallet.acknowledgeBrowserSendWithoutReceipt(session.credential, site);
-        }
-      }
       for (const { id, kept } of items) {
         if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt) continue;
         const subset = Array.isArray(kept) && kept.every(Number.isInteger) ? kept as number[] : undefined;

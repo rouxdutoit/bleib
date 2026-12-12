@@ -2,7 +2,7 @@ import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { recordTipEvent, tipActionPerformed } from './ui/tips';
 import { visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse, tabPrompt } from './ui/chat-ask';
-import { draftCheck, isSendControl, sendSelector } from './draft-check-view';
+import { composerSendControl, draftCheck, isSendControl, sendSelector } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type ChatScope } from './chat-scope';
@@ -535,7 +535,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (tabStatus === 'active') void requestFrom(sent, 'restored-draft-clear');
     startOver();
     retireSentTell();
-    if (sent.receipts?.length || sent.recipient) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts ?? [] });
+    if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
     if (sent.fact) void saveFact(sent, sent.fact);
     else if (sent.facts?.length) void (async () => { for (const note of sent.facts!) await saveFact(sent, note); })();
   }
@@ -2148,7 +2148,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   document.addEventListener('input', onEditorInput, listening);
   // The person's own Send also tells the import tour that its prompt has left.
   const tourSend = () => { if (!muted && page.state === 'chat') tour.sending(page.editor); };
-  document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || page.state !== 'chat') return;
+    if (event.detail === 0 && !isSendControl(document.activeElement)) return;
+    const point = event.detail ? { x: event.clientX, y: event.clientY } : undefined;
+    if (composerSendControl(event.target, page.editor, initialRoute.site, point)) { tourSend(); watchSend(); }
+  }, listening);
   document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
       page.editor.contains(event.target as Node)) { tourSend(); watchSend(); }

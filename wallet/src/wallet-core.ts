@@ -36,6 +36,7 @@ import { searchBrowser } from './browser-search.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const automaticReleaseLimit = 5;
+const automaticSiteReleaseLimit = 10;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
 const maxPendingPerAgent = 20;
 const maxPendingProposals = 256;
@@ -1188,20 +1189,28 @@ export class WalletCore {
       ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
-  private recentAutomaticReleases(store: Store, agent: Agent, now: number) {
-    let count = 0;
+  // The account budget resets after its own confirmed send. The site budget spans accounts and sends.
+  private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoint?: string) {
     for (const receipt of Array.from(store.receipts.values()).reverse()) {
-      if (receipt.hash === agent.browserSendCheckpoint || Date.parse(receipt.time) <= now - tenMinutes) break;
-      if (receipt.agent_id === agent.id && receipt.destination === agent.destination.value &&
-          (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
-            receipt.decisions?.some(decision => decision.mode === 'automatic'))) count++;
-      if (count === automaticReleaseLimit) break;
+      const expires = Date.parse(receipt.time) + tenMinutes;
+      if (receipt.hash === checkpoint || expires <= now) break;
+      if (matches(receipt) && (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
+          receipt.decisions?.some(decision => decision.mode === 'automatic')) && --limit === 0) return expires;
     }
-    return count;
+    return 0;
+  }
+
+  private accountAutomaticUntil(store: Store, agent: Agent, now: number) {
+    return this.automaticLimitUntil(store, now, automaticReleaseLimit, receipt =>
+      receipt.agent_id === agent.id && receipt.destination === agent.destination.value, agent.browserSendCheckpoint);
+  }
+
+  private siteAutomaticUntil(store: Store, site: BrowserSite, now: number) {
+    return this.automaticLimitUntil(store, now, automaticSiteReleaseLimit, receipt => receipt.browser_site === site);
   }
 
   private browserAutomaticPaused(store: Store, agent: Agent, now: number) {
-    return agent.browserAutomaticPaused || this.recentAutomaticReleases(store, agent, now) >= automaticReleaseLimit;
+    return Boolean(this.accountAutomaticUntil(store, agent, now) || agent.browserSite && this.siteAutomaticUntil(store, agent.browserSite, now));
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, defaultAutomatic: boolean) {
@@ -1393,9 +1402,7 @@ export class WalletCore {
       }
     }
     const offered = mode === 'once' && !offer.confirmedOnly ? await this.thirdAddCategory(store, agent, projection, now) : undefined;
-    const pauseAutomatic = mode === 'automatic' && this.recentAutomaticReleases(store, agent, now) === automaticReleaseLimit - 1;
     await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
-      ...(pauseAutomatic ? { agents: [{ ...agent, browserAutomaticPaused: true as const }] } : {}),
       ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
       ...(offered ? { agents: [{ ...agent, alwaysOffered: [...agent.alwaysOffered ?? [], offered] }] } : {}),
@@ -2846,17 +2853,9 @@ export class WalletCore {
     });
   }
 
-  acknowledgeBrowserSendWithoutReceipt(credential: string, site: BrowserSite) {
-    return this.withAgent(credential, async (store, agent) => {
-      const completed = this.browserSendCheckpoint(store, agent);
-      if (completed) await store.commit({ agents: [completed] });
-      return { state: 'ready' } as const;
-    }, site);
-  }
-
   private browserSendCheckpoint(store: Store, agent: Agent) {
     if (agent.browserRecipientUnknown || !store.lastReceipt || agent.browserSendCheckpoint === store.lastReceipt) return;
-    return { ...agent, browserAutomaticPaused: undefined, browserSendCheckpoint: store.lastReceipt };
+    return { ...agent, browserSendCheckpoint: store.lastReceipt };
   }
 
   acknowledgeBrowserRemoval(id: string, indices: number[], learn: boolean, current: () => boolean) {
