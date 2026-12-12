@@ -564,6 +564,28 @@ async function windowLocale(color, locale) {
       if (!page) await delay(30);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
+    // At 200% zoom long setup actions must stay inside the compact footer, including German labels.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.evaluate(async () => { const tab = await chrome.tabs.getCurrent(); await chrome.tabs.setZoom(tab.id, 2); });
+    const setupFooter = page.locator('.setup-flow .setup-actions');
+    await setupFooter.waitFor();
+    await delay(250);
+    surfaces++;
+    await page.screenshot({ path: join(output, `${color}-setup-zoom-${locale}.png`), animations: 'disabled' });
+    const zoomed = await setupFooter.evaluate(row => {
+      const bounds = row.getBoundingClientRect();
+      const controls = [...row.querySelectorAll(':scope > button, :scope > .menu-anchor > .menu-trigger')]
+        .filter(node => node.checkVisibility());
+      return { count: controls.length, clipped: controls.filter(node => {
+          const box = node.getBoundingClientRect();
+          return box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5 ||
+            node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+        }).map(node => node.textContent.trim()) };
+    });
+    if (zoomed.count !== 2) (found[`${color} ${locale} setup-zoom`] ??= []).push(`setup shows ${zoomed.count} actions at 200%`);
+    if (zoomed.clipped.length) (found[`${color} ${locale} setup-zoom`] ??= []).push(`setup actions clip at 200%: ${zoomed.clipped.join(', ')}`);
+    await page.evaluate(async () => { const tab = await chrome.tabs.getCurrent(); await chrome.tabs.setZoom(tab.id, 1); });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: say.more, exact: true }).click();
     await page.getByRole('menuitem', { name: say.passphrase }).click();
     await chooseOwnPassphrase(page);

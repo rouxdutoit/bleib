@@ -2221,6 +2221,10 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (max-width: 400px) {
   .setup-flow { block-size: auto; overflow: visible; }
   .setup-flow .setup-body { overflow: visible; }
+  /* At large zoom a long action may need a second line inside its button. */
+  .setup-flow .setup-actions > .primary { max-inline-size: 100%; block-size: auto; white-space: normal; }
+  .setup-flow .setup-actions > .menu-anchor, .setup-flow .setup-actions > .menu-anchor > .menu-trigger { max-inline-size: 100%; }
+  .setup-flow .setup-actions > .menu-anchor > .menu-trigger { white-space: normal; }
 }
 /* The panel's full measure: a line breaks only where it must, never early to even out the last line. */
 .owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: wrap; }
