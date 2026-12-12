@@ -181,24 +181,57 @@ function draftRange(editor: HTMLElement, expected: string, start: number, end: n
   }
 }
 
-// A deletion that starts in the person's own text does not express a choice about bleib's prefix.
-export function selectionTouchesPrefix(editor: HTMLElement, text: string, end: number) {
-  if (editor instanceof HTMLTextAreaElement) return editor.selectionStart <= end;
+// Use the draft's coordinates, including line breaks that DOM Range.toString() can omit.
+export function draftSelection(editor: HTMLElement, text: string) {
+  if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };
   const selection = document.getSelection();
-  if (!selection?.rangeCount) return false;
+  if (!selection?.rangeCount) return;
   const selected = selection.getRangeAt(0);
-  if (!editor.contains(selected.startContainer) || !editor.contains(selected.endContainer)) return false;
-  const prefix = draftRange(editor, text, 0, end);
-  return Boolean(prefix && prefix.comparePoint(selected.startContainer, selected.startOffset) <= 0);
+  if (!editor.contains(selected.startContainer) || !editor.contains(selected.endContainer)) return;
+  const tree = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  const runs: { node: Node; start: number; end: number }[] = [];
+  let cursor = 0;
+  for (let node = tree.nextNode(); node; node = tree.nextNode()) {
+    const value = node.textContent!;
+    if (!value) continue;
+    const start = text.indexOf(value, cursor);
+    if (start < 0 || /[^\n]/u.test(text.slice(cursor, start))) return;
+    cursor = start + value.length;
+    runs.push({ node, start, end: cursor });
+  }
+  if (/[^\n]/u.test(text.slice(cursor))) return;
+  const point = document.createRange();
+  const offset = (container: Node, index: number) => {
+    point.setStart(container, index);
+    point.collapse(true);
+    let prior = 0;
+    for (const { node, start, end } of runs) {
+      if (node === container) return start + index;
+      if (point.comparePoint(node, 0) >= 0) return prior === start ? start : undefined;
+      prior = end;
+    }
+    return cursor === text.length ? cursor : undefined;
+  };
+  const start = offset(selected.startContainer, selected.startOffset);
+  const end = offset(selected.endContainer, selected.endOffset);
+  if (start !== undefined && end !== undefined && end >= start) return { start, end };
 }
 
-// A provider editor can apply Backspace, Delete or Cut without a native beforeinput.
-export function deletedDraftRange(before: string, after: string) {
+export type DeleteGesture = 'backward' | 'forward' | 'cut';
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// A page can apply an edit itself. Only the exact deletion explained by the original selection counts.
+export function selectedDeletion(before: string, after: string, { start, end }: { start: number; end: number }, gesture: DeleteGesture) {
   const size = before.length - after.length;
   if (size <= 0) return;
-  let start = 0;
-  while (start < after.length && before[start] === after[start]) start++;
-  return before.slice(start + size) === after.slice(start) ? { start, size } : undefined;
+  if (start === end) {
+    if (gesture === 'cut') return;
+    const adjacent = graphemes.segment(before).containing(gesture === 'backward' ? start - 1 : start);
+    if (!adjacent || (gesture === 'backward' ? adjacent.index + adjacent.segment.length : adjacent.index) !== start) return;
+    start = adjacent.index;
+    end = start + adjacent.segment.length;
+  }
+  if (size === end - start && before.slice(0, start) + before.slice(end) === after) return { start, size };
 }
 
 export function replaceDraftRange(editor: HTMLElement, expected: string, start: number, end: number, replacement: string) {
