@@ -2221,9 +2221,6 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (max-width: 400px) {
   .setup-flow { block-size: auto; overflow: visible; }
   .setup-flow .setup-body { overflow: visible; }
-  .setup-flow .setup-actions { flex-direction: column; align-items: stretch; }
-  .setup-flow .setup-actions > :is(button, .menu-anchor) { inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; }
-  .setup-flow .setup-actions > .menu-anchor > .menu-trigger { inline-size: 100%; }
 }
 /* The panel's full measure: a line breaks only where it must, never early to even out the last line. */
 .owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: wrap; }
@@ -3110,13 +3107,18 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 @media (max-width: 29.999em) {
   .split-view[data-empty] .memory-list-body { padding-inline: var(--space-4); }
-  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) {
+  /* The lock screen, duplicate review, empty library and import results keep full-width actions in reading order. */
+  .owner :is(.lock-screen:not(.unlock-window) .lock-card .setup-actions, .empty-state > .actions,
+    .review-split .split-detail .tidy-suggestion[data-review-group="duplicate"] > .actions,
+    dialog.import-reveal .sheet-actions, dialog:has(.import-summary) .sheet-actions) {
     display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
   }
-  .owner :is(.empty-state > .actions, .review-split .split-detail .actions:has(> button + button)) { inline-size: 100%; }
-  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) > :is(button, .action, .menu-anchor),
-  .owner :is(.setup-actions, .footer-actions) > .menu-anchor > .menu-trigger,
-  .owner .lock-card .setup-actions > button.primary {
+  .owner :is(.empty-state > .actions, .review-split .split-detail .tidy-suggestion[data-review-group="duplicate"] > .actions) { inline-size: 100%; }
+  .owner :is(.lock-screen:not(.unlock-window) .lock-card .setup-actions, .empty-state > .actions,
+    .review-split .split-detail .tidy-suggestion[data-review-group="duplicate"] > .actions,
+    dialog.import-reveal .sheet-actions, dialog:has(.import-summary) .sheet-actions) > :is(button, .action, .menu-anchor),
+  .owner .lock-screen:not(.unlock-window) .lock-card .setup-actions > .menu-anchor > .menu-trigger,
+  .owner .lock-screen:not(.unlock-window) .lock-card .setup-actions > button.primary {
     inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; white-space: normal;
   }
   .owner dialog:not(.alert-panel) .sheet-actions > button { padding-inline: var(--space-3); white-space: nowrap; }
