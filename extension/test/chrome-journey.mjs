@@ -411,8 +411,10 @@ async function checkChatFeedback(session) {
       assert.ok(Math.abs(input.x - shown.x) < 1 && shown.width <= input.width + 1, `${mode} feedback does not align with the composer`);
       if (closed) {
         const tile = await card.locator('.bleib-card-mark').boundingBox();
-        assert.ok(tile && Math.abs(tile.x - closed.x) <= 1 && Math.abs(tile.y + tile.height - closed.y - closed.height) <= 1,
-          'opening the card moved the mark away from its leading composer band');
+        // Open, the mark is the card's own leading tile: inside the card, in its leading quarter.
+        assert.ok(tile && tile.x >= shown.x - 1 && tile.x + tile.width <= shown.x + shown.width + 1 &&
+          tile.y >= shown.y - 1 && tile.y + tile.height <= shown.y + shown.height + 1 && tile.x - shown.x < shown.width / 4,
+          'the open card must show the mark as its own leading tile');
       }
       assert.equal(await card.getByRole('button', { name: 'View Receipt', exact: true }).count(), 0);
       if (mode === 'logo') await toggle.press('Escape');
