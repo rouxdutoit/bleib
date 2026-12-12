@@ -7,8 +7,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { callOwner, startDaemon } from '../src/daemon.js';
-import { sha256, type Ask, type ToolReply } from '../src/domain.js';
+import { isV1Receipt, sha256, type Ask, type ToolReply } from '../src/domain.js';
 import { proxyRoutes } from '../src/proxy.js';
+import { receiptTextDigest } from '../src/receipt-v1.js';
 import { prepareKit } from '../src/store.js';
 
 let root: string;
@@ -24,7 +25,9 @@ const upstream = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk);
   const raw = Buffer.concat(chunks);
-  const persisted = (await daemon.wallet.receipts()).some(receipt => receipt.outbound_digest === sha256(raw));
+  // The receipt commits to the outbound payload's sha-256 hex by a salted digest, written before the request leaves.
+  const persisted = (await daemon.wallet.receipts()).some(receipt => isV1Receipt(receipt) && receipt.salt !== undefined &&
+    receipt.outbound_digest === receiptTextDigest('outbound', receipt.salt, sha256(raw)));
   upstreamRequests.push({ raw, auth: req.headers.authorization ?? req.headers['x-api-key'] as string, path: req.url, persisted });
   if (JSON.parse(raw.toString()).stream) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -131,8 +134,12 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     const [receipt] = await daemon.wallet.receipts();
     expect(receipt).toMatchObject({
       destination_basis: 'observed', provider: 'OpenAI', model: 'actual-model', destination_host: host,
-      purpose: 'Pick tea', content_digest: sha256('My preferred tea is jasmine.'), outbound_digest: sha256(outbound!.raw),
+      purpose: 'Pick tea',
     });
+    // Salted over the text and over today's sha-256 hex of the exact outbound payload.
+    const { salt } = receipt as { salt: string };
+    expect(receipt).toMatchObject({ content_digest: receiptTextDigest('content', salt, 'My preferred tea is jasmine.'),
+      outbound_digest: receiptTextDigest('outbound', salt, sha256(outbound!.raw)) });
     expect(await callOwner(home, { action: 'receipts', agent: receipt!.agent_id, kind: 'preferences' })).toEqual([receipt]);
     expect(await callOwner(home, { action: 'receipts', kind: 'health' })).toEqual([]);
     expect(await callOwner(home, { action: 'receipts', id: receipt!.receipt_id })).toMatchObject([{ destination_basis: 'observed' }]);

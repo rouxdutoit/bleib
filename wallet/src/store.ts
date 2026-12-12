@@ -357,6 +357,7 @@ export class Store extends JournalStore {
       const checkpoint = await copy.replay();
       if (!checkpoint || checkpoint.count !== this.receipts.size || checkpoint.hash !== this.lastReceipt ||
           copy.receipts.size !== this.receipts.size || copy.lastReceipt !== this.lastReceipt ||
+          copy.lastServerReceipt !== this.lastServerReceipt || copy.serverReceipts.size !== this.serverReceipts.size ||
           copy.authorizationHead() !== this.authorizationHead()) {
         throw new Error('Receipt history changed on disk');
       }

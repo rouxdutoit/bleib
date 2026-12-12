@@ -7,6 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { expect, it } from 'vitest';
 import { callOwner, startDaemon } from '../src/daemon.js';
 import { sha256 } from '../src/domain.js';
+import { receiptTextDigest } from '../src/receipt-v1.js';
 import { prepareKit } from '../src/store.js';
 
 const passphrase = 'synthetic correct horse battery staple';
@@ -73,9 +74,13 @@ it('runs init → import → pair → SDK ask → owner approval → durable rec
     expect(receipt).toMatchObject({
       receipt_id: id, agent: 'tracer agent', destination: 'provider:ExampleProvider',
       destination_basis: 'declared', provider: 'ExampleProvider', model: 'ExampleModel',
-      content: excerpt, content_digest: sha256(excerpt),
+      content: excerpt, chain: 'everyday', index: 1,
       purpose: 'Choose tea', kinds: ['preferences'], prev_hash: null,
     });
+    // A v1 receipt commits to its text by a salted digest only.
+    const { salt, content_digest } = receipt as { salt: string; content_digest: string };
+    expect(content_digest).toBe(receiptTextDigest('content', salt, excerpt));
+    expect(content_digest).not.toBe(sha256(excerpt));
     const retry = (await ask()).structuredContent as { state: string; grant_request_id: string };
     expect(retry.state).toBe('approval_required');
     await callOwner(home, { action: 'approve', id: retry.grant_request_id, choice: 'no' });

@@ -145,7 +145,9 @@ export function receiptRedactionOf(redaction: ReceiptRedactionState) {
     at: redaction.time === null ? null : new Date(redaction.time).toISOString() };
 }
 
-function exportV1Receipt(receipt: V1Receipt, redaction: ReceiptRedactionState | null, includeContent: boolean) {
+type KindOf = (entry: Receipt['entries'][number]) => Kind | undefined;
+
+function exportV1Receipt(receipt: V1Receipt, redaction: ReceiptRedactionState | null, includeContent: boolean, kindOf: KindOf) {
   const released = receipt.grant_id !== 'nothing-released';
   const rules = receipt.working_rules;
   return {
@@ -161,8 +163,10 @@ function exportV1Receipt(receipt: V1Receipt, redaction: ReceiptRedactionState | 
     purpose: receipt.purpose,
     ...(rules && { working_rules: { tool: rules.tool, count: rules.count, ...(rules.project === undefined ? {} : { project: rules.project }) } }),
     actions: released ? [dpv + 'Disclose'] : [],
-    // A v1 receipt's kinds are a set, so its resources name no category each; the set is listed once.
-    resources: receipt.entries.map(entry => ({ id: entry.id, version: entry.version })),
+    resources: receipt.entries.map(entry => {
+      const kind = kindOf(entry) ?? (receipt.kinds.length === 1 ? receipt.kinds[0] : undefined);
+      return { ...entry, ...(kind && receipt.kinds.includes(kind) ? { category: categories[kind] } : {}) };
+    }),
     categories: [...new Set(receipt.kinds.map(kind => categories[kind]))],
     decision: released ? 'allow' : 'withheld',
     consent: { grant_ids: receipt.grant_ids, decisions: receipt.decisions },
@@ -178,13 +182,14 @@ function exportV1Receipt(receipt: V1Receipt, redaction: ReceiptRedactionState | 
  * The receipt export for every chain, in Activity's order. Pre-sync receipts keep their release bytes and the purge
  * notice; v1 receipts carry their origin, position, redaction and labelled salted digests, and the salt until redacted.
  */
-export function exportReceiptViews(views: readonly ReceiptView[], chain: { count: number; head: string | null }, includeContent = false) {
+export function exportReceiptViews(views: readonly ReceiptView[], chain: { count: number; head: string | null }, includeContent = false,
+  kindOf: KindOf = () => undefined) {
   const before = views.filter(view => !isV1Receipt(view.receipt)).map(view => view.receipt as ReleaseReceipt);
   const exported = exportReceipts(before, chain, includeContent);
   const released = new Map(exported.receipts.map(item => [item.receipt_id, item]));
   return {
     ...exported,
-    receipts: views.map(({ receipt, redaction, notice }) => isV1Receipt(receipt) ? exportV1Receipt(receipt, redaction, includeContent)
+    receipts: views.map(({ receipt, redaction, notice }) => isV1Receipt(receipt) ? exportV1Receipt(receipt, redaction, includeContent, kindOf)
       : { ...released.get(receipt.receipt_id)!, ...(notice ? { notice } : {}) }),
   };
 }

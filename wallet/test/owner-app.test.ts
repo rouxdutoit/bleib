@@ -11,7 +11,6 @@ import { unseal } from '../src/crypto.js';
 import type { Approval, Entry, Receipt } from '../src/domain.js';
 import { restoreBackupFile } from '../src/owner-files.js';
 import type { OwnerCommand } from '../src/owner-commands.js';
-import { preSyncPurgeNotice } from '../src/receipt-export.js';
 import { prepareKit, Store } from '../src/store.js';
 
 const passphrase = 'synthetic restore and export passphrase';
@@ -379,8 +378,14 @@ it('purges all versions and approval text after ten minutes while preserving rec
   await owner({ action: 'unlock', passphrase });
   await owner({ action: 'undo-delete', token: pending.token });
   await expect(owner({ action: 'entry', id: second.id })).resolves.toMatchObject({ body: 'Updated note still within its Undo window.' });
-  // The pre-sync receipt keeps every byte; Activity adds the stated limitation next to it, outside the hashed record.
-  expect(await owner({ action: 'receipts' })).toEqual((receipts as object[]).map(item => ({ ...item, notice: preSyncPurgeNotice })));
+  // The purge redacts the v1 receipt: its text, purpose and salt go, every digest and its place in the chain stay.
+  expect(await owner({ action: 'receipts' })).toEqual((receipts as Record<string, unknown>[]).map(item => {
+    const kept = { ...item };
+    for (const field of ['content', 'purpose', 'salt']) delete kept[field];
+    return { ...kept, redaction: { status: 'redacted', reason: 'purge', at: new Date(now).toISOString() } };
+  }));
+  expect(await owner({ action: 'verify-receipts' })).toMatchObject({ redacted: [{ receipt_id: (receipts as Receipt[])[0]!.receipt_id,
+    at: new Date(now).toISOString() }] });
   expect(await owner({ action: 'verify-receipts' })).toMatchObject({ count: 1 });
 });
 

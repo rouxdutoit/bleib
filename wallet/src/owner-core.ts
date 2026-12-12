@@ -124,6 +124,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('summary') }),
   z.strictObject({ action: z.literal('memory-changes'), offset }),
   z.strictObject({ action: z.literal('verify-receipts') }),
+  z.strictObject({ action: z.literal('redact-receipts'), ids: z.array(id).min(1).max(128) }),
   z.strictObject({ action: z.literal('export-receipts'), id: receiptId.optional(), path: path.optional(), passphrase }),
   z.strictObject({ action: z.literal('export-all'), path, passphrase }),
   z.strictObject({ action: z.literal('backup'), path, passphrase }),
@@ -219,9 +220,10 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'destination-alerts': return wallet.destinationAlerts(allowed);
     case 'clear-alerts': return wallet.clearDestinationAlerts(allowed);
     case 'receipts': {
+      const memory = cmd.memory && await wallet.logicalMemoryId(cmd.memory, allowed);
       const receipts = (await wallet.activityReceipts(cmd.id, allowed)).filter(item =>
         (!cmd.agent || item.agent_id === cmd.agent) && (!cmd.kind || item.kinds.includes(cmd.kind)) &&
-        (!cmd.memory || item.entries.some(entry => entry.id === cmd.memory)));
+        (!cmd.memory || item.entries.some(entry => entry.id === cmd.memory || entry.id === memory)));
       return cmd.offset === undefined && !paginate ? receipts : page(paginate ? receipts.map(displayActivityReceipt) : receipts, cmd.offset);
     }
     case 'summary': return wallet.summary(allowed);
@@ -232,6 +234,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'receipt-memory-sources': return wallet.receiptMemorySources(allowed);
     case 'memory-changes': return page(await wallet.memoryChanges(allowed), cmd.offset);
     case 'verify-receipts': return wallet.verifyReceipts(allowed);
+    case 'redact-receipts': return wallet.redactReceipts(cmd.ids, allowed);
     default: if (desktopActions) return desktopActions(fresh); else throw new UserError('This action is unavailable.');
   }
 }

@@ -8,8 +8,8 @@ import { importRuleFile } from './skill-file.js';
 import { packKey, projectWorkingRules, putWorkingRule, workingConflict, workingRulesFor } from './working-rule-store.js';
 import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
-import { canonical, credentialPattern, displayActivityReceipt, destination, equal, kinds, logicalMemoryIds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
-import type { ReceiptActivity, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, ReleaseReceipt, Scope, ToolReply } from './domain.js';
+import { canonical, chooseReceiptChain, createV1Receipt, credentialPattern, isV1Receipt, displayActivityReceipt, destination, equal, kinds, logicalMemoryIds, normalize, releasedText, secret, sensitiveKind, sha256, UserError } from './domain.js';
+import type { ReceiptActivity, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, ReleaseReceipt, Scope, ToolReply, V1Receipt } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
 import { validKept, type BackupContents } from './backup-records.js';
@@ -154,6 +154,8 @@ function everydayLike(store: Store, note: string, assessment: ReturnType<typeof 
 }
 
 // Whether bleib already keeps an everyday memory it heard in a chat, so the person has seen it do so.
+const ownReceipt = (receipt: Receipt, install: string | null) => !isV1Receipt(receipt) || receipt.origin === install;
+
 const keptFromChat = (store: Store) => [...store.entries.values()].some(entry =>
   entry.automaticCapture && entry.captureAgentId !== undefined && entry.captureAgentId !== 'owner' && !entry.supersededBy);
 
@@ -720,7 +722,7 @@ export class WalletCore {
       if (agent.destination.proxy) {
         return this.prepareReference(store, agent, ask, fingerprint, grants, now, limits);
       }
-      const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, store.lastReceipt);
+      const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, []);
       await store.commit({ receipts: [receipt], grants: this.usedGrants(grants, projection, now) });
       if (!this.live()) return { state: 'locked' };
       return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content,
@@ -759,7 +761,7 @@ export class WalletCore {
           if (priorGrant?.revoked && Date.parse(priorGrant.decidedAt ?? '') >= Date.parse(agent.mcpFileSync ?? '')) continue;
           const grant: Grant = { ...scopeFor(agent, workingRulesKind, ask.purpose), id,
             duration: 'automatic', sensitive: false, lastUsed: now, decidedAt: agent.mcpFileSync, revoked: false };
-          const receipt = this.makeReceipt(store, agent, ask, projection, new Map([[workingRulesKind, grant]]), now, store.lastReceipt,
+          const receipt = this.makeReceipt(store, agent, ask, projection, new Map([[workingRulesKind, grant]]), now, [],
             undefined, undefined, undefined, undefined, { tool: agent.name, count: projection.entries.length });
           await store.commit({ grants: [grant], receipts: [receipt] });
         }
@@ -794,7 +796,7 @@ export class WalletCore {
         return result;
       }
       const purpose = scope.mode === 'session' ? 'Working rules' : scope.mode === 'sync' ? 'Sync working rules to a local file' : 'Remove working rules from a local file';
-      const receipt = this.makeReceipt(store, agent, ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined,
+      const receipt = this.makeReceipt(store, agent, ask, projection, consent.grants, now, [], undefined, undefined,
         purpose, undefined, { tool: agent.name, project: scope.project, count: projection.entries.length });
       await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now) });
       if (!this.live()) return { state: 'locked' };
@@ -844,7 +846,7 @@ export class WalletCore {
   }
 
   private hasReleasedTo(store: Store, agentId: string, explicit = false) {
-    return this.confirmedReceipts(store).some(receipt => receipt.agent_id === agentId && receipt.content &&
+    return this.confirmedReceipts(store).some(receipt => ownReceipt(receipt, store.installId) && receipt.agent_id === agentId && releasedText(receipt) &&
       (!explicit || receipt.decisions?.length && receipt.decisions.every(decision => decision.mode !== 'automatic')));
   }
 
@@ -853,7 +855,7 @@ export class WalletCore {
     const seen = new Set<Kind>();
     const repeated = new Set<Kind>();
     for (const receipt of store.receipts.values()) {
-      if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || !receipt.content ||
+      if (!ownReceipt(receipt, store.installId) || receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || !releasedText(receipt) ||
           receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
       for (const kind of new Set(receipt.decisions?.filter(decision => decision.mode === 'once').map(decision => decision.kind))) {
         if (!needed.has(kind) || receipt.sensitive_kinds?.includes(kind) || asksEveryTime(kind)) continue;
@@ -961,7 +963,7 @@ export class WalletCore {
       const now = this.now();
       const projection = await projectBrowser(store, ask, now, site);
       if (!projection.content && projection.skipped?.length) {
-        const receipt = this.makeReceipt(store, agent, ask, projection, new Map(), now, store.lastReceipt);
+        const receipt = this.makeReceipt(store, agent, ask, projection, new Map(), now, []);
         await store.commit({ receipts: [receipt] });
         return { state: 'no_match' } as const;
       }
@@ -1010,7 +1012,7 @@ export class WalletCore {
         return { state: 'stale' } as const;
       }
       const { grants } = consent;
-      const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, store.lastReceipt);
+      const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, []);
       await store.commit({ receipts: [receipt], grants: this.usedGrants(grants, projection, now) });
       return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content } as const : { state: 'locked' } as const;
     }, site);
@@ -1113,7 +1115,7 @@ export class WalletCore {
       if (!consent) return { state: 'denied' } as const;
       if (!projection.content) {
         if (projection.skipped?.length) {
-          await store.commit({ receipts: [this.makeReceipt(store, agent, ask, projection, new Map(), now, store.lastReceipt)] });
+          await store.commit({ receipts: [this.makeReceipt(store, agent, ask, projection, new Map(), now, [])] });
         }
         return { state: 'no_match' } as const;
       }
@@ -1339,7 +1341,7 @@ export class WalletCore {
     const accountHint = mode === 'automatic' && this.options.kindScopedBrowserAutomatic
       ? /\/([a-f0-9]{32})$/u.exec(agent.destination.value)?.[1] : undefined;
     if (mode === 'automatic' && this.options.kindScopedBrowserAutomatic && !accountHint) return { state: 'stale' } as const;
-    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose, accountHint,
+    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, [], undefined, undefined, purpose, accountHint,
       undefined, mode === 'private');
     const introduced = { destination: agent.destination.value, time: new Date(now).toISOString() };
     const automaticGrants: Grant[] = mode === 'introduce' && this.options.kindScopedBrowserAutomatic
@@ -1683,32 +1685,50 @@ export class WalletCore {
       .map(grant => this.usedGrant(grant, now, projection.releasedKinds.includes(grant.kind)));
   }
 
+  // Every receipt is a bleib-sync/1 v1 receipt on the chain chosen here: local for working rules, private for a Private
+  // memory (owner-only included), a sensitive or Private kind or a tap, everyday otherwise. It extends this install's
+  // head of that chain, or the receipt before it in the same batch. Free text is committed only by salted digests.
   private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
-    previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string,
-    working?: ReleaseReceipt['working_rules'], tapped = false): ReleaseReceipt {
+    batch: readonly V1Receipt[], observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string,
+    working?: ReleaseReceipt['working_rules'], tapped = false): V1Receipt & { content: string } {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
-    const body: Omit<ReleaseReceipt, 'hash'> = {
-      receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
+    const browserShareMode = tapped ? 'tap' as const : automaticAccountHint ? 'automatic' as const : undefined;
+    const includesPrivate = projection.entries.some(ref => {
+      const entry = store.entries.get(ref.id);
+      return entry !== undefined && privateMemory(entry, store.privateKinds);
+    });
+    const chain = chooseReceiptChain({ working_rules: working, kinds: projection.releasedKinds, sensitive_kinds: projection.sensitiveKinds,
+      browser_share_mode: browserShareMode, includesPrivate, privateKinds: store.privateKinds });
+    const origin = store.localInstall;
+    const last = batch.filter(receipt => receipt.chain === chain && receipt.origin === origin).at(-1);
+    const memory = logicalMemoryIds(store.entries);
+    const reference = ({ id, version }: { id: string; version: number }) => ({ id: memory(id), version });
+    const receipt = createV1Receipt({
+      receipt_id: randomUUID(), chain, origin, previous: last ? { index: last.index, hash: last.hash } : store.v1Head(chain, origin),
+      time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
-      ...(automaticAccountHint ? { browser_account_hint: automaticAccountHint, browser_share_mode: 'automatic' as const } : {}),
-      ...(tapped ? { browser_share_mode: 'tap' as const } : {}),
-      ...(working && { working_rules: working }),
-      ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' } : {}),
+      ...(automaticAccountHint ? { browser_account_hint: automaticAccountHint } : {}),
+      ...(browserShareMode ? { browser_share_mode: browserShareMode } : {}),
+      ...(working && { working_rules: { tool: working.tool, count: working.count, ...(working.project === undefined ? {} : { project: working.project }) } }),
+      ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' as const } : {}),
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
-      ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),
+      // The outbound digest is salted over today's sha-256 hex of the payload.
+      ...(observed ? { destination_host: new URL(observed.origin).host, ...(outboundDigest ? { observed_outbound_hex: outboundDigest } : {}) } : {}),
       purpose: browserWhy || (agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose),
       kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
       not_shared_kinds: kinds.filter(kind => !projection.releasedKinds.includes(kind) &&
         [...store.entries.values()].some(entry => !entry.supersededBy && entry.kind === kind)),
-      grant_ids: grantIds, content: projection.content, content_digest: sha256(projection.content),
+      grant_ids: grantIds, content: projection.content,
       decisions: projection.releasedKinds.map(kind => {
         const { id, duration, decidedAt } = grants.get(kind)!;
         return { kind, grant_id: id, mode: duration === 'automatic' ? 'automatic' : duration === 'once' ? 'once' : 'always', decided_at: decidedAt };
       }),
-      sensitive_kinds: projection.sensitiveKinds, ...(projection.skipped?.length ? { skipped: projection.skipped } : {}), entries: projection.entries, prev_hash: previous,
-    };
-    return { ...body, hash: sha256(canonical(body)) };
+      sensitive_kinds: projection.sensitiveKinds,
+      ...(projection.skipped?.length ? { skipped: projection.skipped.map(item => ({ ...item, entry: reference(item.entry) })) } : {}),
+      entries: projection.entries.map(reference),
+    });
+    return { ...receipt, content: projection.content };
   }
 
   private prepareReference(store: Store, agent: Agent, ask: Ask, fingerprint: string, grants: Map<Kind, Grant>, now: number, limits: string[]): ToolReply {
@@ -1782,13 +1802,11 @@ export class WalletCore {
       const payload = encode(replacements);
       if (releases.length) {
         const digest = sha256(payload);
-        const receipts = [];
+        const receipts: V1Receipt[] = [];
         const grants = new Map<string, Grant>();
-        let previous = store.lastReceipt;
         for (const item of releases) {
-          const receipt = this.makeReceipt(store, agent, item.ask, item.projection, item.grants, now, previous, observed, digest);
+          const receipt = this.makeReceipt(store, agent, item.ask, item.projection, item.grants, now, receipts, observed, digest);
           receipts.push(receipt);
-          previous = receipt.hash;
           for (const grant of this.usedGrants(item.grants, item.projection, now)) {
             if (!grants.has(grant.id) || grants.get(grant.id)!.lastUsed < grant.lastUsed) grants.set(grant.id, grant);
           }
@@ -2295,7 +2313,8 @@ export class WalletCore {
       const origin = (metadata.source as { origin?: string } | undefined)?.origin;
       const source = (metadata.x_import as { format?: string } | undefined)?.format ??
         (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
-      const history = this.sharedReceipts(store).filter(receipt => receipt.entries.some(ref => ref.id === id))
+      const history = this.sharedReceipts(store).filter(receipt =>
+        receipt.entries.some(ref => ref.id === (isV1Receipt(receipt) ? entry.memoryId ?? entry.id : entry.id)))
         .slice(-3).reverse().map(({ time, agent, receipt_id }) => ({ time, agent, id: receipt_id }));
       const always = !!await alwaysAddCandidate(store, entry, now);
       const rows = this.siteAgents(store, entry).map(agent => ({ agent, row: {
@@ -2694,7 +2713,33 @@ export class WalletCore {
   }
 
   verifyReceipts(authorize?: OwnerGuard) {
-    return this.owner(store => this.verified(store), authorize);
+    return this.owner(async store => {
+      const report = await this.verified(store);
+      const redacted = this.receiptViews(store).flatMap(({ receipt, redaction }) => redaction
+        ? [{ receipt_id: receipt.receipt_id, ...receiptRedactionOf(redaction) }] : []);
+      return redacted.length ? { ...report, redacted } : report;
+    }, authorize);
+  }
+
+  redactReceipts(ids: readonly string[], authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const receipts = [...new Set(ids)].sort();
+      const redactions = receipts.map(id => {
+        const receipt = store.receipts.get(id);
+        if (!receipt || !isV1Receipt(receipt)) throw new UserError('Choose a receipt created after sync was added.');
+        return { id, reason: 'owner' as const, time: now };
+      });
+      if (redactions.length) {
+        await this.verified(store);
+        await store.commit({ receiptRedactions: redactions });
+        await store.purgeDeletions(now, true);
+      }
+      return { count: receipts.length };
+    }, authorize);
+  }
+
+  logicalMemoryId(id: string, authorize?: OwnerGuard) {
+    return this.owner(store => logicalMemoryIds(store.entries)(id), authorize);
   }
 
   exportReceipts(id?: string, authorize?: OwnerGuard, save?: (value: ReturnType<typeof exportReceiptViews>) => Promise<void>) {
@@ -2702,7 +2747,7 @@ export class WalletCore {
       const proof = await this.verified(store);
       const receipt = id ? store.receipts.get(id) ?? store.serverReceipts.get(id) : undefined;
       if (id && !receipt) throw new UserError('That receipt was not found.');
-      const report = exportReceiptViews(this.receiptViews(store, receipt ? [receipt] : undefined), proof, Boolean(save));
+      const report = exportReceiptViews(this.receiptViews(store, receipt ? [receipt] : undefined), proof, Boolean(save), this.receiptKinds(store));
       return save ? save(report) : report;
     }, authorize);
   }
@@ -2712,7 +2757,7 @@ export class WalletCore {
       const chain = await this.verified(store);
       const memories = await Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy)
         .map(entry => store.readEntry(entry)));
-      const receipts = exportReceiptViews(this.receiptViews(store), chain, true);
+      const receipts = exportReceiptViews(this.receiptViews(store), chain, true, this.receiptKinds(store));
       return save([
         '# bleib', '## Memories', ...memories, '## Receipts (JSON)',
         `\`\`\`json\n${JSON.stringify(receipts, null, 2)}\n\`\`\``,
@@ -2804,12 +2849,29 @@ export class WalletCore {
   // What an AI actually received: a composer receipt counts once its message was sent, and only for the details still
   // in it. Counts, Used and Shared with read this, never a draft that was not sent.
   private sharedReceipts(store: Store) {
+    const kindOf = this.receiptKinds(store);
     return [...store.receipts.values()].flatMap(receipt => {
       if (!receipt.browser_write) return [receipt];
       if (!store.sentBrowserReceipts.has(receipt.receipt_id)) return [];
       const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
-      return [kept ? { ...receipt, entries: kept.map(index => receipt.entries[index]!), kinds: kept.map(index => receipt.kinds[index]!) } : receipt];
+      if (!kept) return [receipt];
+      const entries = kept.map(index => receipt.entries[index]!);
+      const kinds = isV1Receipt(receipt)
+        ? entries.flatMap(entry => {
+          const kind = kindOf(entry) ?? (receipt.kinds.length === 1 ? receipt.kinds[0] : undefined);
+          return kind && receipt.kinds.includes(kind) ? [kind] : [];
+        })
+        : kept.map(index => receipt.kinds[index]!);
+      return [{ ...receipt, entries, kinds: [...new Set(kinds)] }];
     });
+  }
+
+  // The committed v1 kind set has no positional relation to entries. Use a matching local revision for display.
+  private receiptKinds(store: Store) {
+    const memoryOf = logicalMemoryIds(store.entries);
+    const revisions = new Map<string, Kind>();
+    for (const { id, kind, version } of store.entries.values()) revisions.set(memoryOf(id) + ' ' + version, kind);
+    return ({ id, version }: Receipt['entries'][number]) => revisions.get(id + ' ' + version);
   }
 
   private sharingSummary(store: Store, now: number) {
@@ -2864,13 +2926,20 @@ export class WalletCore {
   receiptMemorySources(authorize?: OwnerGuard) {
     return this.owner(store => {
       const sources = new Map<string, { id: string; title?: string; kind: Kind }>();
+      const memoryOf = logicalMemoryIds(store.entries);
+      const byMemory = new Map([...store.entries.values()].filter(entry => !entry.supersededBy)
+        .map(entry => [memoryOf(entry.id), entry]));
+      const kindOf = this.receiptKinds(store);
       for (const receipt of [...store.receipts.values()].reverse()) {
         const content = receipt.content ?? '';
         const facts = aboutFacts(content, receipt.entries.length) ?? content.split('\n');
-        receipt.entries.forEach(({ id }, index) => {
+        receipt.entries.forEach((ref, index) => {
+          const entry = isV1Receipt(receipt) ? byMemory.get(ref.id) : store.entries.get(ref.id);
+          const id = entry?.id ?? ref.id;
           if (sources.has(id)) return;
-          const entry = store.entries.get(id);
-          const kind = entry?.kind ?? receipt.kinds[index];
+          const kind = isV1Receipt(receipt)
+            ? kindOf(ref) ?? (receipt.kinds.length === 1 ? receipt.kinds[0] : undefined)
+            : entry?.kind ?? receipt.kinds[index];
           if (!kind) return;
           const original = facts.length === receipt.entries.length ? facts[index]?.trim().slice(0, 120) : undefined;
           sources.set(id, { id, kind, title: entry && !entry.supersededBy ? entry.title : original });

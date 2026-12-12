@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generateIdentity, identityToRecipient, seal, unseal, unwrapIdentity, wrapIdentity } from '../src/crypto.js';
-import { secret, sha256, type Ask, type ToolReply } from '../src/domain.js';
+import { secret, type Ask, type ToolReply } from '../src/domain.js';
 import { splitMarkdown } from '../src/memory.js';
+import { receiptTextDigest } from '../src/receipt-v1.js';
 import { prepareKit, Store } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
 
@@ -231,7 +232,10 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       const receipts = await x.wallet.receipts();
       expect(receipts).toHaveLength(2);
       expect(receipts[0]!.prev_hash).toBe(receipts[1]!.hash);
-      expect(receipts[0]!.content_digest).toBe(sha256('My dentist visit moved to Friday.'));
+      // Both releases are Private, so they share the private chain, and each commits to its text by a salted digest.
+      expect(receipts.map(receipt => receipt.chain)).toEqual(['private', 'private']);
+      expect(receipts[0]!.content_digest).toBe(receiptTextDigest('content', (receipts[0] as { salt: string }).salt,
+        'My dentist visit moved to Friday.'));
     } finally {
       await x.close();
     }

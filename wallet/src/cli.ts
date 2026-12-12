@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { readArguments } from './cli-arguments.js';
 import { callOwner, startDaemon } from './daemon.js';
-import { credentialPattern, UserError, type Receipt } from './domain.js';
+import { credentialPattern, UserError, type ReceiptActivity } from './domain.js';
 import { serveStdio } from './mcp.js';
 import { clientConfigLocation, clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
@@ -228,20 +228,25 @@ async function main(argv: string[]) {
       break;
     }
     case 'verify-receipts': {
-      const report = await callOwner(home, { action: 'verify-receipts' }) as { count: number; head: string | null };
+      const report = await callOwner(home, { action: 'verify-receipts' }) as { count: number; head: string | null;
+        redacted?: { receipt_id: string; at: string | null }[] };
       console.log(`Verified ${report.count} ${report.count === 1 ? 'receipt' : 'receipts'}.`);
       if (report.head) console.log(`Latest receipt fingerprint ${report.head}`);
+      // A redacted receipt still verifies: its text was removed on purpose, and its digests stay.
+      for (const item of report.redacted ?? []) console.log(`Redacted ${item.receipt_id}${item.at ? ` on ${item.at}` : ''}`);
       break;
     }
     case 'export-receipts':
       console.log(JSON.stringify(await prompt(async ask => callOwner(home, { action: 'export-receipts', id: first, passphrase: await ask('Passphrase: ') })), null, 2));
       break;
     case 'receipts': {
-      const receipts = await callOwner(home, { action: 'receipts', id: first }) as Receipt[];
+      const receipts = await callOwner(home, { action: 'receipts', id: first }) as ReceiptActivity[];
       if (first) console.log(JSON.stringify(receipts[0], null, 2));
       else if (!receipts.length) console.log('No receipts yet.');
       else for (const receipt of receipts) console.log([receipt.receipt_id, receipt.time, JSON.stringify(receipt.agent),
-        JSON.stringify(receipt.purpose), JSON.stringify(receipt.destination)].join('\t'));
+        JSON.stringify(receipt.purpose), JSON.stringify(receipt.destination),
+        ...('origin' in receipt ? [receipt.origin] : []), ...(receipt.redaction ? ['redacted', receipt.redaction.at ?? ''] : []),
+        ...(receipt.notice ? [receipt.notice] : [])].join('\t'));
       break;
     }
     default: throw new UserError('Unknown command. Run bleib --help for the command list.');
