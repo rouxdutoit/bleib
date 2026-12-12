@@ -473,16 +473,20 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   const exact = await panel.locator('pre').textContent();
   await axe(panel, `${site} fill preview`, width, color);
   assert.equal(await chat.getByRole('textbox', { name: 'Message' }).evaluate(el => el.value ?? el.innerText.trim()), '');
-  if (abandon) await chat.getByRole('textbox', { name: 'Message' }).fill('existing draft');
   const before = await daemon.wallet.verifyReceipts();
   await panel.bringToFront();
-  await insert.click();
   if (abandon) {
-    await panel.getByText(t.changed).waitFor();
+    // Change the provider's draft while the fill window stays visible. Its validity poll may refuse the
+    // stale preview before Add is pressed, or Add may refuse it first.
+    await chat.getByRole('textbox', { name: 'Message' }).evaluate(editor => { editor.textContent = 'existing draft'; });
+    const changed = panel.getByText(t.changed);
+    await Promise.race([insert.click(), changed.waitFor()]);
+    await changed.waitFor();
     assert.equal((await daemon.wallet.verifyReceipts()).count, before.count);
     assert.equal(await chat.getByRole('textbox', { name: 'Message' }).innerText(), 'existing draft');
     await panel.close();
   } else {
+    await insert.click();
     await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
     const [receipt] = await daemon.wallet.timeline().then(result => result.receipts);
     assert.equal(receipt.content, exact.split('\n')[0]);
@@ -2137,7 +2141,7 @@ async function firefoxFixtures() {
 try {
   await start();
   if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
-    if (selected && !['owner', 'automatic', 'composer', locale].includes(selected)) continue;
+    if (selected && !['chromium', 'owner', 'automatic', 'composer', locale].includes(selected)) continue;
     await launch(locale);
     await providerConsent(t);
     flows++;
