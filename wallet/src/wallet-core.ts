@@ -154,7 +154,7 @@ function schedule(callback: () => void, delay: number) {
 function everydayLike(store: Store, note: string, assessment: ReturnType<typeof assessBrowserCapture>) {
   const defaults = memoryDefaults(note);
   return defaults.kind === 'preferences' && !defaults.sensitive && !store.privateKinds.has('preferences') &&
-    (assessment.kind === 'private' || !sensitiveKind(assessment.kind));
+    (assessment.kind === 'private' || !sensitiveKind(assessment.kind) || automaticSafe({ kind: defaults.kind }, note));
 }
 
 // Whether bleib already keeps an everyday memory it heard in a chat, so the person has seen it do so.
@@ -1050,12 +1050,13 @@ export class WalletCore {
       const next = ids.next();
       if (next.done) { complete = true; break; }
       const entry = store.entries.get(next.value);
-      if (!entry || entry.slot !== 'unclassified' || entry.supersededBy || entry.category || replacementSlot(entry)) continue;
+      if (!entry || entry.supersededBy || entry.category ||
+          entry.slot !== 'location.home' && (entry.slot !== 'unclassified' || replacementSlot(entry))) continue;
       const { body, metadata } = splitMarkdown(await store.readEntry(entry));
       const text = body.trim();
       if (metadata.x_classification_confirmed === true || text.length > 240 || pickerAbstains(text)) continue;
       const slot = templateSlot(text);
-      if (slot) entries.push({ ...entry, slot });
+      if (slot && (entry.slot !== 'location.home' || slot === 'location.office')) entries.push({ ...entry, slot });
     }
     if (complete) await store.commit({ entries, templateRulesVersion });
     else if (entries.length) await store.commit({ entries });

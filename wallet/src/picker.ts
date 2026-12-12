@@ -1,4 +1,5 @@
 import { medicationFact, servingsPattern } from './browser-capture.js';
+import { citySlot, everydayAutomaticRules, familySlot } from './automatic-templates.js';
 import { everydayFact } from './everyday-facts.js';
 import { assessFact, personalPlace } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
@@ -14,7 +15,7 @@ export interface Picker {
 }
 
 // Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
-export const templateRulesVersion = 2;
+export const templateRulesVersion = 3;
 
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],
@@ -73,8 +74,30 @@ export const pickerAbstains = (text: string) => exclusions.some(pattern => patte
 // "I had knee surgery last year and avoid running downhill." went to Activities and was never offered).
 const injury = /^(?:i(?: have|['’]ve| had)?|my|ich (?:habe|hatte)|mein\p{L}*)\b.{0,60}\b(?:surgery|operation|injur(?:y|ies|ed)|torn|fractured?|broke my|sprained|dislocated|knee problems?|bad knee|operiert|op(?![\p{L}])|operation|knieoperation|verletz\p{L}*|gebrochen|kreuzbandriss|meniskusriss|bänderriss)\b/iu;
 
+const templateSentence = (text: string) => plainQuotes(text).trim().replace(/[.!]$/u, '');
+
+export function plainFamilySlot(text: string) {
+  return familySlot(templateSentence(text));
+}
+
+export function everydayTemplateSlot(text: string): Slot | undefined {
+  const statement = templateSentence(text);
+  const slot = everydayAutomaticRules.find(([, pattern]) => pattern.test(statement))?.[0] ?? familySlot(statement);
+  if (slot) return slot;
+  // An existing role such as "I work in IT" takes precedence over a workplace city.
+  if (!rules.some(([slot, pattern]) => slot === 'work.role' && pattern.test(statement))) {
+    const city = citySlot(statement);
+    if (city) return city;
+  }
+  const everyday = everydayFact(statement)?.slot;
+  if (everyday === 'travel.transport' || everyday === 'travel.luggage' || everyday === 'food.equipment') return everyday;
+  return rules.find(([slot, pattern]) => (slot === 'food.servings' || slot === 'education.course') && pattern.test(statement))?.[0];
+}
+
 export function templateSlot(text: string): Slot | undefined {
-  const statement = plainQuotes(text).trim().replace(/[.!]$/u, '');
+  const everydayTemplate = everydayTemplateSlot(text);
+  if (everydayTemplate) return everydayTemplate;
+  const statement = templateSentence(text);
   const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
   if (slot) return slot;
   if (personalPlace(statement)) return 'location.home';

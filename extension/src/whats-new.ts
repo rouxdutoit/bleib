@@ -170,6 +170,10 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: bleib uses hybrid keys (ML-KEM-768 together with X25519). A bleib made by an older version can’t be opened. Start a new bleib and save its encrypted backup and recovery kit.',
     de: 'Geändert: bleib nutzt Hybridschlüssel (ML-KEM-768 zusammen mit X25519). Ein bleib aus einer älteren Version lässt sich nicht mehr öffnen. Lege ein neues an und sichere es mit einer verschlüsselten Sicherung und einem Wiederherstellungspaket.',
   } },
+  { id: 'automatic-everyday-facts', version: '0.10.1', kind: 'default-changed', text: {
+    en: 'Changed: bleib can now add your home or work city, what you eat and simple family facts like “I have a brother” automatically. It still asks about health, names of people close to you, money and anything private. A street address always asks.',
+    de: 'Geändert: bleib kann jetzt deinen Wohn- oder Arbeitsort, deine Essgewohnheiten und einfache Angaben zur Familie wie „Ich habe einen Bruder“ von selbst hinzufügen. Bei Gesundheit, Namen von Menschen, die dir nahestehen, Geld und allem Privaten fragt bleib weiterhin. Bei einer Straßenadresse fragt bleib immer.',
+  } },
 ];
 
 const whatsNewKey = 'whatsNewV1';

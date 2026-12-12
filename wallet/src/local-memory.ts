@@ -71,11 +71,12 @@ export function personalPlace(text: string) {
 }
 
 // A move is kept as the home it names: "I just moved to Hamburg" becomes "I live in Hamburg."
+const move = /^(?:i (?:(?:just |recently )?moved to|(?:have|'ve) (?:just |recently )?moved to) ([\p{L}\p{M} ',.-]{2,100}?)|ich bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach ([\p{L}\p{M} ',.-]{2,100}?) gezogen)[.!]?$/iu;
 export function homeStatement(text: string) {
   const content = plainQuotes(text).trim();
-  const city = residence.exec(content)?.[1]?.trim();
-  if (!city || !/\b(?:moved|gezogen|nach)\b/iu.test(content)) return text;
-  return /^ich\b/iu.test(content) ? `Ich wohne in ${city}.` : `I live in ${city}.`;
+  const places = move.exec(content);
+  if (!places) return text;
+  return places[2] ? 'Ich wohne in ' + places[2] + '.' : 'I live in ' + places[1] + '.';
 }
 const everyday = /^(?:(?:i (?:prefer|like|love|avoid|always choose)|my (?:preferred|favorite|favourite) (?:tea|coffee|drink|food|seat|format) is|ich (?:bevorzuge|mag|meide)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{2,96}|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu;
 
