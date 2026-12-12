@@ -1,0 +1,125 @@
+{
+  "receipts": [
+    {
+      "receipt_id": "f8c97be8-3dc1-4cae-9a03-68f980a853ba",
+      "time": "2026-11-01T10:00:00.000Z",
+      "agent": "Fictional Agent",
+      "agent_id": "5d1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "destination": "provider:Fictional",
+      "destination_basis": "declared",
+      "provider": "Fictional",
+      "model": null,
+      "purpose": "Fictional purpose",
+      "kinds": [
+        "preferences"
+      ],
+      "grant_id": "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "grant_ids": [
+        "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f"
+      ],
+      "content": "About you: fictional lighthouse.",
+      "content_digest": "13fe6ab299386bedf941fb33d8ee7c234100e6c23ca5903bafae88c6768ad923",
+      "entries": [
+        {
+          "id": "52fd668e-60bd-461d-b04e-754ee565052b",
+          "version": 1
+        }
+      ],
+      "prev_hash": null,
+      "hash": "5c397b02f82c6c5f6a7ed547a488d12994f1917ad4b5c7d5e9e32e03d8d6978c"
+    },
+    {
+      "receipt_id": "6424e4b7-61cf-4644-ba3b-389290232065",
+      "time": "2026-11-01T10:00:00.000Z",
+      "agent": "Fictional Agent",
+      "agent_id": "5d1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "destination": "provider:Fictional",
+      "destination_basis": "declared",
+      "provider": "Fictional",
+      "model": null,
+      "purpose": "Fictional purpose",
+      "kinds": [
+        "preferences"
+      ],
+      "grant_id": "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "grant_ids": [
+        "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f"
+      ],
+      "content": "About you: fictional doomed note.",
+      "content_digest": "5efc7722f8475faa5c2200c5f703f9702ca65f3424de2597e44f8ed7c3b71be5",
+      "entries": [
+        {
+          "id": "0ba1110d-f36b-475e-93ee-e8818845ecb9",
+          "version": 1
+        }
+      ],
+      "prev_hash": "5c397b02f82c6c5f6a7ed547a488d12994f1917ad4b5c7d5e9e32e03d8d6978c",
+      "hash": "f7919f36184f114091545155034e2c51aa78ce5821856899297163bad5f5dc27"
+    },
+    {
+      "receipt_id": "b7c02b37-8747-4051-8713-8162dc6f2b2a",
+      "chain": "device",
+      "time": "2026-11-01T10:00:00.000Z",
+      "agent": "Fictional Agent",
+      "agent_id": "5d1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "destination": "provider:Fictional",
+      "destination_basis": "declared",
+      "provider": "Fictional",
+      "model": null,
+      "purpose": "Fictional purpose",
+      "kinds": [
+        "preferences"
+      ],
+      "grant_id": "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "grant_ids": [
+        "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f"
+      ],
+      "content": "About you: two fictional lighthouses.",
+      "content_digest": "27e131ad90478907d1b53731111c75b7fa24d9bc912b7e85c4142aa0661a7b92",
+      "entries": [
+        {
+          "id": "38c2a663-3be3-426d-8b4c-84771faffe71",
+          "version": 2
+        }
+      ],
+      "prev_hash": "f7919f36184f114091545155034e2c51aa78ce5821856899297163bad5f5dc27",
+      "hash": "cf9bb2898da174eb5039f3cf3bae37986cd614bbae817d9e65fbe7770433683d"
+    }
+  ],
+  "serverReceipts": [
+    {
+      "receipt_id": "abd78747-8e04-44ba-b057-70d29977ec08",
+      "chain": "server",
+      "time": "2026-11-01T10:00:00.000Z",
+      "agent": "Fictional Agent",
+      "agent_id": "5d1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "destination": "provider:Fictional",
+      "destination_basis": "declared",
+      "provider": "Fictional",
+      "model": null,
+      "purpose": "Fictional purpose",
+      "kinds": [],
+      "grant_id": "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f",
+      "grant_ids": [
+        "7c1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f"
+      ],
+      "content": "Server fictional text.",
+      "content_digest": "619c423281c1508277d57e2fed5a2a64e6fd55e12c81494aa48f58b74b4f5f60",
+      "entries": [],
+      "prev_hash": null,
+      "hash": "e8c5d70d5ebf6d8c0c302b8203a8c397a711b5a746885af3bcf731feffaf2fd6"
+    }
+  ],
+  "proof": {
+    "count": 3,
+    "head": "cf9bb2898da174eb5039f3cf3bae37986cd614bbae817d9e65fbe7770433683d"
+  },
+  "lastReceipt": "cf9bb2898da174eb5039f3cf3bae37986cd614bbae817d9e65fbe7770433683d",
+  "lastServerReceipt": "e8c5d70d5ebf6d8c0c302b8203a8c397a711b5a746885af3bcf731feffaf2fd6",
+  "ids": {
+    "first": "52fd668e-60bd-461d-b04e-754ee565052b",
+    "second": "38c2a663-3be3-426d-8b4c-84771faffe71",
+    "other": "ada16f02-0ae9-4fcb-bc43-1d6fa0c5f24c",
+    "doomed": "0ba1110d-f36b-475e-93ee-e8818845ecb9"
+  }
+}

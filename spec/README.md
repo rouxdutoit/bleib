@@ -18,3 +18,7 @@ The receipt chain rule puts records with working-rule metadata on the local chai
 A local replace keeps the logical ID of the new entry (A) and links the old entries to it in local history. In one sync append, write a `revision` for A with A's observed revision parents and other required causal references. For each absorbed logical memory (B and any others), write a `delete` for that memory's own observed revisions with its own tombstone and Undo deadline. Revision parents and tombstones stay within their logical memory. The replace emits no `delete` for A. An absorbed memory that never synced needs no sync operation.
 
 A purge for B scrubs B and its predecessors. The replacement under A stays live. Purging A also scrubs the predecessors kept in A's local replace history.
+
+### Receipt export summary
+
+In `bleib-consent-disclosure/1`, `chain.count` is the total number of verified receipts across the wallet, including the release server chain. `chain.head` is the last receipt recorded in the wallet's non-server journal, or the release server head if the non-server journal is empty. The `chains` array gives the count and head for each individual chain. A single-receipt export retains the wallet-wide verification summary.
