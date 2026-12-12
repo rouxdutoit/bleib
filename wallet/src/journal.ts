@@ -237,7 +237,7 @@ export abstract class JournalStore {
   private prepare(change: Change): Change {
     let prepared = change;
     if (!this.installId && change.installId === undefined && !change.remote &&
-        (change.templateRulesVersion !== undefined || change.deletions?.length)) {
+        (change.templateRulesVersion !== undefined || change.deletions?.length || change.receipts?.length || change.serverReceipts?.length)) {
       prepared = { ...prepared, installId: this.localInstall };
     }
     if (change.entries?.length) prepared = { ...prepared, entries: this.mappedEntries(change.entries) };
