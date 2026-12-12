@@ -398,7 +398,7 @@ function displayStates() {
   placeholder.append(emptyRow);
   const emptyGroup = rowList(text('AIs', 'KIs'), placeholder);
   emptyGroup.append(groupFooter(text('bleib asks before any AI sees something private.', 'bleib fragt, bevor eine KI etwas Privates sieht.')));
-  const nudge = nudgeRow(text('Duplicate memories', 'Doppelte Erinnerungen'), button(text('Review', 'Prüfen'), () => {}));
+  const nudge = nudgeRow(text('Duplicate memories', 'Doppelte Erinnerungen'), button(text('Review', 'Prüfen'), () => {}, true));
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
   const use = composerUse(text('Use from bleib', 'Aus bleib einfügen'), 'Alt+Shift+U', () => {});

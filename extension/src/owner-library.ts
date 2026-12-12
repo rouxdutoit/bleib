@@ -105,7 +105,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const access = options.nudge?.key === 'provider-access' ? options.nudge : undefined;
   const nudge = localNudge(view, access ? undefined : options.nudge);
   const tips = element('div', '', 'library-tip');
-  const duplicates = nudgeRow(t('Duplicate memories', 'Doppelte Erinnerungen'), button(t('Review', 'Prüfen'), options.review));
+  const duplicates = nudgeRow(t('Duplicate memories', 'Doppelte Erinnerungen'), button(t('Review', 'Prüfen'), options.review, true));
   duplicates.hidden = true;
   const tools = actions(search.root, order, selection.start, newButton);
   tools.classList.add('memory-column-toolbar');
