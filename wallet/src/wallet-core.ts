@@ -8,15 +8,15 @@ import { importRuleFile } from './skill-file.js';
 import { packKey, projectWorkingRules, putWorkingRule, workingConflict, workingRulesFor } from './working-rule-store.js';
 import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
-import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
-import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, ReleaseReceipt, Scope, ToolReply } from './domain.js';
+import { canonical, credentialPattern, displayActivityReceipt, destination, equal, kinds, logicalMemoryIds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
+import type { ReceiptActivity, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, ReleaseReceipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
 import { validKept, type BackupContents } from './backup-records.js';
 import { mergeBackup, planBackupMerge } from './backup-merge.js';
 import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
-import { exportReceipts } from './receipt-export.js';
+import { exportReceiptViews, receiptRedactionOf, receiptViews, type ReceiptView } from './receipt-export.js';
 import { summarize } from './summary.js';
 import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, modelSlotFits, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact, homeStatement } from './local-memory.js';
@@ -2697,12 +2697,12 @@ export class WalletCore {
     return this.owner(store => this.verified(store), authorize);
   }
 
-  exportReceipts(id?: string, authorize?: OwnerGuard, save?: (value: ReturnType<typeof exportReceipts>) => Promise<void>) {
+  exportReceipts(id?: string, authorize?: OwnerGuard, save?: (value: ReturnType<typeof exportReceiptViews>) => Promise<void>) {
     return this.owner(async store => {
       const proof = await this.verified(store);
-      const receipt = id ? store.receipts.get(id) : undefined;
+      const receipt = id ? store.receipts.get(id) ?? store.serverReceipts.get(id) : undefined;
       if (id && !receipt) throw new UserError('That receipt was not found.');
-      const report = exportReceipts(receipt ? [receipt] : store.receipts.values(), proof, Boolean(save));
+      const report = exportReceiptViews(this.receiptViews(store, receipt ? [receipt] : undefined), proof, Boolean(save));
       return save ? save(report) : report;
     }, authorize);
   }
@@ -2712,7 +2712,7 @@ export class WalletCore {
       const chain = await this.verified(store);
       const memories = await Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy)
         .map(entry => store.readEntry(entry)));
-      const receipts = exportReceipts(store.receipts.values(), chain, true);
+      const receipts = exportReceiptViews(this.receiptViews(store), chain, true);
       return save([
         '# bleib', '## Memories', ...memories, '## Receipts (JSON)',
         `\`\`\`json\n${JSON.stringify(receipts, null, 2)}\n\`\`\``,
@@ -2725,7 +2725,7 @@ export class WalletCore {
   readableExport(authorize: OwnerGuard) {
     return this.owner(async store => ({
       memories: await this.readableMemories(store),
-      receipts: [...store.receipts.values()].reverse().map(receipt => this.activityReceipt(receipt, store)),
+      receipts: this.receiptViews(store).map(view => displayActivityReceipt(this.activityReceipt(view, store))),
     }), authorize);
   }
 
@@ -2768,7 +2768,8 @@ export class WalletCore {
 
   private async verified(store: Store) {
     try {
-      return await store.verifyReceipts();
+      const proof = await store.verifyReceipts();
+      return { count: proof.count + store.serverReceipts.size, head: proof.head ?? store.lastServerReceipt };
     } catch {
       this.close();
       throw new UserError('Receipt verification failed. The wallet was locked.');
@@ -2819,27 +2820,44 @@ export class WalletCore {
     });
   }
 
-  private activityReceipt(receipt: Receipt, store: Store): ActivityReceipt {
-    if (!receipt.browser_write) return receipt;
+  // Every receipt chain in one order (stable time, then origin, then receipt ID), each v1 commitment checked again.
+  private receiptViews(store: Store, receipts: Iterable<Receipt> = [...store.receipts.values(), ...store.serverReceipts.values()]) {
+    try {
+      return receiptViews(receipts, {
+        redaction: id => store.redaction(id),
+        purgedAt: id => store.purgedAt(id),
+        logicalMemory: logicalMemoryIds(store.entries),
+      });
+    } catch {
+      this.close();
+      throw new UserError('Receipt verification failed. The wallet was locked.');
+    }
+  }
+
+  private activityReceipt({ receipt, redaction, notice }: ReceiptView, store: Store): ReceiptActivity {
+    const shown: ReceiptActivity = { ...receipt,
+      ...(redaction ? { redaction: receiptRedactionOf(redaction) } : {}),
+      ...(notice ? { notice } : {}) };
+    if (!receipt.browser_write) return shown;
     const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
-    return { ...receipt, insertion: store.sentBrowserReceipts.has(receipt.receipt_id) ? 'sent'
+    return { ...shown, insertion: store.sentBrowserReceipts.has(receipt.receipt_id) ? 'sent'
       : store.insertedBrowserReceipts.has(receipt.receipt_id) ? 'unsent' : 'unconfirmed', ...(kept && { sent_entries: kept }) };
   }
 
   activityReceipts(id: string | undefined, authorize?: OwnerGuard) {
-    return this.readReceipts(id, authorize, (receipt, store) => this.activityReceipt(receipt, store));
+    return this.owner(store => {
+      const receipt = id && (store.receipts.get(id) ?? store.serverReceipts.get(id));
+      if (id && !receipt) throw new UserError('That receipt was not found.');
+      return this.receiptViews(store, receipt ? [receipt] : undefined).map(view => this.activityReceipt(view, store));
+    }, authorize);
   }
 
   receipts(id?: string, authorize?: OwnerGuard) {
-    return this.readReceipts(id, authorize, receipt => receipt);
-  }
-
-  private readReceipts<T>(id: string | undefined, authorize: OwnerGuard | undefined, project: (receipt: Receipt, store: Store) => T) {
     return this.owner(store => {
-      if (!id) return Array.from(store.receipts.values()).reverse().map(receipt => project(receipt, store));
-      const receipt = store.receipts.get(id);
+      if (!id) return [...store.receipts.values(), ...store.serverReceipts.values()].reverse();
+      const receipt = store.receipts.get(id) ?? store.serverReceipts.get(id);
       if (!receipt) throw new UserError('That receipt was not found.');
-      return [project(receipt, store)];
+      return [receipt];
     }, authorize);
   }
 

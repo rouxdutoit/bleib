@@ -387,7 +387,17 @@ export function validReceiptChain(receipts: readonly Receipt[], chain: ReceiptCh
 
 // A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go;
 // `sent_entries` lists the entries still in a message from which some were removed.
-export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[] };
+export type ReceiptActivity = Receipt & {
+  insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[];
+  // A v1 receipt whose text was removed is "redacted", not a failure; a pre-sync receipt carries the purge notice.
+  redaction?: { status: 'redacted'; reason?: 'purge' | 'owner'; at: string | null }; notice?: string;
+};
+// Extension display surfaces consume strings. Redacted placeholders are added only to their display rows.
+export type ActivityReceipt = ReceiptActivity & { content: string; purpose: string };
+export function displayActivityReceipt(receipt: ReceiptActivity): ActivityReceipt {
+  return { ...receipt, content: receipt.content ?? '', purpose: receipt.purpose ?? '' };
+}
+
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
   | { state: 'no_match'; constraints?: string[]; ruleOffer?: true }

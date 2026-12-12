@@ -11,6 +11,7 @@ import { unseal } from '../src/crypto.js';
 import type { Approval, Entry, Receipt } from '../src/domain.js';
 import { restoreBackupFile } from '../src/owner-files.js';
 import type { OwnerCommand } from '../src/owner-commands.js';
+import { preSyncPurgeNotice } from '../src/receipt-export.js';
 import { prepareKit, Store } from '../src/store.js';
 
 const passphrase = 'synthetic restore and export passphrase';
@@ -378,7 +379,8 @@ it('purges all versions and approval text after ten minutes while preserving rec
   await owner({ action: 'unlock', passphrase });
   await owner({ action: 'undo-delete', token: pending.token });
   await expect(owner({ action: 'entry', id: second.id })).resolves.toMatchObject({ body: 'Updated note still within its Undo window.' });
-  expect(await owner({ action: 'receipts' })).toEqual(receipts);
+  // The pre-sync receipt keeps every byte; Activity adds the stated limitation next to it, outside the hashed record.
+  expect(await owner({ action: 'receipts' })).toEqual((receipts as object[]).map(item => ({ ...item, notice: preSyncPurgeNotice })));
   expect(await owner({ action: 'verify-receipts' })).toMatchObject({ count: 1 });
 });
 
