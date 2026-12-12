@@ -2,7 +2,7 @@ import { byteLength } from './primitives.js';
 import * as z from 'zod';
 import { backupLimit } from './backup.js';
 import { kindSchema } from './request-schema.js';
-import { captureSlots, UserError, validReceiptChain } from './domain.js';
+import { captureSlots, isV1Receipt, UserError, v1Chains, validReceiptChain, type ReleaseReceipt, type V1Receipt } from './domain.js';
 import { maxMemoryBytes, splitMarkdown } from './memory.js';
 import { ruleMeta } from './working-rules.js';
 
@@ -12,7 +12,7 @@ const time = z.iso.datetime();
 const kindList = z.array(kindSchema).max(32);
 const entryRef = z.strictObject({ id, version: z.int().positive() });
 
-const entry = entryRef.extend({
+const entryFields = {
   title: z.string().min(1).max(120),
   kind: kindSchema,
   sensitive: z.boolean(),
@@ -33,10 +33,14 @@ const entry = entryRef.extend({
   captureAgentId: z.union([id, z.literal('owner')]).optional(),
   providerScope: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
   workingRule: ruleMeta.optional(),
-}).refine(({ id: entryId, version, file }) => {
+};
+const entryFile = ({ id: entryId, version, file }: { id: string; version: number; file: string }) => {
   const prefix = `${entryId}.${version}.`;
   return file.startsWith(prefix) && file.endsWith('.md.age') && id.safeParse(file.slice(prefix.length, -7)).success;
-});
+};
+const entry = entryRef.extend(entryFields).refine(entryFile);
+// v3: a memory keeps its stable logical ID across a restore.
+const entryV3 = entryRef.extend({ ...entryFields, memoryId: id.optional(), syncWithdrawn: z.boolean().optional() }).refine(entryFile);
 
 const proposal = z.strictObject({
   id, time, agent: z.string().min(1).max(100), agentId: id.optional(),
@@ -98,9 +102,10 @@ const sentReceipt = z.strictObject({ id, kept: z.array(z.number().int().min(0)).
 
 const markdown = z.string().min(1).max(backupLimit)
   .refine(text => byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
-export const backupVersion = 2 as const;
-const backup = z.strictObject({
-  formatVersion: z.literal(backupVersion).optional(),
+// The v2 format, exactly as bleib 0.10.0 reads it. It refuses a v3 backup, which is how 0.10.0 tells the owner the
+// backup is not one it can restore.
+const backupV2 = z.strictObject({
+  formatVersion: z.literal(2).optional(),
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
   serverReceipts: z.array(receipt).optional(),
@@ -109,7 +114,30 @@ const backup = z.strictObject({
   ruleLearning: z.array(ruleLearning).max(256).optional(),
 });
 
-export type BackupContents = z.infer<typeof backup>;
+// v3 adds bleib-sync/1 receipts on every chain (the local one too), their redactions and the scrubbed purged
+// tombstones, so a restored wallet keeps verifying them. The install ID is not in a backup: a restore is a new install.
+export const backupVersion = 3 as const;
+const v1Receipt = z.custom<V1Receipt>(value => typeof value === 'object' && value !== null && !Array.isArray(value) &&
+  'chain' in value && v1Chains.some(chain => chain === value.chain));
+const time64 = z.int().nonnegative().max(8.64e15);
+const backupV3 = z.strictObject({
+  // parseBackup reads a backup as v3 only when it says so; the type leaves it open for records built in memory.
+  formatVersion: z.literal(backupVersion).optional(),
+  entries: z.array(z.strictObject({ entry: entryV3, markdown })),
+  rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(z.union([receipt, v1Receipt])), privateKinds: kindList,
+  serverReceipts: z.array(receipt).optional(),
+  insertedBrowserReceipts: z.array(id).optional(),
+  sentBrowserReceipts: z.array(sentReceipt).optional(),
+  ruleLearning: z.array(ruleLearning).max(256).optional(),
+  receiptRedactions: z.array(z.strictObject({ id, reason: z.enum(['purge', 'owner']), time: time64.nullable() })).optional(),
+  tombstones: z.array(z.strictObject({ id, memory: id, entries: z.array(id), undoUntil: time64, author: id })).optional(),
+  restores: z.array(id).optional(),
+  purged: z.array(z.strictObject({ id, memory: digest, entries: z.array(digest).max(4096), undoUntil: time64, author: id,
+    time: time64.nullable() })).optional(),
+});
+
+export type BackupContents = z.infer<typeof backupV3>;
+export type BackupContentsV2 = z.infer<typeof backupV2>;
 
 function unique(ids: string[]) {
   return new Set(ids).size === ids.length;
@@ -126,20 +154,79 @@ function validHistory(entries: BackupContents['entries']) {
   return rooted.size === entries.length;
 }
 
-export function parseBackup(data: string): BackupContents {
+function validReferences(records: BackupContentsV2 | BackupContents) {
+  const prepared = new Set(records.receipts.filter(receipt => receipt.browser_write).map(receipt => receipt.receipt_id));
+  const inserted = records.insertedBrowserReceipts ?? [];
+  const sent = records.sentBrowserReceipts ?? [];
+  const sizes = new Map(records.receipts.map(receipt => [receipt.receipt_id, receipt.entries.length]));
+  return !(!unique(inserted) || inserted.some(id => !prepared.has(id)) ||
+    !unique(sent.map(item => item.id)) || sent.some(({ id, kept }) => !inserted.includes(id) || kept && !validKept(kept, sizes.get(id)!)) ||
+    !unique(records.entries.map(item => item.entry.id)) ||
+    !unique(records.rules.map(item => item.id)) ||
+    !unique(records.proposals.map(item => item.id)) ||
+    !validHistory(records.entries) || !unique([...records.receipts, ...(records.serverReceipts ?? [])].map(receipt => receipt.receipt_id)) ||
+    !validReceiptChain(records.receipts.filter(receipt => !isV1Receipt(receipt)) as ReleaseReceipt[], 'device') ||
+    !validReceiptChain(records.serverReceipts ?? [], 'server'));
+}
+
+/** Reads a v2 backup exactly as bleib 0.10.0 does. */
+export function parseBackupV2(data: string): BackupContentsV2 {
   try {
-    const records = backup.parse(JSON.parse(data));
-    const prepared = new Set(records.receipts.filter(receipt => receipt.browser_write).map(receipt => receipt.receipt_id));
-    const inserted = records.insertedBrowserReceipts ?? [];
-    const sent = records.sentBrowserReceipts ?? [];
-    const sizes = new Map(records.receipts.map(receipt => [receipt.receipt_id, receipt.entries.length]));
-    if (!unique(inserted) || inserted.some(id => !prepared.has(id)) ||
-        !unique(sent.map(item => item.id)) || sent.some(({ id, kept }) => !inserted.includes(id) || kept && !validKept(kept, sizes.get(id)!)) ||
-        !unique(records.entries.map(item => item.entry.id)) ||
-        !unique(records.rules.map(item => item.id)) ||
-        !unique(records.proposals.map(item => item.id)) ||
-        !validHistory(records.entries) || !unique([...records.receipts, ...(records.serverReceipts ?? [])].map(receipt => receipt.receipt_id)) ||
-        !validReceiptChain(records.receipts, 'device') || !validReceiptChain(records.serverReceipts ?? [], 'server')) throw new Error('Invalid backup references');
+    const records = backupV2.parse(JSON.parse(data));
+    if (!validReferences(records)) throw new Error('Invalid backup references');
+    return records;
+  } catch {
+    throw new UserError('This backup contains invalid bleib data.');
+  }
+}
+
+// Every v1 (origin, chain) verifies whole from index 1, after the release chain it closed.
+function validV1Chains(receipts: BackupContents['receipts']) {
+  const first = receipts.findIndex(isV1Receipt);
+  if (first >= 0 && receipts.slice(first).some(receipt => !isV1Receipt(receipt))) return false;
+  const chains = new Map<string, V1Receipt[]>();
+  for (const receipt of receipts) {
+    if (!isV1Receipt(receipt)) continue;
+    const key = receipt.origin + ' ' + receipt.chain;
+    const items = chains.get(key);
+    if (items) items.push(receipt);
+    else chains.set(key, [receipt]);
+  }
+  return [...chains.values()].every(chain => validReceiptChain(chain, chain[0]!.chain, null, undefined, chain[0]!.origin));
+}
+
+/** Reads a v2 or v3 backup. A v2 backup's receipts restore as the local pre-sync chain. */
+export function parseBackup(data: string): BackupContents {
+  let version: unknown;
+  try {
+    const value: unknown = JSON.parse(data);
+    version = typeof value === 'object' && value !== null ? (value as { formatVersion?: unknown }).formatVersion : undefined;
+  } catch {
+    throw new UserError('This backup contains invalid bleib data.');
+  }
+  if (typeof version === 'number' && Number.isSafeInteger(version) && version > backupVersion) {
+    throw new UserError('This backup was made by a newer bleib. Update bleib, then restore it.');
+  }
+  if (version !== backupVersion) {
+    // A v2 backup holds release receipts only, and its records are v3 records without the v3 additions.
+    const { formatVersion: _version, ...records } = parseBackupV2(data);
+    void _version;
+    return records;
+  }
+  try {
+    const records = backupV3.parse(JSON.parse(data));
+    const before = new Set([...records.receipts.filter(receipt => !isV1Receipt(receipt)), ...records.serverReceipts ?? []]
+      .map(receipt => receipt.receipt_id));
+    const tombstones = new Set((records.tombstones ?? []).map(item => item.id));
+    const purged = records.purged ?? [];
+    const restores = records.restores ?? [];
+    const redactions = records.receiptRedactions ?? [];
+    if (!validReferences(records) || !validV1Chains(records.receipts) ||
+        !unique(redactions.map(item => item.id)) || redactions.some(item => before.has(item.id)) ||
+        !unique(purged.map(item => item.id)) || purged.some(item => tombstones.has(item.id)) ||
+        tombstones.size !== (records.tombstones?.length ?? 0) || !unique(restores) || restores.some(id => !tombstones.has(id))) {
+      throw new Error('Invalid backup references');
+    }
     return records;
   } catch {
     throw new UserError('This backup contains invalid bleib data.');

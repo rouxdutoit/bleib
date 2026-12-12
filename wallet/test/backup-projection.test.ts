@@ -73,9 +73,9 @@ it('rehearses and writes the projected entries, and leaves the stored entries as
   try {
     const contents = parseBackup(await openBackup(store.key, await store.backup()));
     const byId = new Map(contents.entries.map(item => [item.entry.id, item]));
-    expect(byId.get(plain.id)).toEqual({ entry: { ...plain, file: `${plain.id}.1.${plain.file}` },
+    expect(byId.get(plain.id)).toEqual({ entry: { ...plain, memoryId: plain.id, file: `${plain.id}.1.${plain.file}` },
       markdown: 'Synthetic note about a moon map.' });
-    expect(byId.get(inbox.id)).toEqual({ entry: { ...inbox, file: `${inbox.id}.2.${inbox.file}`, sourceId: sha256(inbox.sourceId!) },
+    expect(byId.get(inbox.id)).toEqual({ entry: { ...inbox, memoryId: inbox.id, file: `${inbox.id}.2.${inbox.file}`, sourceId: sha256(inbox.sourceId!) },
       markdown: 'Synthetic note about a tide table.' });
     expect(store.entries.get(plain.id)).toEqual({ ...plain, memoryId: plain.id });
     expect(store.entries.get(inbox.id)).toEqual({ ...inbox, memoryId: inbox.id });

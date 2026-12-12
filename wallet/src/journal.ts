@@ -343,13 +343,18 @@ export abstract class JournalStore {
   }
 
   protected async restoreContents(ciphertext: Uint8Array) {
-    const { entries, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
+    const { entries, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning,
+      receiptRedactions, tombstones, restores, purged } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
       // A restored backup cannot grant authority to a connected app.
       restored.push(await this.putEntry(backupEntryRestrictions(entry), markdown));
     }
-    await this.commit({ entries: restored, receipts, serverReceipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
+    // A restore is a new install: restored v1 chains keep their origin and stay closed, and v2 receipts stay the local
+    // pre-sync chain. Neither is ever eligible to sync from here.
+    await this.commit({ installId: this.localInstall, entries: restored, receipts, serverReceipts, proposals, privateKinds,
+      rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning, tombstones, restores,
+      ...(purged?.length ? { purged } : {}), ...(receiptRedactions?.length ? { receiptRedactions } : {}) });
   }
 
   /**
@@ -367,19 +372,22 @@ export abstract class JournalStore {
     const entries = await Promise.all([...history].map(async id => {
       const entry = this.entries.get(id)!;
       const markdown = await this.readEntry(entry);
-      const portable = this.projectBackupEntry(entry);
-      const { memoryId, syncWithdrawn, ...release } = portable;
-      void memoryId;
-      void syncWithdrawn;
-      return { entry: release, markdown };
+      return { entry: this.projectBackupEntry(entry), markdown };
     }));
-    // A v2 backup holds release receipts only; RestoreRehearsal refuses any other record before the backup is used.
-    const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()] as BackupContents['receipts'], rules: [...this.rules.values()],
+    // Every chain goes into the backup, the local one too. RestoreRehearsal refuses any record it cannot restore.
+    const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
-    if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()] as BackupContents['receipts'];
+    if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()] as NonNullable<BackupContents['serverReceipts']>;
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
     if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
     if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
+    if (this.#redactions.size) data.receiptRedactions = [...this.#redactions].map(([id, redaction]) => ({ id, ...redaction }));
+    if (this.tombstones.size) {
+      data.tombstones = [...this.tombstones.values()].map(({ id, memory, entries, undoUntil, author }) =>
+        ({ id, memory, entries, undoUntil, author }));
+      data.restores = [...this.tombstones.values()].filter(item => item.restored).map(item => item.id);
+    }
+    if (this.#purged.size) data.purged = [...this.#purged.values()];
     const ciphertext = await createBackup(this.identity, this.recipient, JSON.stringify(data));
     await RestoreRehearsal.verify(this.identity, this.recipient, ciphertext, data);
     return ciphertext;
@@ -777,7 +785,10 @@ class RestoreRehearsal extends JournalStore {
           rehearsal.serverReceipts.size !== (data.serverReceipts?.length ?? 0) ||
           rehearsal.sentBrowserReceipts.size !== (data.sentBrowserReceipts?.length ?? 0) ||
           rehearsal.proposals.size !== data.proposals.length || rehearsal.rules.size !== data.rules.length ||
-          rehearsal.privateKinds.size !== data.privateKinds.length) throw new Error('Restore rehearsal lost records');
+          rehearsal.privateKinds.size !== data.privateKinds.length ||
+          (data.receiptRedactions ?? []).some(item => !rehearsal.redaction(item.id)) ||
+          rehearsal.tombstones.size !== (data.tombstones?.length ?? 0) ||
+          rehearsal.purgedTombstones().length !== (data.purged?.length ?? 0)) throw new Error('Restore rehearsal lost records');
     } catch {
       throw new UserError(unverifiedBackup);
     } finally {

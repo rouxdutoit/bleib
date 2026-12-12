@@ -162,7 +162,7 @@ it('keeps companion entry metadata unchanged in a portable backup by default', a
       kind: 'preferences', sensitive: false, sourceId: 'a'.repeat(64) }, markdown);
     await source.commit({ entries: [entry] });
     const contents = parseBackup(await openBackup(await recoveryKey(), await source.backup()));
-    expect(contents.entries).toEqual([{ entry, markdown }]);
+    expect(contents.entries).toEqual([{ entry: { ...entry, memoryId: entry.id }, markdown }]);
   } finally {
     source.close();
   }

@@ -44,7 +44,7 @@ export async function mergeBackup(store: JournalStore, contents: BackupContents,
     const copy = formatMemory(body, metadata, { id, title: entry.title, kind: entry.kind, sensitive, updated: time,
       created: typeof metadata.recorded_at === 'string' ? metadata.recorded_at : time });
     entries.push(await store.putEntry({ ...backupEntryRestrictions(entry), id, version: 1, sensitive, alwaysAdd: undefined,
-      sourceId: undefined, captureAgentId: undefined, automaticCapture: undefined }, copy));
+      sourceId: undefined, captureAgentId: undefined, automaticCapture: undefined, memoryId: undefined }, copy));
   }
   if (entries.length) await store.commit({ entries });
   return entries;
