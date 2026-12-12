@@ -84,7 +84,7 @@ In a list grouped by kind, the heading supplies the category. The row shows its 
 
 Each row has a bare 18 px symbol frame, leading label and optional trailing accessory. At desktop widths the row inset is 16 px and the glyph-to-label gap is 12 px. The separator starts at 46 px from the group edge, aligned to the label. The 12/15 semibold heading sits above the rounded group. These are derived values. Suggestions and Chat access use one primary action in a sheet. Completion is shown after a successful action. [Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables), [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets).
 
-Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menus use a checkmark for the stored choice and tint only the hovered or keyboard-active row. Commands are text-led with no leading symbols, as macOS 27 hides menu item icons by default; key equivalents sit trailing in 12/15. Reduced appearance settings continue to use the shared palette or the browser’s system highlight in forced-colours mode. [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars), [Menus](https://developer.apple.com/design/human-interface-guidelines/menus).
+Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menus use a checkmark for the stored choice, a subtle fill for hover and an inverted ink-and-cell fill for keyboard focus that contrasts at least 3:1 with the menu surface. Commands are text-led with no leading symbols, as macOS 27 hides menu item icons by default; key equivalents sit trailing in 12/15. Reduced appearance settings continue to use the shared palette or the browser’s system highlight in forced-colours mode. [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars), [Menus](https://developer.apple.com/design/human-interface-guidelines/menus).
 
 | Meaning | Material Symbols Rounded glyph |
 | --- | --- |
@@ -229,6 +229,8 @@ The lock card's passphrase field shows Caps Lock's symbol in its trailing edge w
 
 Memory-card pills use a 12 rem overall cap, with CSS ellipsis on the label alone and fixed symbols and removal circles. The label's own button reveals the untouched fact on hover, focus or tap, while × stays a separate sibling. This composes the existing card, `pageLabel` and native hint Popover with the existing positioned fallback; no additional library is needed. The hint uses generated text on AI pages, remains hoverable, keeps focus where it was and closes on Escape, scroll, resize or removal. `test/pill-preview.mjs` checks EN/DE, both themes, phone/desktop caps, keyboard/touch, accessibility, exact sharing and the closed-root page-search boundary. The private ask's frame is unchanged.
 
+Private pills reserve the same 12 rem width regardless of their words. Inside the sealed frame, a label that cannot fit in full becomes its localized category; the existing hint retains the exact words. This preserves the frame's word-independent geometry and avoids cutting a word in half. The gallery shows the width token and the Private pill specimens.
+
 
 ## 1 December · Composer attachment after Return
 
@@ -238,3 +240,7 @@ A chat card stays anchored to the message field it affects, following the [Popov
 ## 2 December · Neutral-glass merge on the 0.9.11 journeys
 
 Port the exact approved pilot tokens, solid/translucent material fallbacks, monochrome marks, accent choices and subdued borderless import summary onto the current components. Preserve the two-line header, 36 px tile, wrapping capped pills and full preview, full composer width and exact 8 px gap, native passphrase/recovery field fixes and keyboard cancellation. Compact automatic feedback composes the current full card rather than replacing its receipt/Undo or sharing authority. Private details retain the sealed extension-origin frame, fixed geometry, click guards and explicit fresh Share consent; their neutral health treatment is supplemental to the lock/category and approval wording. New libraries are unnecessary: CSS tokens, the existing card primitives and the approved appearance observer provide this merge. Private approvals use a solid neutral surface so Chrome can verify that the Share button is visible. The frame follows the browser colour scheme for its controls and mark. Generated tokens are refreshed from `design.css`.
+
+In dark appearance, the existing health pill uses the dark cell fill and the corresponding light ink. The gallery's colour swatches show both appearances; the lock and label continue to identify the detail.
+
+The import reveal leads with one localized hero figure. Its smaller caption names the kinds without numerals, and its accessible description spells out the counts by kind. The sheet, provider mark, review list and founder's closing line carry the moment without a second visual copy of the total.

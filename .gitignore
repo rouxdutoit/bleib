@@ -4,3 +4,6 @@ node_modules/
 .env*
 bleib.zip
 _archive/
+
+# Test screenshots are regenerated on every run; never commit them.
+extension/test/artifacts/

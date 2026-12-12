@@ -1751,7 +1751,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // says where to change it instead, in English and German (J39 review): about 0.3 KB more.
     // The appointment concept and its German compound forms add under 256 bytes to the shared lexical index.
     // J69b adds the Suggestions switch and exclusion rows, plus receipt disposition copy in both locales.
-    for (const [file, maximum] of [['owner.js', 669 * 1024 + 256], ['background.js', 900 * 1024]]) {
+    // The full-width Activity overview, shared Back/disclosure controls and native EN/DE import copy add under 2 KB.
+    for (const [file, maximum] of [['owner.js', 671 * 1024 + 256], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2172,7 +2173,8 @@ test('tips and status lines that name a place open it in one click', async () =>
   assert.equal(placeRoute('defaults'), 'settings/defaults');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
   assert.equal(placeRoute('working-rules'), 'your/working-rules');
-  for (const place of ['', 'settings', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
+  assert.equal(placeRoute('settings'), 'settings');
+  for (const place of ['', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
   assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
   const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full']) {
@@ -2186,6 +2188,16 @@ test('tips and status lines that name a place open it in one click', async () =>
   assert.equal(placeRoute(statuses.statusPlace('week_shared').values.place), 'receipts');
   assert.equal(placeRoute(statuses.statusPlace('review_waiting').values.place), 'review');
   assert.doesNotMatch(statuses.copy.week(1, 2, 'sensitive'), /receipts|Belegen/iu);
+});
+
+test('import summaries omit zero counts in English and German', async () => {
+  const { english, deutsch } = await bundle('owner-copy');
+  assert.equal(english.undoImportButton, 'Undo Import');
+  assert.equal(deutsch.undoImportButton, 'Import widerrufen');
+  const counts = { found: 1, kept: 0, sensitive: 1, merged: 0 };
+  assert.equal(english.exportSummary('Claude', counts), 'Found 1 memory from Claude: 1 private memory to review');
+  assert.equal(deutsch.exportSummary('Claude', counts), '1 Erinnerung aus Claude gefunden: 1 private Erinnerung zur Prüfung');
+  for (const copy of [english, deutsch]) assert.doesNotMatch(copy.exportSummary('Claude', { found: 0, kept: 0, sensitive: 0, merged: 0 }), /\b0\b/u);
 });
 
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
@@ -2510,7 +2522,13 @@ test('the store builds never mention a desktop app or Touch ID', async () => {
 // The reveal after an import (founder, 28 Nov): its count says singular and plural correctly in both languages and
 // leaves out a part that is zero; its title, line and primary name the AI, with the right possessive.
 test('the import reveal counts what came in and names the AI in English and German', async () => {
-  const { possessive, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  const { possessive, revealCaption, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  assert.equal(revealCaption('en', 1, 0), 'memory');
+  assert.equal(revealCaption('en', 3, 1, 2), 'memories, preference · some already in your bleib');
+  assert.equal(revealCaption('en', 0, 1, 1), 'preference · already in your bleib');
+  assert.equal(revealCaption('de', 2, 1, 2), 'Erinnerungen, Vorliebe · teilweise schon in deinem bleib');
+  assert.equal(revealCaption('de', 1, 0, 1), 'Erinnerung · schon in deinem bleib');
+  assert.equal(revealCaption('en', 0, 0), '');
   assert.equal(revealCount('en', 47, 12), '47 memories, 12 preferences');
   assert.equal(revealCount('en', 1, 1), '1 memory, 1 preference');
   assert.equal(revealCount('en', 2, 0), '2 memories');

@@ -5,6 +5,7 @@ import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
+import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
@@ -14,7 +15,7 @@ import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, kindSymbol, p
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { showAlert } from './ui/dialog';
-import { chevron, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, disclosure, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
 import { providers, sites, type Site } from './providers';
@@ -120,14 +121,16 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'request-purpose');
     task.dir = 'auto';
     reason.append(task, element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare, 'secondary'));
-    const details = element('details', '', 'sharing-details');
     const extra = element('div', '', 'stack');
     extra.append(element('p', copy.sharingPrivacy), ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
-    details.append(element('summary', view.language === 'de' ? 'Was privat bleibt' : 'What stays private'), extra);
+    const details = disclosure(view.language === 'de' ? 'Was privat bleibt' : 'What stays private', extra);
+    details.classList.add('sharing-details');
     return { body: [reason, description([[copy.where, destinationLabel(view, item.destination)]]),
       element('h3', copy.shareDetails), preview, badge, details, ...(proof?.controls ?? []), output], primary: allow, cancel: deny };
   }, copy.close);
   shell.classList.add('sharing-dialog', 'alert-panel', 'alert-wide');
+  const safe = shell.querySelector<HTMLButtonElement>('.sheet-actions button');
+  if (safe) focusQuietly(safe);
   shell.classList.toggle('sharing-proof', isPrivate);
   markPrivateApproval(shell, item);
   shell.querySelector('.sheet-header')?.prepend(approvalTile(item));
@@ -379,7 +382,7 @@ export async function ais(view: OwnerView) {
   if (!agents.length) rows.append(placeholderRow(copy.noAIs));
   const connected = rowList(copy.connectedAIs, rows);
   // What stays private and what an AI may keep is said once, under the AIs it is about.
-  connected.append(groupFooter(copy.alwaysAsk + ' ' + copy.providerMayKeep));
+  connected.append(groupFooter(copy.alwaysAsk), groupFooter(copy.providerMayKeep));
   stage.append(connected);
   if (!desktop) stage.append(...await connectApps(view, agents), ...await appRulesGroup(view));
   if (grants.length) {
@@ -429,7 +432,7 @@ async function alwaysAdd(view: OwnerView) {
         if (!view.report(result, output)) control.checked = !enabled;
         control.disabled = false;
       });
-      rows.append(rowContent(element('div'), ownerIcon(kindSymbol(entry.kind)), textPair(entry.title), switchField(entry.title, control, false)), output);
+      rows.append(rowContent(element('div'), ownerIcon(kindSymbol(memoryCategory(entry))), textPair(entry.title), switchField(entry.title, control, false)), output);
     }
   });
 }

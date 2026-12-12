@@ -931,7 +931,8 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const url = new URL(sender.url);
   const base = new URL(chrome.runtime.getURL('/'));
   const owned = url.protocol === base.protocol && url.host === base.host && (sender.frameId ?? 0) === 0;
-  const options = owned && url.pathname === '/options.html';
+  const optionsEntry = owned && url.pathname === '/options.html';
+  const options = owned && Boolean(FIXTURE_ORIGIN) && url.pathname === '/fixture-options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
   const startOver = ownerTab && message.action === 'vault-start-over' && message.confirmed === true;
@@ -948,6 +949,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return ownerTab && message.action === 'vault-status' ? { state: 'owner_ok', value: { phase: 'erasing', unlocked: false } }
       : reply('erase_pending');
   }
+  if (optionsEntry) return message.action === 'open-place' && message.place === 'settings' ? openPlace('settings') : reply('denied');
   if (ownerTab && message.action === 'protection-defer') {
     await vault.deferProtection();
     return reply('owner_ok');
@@ -1112,7 +1114,7 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
   if (!message || !fromExtension(sender) || sender.tab?.incognito || (sender.frameId ?? 0) !== 0 || !sender.url) return;
   const page = sender.url.split('#')[0]?.split('?')[0];
   const owns = page === chrome.runtime.getURL('owner.html') && sender.tab?.id !== undefined;
-  const options = page === chrome.runtime.getURL('options.html');
+  const options = Boolean(FIXTURE_ORIGIN) && page === chrome.runtime.getURL('fixture-options.html');
   if ((owns || options) && message.action === 'provider-remove') invalidateReleases();
   if ((owns || options) && message.action === 'consent-withdraw') {
     invalidateReleases();

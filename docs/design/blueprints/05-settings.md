@@ -8,6 +8,8 @@ Use macOS 27 System Settings’ sidebar and right-pane drill-down, Touch ID & Pa
 
 Use the 56 px owner band, leading Back 32×32 then 17/22 700 pane title on details. Keep Settings highlighted and use route history. Align groups 24 px below the toolbar in one column centred in the pane, as System Settings centres its content: max `--settings-width` 672, at least the 32 px window gutter each side. Existing `rowList`, `formGroup`, `rowContent`, `textPair` and `detailHeading`. Group labels 12/15 600, 8 px above container, 16 px between groups. Use `--owner-group`, 12 px corners, 1 px inset dividers aligned to the next row’s label, 16 px row insets and 12 px accessory gap. One line minimum 40, two lines 48, wrapping as needed. 18 px source glyph, 13/16 600 leading labels, 13/16 regular values, 12/15 help, and 14 px trailing chevron with 32 px hit target on navigation rows. Row-local secondary command buttons use the shared 32 px form control. Keep the 36 px approved capsule (Mac large size) for a deliberate footer decision.
 
+The browser's Extension options command opens this Settings destination in the bleib owner window. Chat Access and Switch Off Their Memory remain in their Settings panes; there is no separate options interface.
+
 Overview in this order:
 
 | Group | Rows in order |

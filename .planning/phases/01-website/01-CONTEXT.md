@@ -61,7 +61,7 @@ It replaces the parked October site currently at bleib.pages.dev. Requirements: 
 - **Colours:**
   - paper `#F3EFE7`, cards `#FFFFFF`, tray `#ECE7DD`;
   - ink `#15120F`, with muted ink at 62% and faint at 42%;
-  - bleib gold `#F6E79A` only as a highlight or tint background, never as text on light;
+  - (retired 2 Dec 2026: the gold highlight is gone; the site uses the neutral-glass palette, see `docs/site-spec.md`);
   - deep olive `#5C4B00` for small accent text, only where it reaches AA;
   - primary buttons ink with white text.
 - **Type:** Inter variable (OFL, from the archive's `dist/fonts`).

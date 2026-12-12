@@ -78,11 +78,22 @@ export async function checkSheets(browser, url) {
     await step.getByRole('button', { name: 'Save to bleib', exact: true }).click();
     const reveal = page.getByRole('dialog', { name: 'This is what ChatGPT kept about you.' });
     await reveal.waitFor();
-    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), '2 memories');
+    assert.equal(await reveal.locator('.reveal-figure').textContent(), '2');
+    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), 'memories');
+    assert.equal(await reveal.locator('.sheet-accessible-description').textContent(), '2 memories');
     assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now they’re yours.');
     assert.deepEqual((await reveal.locator('.sheet-actions > *').allTextContents()), ['Leave ChatGPT’s Memory On', 'Switch Off ChatGPT’s Memory']);
     assert.equal(await focusedName(page), 'Switch Off ChatGPT’s Memory', 'the next step focuses its primary');
     assert.deepEqual(await page.evaluate(revealIssues), [], 'the next step’s measured geometry');
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert.ok(await reveal.locator('.sheet-actions').evaluate(footer => {
+      const bounds = footer.getBoundingClientRect();
+      const controls = [...footer.children];
+      const boxes = controls.map(control => control.getBoundingClientRect());
+      return controls.length === 2 && controls.at(-1).classList.contains('primary') && boxes.every((box, index) =>
+        Math.abs(box.width - bounds.width) < 1 && (index === 0 || box.top >= boxes[index - 1].bottom));
+    }), 'the narrow reveal keeps full-width actions in reading order');
+    await page.setViewportSize({ width: 1280, height: 800 });
     await reveal.getByRole('button', { name: 'Undo Import', exact: true }).click();
     await step.waitFor();
     assert.equal(await step.innerHTML(), before, 'Undo steps back to the sheet as it was');

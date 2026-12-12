@@ -105,7 +105,10 @@ export function componentBounds(surface = document.body) {
     }
   }
   for (const heading of surface.querySelectorAll('h1, .owner-logo')) {
-    if (heading.textContent.trim() === 'bleib') issues.push('Use the outlined bleib lockup for brand headings');
+    // The toolbar popup has the compact mark and wordmark specified by blueprint 09; popupMetrics checks their size.
+    if (heading.textContent.trim() === 'bleib' && !heading.matches('.popup .popup-header > .module-title')) {
+      issues.push('Use the outlined bleib lockup for brand headings');
+    }
     const lockup = heading.querySelector('.brand-lockup');
     if (lockup && (lockup.getAttribute('aria-label') !== 'bleib' || lockup.querySelector('text') || lockup.querySelectorAll('path').length !== 6)) {
       issues.push('The bleib lockup must use the accessible outlined brand asset');

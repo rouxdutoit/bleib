@@ -33,6 +33,18 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
   return element(tag, text, className);
 }
 
+// Measure only inside the sealed frame. The outer pill keeps its fixed width regardless of these words.
+function fitPrivateLabel(root: HTMLElement, pill: HTMLElement, label: HTMLElement, full: string, category: string) {
+  const observer = new ResizeObserver(() => {
+    if (!pill.isConnected) { observer.disconnect(); return; }
+    label.textContent = full;
+    if (label.scrollWidth > label.clientWidth) label.textContent = category;
+    label.closest('button')?.setAttribute('aria-label', label.textContent);
+  });
+  observer.observe(root);
+  observer.observe(pill);
+}
+
 export type Notice = { root: HTMLElement; share: HTMLButtonElement; removes: Map<number, HTMLButtonElement> };
 
 // The notice itself. `replica` leaves out every Private detail's category and words and every control's action: it is
@@ -73,8 +85,10 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     const symbol = materialSymbol(item.private ? 'lock' : label.symbol);
     symbol.classList.add('symbol');
     const name = category ? `${category}: ${item.text}` : item.text;
-    pill.append(symbol, node('span', item.private ? 'private-words' : 'private-label', label.text));
+    const words = node('span', item.private ? 'private-words' : 'private-label', label.text);
+    pill.append(symbol, words);
     if (!replica) pillPreview(pill, name);
+    if (category) fitPrivateLabel(root, pill, words, label.text, category);
     const remove = node('button', 'notice-x pill-remove');
     remove.type = 'button';
     remove.append(crossGlyph());

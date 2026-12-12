@@ -16,6 +16,10 @@ import { checkSheets } from './sheets.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
+const languages = process.env.BLEIB_GALLERY_LANGUAGE ? [process.env.BLEIB_GALLERY_LANGUAGE] : ['en', 'de'];
+const appearances = process.env.BLEIB_GALLERY_APPEARANCE ? [process.env.BLEIB_GALLERY_APPEARANCE] : ['light', 'dark'];
+assert.ok(languages.every(language => ['en', 'de'].includes(language)));
+assert.ok(appearances.every(appearance => ['light', 'dark'].includes(appearance)));
 await checkStyleOwnership();
 await checkTokenDocs();
 await checkDesignRules();
@@ -46,7 +50,8 @@ async function checkPillPalette(page) {
 }
 
 try {
-  for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
+  for (const language of languages) for (const colorScheme of appearances) for (const [width, height] of reviewSizes) {
+    console.log(`Checking gallery ${language} ${colorScheme} ${width}px`);
     const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
@@ -139,7 +144,7 @@ try {
       assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
       assert.deepEqual(await primary.boundingBox(), before);
       await page.mouse.up();
-      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the tick, then comes back.
       const copy = page.getByRole('button', { name: 'Copy', exact: true });
       assert.equal(await copy.getAttribute('title'), 'Copy');
       assert.equal((await copy.boundingBox()).height, 32);
@@ -214,6 +219,25 @@ try {
     await page.screenshot({ path: file.replace(/\.png$/u, '-menu.png'), fullPage: true });
     await page.keyboard.press(language === 'en' ? 'T' : 'R');
     assert.equal(await page.locator('[role=menuitemradio]:focus').innerText(), language === 'en' ? 'Travel' : 'Reisen');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    const unavailable = page.getByRole('menuitem', { name: language === 'en' ? 'Unavailable' : 'Nicht verfügbar', exact: true });
+    assert.equal(await unavailable.evaluate(item => item === document.activeElement && item.getAttribute('aria-disabled') === 'true'), true);
+    assert.equal(await unavailable.evaluate(item => {
+      const detail = document.createElement('span');
+      detail.className = 'menu-detail';
+      item.append(detail);
+      const matches = getComputedStyle(detail).color === getComputedStyle(item).color;
+      detail.remove();
+      return matches;
+    }), true, 'a focused unavailable item keeps its details legible');
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'focused unavailable gallery menu item');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-menu-unavailable.png'), fullPage: true });
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getByRole('menu').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await menu.evaluate(item => item === document.activeElement), true);
     await menu.press('Shift+F10');

@@ -520,7 +520,8 @@ async function a2(session) {
     assert.doesNotMatch(await reveal.locator('.import-reveal-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
   // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
-  await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
+  assert.equal(await reveal.locator('.reveal-figure').textContent(), '6');
+  assert.equal(await reveal.locator('.sheet-accessible-description').textContent(), '5 memories, 1 preference');
   // Loop 5 security P1-1: opening the reveal saves nothing; the person's choice does.
   await delay(3000);
   assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
@@ -944,7 +945,8 @@ async function c13({ owner, base }) {
   await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');
   // With chat access off, switching one AI on turns chat access back on for it, in one step.
   await main.click();
-  await waitFor(async () => !await main.isChecked(), 'C P1-13: the main switch does not turn off');
+  await waitFor(async () => !await main.isChecked() && !await main.isDisabled() && !await site('Gemini').isChecked(),
+    'C P1-13: chat access and Gemini do not turn off');
   await owner.evaluate(() => { chrome.permissions.request = async () => true; });
   await site('Gemini').click();
   await waitFor(async () => await main.isChecked() && await site('Gemini').isChecked(), 'C P1-13: switching an AI on leaves chat access off');
@@ -1043,11 +1045,31 @@ async function p19({ owner, context, base }) {
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   await ai.close();
+  const saved = await chat(context, 'chatgpt');
+  await saved.getByRole('textbox', { name: 'Message' }).click();
+  await saved.keyboard.type('I like green tea in the morning.', { delay: 15 });
+  await saved.locator('#provider-send').click();
+  await saved.close();
   await owner.reload();
   await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  await owner.locator('.recent-chat-saves .owner-cell').first().waitFor();
+  const alignedInsets = () => owner.evaluate(() => {
+    const widget = document.querySelector('.weekly-widget');
+    const rows = document.querySelector('.recent-chat-saves .group-rows');
+    const heading = widget.querySelector('.widget-heading');
+    const text = rows.querySelector('.owner-cell .cell-copy');
+    return Math.abs((heading.getBoundingClientRect().left - widget.getBoundingClientRect().left) -
+      (text.getBoundingClientRect().left - rows.getBoundingClientRect().left)) < .5;
+  });
+  assert.ok(await alignedInsets(), 'Activity summary and recently saved rows use the same inset');
   const weekly = owner.locator('.weekly-widget');
-  await weekly.getByText('AI websites could read content from 1 draft insertion.', { exact: true }).waitFor();
+  await weekly.getByText('bleib added details to a draft. The AI website could read them.', { exact: true }).waitFor();
   assert.equal(await weekly.locator('.weekly-total').count(), 0, 'an unsent insertion appears in the sent total');
+  assert.ok(await weekly.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const list = document.querySelector('.activity-inspector .split-list').getBoundingClientRect();
+    return box.width > list.width && box.left < list.right;
+  }), 'the weekly summary spans the Activity pane instead of the list column');
   const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
     const box = item.getBoundingClientRect();
     return [box.height, box.y + box.height / 2];
@@ -1061,13 +1083,34 @@ async function p19({ owner, context, base }) {
   // in it names the filter.
   const groups = await owner.locator('.activity-inspector .split-list .grouped-list').evaluateAll(nodes => nodes.map(node =>
     [node.querySelector('.group-heading')?.textContent, [...node.querySelectorAll('.memory-choice .secondary')].map(line => line.textContent)]));
-  assert.deepEqual(groups.map(([heading]) => heading), ['Not Sent'], 'an unsent draft is not folded under Not Sent: ' + JSON.stringify(groups));
+  assert.deepEqual(groups.map(([heading]) => heading), ['Not sent'], 'an unsent draft is not folded under Not sent: ' + JSON.stringify(groups));
   assert.ok(groups[0][1].every(line => !/Not sent/u.test(line)), 'a Not Sent row repeats it: ' + groups[0][1].join(' | '));
   await owner.locator('.receipt-filters .menu-trigger').nth(1).click();
   await owner.getByRole('menuitemradio', { name: 'Money', exact: true }).click();
   await owner.locator('.activity-inspector .empty-state').getByText('No receipts for Money.', { exact: true }).waitFor();
   await owner.locator('.activity-inspector .empty-state').getByRole('button', { name: 'Clear Filters', exact: true }).click();
   await owner.locator('.activity-inspector .memory-choice').first().waitFor();
+  // A compact receipt is a drill-down: its overview and filters return when Back returns to the list.
+  await owner.setViewportSize({ width: 360, height: 800 });
+  await owner.reload();
+  const overview = owner.locator('.activity-overview');
+  const filters = owner.locator('.receipt-filters');
+  await owner.locator('.activity-inspector .memory-choice').first().waitFor();
+  assert.equal(await overview.isVisible(), true);
+  assert.equal(await filters.isVisible(), true);
+  await owner.locator('.recent-chat-saves .owner-cell').first().waitFor();
+  assert.ok(await alignedInsets(), 'compact Activity cards use the same text inset');
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  await owner.locator('.activity-inspector .receipt-card').waitFor();
+  assert.equal(await overview.isHidden(), true, 'compact receipt detail must not be crowded by the overview');
+  assert.equal(await filters.isHidden(), true, 'compact receipt detail must not be crowded by the filters');
+  await shot(owner, 'activity-compact-detail');
+  await owner.getByRole('button', { name: 'Back to receipts', exact: true }).click();
+  assert.equal(await overview.isVisible(), true, 'Back restores the activity overview');
+  assert.equal(await filters.isVisible(), true, 'Back restores the activity filters');
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  assert.equal(await overview.isVisible(), true, 'desktop detail keeps the activity overview');
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
@@ -1241,6 +1284,22 @@ async function relevance(locale, { context, owner }) {
   const activity = await context.newPage();
   await activity.goto(new URL('/owner.html#receipts', owner.url()).href);
   await activity.locator('.recent-chat-saves').getByText(de ? 'Ich trinke morgens gern grünen Tee.' : 'I like green tea in the morning.', { exact: true }).waitFor();
+  const recent = activity.locator('.recent-chat-saves');
+  assert.equal(await recent.locator('.group-heading').textContent(), de ? 'Kürzlich gespeichert' : 'Recently saved');
+  assert.ok(await recent.locator('.group-rows > li > .owner-cell').count() >= 1, 'recent saves use grouped rows');
+  const geometry = await recent.evaluate(node => {
+    const group = node.querySelector('.group-rows');
+    const row = node.querySelector('.owner-cell');
+    return { inset: node.getBoundingClientRect().left, height: row.getBoundingClientRect().height,
+      radius: getComputedStyle(group).borderRadius, fill: getComputedStyle(group).backgroundColor };
+  });
+  assert.ok(geometry.inset >= 16 && geometry.height >= 48 && geometry.radius === '12px' && geometry.fill !== 'rgba(0, 0, 0, 0)',
+    `recent saves need an inset and a grouped row: ${JSON.stringify(geometry)}`);
+  if (shots) for (const width of [360, 1280]) for (const color of ['light', 'dark']) {
+    await activity.setViewportSize({ width, height: 800 });
+    await activity.emulateMedia({ colorScheme: color });
+    await shot(activity, `${locale}-${color}-recent-saves-${width}`);
+  }
   assert.equal(await tea.locator('aside .chat-saved').count(), 0);
   await activity.close();
   await tea.close();
@@ -1263,8 +1322,7 @@ async function relevance(locale, { context, owner }) {
   });
   assert.match(shown.label, /^Sam · Partner$/u, 'P2-4: the private save names what it saves: ' + JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, filter: shown.filter }, { lock: true, save: true, filter: 'none' }, 'P2-4: the private save shows the lock');
-  assert.equal(shown.fill, await partner.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches) ? 'rgb(39, 39, 39)' : 'rgb(246, 246, 246)',
-    'P2-4: the save question uses the neutral card');
+  assert.equal(shown.fill, 'rgb(222, 222, 222)', 'P2-4: the save question uses the shared neutral notice');
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();
   results.push(`${locale} review P1-2/P1-3/P2-3/P2-4: everyday memories are not Private, the review's drafts get short, relevant pills on all three AIs, and a private save names what it saves`);

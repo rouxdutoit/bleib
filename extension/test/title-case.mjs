@@ -100,5 +100,10 @@ export function titleCaseIssues(root = document) {
     const text = heading.textContent.replace(/\s+/gu, ' ').trim();
     if (text && text.length <= 80) sentence(heading, text, 'heading');
   }
+  // Review and Activity group names and the connection state are read as content, not navigation commands.
+  for (const label of all('.review-split .group-heading, [data-connect-apps] .row-accessory .secondary').filter(live).filter(english)) {
+    const text = label.textContent.replace(/\s+/gu, ' ').trim();
+    if (text && text.length <= 80) sentence(label, text, 'label');
+  }
   return issues;
 }

@@ -104,7 +104,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     ...(card.dataset.reviewSymbol && { icon: () => ownerIcon(card.dataset.reviewSymbol as SymbolName) }),
   });
   const requested = (approvals.value as Page<Approval>).items.map(item =>
-    describe(copy.approvals, approvalCard(view, item, vault)));
+    describe(t('Sharing requests', 'Anfragen zum Teilen'), approvalCard(view, item, vault)));
   const imported = [...pending.children].map(card => describe(t('Private imports', 'Private Importe'), card as HTMLElement));
   const workingImports = (ruleImports.state === 'owner_ok' ? ruleImports.value as WorkingImportReview[] : []).map(plan => {
     const title = t('Working rules', 'Arbeitsregeln');
@@ -126,7 +126,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
       if (!stage.isConnected || !view.report(result)) return;
       const page = result.value as Page<Approval>;
       nextApproval = page.next;
-      requested.push(...page.items.map(item => describe(copy.approvals, approvalCard(view, item, vault))));
+      requested.push(...page.items.map(item => describe(t('Sharing requests', 'Anfragen zum Teilen'), approvalCard(view, item, vault))));
     }
     if (nextProposal !== null) {
       const result = await ownerCall({ action: 'proposals', offset: nextProposal });

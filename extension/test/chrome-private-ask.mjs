@@ -107,6 +107,12 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
         color: dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)' });
       const { symbol, exact, words, background } = rendered.pills.find(item => item.private);
       assert.notEqual(background, notice.backgroundColor, 'the Private Health capsule blends into its card');
+      if (dark) {
+        const health = rendered.pills.find(item => item.private);
+        assert.equal(health.background, 'rgb(36, 36, 36)', 'dark Health uses the dark cell fill');
+        assert.equal(health.wordsColor, 'rgb(244, 243, 241)', 'dark Health keeps readable ink');
+        assert.equal(health.symbolColor, health.wordsColor, 'the lock keeps the same readable ink');
+      }
       assert.deepEqual({ symbol, exact, words }, {
         symbol: 'lock', exact: t('Health', 'Gesundheit') + ': ' + asthma, words: t('Health', 'Gesundheit') + ' · Asthma',
       }, 'the private pill shows a lock and short label, and its sealed preview has the exact words');
@@ -114,9 +120,45 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
       assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill keeps its usual symbol');
     };
     palette(drawn, false);
+    const privateLabel = frame.locator('.private-pill .private-words');
+    await frame.locator('.private-notice').evaluate(node => node.style.setProperty('--private-pill-width', '8.5rem'));
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit'),
+      'a Private name that cannot fit does not fall back to its category');
+    assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the category is clipped');
+    assert.match(await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /asthma/iu, 'the exact preview was lost');
+    await frame.locator('.private-notice').evaluate(node => node.style.removeProperty('--private-pill-width'));
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
+      'the full Private name did not return when it fit');
+    assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the full label is clipped');
+    const zoom = factor => s.owner.evaluate(async ({ href, factor }) => {
+      const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+      if (tab?.id === undefined) throw new Error('The fixture chat tab was not found');
+      await chrome.tabs.setZoom(tab.id, factor);
+    }, { href: page.url(), factor });
+    await zoom(2);
+    await waitFor(async () => await privateLabel.evaluate(node => node.checkVisibility() && node.scrollWidth <= node.clientWidth),
+      'the Private label is clipped at 200% browser zoom');
+    await zoom(1);
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
+      'the full Private label did not return after zoom');
     await page.emulateMedia({ colorScheme: 'dark' });
     await delay(300);
     palette(await look(frame), true);
+    const dismissContrast = await frame.locator('.private-pill[data-privacy="health"]').evaluate(pill => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const pixel = colors => {
+        canvas.clearRect(0, 0, 1, 1);
+        for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); }
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const luminance = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+      const fill = getComputedStyle(pill).backgroundColor;
+      const x = getComputedStyle(pill.querySelector('.notice-x')).backgroundColor;
+      const [high, low] = [luminance(pixel([fill])), luminance(pixel([fill, x]))].sort((a, b) => b - a);
+      return (high + .05) / (low + .05);
+    });
+    assert.ok(dismissContrast >= 1.35, `dark Health dismiss circle blends into its pill: ${dismissContrast}`);
     await page.emulateMedia({ colorScheme: 'light' });
     // The frame is the notice: transparent around it, never an opaque box on the page.
     const element = await frame.frameElement();

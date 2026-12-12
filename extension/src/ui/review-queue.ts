@@ -1,5 +1,5 @@
 import { button, element } from './elements';
-import { chevron, emptyState, listRows, rowContent, rowList, textPair } from './layout';
+import { backControl, emptyState, listRows, rowContent, rowList, textPair } from './layout';
 import { splitView } from './split-view';
 import { ownerSymbol } from './owner-symbols';
 
@@ -14,13 +14,12 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
   let rows: HTMLButtonElement[] = [];
   let selected: QueueItem | undefined;
   let open: (index: number) => void;
-  const back = button('', () => {
+  const back = backControl(backLabel, () => {
     split.showDetail(false);
+    back.remove();
     rows.find(row => row.tabIndex === 0)?.focus();
   });
-  back.classList.add('plain', 'split-back', 'detail-back');
-  back.setAttribute('aria-label', backLabel);
-  back.append(chevron());
+  back.classList.add('split-back');
 
   list.addEventListener('keydown', event => {
     const at = rows.indexOf(event.target as HTMLButtonElement);
@@ -39,6 +38,7 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
   return { root: split.root, tip, update(items: QueueItem[], extras: { header?: HTMLElement; footer?: HTMLElement; empty?: string } = {}) {
     rows = [];
     list.replaceChildren(tip);
+    back.remove();
     detail.replaceChildren();
     split.root.toggleAttribute('data-empty', !items.length);
     split.showDetail(false);
@@ -52,7 +52,9 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
         row.setAttribute('aria-pressed', String(index === i));
         row.tabIndex = index === i ? 0 : -1;
       }
-      detail.replaceChildren(back, item.view);
+      const heading = split.root.closest('.workspace')?.querySelector('.owner-toolbar .detail-heading');
+      if (heading) { heading.prepend(back); detail.replaceChildren(item.view); }
+      else detail.replaceChildren(back, item.view);
       split.showDetail(true);
       if (split.isCompact()) back.focus();
     };

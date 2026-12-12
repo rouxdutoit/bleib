@@ -19,7 +19,7 @@
   --type-large-title: var(--weight-bold) 1.625rem/1.2307693 var(--font-ui);
   --type-title: var(--weight-bold) 1.375rem/1.1818182 var(--font-ui);
   --type-title-2: var(--weight-bold) 1.0625rem/1.294118 var(--font-ui);
-  /* macOS Title 3 (15/20, semibold when emphasised): the reveal's title, leading into its hero figure. */
+  /* macOS Title 3 (15/20, semibold when emphasised): the reveal's title. */
   --type-title-3: var(--weight-semibold) .9375rem/1.3333334 var(--font-ui);
   --type-instructions: var(--weight-regular) .9375rem/1.3333334 var(--font-ui);
   --type-body: var(--weight-regular) .8125rem/1.2307693 var(--font-ui);
@@ -27,7 +27,6 @@
   --type-callout: var(--type-body);
   --type-subhead: var(--type-body);
   --type-display-number: var(--type-large-title);
-  /* One hero figure per moment, as Safari's Privacy Report and Health's highlights set theirs: 56/60, bold, tight. */
   --type-hero-number: var(--weight-bold) 3.5rem/1.0714286 var(--font-ui);
   --type-footnote: var(--weight-regular) .75rem/1.25 var(--font-ui);
   --type-section-label: var(--weight-semibold) .75rem/1.25 var(--font-ui);
@@ -119,7 +118,7 @@
   /* macOS 27's soft scroll edge: how far a scrolling body's content fades out under a fixed header or footer. */
   --scroll-edge: var(--space-6);
   --scroll-edge-top: 0%;
-  /* The reveal's rhythm: title to figure, count to the founder's line, and the extra step before the list. */
+  /* The reveal's rhythm: title to figure, caption to the founder's line, and the extra step before the list. */
   --reveal-figure-gap: var(--space-2);
   --reveal-statement-gap: var(--space-4);
   --reveal-list-gap: var(--space-2);
@@ -350,7 +349,7 @@
   --private-secondary: var(--notice-secondary);
   --private-words: var(--notice-secondary);
   --private-pill: var(--notice-pill);
-  --private-pill-width: 9rem;
+  --private-pill-width: 12rem;
   --private-x-fill: var(--notice-x-fill);
   --private-x-hover: var(--notice-x-hover);
   --private-x-active: var(--notice-x-active);
@@ -546,6 +545,11 @@
     --context-fill: #323232;
     --context-ink: #f7f7f7;
     --context-muted: #dadada;
+    --health-fill: var(--cell);
+    --health-ink: var(--ink);
+    --health-x-fill: color-mix(in srgb, var(--health-ink) 16%, transparent);
+    --health-x-hover: color-mix(in srgb, var(--health-ink) 24%, transparent);
+    --health-x-active: color-mix(in srgb, var(--health-ink) 32%, transparent);
     --brand-tile: #191919;
     --brand-mark-ink: #ffffff;
     --focus: #dddddd;
@@ -761,6 +765,8 @@ html:has(> body.popup) { overflow: hidden; }
 .popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
 .popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
+.popup .popup-header .brand-mark { inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
+.popup .search-field input { min-block-size: var(--target-capsule); }
 /* L3: the active AI's status as one quiet row, the mark leading and the change trailing. */
 .popup .popup-tab-status {
   display: flex; align-items: center; gap: var(--row-gap); min-block-size: var(--control-height); padding: 0 var(--space-2);
@@ -1211,6 +1217,11 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-suggestion:has(.compact-pills), .private-notice:has(.compact-pills) { min-inline-size: 0; }
 .recent-chat-saves .cell-copy { min-inline-size: 0; overflow-wrap: anywhere; }
 .recent-chat-saves > [role="status"]:empty { display: none; }
+.owner .recent-saves-container { padding: var(--space-6) var(--window-gutter) var(--space-4); }
+.owner .recent-saves-container > .recent-chat-saves { max-inline-size: var(--form-width); }
+.owner .activity-overview { flex: 0 1 auto; min-block-size: 0; max-block-size: 50%; overflow-y: auto; overscroll-behavior: contain; }
+.owner .weekly-summary-container { padding: var(--space-6) var(--window-gutter) var(--space-4); }
+.owner .activity-overview:has(> .recent-saves-container:not([hidden])) .weekly-summary-container { padding-block-start: 0; }
 .compact-pills :is(.compact-more, .compact-more summary) { flex: none; }
 .compact-more summary { direction: ltr; cursor: pointer; list-style: none; }
 .compact-more summary::-webkit-details-marker { display: none; }
@@ -1481,12 +1492,6 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
   border: 0; border-radius: var(--radius-chat-card); background: var(--private-fill); color: var(--private-ink);
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
 }
-.private-notice[data-save] {
-  --private-fill: var(--card); --private-ink: var(--ink); --private-secondary: var(--muted);
-  --private-pill: var(--cell); --private-words: var(--ink); --private-button: var(--btn); --private-button-ink: var(--btn-ink);
-  --private-button-hover: var(--button-primary-hover);
-  box-shadow: inset 0 0 0 var(--rule) var(--line), var(--shadow);
-}
 .private-notice.arrive { animation: private-arrive var(--private-motion) var(--private-ease); }
 @keyframes private-arrive { from { opacity: 0; transform: var(--private-arrive); } }
 /* Tile on the left, as tall as both lines; line one and Share on top, line two below across the full width. */
@@ -1535,6 +1540,13 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 @media (hover: hover) { .private-notice .notice-x:not(:disabled):hover { background: var(--private-x-hover); } }
 .private-notice .notice-x:active:not(:disabled) { background: var(--private-x-active); }
 .private-notice .private-pill[data-privacy="health"] :is(.private-words, .symbol, .notice-x) { color: var(--health-ink); }
+@media (prefers-color-scheme: dark) {
+  .private-notice .private-pill[data-privacy="health"] {
+    --private-x-fill: var(--health-x-fill);
+    --private-x-hover: var(--health-x-hover);
+    --private-x-active: var(--health-x-active);
+  }
+}
 .private-notice .notice-x:focus-visible { outline: var(--focus-ring-width) solid currentColor; outline-offset: var(--focus-ring-offset); }
 @media (forced-colors: active) {
   .private-notice .private-pill { outline: var(--rule) solid CanvasText; outline-offset: calc(-1 * var(--rule)); }
@@ -1699,7 +1711,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .owner .card-identity h2 { flex: 1; min-inline-size: 0; }
 
 .owner .weekly-widget {
-  padding: var(--space-4); gap: var(--space-1); inline-size: min(100%, var(--form-width));
+  padding: var(--space-4) var(--row-inset); gap: var(--space-1); inline-size: min(100%, var(--form-width));
   background: var(--owner-group); color: var(--ink);
 }
 .owner .widget-heading { display: flex; align-items: center; gap: var(--space-2); font: var(--type-section-label); letter-spacing: var(--track-section-label); }
@@ -1734,10 +1746,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .owner .receipt-card .shared-values { flex-direction: column; align-items: start; }
 .owner .receipt-card .shared-values > li { min-inline-size: 0; max-inline-size: 100%; }
 .owner .receipt-card .shared-values .pill { position: relative; inset-inline-start: calc(-1 * var(--space-2)); }
-.owner .activity-inspector .split-back:has(+ .receipt-card) {
-  margin-inline-start: var(--row-inset); justify-content: start; padding-inline: 0;
-}
-.owner :is(.receipt-card .receipt-disclosure > summary, .activity-inspector .split-back:has(+ .receipt-card)) > .chevron {
+.owner .receipt-card .receipt-disclosure > summary > .chevron {
   /* Rotation widens the square about its centre. Place the resulting box on the text inset. */
   margin-inline: calc((sqrt(2) - 1) * var(--chevron-size) / 2) 0;
 }
@@ -1999,11 +2008,9 @@ dialog > .card > .sheet-actions { flex: none; }
   .chat-sheet .site-composer { margin-block-start: auto; }
 }
 .sheet-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--action-gap); }
-/* The reveal's two choices both name the AI ("Leave ChatGPT's Memory On", "Switch Off ChatGPT's Memory"): the sheet is
-   wide enough for them side by side, and where they still don't fit (a narrow window, larger text) they stack as
-   NSAlert's do, the primary on top. */
+/* The reveal's two choices both name the AI; where they do not fit, they follow their reading order. */
 .owner dialog.import-reveal { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--reveal-width)); }
-.import-reveal .sheet-actions { flex-wrap: wrap-reverse; }
+.import-reveal .sheet-actions { flex-wrap: wrap; }
 .owner .sheet-actions > button { white-space: nowrap; }
 .file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
 .file-selection {
@@ -2064,6 +2071,8 @@ dialog > .card > .sheet-actions { flex: none; }
 }
 .owner dialog.import-reveal > .card { background: transparent; }
 .owner .import-summary { --notice-title: var(--import-summary-ink); }
+.owner .import-summary :is(p, .memory-steps) { color: var(--import-summary-ink); }
+.owner .import-summary .secondary { color: var(--import-summary-muted); }
 .owner .import-summary:focus { outline: none; }
 
 
@@ -2208,12 +2217,11 @@ dialog > .card > .sheet-actions { flex: none; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
 }
-/* At phone width a setup page grows with its content and the window scrolls, as an iPhone setup screen does: no small
-   scroller inside the panel, and its buttons stack at full width, the primary on top, rather than wrapping apart. */
+/* At phone width a setup page grows with its content and the window scrolls, with no small scroller inside the panel. */
 @media (max-width: 400px) {
   .setup-flow { block-size: auto; overflow: visible; }
   .setup-flow .setup-body { overflow: visible; }
-  .setup-flow .setup-actions { flex-direction: column-reverse; align-items: stretch; }
+  .setup-flow .setup-actions { flex-direction: column; align-items: stretch; }
   .setup-flow .setup-actions > :is(button, .menu-anchor) { inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; }
   .setup-flow .setup-actions > .menu-anchor > .menu-trigger { inline-size: 100%; }
 }
@@ -2334,24 +2342,22 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   letter-spacing: var(--track-body);
   text-align: start;
 }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
-.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover:not(:focus-visible) {
   background: var(--selection-fill);
   color: var(--selection-ink);
   outline: none;
 }
-/* The keyboard's item also carries the ring, so it reads at more than 3:1 on the menu's glass in light mode. */
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
-/* A dimmed item stays in the menu for the keyboard and VoiceOver: it takes the ring, never the selection. */
-.menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
-.menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
-.menu-items:not([data-pointer-open]):has(button:hover:not(:disabled, [aria-disabled=true])) button:focus-visible:not(:hover) {
-  background: transparent;
-  color: inherit;
-  box-shadow: none;
+.menu-items button:not(:disabled):focus-visible {
+  background: var(--ink);
+  color: var(--cell);
+  outline: none;
 }
+/* A dimmed item stays reachable, with dimmed text on the same strong keyboard-focus fill. */
+.menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
+.menu-items button[aria-disabled=true]:focus-visible { opacity: 1; }
+.menu-items button[aria-disabled=true]:focus-visible > * { opacity: var(--dimmed-opacity); }
 @media (forced-colors: active) {
-  .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
+  .menu-items button:not(:disabled):focus-visible,
   .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
     background: Highlight;
     color: HighlightText;
@@ -2499,7 +2505,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .owner .sheet-note-row > .sheet-note { flex-basis: 100%; color: var(--ink); text-wrap: balance; font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .sheet-note-line { display: block; }
 /* The reveal is a summary moment, centred, as Safari's Privacy Report and Setup Assistant's privacy page are: the AI's
-   mark and the title on one line, one hero figure (how much it kept), the count spelled out with its quiet Undo Import
+   mark and the title on one line, the hero figure and its caption with quiet Undo Import
    beside it, then the founder's line as the headline statement. The list below starts a step further down than a plain
    sheet's body, and only it reads from the leading edge. */
 .owner dialog.import-reveal .sheet-header { justify-items: center; gap: 0; margin-block-end: var(--reveal-list-gap); text-align: center; }
@@ -2516,7 +2522,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 /* The quiet line under the statement when bleib left lines out for safety: secondary text with Show, as a footnote. */
 .owner .sheet-note-row :is(.reveal-held-back, .reveal-note-accessories) { display: inline-flex; flex: none; max-inline-size: 100%; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--action-gap); }
 .owner .reveal-held-back[hidden] { display: none; }
-/* In a short window the moment tightens (a smaller figure, closer steps), so the list still shows a run of rows. */
+/* In a short window the moment tightens, so the list still shows a run of rows. */
 @media (max-height: 40rem) {
   :root {
     --type-hero-number: var(--weight-bold) 2.5rem/1.1 var(--font-ui);
@@ -2706,7 +2712,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-item .menu-label { grid-column: 2; }
 .menu-item :is(.menu-submenu, .menu-shortcut, .menu-detail) { grid-column: 3; }
 .menu-shortcut, .menu-detail { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible :is(.menu-shortcut, .menu-detail),
+.menu-items button:not(:disabled):focus-visible :is(.menu-shortcut, .menu-detail),
 .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover :is(.menu-shortcut, .menu-detail) { color: inherit; }
 /* Search Your bleib at the composer: the search field over the matches as menu rows, one glass sheet. */
 .composer-search {
@@ -2732,6 +2738,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
 .split-detail { min-inline-size: 0; min-block-size: 0; padding: var(--panel-inset) var(--window-gutter); }
 .memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
+.split-detail:has(> .memory-detail-empty) { display: grid; place-items: center; }
 .owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
 .memory-detail-title:focus { outline: none; }
 .memory-detail-toolbar { justify-content: end; }
@@ -2781,6 +2788,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .split-list { border-inline-end: 0; }
   .split-view:not(.split-has-selection) .split-detail,
   .split-view.split-has-selection .split-list { display: none; }
+  .owner-window .workspace:has(> .activity-inspector.split-has-selection) > :is(.activity-overview, .receipt-filters) { display: none; }
   .split-back { display: inline-flex; margin-inline-end: auto; }
 }
 #split-example { grid-column: 1 / -1; }
@@ -2837,8 +2845,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-2); overflow: auto; }
 .review-split .split-detail { padding: var(--panel-inset) var(--window-gutter); }
 .review-split .split-detail > .card { max-inline-size: var(--memory-detail-width); padding: 0; }
+.owner .review-split .request-card { inline-size: min(100%, var(--memory-detail-width)); justify-self: start; margin-inline: 0; }
 .review-split .split-detail .card:not(.empty-state) > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
 .review-split .split-detail .actions { justify-content: end; }
+.review-split .split-detail .actions > button:not(.pill-remove) {
+  min-block-size: var(--button-height); padding: var(--button-block-inset) var(--button-inline-inset);
+  font: var(--type-button); letter-spacing: var(--track-button);
+}
 .review-split .split-back { margin-block-end: var(--space-2); }
 .review-conflict-choice { min-inline-size: 0; border: 0; padding: 0; }
 .memory-comparison {
@@ -2906,6 +2919,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .detail-heading .pane-title:focus { outline: none; }
 .detail-back { min-block-size: var(--target); inline-size: var(--target); padding: 0; }
 .detail-back .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
+.memory-toolbar-back { display: none; }
 .settings-form .owner-cell > :last-child:not(.cell-copy, .chevron) { flex-shrink: 0; }
 .settings-form .owner-cell > :is(button, .action) {
   max-inline-size: var(--settings-control-max);
@@ -2965,11 +2979,17 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner #app.owner-window { inline-size: 100%; padding: 0; }
   .owner-window > .owner-nav { display: none; }
   .owner-window > .workspace:not(.split-workspace) { padding-inline: var(--space-4); }
+  .owner-window > .workspace:has(> .settings-form:not([data-settings-pane="overview"])) {
+    min-block-size: 100dvh; padding-block-end: var(--space-6);
+  }
   .owner-window > .workspace > .owner-toolbar {
     margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4);
   }
   .owner-window > .split-workspace > .owner-toolbar { margin-inline: 0; }
+  .owner-window .activity-overview > :is(.recent-saves-container, .weekly-summary-container) { padding-inline: var(--space-4); }
   .owner-window .compact-owner-menu { display: block; }
+  .owner-window .workspace:has(.split-view.split-has-selection) .memory-toolbar-back { display: inline-flex; }
+  .owner-window .memory-detail-toolbar .split-back { display: none; }
 }
 
 .memory-list-header { padding: 0 0 var(--space-2); }
@@ -2996,7 +3016,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
 .memory-list-body .empty-state > button { justify-self: center; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }
-.memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
+.memory-detail-heading { display: flex; align-items: baseline; gap: var(--row-gap); }
 .memory-detail-content .grouped-list .check { flex-direction: row; }
 .memory-detail-content .category-pill { min-block-size: var(--target); }
 .memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); padding-block: 0; }
@@ -3084,8 +3104,28 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner-toolbar > :is(button, .menu-anchor) { flex: none; white-space: nowrap; }
 @media (max-width: 44.999em) {
   .owner-toolbar > .review-bulk { display: none; }
+  .owner-toolbar .pane-title { white-space: normal; overflow: visible; text-overflow: clip; hyphens: auto; }
   .review-split .split-detail { padding-inline: var(--space-4); }
   .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
+}
+@media (max-width: 29.999em) {
+  .split-view[data-empty] .memory-list-body { padding-inline: var(--space-4); }
+  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) {
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+  }
+  .owner :is(.empty-state > .actions, .review-split .split-detail .actions:has(> button + button)) { inline-size: 100%; }
+  .owner :is(.setup-actions, .footer-actions, .empty-state > .actions, .review-split .split-detail .actions:has(> button + button), dialog:not(.alert-panel) .sheet-actions) > :is(button, .action, .menu-anchor),
+  .owner :is(.setup-actions, .footer-actions) > .menu-anchor > .menu-trigger,
+  .owner .lock-card .setup-actions > button.primary {
+    inline-size: 100%; max-inline-size: none; min-inline-size: 0; margin-inline-start: 0; white-space: normal;
+  }
+  .owner dialog:not(.alert-panel) .sheet-actions > button { padding-inline: var(--space-3); white-space: nowrap; }
+  .settings-form .text-rows:not(.stacked-rows) .owner-cell:has(> :is(button, .action, select, .menu-anchor)) {
+    display: grid; grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-form .text-rows .owner-cell > :is(button, .action, select, .menu-anchor),
+  .settings-form .text-rows .owner-cell > .menu-anchor > .menu-trigger { inline-size: 100%; max-inline-size: 100%; }
+  .settings-form .cell-copy { hyphens: auto; }
 }
 
 /* Settings lists added with the competitor lessons (L4, L7): removable rows and checks. Kept as one block for merges. */
