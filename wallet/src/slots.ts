@@ -57,4 +57,6 @@ export const slotLabels = {
 export type Slot = keyof typeof slotLabels;
 export type Language = 'en' | 'de';
 export const slots = Object.keys(slotLabels) as Slot[];
+// The shipped model heads use the original slot order and contain no tone or layout outputs.
+export const modelSlots = slots.filter(slot => slot !== 'format.tone' && slot !== 'format.layout');
 export const isSlot = (slot: string): slot is Slot => Object.hasOwn(slotLabels, slot);
