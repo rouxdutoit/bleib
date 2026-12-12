@@ -1374,6 +1374,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     question.row.classList.add('added-question');
     question.row.dataset.question = 'always';
     question.info.append(cardPills(pill('', undefined, { text: name, symbol: categoryName(offer.category).symbol })));
+    question.addAction(noticeClose(label('Close', 'Schließen'), dismiss));
     question.addAction(askButton(copy.notNow, answer(false)));
     question.addAction(askButton(copy.alwaysAdd, answer(true), true));
     return question.row;
