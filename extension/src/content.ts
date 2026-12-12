@@ -1039,9 +1039,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       await offerPrivate();
       return;
     }
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, !restored && stableAccount(recipient) && !filled,
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name,
       async (include, mode) => {
-      if (clippedHeading(controls) || mode === 'introduce' && !everydayAskReady(offer.card)) return;
+      if (clippedHeading(controls)) return;
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
@@ -1068,10 +1068,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       const remove = await insertChoice(editor, expected, outcome, include, recipient);
       if (!remove) return;
-      if (mode === 'introduce') void tipActionPerformed('always-add-chosen');
       void tipActionPerformed('chat-added');
       if (tour.practice()) tour.continued();
-      return { remove, extra: afterAdd(site, outcome, recipient) };
+      return { remove };
     }, index => {
       const removed = pills.find(item => item.index === index);
       if (removed) rememberDismissal([keyOf(removed)]);
@@ -1084,9 +1083,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       activeOffer = undefined;
       const focused = controls.contains(shadow.activeElement);
       controls.replaceChildren();
-      const question = node.querySelector<HTMLElement>('.added-question');
-      if (question && !tour.practice()) tells.show(question);
-      else showRoutineTell(node, undefined, true);
+      showRoutineTell(node, undefined, true);
       if ((keyboard || focused) && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       positionControls();
     }, change => { void excludeFromAsk(change, dismiss); });
@@ -1130,9 +1127,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     positionBanner();
     watchEverydayAsk(offer.card, controls, privateSettle, positionBanner);
-    const always = offer.card.hasAttribute('data-always-add');
-    if (always) void recordTipEvent('always-add-offered');
-    askUsed(offer.card, 'add-ask-used', ...always ? ['always-used'] : []);
+    askUsed(offer.card, 'add-ask-used');
     if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;
       await addByKey();
@@ -1352,32 +1347,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       placed?.(lone);
       return lone;
     }
-  }
-
-  // After repeated adds of a category, a reliably identified account can offer Always Add.
-  function afterAdd(site: Site, outcome: Reply, recipient: string | undefined) {
-    const offer = outcome.alwaysOffer;
-    if (!offer || !stableAccount(recipient)) return;
-    const dismiss = () => {
-      tells.discard(card => card === question.row);
-      focusDraft();
-    };
-    const answer = (accept: boolean) => async () => {
-      for (const control of question.row.querySelectorAll('button')) control.disabled = true;
-      await request('always-offer', { ticket: offer.ticket, accept });
-      dismiss();
-    };
-    const name = categoryName(offer.category).name;
-    // The approval line names the AI and that bleib adds them by itself from now on; the pill names the category.
-    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, dismiss, true, undefined,
-      copy.alwaysScope(providers[site].name));
-    question.row.classList.add('added-question');
-    question.row.dataset.question = 'always';
-    question.info.append(cardPills(pill('', undefined, { text: name, symbol: categoryName(offer.category).symbol })));
-    question.addAction(noticeClose(label('Close', 'Schließen'), dismiss));
-    question.addAction(askButton(copy.notNow, answer(false)));
-    question.addAction(askButton(copy.alwaysAdd, answer(true), true));
-    return question.row;
   }
 
   // L4: "Not on This Site" and "Don't Suggest {Kind}" stick (Settings → Suggestions lists them). The ask goes, and a

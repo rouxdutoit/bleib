@@ -2029,10 +2029,10 @@ test('one chat session shows one teaching tip; the first ask, the secret warning
   const now = 30 * day;
   const state = emptyTipState();
   Object.assign(state.events, { 'chat-ask-shown': 1, 'chat-saved': 1, 'save-ask-shown': 1, 'rule-offered': 1, 'draft-warning': 1,
-    'chat-automatic': 1, 'always-add-offered': 1 });
+    'chat-automatic': 1 });
   // A session starts open: the first capped moment teaches.
   const fresh = (id, shown) => nextTip(tipRules, state, 'chat', now, { ...onlyTips(id), ...chatSessionTips(shown) })?.id;
-  for (const id of ['first-saved', 'first-save-ask', 'working-rule', 'first-automatic', 'always-add']) {
+  for (const id of ['first-saved', 'first-save-ask', 'working-rule', 'first-automatic']) {
     assert.equal(countsTowardSessionCap(id), true, `${id} is capped`);
     assert.equal(fresh(id, false), id, `${id} teaches when nothing showed yet`);
     assert.equal(fresh(id, true), undefined, `${id} waits once a tip showed in this chat session`);
@@ -2051,31 +2051,28 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   const now = 30 * day;
   const state = emptyTipState();
   const chat = (...ids) => nextTip(tipRules, state, 'chat', now, onlyTips(...ids))?.id;
-  assert.equal(chat('first-card', 'always-add'), undefined, 'nothing before the first ask');
+  assert.equal(chat('first-card'), undefined, 'nothing before the first ask');
   state.events['chat-ask-shown'] = 1;
-  assert.equal(chat('first-card', 'always-add'), 'first-card', 'the first ask teaches Add and ×');
+  assert.equal(chat('first-card'), 'first-card', 'the first ask teaches Add and ×');
   assert.equal(chat('first-saved'), undefined, 'a moment never presents another moment’s tip');
   const used = structuredClone(state);
   used.events['add-ask-used'] = 1;
   assert.equal(nextTip(tipRules, used, 'chat', now, onlyTips('first-card')), undefined, 'any first use of the ask retires its tip');
-  // Using one kind of ask retires only its own tip (loop-1 P1-1): the warning, Save to bleib?, a working rule and
-  // Always add still teach at their first moment.
-  for (const [event, tip] of [['draft-warning', 'first-warning'], ['save-ask-shown', 'first-save-ask'], ['rule-offered', 'working-rule'], ['always-add-offered', 'always-add']]) {
+  // Using one kind of ask retires only its own tip (loop-1 P1-1): the warning, Save to bleib? and a working rule still teach.
+  for (const [event, tip] of [['draft-warning', 'first-warning'], ['save-ask-shown', 'first-save-ask'], ['rule-offered', 'working-rule']]) {
     const later = structuredClone(used);
     later.events[event] = 1;
     assert.equal(nextTip(tipRules, later, 'chat', now, onlyTips(tip))?.id, tip, `using an Add ask leaves ${tip} eligible`);
   }
-  for (const [event, tip] of [['warning-used', 'first-warning'], ['save-ask-used', 'first-save-ask'], ['rule-ask-used', 'working-rule'], ['always-used', 'always-add']]) {
+  for (const [event, tip] of [['warning-used', 'first-warning'], ['save-ask-used', 'first-save-ask'], ['rule-ask-used', 'working-rule']]) {
     const own = structuredClone(state);
-    Object.assign(own.events, { 'draft-warning': 1, 'save-ask-shown': 1, 'rule-offered': 1, 'always-add-offered': 1, [event]: 1 });
+    Object.assign(own.events, { 'draft-warning': 1, 'save-ask-shown': 1, 'rule-offered': 1, [event]: 1 });
     assert.equal(nextTip(tipRules, own, 'chat', now, onlyTips(tip)), undefined, `${event} retires ${tip}`);
     assert.equal(nextTip(tipRules, own, 'chat', now, onlyTips('first-card'))?.id, 'first-card', `${event} leaves the first card's tip`);
   }
-  state.events['always-add-offered'] = 1;
-  assert.equal(chat('first-card', 'always-add'), 'always-add', 'the first Always add offer is taught where it appears');
-  state.events['always-add-chosen'] = 1;
   state.events['chat-added'] = 1;
-  assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
+  assert.equal(chat('first-card'), undefined, 'adding retires the first-card tip');
+  assert.equal(tipRules.some(rule => rule.id === 'always-add'), false, 'there is no chat Always Add tip');
   // The Added card already carries the pill's ×, so no tip repeats it (design loop 4 P2-8).
   assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
@@ -2170,8 +2167,8 @@ test('tips and status lines that name a place open it in one click', async () =>
     for (const [id, content] of Object.entries(tipContents(language, handlers))) {
       assert.doesNotMatch(content.title + ' ' + content.message, directions, `${language} ${id} gives directions instead of a button`);
     }
-    const contents = tipContents(language, { 'sharing-defaults': () => {}, 'working-rules': () => {} });
-    assert.ok(contents['always-add'].action && contents['working-rule'].action, 'Always add and working rule tips open their place');
+    const contents = tipContents(language, { 'working-rules': () => {} });
+    assert.ok(contents['working-rule'].action, 'the working rule tip opens its place');
   }
   assert.equal(placeRoute('defaults'), 'settings/defaults');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');

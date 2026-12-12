@@ -1,8 +1,8 @@
 import type { Site } from './providers';
 
 export type Binding = import('./chat-scope').ChatScope & { tab: number; site: Site; target: string; expires: number; container?: string; question?: string; ticket?: string; approval?: string; previewSession?: string; previewEpoch?: number };
-export type SuggestedPill = { index: number } & ({ kind: string; detail?: string; slot?: string; canAlwaysAdd?: boolean; category?: string; privateDetail?: never } |
-  { privateDetail: true; canAlwaysAdd?: never; kind?: never; detail?: never; slot?: never; category?: never });
+export type SuggestedPill = { index: number } & ({ kind: string; detail?: string; slot?: string; category?: string; privateDetail?: never } |
+  { privateDetail: true; kind?: never; detail?: never; slot?: never; category?: never });
 export type Reply = {
   state: string;
   value?: unknown;
@@ -21,7 +21,6 @@ export type Reply = {
   automatic?: boolean;
   automaticIndices?: number[];
   // After the third Add of a category in this account: bleib may offer, once, to add that category by itself here.
-  alwaysOffer?: { ticket: string; category: string };
   first?: boolean;
   undo?: string;
   receipt_id?: string;
