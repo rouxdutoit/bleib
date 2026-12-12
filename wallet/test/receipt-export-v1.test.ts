@@ -20,8 +20,9 @@ function v1(overrides: Partial<V1ReceiptInput> = {}) {
   }, salt);
 }
 
-function release(previous: ReleaseReceipt | null, time: string, entries = [{ id: memory, version: 1 }]): ReleaseReceipt {
-  const body = { receipt_id: randomUUID(), time, agent: 'Fictional Agent', agent_id: '5d1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f',
+function release(previous: ReleaseReceipt | null, time: string, entries = [{ id: memory, version: 1 }],
+  fields: Partial<Pick<ReleaseReceipt, 'chain' | 'receipt_id'>> = {}): ReleaseReceipt {
+  const body = { receipt_id: randomUUID(), time, ...fields, agent: 'Fictional Agent', agent_id: '5d1f0c2e-7a3b-4c9d-8e1f-2a3b4c5d6e7f',
     destination: 'provider:Fictional', destination_basis: 'declared' as const, provider: 'Fictional', model: null, purpose: 'Fictional',
     kinds: ['preferences' as const], grant_id: 'g-1', grant_ids: ['g-1'], content: 'Released fictional text',
     content_digest: sha256('Released fictional text'), entries, prev_hash: previous?.hash ?? null };
@@ -84,15 +85,16 @@ it('keeps pre-sync receipts byte for byte and pins the stated purge limitation',
   const first = release(null, at(1));
   const other = release(first, at(2), [{ id: randomUUID(), version: 1 }]);
   const plain = exportReceipts([first, other], { count: 2, head: other.hash }, true);
-  expect(exportReceiptViews(receiptViews([first, other], none), { count: 2, head: other.hash }, true)).toEqual(plain);
+  const exportedPlain = exportReceiptViews(receiptViews([first, other], none), { count: 2, head: other.hash }, true);
+  expect(exportedPlain.receipts).toEqual(plain.receipts.map((row, index) => ({ ...row, chain: 'device', index: index + 1 })));
 
   const purged: ReceiptStates = { ...none, purgedAt: id => id === memory ? { time: 1 } : undefined };
   const views = receiptViews([first, other], purged);
   expect(views.map(view => view.notice)).toEqual(['from before sync; the text stays on this device', undefined]);
   expect(preSyncPurgeNotice).toBe('from before sync; the text stays on this device');
   const exported = exportReceiptViews(views, { count: 2, head: other.hash }, true);
-  expect(exported.receipts[0]).toEqual({ ...plain.receipts[0], notice: preSyncPurgeNotice });
-  expect(exported.receipts[1]).toEqual(plain.receipts[1]);
+  expect(exported.receipts[0]).toEqual({ ...plain.receipts[0], chain: 'device', index: 1, notice: preSyncPurgeNotice });
+  expect(exported.receipts[1]).toEqual({ ...plain.receipts[1], chain: 'device', index: 2 });
   // The old rule cannot redact: the text and its unsalted digest stay as they were released.
   expect(exported.receipts[0]).toMatchObject({ content: 'Released fictional text',
     evidence: { projection: { digest: { algorithm: 'sha-256', hex: sha256('Released fictional text') } } } });
@@ -102,4 +104,23 @@ it('refuses a v1 receipt whose commitment does not verify', () => {
   const receipt = v1();
   expect(() => receiptViews([{ ...receipt, content: 'Other fictional text' } as V1Receipt], none)).toThrow();
   expect(() => receiptViews([{ ...receipt, origin: origins[1] }], none)).toThrow();
+});
+
+it('exports release rows in chain order with positions and independent counts even when clocks tie or step back', () => {
+  const first = release(null, at(8), [], { receipt_id: 'device-z' });
+  const second = release(first, at(8), [], { receipt_id: 'device-a', chain: 'device' });
+  const serverFirst = release(null, at(6), [], { receipt_id: 'server-z', chain: 'server' });
+  const serverSecond = release(serverFirst, at(5), [], { receipt_id: 'server-a', chain: 'server' });
+  const views = receiptViews([first, second, serverFirst, serverSecond], none);
+  const proof = { count: 4, head: second.hash };
+  const report = exportReceiptViews(views, proof);
+  expect(report.receipts.map(row => [row.receipt_id, row.chain, row.index])).toEqual([
+    ['device-z', 'device', 1], ['device-a', 'device', 2], ['server-z', 'server', 1], ['server-a', 'server', 2],
+  ]);
+  expect(report.chains).toEqual([
+    { chain: 'device', count: 2, head: second.hash }, { chain: 'server', count: 2, head: serverSecond.hash },
+  ]);
+  const selected = exportReceiptViews(views, proof, false, undefined, 'server-a');
+  expect(selected.receipts).toEqual([report.receipts[3]]);
+  expect(selected.chains).toEqual(report.chains);
 });

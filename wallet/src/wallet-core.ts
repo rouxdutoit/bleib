@@ -2759,7 +2759,7 @@ export class WalletCore {
       const proof = await this.verified(store);
       const receipt = id ? store.receipts.get(id) ?? store.serverReceipts.get(id) : undefined;
       if (id && !receipt) throw new UserError('That receipt was not found.');
-      const report = exportReceiptViews(this.receiptViews(store, receipt ? [receipt] : undefined), proof, Boolean(save), this.receiptKinds(store));
+      const report = exportReceiptViews(this.receiptViews(store), proof, Boolean(save), this.receiptKinds(store), id);
       return save ? save(report) : report;
     }, authorize);
   }
