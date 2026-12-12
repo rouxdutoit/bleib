@@ -964,6 +964,8 @@ async function expectPillsAfterRender(page, t, locale) {
 
 async function automaticAndShortcut(t, locale) {
   const draft = 'Plan a weekend in Lisbon';
+  const flight = 'Plan a flight to Lisbon';
+  const de = locale !== 'en-US';
   const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
   const openAutomatic = async chat => {
     const toggle = chat.locator('.chat-tells .automatic-add-toggle');
@@ -992,7 +994,7 @@ async function automaticAndShortcut(t, locale) {
     await sized(first, 360, 'light');
     await bleibReady(first);
     const editor = first.getByRole('textbox', { name: 'Message' });
-    await editor.pressSequentially(draft);
+    await editor.pressSequentially(flight);
     const add = addAction(first, t);
     await add.waitFor();
     assert.equal(await first.locator('.chat-add').getAttribute('data-always-add') !== null, attempt === 2);
@@ -1018,21 +1020,21 @@ async function automaticAndShortcut(t, locale) {
     }
     await first.close();
   }
-  const { id, version } = (await daemon.wallet.entries()).find(entry => entry.slot === 'food.diet');
+  const { id, version, title } = (await daemon.wallet.entries()).filter(entry => entry.slot === 'travel.seat' && !entry.supersededBy).at(-1);
   const settings = await pageAt(base + '/owner.html#ais');
   await unlockOwner(settings, t);
-  const pin = settings.getByRole('switch', { name: locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', exact: true });
+  const pin = settings.getByRole('switch', { name: title, exact: true });
   await pin.check();
   await pin.waitFor();
   await settings.waitForFunction(label => [...document.querySelectorAll('input[role="switch"]')].some(item =>
     item.getAttribute('aria-label') === label && item.checked && !item.disabled),
-    locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
+    title);
   await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   await bleibReady(next);
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
-  // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
+  // Pinning the seat makes it available outside the flight task too.
   await openAutomatic(next);
   const chips = next.locator('.chat-tells .pill-remove');
   await chips.first().waitFor();
@@ -1049,25 +1051,22 @@ async function automaticAndShortcut(t, locale) {
   // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
   // details arrive together, so the Added tell is where "+N" shows, under a composer narrower than 22rem, where its row
   // holds three (ChatGPT's at 360 px; the fixture's Gemini composer is set that narrow here). With the keyboard
-  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there. Train and
-  // carry-on join the two Always Add details already on (the diet, and the seat for travel tasks): Always Add's limit of four.
+  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there.
   {
-    const de = locale !== 'en-US';
-    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck'] : ['I prefer travelling by train', 'I travel with carry-on only']) {
-      const page = await capture(t, note);
-      await page.close();
+    const notes = de ? ['Ich mag scharfes Essen.', 'Ich mag grünen Tee.', 'Ich mag dunkle Schokolade.']
+      : ['I like spicy food.', 'I prefer green tea.', 'I like dark chocolate.'];
+    const extra = [];
+    for (const body of notes) {
+      const item = await owner({ action: 'new-memory', body, kind: 'preferences', sensitive: false, category: 'food' });
+      const entry = await daemon.wallet.entry(item.id);
+      extra.push(entry);
+      await daemon.wallet.setAlwaysAdd(entry.id, entry.version, true);
     }
-    const extra = async () => {
-      const entries = await daemon.wallet.entries();
-      return ['travel.transport', 'travel.luggage'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1))
-        .filter(Boolean);
-    };
-    for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
     const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(keys, 360, 'light');
     await keys.addStyleTag({ content: '.composer-dock rich-textarea { inline-size: 20rem; max-inline-size: 20rem; }' });
     const field = keys.getByRole('textbox', { name: 'Message' });
-    await field.pressSequentially(draft);
+    await field.pressSequentially(flight);
     await openAutomatic(keys);
     const tell = keys.locator('.chat-tells .automatic-add-notice');
     const more = tell.locator('.compact-more:not([hidden]) > details > summary');
@@ -1110,10 +1109,9 @@ async function automaticAndShortcut(t, locale) {
       names.filter(name => name !== left).sort());
     const after = await field.innerText();
     assert.notEqual(after, before, 'leaving out the hidden detail left the draft as it was');
-    assert.ok(after.endsWith(draft), after);
+    assert.ok(after.endsWith(flight), after);
     await keys.close();
-    // Gone again, so the travel draft below meets only the two Always Add details it had before.
-    for (const { id, version } of await extra()) await owner({ action: 'delete', id, version });
+    for (const { id, version } of extra) await owner({ action: 'delete', id, version });
   }
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   await bleibReady(mixed);
@@ -1121,10 +1119,11 @@ async function automaticAndShortcut(t, locale) {
   await mixedDraft.pressSequentially(draft);
   await openAutomatic(mixed);
   await mixed.locator('.chat-tells .pill-remove').first().waitFor();
-  assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
+  await addAction(mixed, t).waitFor(); // The dietary detail still needs Add.
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^(?:About me|Über mich): .+[.!?] .+[.!?]$/u);
+  assert.match(lines[0], /^(?:About me|Über mich): .*?(?:aisle|Gangplatz)/iu);
+  assert.doesNotMatch(lines[0], /vegetari|vegan/iu);
   assert.equal(lines[1], draft);
   const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');

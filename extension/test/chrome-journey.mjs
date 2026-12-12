@@ -1575,7 +1575,7 @@ const checks = {
   c14: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food', true]] }), run: c14 },
   c16: { setup: () => ({}), run: c16 },
   p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
-  b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
+  b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: b2 },
   r1en: { setup: () => ({ memories: reviewMemories['en-US'].map(body => [body]) }), run: session => relevance('en-US', session) },
   r1de: { setup: () => ({ locale: 'de-DE', color: 'dark', memories: reviewMemories['de-DE'].map(body => [body]) }), run: session => relevance('de-DE', session) },
 };
