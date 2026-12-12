@@ -29,12 +29,29 @@ const marker = '<a data-testid="accounts-profile-button" data-account-id="accoun
 const found = {};
 let surfaces = 0;
 
+async function popupSearchHeight(page, issues) {
+  if (!page.url().includes('/popup.html')) return;
+  const fields = await page.locator('.popup .search-field > input').evaluateAll(nodes => nodes
+    .filter(node => node.getClientRects().length && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    .map(node => ({ name: (node.getAttribute('aria-label') || node.textContent || node.className || node.tagName).trim().slice(0, 40),
+      height: node.getBoundingClientRect().height })));
+  // Blueprint 09 specifies a 36 px search in the compact popup; every other search keeps the shared regular-height check.
+  for (const { name, height } of fields) {
+    if (Math.abs(height - 36) > 0.5) issues.push(`${name}: the popup search is ${height} px tall, not 36 px`);
+    else {
+      const regular = issues.indexOf(`${name}: the search field is ${height} px tall, not the regular control height`);
+      if (regular !== -1) issues.splice(regular, 1);
+    }
+  }
+}
+
 async function measure(page, name, color) {
   await page.evaluate(() => document.fonts.ready);
   await delay(250);
   surfaces++;
   await page.screenshot({ path: join(output, `${color}-${name}.png`), animations: 'disabled' });
   const issues = [...await page.evaluate(`(${geometryIssues.toString()})()`), ...await page.evaluate(titleCaseIssues)];
+  await popupSearchHeight(page, issues);
   // The owner window never scrolls as a whole: each pane scrolls on its own (blueprint 01).
   if (page.url().includes('/owner.html')) {
     const [scroll, height, clipped] = await page.evaluate(() => [document.scrollingElement.scrollHeight, innerHeight,
@@ -275,15 +292,18 @@ function tellIssues() {
   return issues;
 }
 
-// Every sheet's footer: Cancel leading, the one default primary trailing, on one line at desktop widths.
-async function sheetFooter(sheet, color, name) {
+// Paired sheet actions keep Cancel leading and the default trailing on one line.
+async function sheetFooter(sheet, color, name, cancel = 'Cancel', primaryName) {
   const footer = await sheet.locator('.sheet-actions > button:not([hidden])').evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
-    return { name: (node.querySelector('.action-label') ?? node).textContent.trim(), primary: node.classList.contains('primary'), top: box.top,
+    return { name: (node.querySelector('.action-label') ?? node).textContent.trim(), primary: node.classList.contains('primary'),
+      top: box.top, left: box.left, right: box.right,
       trailing: Math.round(node.parentElement.getBoundingClientRect().right - box.right) };
   }));
   const last = footer.at(-1);
-  if (footer[0]?.name !== 'Cancel' || !last?.primary || last.trailing !== 0 || footer.some(item => item.top !== footer[0].top))
+  if ((primaryName && footer.length !== 2) || footer[0]?.name !== cancel || !last?.primary ||
+      (primaryName && last.name !== primaryName) || last.trailing !== 0 || footer[0].right > last.left ||
+      footer.some(item => item.top !== footer[0].top))
     (found[`${color} ${name}`] ??= []).push('the footer reads ' + JSON.stringify(footer));
 }
 
@@ -298,6 +318,7 @@ async function sheets(page, color) {
   await sheetFooter(editor, color, 'memory-edit-sheet');
   await page.setViewportSize({ width: 360, height: 800 });
   await measure(page, 'memory-edit-sheet-360', color);
+  await sheetFooter(editor, color, 'memory-edit-sheet-360', 'Cancel', 'Done');
   const width = await editor.evaluate(node => node.getBoundingClientRect().width);
   if (width !== 360) (found[`${color} memory-edit-sheet-360`] ??= []).push(`the narrow sheet is ${width} px wide`);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -592,6 +613,11 @@ async function windowLocale(color, locale) {
     await page.locator('.memory-detail-toolbar').getByRole('button', { name: say.edit, exact: true }).click();
     await page.locator('dialog[open] input[role=switch]').waitFor();
     switches += await switchesIn(page, 'dialog[open]', 'edit sheet', key);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const edit = page.locator('dialog[open]');
+    const editName = `memory-edit-sheet-360-${locale}`;
+    await measure(page, editName, color);
+    await sheetFooter(edit, color, editName, locale === 'de-DE' ? 'Abbrechen' : 'Cancel', locale === 'de-DE' ? 'Fertig' : 'Done');
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
     if (switches < 11) (found[key] ??= []).push(`only ${switches} switches were flipped`);
