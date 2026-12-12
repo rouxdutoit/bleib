@@ -16,7 +16,7 @@ Wenn du ChatGPT, Claude oder Gemini etwas schreibst, sucht bleib in deinem Gedä
 
 Ein kleines bleib-Symbol links am Eingabefeld zeigt, wenn Angaben hinzugefügt wurden. Tipp darauf, um genau zu sehen, was hinzugefügt wurde, und einzelne Angaben zu entfernen. Du kannst auch die Zeile „Über mich“ löschen und deine Nachricht stehen lassen. Entfernst du dieselbe automatisch hinzugefügte Angabe bei derselben KI zweimal, lernt bleib, sie dort nicht mehr automatisch hinzuzufügen. Eine Angabe, für die du ausdrücklich „Immer hinzufügen“ gewählt hast, ist davon ausgenommen. Unter Einstellungen → Vorschläge kannst du eine nicht mehr automatisch hinzugefügte Angabe wieder zulassen. Unter Einstellungen → Darstellung kannst du statt des voreingestellten Symbols auch „Leise“ oder „Details“ wählen.
 
-bleib fragt bei Gesundheitsdaten, Namen von Menschen, die dir nahestehen, sensiblen Familienangelegenheiten sowie Angaben zu Religion, Politik, Sexualität und persönlichen Finanzen wie Einkommen und Schulden, bevor es etwas davon hinzufügt. Bei einer Straßenadresse und allem, was du als privat markierst, braucht bleib immer dein OK. Private Angaben erscheinen in einer abgeschirmten bleib-Box mit „Teilen“. Die Chatseite kann sie dort nicht lesen, bevor du auf „Teilen“ tippst. In Firefox öffnet sich die private Freigabe in einem kleinen bleib-Fenster.
+bleib fragt bei Gesundheitsdaten, Namen von Menschen, die dir nahestehen, sensiblen Familienangelegenheiten sowie Angaben zu Religion, Politik, Sexualität und persönlichen Finanzen wie Einkommen und Schulden, bevor es etwas davon hinzufügt. Bei einer Straßenadresse und allem, was du als privat markierst, braucht bleib immer dein OK. Private Angaben erscheinen in einer abgeschirmten bleib-Box mit „Teilen“. Die Chatseite kann sie dort nicht lesen, bevor du auf „Teilen“ tippst.
 
 Möchtest du Alltagsangaben vor dem Hinzufügen prüfen? Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“.
 
@@ -30,4 +30,8 @@ Du wechselst von einer Version vor 0.10.0? Dein altes bleib und seine alte Siche
 
 ## Suchbegriffe
 
-KI-Gedächtnis, ChatGPT Gedächtnis, Claude Gedächtnis, Gemini Erinnerungen, privates KI-Gedächtnis
+- KI-Gedächtnis
+- ChatGPT Gedächtnis
+- Claude Gedächtnis
+- Gemini Erinnerungen
+- privates KI-Gedächtnis

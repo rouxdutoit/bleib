@@ -883,16 +883,22 @@ html:has(> body.popup) { overflow: hidden; }
 /* In the open state the same button overlays the card's own logo tile. */
 .automatic-add-toggle[aria-expanded=true] {
   --toggle-overhang: calc((var(--target-accessory) - var(--bleib-card-tile)) / 2);
-  position: absolute;
-  inset-inline-start: calc(-1 * var(--toggle-overhang));
-  inset-block-end: calc(-1 * var(--toggle-overhang));
+  position: relative; place-self: start;
+  margin-block-start: calc(var(--bleib-card-inset) - var(--toggle-overhang));
+  margin-inline: calc(var(--bleib-card-leading) - var(--toggle-overhang)) calc(var(--bleib-card-inset) - var(--toggle-overhang));
   inline-size: var(--target-accessory); min-inline-size: 0; min-block-size: var(--target-accessory);
   border-radius: var(--bleib-card-tile-radius); background: transparent;
   --focus: var(--notice-ink);
 }
 .automatic-add-toggle[aria-expanded=true] > .brand-mark { visibility: hidden; }
-.surface[data-dock="below"] .automatic-add-toggle[aria-expanded=true] {
-  inset-block: calc(-1 * var(--toggle-overhang)) auto;
+/* Tether to the tile itself when available, including headings that wrap to further lines. */
+@supports (anchor-scope: --automatic-add-mark) and (top: anchor(center)) {
+  .automatic-add-notice { anchor-scope: --automatic-add-mark; }
+  .automatic-add-details > .bleib-card > .chat-title > .bleib-card-mark { anchor-name: --automatic-add-mark; }
+  .automatic-add-notice > .automatic-add-toggle[aria-expanded=true] {
+    position: absolute; position-anchor: --automatic-add-mark;
+    inset: auto; top: anchor(center); left: anchor(center); margin: 0; translate: -50% -50%;
+  }
 }
 .automatic-add-details {
   grid-area: 1 / 1;
@@ -914,24 +920,6 @@ html:has(> body.popup) { overflow: hidden; }
   overflow: visible;
 }
 .bleib-card[data-automatic-context] > .chat-title { grid-column: 1; }
-.automatic-add-details > [data-automatic-context] > .chat-title {
-  align-self: end;
-  margin-inline-start: calc(-1 * var(--bleib-card-leading)); padding-inline-start: var(--bleib-card-leading);
-  margin-block-end: calc(-1 * var(--bleib-card-inset)); padding-block-end: var(--bleib-card-inset);
-}
-.automatic-add-details > [data-automatic-context] > .chat-title > .bleib-card-mark {
-  align-self: end; position: relative;
-  inset-inline-start: calc(-1 * var(--bleib-card-leading));
-  inset-block-end: calc(-1 * var(--bleib-card-inset));
-}
-.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title,
-.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title > .bleib-card-mark { align-self: start; }
-.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title {
-  margin-block: calc(-1 * var(--bleib-card-inset)) 0; padding-block: var(--bleib-card-inset) 0;
-}
-.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title > .bleib-card-mark {
-  inset-block: calc(-1 * var(--bleib-card-inset)) auto;
-}
 .bleib-card[data-automatic-context] > .compact-pills { grid-column: 2; }
 .bleib-card[data-automatic-context] > .share-more { grid-column: 3; }
 [data-automatic-context]:not([data-show-details]) .chat-title-text { display: none; }

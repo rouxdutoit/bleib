@@ -20,7 +20,7 @@ When you write to ChatGPT, Claude or Gemini, bleib finds relevant everyday detai
 
 A small bleib icon at the left of the message box shows when details have been added. Tap it to see exactly what was added and remove individual details, or delete the “About me” line while keeping your message. If you remove the same automatically added detail twice on the same AI, bleib learns to stop adding it there. This does not override a detail you explicitly set to Always Add. You can restore a stopped detail in Settings → Suggestions. In Settings → Appearance you can also choose Quiet or Details instead of the default icon.
 
-bleib asks before adding health details, the names of people close to you, sensitive family matters, religion, politics, sexuality, or personal financial details such as income and debts. A street address and anything you mark Private always need your OK. Private details appear in a sealed bleib box with a Share button; the chat site cannot read them there before you choose Share. In Firefox, the private approval opens in a small bleib window.
+bleib asks before adding health details, the names of people close to you, sensitive family matters, religion, politics, sexuality, or personal financial details such as income and debts. A street address and anything you mark Private always need your OK. Private details appear in a sealed bleib box with a Share button; the chat site cannot read them there before you choose Share.
 
 Prefer to review everyday details before they are added? Turn on “Ask before adding everyday details” in Settings → Suggestions.
 

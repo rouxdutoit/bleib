@@ -37,10 +37,15 @@ const leading = (box, rtl) => rtl ? box.right : box.left;
 function checkBand(value, dock, expanded = false) {
   assert.ok(value.shown && !value.noRoom && value.dock === dock, JSON.stringify(value));
   const rtl = value.direction === 'rtl';
-  const mark = expanded ? value.tile : value.mark;
-  near(leading(mark, rtl), leading(value.frame, rtl), 'mark leading edge');
-  near(dock === 'above' ? value.frame.top - mark.bottom : mark.top - value.frame.bottom, 8, 'mark/composer gap');
-  if (expanded) {
+  if (!expanded) {
+    near(leading(value.mark, rtl), leading(value.frame, rtl), 'mark leading edge');
+    near(dock === 'above' ? value.frame.top - value.mark.bottom : value.mark.top - value.frame.bottom, 8, 'mark/composer gap');
+  } else {
+    // Open, the tile is the card's own leading tile (blueprint 10): inside the card, nearer its leading edge than its trailing one.
+    const { tile, card } = value;
+    assert.ok(tile.left >= card.left - 1 && tile.right <= card.right + 1 && tile.top >= card.top - 1 && tile.bottom <= card.bottom + 1,
+      `open tile must sit inside the card: ${JSON.stringify({ tile, card })}`);
+    assert.ok(Math.abs(leading(tile, rtl) - leading(card, rtl)) < card.width / 4, 'open tile must lead the card');
     near(leading(value.card, rtl), leading(value.frame, rtl), 'card leading edge');
     near(dock === 'above' ? value.frame.top - value.card.bottom : value.card.top - value.frame.bottom, 8, 'card/composer gap');
   }
@@ -102,9 +107,6 @@ export async function checkAutomaticMarkGeometry(build = resolve('dist/chrome'))
         checkBand(opened, dock, true);
         assert.deepEqual(await tools.read(`root => (${componentBounds.toString()})(root.querySelector('.chat-tells'))`), [],
           'the open mark must stay inside its component bounds');
-        near(leading(opened.tile, direction === 'rtl'), leading(closed.mark, direction === 'rtl'), 'mark moved horizontally');
-        near(dock === 'above' ? opened.tile.bottom : opened.tile.top, dock === 'above' ? closed.mark.bottom : closed.mark.top,
-          'mark moved from its composer-facing edge');
         assert.equal(opened.outline, 'none', 'pointer focus drew an outline');
         await page.keyboard.press('Escape');
         await wait(async () => (await tools.read(snapshot))?.expanded === 'false', 'close mark');

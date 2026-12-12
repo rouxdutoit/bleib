@@ -1002,7 +1002,7 @@ test('Firefox declares the data categories covered by draft processing and shari
 
 test('the Firefox release checklist describes both on-device transfer and allowed draft additions', async () => {
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
-  assert.match(readme, /Firefox listing declares the kinds of information.*on this device.*When you allow a share.*approved details are added to your draft on the AI site/);
+  assert.match(readme, /Firefox listing declares the kinds of information.*processed by bleib on this device.*added automatically.*Private details require your approval.*can read an added detail as soon as it enters the draft/);
 });
 
 test('the watcher skips absent sessions and rejects malformed session state', () => {
@@ -1754,7 +1754,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The full-width Activity overview, shared Back/disclosure controls and native EN/DE import copy add under 2 KB.
     // J69d adds about 6.6 KB to the owner build for the bilingual sensitive-topic checks and the automatic pause row.
     // J69e adds about 18 KB of bilingual templates, locality names and precise-address checks used by owner classification.
-    for (const [file, maximum] of [['owner.js', 694 * 1024], ['background.js', 900 * 1024]]) {
+    // 12 Dec: the closed everyday templates and hand-curated place names (J69e, J72) add about 16 KiB to each build.
+    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 920 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2488,8 +2489,10 @@ test('store listings never claim a Firefox version that is not out yet', async (
     const text = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /available (?:for|on) Firefox|gibt es auch für Firefox|für Firefox verfügbar|addons\.mozilla\.org/iu, path);
   }
-  assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /A Firefox version is coming\./u);
-  assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Eine Version für Firefox kommt\./u);
+  // Firefox ships from its own listing (AMO); the Chrome and Edge listings don't mention it.
+  for (const path of ['store/edge/EDGE-EN.md', 'store/edge/EDGE-DE.md', 'store/CHROME-EN.md', 'store/CHROME-DE.md']) {
+    assert.doesNotMatch(await readFile(new URL(`../${path}`, import.meta.url), 'utf8'), /Firefox/u, path);
+  }
 });
 
 // The private ask (founder, 30 Nov) is bleib's own page in a frame on the AIs' pages: it alone is web-accessible, only

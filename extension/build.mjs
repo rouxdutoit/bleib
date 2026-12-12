@@ -98,8 +98,8 @@ async function browser(target, folder, fixtureOrigin = '') {
   await writeNotices(outdir, folder, metafiles, Boolean(model));
   // The Alt+Shift+U command's name is tip-catalog.ts addFromBleib, as its tip and Keyboard Shortcuts show it.
   for (const [locale, shortcut, lock, description] of [
-    ['en', 'Add from bleib', 'Lock bleib', 'Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, switch their memory off, and keep yours encrypted on your device.'],
-    ['de', 'Aus bleib einfügen', 'bleib sperren', 'Dein KI-Gedächtnis gehört dir. Hol es aus ChatGPT, Claude und Gemini, schalte ihres aus und behalte deins verschlüsselt bei dir.'],
+    ['en', 'Add from bleib', 'Lock bleib', 'bleib automatically adds helpful details to ChatGPT, Claude and Gemini, while your memory stays encrypted on your device.'],
+    ['de', 'Aus bleib einfügen', 'bleib sperren', 'bleib ergänzt ChatGPT, Claude und Gemini automatisch um passende Angaben. Dein Gedächtnis bleibt verschlüsselt bei dir.'],
   ]) {
     const folder = `${outdir}/_locales/${locale}`;
     await mkdir(folder, { recursive: true });
