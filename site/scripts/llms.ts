@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { docs, type Block } from '../src/i18n/pages';
-import { routes, t, type Lang, type RouteKey } from '../src/i18n/strings';
+import { INSTALL } from '../src/config/install';
+import { releaseUpdated, routes, t, type Lang, type RouteKey } from '../src/i18n/strings';
 
 const languages = ['en', 'de'] as const;
 const labels = { en: 'English', de: 'Deutsch' };
@@ -12,11 +13,13 @@ function link(label: string, path: string, site: URL) {
   return `[${label}](${new URL(path, site).href})`;
 }
 
-/** Where bleib stands, so an agent doesn't tell people they can install it yet. */
-function availability(lang: Lang, _site: URL) {
-  return lang === 'de'
-    ? 'In Entwicklung für Chrome und Edge ab Version 116 und Firefox ab Version 140.'
-    : 'In development for Chrome and Edge 116 or later and Firefox 140 or later.';
+function availability(lang: Lang, site: URL) {
+  const npm = link('@bleib/wallet', INSTALL.walletCli.url, site);
+  const timeline = link(lang === 'de' ? 'Entwicklungsfahrplan' : 'Development timeline', routes.developers[lang] + '#roadmap', site);
+  const status = lang === 'de'
+    ? `Die erste öffentliche Version von bleib (0.10.x) ist für Chrome, Edge und Firefox in Prüfung. Das Befehlszeilenprogramm ${npm} (${INSTALL.walletCli.version}) gibt es auf npm. Mit npx @bleib/wallet siehst du die verfügbaren Befehle. Es verbindet KI-Apps mit bleib, sobald die Browser-Erweiterung in Version 0.10 installiert ist. Mehr im ${timeline}.`
+    : `bleib 0.10.x, the first public release, is in review for Chrome, Edge and Firefox. The ${npm} command-line tool (${INSTALL.walletCli.version}) is on npm. Run npx @bleib/wallet to see its commands. It connects AI apps to bleib once the 0.10 browser extension is installed. See the ${timeline}.`;
+  return `${status} ${releaseUpdated[lang]}`;
 }
 
 export function renderIndex(site: URL) {

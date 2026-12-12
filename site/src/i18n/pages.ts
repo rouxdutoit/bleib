@@ -1,7 +1,14 @@
-import { GITHUB_URL, type Lang, type RouteKey } from './strings';
+import { GITHUB_URL, releaseUpdated, type Lang, type RouteKey } from './strings';
 import type { IconName } from '../components/icons';
 import { memoryComparison, type Comparison } from './comparison';
 import { INSTALL } from '../config/install';
+
+const walletCommands = [
+  'npx @bleib/wallet',
+  ...['claude-desktop', 'claude-code', 'codex', 'cursor', 'gemini'].map(
+    (app) => `npx @bleib/wallet connect ${app}`,
+  ),
+];
 
 /**
  * Subpage content (Fazit-style layout: big title and intro, then two-column sections with
@@ -153,7 +160,8 @@ const en: Docs = {
     description: 'Keep your memory on your device and share only what each request needs.',
     intro: [
       'bleib keeps your memory on your device. Each AI gets only what it needs for the request.',
-      'bleib is in development. See [Works with](/works-with/) for browser support and desktop pilot status.',
+      'See [Works with](/works-with/) for browser requirements and the status of the first public release.',
+      releaseUpdated.en,
     ],
     hub: [
       { to: 'permissions', t: 'Permissions', d: 'When bleib asks before sharing.', icon: 'check' },
@@ -189,7 +197,13 @@ const en: Docs = {
       {
         id: 'permissions',
         h: 'Share just enough',
-        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Private and sensitive details always ask.' }],
+        blocks: [
+          { p: 'bleib looks on your device for details that fit your request. Once it verifies your ChatGPT, Claude or Gemini account and any workspace you’re using, it automatically adds recognised everyday details to your draft. If bleib can’t verify where the details would go, it asks first.' },
+          { p: 'That can include the style and length you like in replies, your food preferences, the city where you live or work, and simple family facts without names, such as family members’ ages and cities and your marital status. It can also include travel preferences, tools you use for work, when you’re free each week, courses you take and loyalty memberships without membership numbers.' },
+          { p: 'bleib asks before adding health details, names of people close to you, sensitive family matters, or details about religion, politics, sexuality or personal finances. To add a street address or anything you mark Private, tap Share in the sealed bleib box.' },
+          { p: 'The AI site can read a detail as soon as it enters the draft, before you press Send. Tap the bleib icon by the message box to see and remove what was added. If you remove the same automatically added detail twice on the same AI, bleib learns to leave it out there by default.' },
+          { p: 'Turn on “Ask before adding everyday details” in Settings → Suggestions to make bleib ask before adding any detail.' },
+        ],
       },
       {
         id: 'suggestions',
@@ -233,11 +247,20 @@ const en: Docs = {
     title: 'Works with your AI',
     visual: 'portability',
     description: 'Use your memory in ChatGPT, Claude and Gemini.',
-    intro: ['The browser extension is in development for Chrome and Edge 116 or later and Firefox 140 or later on a computer. Passkeys in Firefox require version 150 or later. Desktop MCP connections are in pilot; neither is a public release yet.'],
+    intro: [
+      'bleib 0.10.x will be the first public release of the browser extension.',
+      releaseUpdated.en,
+    ],
     sections: [
       {
-        h: 'In development: browser extension',
+        h: 'Browser extension',
         blocks: [
+          { rows: [
+            { k: 'Chrome', v: '116 or later · In review' },
+            { k: 'Edge', v: '116 or later · In review' },
+            { k: 'Firefox', v: '140 or later · In review' },
+          ] },
+          { p: 'To use passkeys in Firefox, you need version 150 or later.' },
           {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
@@ -249,8 +272,11 @@ const en: Docs = {
         ],
       },
       {
-        h: 'In pilot: AI apps on your computer',
-        blocks: [{ p: 'With the bleib command-line tool, Claude Desktop, Claude Code, Codex, Cursor and Gemini CLI can ask your bleib for what a task needs. Each app starts on Ask, and your memory stays in your bleib. The tool isn’t published yet.' }],
+        h: 'AI apps on your computer',
+        blocks: [
+          { p: `The bleib command-line tool (${INSTALL.walletCli.version}) is on npm. Once you have the 0.10 browser extension installed, it connects Claude Desktop, Claude Code, Codex CLI, Cursor and Gemini CLI to your browser wallet. bleib asks before sharing for each new connection.` },
+          { p: 'See [Developers](/developers/#cli) for the commands and setup steps.' },
+        ],
       },
     ],
   },
@@ -258,24 +284,23 @@ const en: Docs = {
     title: 'Permissions',
     visual: 'private',
     description: 'Choose what each AI can get from your memory.',
-    intro: ['bleib checks what a request needs on your device and suggests only the relevant minimum. Nothing goes into a chat until you add it.'],
+    intro: ['bleib checks on your device which details fit your request. On a verified ChatGPT, Claude or Gemini account, it automatically adds recognised everyday details to your draft. bleib verifies the workspace too if there is one. If it can’t verify the account or workspace, it asks before adding anything.'],
     sections: [
       {
         h: 'Your choices',
         blocks: [
-          { p: 'bleib shows the details it would add, just above the message box. You can add them or leave them out.' },
-          {
-            rows: [
-              { k: 'Add', v: 'Adds the details to this message, once. The first time with each AI account, this is the only choice.' },
-              { k: 'Always add', v: 'Offered once you’ve added the same kind of detail twice in the same account and workspace. bleib then adds that kind to new chats there by itself. Unused for 90 days, it switches off.' },
-              { k: 'Allow Once', v: 'For private or sensitive details: you check them in bleib and share them for this request only.' },
-            ],
-          },
+          { p: 'bleib can add your preferred reply style and length, food preferences, and the city where you live or work. It can add simple family facts without names, including family members’ ages and cities and your marital status. It can also add travel preferences, work tools, when you’re free each week, courses and loyalty memberships without membership numbers.' },
+          { p: 'Turn on “Ask before adding everyday details” in Settings → Suggestions to make bleib ask every time. When bleib offers a detail with an Add button, tap Add to put it in this draft.' },
+          { p: 'The AI site can read a detail as soon as it enters the draft, before you press Send. Tap the bleib icon by the message box to see what was added and remove individual details. The site may already have read a detail you remove.' },
+          { p: 'If you remove the same automatically added detail twice on the same AI, bleib learns to stop adding it there. A memory you set to Always Add in the bleib window keeps that choice.' },
         ],
       },
       {
         h: 'bleib always asks about sensitive information',
-        blocks: [{ p: 'Health, money, relationships, location, contact details, identity and sign-in details always need your approval for each request. So does anything you mark private or bleib can’t confidently classify. Switching to another account or workspace asks again. Saving follows the same rule: a few everyday preferences save quietly, with a × to undo, and everything else asks first.' }],
+        blocks: [
+          { p: 'bleib asks before adding health details, names of people close to you, sensitive family matters, or details about religion, politics, sexuality or personal finances.' },
+          { p: 'For a street address or anything you mark Private, you have to tap Share in a sealed bleib box. The AI site can read the detail once you share it and it enters the draft.' },
+        ],
       },
       {
         h: 'Change your mind',
@@ -314,11 +339,11 @@ const en: Docs = {
   standards: {
     title: 'Standards and formats',
     description: 'The open formats bleib uses for connections, memory and receipts.',
-    intro: ['bleib uses open standards so other tools can connect and you can check how your memory is stored and shared.'],
+    intro: ['bleib uses open standards so other tools can connect and you can check how your memory is stored and shared.', releaseUpdated.en],
     sections: [
       {
         h: 'Connecting AI',
-        blocks: [{ p: 'AI apps on your computer connect to bleib through the Model Context Protocol (MCP), using the bleib command-line tool, now in pilot.' }],
+        blocks: [{ p: 'AI apps on your computer use the Model Context Protocol (MCP) to connect to your browser wallet. The [bleib command-line tool](/developers/#cli) is available on npm and requires the 0.10 browser extension.' }],
       },
       {
         h: 'Storing your memory',
@@ -334,7 +359,7 @@ const en: Docs = {
     title: 'Security and privacy',
     visual: 'import',
     description: 'How bleib keeps your memory yours: encryption, passkeys, receipts and backups, in plain words.',
-    intro: ['Nobody can take your memory from you. It lives on your device, encrypted, and bleib works without a server of ours. Every share leaves a receipt.'],
+    intro: ['Nobody can take your memory from you. It lives on your device, encrypted, and bleib works without a server of ours. Every share leaves a receipt.', releaseUpdated.en],
     cta: { label: 'Report a vulnerability', href: SECURITY_MAIL },
     sections: [
       {
@@ -355,11 +380,11 @@ const en: Docs = {
       },
       {
         h: 'Backups you hold',
-        blocks: [{ p: 'Your recovery kit and an encrypted backup are files you save yourself, somewhere other than this computer. You need both to restore your bleib in a new browser, and bleib keeps no copy of either. In Chrome and Edge, bleib can also back up to a folder you choose. The recovery kit opens your bleib, so keep it private.' }],
+        blocks: [{ p: 'Your recovery kit and an encrypted backup are files you save yourself, somewhere other than this computer. You need both to restore your bleib in a new browser, and bleib keeps no copy of either. The Chrome and Edge builds can also back up to a folder you choose. Both builds are in review. The recovery kit opens your bleib, so keep it private.' }],
       },
       {
         h: 'If bleib disappears',
-        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, an open encryption format. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.' }],
+        blocks: [{ p: 'bleib needs no server of ours to work. If bleib stopped tomorrow, the extension on your computer would keep working. Export everything saves your memories and receipts as a readable file. Your backup uses age, an open encryption format. The code for the extension, the wallet and the site is on GitHub.' }],
       },
       {
         h: 'What bleib trusts',
@@ -378,36 +403,31 @@ const en: Docs = {
   developers: {
     title: 'Developers',
     description: 'Connect AI apps on your computer, MCP and open formats.',
-    intro: ['bleib gives you an encrypted wallet for your AI memories. You decide what to keep and what each app can see. bleib is free, open source and in development. For current browser and desktop integration status, see [Works with](/works-with/).'],
+    intro: ['bleib gives you an encrypted wallet for your AI memories. You decide what to keep and what each app can see. bleib is free and open source. See [Works with](/works-with/) for current browser support.', releaseUpdated.en],
     cta: { label: 'View on GitHub', href: GITHUB_URL },
     sections: [
       {
         id: 'roadmap',
         h: 'Development timeline',
         blocks: [
-          { p: 'Here’s what we’re testing now and what needs to happen before the first public release.' },
+          { p: 'Wave 1 covers the browser extensions, encrypted sync between them and the command-line tool.' },
           { rows: [
-            { k: 'In development', v: 'Prepare the Chrome and Firefox builds to import memories, suggest details in drafts, ask before sharing private details and record what was added. The first providers are ChatGPT, Claude and Gemini.' },
-            { k: 'Four-week pilot', v: 'Invite 20 people to try bleib in English or German with an AI they already use. We’ll see whether they can bring a copy of their memories into their own wallet, choose what to keep or share, and restore the wallet with their backup and recovery kit.' },
-            { k: 'First public release', v: 'Test the signed builds on the live ChatGPT, Claude and Gemini sites and restore a wallet into a fresh browser profile. Release follows security sign-off and store approval.' },
-            { k: 'Exploring', v: 'Use pilot feedback to decide whether to test phone access or encrypted sync across devices. The desktop MCP pilot will guide which apps to support next.' },
+            { k: 'In review', v: 'bleib 0.10.x for Chrome, Edge and Firefox, the first public release.' },
+            { k: 'Released', v: `Command-line tool ${INSTALL.walletCli.version} on npm.` },
+            { k: 'Next', v: 'Encrypted sync between browser extensions.' },
+            { k: 'Later', v: 'Wave 2 brings the ChatGPT app, the hosted wallet at my.bleib.dev and plugins for other AI apps. Phone access comes later.' },
           ] },
+          { p: 'An early preview (0.9.13) is still listed on Firefox Add-ons until the update is approved, so wait for 0.10 because neither version can open wallets or backups created by the other.' },
         ],
       },
-      // Once @bleib/wallet is on npm (INSTALL.walletCli), the desktop apps connect with one line instead.
-      INSTALL.walletCli ? {
-        h: 'Connect your desktop AI apps',
+      {
+        id: 'cli',
+        h: 'Connect AI apps on your computer',
         blocks: [
-          { p: 'Run one line in your terminal to connect an AI app on your computer to your bleib. You choose what each app may see.' },
-          { commands: ['npx @bleib/wallet connect claude-desktop', 'npx @bleib/wallet connect claude-code', 'npx @bleib/wallet connect codex', 'npx @bleib/wallet connect cursor', 'npx @bleib/wallet connect gemini'] },
-        ],
-      } : {
-        h: 'In pilot: connect your AI apps',
-        blocks: [
-          { p: 'The bleib command-line tool connects Claude Desktop, Claude Code, Codex, Cursor and Gemini CLI to your bleib through MCP. Each app gets its own connection and starts on Ask, and you approve what it may see.' },
-          { p: 'Coding tools can also notice instructions you repeat and suggest them as working rules. You approve each one. If you allow it, bleib keeps your everyday rules in the tool’s own rules file, which the tool can read even while your bleib is locked.' },
-          { p: 'Agents never unlock bleib, widen their own access or approve themselves.' },
-          { p: 'The tool is in pilot and not yet published. Follow along on GitHub, and tell us what you need.' },
+          { refs: [{ name: '@bleib/wallet on npm', href: INSTALL.walletCli.url, v: `Version ${INSTALL.walletCli.version}. Requires Node.js 22.12 or newer.` }] },
+          { p: 'Run the first command to see what the tool can do. To connect an installed AI app, you need the 0.10 browser extension. Open bleib and choose Settings → AIs and Tools → Connect an app.' },
+          { commands: walletCommands },
+          { p: 'Run the command shown in bleib for your app. It includes the options your browser needs. Paste the connection code into bleib and confirm the connection. Allow the browser permission and restart the AI app. bleib asks before sharing for each new connection.' },
         ],
       },
       {
@@ -471,18 +491,17 @@ const en: Docs = {
       },
       {
         h: 'Get involved',
-        blocks: [{ p: 'The site, the wallet and the docs are on GitHub at github.com/rouxdutoit/bleib. The extension’s code joins them with its first public release. Open an issue, send a pull request, or write to hello@bleib.dev. Please report security issues to security@bleib.dev, not in public.' }],
+        blocks: [{ p: 'The extension, wallet, site and docs are on GitHub at github.com/rouxdutoit/bleib. Open an issue, send a pull request, or write to hello@bleib.dev. Please report security issues to security@bleib.dev, not in public.' }],
       },
 
     ],
   },
   pricing: {
     title: 'Pricing',
-    description: 'bleib is free for individuals for life. Businesses pay for licences.',
-    intro: ['Free for individuals. Forever.'],
+    description: 'bleib is free and open source.',
+    intro: ['bleib is free and open source.'],
     sections: [
-      { h: 'Individuals — free forever', blocks: [{ p: 'Personal use includes memory ownership, control, import, sharing and recovery. Availability depends on the integration; see [Works with](/works-with/) for its current status.' }] },
-      { h: 'Business licences', blocks: [{ p: 'Businesses pay for licences. Details are being worked out.' }] },
+      { h: 'What’s free', blocks: [{ p: 'The browser extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: releaseUpdated.en }] },
     ],
   },
   privacy: {
@@ -542,7 +561,7 @@ const en: Docs = {
   appPrivacy: {
     title: 'App privacy',
     description: 'How bleib and its browser extension handle your memory.',
-    intro: ['Your memory is encrypted on your device, and you choose what each AI gets. bleib is in development and starts as a browser extension, with no bleib account, telemetry, analytics or automatic crash reporting. See [Security](/security/) for how encryption, passkeys, receipts and backups work.'],
+    intro: ['Your memory is encrypted on your device, and you choose what each AI gets. The bleib browser extension has no bleib account, telemetry, analytics or automatic crash reporting. See [Security](/security/) for how encryption, passkeys, receipts and backups work.'],
     sections: [
       {
         h: 'In short',
@@ -562,7 +581,7 @@ const en: Docs = {
         blocks: [
           { p: 'bleib reads your drafts only on the AI sites you allow. It asks for chatgpt.com, claude.ai and gemini.google.com one at a time, and you can take access back at any time. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
           { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and spots likely secrets, such as passwords or card numbers, before you send. This check runs on your device and doesn’t store what it finds. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
-          { p: 'During an import you start, bleib reads only the finished memory list in the answer to its import question. You can also choose an export file or paste an answer yourself. Importing uses no clipboard permission. Everything is processed on your device, and nothing is uploaded.' },
+          { p: 'When you start a guided import and choose Continue, bleib opens a new chat with each AI you selected and sends its import question there. That AI sees the question, as with any message you send it. bleib then reads only the finished memory list in the answer, and you review what to keep. You can also choose an export file or paste an answer yourself. Importing uses no clipboard permission. bleib processes the answers on your device and uploads nothing to us.' },
           { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this.' },
           { p: 'bleib has access to bleib.dev from install, so your passkey works. It reads nothing there. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. No memory or wallet data goes to bleib.dev. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
         ],
@@ -583,7 +602,10 @@ const en: Docs = {
         h: 'What AI providers can see',
         blocks: [
           { p: 'bleib picks the relevant minimum on your device and saves a receipt before adding anything. As soon as it places details in an AI’s message box, the AI provider can read them, even before you press Send. You can remove them from the draft, but the provider may already have seen them. The provider’s privacy policy applies to what it receives.' },
-          { p: 'If you choose Always add for a kind of detail, bleib adds it to new chats in that account by itself. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
+          { p: 'bleib automatically adds recognised everyday details to your draft on a verified ChatGPT, Claude or Gemini account and, where there is one, a verified workspace. If bleib can’t verify the account or workspace, it asks first. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
+          { p: 'Everyday details include your preferred reply style and length, food preferences, and the city where you live or work. They also include simple family facts without names, such as family members’ ages and cities and your marital status, as well as travel preferences, work tools, weekly availability, courses and loyalty memberships without membership numbers.' },
+          { p: 'bleib asks before adding health details, names of people close to you, sensitive family matters, religion, politics, sexuality or personal finances. A street address or anything you mark Private needs your approval. Tap Share in the sealed bleib box to add it to the draft.' },
+          { p: 'Tap the bleib icon by the message box to see and remove what was added. Remove the same automatically added detail twice on the same AI and bleib learns to leave it out there by default. To make bleib ask about every detail, turn on “Ask before adding everyday details” in Settings → Suggestions.' },
           { p: 'If you connect an AI app on your computer, it starts on Ask and gets only details your choices allow. bleib asks each time before sharing private details. The app may keep or forward what it receives.' },
         ],
       },
@@ -603,6 +625,7 @@ const en: Docs = {
             'Use it to decide on loans or creditworthiness.',
           ] },
           { p: 'bleib uses your data only to run your wallet for you.' },
+          { p: 'bleib’s use of user data complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including its [Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use) requirements.' },
         ],
       },
       {
@@ -611,7 +634,7 @@ const en: Docs = {
       },
       {
         h: 'Contact',
-        blocks: [{ p: 'For questions about bleib and your data, write to privacy@bleib.dev. Last updated 27 November 2026.' }],
+        blocks: [{ p: `For questions about bleib and your data, write to privacy@bleib.dev. ${releaseUpdated.en}` }],
       },
     ],
   },
@@ -619,8 +642,8 @@ const en: Docs = {
     title: 'Terms of use',
     description: 'Terms for the bleib website and browser extension, and for the hosted wallet and ChatGPT plugin when they open.',
     intro: [
-      'These terms cover bleib.dev and the free bleib browser extension, including its pilot versions. They also cover two services that are coming: the hosted bleib wallet at my.bleib.dev and the bleib plugin in the ChatGPT directory. They apply to any test of these services before they open, too.',
-      'Last updated 5 December 2026.',
+      'These terms cover bleib.dev and the free bleib browser extension, including its pilot versions. They also cover the upcoming hosted bleib wallet at my.bleib.dev and the upcoming bleib plugin in the ChatGPT directory. They apply to any test of these services before they open, too.',
+      releaseUpdated.en,
     ],
     sections: [
       {
@@ -670,7 +693,7 @@ const en: Docs = {
       { h: 'Operator', blocks: [{ address: OPERATOR }] },
       { h: 'Contact', blocks: [{ address: ['Email hello@bleib.dev', 'Telephone +49 162 7850608'] }] },
       { h: 'Responsible for content', blocks: [{ p: 'Under § 18(2) MStV.' }, { address: OPERATOR }] },
-      { h: 'About bleib', blocks: [{ p: 'bleib is free, open source and in development. bleib is licensed under AGPL-3.0-or-later. The file format, specification and SDK are under Apache-2.0. Open-source software and models in bleib are credited on the Developers page.' }] },
+      { h: 'About bleib', blocks: [{ p: 'bleib is free and open source. See [Works with](/works-with/) for browser requirements and release status. bleib is licensed under AGPL-3.0-or-later. The file format, specification and SDK are under Apache-2.0. Open-source software and models in bleib are credited on the Developers page.' }, { p: releaseUpdated.en }] },
     ],
   },
 };
@@ -765,7 +788,8 @@ const de: Docs = {
     description: 'Dein Gedächtnis bleibt auf deinem Gerät. Du teilst nur, was die KI für die Anfrage braucht.',
     intro: [
       'bleib bewahrt dein Gedächtnis auf deinem Gerät auf. Jede KI bekommt nur das, was sie für die jeweilige Anfrage braucht.',
-      'bleib ist in Entwicklung. Unter [Kompatibilität](/de/kompatibilitaet/) findest du den Stand für Browser und Desktop-Pilot.',
+      'Unter [Kompatibilität](/de/kompatibilitaet/) erfährst du, welche Browser bleib unterstützt und wie weit die erste öffentliche Version ist.',
+      releaseUpdated.de,
     ],
     hub: [
       { to: 'permissions', t: 'Berechtigungen', d: 'Wann bleib dich vor dem Teilen fragt.', icon: 'check' },
@@ -801,7 +825,13 @@ const de: Docs = {
       {
         id: 'permissions',
         h: 'Nur das Nötige teilen',
-        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
+        blocks: [
+          { p: 'bleib sucht auf deinem Gerät nach Angaben, die zu deiner Anfrage passen. Wenn bleib dein Konto bei ChatGPT, Claude oder Gemini und gegebenenfalls deinen Arbeitsbereich eindeutig erkennt, fügt es erkannte Alltagsangaben automatisch in deinen Entwurf ein. Kann bleib das Ziel nicht sicher erkennen, fragt es zuerst nach.' },
+          { p: 'Dazu gehören zum Beispiel der Ton und die Länge, die du dir für Antworten wünschst, deine Essensvorlieben und die Stadt, in der du wohnst oder arbeitest. Auch einfache Familienangaben ohne Namen können dazukommen, etwa wie alt deine Angehörigen sind, in welchen Städten sie wohnen und welchen Familienstand du hast. Dazu kommen Reisevorlieben, Werkzeuge für die Arbeit, deine freien Zeiten im Lauf der Woche, Kurse und Mitgliedschaften in Bonusprogrammen ohne Mitgliedsnummer.' },
+          { p: 'Bei Angaben zu Gesundheit, sensiblen Familienangelegenheiten, Religion, Politik, Sexualität und persönlichen Finanzen sowie bei Namen von Menschen, die dir nahestehen, fragt bleib vor dem Einfügen nach. Eine Straßenadresse oder eine als „Privat“ markierte Angabe kommt erst in den Entwurf, wenn du in der abgeschirmten bleib-Box auf „Teilen“ tippst.' },
+          { p: 'Die KI-Website kann eine Angabe lesen, sobald sie im Entwurf steht, noch bevor du auf „Senden“ tippst. Über das bleib-Symbol am Eingabefeld siehst du, was hinzugefügt wurde, und kannst es entfernen. Entfernst du dieselbe automatisch eingefügte Angabe bei derselben KI zweimal, merkt sich bleib, dass es sie dort künftig auslassen soll.' },
+          { p: 'Soll bleib bei jeder Angabe nachfragen? Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“.' },
+        ],
       },
       {
         id: 'suggestions',
@@ -845,11 +875,20 @@ const de: Docs = {
     title: 'Funktioniert mit deiner KI',
     visual: 'portability',
     description: 'Nutze dein Gedächtnis in ChatGPT, Claude und Gemini.',
-    intro: ['Die Browser-Erweiterung für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer ist in Entwicklung. Passkeys in Firefox brauchen Version 150 oder neuer. Desktop-Verbindungen über MCP sind im Pilotbetrieb; beide sind noch nicht öffentlich veröffentlicht.'],
+    intro: [
+      'Mit bleib 0.10.x erscheint die erste öffentliche Version der Browser-Erweiterung.',
+      releaseUpdated.de,
+    ],
     sections: [
       {
-        h: 'In Entwicklung: Browser-Erweiterung',
+        h: 'Browser-Erweiterung',
         blocks: [
+          { rows: [
+            { k: 'Chrome', v: 'Ab Version 116 · In Prüfung' },
+            { k: 'Edge', v: 'Ab Version 116 · In Prüfung' },
+            { k: 'Firefox', v: 'Ab Version 140 · In Prüfung' },
+          ] },
+          { p: 'Für Passkeys brauchst du Firefox 150 oder neuer.' },
           {
             tiles: [
               { t: 'ChatGPT', d: 'chatgpt.com', ai: 'ChatGPT' },
@@ -861,8 +900,11 @@ const de: Docs = {
         ],
       },
       {
-        h: 'Im Pilotbetrieb: KI-Apps auf deinem Rechner',
-        blocks: [{ p: 'Mit dem Befehlszeilenprogramm von bleib können Claude Desktop, Claude Code, Codex, Cursor und Gemini CLI bei deinem bleib anfragen, was eine Aufgabe braucht. Anfangs fragt bleib bei jeder App jedes Mal nach, und dein Gedächtnis bleibt in deinem bleib. Das Programm ist noch nicht veröffentlicht.' }],
+        h: 'KI-Apps auf deinem Rechner',
+        blocks: [
+          { p: `Das Befehlszeilenprogramm von bleib gibt es in Version ${INSTALL.walletCli.version} auf npm. Sobald du die Browser-Erweiterung in Version 0.10 installiert hast, verbindet es Claude Desktop, Claude Code, Codex CLI, Cursor und Gemini CLI mit deinem Browser-Wallet. Bei jeder neuen Verbindung fragt bleib vor dem Teilen nach.` },
+          { p: 'Die Befehle und die Anleitung findest du unter [Für Entwickler](/de/entwickler/#cli).' },
+        ],
       },
     ],
   },
@@ -870,24 +912,23 @@ const de: Docs = {
     title: 'Berechtigungen',
     visual: 'private',
     description: 'Entscheide, was jede KI aus deinem Gedächtnis sehen darf.',
-    intro: ['bleib prüft auf deinem Gerät, was eine Anfrage braucht, und schlägt nur das Nötige vor. In einen Chat kommt nichts, bevor du es hinzufügst.'],
+    intro: ['bleib prüft auf deinem Gerät, welche Angaben zu deiner Anfrage passen. Wenn bleib dein Konto bei ChatGPT, Claude oder Gemini und gegebenenfalls deinen Arbeitsbereich eindeutig erkennt, fügt es erkannte Alltagsangaben automatisch in deinen Entwurf ein. Kann bleib das Konto oder den Arbeitsbereich nicht sicher erkennen, fragt es vor dem Einfügen nach.'],
     sections: [
       {
         h: 'Du entscheidest',
         blocks: [
-          { p: 'bleib zeigt dir direkt über dem Nachrichtenfeld, welche Angaben es hinzufügen würde. Du kannst sie hinzufügen oder weglassen.' },
-          {
-            rows: [
-              { k: 'Hinzufügen', v: 'Fügt die Angaben einmal in diese Nachricht ein. Beim ersten Mal mit einem KI-Konto ist das die einzige Wahl.' },
-              { k: 'Immer hinzufügen', v: 'Gibt es, sobald du Angaben derselben Art im selben Konto und Arbeitsbereich zweimal hinzugefügt hast. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Nach 90 Tagen ohne Nutzung schaltet es sich ab.' },
-              { k: 'Einmal erlauben', v: 'Für private oder sensible Angaben: Du prüfst sie in bleib und teilst sie nur für diese Anfrage.' },
-            ],
-          },
+          { p: 'bleib kann automatisch ergänzen, welchen Ton und welche Länge du bei Antworten magst, was du gern isst und in welcher Stadt du wohnst oder arbeitest. Dazu gehören auch einfache Familienangaben ohne Namen, etwa wie alt deine Angehörigen sind, in welchen Städten sie wohnen oder welchen Familienstand du hast. Auch deine Reisevorlieben, Werkzeuge für die Arbeit, freie Zeiten in der Woche, Kurse und Mitgliedschaften in Bonusprogrammen ohne Mitgliedsnummer kommen dafür infrage.' },
+          { p: 'Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“, damit bleib bei jeder Angabe nachfragt. Wenn bleib dir eine Angabe mit „Hinzufügen“ vorschlägt, kannst du sie damit in diesen Entwurf übernehmen.' },
+          { p: 'Die KI-Website kann eine Angabe lesen, sobald sie im Entwurf steht, noch bevor du auf „Senden“ tippst. Tipp auf das bleib-Symbol am Eingabefeld, um zu sehen, was hinzugefügt wurde, und einzelne Angaben zu entfernen. Die Website kann sie dann schon gelesen haben.' },
+          { p: 'Entfernst du dieselbe automatisch eingefügte Angabe bei derselben KI zweimal, fügt bleib sie dort künftig nicht mehr automatisch ein. Hast du für eine Erinnerung im bleib-Fenster „Immer hinzufügen“ eingestellt, gilt diese Einstellung weiter.' },
         ],
       },
       {
         h: 'Bei sensiblen Angaben fragt bleib jedes Mal',
-        blocks: [{ p: 'Bei Gesundheit, Geld, Beziehungen, Aufenthaltsort, Kontaktdaten, Identität und Anmeldedaten braucht bleib für jede Anfrage deine Zustimmung. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann. Wechselst du zu einem anderen Konto oder Arbeitsbereich, fragt bleib neu. Beim Speichern gilt dieselbe Regel: Ein paar alltägliche Vorlieben speichert bleib im Hintergrund, mit einem × zum Rückgängigmachen. Bei allem anderen fragt es vorher.' }],
+        blocks: [
+          { p: 'bleib fragt vor dem Einfügen nach, wenn es um Gesundheit, Namen von Menschen, die dir nahestehen, sensible Familienangelegenheiten, Religion, Politik, Sexualität oder persönliche Finanzen geht.' },
+          { p: 'Eine Straßenadresse und alles, was du als „Privat“ markierst, gibst du in einer abgeschirmten bleib-Box mit „Teilen“ frei. Sobald die Angabe dann im Entwurf steht, kann die KI-Website sie lesen.' },
+        ],
       },
       {
         h: 'Zugriff ändern',
@@ -926,11 +967,11 @@ const de: Docs = {
   standards: {
     title: 'Standards und Formate',
     description: 'Die offenen Formate für Verbindungen, dein Gedächtnis und Belege.',
-    intro: ['Mit offenen Standards können andere Tools andocken. Du kannst nachvollziehen, wie bleib dein Gedächtnis speichert und teilt.'],
+    intro: ['Mit offenen Standards können andere Tools andocken. Du kannst nachvollziehen, wie bleib dein Gedächtnis speichert und teilt.', releaseUpdated.de],
     sections: [
       {
         h: 'KI verbinden',
-        blocks: [{ p: 'KI-Apps auf deinem Rechner verbinden sich über das Model Context Protocol (MCP) mit bleib, mit dem Befehlszeilenprogramm von bleib, das gerade im Pilotbetrieb ist.' }],
+        blocks: [{ p: 'KI-Apps auf deinem Rechner greifen über das Model Context Protocol (MCP) auf dein Browser-Wallet zu. Das [Befehlszeilenprogramm von bleib](/de/entwickler/#cli) gibt es auf npm. Es braucht die Browser-Erweiterung in Version 0.10.' }],
       },
       {
         h: 'Dein Gedächtnis speichern',
@@ -946,7 +987,7 @@ const de: Docs = {
     title: 'Sicherheit und Datenschutz',
     visual: 'import',
     description: 'Wie bleib dein Gedächtnis bei dir hält: Verschlüsselung, Passkeys, Belege und Sicherungen, in einfachen Worten.',
-    intro: ['Niemand kann dir dein Gedächtnis nehmen. Es liegt verschlüsselt auf deinem Gerät, und bleib funktioniert ohne einen Server von uns. Jede Freigabe hinterlässt einen Beleg.'],
+    intro: ['Niemand kann dir dein Gedächtnis nehmen. Es liegt verschlüsselt auf deinem Gerät, und bleib funktioniert ohne einen Server von uns. Jede Freigabe hinterlässt einen Beleg.', releaseUpdated.de],
     cta: { label: 'Sicherheitslücke melden', href: SECURITY_MAIL },
     sections: [
       {
@@ -967,11 +1008,11 @@ const de: Docs = {
       },
       {
         h: 'Sicherungen in deiner Hand',
-        blocks: [{ p: 'Dein Wiederherstellungspaket und eine verschlüsselte Sicherung sind Dateien, die du selbst speicherst, nicht auf diesem Computer. Um dein bleib in einem neuen Browser wiederherzustellen, brauchst du beide, und bleib behält von keiner eine Kopie. In Chrome und Edge kann bleib auch in einen Ordner sichern, den du auswählst. Das Wiederherstellungspaket öffnet dein bleib, also halte es privat.' }],
+        blocks: [{ p: 'Dein Wiederherstellungspaket und eine verschlüsselte Sicherung sind Dateien, die du selbst speicherst, nicht auf diesem Computer. Um dein bleib in einem neuen Browser wiederherzustellen, brauchst du beide, und bleib behält von keiner eine Kopie. Die Versionen für Chrome und Edge können Sicherungen auch in einem Ordner deiner Wahl ablegen. Beide sind in Prüfung. Das Wiederherstellungspaket öffnet dein bleib, also halte es privat.' }],
       },
       {
         h: 'Wenn es bleib nicht mehr gibt',
-        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, ein offenes Verschlüsselungsformat. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.' }],
+        blocks: [{ p: 'bleib braucht keinen Server von uns, um zu funktionieren. Gäbe es bleib morgen nicht mehr, liefe die Erweiterung auf deinem Computer weiter. „Alles exportieren“ speichert deine Erinnerungen und Belege als lesbare Datei. Deine Sicherung nutzt age, ein offenes Verschlüsselungsformat. Den Code für die Erweiterung, das Wallet und die Website findest du auf GitHub.' }],
       },
       {
         h: 'Worauf bleib sich verlässt',
@@ -990,36 +1031,31 @@ const de: Docs = {
   developers: {
     title: 'Für Entwickler',
     description: 'KI-Apps auf deinem Rechner verbinden, MCP und offene Formate.',
-    intro: ['Mit bleib gehören deine KI-Erinnerungen dir. Du bewahrst sie in einem verschlüsselten Wallet auf und entscheidest, was du behältst und was jede App sehen darf. bleib ist kostenlos, quelloffen und in Entwicklung. Den Stand für Browser und Desktop findest du unter [Kompatibilität](/de/kompatibilitaet/).'],
+    intro: ['Mit bleib gehören deine KI-Erinnerungen dir. Du bewahrst sie in einem verschlüsselten Wallet auf und entscheidest, was du behältst und was jede App sehen darf. bleib ist kostenlos und quelloffen. Welche Browser du nutzen kannst, steht unter [Kompatibilität](/de/kompatibilitaet/).', releaseUpdated.de],
     cta: { label: 'Auf GitHub anzeigen', href: GITHUB_URL },
     sections: [
       {
         id: 'roadmap',
         h: 'Entwicklungsfahrplan',
         blocks: [
-          { p: 'Das testen wir gerade, und diese Schritte stehen vor der ersten öffentlichen Version an.' },
+          { p: 'Zur ersten Welle gehören die Browser-Erweiterungen, der verschlüsselte Abgleich zwischen ihnen und das Befehlszeilenprogramm.' },
           { rows: [
-            { k: 'In Entwicklung', v: 'Wir bereiten die Erweiterung für Chrome und Firefox vor. Sie importiert Erinnerungen, schlägt Angaben im Entwurf vor, fragt vor der Freigabe privater Angaben nach und hält fest, was sie eingefügt hat. Den Anfang machen ChatGPT, Claude und Gemini.' },
-            { k: 'Vier Wochen Pilotbetrieb', v: 'Wir laden 20 Personen ein, bleib auf Deutsch oder Englisch mit einer KI zu testen, die sie bereits nutzen. Wir prüfen, ob sie eine Kopie ihrer Erinnerungen ins eigene Wallet holen, selbst wählen, was sie behalten oder teilen, und ihr Wallet mit Sicherung und Wiederherstellungspaket wiederherstellen können.' },
-            { k: 'Erste öffentliche Version', v: 'Wir testen die signierte Erweiterung direkt auf den Websites von ChatGPT, Claude und Gemini und stellen ein Wallet in einem neuen Browserprofil wieder her. Die Veröffentlichung folgt nach der Sicherheitsprüfung und der Freigabe durch die Browser-Stores.' },
-            { k: 'In Prüfung', v: 'Die Rückmeldungen aus dem Pilotbetrieb helfen uns zu entscheiden, ob wir den Zugriff vom Handy oder verschlüsselte Synchronisierung zwischen Geräten testen. Der MCP-Pilot zeigt, welche Desktop-Apps wir als Nächstes unterstützen sollten.' },
+            { k: 'In Prüfung', v: 'bleib 0.10.x für Chrome, Edge und Firefox, die erste öffentliche Version.' },
+            { k: 'Veröffentlicht', v: `Befehlszeilenprogramm ${INSTALL.walletCli.version} auf npm.` },
+            { k: 'Als Nächstes', v: 'Verschlüsselter Abgleich zwischen den Browser-Erweiterungen.' },
+            { k: 'Später', v: 'In der zweiten Welle folgen die ChatGPT-App, das Online-Wallet unter my.bleib.dev und Plugins für weitere KI-Apps. Der Zugriff vom Handy kommt später.' },
           ] },
+          { p: 'Bis das Update freigegeben ist, bleibt eine frühe Vorschau (0.9.13) bei Firefox Add-ons gelistet, doch warte auf 0.10, weil Wallets und Sicherungen zwischen den beiden Versionen nicht kompatibel sind.' },
         ],
       },
-      // Once @bleib/wallet is on npm (INSTALL.walletCli), the desktop apps connect with one line instead.
-      INSTALL.walletCli ? {
+      {
+        id: 'cli',
         h: 'KI-Apps auf deinem Rechner verbinden',
         blocks: [
-          { p: 'Mit einer Zeile im Terminal verbindest du eine KI-App auf deinem Rechner mit deinem bleib. Was jede App sehen darf, entscheidest du.' },
-          { commands: ['npx @bleib/wallet connect claude-desktop', 'npx @bleib/wallet connect claude-code', 'npx @bleib/wallet connect codex', 'npx @bleib/wallet connect cursor', 'npx @bleib/wallet connect gemini'] },
-        ],
-      } : {
-        h: 'Im Pilotbetrieb: KI-Apps verbinden',
-        blocks: [
-          { p: 'Das Befehlszeilenprogramm von bleib verbindet Claude Desktop, Claude Code, Codex, Cursor und Gemini CLI über MCP mit deinem bleib. Jede App bekommt eine eigene Verbindung, anfangs fragt bleib jedes Mal nach, und du gibst frei, was sie sehen darf.' },
-          { p: 'Programmier-Tools können außerdem Anweisungen erkennen, die du wiederholst, und sie als Arbeitsregeln vorschlagen. Jede gibst du selbst frei. Wenn du es erlaubst, hält bleib deine Alltagsregeln in der Regeldatei des Tools aktuell. Das Tool kann sie auch lesen, wenn dein bleib gesperrt ist.' },
-          { p: 'Agents entsperren bleib nie, erweitern ihren Zugriff nie selbst und geben sich nie selbst frei.' },
-          { p: 'Das Programm ist im Pilotbetrieb und noch nicht veröffentlicht. Verfolge die Entwicklung auf GitHub und sag uns, was du brauchst.' },
+          { refs: [{ name: '@bleib/wallet auf npm', href: INSTALL.walletCli.url, v: `Version ${INSTALL.walletCli.version}. Du brauchst Node.js 22.12 oder neuer.` }] },
+          { p: 'Der erste Befehl zeigt dir, was das Programm kann. Um eine installierte KI-App zu verbinden, brauchst du die Browser-Erweiterung in Version 0.10. Öffne bleib und wähle Einstellungen → KIs und Programme → App verbinden.' },
+          { commands: walletCommands },
+          { p: 'Führe den Befehl aus, den bleib für deine App anzeigt. Er enthält die passenden Optionen für deinen Browser. Füge den Verbindungscode in bleib ein und bestätige die Verbindung. Erlaube den Zugriff im Browser und starte die KI-App neu. Bei jeder neuen Verbindung fragt bleib vor dem Teilen nach.' },
         ],
       },
       {
@@ -1083,18 +1119,17 @@ const de: Docs = {
       },
       {
         h: 'Mitmachen',
-        blocks: [{ p: 'Die Website, das Wallet und die Dokumentation liegen auf GitHub unter github.com/rouxdutoit/bleib. Der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu. Eröffne ein Issue, schick einen Pull Request oder schreib an hello@bleib.dev. Sicherheitslücken bitte an security@bleib.dev melden, nicht öffentlich.' }],
+        blocks: [{ p: 'Erweiterung, Wallet, Website und Dokumentation findest du auf GitHub unter github.com/rouxdutoit/bleib. Eröffne ein Issue, schick einen Pull Request oder schreib an hello@bleib.dev. Sicherheitslücken bitte an security@bleib.dev melden, nicht öffentlich.' }],
       },
 
     ],
   },
   pricing: {
     title: 'Preise',
-    description: 'Für Privatpersonen ist bleib dauerhaft kostenlos. Unternehmen zahlen für Lizenzen.',
-    intro: ['Für Privatpersonen kostenlos. Für immer.'],
+    description: 'bleib ist kostenlos und quelloffen.',
+    intro: ['bleib ist kostenlos und quelloffen.'],
     sections: [
-      { h: 'Privatpersonen — dauerhaft kostenlos', blocks: [{ p: 'Für die persönliche Nutzung sind Eigentum und Kontrolle über Erinnerungen, Import, Teilen und Wiederherstellung kostenlos. Was bereits verfügbar ist, steht unter [Kompatibilität](/de/kompatibilitaet/).' }] },
-      { h: 'Lizenzen für Unternehmen', blocks: [{ p: 'Unternehmen zahlen für Lizenzen. Die Einzelheiten stehen noch nicht fest.' }] },
+      { h: 'Was kostenlos ist', blocks: [{ p: 'Die Browser-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: releaseUpdated.de }] },
     ],
   },
   privacy: {
@@ -1154,7 +1189,7 @@ const de: Docs = {
   appPrivacy: {
     title: 'Datenschutz in der App',
     description: 'Wie bleib und die Browser-Erweiterung mit deinem Gedächtnis umgehen.',
-    intro: ['Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und du bestimmst, was jede KI bekommt. bleib ist in Entwicklung und startet als Browser-Erweiterung, ohne bleib-Konto, Telemetrie, Nutzungsanalyse und automatische Absturzberichte. Wie Verschlüsselung, Passkeys, Belege und Sicherungen funktionieren, steht unter [Sicherheit](/de/sicherheit/).'],
+    intro: ['Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und du bestimmst, was jede KI bekommt. Die Browser-Erweiterung kommt ohne bleib-Konto, Telemetrie, Nutzungsanalyse und automatische Absturzberichte aus. Wie Verschlüsselung, Passkeys, Belege und Sicherungen funktionieren, steht unter [Sicherheit](/de/sicherheit/).'],
     sections: [
       {
         h: 'Kurz gesagt',
@@ -1174,7 +1209,7 @@ const de: Docs = {
         blocks: [
           { p: 'bleib liest deine Entwürfe nur auf den KI-Seiten, die du erlaubst. Es fragt für chatgpt.com, claude.ai und gemini.google.com einzeln, und du kannst den Zugriff jederzeit zurücknehmen. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
           { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und bemerkt vor dem Senden mögliche Geheimnisse wie Passwörter oder Kartennummern. Diese Prüfung läuft auf deinem Gerät und speichert nicht, was sie findet. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
-          { p: 'Bei einem Import, den du startest, liest bleib nur die fertige Erinnerungsliste in der Antwort auf seine Importfrage. Du kannst auch selbst eine Exportdatei auswählen oder eine Antwort einfügen. Der Import braucht keinen Zugriff auf die Zwischenablage. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
+          { p: 'Wenn du einen geführten Import startest und auf „Weiter“ tippst, öffnet bleib bei jeder ausgewählten KI einen neuen Chat und schickt dort seine Importfrage. Die KI sieht diese Frage wie jede andere Nachricht von dir. bleib liest dann nur die fertige Erinnerungsliste in der Antwort, und du entscheidest, was du behältst. Du kannst auch selbst eine Exportdatei auswählen oder eine Antwort einfügen. Der Import braucht keinen Zugriff auf die Zwischenablage. bleib verarbeitet die Antworten auf deinem Gerät und lädt nichts zu uns hoch.' },
           { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
           { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Dort liest es nichts. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Keine Daten aus deinem Gedächtnis oder Wallet gehen an bleib.dev. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
         ],
@@ -1195,7 +1230,10 @@ const de: Docs = {
         h: 'Was KI-Anbieter sehen können',
         blocks: [
           { p: 'bleib wählt auf deinem Gerät nur das Nötige aus und speichert einen Beleg, bevor es etwas einfügt. Sobald bleib Angaben in das Nachrichtenfeld einer KI einfügt, kann der Anbieter sie lesen, auch bevor du auf Senden tippst. Du kannst sie aus dem Entwurf entfernen, doch der Anbieter kann sie dann schon gesehen haben. Für erhaltene Daten gilt die Datenschutzerklärung des jeweiligen Anbieters.' },
-          { p: 'Wählst du für eine Art von Angaben „Immer hinzufügen“, ergänzt bleib sie in neuen Chats dieses Kontos von selbst. Um Konten auseinanderzuhalten, liest es Kontohinweise auf der Seite, und der Beleg behält einen Einweg-Fingerabdruck dieses Hinweises.' },
+          { p: 'bleib fügt erkannte Alltagsangaben automatisch in deinen Entwurf ein, wenn es dein Konto bei ChatGPT, Claude oder Gemini und gegebenenfalls deinen Arbeitsbereich eindeutig erkennt. Kann bleib das Konto oder den Arbeitsbereich nicht sicher erkennen, fragt es zuerst nach. Um Konten auseinanderzuhalten, liest bleib Hinweise auf der Seite und speichert einen Einweg-Fingerabdruck des Kontohinweises im Beleg.' },
+          { p: 'Zu den Alltagsangaben gehören der gewünschte Ton und die Länge von Antworten, Essensvorlieben sowie die Stadt, in der du wohnst oder arbeitest. Dazu zählen auch einfache Familienangaben ohne Namen, etwa wie alt deine Angehörigen sind, in welchen Städten sie wohnen oder welchen Familienstand du hast. Weitere Beispiele sind Reisevorlieben, Werkzeuge für die Arbeit, freie Zeiten in der Woche, Kurse und Mitgliedschaften in Bonusprogrammen ohne Mitgliedsnummer.' },
+          { p: 'bleib fragt vor dem Einfügen nach, wenn es um Gesundheit, Namen von Menschen, die dir nahestehen, sensible Familienangelegenheiten, Religion, Politik, Sexualität oder persönliche Finanzen geht. Eine Straßenadresse und alles, was du als „Privat“ markierst, gibst du mit „Teilen“ in einer abgeschirmten bleib-Box frei.' },
+          { p: 'Über das bleib-Symbol am Eingabefeld kannst du nachsehen, was hinzugefügt wurde, und Angaben entfernen. Wenn du dieselbe automatisch eingefügte Angabe bei derselben KI zweimal entfernst, merkt sich bleib, dass es sie dort künftig auslassen soll. Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“, wenn bleib bei jeder Angabe nachfragen soll.' },
           { p: 'Wenn du eine KI-App auf deinem Rechner verbindest, fragt bleib anfangs jedes Mal nach, und die App bekommt nur Angaben, die deine Freigaben erlauben. Bei privaten Angaben fragt bleib jedes Mal. Die App kann die Angaben behalten oder weitergeben.' },
         ],
       },
@@ -1215,6 +1253,7 @@ const de: Docs = {
             'Sie für Entscheidungen über Kredite oder Kreditwürdigkeit nutzen.',
           ] },
           { p: 'bleib nutzt deine Daten nur, um dein Wallet für dich zu betreiben.' },
+          { p: 'Die Nutzung von Nutzerdaten durch bleib entspricht der [Nutzerdatenrichtlinie des Chrome Web Store](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), einschließlich ihrer Anforderungen an die [eingeschränkte Nutzung („Limited Use“)](https://developer.chrome.com/docs/webstore/program-policies/limited-use).' },
         ],
       },
       {
@@ -1223,7 +1262,7 @@ const de: Docs = {
       },
       {
         h: 'Kontakt',
-        blocks: [{ p: 'Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. Stand 27. November 2026.' }],
+        blocks: [{ p: `Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. ${releaseUpdated.de}` }],
       },
     ],
   },
@@ -1231,8 +1270,8 @@ const de: Docs = {
     title: 'Nutzungsbedingungen',
     description: 'Bedingungen für die bleib-Website und die Browser-Erweiterung sowie für das Online-Wallet und das ChatGPT-Plugin, sobald es sie gibt.',
     intro: [
-      'Diese Nutzungsbedingungen gelten für bleib.dev und die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen. Sie gelten auch für zwei Dienste, die bald kommen: das Online-Wallet unter my.bleib.dev und das bleib-Plugin im ChatGPT-Verzeichnis. Für Tests dieser Dienste vor dem Start gelten sie ebenfalls.',
-      'Stand 5. Dezember 2026.',
+      'Diese Nutzungsbedingungen gelten für bleib.dev und die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen. Sie gelten auch für das geplante Online-Wallet unter my.bleib.dev und das geplante bleib-Plugin im ChatGPT-Verzeichnis. Für Tests dieser Dienste vor dem Start gelten sie ebenfalls.',
+      releaseUpdated.de,
     ],
     sections: [
       {
@@ -1246,7 +1285,7 @@ const de: Docs = {
       {
         h: 'Online-Wallet und ChatGPT-Plugin nutzen',
         blocks: [
-          { p: 'Das Online-Wallet und das ChatGPT-Plugin gibt es noch nicht. Dieser Abschnitt gilt, sobald es sie gibt, und für alle, die sie vorher testen.' },
+          { p: 'Das Online-Wallet und das ChatGPT-Plugin sind noch nicht öffentlich verfügbar. Dieser Abschnitt gilt, sobald es sie gibt, und für alle, die sie vorher testen.' },
           { p: 'Du meldest dich mit einem Passkey im Online-Wallet von bleib an. Das bleib-Plugin aus dem ChatGPT-Verzeichnis verbindet sich mit diesem Wallet. Es kann unterstützte Vorlieben fürs Schreiben und Essen verwenden, die du freigibst. Unter „Aktivität“ siehst du, was geteilt wurde. Unter „KIs“ kannst du die Verbindung trennen.' },
           { p: 'Wenn ChatGPT das Plugin nutzt, erhält OpenAI die freigegebenen Vorlieben. Für diese Daten gelten die Bedingungen von OpenAI und deine Einstellungen in ChatGPT.' },
           { refs: [{ name: 'Datenschutzhinweise für das Online-Wallet', href: 'https://my.bleib.dev/privacy', v: 'Was bleib speichert, wofür und wie du das Plugin trennst oder dein bleib-Konto löschst.' }] },
@@ -1282,7 +1321,7 @@ const de: Docs = {
       { h: 'Anbieter', blocks: [{ address: OPERATOR_DE }] },
       { h: 'Kontakt', blocks: [{ address: ['E-Mail hello@bleib.dev', 'Telefon +49 162 7850608'] }] },
       { h: 'Verantwortlich für den Inhalt', blocks: [{ p: 'Nach § 18 Abs. 2 MStV.' }, { address: OPERATOR_DE }] },
-      { h: 'Über bleib', blocks: [{ p: 'bleib ist kostenlos, quelloffen und in Entwicklung. bleib steht unter AGPL-3.0-or-later. Dateiformat, Spezifikation und SDK stehen unter Apache-2.0. Open-Source-Software und Modelle in bleib sind auf der Seite „Für Entwickler“ genannt.' }] },
+      { h: 'Über bleib', blocks: [{ p: 'bleib ist kostenlos und quelloffen. Unter [Kompatibilität](/de/kompatibilitaet/) findest du die Browser-Anforderungen und den Stand der Veröffentlichung. bleib steht unter AGPL-3.0-or-later. Dateiformat, Spezifikation und SDK stehen unter Apache-2.0. Open-Source-Software und Modelle in bleib sind auf der Seite „Für Entwickler“ genannt.' }, { p: releaseUpdated.de }] },
     ],
   },
 };
