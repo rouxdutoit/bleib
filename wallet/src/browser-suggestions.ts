@@ -1,3 +1,4 @@
+import { asksEveryTime, automaticSafe } from './browser-automatic.js';
 import { activeMemory, activeMemoryNote, availableToProvider, keptFromAIs } from './memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';
 import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
@@ -33,14 +34,10 @@ export const alwaysAddLimit = 4;
 // The ask shows at most three details: what the task needs most, never a list to read.
 const askOfferLimit = 3;
 
-// Places ask first, every time (promises P22 and P30): a home city or another place joins a draft only when the person
-// presses Add in the ask, never by itself, so it is offered no Always Add (integration loop 4, task coverage).
-export const asksEveryTime = (kind: Kind) => kind === 'location';
-
-export async function alwaysAddCandidate(store: Store, entry: Entry, now: number): Promise<Candidate | undefined> {
-  if (!entry.slot || !isSlot(entry.slot) || asksEveryTime(entry.kind)) return;
+export async function alwaysAddCandidate(store: Store, entry: Entry, now: number, safeOnly = false): Promise<Candidate | undefined> {
+  if (!entry.slot || !isSlot(entry.slot)) return;
   const body = (await activeMemory(store, entry, now))?.trim();
-  if (!body || browserFactSensitive(store, entry, body)) return;
+  if (!body || asksEveryTime(entry.kind, entry.slot, body) || browserFactSensitive(store, entry, body) || safeOnly && !automaticSafe(entry, body)) return;
   const preview = renderCandidates([{ entry, body }], store, { purpose: '', kinds: [entry.kind] });
   if (preview.content) return { entry, body };
 }

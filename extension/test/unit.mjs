@@ -1752,7 +1752,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The appointment concept and its German compound forms add under 256 bytes to the shared lexical index.
     // J69b adds the Suggestions switch and exclusion rows, plus receipt disposition copy in both locales.
     // The full-width Activity overview, shared Back/disclosure controls and native EN/DE import copy add under 2 KB.
-    for (const [file, maximum] of [['owner.js', 671 * 1024 + 256], ['background.js', 900 * 1024]]) {
+    // J69d adds about 6.6 KB to the owner build for the bilingual sensitive-topic checks and the automatic pause row.
+    for (const [file, maximum] of [['owner.js', 678 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }

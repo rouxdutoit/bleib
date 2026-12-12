@@ -60,6 +60,33 @@ async function chat(s, query) {
   return { page, editor: page.getByRole('textbox', { name: 'Message' }) };
 }
 
+async function checkAutomaticBand(chat, editor, context) {
+  const fact = 'I prefer aisle seats.';
+  await editor.pressSequentially('Plan a flight to Lisbon');
+  await waitFor(async () => (await editor.innerText()).includes(fact), 'the shipped default did not insert the everyday detail');
+  const tools = await shadowTools(chat, context);
+  const mark = '.automatic-add-toggle';
+  const remove = '[data-automatic-context] .pill-remove';
+  await waitFor(() => tools.read(`root => Boolean(root.querySelector('${mark}'))`), 'the automatic mark was missing');
+  const expanded = await tools.read(`root => root.querySelector('${mark}').getAttribute('aria-expanded') === 'true'`);
+  if (!expanded) await tools.click(mark);
+  const box = await tools.read(`root => root.querySelector('${remove}').getBoundingClientRect().toJSON()`);
+  const blocker = await chat.evaluate(({ x, y, width, height }) => {
+    const node = document.createElement('div');
+    node.setAttribute('popover', 'manual');
+    node.style.cssText = `position:fixed;inset:auto;left:${x}px;top:${y}px;width:${width}px;height:${height}px;
+      margin:0;border:0;background:#fafafa;pointer-events:none`;
+    document.body.append(node);
+    node.showPopover();
+    return node.id = 'fixture-obstruction';
+  }, box);
+  await chat.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.match(await editor.innerText(), /I prefer aisle seats\./u);
+  await chat.locator('#' + blocker).evaluate(node => node.remove());
+  await tools.click(remove);
+  await waitFor(async () => !(await editor.innerText()).includes(fact), 'unobstructed Leave Out did not work');
+}
+
 export async function checkClickjacking(dist, manual = true) {
   const path = await mkdtemp(join(tmpdir(), 'bleib-clickjack-'));
   let browser;
@@ -101,6 +128,9 @@ export async function checkClickjacking(dist, manual = true) {
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     const editor = chat.getByRole('textbox', { name: 'Message' });
     if (!manual) {
+      await checkAutomaticBand(chat, editor, browser.context);
+      await editor.press('ControlOrMeta+a');
+      await editor.press('Backspace');
       // Keep the shipped default on and exercise Add with explicitly chosen per-memory asks.
       await editor.pressSequentially('Explain how a bicycle works.');
       const account = await waitFor(async () => (await call({ action: 'grants' })).value.agents

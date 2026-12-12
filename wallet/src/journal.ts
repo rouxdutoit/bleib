@@ -147,7 +147,7 @@ export abstract class JournalStore {
       const markdown = await this.readEntry(entry);
       return { entry: this.projectBackupEntry(entry), markdown };
     }));
-    const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
+    const data: BackupContents = { formatVersion: this.removedBrowserReceipts.size ? backupVersion : 2, entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
     if (this.serverReceipts.size) data.serverReceipts = [...this.serverReceipts.values()];
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];

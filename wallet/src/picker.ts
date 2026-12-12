@@ -1,6 +1,6 @@
 import { medicationFact, servingsPattern } from './browser-capture.js';
 import { everydayFact } from './everyday-facts.js';
-import { assessFact } from './local-memory.js';
+import { assessFact, personalPlace } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
 import type { Language, Slot } from './slots.js';
 
@@ -14,10 +14,10 @@ export interface Picker {
 }
 
 // Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
-export const templateRulesVersion = 1;
+export const templateRulesVersion = 2;
 
 const rules: [Slot, RegExp][] = [
-  ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangplatz|fensterplatz)$/iu],
+  ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],
   ['work.role', /^(?:i (?:am|work as) an? |i['’]m an? |ich (?:bin|arbeite als) )(?:product designer|software (?:developer|engineer)|teacher|nurse|accountant|projektmanager(?:in)?|produktdesigner(?:in)?|softwareentwickler(?:in)?|lehrer(?:in)?|pflegefachkraft|buchhalter(?:in)?)$/iu],
   // The field someone works in is their role for a cover letter too: "Ich arbeite im Produktdesign." (site testing, 0.9.7).
   ['work.role', /^(?:i work in (?:product design|design|ux design|marketing|sales|hr|healthcare|journalism|software development|tech|it|finance|retail|education)|ich arbeite (?:im|in der) (?:produktdesign|design|ux-design|marketing|vertrieb|personalwesen|gesundheitswesen|journalismus|softwareentwicklung|it|finanzbranche|einzelhandel|bildung))$/iu],
@@ -32,6 +32,11 @@ const rules: [Slot, RegExp][] = [
   ['food.diet', /^(?:(?:i am|i['’]m|ich bin) (?:a )?(?:mostly |strict |mainly )?(?:pescatarian|pescetarian|flexitarian|vegetarian|vegan|pescetarier(?:in)?|flexitarier(?:in)?|vegetarier(?:in)?|veganer(?:in)?)(?:,? (?:but|except|aber|außer) .{2,60})?|i (?:don['’]t|do not|never) eat (?:meat|fish|pork|beef|any meat)(?: or (?:meat|fish|pork|beef))?|i eat (?:meat|fish|seafood|chicken)\b.{0,40}?,? (?:but )?(?:otherwise|else|mostly|the rest of the time) (?:i(?: am|['’]m) |i eat )?(?:vegetarian|vegan|plant-based)|ich esse (?:kein(?:en)? (?:fleisch|fisch)(?: und (?:kein(?:en)? )?(?:fleisch|fisch))?|(?:.{1,30} )?(?:fleisch|fisch)\b.{0,40}?,? (?:sonst|ansonsten) (?:vegetarisch|vegan)))$/iu],
   ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
   ['food.servings', new RegExp(`^${servingsPattern}$`, 'iu')],
+  ['food.drink', /^(?:i (?:like|prefer|love) (?:my coffee strong|(?:oat|soy) milk in (?:my )?coffee)|ich (?:mag|liebe|bevorzuge) (?:(?:hafer|soja)milch im kaffee|starken kaffee))$/iu],
+  ['format.length', /^(?:i prefer (?:concise|detailed) (?:replies|answers)|ich bevorzuge (?:knappe|ausführliche) antworten)$/iu],
+  ['format.language', /^(?:i (?:use|prefer) (?:british|american) english|ich (?:verwende|bevorzuge) (?:britisches|amerikanisches) englisch)$/iu],
+  ['format.tone', /^(?:i prefer (?:a )?(?:friendly|neutral|formal|informal|direct|casual) (?:tone|replies|answers)|ich bevorzuge (?:einen )?(?:freundlichen|neutralen|förmlichen|lockeren|direkten) ton)$/iu],
+  ['format.layout', /^(?:i prefer (?:bullet points|numbered lists|plain text) in (?:replies|answers)|i prefer (?:replies|answers) (?:with bullet points|in (?:a numbered list|plain text))|ich bevorzuge (?:stichpunkte|nummerierte listen|klartext) in antworten)$/iu],
   ['format.units', /^(?:i prefer (?:metric|imperial) units|ich bevorzuge (?:metrische|imperiale) einheiten)$/iu],
   ['format.language', /^(?:i prefer (?:english|german) (?:replies|answers)|ich bevorzuge (?:englische|deutsche) antworten)$/iu],
   ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
@@ -72,6 +77,7 @@ export function templateSlot(text: string): Slot | undefined {
   const statement = plainQuotes(text).trim().replace(/[.!]$/u, '');
   const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
   if (slot) return slot;
+  if (personalPlace(statement)) return 'location.home';
   if (injury.test(statement) && statement.length <= 160) return 'health.injury';
   const everyday = everydayFact(statement)?.slot;
   if (everyday) return everyday;

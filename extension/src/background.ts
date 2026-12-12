@@ -686,12 +686,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
       const wallet = sent ? await vault.ready() : undefined;
       if (!wallet) return reply(sent ? 'locked' : 'denied');
-      if (!items.length && target.recipient && await stableTabAccount(target) && await providerTextAccess(site) === 'allowed') {
-        const session = await vault.credential(site, target.recipient, target.container);
-        if ('wallet' in session && session.wallet === wallet) {
-          return wallet.acknowledgeBrowserSendWithoutReceipt(session.credential, site);
-        }
-      }
       for (const { id, kept } of items) {
         if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt) continue;
         const subset = Array.isArray(kept) && kept.every(Number.isInteger) ? kept as number[] : undefined;
@@ -1025,6 +1019,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'mcp-open') {
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
+  }
+  if (ownerTab && (message.action === 'automatic-pause' || message.action === 'automatic-resume')) {
+    const wallet = await vault.ready();
+    if (!wallet) return reply('locked');
+    if (message.action === 'automatic-resume') await wallet.resumeBrowserAutomatic();
+    return { state: 'ready', value: await wallet.browserAutomaticPause() };
   }
   if (ownerTab && ['suggestion-exclusions', 'restore-suggestion'].includes(String(message.action))) {
     const wallet = await vault.ready();

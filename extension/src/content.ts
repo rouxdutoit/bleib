@@ -2,7 +2,7 @@ import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { recordTipEvent, tipActionPerformed } from './ui/tips';
 import { visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse, tabPrompt } from './ui/chat-ask';
-import { draftCheck, isSendControl, sendSelector } from './draft-check-view';
+import { composerSendControl, draftCheck, isSendControl, sendSelector } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type ChatScope } from './chat-scope';
@@ -33,7 +33,7 @@ import { composerKey, matchesKeyedBeforeInput, matchesKeyedInput, type ComposerK
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, setLines } from './ui/elements';
-import { confirmedPrefix, deletedDraftRange, draft, draftAfterPrefix, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, selectionTouchesPrefix, undoPrefixSettled } from './insert';
+import { confirmedPrefix, draft, draftAfterPrefix, draftSelection, emptyDraft, prependDraftSettled, replaceDraftRangeSettled, selectedDeletion, undoPrefixSettled, type DeleteGesture } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
 import { activeSwitch, isMemorySettings, memoryState, settledMemoryState, switchMemoryOff } from './memory-guide';
@@ -158,7 +158,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let insertion: Insertion | undefined;
   type DeletionTrace = { added: Insertion; prefix: string; spans: { part: InsertedPart; start: number; end: number }[] };
   let deletionTrace: DeletionTrace | undefined;
-  let deletion: { trace: DeletionTrace; text: string; at: string; learn: boolean } | undefined;
+  let deletion: { trace: DeletionTrace; text: string; at: string; selection: { start: number; end: number }; gesture: DeleteGesture } | undefined;
   let activeOffer: { ticket: string; at: string; restored?: boolean } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
   // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
@@ -481,8 +481,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Which of a receipt's sentences the draft still holds; a receipt without sentences counts as one line.
   function keptFacts({ facts, line, removed }: InsertedReceipt, text: string) {
-    if (!facts) return text.includes(line) ? [0] : [];
-    return facts.flatMap((fact, index) => !removed?.has(index) && text.includes(fact) ? [index] : []);
+    const kept = (fact: string) => {
+      if (text.includes(fact)) return true;
+      const body = fact.replace(/[\p{P}\s]+$/u, '');
+      if (!body) return false;
+      return text.split(body).slice(1).some(tail => /^\s*(?:$|[\p{P}\n])/u.test(tail));
+    };
+    if (!facts) return kept(line) ? [0] : [];
+    return facts.flatMap((fact, index) => !removed?.has(index) && kept(fact) ? [index] : []);
   }
 
   function composerEmptied(editor: HTMLElement) {
@@ -529,7 +535,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (tabStatus === 'active') void requestFrom(sent, 'restored-draft-clear');
     startOver();
     retireSentTell();
-    if (sent.receipts?.length || sent.recipient) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts ?? [] });
+    if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
     if (sent.fact) void saveFact(sent, sent.fact);
     else if (sent.facts?.length) void (async () => { for (const note of sent.facts!) await saveFact(sent, note); })();
   }
@@ -1363,11 +1369,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     };
     const name = categoryName(offer.category).name;
     // The approval line names the AI and that bleib adds them by itself from now on; the pill names the category.
-    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, answer(false), true, undefined,
+    const question = chatAsk(label('Always add these?', 'Diese immer hinzufügen?'), undefined, dismiss, true, undefined,
       copy.alwaysScope(providers[site].name));
     question.row.classList.add('added-question');
     question.row.dataset.question = 'always';
     question.info.append(cardPills(pill('', undefined, { text: name, symbol: categoryName(offer.category).symbol })));
+    question.addAction(noticeClose(label('Close', 'Schließen'), dismiss));
     question.addAction(askButton(copy.notNow, answer(false)));
     question.addAction(askButton(copy.alwaysAdd, answer(true), true));
     return question.row;
@@ -1563,7 +1570,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
   }
 
-  function captureDraftRemoval(editor: HTMLElement, prior?: NonNullable<typeof deletion>) {
+  function captureDraftRemoval(editor: HTMLElement, gesture: DeleteGesture) {
     const added = insertion;
     if (muted || editing || privacy.mutating() || href !== location.href || added?.editor !== editor ||
         !added.parts?.some(part => part.automaticIndex !== undefined)) return;
@@ -1580,10 +1587,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       trace = { added, prefix: added.prefix, spans };
     }
     if (!trace || trace.added !== added || !text.startsWith(trace.prefix)) return;
-    const end = trace.spans.at(-1)?.end ?? 0;
-    const targeted = selectionTouchesPrefix(editor, text, end);
-    const learn = (!prior || prior.trace.added === added && prior.text === text && prior.learn) && targeted;
-    const pending = { trace, text, at: href, learn };
+    const selection = draftSelection(editor, text);
+    if (!selection || selection.start > (trace.spans.at(-1)?.end ?? 0)) return;
+    const pending = { trace, text, at: href, selection, gesture };
     deletion = pending;
     // Provider models may handle a trusted delete key or cut entirely in their own event handler.
     setTimeout(() => { if (deletion === pending) finishDraftRemoval(); }, 0);
@@ -1596,25 +1602,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const { trace, text } = pending;
     const { editor, prefix, parts } = insertion;
     const current = draft(editor);
-    if (!current) {
-      recordRemoved(trace.spans.map(({ part }) => part), false);
-      insertion = undefined;
-      deletionTrace = undefined;
-      retireAutomaticTell();
-      return;
-    }
-    const task = text.slice(trace.prefix.length);
-    if (!current.endsWith(task)) return;
-    const remainder = current.slice(0, current.length - task.length);
-    const range = deletedDraftRange(trace.prefix, remainder);
+    const range = selectedDeletion(text, current, pending.selection, pending.gesture);
     if (!range) return;
+    const task = text.slice(trace.prefix.length);
+    const remainder = current.slice(0, Math.max(0, trace.prefix.length -
+      Math.min(range.size, Math.max(0, trace.prefix.length - range.start))));
     const shift = (offset: number) => offset - Math.min(range.size, Math.max(0, offset - range.start));
     const spans = trace.spans.map(({ part, start, end }) => ({ part, start: shift(start), end: shift(end) }));
     const remaining = spans.filter(({ start, end }) => start < end);
     const removed = spans.filter(({ start, end }) => start === end).map(({ part }) => part);
     deletionTrace = { added: insertion, prefix: remainder, spans: remaining };
     if (!removed.length) return;
-    recordRemoved(removed, pending.learn && Boolean(task.trim()));
+    const preservesTask = range.start + range.size <= trace.prefix.length && Boolean(task.trim());
+    recordRemoved(removed, preservesTask);
     if (removed.some(item => item.automaticIndex !== undefined)) automaticRemovedFromDraft = true;
     const kept = parts!.filter(part => !removed.includes(part));
     insertion.parts = kept;
@@ -2097,10 +2097,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);
   }, listening);
   function removalGesture(event: Event) {
-    if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor) return;
-    if (event instanceof KeyboardEvent && (event.isComposing || event.key !== 'Delete' && event.key !== 'Backspace')) return;
+    if (!event.isTrusted || page.state !== 'chat' || !(event.target instanceof Node) || !page.editor.contains(event.target)) return;
+    let gesture: DeleteGesture = 'cut';
+    if (event instanceof KeyboardEvent) {
+      if (event.isComposing) return;
+      if (event.key === 'Backspace') gesture = 'backward';
+      else if (event.key === 'Delete') gesture = 'forward';
+      else if (event.key.toLowerCase() !== 'x' || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    } else if (deletion?.gesture === 'cut') return;
     finishDraftRemoval();
-    captureDraftRemoval(page.editor);
+    captureDraftRemoval(page.editor, gesture);
   }
   window.addEventListener('keydown', removalGesture, listening);
   window.addEventListener('cut', removalGesture, listening);
@@ -2108,8 +2114,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     afterInput.settle();
     if (event.isTrusted && href !== location.href) paint();
     pendingInput = undefined;
-    const priorDeletion = deletion;
-    if (event.isTrusted) deletion = undefined;
     const key = claudeKey;
     discardKeyedInput();
     if (!(event instanceof InputEvent)) return;
@@ -2120,7 +2124,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (event.isTrusted || claudeTextEdit(event)) restoreEligible = false;
       if (!event.isTrusted && !keyed) { typed.beforeInput(event.inputType, null, ''); return; }
       const text = draft(page.editor);
-      if (event.isTrusted && event.inputType.startsWith('delete')) captureDraftRemoval(page.editor, priorDeletion);
       if (emptyDraft(page.editor)) startOver();
       privacy.beforeInput(page.editor, event, text);
       typed.beforeInput(event.inputType, inputPayload(event), text);
@@ -2152,7 +2155,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   document.addEventListener('input', onEditorInput, listening);
   // The person's own Send also tells the import tour that its prompt has left.
   const tourSend = () => { if (!muted && page.state === 'chat') tour.sending(page.editor); };
-  document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || page.state !== 'chat') return;
+    if (event.detail === 0 && !isSendControl(document.activeElement)) return;
+    const point = event.detail ? { x: event.clientX, y: event.clientY } : undefined;
+    if (composerSendControl(event.target, page.editor, initialRoute.site, point)) { tourSend(); watchSend(); }
+  }, listening);
   document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
       page.editor.contains(event.target as Node)) { tourSend(); watchSend(); }

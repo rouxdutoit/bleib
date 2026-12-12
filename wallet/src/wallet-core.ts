@@ -1,3 +1,4 @@
+import { asksEveryTime, automaticSafe } from './browser-automatic.js';
 import { importMetadata, type ImportMetadata } from './import-metadata.js';
 import { canHandOffContext } from './draft-secrets.js';
 import { byteLength, randomUUID } from './primitives.js';
@@ -24,7 +25,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
-import { alwaysAddCandidate, alwaysAddLimit, asksEveryTime, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
+import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateRulesVersion, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
@@ -36,6 +37,7 @@ import { searchBrowser } from './browser-search.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const automaticReleaseLimit = 5;
+const automaticSiteReleaseLimit = 10;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
 const maxPendingPerAgent = 20;
 const maxPendingProposals = 256;
@@ -1132,8 +1134,7 @@ export class WalletCore {
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
         !privateEntries.has(ref.id) && !hinted?.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
           (pinned.has(ref.id) || tasks.has(ref.id) || projection.releasedKinds[index] === workingRulesKind)) &&
-          (!defaultAutomatic || !sensitiveMemory(facts[index]!)) &&
-          this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language, defaultAutomatic) ? [index] : []) : [];
+          this.autoCandidate(store, agent, ref.id, facts[index]!, observations[index]!, ask.language, defaultAutomatic) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const eligible = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now, defaultAutomatic) ? candidates : [];
       const automatic = automaticPaused ? [] : eligible;
@@ -1146,13 +1147,15 @@ export class WalletCore {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         const entry = store.entries.get(ref.id);
-        if (defaultMode && !privateDetail && !eligible.includes(index) &&
-            !asksEveryTime(kind) && !store.grants.get(`automatic:${agent.id}:${kind}`)?.revoked && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
+        if (defaultMode && !privateDetail && entry &&
+            effectiveChoice(entry, agent) !== 'ask' && this.learnedBrowserExclusion(store, agent, entry)) {
           offer.removed.add(index);
           return [];
         }
         return [privateDetail ? { index, privateDetail: true as const }
-          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: entry?.slot, canAlwaysAdd: repeated.has(kind) }];
+          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: entry?.slot,
+            canAlwaysAdd: repeated.has(kind) && !asksEveryTime(kind, entry?.slot, facts[index]) &&
+              (!this.options.browserAutomaticDefault || entry && automaticSafe(entry, facts[index]!)) }];
       });
       if (!pills.length) {
         this.#browserOffers.delete(ticket);
@@ -1188,20 +1191,62 @@ export class WalletCore {
       ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
-  private recentAutomaticReleases(store: Store, agent: Agent, now: number) {
-    let count = 0;
+  // The account budget resets after its own confirmed send. The site budget spans accounts and sends.
+  private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoints: ReadonlySet<string>) {
     for (const receipt of Array.from(store.receipts.values()).reverse()) {
-      if (receipt.hash === agent.browserSendCheckpoint || Date.parse(receipt.time) <= now - tenMinutes) break;
-      if (receipt.agent_id === agent.id && receipt.destination === agent.destination.value &&
-          (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
-            receipt.decisions?.some(decision => decision.mode === 'automatic'))) count++;
-      if (count === automaticReleaseLimit) break;
+      const expires = Date.parse(receipt.time) + tenMinutes;
+      if (checkpoints.has(receipt.hash) || expires <= now) break;
+      if (matches(receipt) && (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
+          receipt.decisions?.some(decision => decision.mode === 'automatic')) && --limit === 0) return expires;
     }
-    return count;
+    return 0;
+  }
+
+  private accountAutomaticUntil(store: Store, agent: Agent, now: number) {
+    return this.automaticLimitUntil(store, now, automaticReleaseLimit, receipt =>
+      receipt.agent_id === agent.id && receipt.destination === agent.destination.value,
+    new Set(agent.browserSendCheckpoint ? [agent.browserSendCheckpoint] : []));
+  }
+
+  private siteAutomaticUntil(store: Store, site: BrowserSite, now: number) {
+    const checkpoints = new Set([...store.agents.values()].flatMap(agent =>
+      agent.browserSite === site && agent.browserAutomaticResume ? [agent.browserAutomaticResume] : []));
+    return this.automaticLimitUntil(store, now, automaticSiteReleaseLimit, receipt => receipt.browser_site === site, checkpoints);
   }
 
   private browserAutomaticPaused(store: Store, agent: Agent, now: number) {
-    return agent.browserAutomaticPaused || this.recentAutomaticReleases(store, agent, now) >= automaticReleaseLimit;
+    return Boolean(this.accountAutomaticUntil(store, agent, now) || agent.browserSite && this.siteAutomaticUntil(store, agent.browserSite, now));
+  }
+
+  private automaticPauses(store: Store, now: number) {
+    const sites = new Map<BrowserSite, number>();
+    const accounts = [];
+    for (const agent of store.agents.values()) {
+      if (!agent.browserSite || agent.revoked || agent.browserRecipientUnknown || this.browserAutomaticChoice(store, agent) === false) continue;
+      if (!sites.has(agent.browserSite)) sites.set(agent.browserSite, this.siteAutomaticUntil(store, agent.browserSite, now));
+      const until = this.accountAutomaticUntil(store, agent, now);
+      if (until || sites.get(agent.browserSite)) accounts.push({ agent, until });
+    }
+    return { sites, accounts };
+  }
+
+  browserAutomaticPause(authorize?: OwnerGuard) {
+    return this.owner((store, now) => {
+      const { accounts, sites } = this.automaticPauses(store, now);
+      return Math.max(0, ...accounts.map(({ until }) => until), ...sites.values());
+    }, authorize);
+  }
+
+  resumeBrowserAutomatic(authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const { accounts, sites } = this.automaticPauses(store, now);
+      const head = store.lastReceipt;
+      if (!accounts.length || !head) return;
+      await store.commit({ agents: accounts.map(({ agent, until }) => ({ ...agent,
+        ...(until ? { browserSendCheckpoint: head } : {}),
+        ...(sites.get(agent.browserSite!) ? { browserAutomaticResume: head } : {}),
+      })) });
+    }, authorize);
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, defaultAutomatic: boolean) {
@@ -1219,12 +1264,18 @@ export class WalletCore {
     return entry.alwaysAdd || !this.options.kindScopedBrowserAutomatic ? true : 'task';
   }
 
-  private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language'], defaultAutomatic = false) {
+  private learnedBrowserExclusion(store: Store, agent: Agent, entry: Entry) {
+    return Boolean(agent.browserSite && !this.pinFor(entry, agent) &&
+      (store.browserSuggestionRemovals.get(agent.browserSite + ':' + entry.id)?.count ?? 0) >= 2);
+  }
+
+  private autoCandidate(store: Store, agent: Agent, id: string, sentence: string, { slot, score }: Observation, language: Ask['language'], defaultAutomatic = false) {
     const entry = store.entries.get(id);
-    if (entry?.workingRule?.pack || entry && asksEveryTime(entry.kind)) return false;
+    if (!entry || entry.workingRule?.pack || asksEveryTime(entry.kind, entry.slot, sentence) ||
+        this.options.browserAutomaticDefault && !automaticSafe(entry, sentence)) return false;
     // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
-    if (agent.browserSite && entry && !this.pinFor(entry, agent) && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
-    return !!entry && !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||
+    if (this.learnedBrowserExclusion(store, agent, entry)) return false;
+    return !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||
       entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
       effectiveChoice(entry, agent) === 'always' ||
       !this.options.kindScopedBrowserAutomatic && language !== undefined && isSlot(slot) &&
@@ -1235,7 +1286,7 @@ export class WalletCore {
     return this.owner(async (store, now) => {
       const entries = [];
       for (const entry of store.entries.values()) {
-        if (await alwaysAddCandidate(store, entry, now)) entries.push(entry);
+        if (await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) entries.push(entry);
       }
       return entries.sort((a, b) => Number(Boolean(b.alwaysAdd)) - Number(Boolean(a.alwaysAdd)));
     }, authorize);
@@ -1244,7 +1295,8 @@ export class WalletCore {
   setAlwaysAdd(id: string, version: number, enabled: boolean, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
-      if (!entry || entry.version !== version || !await alwaysAddCandidate(store, entry, now)) {
+      if (!entry || entry.version !== version ||
+          (enabled || !entry.alwaysAdd) && !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) {
         throw new UserError('Choose a current everyday memory.');
       }
       if (enabled && !entry.alwaysAdd &&
@@ -1309,7 +1361,11 @@ export class WalletCore {
       const introduce = mode === 'introduce';
       const eligible = introduce && this.options.kindScopedBrowserAutomatic
         ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : undefined;
-      if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length ||
+      const facts = browserFacts(projection);
+      if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length || projection.entries.some(({ id }, index) => {
+        const entry = store.entries.get(id)!;
+        return asksEveryTime(entry.kind, entry.slot, facts[index]) || this.options.browserAutomaticDefault && !automaticSafe(entry, facts[index]!);
+      }) ||
           (eligible
             ? !projection.releasedKinds.every(kind => eligible.has(kind))
             : !offer.first || this.hasReleasedTo(store, agent.id)))) {
@@ -1322,8 +1378,8 @@ export class WalletCore {
       if (!consent) return { state: 'denied' } as const;
       if (automatic && (include.some(index => !offer.automatic.includes(index)) || projection.sensitiveKinds.length || consent.needed.length ||
           ![...consent.grants.values()].every(grant => grant.duration === 'automatic') ||
-          defaultAutomatic && browserFacts(projection).some(sensitiveMemory) ||
-          !include.every(index => this.autoCandidate(store, agent, offer.projection.entries[index]!.id, offer.observations[index]!, ask.language, defaultAutomatic)) ||
+          !include.every((index, selected) => this.autoCandidate(store, agent, offer.projection.entries[index]!.id,
+            facts[selected]!, offer.observations[index]!, ask.language, defaultAutomatic)) ||
           projection.entries.some(ref => {
             const entry = store.entries.get(ref.id);
             return offer.pinned.has(ref.id) && (!entry || !this.pinFor(entry, agent));
@@ -1387,15 +1443,13 @@ export class WalletCore {
       let pins = [...store.entries.values()].filter(item => !item.supersededBy && this.pinFor(item, agent)).length;
       for (const ref of projection.entries) {
         const entry = store.entries.get(ref.id);
-        if (!entry || entry.workingRule || this.pinFor(entry, agent) || pins >= alwaysAddLimit || !await alwaysAddCandidate(store, entry, now)) continue;
+        if (!entry || entry.workingRule || this.pinFor(entry, agent) || pins >= alwaysAddLimit || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) continue;
         alwaysEntries.push({ ...entry, sharing: { ...entry.sharing, [agent.id]: 'always' } });
         pins++;
       }
     }
     const offered = mode === 'once' && !offer.confirmedOnly ? await this.thirdAddCategory(store, agent, projection, now) : undefined;
-    const pauseAutomatic = mode === 'automatic' && this.recentAutomaticReleases(store, agent, now) === automaticReleaseLimit - 1;
     await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
-      ...(pauseAutomatic ? { agents: [{ ...agent, browserAutomaticPaused: true as const }] } : {}),
       ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
       ...(offered ? { agents: [{ ...agent, alwaysOffered: [...agent.alwaysOffered ?? [], offered] }] } : {}),
@@ -1431,9 +1485,14 @@ export class WalletCore {
       return memoryCategory(entry);
     };
     const adding = await this.alwaysAddedCategories(store, agent, now);
-    const candidates = new Set(projection.entries.flatMap((ref, index) => projection.sensitiveKinds.includes(projection.releasedKinds[index]!) ? []
-      : [categoryOf(ref.id)].filter((category): category is MemoryCategory => Boolean(category) &&
-        !agent.alwaysOffered?.includes(category!) && !adding.has(category!) && agent.memoryDefaults?.[category!] !== 'always')));
+    const facts = browserFacts(projection);
+    const candidates = new Set(projection.entries.flatMap((ref, index) => {
+      const entry = store.entries.get(ref.id);
+      if (!entry || asksEveryTime(entry.kind, entry.slot, facts[index]) || projection.sensitiveKinds.includes(entry.kind) ||
+          this.options.browserAutomaticDefault && !automaticSafe(entry, facts[index]!)) return [];
+      return [categoryOf(ref.id)].filter((category): category is MemoryCategory => Boolean(category) &&
+        !agent.alwaysOffered?.includes(category!) && !adding.has(category!) && agent.memoryDefaults?.[category!] !== 'always');
+    }));
     if (!candidates.size) return;
     // Earlier Adds by hand in this account that are in a draft: this one makes the third.
     const counts = new Map<MemoryCategory, number>();
@@ -2344,7 +2403,7 @@ export class WalletCore {
           const removed = removed_entries?.some(index => receipt.entries[index]?.id === id && !sent_entries?.includes(index));
           return { time, agent, id: receipt_id, insertion: removed ? 'removed' as const : omitted ? 'unsent' as const : insertion };
         });
-      const always = !!await alwaysAddCandidate(store, entry, now);
+      const always = !!await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault);
       const rows = this.siteAgents(store, entry).map(agent => ({ agent, row: {
         id: agent.id, name: agent.name,
         allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
@@ -2407,7 +2466,7 @@ export class WalletCore {
         throw new UserError('Open the current memory and try again.');
       }
       if (choice === 'always' && (agent.browserRecipientUnknown || !this.isAutomatic(store, agent, now) ||
-          !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now))) {
+          !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault))) {
         throw new UserError('Choose Always Add for this account in a chat first.');
       }
       if (choice === 'always' && !this.pinFor(entry, agent) && [...store.entries.values()].filter(item =>
@@ -2421,7 +2480,7 @@ export class WalletCore {
       if (choice === 'ask') for (const other of this.siteAgents(store, entry)) if (other.browserSite === agent.browserSite) sharing[other.id] = 'ask';
       const histories = { ...agent.memoryChoices };
       if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
-          await alwaysAddCandidate(store, entry, now)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
+          await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
       // Always Add on the memory is the same choice as Always Add in the chat, so it also opens the memory's kind for
       // this AI account when the chat never did.
       const grants: Grant[] = choice === 'always' && !this.automaticKind(store, agent, entry.kind, now)
@@ -2457,7 +2516,7 @@ export class WalletCore {
     if (!this.isAutomatic(store, agent, now)) return categories;
     for (const entry of store.entries.values()) {
       if (entry.supersededBy || entry.ownerOnly || !availableToProvider(entry, agent.browserSite) || !this.automaticKind(store, agent, entry.kind, now) ||
-          !(this.pinFor(entry, agent) || effectiveChoice(entry, agent) === 'always') || !await alwaysAddCandidate(store, entry, now)) continue;
+          !(this.pinFor(entry, agent) || effectiveChoice(entry, agent) === 'always') || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) continue;
       categories.add(memoryCategory(entry));
     }
     return categories;
@@ -2846,17 +2905,9 @@ export class WalletCore {
     });
   }
 
-  acknowledgeBrowserSendWithoutReceipt(credential: string, site: BrowserSite) {
-    return this.withAgent(credential, async (store, agent) => {
-      const completed = this.browserSendCheckpoint(store, agent);
-      if (completed) await store.commit({ agents: [completed] });
-      return { state: 'ready' } as const;
-    }, site);
-  }
-
   private browserSendCheckpoint(store: Store, agent: Agent) {
     if (agent.browserRecipientUnknown || !store.lastReceipt || agent.browserSendCheckpoint === store.lastReceipt) return;
-    return { ...agent, browserAutomaticPaused: undefined, browserSendCheckpoint: store.lastReceipt };
+    return { ...agent, browserSendCheckpoint: store.lastReceipt };
   }
 
   acknowledgeBrowserRemoval(id: string, indices: number[], learn: boolean, current: () => boolean) {

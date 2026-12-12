@@ -406,9 +406,9 @@ it('limits automatic releases within ten minutes per account until a send is con
   const suggestDefault = (which = credential) => wallet.quietBrowser({
     action: 'quiet', credential: which, site: 'claude', request: draft, language: 'en', defaultAutomatic: true,
   });
-  const choose = async (offer: Awaited<ReturnType<typeof suggestDefault>>, mode: 'automatic' | 'once' = 'automatic') => {
+  const choose = async (offer: Awaited<ReturnType<typeof suggestDefault>>, mode: 'automatic' | 'once' = 'automatic', which = credential) => {
     if (offer.state !== 'suggested') throw new Error(offer.state);
-    return wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: offer.ticket, include: [0], mode });
+    return wallet.pickBrowser({ action: 'pick', site: 'claude', credential: which, ticket: offer.ticket, include: [0], mode });
   };
   await expect(choose(await suggestDefault())).resolves.toMatchObject({ state: 'released' });
   now += 10 * 60 * 1000 + 1; // One older release does not consume any of the current window.
@@ -429,10 +429,26 @@ it('limits automatic releases within ten minutes per account until a send is con
   await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [0] });
   await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(false);
   await wallet.acknowledgeBrowserWrite(firstReceipt, () => true);
-  now += 10 * 60 * 1000 + 1;
   await wallet.lock();
   await wallet.unlock(passphrase);
   expect(await suggestDefault()).toMatchObject({ automaticIndices: [] });
   await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(true);
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
+  for (let index = 0; index < 5; index++) {
+    await expect(choose(await suggestDefault(other), 'automatic', other)).resolves.toMatchObject({ state: 'released' });
+  }
+  const rotated = await session('c'.repeat(32));
+  await expect(suggestDefault(rotated)).resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
+  await expect(wallet.browserAutomaticPause()).resolves.toBe(now + 600_000);
+  await wallet.resumeBrowserAutomatic();
+  await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
+  await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
+  for (let index = 0; index < 5; index++) {
+    await expect(choose(await suggestDefault(rotated), 'automatic', rotated)).resolves.toMatchObject({ state: 'released' });
+  }
+  now += 599_999;
+  await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [] });
+  now += 1;
+  await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
+  await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
 });

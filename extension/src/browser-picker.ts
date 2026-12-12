@@ -1,6 +1,6 @@
 import { pickerAbstains, type Picker } from '../../wallet/src/picker';
 import { pickerDimensions as dimensions, pickerFeatures } from '../../wallet/src/picker-features';
-import { slots } from '../../wallet/src/slots';
+import { modelSlots } from '../../wallet/src/slots';
 import { sha256 } from '../../wallet/src/primitives';
 import { deviceScores } from './model-client';
 
@@ -14,12 +14,12 @@ function rounded(value: number) {
 }
 
 export function staticHead(bytes: ArrayBuffer) {
-  const length = slots.length;
+  const length = modelSlots.length;
   if (bytes.byteLength !== length * (8 + dimensions)) throw new Error('Invalid classifier table');
   const data = new DataView(bytes);
   const weights = new Int8Array(bytes, length * 8);
-  const scales = slots.map((_, index) => data.getFloat32(index * 4, true));
-  const bias = slots.map((_, index) => data.getFloat32((length + index) * 4, true));
+  const scales = modelSlots.map((_, index) => data.getFloat32(index * 4, true));
+  const bias = modelSlots.map((_, index) => data.getFloat32((length + index) * 4, true));
   return (text: string) => {
     if (!text.trim() || pickerAbstains(text)) return [];
     const values = pickerFeatures(text);
@@ -30,7 +30,7 @@ export function staticHead(bytes: ArrayBuffer) {
       const count = rounded(value / scale);
       for (let index = 0; index < length; index++) totals[index]! += count * weights[feature * length + index]!;
     }
-    return slots.map((slot, index) => ({ slot, score: 1 / (1 + Math.exp(-(bias[index]! + totals[index]! * scale * scales[index]!))) }))
+    return modelSlots.map((slot, index) => ({ slot, score: 1 / (1 + Math.exp(-(bias[index]! + totals[index]! * scale * scales[index]!))) }))
       .sort((a, b) => b.score - a.score || a.slot.localeCompare(b.slot));
   };
 }

@@ -96,11 +96,43 @@ function exceptionsGroup(view: OwnerView, exclusions: readonly (Exclusion | Lear
   return group;
 }
 
+function automaticPauseRow(view: OwnerView, expires: number, output: HTMLElement, focus: HTMLElement) {
+  const t = (en: string, de: string) => words(view.language, en, de);
+  const control = button(t('Resume', 'Fortsetzen'), async () => {
+    control.disabled = true;
+    const result = await send({ action: 'automatic-resume' });
+    if (result.state !== 'ready') {
+      view.report(result, output);
+      control.disabled = false;
+      return;
+    }
+    focus.focus();
+    update(Number(result.value));
+    control.disabled = false;
+  });
+  const row = formGroup('', [[textPair(t('Automatic adding is paused.', 'Das automatische Hinzufügen ist pausiert.')), control]]);
+  let timer: ReturnType<typeof setTimeout>;
+  function update(until: number) {
+    clearTimeout(timer);
+    row.hidden = until <= Date.now();
+    if (row.hidden) return;
+    timer = setTimeout(async () => {
+      if (!row.isConnected) return;
+      const result = await send({ action: 'automatic-pause' });
+      if (row.isConnected) update(result.state === 'ready' ? Number(result.value) : 0);
+    }, until - Date.now());
+  }
+  update(expires);
+  return row;
+}
+
 export async function suggestionPreferences(view: OwnerView): Promise<HTMLElement[]> {
   const t = (en: string, de: string) => words(view.language, en, de);
   const output = alert();
   const root: HTMLElement[] = [];
-  const [reply, learned] = await Promise.all([send({ action: 'ask-preferences' }), send({ action: 'suggestion-exclusions' })]);
+  const [reply, learned, pause] = await Promise.all([
+    send({ action: 'ask-preferences' }), send({ action: 'suggestion-exclusions' }), send({ action: 'automatic-pause' }),
+  ]);
   if (reply.state !== 'ready') {
     const retry = button(t('Try Again', 'Erneut versuchen'), () => view.reload());
     return [formGroup(t('Exceptions', 'Ausnahmen'), [[textPair(t('This setting didn’t load. Try again.',
@@ -134,6 +166,10 @@ export async function suggestionPreferences(view: OwnerView): Promise<HTMLElemen
     const entries = [...preferences.exclusions, ...learnedItems.map(item => ({ ...item, type: 'learned' as const }))];
     return exceptionsGroup(view, entries.sort((a, b) => b.at - a.at), remove);
   }
-  root.push(group, exceptions(), output);
+  root.push(group, exceptions());
+  if (pause.state === 'ready' && Number(pause.value) > Date.now()) {
+    root.push(automaticPauseRow(view, Number(pause.value), output, ask[1].querySelector<HTMLElement>('[role=switch]')!));
+  }
+  root.push(output);
   return root;
 }

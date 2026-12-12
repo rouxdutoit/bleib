@@ -15,6 +15,8 @@ export const slotLabels = {
   "food.cook_time": { en: "time available for cooking", de: "Verfügbare Zeit zum Kochen" },
   "food.servings": { en: "usual number of portions", de: "Übliche Zahl der Portionen" },
   "food.cuisine": { en: "favourite cuisines", de: "Bevorzugte Küchen" },
+  "format.tone": { en: "preferred tone for replies", de: "Bevorzugter Ton für Antworten" },
+  "format.layout": { en: "preferred reply format", de: "Bevorzugtes Antwortformat" },
   "format.units": { en: "preferred measurement units", de: "Bevorzugte Maßeinheiten" },
   "format.length": { en: "preferred answer length", de: "Bevorzugte Antwortlänge" },
   "format.language": { en: "preferred reply language", de: "Bevorzugte Antwortsprache" },
@@ -55,4 +57,6 @@ export const slotLabels = {
 export type Slot = keyof typeof slotLabels;
 export type Language = 'en' | 'de';
 export const slots = Object.keys(slotLabels) as Slot[];
+// The shipped model heads use the original slot order and contain no tone or layout outputs.
+export const modelSlots = slots.filter(slot => slot !== 'format.tone' && slot !== 'format.layout');
 export const isSlot = (slot: string): slot is Slot => Object.hasOwn(slotLabels, slot);

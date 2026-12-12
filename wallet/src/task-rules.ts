@@ -77,6 +77,9 @@ const families = [
     },
     slots: ['work.writing_style'],
     when: [
+      [{ en: /\b(?:reply length|answer length|short reply|concise reply)\b/u, de: /\b(?:antwortlänge|kurze antwort|knappe antwort)\b/u }, 'format.length'],
+      [{ en: /\b(?:tone|style of reply)\b/u, de: /\b(?:ton|tonfall)\b/u }, 'format.tone'],
+      [{ en: /\b(?:reply format|bullet points|numbered list|plain text)\b/u, de: /\b(?:antwortformat|stichpunkte|nummerierte liste|klartext)\b/u }, 'format.layout'],
       [{ en: /\b(?:work|client|colleague|customer|boss|coworker|slack|status update|team|manager|stakeholders?)\b/u, de: /\b(?:arbeitsmail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht|team\p{L}*|vorgesetzt\p{L}*|führungskraft)\b/u }, 'work.role'],
     ],
   }, {
