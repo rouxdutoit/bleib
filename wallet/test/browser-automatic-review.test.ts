@@ -30,8 +30,8 @@ const controls = new Map<string, { slot: Slot; request: string; language?: 'de' 
   ['I use British English.', { slot: 'format.language', request: 'Help me learn German' }],
   ['I am vegetarian.', { slot: 'food.diet', request: 'Plan dinner' }],
   ['I live in Porto.', { slot: 'location.home', request: 'Plan my weekend' }],
-  ['My home is Porto.', { slot: 'location.home', request: 'Plan my weekend' }],
-  ['Mein Zuhause ist Hamburg.', { slot: 'location.home', request: 'Plane mein Wochenende', language: 'de' }],
+  ['My home is in Porto.', { slot: 'location.home', request: 'Plan my weekend' }],
+  ['Mein Zuhause ist in Hamburg.', { slot: 'location.home', request: 'Plane mein Wochenende', language: 'de' }],
   ['I work remotely from Porto.', { slot: 'location.office', request: 'Find things to do near my office in Porto' }],
   ['I have a brother.', { slot: 'people.sibling', request: 'Suggest a gift for my brother' }],
   ['Ich habe zwei Kinder (5 und 8).', { slot: 'people.child', request: 'Such ein Geschenk für mein Kind', language: 'de' }],
@@ -42,7 +42,7 @@ const controls = new Map<string, { slot: Slot; request: string; language?: 'de' 
   ['I have 25 minutes to cook.', { slot: 'food.cook_time', request: 'Suggest a quick dinner recipe' }],
 ]);
 const places = [
-  'I live in Porto.', 'My home is Porto.', 'Home is Porto.', 'Mein Zuhause ist Hamburg.',
+  'I live in Porto.', 'My home is in Porto.', 'Mein Zuhause ist in Hamburg.', 'My home is Porto.', 'Home is Porto.', 'Mein Zuhause ist Hamburg.',
   'I commute from Potsdam to Berlin.', 'I work remotely from Porto.',
 ];
 const addenda = [

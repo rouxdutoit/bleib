@@ -1,23 +1,23 @@
 import { homeStatement } from './local-memory.js';
 import { sensitiveTopic } from './memory-topics.js';
-import { cities, placesWithArticle, regions } from './place-names.js';
+import { cities, regions } from './place-names.js';
 import type { Slot } from './slots.js';
 
 // Exact membership keeps institutions, streets and unlisted districts out of the automatic rule.
-function isLocality(value: string) {
+function isCity(value: string) {
   const [name, region, extra] = value.split(', ');
   return Boolean(name && extra === undefined && (region === undefined || regions.has(region)) &&
-    (cities.has(name) || regions.has(name) || placesWithArticle.has(name)) && !sensitiveTopic(value));
+    (cities.has(name) || name === 'the Hague') && !sensitiveTopic(value));
 }
 
-const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|live near|commute from)|i(?: am|'m) based in|my home is(?: in)?|ich (?:wohne in der nähe von|lebe in der nähe von|wohne in|lebe in|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist(?: in)?) (.+?)(?: now)?$/iu;
+const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|live near|commute from)|i(?: am|'m) based in|my home is in|ich (?:wohne in der nähe von|lebe in der nähe von|wohne in|lebe in|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist in) (.+?)(?: now)?$/iu;
 const office = /^(?:i work (?:in|remotely from)|my office is in|ich arbeite (?:in|(?:remote|im homeoffice) (?:in|aus|von))|mein büro ist in) (.+)$/iu;
 
 export function citySlot(statement: string): 'location.home' | 'location.office' | undefined {
   const town = home.exec(homeStatement(statement).replace(/[.!]$/u, ''))?.[1];
-  if (town && isLocality(town)) return 'location.home';
+  if (town && isCity(town)) return 'location.home';
   const workTown = office.exec(statement)?.[1];
-  if (workTown && isLocality(workTown)) return 'location.office';
+  if (workTown && isCity(workTown)) return 'location.office';
 }
 
 const count = '(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|10)';
@@ -38,10 +38,9 @@ const family: [Slot, RegExp, RegExp][] = [
   ['people.parent',
     new RegExp(`^(?:i have (?:a (?:mother|father)|two parents)|my (?:mother|father|mum|mom|dad) is ${age}(?: years? old)?)$`, 'iu'),
     new RegExp(`^(?:ich habe (?:eine mutter|einen vater|zwei eltern)|mein(?:e)? (?:mutter|vater|mama|papa) ist ${age}(?: jahre? alt)?)$`, 'iu')],
-  // The grammatically masculine German “einen Partner” is the generic form.
   ['people.partner',
     /^(?:i(?: am|'m) married|i have a partner)$/iu,
-    /^ich (?:bin verheiratet|habe einen partner)$/iu],
+    /^ich bin verheiratet$/iu],
 ];
 const familyPlace: [Slot, RegExp][] = [
   ['people.child', /^(?:my (?:(?:child|kid|daughter|son) lives|(?:children|kids|daughters|sons) live) in|mein(?:e)? (?:(?:kind|sohn|tochter) wohnt|(?:kinder|söhne|töchter) wohnen) in) (.+)$/iu],
@@ -49,20 +48,23 @@ const familyPlace: [Slot, RegExp][] = [
   ['people.parent', /^(?:my (?:(?:mother|father|mum|mom|dad) lives|parents live) in|mein(?:e)? (?:(?:mutter|vater|mama|papa) (?:wohnt|lebt)|eltern (?:wohnen|leben)) in) (.+)$/iu],
   ['people.grandparent', /^(?:my grandparents live in|meine großeltern (?:wohnen|leben) in) (.+)$/iu],
   ['people.in_law', /^(?:my in-laws live in|meine schwiegereltern (?:wohnen|leben) in) (.+)$/iu],
-  ['people.partner', /^(?:my partner lives in|mein partner wohnt in) (.+)$/iu],
+  ['people.partner', /^my partner lives in (.+)$/iu],
 ];
 
 export function familySlot(statement: string): Slot | undefined {
   const fact = family.find(([, en, de]) => en.test(statement) || de.test(statement));
-  if (fact) return fact[0];
+  return fact?.[0] ?? familyCitySlot(statement);
+}
+
+export function familyCitySlot(statement: string): Slot | undefined {
   const [detail, city] = statement.split(' in ', 2);
   if (detail && city && statement === `${detail} in ${city}`) {
     const withCity = family.find(([slot, en, de]) => slot !== 'people.partner' && (en.test(detail) || de.test(detail)));
-    if (withCity && isLocality(city)) return withCity[0];
+    if (withCity && isCity(city)) return withCity[0];
   }
   return familyPlace.find(([, pattern]) => {
     const place = pattern.exec(statement)?.[1];
-    return place && isLocality(place);
+    return place && isCity(place);
   })?.[0];
 }
 
@@ -83,13 +85,13 @@ const deShoeSize = '(?:[3-4][0-9]|5[0-2])(?:[,.]5)?';
 const foodExclusion = '(?:any meat|pork|beef|meat|fish|seafood|mushrooms|olives|spicy food)';
 const essenAusschluss = '(?:kein (?:fleisch|schweinefleisch|rindfleisch|scharfes essen)|keinen fisch|keine (?:meeresfrüchte|pilze|oliven))';
 const dietExclusions = `(?:i (?:don't eat|do not eat|never eat|avoid) ${foodExclusion}(?: (?:or|and) ${foodExclusion}){0,2}|ich esse ${essenAusschluss}(?: und ${essenAusschluss}){0,2}|ich (?:meide|vermeide) (?:scharfes essen|fleisch|schweinefleisch|rindfleisch|fisch|meeresfrüchte|pilze|oliven))`;
-const singlePork = String.raw`(?!(?=.*\b(?:pork|schweinefleisch)\b).*\b(?:and|or|und)\b)`;
+const noPork = String.raw`(?!.*\b(?:pork|schweinefleisch)\b)`;
 export const manuallyAddedDietExclusions = new RegExp(`^${dietExclusions}$`, 'iu');
 
 export const everydayAutomaticRules: readonly [Slot, RegExp][] = [
   ['food.diet', /^(?:(?:i(?: am|'m) (?:a )?|i (?:eat|cook) )(?:vegetarian|vegan|pesc[ae]tarian|flexitarian|plant-based)|ich (?:bin (?:vegetarier(?:in)?|veganer(?:in)?|pescetarier(?:in)?|flexitarier(?:in)?)|(?:esse|koche|ernähre mich) (?:vegetarisch|vegan|pescetarisch|flexitarisch)))$/iu],
   ['food.diet', /^ich lebe (?:vegan|vegetarisch)$/iu],
-  ['food.diet', new RegExp(`^${singlePork}${dietExclusions}$`, 'iu')],
+  ['food.diet', new RegExp(`^${noPork}${dietExclusions}$`, 'iu')],
   ['travel.room', /^(?:i prefer (?:quiet hotel rooms|hotel rooms (?:with (?:a balcony|a sea view|twin beds|a double bed)|on a high floor))|ich bevorzuge (?:ruhige hotelzimmer|hotelzimmer (?:mit (?:balkon|meerblick|einzelbetten|doppelbett)|in einem oberen stockwerk)))$/iu],
   ['travel.sights', /^(?:i (?:like visiting|prefer to visit) (?:art museums|castles|botanical gardens|historic old towns|architecture museums) (?:when i travel|on trips)|ich besuche auf reisen gern (?:kunstmuseen|burgen|botanische gärten|historische altstädte|architekturmuseen))$/iu],
   ['travel.pace', /^(?:i prefer (?:a relaxed pace when i travel|slow travel|(?:one|two|three|[1-3]) activities? a day on trips)|ich bevorzuge (?:ein gemütliches reisetempo|langsames reisen|(?:eine|zwei|drei|[1-3]) aktivitäten? pro tag auf reisen))$/iu],

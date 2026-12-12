@@ -19,10 +19,10 @@ npm --prefix extension run package
 npm --prefix extension run test:package
 ```
 
-The unsigned AMO upload is `extension/dist/store/bleib-0.10.0-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
+The unsigned AMO upload is `extension/dist/store/bleib-0.10.1-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
 
 ```sh
-cmp extension/dist/store/bleib-0.10.0-firefox-amo.xpi /path/to/submitted/bleib-0.10.0-firefox-amo.xpi
+cmp extension/dist/store/bleib-0.10.1-firefox-amo.xpi /path/to/submitted/bleib-0.10.1-firefox-amo.xpi
 ```
 
 `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the Firefox build before the separate BIP-39 licence is added. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` in a Git checkout. Every release archive carries `THIRD-PARTY-NOTICES.txt` and `LICENSE-BIP39.txt`; the source ZIP carries the notices and the licence source at `wallet/docs/LICENSE-BIP39.txt`. `npm run test:package` checks the notices, licences, release contents, the Chrome/Edge byte match and `extension/dist/store/SHA256SUMS`.

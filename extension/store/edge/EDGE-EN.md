@@ -12,7 +12,7 @@
 
 Your AI memory, on your device.
 
-When you write to ChatGPT, Claude or Gemini, bleib finds relevant everyday details in your memory and can add them to your draft automatically. These include the tone and length you like in replies, your tastes and diet, the city where you live or work, simple family facts such as “I have a brother”, how you like to travel and the tools you use for work. bleib uses a limited set of recognized details. Automatic adding needs a recognized account and, where applicable, workspace; if bleib cannot verify where the detail would go, it asks first.
+When you write to ChatGPT, Claude or Gemini, bleib finds relevant everyday details in your memory and can add them to your draft automatically. These include the tone and length you like in replies, your tastes and diet, the city where you live or work, family members’ ages and cities, marital status, weekly availability, courses, loyalty programme membership, travel preferences and work tools. bleib uses a limited set of recognized details. Automatic adding needs a recognized account and, where applicable, workspace; if bleib cannot verify where the detail would go, it asks first.
 
 A small bleib icon at the left of the message box shows when details have been added. Tap it to see exactly what was added and remove individual details, or delete the “About me” line while keeping your message. If you remove the same automatically added detail twice on the same AI, bleib learns to stop adding it there. This does not override a detail you explicitly set to Always Add. You can restore a stopped detail in Settings → Suggestions. In Settings → Appearance you can also choose Quiet or Details instead of the default icon.
 

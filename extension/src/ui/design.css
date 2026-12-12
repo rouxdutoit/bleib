@@ -1470,7 +1470,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* The sealed frame sits over a stand-in sized from public copy and a fixed allowance per Private pill. */
+/* The sealed frame sits over a stand-in sized from public copy and a fixed maximum number of slots. */
 .surface.quiet:has(> .private-ask):not([data-composer-attached]) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
 .private-ask { position: relative; display: block; inline-size: 100%; min-block-size: var(--held-height); background: none; box-shadow: none; padding: 0; }
 .private-ask > .private-notice[aria-hidden="true"] { visibility: hidden; }

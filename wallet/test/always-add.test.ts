@@ -58,35 +58,12 @@ async function addOnce(credential: string, confirm = true) {
   return shown;
 }
 
-it('keeps the legacy explicit introduction scoped to confirmed additions', async () => {
-  const credential = await session(account);
-  await addOnce(credential);
-  await addOnce(credential);
-  const third = await suggest(credential);
-  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.ticket, include: [0], mode: 'introduce' }))
-    .resolves.toMatchObject({ state: 'released' });
-  expect(await suggest(credential)).toMatchObject({ automaticIndices: [0] });
-});
-
-it('counts only confirmed insertions in the same account and workspace', async () => {
+it('counts only confirmed browser insertions', async () => {
   const credential = await session(account);
   await addOnce(credential);
   await addOnce(credential, false);
-  // The receipt stays even when the write is never confirmed; Activity marks it Insertion not confirmed, and a
-  // confirmed one Added to a draft · not sent until its message goes.
   expect((await wallet.activityReceipts(undefined, () => true)).map(item => 'insertion' in item && item.insertion))
     .toEqual(['unconfirmed', 'unsent']);
-  const unconfirmed = await suggest(credential);
-  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: unconfirmed.ticket, include: [0], mode: 'introduce' }))
-    .resolves.toEqual({ state: 'stale' });
-  await addOnce(credential);
-  const eligible = await suggest(credential);
-  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: eligible.ticket, include: [0], mode: 'introduce' }))
-    .resolves.toMatchObject({ state: 'released' });
-  const other = await session(otherWorkspace);
-  const otherOffer = await suggest(other);
-  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential: other, ticket: otherOffer.ticket, include: [0], mode: 'introduce' }))
-    .resolves.toEqual({ state: 'stale' });
 });
 
 it('records unconfirmed, unsent and sent browser shares in memory history', async () => {
@@ -149,10 +126,24 @@ it('records the details still in a sent message as a strict, ordered subset', ()
 // draft, so a request without that task still only offers it.
 async function alwaysAdded(credential: string) {
   await addOnce(credential);
-  await addOnce(credential);
-  const third = await suggest(credential);
-  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.ticket, include: [0], mode: 'introduce' }))
-    .resolves.toMatchObject({ state: 'released' });
+  await restoreLegacySharing();
+}
+
+async function restoreLegacySharing() {
+  await wallet.lock();
+  const store = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    const agent = [...store.agents.values()].find(item => item.browserSite === 'claude' && item.destination.value.endsWith(account))!;
+    const seat = [...store.entries.values()][0]!;
+    const time = new Date(now).toISOString();
+    await store.commit({
+      agents: [{ ...agent, introduced: { destination: agent.destination.value, time } }],
+      entries: [{ ...seat, sharing: { [agent.id]: 'always' } }],
+      grants: [{ id: `automatic:${agent.id}:preferences`, agentId: agent.id, destination: agent.destination.value,
+        kind: 'preferences', duration: 'automatic', sensitive: false, revoked: false, lastUsed: now, decidedAt: time }],
+    });
+  } finally { store.close(); }
+  await wallet.unlock(passphrase);
 }
 
 async function quiet(credential: string, request: string) {
@@ -280,9 +271,11 @@ it('keeps the owner per-memory choice available without a chat offer', async () 
     .resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
 });
 
-it('keeps manual asks manual for an agent with a legacy automatic grant', async () => {
+it('loads a legacy pin and automatic grant and keeps manual asks manual', async () => {
   const credential = await session(account);
-  await alwaysAdded(credential);
+  await addOnce(credential);
+  await restoreLegacySharing();
+  expect((await suggest(credential)).automaticIndices).toEqual([0]);
   await expect(wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: draft, language: 'en', confirmedOnly: true }))
     .resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
 });

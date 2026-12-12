@@ -1,6 +1,6 @@
 # Chrome Web Store
 
-Use one desktop listing with English and German. The current package generates different localized short descriptions in `extension/build.mjs`; the extension owner must update them and rebuild before submission. The listing text below and [permission justifications](permissions.md) describe the requested copy. Use the data-use table and reviewer notes in [Chrome Web Store guidance](../../extension/CHROMEWEBSTORE.md).
+Use one desktop listing with English and German. The package supplies both localized short descriptions. The listing text below and [permission justifications](permissions.md) describe the requested copy. Use the data-use table and reviewer notes in [Chrome Web Store guidance](../../extension/CHROMEWEBSTORE.md).
 
 ## English (en)
 
@@ -12,11 +12,11 @@ Use one desktop listing with English and German. The current package generates d
 
 Your AI memory, on your device.
 
-When you write to ChatGPT, Claude or Gemini, bleib finds relevant everyday details in your memory and can add them to your draft automatically. These include the tone and length you like in replies, your tastes and diet, the city where you live or work, simple family facts such as “I have a brother”, how you like to travel and the tools you use for work. bleib uses a limited set of recognized details. Automatic adding needs a recognized account and, where applicable, workspace; if bleib cannot verify where the detail would go, it asks first.
+When you write to ChatGPT, Claude or Gemini, bleib finds relevant everyday details in your memory and can add them to your draft automatically. These include the tone and length you like in replies, your tastes and diet, the city where you live or work, family members’ ages and cities, marital status, weekly availability, courses, loyalty programme membership, travel preferences and work tools. bleib uses a limited set of recognized details. Automatic adding needs a recognized account and, where applicable, workspace; if bleib cannot verify where the detail would go, it asks first.
 
 A small bleib icon at the left of the message box shows when details have been added. Tap it to see exactly what was added and remove individual details, or delete the “About me” line while keeping your message. If you remove the same automatically added detail twice on the same AI, bleib learns to stop adding it there. This does not override a detail you explicitly set to Always Add. You can restore a stopped detail in Settings → Suggestions. In Settings → Appearance you can also choose Quiet or Details instead of the default icon.
 
-bleib asks before adding health details, the names of people close to you, sensitive family matters, religion, politics, sexuality, or personal financial details such as income and debts. A street address and anything you mark Private always need your OK. Private details appear in a sealed bleib box with a Share button; the chat site cannot read them there before you choose Share. In Firefox, the private approval opens in a small bleib window.
+bleib asks before adding health details, the names of people close to you, sensitive family matters, religion, politics, sexuality, or personal financial details such as income and debts. A street address and anything you mark Private always need your OK. Private details appear in a sealed bleib box with a Share button; the chat site cannot read them there before you choose Share.
 
 Prefer to review everyday details before they are added? Turn on “Ask before adding everyday details” in Settings → Suggestions.
 
@@ -40,11 +40,11 @@ Updating from a version before 0.10.0? Your old bleib and its old backup can’t
 
 Dein KI-Gedächtnis auf deinem Gerät.
 
-Wenn du ChatGPT, Claude oder Gemini etwas schreibst, sucht bleib in deinem Gedächtnis nach passenden Alltagsangaben und kann sie automatisch in deinen Entwurf einfügen. Dazu gehören der Ton und die Länge, die du dir für Antworten wünschst, dein Geschmack und deine Ernährung, dein Wohn- oder Arbeitsort auf Stadtebene, einfache Familienangaben wie „Ich habe einen Bruder“, deine Reisevorlieben und die Programme und Werkzeuge, mit denen du arbeitest. bleib nutzt dafür eine begrenzte Auswahl erkannter Angaben. Automatisches Hinzufügen setzt voraus, dass bleib dein Konto und gegebenenfalls deinen Arbeitsbereich erkennt. Ist nicht sicher, wohin eine Angabe geht, fragt bleib zuerst.
+Wenn du ChatGPT, Claude oder Gemini etwas schreibst, sucht bleib in deinem Gedächtnis nach passenden Alltagsangaben und kann sie automatisch in deinen Entwurf einfügen. Dazu gehören der Ton und die Länge, die du dir für Antworten wünschst, dein Geschmack und deine Ernährung, dein Wohn- oder Arbeitsort auf Stadtebene, Alter und Wohnorte von Familienmitgliedern, dein Familienstand, deine Verfügbarkeit im Wochenverlauf, deine Kurse, Mitgliedschaften in Bonusprogrammen, deine Reisevorlieben und deine Arbeitswerkzeuge. bleib nutzt dafür eine begrenzte Auswahl erkannter Angaben. Automatisches Hinzufügen setzt voraus, dass bleib dein Konto und gegebenenfalls deinen Arbeitsbereich erkennt. Ist nicht sicher, wohin eine Angabe geht, fragt bleib zuerst.
 
 Ein kleines bleib-Symbol links am Eingabefeld zeigt, wenn Angaben hinzugefügt wurden. Tipp darauf, um genau zu sehen, was hinzugefügt wurde, und einzelne Angaben zu entfernen. Du kannst auch die Zeile „Über mich“ löschen und deine Nachricht stehen lassen. Entfernst du dieselbe automatisch hinzugefügte Angabe bei derselben KI zweimal, lernt bleib, sie dort nicht mehr automatisch hinzuzufügen. Eine Angabe, für die du ausdrücklich „Immer hinzufügen“ gewählt hast, ist davon ausgenommen. Unter Einstellungen → Vorschläge kannst du eine nicht mehr automatisch hinzugefügte Angabe wieder zulassen. Unter Einstellungen → Darstellung kannst du statt des voreingestellten Symbols auch „Leise“ oder „Details“ wählen.
 
-bleib fragt bei Gesundheitsdaten, Namen von Menschen, die dir nahestehen, sensiblen Familienangelegenheiten sowie Angaben zu Religion, Politik, Sexualität und persönlichen Finanzen wie Einkommen und Schulden, bevor es etwas davon hinzufügt. Bei einer Straßenadresse und allem, was du als privat markierst, braucht bleib immer dein OK. Private Angaben erscheinen in einer abgeschirmten bleib-Box mit „Teilen“. Die Chatseite kann sie dort nicht lesen, bevor du auf „Teilen“ tippst. In Firefox öffnet sich die private Freigabe in einem kleinen bleib-Fenster.
+bleib fragt bei Gesundheitsdaten, Namen von Menschen, die dir nahestehen, sensiblen Familienangelegenheiten sowie Angaben zu Religion, Politik, Sexualität und persönlichen Finanzen wie Einkommen und Schulden, bevor es etwas davon hinzufügt. Bei einer Straßenadresse und allem, was du als privat markierst, braucht bleib immer dein OK. Private Angaben erscheinen in einer abgeschirmten bleib-Box mit „Teilen“. Die Chatseite kann sie dort nicht lesen, bevor du auf „Teilen“ tippst.
 
 Möchtest du Alltagsangaben vor dem Hinzufügen prüfen? Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“.
 

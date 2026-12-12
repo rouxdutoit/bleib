@@ -1,5 +1,5 @@
 import { medicationFact, servingsPattern } from './browser-capture.js';
-import { citySlot, everydayAutomaticRules, familySlot, manuallyAddedDietExclusions } from './automatic-templates.js';
+import { citySlot, everydayAutomaticRules, familyCitySlot, familySlot, manuallyAddedDietExclusions } from './automatic-templates.js';
 import { everydayFact } from './everyday-facts.js';
 import { assessFact, personalPlace } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
@@ -47,8 +47,8 @@ const rules: [Slot, RegExp][] = [
   ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
   ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],
   // Who someone close is: a gift for "my partner" can then ask about the partner's memory (it stays private).
-  ['people.partner', /^(?:i have a (?:husband|wife)|ich habe (?:einen ehemann|eine (?:ehefrau|partnerin)))$/iu],
-  ['people.partner', /^(?:my (?:husband|wife) lives in|mein (?:mann|ehemann) (?:wohnt|lebt) in|meine (?:frau|ehefrau|partnerin) (?:wohnt|lebt) in) [\p{L}][\p{L}\p{M} ',.-]{1,99}$/iu],
+  ['people.partner', /^(?:i have a (?:husband|wife)|ich habe (?:einen (?:ehemann|partner)|eine (?:ehefrau|partnerin)))$/iu],
+  ['people.partner', /^(?:my (?:husband|wife) lives in|mein (?:mann|ehemann|partner) (?:wohnt|lebt) in|meine (?:frau|ehefrau|partnerin) (?:wohnt|lebt) in) [\p{L}][\p{L}\p{M} ',.-]{1,99}$/iu],
   ['people.partner', /^(?:my (?:partner|wife|husband|girlfriend|boyfriend)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:partner(?:in)?|frau|mann|freund(?:in)?) (?:heißt|ist)) \p{L}{2,20}$/iu],
   ['people.child', /^(?:my (?:daughter|son|child)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:tochter|sohn|kind) (?:heißt|ist)) \p{L}{2,20}$/iu],
   ['people.sibling', /^(?:my (?:sister|brother)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:schwester|bruder) (?:heißt|ist)) \p{L}{2,20}$/iu],
@@ -81,6 +81,10 @@ const templateSentence = (text: string) => plainQuotes(text).trim().replace(/[.!
 
 export function plainFamilySlot(text: string) {
   return familySlot(templateSentence(text));
+}
+
+export function familyFactHasCity(text: string) {
+  return Boolean(familyCitySlot(templateSentence(text)));
 }
 
 export function everydayTemplateSlot(text: string): Slot | undefined {

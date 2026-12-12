@@ -526,8 +526,9 @@ it('keeps per-memory automatic choices behind the first share and rechecks a pen
   expect(first).toMatchObject({ state: 'suggested', first: true });
   const ai = (await wallet.grants()).agents.find(item => item.browserSite === 'claude')!;
   await expect(wallet.memorySharing(id, 1, ai.id, 'always')).rejects.toThrow('This account cannot add this memory automatically.');
-  expect(await ipc({ action: 'pick', credential, site: 'claude', ticket: first.ticket, include: [0], mode: 'introduce' }))
+  expect(await ipc({ action: 'pick', credential, site: 'claude', ticket: first.ticket, include: [0], mode: 'once' }))
     .toMatchObject({ state: 'released' });
+  await wallet.automatic(ai.id, true);
   await expect(wallet.memorySharing(privateId, 1, ai.id, 'always')).rejects.toThrow();
   await wallet.memorySharing(id, 1, ai.id, 'always');
   const offer = await ipc({ action: 'quiet', credential, site: 'claude', request: 'Plan a weekend in Lisbon', language: 'en' });

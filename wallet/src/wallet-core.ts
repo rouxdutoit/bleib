@@ -45,7 +45,7 @@ const browserPurpose = 'Insert context into a chat draft';
 // Starts with "Unlock" so the browser shows its own locked message (native-host ownerError).
 const unlockFirst = 'Unlock your bleib with bleib unlock, then try again.';
 type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; tasks: Map<string, TaskPick>; expires: number;
-  approval?: { include: string; id: string; pinned: Set<string> }; removed: Set<number>; automatic: number[]; defaultAutomatic?: boolean; first: boolean; confirmedOnly?: true; pinned: Set<string>; privateEntries: Set<string> };
+  approval?: { include: string; id: string; pinned: Set<string> }; removed: Set<number>; automatic: number[]; defaultAutomatic?: boolean; confirmedOnly?: true; pinned: Set<string>; privateEntries: Set<string> };
 type BrowserPreview = { agentId: string; ask: Ask; request: string; fingerprint: string; expires: number };
 
 type Consent = { grants: Map<Kind, Grant>; needed: Kind[] };
@@ -835,25 +835,6 @@ export class WalletCore {
       (!explicit || receipt.decisions?.length && receipt.decisions.every(decision => decision.mode !== 'automatic')));
   }
 
-  private repeatedBrowserKinds(store: Store, agent: Agent, kinds: Kind[]) {
-    const needed = new Set(kinds);
-    const seen = new Set<Kind>();
-    const repeated = new Set<Kind>();
-    for (const receipt of store.receipts.values()) {
-      if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || !receipt.content ||
-          receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
-      for (const kind of new Set(receipt.decisions?.filter(decision => decision.mode === 'once').map(decision => decision.kind))) {
-        if (!needed.has(kind) || receipt.sensitive_kinds?.includes(kind) || asksEveryTime(kind)) continue;
-        if (seen.has(kind)) {
-          repeated.add(kind);
-          needed.delete(kind);
-        } else seen.add(kind);
-      }
-      if (!needed.size) break;
-    }
-    return repeated;
-  }
-
   private browserAutomaticChoice(store: Store, agent: Agent) {
     if (agent.browserAutomatic !== undefined) return agent.browserAutomatic;
     if (!agent.introduced && [...store.grants.values()].some(grant => grant.agentId === agent.id &&
@@ -1138,7 +1119,7 @@ export class WalletCore {
       const eligible = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now, defaultAutomatic) ? candidates : [];
       const automatic = automaticPaused ? [] : eligible;
       const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, tasks, expires: now + tenMinutes,
-        removed: new Set(), first, pinned, automatic, defaultAutomatic, privateEntries, confirmedOnly: input.confirmedOnly };
+        removed: new Set(), pinned, automatic, defaultAutomatic, privateEntries, confirmedOnly: input.confirmedOnly };
       this.#browserOffers.set(ticket, offer);
       const pills = projection.entries.flatMap((ref, index) => {
         const kind = projection.releasedKinds[index]!;
@@ -1353,19 +1334,7 @@ export class WalletCore {
       // Share on a Private detail is its own choice: it releases only an ask that holds one.
       if (mode === 'private' && !projection.sensitiveKinds.length) return { state: 'stale' } as const;
       const automatic = mode === 'automatic';
-      const introduce = mode === 'introduce';
-      const eligible = introduce && this.options.kindScopedBrowserAutomatic
-        ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : undefined;
       const facts = browserFacts(projection);
-      if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length || projection.entries.some(({ id }, index) => {
-        const entry = store.entries.get(id)!;
-        return asksEveryTime(entry.kind, entry.slot, facts[index]) || this.options.browserAutomaticDefault && !automaticSafe(entry, facts[index]!);
-      }) ||
-          (eligible
-            ? !projection.releasedKinds.every(kind => eligible.has(kind))
-            : !offer.first || this.hasReleasedTo(store, agent.id)))) {
-        return { state: 'stale' } as const;
-      }
       if (automatic && this.browserAutomaticPaused(store, agent, now)) return { state: 'ask_required' } as const;
       const defaultAutomatic = automatic && offer.defaultAutomatic === true;
       if (automatic && this.options.browserAutomaticDefault && this.browserAutomaticChoice(store, agent) === false) return { state: 'stale' } as const;
@@ -1383,8 +1352,8 @@ export class WalletCore {
       }
       // The person's Add tap in the page is the consent for everyday details, on the first share to an AI too, and
       // whether or not bleib can read the chat's account: only Private details open the approval
-      // window, and an unknown account only keeps automatic adding off (Always Add was refused above).
-      if ((introduce || mode === 'once') && !projection.sensitiveKinds.length) {
+      // window, and an unknown account only keeps automatic adding off.
+      if (mode === 'once' && !projection.sensitiveKinds.length) {
         for (const kind of consent.needed.splice(0)) {
           consent.grants.set(kind, { ...scopeFor(agent, kind, ask.purpose), id: randomUUID(), duration: 'once',
             lastUsed: now, decidedAt: new Date(now).toISOString(), revoked: true, sensitive: false });
@@ -1410,7 +1379,7 @@ export class WalletCore {
   }
 
   private async releaseChoice(store: Store, agent: Agent, ticket: string, offer: BrowserOffer, projection: Preview, consent: Consent,
-    include: number[], mode: 'add' | 'once' | 'private' | 'introduce' | 'automatic', now: number) {
+    include: number[], mode: 'add' | 'once' | 'private' | 'automatic', now: number) {
     const explanations = new Map<string, string[]>();
     for (const ref of projection.entries) {
       const task = offer.tasks.get(ref.id);
@@ -1426,26 +1395,7 @@ export class WalletCore {
     if (mode === 'automatic' && this.options.kindScopedBrowserAutomatic && !accountHint) return { state: 'stale' } as const;
     const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose, accountHint,
       undefined, mode === 'private');
-    const introduced = { destination: agent.destination.value, time: new Date(now).toISOString() };
-    const automaticGrants: Grant[] = mode === 'introduce' && this.options.kindScopedBrowserAutomatic
-      ? [...new Set(projection.releasedKinds)].map(kind => ({ ...scopeFor(agent, kind, offer.ask.purpose),
-        id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false,
-        lastUsed: now, decidedAt: introduced.time })) : [];
-    // Preserve explicit introduction requests from older browser clients: their selected details are scoped to this AI,
-    // and the person can turn them off in their bleib. Current chats do not offer this choice.
-    const alwaysEntries: Entry[] = [];
-    if (mode === 'introduce' && this.options.kindScopedBrowserAutomatic) {
-      let pins = [...store.entries.values()].filter(item => !item.supersededBy && this.pinFor(item, agent)).length;
-      for (const ref of projection.entries) {
-        const entry = store.entries.get(ref.id);
-        if (!entry || entry.workingRule || this.pinFor(entry, agent) || pins >= alwaysAddLimit || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) continue;
-        alwaysEntries.push({ ...entry, sharing: { ...entry.sharing, [agent.id]: 'always' } });
-        pins++;
-      }
-    }
-    await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
-      ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
-      ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
+    await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now),
       ...(mode !== 'automatic' ? { pickerLearning: this.feedback(store, offer, include, 'add') } : {}) });
     for (const index of include) offer.removed.add(index);
     if (mode !== 'automatic' || offer.removed.size === offer.projection.entries.length) this.#browserOffers.delete(ticket);

@@ -51,19 +51,24 @@ describe('the closed, vetted locality list', () => {
   it.each([
     'Alabama', 'Alaska', 'North Carolina', 'New Hampshire', 'Oregon', 'Rhode Island', 'Wyoming',
     'Alberta', 'Manitoba', 'Newfoundland and Labrador', 'Nova Scotia', 'Nunavut', 'Saskatchewan', 'Yukon',
-    'Baden-Württemberg', 'Bremen', 'Hessen', 'Sachsen-Anhalt', 'Thüringen', 'Kärnten', 'Niederösterreich',
+    'Baden-Württemberg', 'Hessen', 'Sachsen-Anhalt', 'Thüringen', 'Kärnten', 'Niederösterreich',
     'Oberösterreich', 'Steiermark', 'Vorarlberg', 'Aargau', 'Appenzell Innerrhoden', 'Graubünden',
     'Nidwalden', 'Tessin', 'Thurgau', 'Wallis', 'Northern Ireland', 'Scotland', 'Wales',
-  ])('automatically shares the region %s in English and German', region => {
-    fullyAutomatic(`I live in ${region}.`, 'location.home');
-    fullyAutomatic(`Ich wohne in ${region}.`, 'location.home');
+  ])('asks before sharing the region %s in English and German', region => {
+    for (const sentence of [`I live in ${region}.`, `Ich wohne in ${region}.`]) {
+      expect(automaticSafe({ kind: 'location', slot: 'location.home' }, sentence)).toBe(false);
+      expect(asksEveryTime('location', 'location.home', sentence)).toBe(true);
+    }
+  });
+
+  it('accepts a city that is also the name of a region', () => {
+    fullyAutomatic('I live in Bremen.', 'location.home');
   });
 
   it('uses the same exact membership for qualifiers, work and family', () => {
     fullyAutomatic('I live in Bremen, Germany.', 'location.home');
     fullyAutomatic('I live in Nairobi, Kenya.', 'location.home');
     fullyAutomatic('Ich wohne in Jakarta, Indonesien.', 'location.home');
-    fullyAutomatic('I live in the United Arab Emirates.', 'location.home');
     fullyAutomatic('Ich arbeite in Magdeburg, Sachsen-Anhalt.', 'location.office');
     fullyAutomatic('My parents live in Bradford.', 'people.parent');
     fullyAutomatic('My grandparents live in Porto.', 'people.grandparent');
