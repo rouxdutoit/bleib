@@ -27,6 +27,7 @@ const fact = 'I like spicy food.';
 const shotRoot = process.env.BLEIB_J69_SHOTS;
 const builds = process.env.BLEIB_J69_BASE ? [['before', process.env.BLEIB_J69_BASE], ['after', 'dist/chrome']] : [['after', 'dist/chrome']];
 const matrix = process.env.BLEIB_J69_MATRIX === '1';
+const locales = matrix ? ['en-US', 'de-DE'] : [process.env.BLEIB_J69_LOCALE ?? 'en-US'];
 
 function measure(tools, selector) {
   return tools.read(`(root, selector) => {
@@ -72,7 +73,10 @@ async function setup(build, locale) {
       const fixtureUrl = new URL(fixturePaths[site].chat + '?greeting=centred', request.origin);
       let body = fixture(fixtureUrl);
       if (request.searchParams.has('restored')) body = body.replace('<p><br></p>', '<p>' + taskFor(locale) + '</p>');
-      if (!request.searchParams.has('unknownAccount')) body = body.replace('</main>', accounts[site] + '</main>');
+      if (!request.searchParams.has('unknownAccount')) {
+        const account = request.searchParams.has('alternateAccount') ? accounts[site].replaceAll('fixture-account', 'alternate-fixture') : accounts[site];
+        body = body.replace('</main>', account + '</main>');
+      }
       return route.fulfill({ contentType: 'text/html', body });
     });
     return s;
@@ -151,42 +155,187 @@ async function privateAsk(s, site, locale, width, theme) {
 const receipts = async s => (await s.call({ action: 'receipts', offset: 0 })).value.items;
 const sawSend = async page => page.locator('#provider-send').click();
 
-async function sendAndCheck(s, page) {
-  const receipt = await wait(async () => (await receipts(s)).find(item => item.insertion === 'unsent' &&
+async function sendAndCheck(s, page, known) {
+  const receipt = known ?? await wait(async () => (await receipts(s)).find(item => item.insertion === 'unsent' &&
     item.browser_share_mode === 'automatic'), 'confirmed automatic insertion');
   assert.ok(receipt, 'an addition must be confirmed before Send');
   await sawSend(page);
   await wait(async () => (await receipts(s)).find(item => item.receipt_id === receipt.receipt_id)?.insertion === 'sent', 'confirmed send');
 }
 
-async function draftRemovals(s, locale) {
-  const task = taskFor(locale);
-  const addedDraft = async () => {
-    const before = new Set((await receipts(s)).map(item => item.receipt_id));
-    const fixture = await open(s, 'chatgpt', 1280, 'light');
-    await fixture.editor.pressSequentially(task);
-    const added = await wait(async () => (await receipts(s)).find(item => !before.has(item.receipt_id) && item.insertion === 'unsent'), 'confirmed insertion');
+const exclusions = s => s.owner.evaluate(async () =>
+  (await chrome.runtime.sendMessage({ action: 'suggestion-exclusions' })).value);
+const readReceipt = async (s, id) => (await receipts(s)).find(item => item.receipt_id === id);
+
+async function addedDraft(s, locale) {
+  const before = new Set((await receipts(s)).map(item => item.receipt_id));
+  const fixture = await open(s, 'chatgpt', 1280, 'light');
+  try {
+    await fixture.editor.pressSequentially(taskFor(locale));
+    const added = await wait(async () => (await receipts(s)).find(item => !before.has(item.receipt_id) &&
+      item.insertion === 'unsent'), 'confirmed insertion');
     assert.equal(added.browser_share_mode, 'automatic');
     return { ...fixture, added };
-  };
+  } catch (error) {
+    await fixture.page.close();
+    throw error;
+  }
+}
+
+async function quietFeedback(s, locale) {
+  await s.owner.evaluate(() => chrome.storage.local.set({ chatFeedback: 'quiet' }));
+  try {
+    const { page, tools, added } = await addedDraft(s, locale);
+    try {
+      assert.equal(await tools.read(`root => [...root.querySelectorAll('.automatic-add-toggle, .chat-add, .private-ask, [data-routine-tell], .composer-status')].some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}))`), false);
+      await sendAndCheck(s, page, added);
+    } finally { await page.close(); }
+  } finally { await s.owner.evaluate(() => chrome.storage.local.remove('chatFeedback')); }
+}
+
+async function unexplainedRemovals(s, locale) {
+  for (const park of [false, true, true]) {
+    const { editor, page, added } = await addedDraft(s, locale);
+    try {
+      await editor.press('Control+End');
+      await editor.pressSequentially('x');
+      await editor.evaluate((node, inside) => {
+        const firstLine = node.querySelector('p');
+        if (inside) getSelection().collapse(firstLine.firstChild, 12);
+        // Model the provider committing its own redraw while it handles the trusted key.
+        node.addEventListener('keydown', event => {
+          if (event.key !== 'Backspace') return;
+          event.preventDefault();
+          firstLine.textContent = firstLine.textContent.slice(firstLine.textContent.indexOf('\n') + 1);
+        }, { once: true });
+      }, park);
+      await page.keyboard.press('Backspace');
+      await delay(550);
+      assert.equal((await editor.innerText()).trim(), taskFor(locale) + 'x');
+      const receipt = await readReceipt(s, added.receipt_id);
+      assert.equal(receipt.insertion, 'unsent', park ? 'caret parked inside the automatic line' : 'caret in the typed request');
+      assert.equal(receipt.removed_entries, undefined);
+      assert.deepEqual(await exclusions(s), []);
+    } finally { await page.close(); }
+  }
+  const next = await addedDraft(s, locale);
+  try { await sendAndCheck(s, next.page, next.added); }
+  finally { await next.page.close(); }
+}
+
+async function sentAfterPunctuationEdit(s, locale) {
+  const { editor, page, added } = await addedDraft(s, locale);
+  try {
+    await editor.press('Control+Home');
+    await editor.press('End');
+    await editor.press('Backspace');
+    assert.ok((await editor.innerText()).split('\n', 1)[0].endsWith(fact.slice(0, -1)));
+    assert.ok(!(await editor.innerText()).includes(fact));
+    await sendAndCheck(s, page, added);
+    assert.equal((await readReceipt(s, added.receipt_id)).removed_entries, undefined);
+  } finally { await page.close(); }
+}
+
+async function leaveOutAndLearn(s, locale) {
+  for (const round of [1, 2]) {
+    const { editor, page, tools, added } = await addedDraft(s, locale);
+    try {
+      await tools.click(mark);
+      await tools.click(band + ' .pill-remove');
+      await wait(async () => (await readReceipt(s, added.receipt_id))?.insertion === 'removed', 'Leave Out receipt');
+      assert.deepEqual((await readReceipt(s, added.receipt_id)).removed_entries, [0]);
+      assert.equal((await editor.innerText()).trim(), taskFor(locale));
+      await wait(() => tools.read(`root => !root.querySelector('${mark}')`), 'mark disappeared after Leave Out');
+      assert.equal((await exclusions(s)).length, round - 1);
+    } finally { await page.close(); }
+  }
+}
+
+async function capAndResume(s, locale) {
+  for (let index = 0; index < 5; index++) {
+    const { page, added, editor } = await addedDraft(s, locale);
+    try {
+      if (index >= 2) continue;
+      await page.locator('#provider-send').evaluate((node, far) => {
+        node.style.cssText = far ? 'position:fixed;left:8px;top:8px' : 'position:absolute;inset:0;opacity:0';
+      }, index === 1);
+      await sawSend(page);
+      await wait(async () => !(await editor.innerText()).trim(), 'fixture sent from a rejected Send control');
+      await delay(250);
+      assert.equal((await readReceipt(s, added.receipt_id)).insertion, 'unsent');
+    } finally { await page.close(); }
+  }
+  const next = await open(s, 'chatgpt', 1280, 'light');
+  const owner = await s.context.newPage();
+  try {
+    await next.editor.pressSequentially(taskFor(locale));
+    await wait(() => measure(next.tools, '.chat-add'), 'an exhausted cap requires Add');
+    assert.equal(await next.editor.innerText(), taskFor(locale));
+    await sawSend(next.page);
+    await owner.goto(s.base + '/owner.html#settings/suggestions');
+    const line = owner.getByText(locale === 'de-DE' ? 'Das automatische Hinzufügen ist pausiert.' : 'Automatic adding is paused.', { exact: true });
+    const resume = owner.getByRole('button', { name: locale === 'de-DE' ? 'Fortsetzen' : 'Resume', exact: true });
+    await line.waitFor();
+    assert.equal(await resume.count(), 1);
+    await resume.click();
+    await line.waitFor({ state: 'hidden' });
+    const resumed = await addedDraft(s, locale);
+    await resumed.page.close();
+  } finally { await next.page.close(); await owner.close(); }
+}
+
+async function alwaysOfferDismissal(s, locale) {
+  for (const [decision, query] of [['close', ''], ['decline', 'alternateAccount=1']]) {
+    await preference(s, { type: 'ask-before-adding', enabled: true });
+    for (let count = 0; count < 3; count++) {
+      const { page, editor, tools } = await open(s, 'chatgpt', 1280, 'light', query);
+      try {
+        await editor.pressSequentially(taskFor(locale));
+        await wait(() => tools.read("root => Boolean(root.querySelector('.share-confirm:not([aria-disabled], :disabled)'))"), 'manual Add dwell');
+        await tools.click('.share-confirm');
+        await wait(async () => (await editor.innerText()).includes(fact), 'one-time Add');
+        if (count === 2) {
+          const question = '[data-question=always]';
+          await wait(() => tools.read(`root => Boolean(root.querySelector('${question}'))`), 'Always Add question');
+          await tools.click(question + (decision === 'close' ? ' .notice-x' : ' .chat-ask-actions .chat-ask-button:not(.primary)'));
+          await wait(() => tools.read(`root => !root.querySelector('${question}')`), 'Always Add question closed');
+        }
+        await sawSend(page);
+      } finally { await page.close(); }
+    }
+    await preference(s, { type: 'ask-before-adding', enabled: false });
+    const { page, editor, tools } = await open(s, 'chatgpt', 1280, 'light', query);
+    try {
+      await editor.pressSequentially(taskFor(locale));
+      if (decision === 'close') {
+        await wait(async () => (await editor.innerText()).includes(fact), 'close left automatic adding enabled');
+      } else {
+        await wait(() => measure(tools, '.chat-add'), 'Not Now kept this category as a manual ask');
+        assert.equal(await editor.innerText(), taskFor(locale));
+      }
+    } finally { await page.close(); }
+  }
+}
+
+async function draftRemovals(s, locale) {
+  const task = taskFor(locale);
   const removed = async (fixture, expected) => {
     await wait(async () => (await receipts(s)).find(item => item.receipt_id === fixture.added.receipt_id)?.insertion === 'removed',
       'removed before sending receipt', 5000);
     assert.equal((await fixture.editor.innerText()).trim(), expected);
+    await wait(() => fixture.tools.read(`root => !root.querySelector('${mark}')`), 'mark disappeared after removal');
   };
   for (const key of ['Delete', 'Control+x']) {
-    const fixture = await addedDraft();
+    const fixture = await addedDraft(s, locale);
     try {
       await fixture.editor.press('Control+a');
       await fixture.editor.press(key);
       await removed(fixture, '');
     } finally { await fixture.page.close(); }
   }
-  const exclusions = () => s.owner.evaluate(async () =>
-    (await chrome.runtime.sendMessage({ action: 'suggestion-exclusions' })).value);
-  assert.deepEqual(await exclusions(), [], 'abandoning drafts did not teach an exclusion');
+  assert.deepEqual(await exclusions(s), [], 'abandoning drafts did not teach an exclusion');
   for (const method of ['one character at a time', 'model handled Delete']) {
-    const fixture = await addedDraft();
+    const fixture = await addedDraft(s, locale);
     const { editor, page } = fixture;
     try {
       await editor.press('Control+Home');
@@ -204,7 +353,7 @@ async function draftRemovals(s, locale) {
         await editor.press('Delete');
       }
       await removed(fixture, task);
-      assert.equal((await exclusions()).length, method === 'one character at a time' ? 0 : 1);
+      assert.equal((await exclusions(s)).length, method === 'one character at a time' ? 0 : 1);
     } finally { await page.close(); }
   }
   const { page, editor } = await open(s, 'chatgpt', 1280, 'light');
@@ -402,28 +551,45 @@ async function restoreAndManual(s, locale) {
 
 if (shotRoot) await mkdir(shotRoot, { recursive: true });
 const checks = {};
-for (const [phase, build] of builds) for (const locale of matrix ? ['en-US', 'de-DE'] : ['en-US']) {
-  const s = await setup(build, locale);
-  try {
-    const baseline = phase === 'before';
-    const widths = matrix ? baseline ? [360, 1280] : [360, 390, 1280, 1440] : [1280];
-    const themes = matrix ? ['light', 'dark'] : ['light'];
+async function withSession(build, locale, check) {
+  const session = await setup(build, locale);
+  try { await check(session); } finally { await session.close(); }
+}
+
+for (const [phase, build] of builds) for (const locale of locales) {
+  const baseline = phase === 'before';
+  const widths = matrix ? baseline ? [360, 1280] : [360, 390, 1280, 1440] : [1280];
+  const themes = matrix ? ['light', 'dark'] : ['light'];
+  await withSession(build, locale, async s => {
     for (const site of Object.keys(urls)) for (const width of widths) for (const theme of themes) {
       checks[[phase, locale, site, width, theme].join('-')] = await everyday(s, baseline, site, locale, width, theme);
       if (!baseline) await privateAsk(s, site, locale, width, theme);
     }
     if (!baseline) {
+      await quietFeedback(s, locale);
       await checkDraftProof(s, locale);
       if (matrix) for (const site of Object.keys(urls)) for (const width of widths) for (const theme of themes) {
         await paused(s, site, locale, width, theme);
       }
       await accessModes(s, locale);
+    }
+  });
+  if (!baseline) {
+    // Separate independent runs so the provider's rolling ceiling is exercised without consuming unrelated cases' budgets.
+    await withSession(build, locale, async s => {
       await draftRemovals(s, locale);
       for (const width of widths) for (const theme of themes) await settings(s, locale, width, theme);
       await restoreAndManual(s, locale);
       await unavailableWallet(s, locale);
-    }
-    console.log(phase, locale, 'passed');
-  } finally { await s.close(); }
+    });
+    await withSession(build, locale, async s => {
+      await unexplainedRemovals(s, locale);
+      await sentAfterPunctuationEdit(s, locale);
+      await leaveOutAndLearn(s, locale);
+    });
+    await withSession(build, locale, s => capAndResume(s, locale));
+    await withSession(build, locale, s => alwaysOfferDismissal(s, locale));
+  }
+  console.log(phase, locale, 'passed');
 }
 if (shotRoot) await writeFile(resolve(shotRoot, '..', 'geometry.json'), JSON.stringify(checks, null, 2));

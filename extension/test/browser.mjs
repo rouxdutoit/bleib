@@ -2431,7 +2431,7 @@ async function firefoxPrivateAsk(t, driver, readReceipt) {
   console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window. The Claude Share receipt was confirmed after Enter.');
 }
 
-async function firefoxAutomaticDefault(driver, owner) {
+async function firefoxAutomaticDefault(t, driver, owner) {
   const change = async mode => {
     await owner.statuses('/owner.html', result => 'latestReceipt' in result);
     const { value: href } = await driver.call('WebDriver:GetCurrentURL');
@@ -2449,9 +2449,19 @@ async function firefoxAutomaticDefault(driver, owner) {
       result.latestReceipt?.insertion === 'unsent');
     assert.equal(after.latestReceipt.mode, 'automatic');
     assert.equal(await chat.locator('.chat-add').count(), 0);
-    await change('manual');
-    console.log('Firefox shipped default added a typed draft detail, with a confirmed automatic receipt.');
+    await editor.press('Control+a');
+    await editor.press('Delete');
+    const removed = await owner.statuses('/owner.html', result => result.latestReceipt?.insertion === 'removed');
+    assert.equal(removed.latestReceipt.receipt_id, after.latestReceipt.receipt_id);
+    assert.equal((await editor.innerText()).trim(), '');
+    await chat.locator('.automatic-add-toggle').waitFor({ state: 'hidden' });
   } finally { await chat.close(); }
+
+  const readReceipt = async () => (await owner.statuses('/owner.html', result => 'latestReceipt' in result)).latestReceipt;
+  try {
+    await firefoxPrivateAsk(t, driver, readReceipt);
+    console.log('Firefox shipped default passed automatic insertion, removal, and Private approval.');
+  } finally { await change('manual'); }
 }
 
 async function firefoxFixtures() {
@@ -2508,7 +2518,7 @@ async function firefoxFixtures() {
     await owner.statuses('/owner.html', result => result.entries === 1);
     if (selected === 'firefox-default') {
       await captured.close();
-      await firefoxAutomaticDefault(loaded.driver, owner);
+      await firefoxAutomaticDefault(t, loaded.driver, owner);
       return;
     }
     const readReceipt = async () => (await owner.statuses('/owner.html', result => 'latestReceipt' in result)).latestReceipt;
@@ -2529,8 +2539,8 @@ async function firefoxFixtures() {
       await owner.statuses('/owner.html', result => result.entries === 1);
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
-    await firefoxPrivateAsk(t, loaded.driver, readReceipt);
-    if (selected !== 'firefox-private') await firefoxAutomaticDefault(loaded.driver, owner);
+    if (selected === 'firefox-private') await firefoxPrivateAsk(t, loaded.driver, readReceipt);
+    else await firefoxAutomaticDefault(t, loaded.driver, owner);
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {
