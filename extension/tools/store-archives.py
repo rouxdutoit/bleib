@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 DIST = Path('dist')
 VERSION = json.loads(Path('package.json').read_text())['version']
 FILES = {
-    'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
+    'manifest.json', 'background.js', 'content.js', 'panel.js', 'options.js', 'owner.js',
     'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
     'fill.html', 'owner.html', 'private-ask.html', 'private-ask.js', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
     'THIRD-PARTY-NOTICES.txt', 'LICENSE-BIP39.txt',
@@ -147,6 +147,7 @@ DESKTOP_ONLY = re.compile(rb'desktop[ -]app|Touch ID|bleib-App', re.I)
 
 def check_promises(browser, archive, manifest):
     chrome = browser == 'chrome'
+    assert manifest['options_ui'] == {'page': 'options.html', 'open_in_tab': True}
     assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']
     modes = json.loads(Path('src/import-reply-modes.json').read_text(encoding='utf-8'))
     optional = ['nativeMessaging']

@@ -1,4 +1,4 @@
-import type { Entry } from '../../wallet/src/domain';
+import type { ActivityReceipt, Entry } from '../../wallet/src/domain';
 import type { MemoryCategory, SharingChoice } from '../../wallet/src/memory-assistance';
 
 export const words = (language: 'en' | 'de', en: string, de: string) => language === 'de' ? de : en;
@@ -15,8 +15,16 @@ export type MemoryDetail = Entry & {
   privateEntry: boolean; fixedPrivacy: boolean;
   workingConflict?: boolean;
   choices: SharingRow[];
-  history: { time: string; agent: string; id: string }[];
+  history: { time: string; agent: string; id: string; insertion?: ActivityReceipt['insertion'] }[];
 };
+
+export function receiptStateLabel(language: 'en' | 'de', insertion: ActivityReceipt['insertion'], automatic = false) {
+  if (insertion === 'unconfirmed') return words(language, 'Insertion not confirmed', 'Einfügen nicht bestätigt');
+  if (insertion === 'removed') return words(language, 'Removed before sending', 'Vor dem Senden entfernt');
+  if (insertion === 'unsent') return words(language, 'Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet');
+  if (insertion === 'sent') return automatic ? words(language, 'Added automatically · sent', 'Automatisch hinzugefügt · gesendet')
+    : words(language, 'Sent with your message', 'Mit deiner Nachricht gesendet');
+}
 
 export function storedCategory(category: MemoryCategory) {
   if (category === 'food' || category === 'travel') return { kind: 'preferences' as const, category };

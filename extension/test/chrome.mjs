@@ -213,7 +213,7 @@ async function appCommand(owner, locale, id, prefix) {
   const group = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: de ? 'App verbinden' : 'Connect an app', exact: true }) });
   const apps = [['Claude Desktop', 'claude-desktop'], ['Claude Code', 'claude-code'], ['Codex CLI', 'codex'], ['Cursor', 'cursor'], ['Gemini CLI', 'gemini']];
   // Each app is a navigation row: its name, then its state (journey C P1-21).
-  assert.deepEqual(await group.getByRole('button').allTextContents(), apps.map(([name]) => name + (de ? 'Nicht verbunden' : 'Not Connected')));
+  assert.deepEqual(await group.getByRole('button').allTextContents(), apps.map(([name]) => name + (de ? 'Nicht verbunden' : 'Not connected')));
   for (const [name, app] of apps) {
     await group.getByRole('button').filter({ hasText: name }).first().click();
     const sheet = owner.getByRole('dialog', { name, exact: true });

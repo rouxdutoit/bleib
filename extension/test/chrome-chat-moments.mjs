@@ -1,8 +1,8 @@
 // Real-Chrome captures and checks of every in-page moment on the provider fixtures (blueprints 10–14, decisions 6, 8–10):
 // the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
 // the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
-// Asks float 8 px above the composer on its leading edge and with its full width, and never move the composer, the draft or Send;
-// tells take the ask's place there, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
+// Asks and tells use content width up to the composer width, aligned to its leading edge. They keep an 8 px gap
+// above the composer or below it when the upper band is blocked. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -11,14 +11,14 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome } from './chrome-session.mjs';
+import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { titleCaseIssues } from './title-case.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { askFrame, pressShare } from './private-ask-helpers.mjs';
+import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
@@ -31,11 +31,11 @@ const markers = {
 };
 const phrase = 'offline chat moments fixture passphrase';
 const words = {
-  'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
+  'en-US': { query: 'Plan a weekend in Lisbon', flight: 'Plan a flight to Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
     aboutLine: 'About me: I prefer aisle seats. I am vegetarian.', receiptPills: ['Aisle seat', 'Vegetarian'],
     more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
       ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
-  'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
+  'de-DE': { query: 'Plane ein Wochenende in Lissabon', flight: 'Plane einen Flug nach Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
     aboutLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch.', receiptPills: ['Gangplatz', 'Vegetarisch'],
     more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
       ['Ich esse vegetarisch.', 'preferences', 'food'], ['Ich habe Asthma.', 'health']] },
@@ -46,7 +46,10 @@ function placement(root, state) {
   const issues = [];
   const rect = node => node.getBoundingClientRect();
   const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
-  const frame = rect(editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor);
+  const composer = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor;
+  const frame = rect(composer);
+  const rtl = getComputedStyle(composer).direction === 'rtl';
+  const leading = box => rtl ? frame.right - box.right : box.left - frame.left;
   const send = rect(document.querySelector('#provider-send'));
   const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const ask = root.querySelector('aside.surface:not(.chat-tells) > :is(.chat-card, .composer-use)');
@@ -54,9 +57,9 @@ function placement(root, state) {
     const box = rect(ask);
     const surface = ask.parentElement;
     const shownCards = [...surface.children].filter(node => node.checkVisibility()).map(rect);
-    const lowest = Math.max(...shownCards.map(card => card.bottom));
-    if (surface.dataset.dock) issues.push('the ask left its fixed composer band');
-    if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
+    const gap = surface.dataset.dock === 'below' ? Math.min(...shownCards.map(card => card.top)) - frame.bottom
+      : frame.top - Math.max(...shownCards.map(card => card.bottom));
+    if (Math.abs(gap - 8) > 0.5) issues.push(`the ask sits ${gap} px from the composer instead of 8`);
     // Add never stands alone: what it adds shows with it (0.9.11 P0, the Add tap is the consent).
     const add = ask.querySelector('.share-confirm');
     const info = ask.querySelector('.chat-ask-info');
@@ -64,8 +67,8 @@ function placement(root, state) {
       const pills = [...(info?.querySelectorAll('.pill') ?? [])].filter(pill => pill.checkVisibility() && rect(pill).width > 0);
       if (!info?.checkVisibility() || !rect(info).width || !pills.length) issues.push('Add shows without what it adds');
     }
-    if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the ask starts ${box.left - frame.left} px from the composer's leading edge`);
-    if (ask.matches('.chat-card') && Math.abs(box.width - frame.width) > 0.5) issues.push('the ask does not match the composer width');
+    if (Math.abs(leading(box)) > 0.5) issues.push(`the ask starts ${leading(box)} px from the composer's leading edge`);
+    if (ask.matches('.chat-card') && box.width > frame.width + 0.5) issues.push('the ask exceeds the composer width');
     if (overlaps(box, frame) || overlaps(box, send)) issues.push('the ask covers the composer or Send');
   }
   for (const tip of root.querySelectorAll('.tip-popover:popover-open')) {
@@ -93,8 +96,8 @@ function placement(root, state) {
       if (Math.abs(base - box.bottom - 8) > 0.5) issues.push(`the tell sits ${base - box.bottom} px above the ${card ? 'card at the composer' : 'composer'}, not 8`);
     }
     if (card && overlaps(box, card)) issues.push('the tell covers the card at the composer');
-    if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the tell starts ${box.left - frame.left} px from the composer's leading edge`);
-    if (Math.abs(box.width - frame.width) > 0.5) issues.push('the tell does not match the composer width');
+    if (Math.abs(leading(box)) > 0.5) issues.push(`the tell starts ${leading(box)} px from the composer's leading edge`);
+    if (box.width > frame.width + 0.5) issues.push('the tell exceeds the composer width');
     if (overlaps(box, frame)) issues.push('the tell covers the composer');
   }
   // Decorative greetings can sit behind the transient card. The account bar remains an essential control.
@@ -105,7 +108,9 @@ function placement(root, state) {
   if (root.querySelector('.receipt-popover')) issues.push('the chat exposes a receipt action');
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
-    if (offer.querySelector('.save-exact') || !offer.querySelector('.pill .pill-preview-trigger[aria-controls]')) issues.push('Save to bleib? has no full-detail preview');
+    if (!offer.querySelector('iframe') || offer.querySelector('.save-exact, .pill-preview-trigger')) {
+      issues.push('Private Save does not keep its exact preview inside the extension frame');
+    }
   }
   // The warning's … menu opens upward from the row on the composer and covers neither the draft nor Send (loop 1 P2-6).
   if (state === 'warning-menu') {
@@ -170,6 +175,7 @@ export async function chatMoments({ color, locale, output, found }) {
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
+    await chooseManualAdding(owner);
     const command = async value => {
       const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
       assert.equal(reply.state, 'owner_ok', value.action);
@@ -203,8 +209,10 @@ export async function chatMoments({ color, locale, output, found }) {
         }
         throw new Error(`${gone ? 'Still showing' : 'Missing'} ${selector} on ${site} (${locale} ${color})`);
       };
+      const shadowCentre = selector => inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
       const clickShadow = async selector => {
-        const box = await inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
+        if (selector.endsWith('.share-confirm')) await waitShadow(selector + ':not([aria-disabled], :disabled)');
+        const box = await shadowCentre(selector);
         if (!box) throw new Error('Cannot click ' + selector);
         await chat.mouse.click(box[0], box[1]);
         await chat.mouse.move(1, 1);
@@ -233,21 +241,9 @@ export async function chatMoments({ color, locale, output, found }) {
           ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
         if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
       };
-      // Founder item 19: each chat moment teaches once, the first time it comes, whatever other asks were used before
-      // it (loop-1 P1-1). Only the first AI sees them; a later AI has nothing left to teach.
-      const expectTip = async (state, id) => {
-        let shown = '';
-        for (let i = 0; i < 40 && shown !== id; i++) {
-          shown = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].filter(node => node.checkVisibility()).map(node => node.dataset.tip).join(",") || "none"; }');
-          if (shown !== id) await delay(50);
-        }
-        if (shown !== id) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip did not show at its moment (${shown})`);
-        // Promise audit X05: the site can read its composer before Send, so the tip says so and never promises otherwise.
-        const said = await inShadow('function (root, id) { return root.querySelector(`.guidance-tip[data-tip="${id}"]`)?.textContent ?? ""; }', [id]);
-        if (/nothing is sent until|gesendet wird erst/iu.test(said) || (['first-card', 'first-warning'].includes(id) &&
-          !(locale.startsWith('de') ? /auch vor dem Senden/u : /even before you press Send/u).test(said))) {
-          (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip does not say the site can read the box before Send: ${said}`);
-        }
+      const expectQuietTips = async state => {
+        const shown = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].some(node => node.checkVisibility()); }');
+        if (shown) (found[`${color} ${locale} ${site} ${state}`] ??= []).push('a teaching tip appeared on the AI page');
       };
       // An ask never moves the provider's composer, its draft or Send (layout shift 0).
       const typeAsk = async (text, selector) => {
@@ -282,7 +278,7 @@ export async function chatMoments({ color, locale, output, found }) {
       if (askShape.close || !askShape.names.length || !askShape.names.every(name => leaveOut.test(name)))
         shift.push('the add ask is not pills with their own ×: ' + JSON.stringify(askShape));
       await capture('ask', shift);
-      if (site === 'chatgpt') await expectTip('ask', 'first-card');
+      if (site === 'chatgpt') await expectQuietTips('ask');
       let gaps = 0;
       const watch = (async () => { for (let i = 0; i < 40; i++) { if (!await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add") ? true : null; }')) gaps++; await delay(20); } })();
       await editor.pressSequentially(locale === 'de-DE' ? ' bitte' : ' please');
@@ -298,9 +294,8 @@ export async function chatMoments({ color, locale, output, found }) {
         await capture('receipt-stored');
       };
       if (site === 'chatgpt') {
-        // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
-        // the click (loop-1 P2-5).
-        await expectTip('ask-typed-on', 'first-card');
+        // The first Add stays put between the press and click (loop-1 P2-5).
+        await expectQuietTips('ask-typed-on');
         await inShadow(`function (root) {
           const at = () => JSON.stringify(root.querySelector('.chat-add .share-confirm')?.getBoundingClientRect());
           root.addEventListener('pointerdown', () => { root.bleibPressed = at(); }, { capture: true, once: true });
@@ -345,10 +340,17 @@ export async function chatMoments({ color, locale, output, found }) {
             await waitShadow('.chat-tells > .bleib-card');
             await receipt();
           } else {
-            await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
+            await typeAsk(say.flight, '.chat-ask.chat-add[data-always-add]');
+            await expectQuietTips('always-add');
+            await clickShadow('.chat-ask.chat-add .share-more .menu-trigger');
+            await waitShadow('.chat-ask.chat-add .menu-items:popover-open');
+            const command = locale === 'de-DE' ? 'Immer hinzufügen' : 'Always Add';
+            assert.ok(await inShadow(`function (root, command) {
+              return [...root.querySelectorAll('.menu-items:popover-open [role=menuitem]')]
+                .some(item => item.getAttribute('aria-label') === command);
+            }`, [command]), 'The manual Always Add command is in More');
             await capture('always-add');
-            await expectTip('always-add', 'always-add');
-            // Escape dismisses the whole ask.
+            await chat.keyboard.press('Escape');
             await chat.keyboard.press('Escape');
             await waitShadow('.chat-ask.chat-add', true);
           }
@@ -373,7 +375,18 @@ export async function chatMoments({ color, locale, output, found }) {
       // bleib saves what you say once you send it, never while you type, as Passwords offers after you submit
       // (loop 1 P1-7): typing alone saves nothing, Send or Return saves, and a fact typed then changed is dropped.
       const shown = selector => inShadow('function (root, selector) { return root.querySelector(selector)?.checkVisibility() ? true : null; }', [selector]);
-      const inWallet = async text => (await command({ action: 'memory-index' })).items.some(item => item.title === text);
+      const memory = async text => (await command({ action: 'memory-index' })).items.find(item => item.title === text);
+      const inWallet = async text => Boolean(await memory(text));
+      const saved = async text => {
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const item = await memory(text);
+          if (item) return item;
+          await delay(100);
+        }
+      };
+      const undoSaved = async item => {
+        assert.equal((await owner.evaluate(id => chrome.runtime.sendMessage({ action: 'undo-recent-chat-save', id }), item.id)).state, 'undone');
+      };
       const held = async (text, step) => {
         await delay(900);
         const early = [await shown('.chat-tells .chat-saved') && 'a Saved tell', await shown('.save-offer') && 'Save to bleib?',
@@ -391,15 +404,11 @@ export async function chatMoments({ color, locale, output, found }) {
       await editor.pressSequentially(say.save);
       await held(say.save, 'saved');
       await chat.locator('#provider-send').click();
-      await waitShadow('.chat-tells .chat-saved');
-      await delay(600);
-      if (!await shown('.chat-tells .chat-saved')) (found[`${color} ${locale} ${site} saved`] ??= []).push('the Saved tell left when the chat changed address');
-      await capture('saved');
-      if (site === 'chatgpt') await expectTip('saved', 'first-saved');
-      await clickShadow('.chat-tells .chat-saved .pill-remove');
-      await waitShadow('.chat-tells .chat-saved', true);
-      // One tip at a time: the next moment's tip waits until the saved tell and its tip have gone.
-      if (site === 'chatgpt') await waitShadow('.chat-tells > *', true);
+      const kept = await saved(say.save);
+      assert.ok(kept, 'The first message saves after Send');
+      assert.ok(!await shown('.chat-tells .chat-saved'), 'Saving after Send stays quiet on the AI page');
+      await capture('saved-quietly');
+      await undoSaved(kept);
       await clear();
       await editor.pressSequentially(say.save);
       await delay(400);
@@ -419,15 +428,12 @@ export async function chatMoments({ color, locale, output, found }) {
       await held(say.private, 'save-ask');
       await chat.keyboard.press('Enter');
       await waitShadow('.save-offer');
+      const privateSave = await askFrame(chat);
+      const exact = await privateSave.locator('.private-notice[data-save] .pill-detail-words').textContent();
+      assert.ok(exact.includes(say.private), 'Private Save has the exact sentence in its extension frame');
       await delay(250);
       const after = await chat.evaluate(composerState);
       await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
-      if (site === 'chatgpt') {
-        // The Saved tip was this chat session's one teaching tip, so Save to bleib? shows none (design loop 4 P2-8).
-        await delay(600);
-        const extra = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].map(node => node.dataset.tip).join(",") || null; }');
-        if (extra) (found[`${color} ${locale} ${site} save-ask`] ??= []).push(`a second tip showed in one chat session: ${extra}`);
-      }
       await chat.keyboard.press('Escape');
       await waitShadow('.save-offer', true);
       if (site === 'chatgpt') {
@@ -451,28 +457,19 @@ export async function chatMoments({ color, locale, output, found }) {
           if (locale === 'de-DE') await typeKeys(text);
           else await editor.pressSequentially(text);
         };
-        const stored = async text => {
-          for (let i = 0; i < 60; i++) {
-            const item = (await command({ action: 'memory-index' })).items.find(memory => memory.title === text);
-            if (item) return item;
-            await delay(100);
-          }
-        };
         for (const text of quiet) {
           const problems = found[`${color} ${locale} ${site} save-as-you-go`] ??= [];
           await clear();
           await typeIn(text);
           await chat.locator('#provider-send').click();
-          const item = await stored(text);
+          const item = await saved(text);
           if (await shown('.save-offer')) { problems.push(`${text} asked first`); await chat.keyboard.press('Escape'); }
-          else if (!await shown('.chat-tells .chat-saved')) problems.push(`${text} showed no Saved tell`);
+          else if (await shown('.chat-tells .chat-saved')) problems.push(`${text} showed a Saved tell on the AI page`);
           if (!item || item.privateEntry || item.kind !== 'preferences') problems.push(`${text} is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
-          // The second diet memory would make the later trip asks ambiguous, so it is taken back with its ×.
+          // The second diet memory would make the later trip asks ambiguous, so it is taken back with Undo in Activity.
           if (text === 'I’m vegetarian.' && item) {
-            await clickShadow('.chat-tells .chat-saved .pill-remove');
-            await waitShadow('.chat-tells .chat-saved', true);
-            await delay(300);
-            if ((await command({ action: 'memory-index' })).items.some(memory => memory.title === text)) problems.push(`${text} stayed after its ×`);
+            await undoSaved(item);
+            if (await inWallet(text)) problems.push(`${text} stayed after Undo in Activity`);
           }
           if (!problems.length) delete found[`${color} ${locale} ${site} save-as-you-go`];
         }
@@ -501,8 +498,8 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('#provider-send').click();
         try {
           await waitShadow('.save-offer');
-          await clickShadow('.save-offer .save-footer .primary');
-          const item = await stored(medication);
+          await pressFrameButton(chat, /^(?:Save|Speichern)$/u, { settle: 800 });
+          const item = await saved(medication);
           if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
         } catch { problems.push(`${medication} got no Save to bleib?`); }
         if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
@@ -515,7 +512,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await clear();
           await typeIn(fact + (de ? ' Schlag mir einen Snack für heute Abend vor.' : ' Suggest a snack for tonight.'));
           await chat.locator('#provider-send').click();
-          const tea = await stored(fact);
+          const tea = await saved(fact);
           if (!tea || tea.privateEntry || tea.kind !== 'preferences') problems.push(`${fact} inside a task is stored as ${JSON.stringify(tea && { kind: tea.kind, private: tea.privateEntry })}`);
           if (tea) await command({ action: 'delete', id: tea.id, version: tea.version ?? 1 });
           const home = de ? 'Ich wohne in Berlin.' : 'I live in Berlin.';
@@ -526,12 +523,17 @@ export async function chatMoments({ color, locale, output, found }) {
           await chat.locator('#provider-send').click();
           try {
             await waitShadow('.save-offer');
-            const text = await inShadow("function (root) { return root.querySelector('.save-offer')?.innerText ?? null; }");
-            const title = de ? '„Ich wohne in Berlin.“ auf Hamburg aktualisieren' : 'Update “I live in Berlin.” → Hamburg';
-            if (!text?.includes(title)) problems.push(`the move offers ${JSON.stringify(text)}`);
-            await clickShadow('.save-offer .save-footer .primary');
+            const offer = await inShadow(`function (root) {
+              const ask = root.querySelector('.save-offer');
+              return { approval: ask.innerText, exact: ask.querySelector('.pill-detail-words')?.textContent };
+            }`);
+            if (!offer.approval.includes(de ? 'Ersetzt Berlin' : 'Replaces Berlin') ||
+                !offer.exact?.includes('Berlin') || !offer.exact?.includes('Hamburg')) {
+              problems.push('the update does not name both homes: ' + JSON.stringify(offer));
+            }
+            await clickShadow('.save-offer .primary');
             // A move is kept as the home it names (loop 5 journey P2-14).
-            const item = await stored(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
+            const item = await saved(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
             const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
             if (!item || item.privateEntry) problems.push(`the new home is stored as ${JSON.stringify(item && { private: item.privateEntry })}`);
             if (titles.includes(home)) problems.push('the old home stayed after Update');
@@ -580,7 +582,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await chat.keyboard.insertText(token);
       await waitShadow('.draft-warning.chat-ask');
       await capture('warning');
-      if (site === 'chatgpt') await expectTip('warning', 'first-warning');
+      if (site === 'chatgpt') await expectQuietTips('warning');
       await clickShadow('.draft-warning .more-menu');
       await waitShadow('.menu-items:popover-open');
       await capture('warning-menu');
@@ -672,6 +674,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
           await delay(300);
           const before = await receipts();
+          await waitShadow('.chat-add .share-confirm:not([aria-disabled], :disabled)');
           const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
           await chat.mouse.click(box[0], box[1]);
           if (wait) await delay(wait);
@@ -719,7 +722,7 @@ export async function chatMoments({ color, locale, output, found }) {
           await enter();
           try {
             await waitShadow('.chat-ask.chat-add');
-            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()); }');
+            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill-preview-label")].map(node => node.textContent.trim()); }');
             if (JSON.stringify(pills) !== JSON.stringify(say.receiptPills)) problems.push(`the ${how} ask offers ${JSON.stringify(pills)}`);
           } catch { problems.push(`a ${how} draft got no ask: ${await editor.innerText()}`); }
           if (!problems.length) delete found[`${color} ${locale} ${site} ask-${how}`];
@@ -731,11 +734,10 @@ export async function chatMoments({ color, locale, output, found }) {
           await clear();
           await compose(fact);
           await chat.locator('#provider-send').click();
-          try { await waitShadow('.chat-tells .chat-saved'); } catch { problems.push(`${fact} composed was not saved after Send`); }
-          if (await inWallet(fact)) {
-            await clickShadow('.chat-tells .chat-saved .pill-remove');
-            await waitShadow('.chat-tells .chat-saved', true);
-          } else problems.push(`${fact} is not in the wallet`);
+          const item = await saved(fact);
+          if (await shown('.chat-tells .chat-saved')) problems.push(`${fact} showed a Saved tell on the AI page`);
+          if (item) await undoSaved(item);
+          else problems.push(`${fact} is not in the wallet`);
           if (!problems.length) delete found[`${color} ${locale} ${site} save-composed`];
         }
         // A key typed through an IME or dictated is still flagged before Send.
@@ -757,8 +759,7 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude. Claude's offer
-      // teaches in a chat session of its own, since a session shows one teaching tip (design loop 4 P2-8).
+      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
       if (site === 'claude' && color !== 'light') {
         await chat.goto(sites[site]);
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
@@ -769,24 +770,32 @@ export async function chatMoments({ color, locale, output, found }) {
         if (site === 'claude') {
           await waitShadow('.working-rule-ask');
           await capture('working-rule');
-          await expectTip('working-rule', 'working-rule');
+          await expectQuietTips('working-rule');
           await chat.keyboard.press('Escape');
         } else await delay(800);
       }
 
-      // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.
+      // Locked stays quiet until the person asks bleib to add. The requested ask offers Unlock in place.
       await chat.reload();
       await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       await command({ action: 'lock' });
       // With no bleib window open (an open one is reused instead, chrome-loop5.mjs checkUnlockReusesWindow), this test's
       // own controller page leaves the bleib window for another extension page until the chat is unlocked.
       await owner.goto(`chrome-extension://${id}/popup.html`);
-      const shiftLocked = await typeAsk(say.query, 'aside.surface:not(.chat-tells) > .chat-card');
-      await capture('locked', shiftLocked);
+      await clear();
+      const beforeUnlock = await chat.evaluate(composerState);
+      await editor.pressSequentially(say.query);
+      await delay(700);
+      assert.ok(!await shown('.chat-locked'), 'A locked wallet stays quiet while typing');
+      await invokeAddDetails(owner, chat);
+      await waitShadow('.chat-locked');
+      const afterUnlock = await chat.evaluate(composerState);
+      await capture('locked', beforeUnlock === afterUnlock ? [] : ['The Unlock ask moved the composer']);
+
       // Unlock opens a small window with only the lock panel, centred on the chat and named for it, never a full tab.
       // Unlocking closes it, brings the chat back and the same draft gets its ask again (loop-1 P1-6).
       const opened = browser.context.waitForEvent('page');
-      await clickShadow('aside.surface:not(.chat-tells) > .chat-card .primary');
+      await clickShadow('.chat-locked .primary');
       const sheet = await opened;
       await sheet.waitForLoadState();
       const key = `${color} ${locale} ${site} unlock-window`;
@@ -871,10 +880,22 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         // Real-site finding 17: a removal bleib can't make (here the person changed its line first) says so in the Added tell.
         await clickShadow('.chat-add .share-confirm');
-        await waitShadow('.chat-tells > .bleib-card');
+        const undo = '.chat-tells .pill-remove';
+        const question = '.chat-tells .added-question';
+        await waitShadow(undo + ', ' + question);
+        if (await shown(question)) {
+          // The third manual Add may show the category question in place of the Added tell.
+          await clickShadow(question + ' .chat-ask-button:not(.primary)');
+          await waitShadow(question, true);
+          await typeAsk(say.query, '.chat-add');
+          await clickShadow('.chat-add .share-confirm');
+        }
+        await waitShadow(undo);
+        // Keep this timed tell visible while someone edits the inserted line with the keyboard.
+        await chat.mouse.move(...await shadowCentre(undo));
         await editor.press('ControlOrMeta+Home');
         await editor.pressSequentially('X');
-        await clickShadow('.chat-tells .pill-remove');
+        await clickShadow(undo);
         await waitShadow('.chat-tells .removal-failed');
         await capture('undo-failed');
       }
@@ -921,6 +942,7 @@ export async function siteDemo({ locale, found }) {
     await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
+    await chooseManualAdding(owner);
     const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
     // Told to bleib, as Tell bleib sends it: everything saves at once, the health note Private.
     const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];
@@ -953,7 +975,7 @@ export async function siteDemo({ locale, found }) {
     };
     const offered = async () => {
       for (let i = 0; i < 100; i++) {
-        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill")].map(node => (node.querySelector(".pill-preview-label") ?? node).textContent.trim()) : null; }');
+        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill-preview-label")].map(node => node.textContent.trim()) : null; }');
         if (pills) return pills;
         await delay(50);
       }
@@ -967,7 +989,12 @@ export async function siteDemo({ locale, found }) {
       return offered();
     };
     const add = async () => {
-      const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+      let box;
+      for (let attempt = 0; attempt < 100 && !box; attempt++) {
+        box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm:not([aria-disabled], :disabled)")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+        if (!box) await delay(50);
+      }
+      assert.ok(box, 'The Add control did not settle');
       await chat.mouse.click(box[0], box[1]);
       await delay(1200);
     };

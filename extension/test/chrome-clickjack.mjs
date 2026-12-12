@@ -15,6 +15,7 @@
 //   transform, a slide under the pointer, a focus the page moved and synthetic events share nothing.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
+import { shadowTools } from './composer-placement.mjs';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { session } from './chrome-loop5.mjs';
@@ -44,8 +45,8 @@ async function waitFor(read, message, timeout = 15_000) {
 
 const hike = 'Plan a hike for this weekend.';
 const approvalWindows = s => s.context.pages().filter(page => /#approve\/|private-ask\.html\?window/u.test(page.url()));
-async function privateSession(build) {
-  const s = await session(build);
+async function privateSession(build, manual) {
+  const s = await session(build, { manual });
   assert.equal((await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false })).state, 'owner_ok');
   assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
   await giveChatAccess(s.owner);
@@ -59,7 +60,34 @@ async function chat(s, query) {
   return { page, editor: page.getByRole('textbox', { name: 'Message' }) };
 }
 
-export async function checkClickjacking(dist) {
+async function checkAutomaticBand(chat, editor, context) {
+  const fact = 'I prefer aisle seats.';
+  await editor.pressSequentially('Plan a flight to Lisbon');
+  await waitFor(async () => (await editor.innerText()).includes(fact), 'the shipped default did not insert the everyday detail');
+  const tools = await shadowTools(chat, context);
+  const mark = '.automatic-add-toggle';
+  const remove = '[data-automatic-context] .pill-remove';
+  await waitFor(() => tools.read(`root => Boolean(root.querySelector('${mark}'))`), 'the automatic mark was missing');
+  const expanded = await tools.read(`root => root.querySelector('${mark}').getAttribute('aria-expanded') === 'true'`);
+  if (!expanded) await tools.click(mark);
+  const box = await tools.read(`root => root.querySelector('${remove}').getBoundingClientRect().toJSON()`);
+  const blocker = await chat.evaluate(({ x, y, width, height }) => {
+    const node = document.createElement('div');
+    node.setAttribute('popover', 'manual');
+    node.style.cssText = `position:fixed;inset:auto;left:${x}px;top:${y}px;width:${width}px;height:${height}px;
+      margin:0;border:0;background:#fafafa;pointer-events:none`;
+    document.body.append(node);
+    node.showPopover();
+    return node.id = 'fixture-obstruction';
+  }, box);
+  await chat.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.match(await editor.innerText(), /I prefer aisle seats\./u);
+  await chat.locator('#' + blocker).evaluate(node => node.remove());
+  await tools.click(remove);
+  await waitFor(async () => !(await editor.innerText()).includes(fact), 'unobstructed Leave Out did not work');
+}
+
+export async function checkClickjacking(dist, manual = true) {
   const path = await mkdtemp(join(tmpdir(), 'bleib-clickjack-'));
   let browser;
   try {
@@ -83,6 +111,7 @@ export async function checkClickjacking(dist) {
     await owner.getByLabel('Confirm').fill(phrase);
     await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     await skipFirstImport(owner, { feedback: 'full' });
+    if (manual) await chooseManualAdding(owner);
     const call = command => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
     const saved = {};
     for (const [body, category] of [['I prefer aisle seats.', 'travel'], ['I am vegetarian.', 'food']]) {
@@ -98,6 +127,21 @@ export async function checkClickjacking(dist) {
     await chat.goto('https://chatgpt.com/');
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     const editor = chat.getByRole('textbox', { name: 'Message' });
+    if (!manual) {
+      await checkAutomaticBand(chat, editor, browser.context);
+      await editor.press('ControlOrMeta+a');
+      await editor.press('Backspace');
+      // Keep the shipped default on and exercise Add with explicitly chosen per-memory asks.
+      await editor.pressSequentially('Explain how a bicycle works.');
+      const account = await waitFor(async () => (await call({ action: 'grants' })).value.agents
+        .find(item => item.browserSite === 'chatgpt' && /\/[a-f0-9]{32}$/u.test(item.destination.value)), 'The fixture account was not recognised');
+      for (const { id } of Object.values(saved)) {
+        const reply = await call({ action: 'memory-sharing', id, version: 1, agent: account.id, choice: 'ask' });
+        assert.equal(reply.state, 'owner_ok');
+      }
+      await editor.press('ControlOrMeta+a');
+      await editor.press('Backspace');
+    }
     const task = 'Plan a weekend trip to Lisbon';
     await editor.pressSequentially(task);
     const control = async (role, name) => {
@@ -146,12 +190,71 @@ export async function checkClickjacking(dist) {
     assert.equal(await editor.innerText(), task, 'a click on the decoy added to the draft through the covered ask');
     assert.ok(await control('button', 'Add'), 'the covered ask is still waiting');
 
-    // The cover goes; the person sees the ask and one click on Add adds.
     await uncover();
-    await delay(400);
+    const tools = await shadowTools(chat, browser.context);
+    const pill = await tools.read(`root => root.querySelector('.chat-add .pill-preview-label').getBoundingClientRect().toJSON()`);
+    assert.ok(pill.width > 0 && pill.right < point.x, 'cover must only intersect the pill');
+    await chat.evaluate(({ x, y, width, height }) => {
+      const cover = document.createElement('div');
+      cover.id = 'decoy';
+      cover.popover = 'manual';
+      cover.style.cssText = `position:fixed;inset:auto;left:${x}px;top:${y}px;width:${width}px;height:${height}px;
+        margin:0;border:0;padding:0;background:#fafafa;pointer-events:none`;
+      document.body.append(cover);
+      cover.showPopover();
+    }, pill);
     await chat.mouse.click(point.x, point.y);
-    await waitFor(async () => (await editor.innerText()) !== task, 'Add did nothing once the ask was visible again');
+    await invokeAddDetails(owner, chat);
+    await editor.press('Tab');
+    await delay(500);
+    assert.equal(await editor.innerText(), task, 'covering only the pill must block pointer and keyboard Add');
+    await uncover();
+
+    // Give the label a clipped layout while the heading and Add keep their original width.
+    const preview = await tools.read(`root => {
+      const label = root.querySelector('.chat-add .pill-preview-label');
+      label.style.maxInlineSize = '1px';
+      return { visible: label.clientWidth, full: label.scrollWidth };
+    }`);
+    assert.ok(preview.visible > 0 && preview.full > preview.visible + 1);
+    await chat.setViewportSize({ width: 1280, height: 801 });
+    await waitFor(() => tools.read(`root => root.querySelector('.chat-add').closest('.surface').hasAttribute('data-no-room')`),
+      'a clipped pill left Add available');
+    await chat.mouse.click(point.x, point.y);
+    await delay(450);
+    assert.equal(await editor.innerText(), task, 'a clipped pill allowed Add');
+    await tools.read(`root => { root.querySelector('.chat-add .pill-preview-label').style.removeProperty('max-inline-size'); }`);
+    await chat.setViewportSize({ width: 1280, height: 800 });
+    const ready = () => tools.read(`root => Boolean(root.querySelector('.chat-add .share-confirm:not([aria-disabled])'))`);
+    await waitFor(ready, 'Add did not recover when the pill fit again');
+
+    // Moving the composer moves Add. A real press at its new position must wait for the full dwell.
+    await chat.locator('.composer-dock').evaluate(dock => { dock.style.bottom = '80px'; });
+    await chat.setViewportSize({ width: 1280, height: 801 });
+    const moved = await waitFor(async () => {
+      const button = await control('button', 'Add');
+      const at = button && await centre(button);
+      return at && Math.abs(at.y - point.y) > 40 && at;
+    }, 'Add did not move with the composer');
+    await chat.mouse.click(moved.x, moved.y);
+    await delay(550);
+    assert.equal(await editor.innerText(), task, 'a press during the dwell added to the draft');
+    await chat.mouse.click(moved.x, moved.y);
+    await waitFor(async () => (await editor.innerText()) !== task, 'a steady Add press did nothing');
     assert.match(await editor.innerText(), /vegetarian|aisle/iu);
+
+    for (const key of ['Tab', 'shortcut']) {
+      await chat.goto('https://chatgpt.com/?key=' + key);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.pressSequentially(task);
+      await waitFor(ready, 'the keyboard Add preview did not settle');
+      await editor.dispatchEvent('keydown', { key: 'Tab' });
+      assert.equal(await editor.innerText(), task, 'a page-synthesised Tab allowed Add');
+      if (key === 'Tab') await editor.press('Tab');
+      else await invokeAddDetails(owner, chat);
+      await waitFor(async () => (await editor.innerText()) !== task, key + ' did not add from the settled card');
+      assert.match(await editor.innerText(), /vegetarian|aisle/iu);
+    }
 
     // P2-4: storage.local is shared with content scripts. Rewriting the vault's marker, this AI's credential scope and
     // the app connection switch there neither fakes "storage lost", nor breaks the next ask, nor starts anything.
@@ -191,6 +294,12 @@ export async function checkClickjacking(dist) {
     // bleib's own window reconnects (loop 5 security P2-2).
     const grants = await call({ action: 'grants' });
     const agent = grants.value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
+    if (!manual) {
+      for (const { id } of Object.values(saved)) {
+        const reply = await call({ action: 'memory-sharing', id, version: 1, agent: agent.id, choice: null });
+        assert.equal(reply.state, 'owner_ok');
+      }
+    }
     assert.equal((await call({ action: 'revoke', target: agent.id })).state, 'owner_ok');
     const disconnected = async () => (await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'disconnected-sites' }))).value.includes('chatgpt');
     await waitFor(disconnected, 'ChatGPT did not disconnect');
@@ -229,11 +338,21 @@ export async function checkClickjacking(dist) {
     assert.equal(await disconnected(), true, 'Turn On in the chat reconnected before bleib’s window was confirmed');
     const confirm = confirmWindow.getByRole('button', { name: 'Turn On', exact: true });
     await confirmWindow.getByRole('heading', { name: 'Turn On bleib for ChatGPT?', exact: true }).waitFor();
+    const before = !manual ? (await call({ action: 'receipts', offset: 0 })).value.items.length : undefined;
+    if (!manual) {
+      // The provider restores a draft while bleib is off. Reconnecting cannot establish typing provenance for it.
+      await editor.evaluate((node, text) => { node.textContent = text; }, task);
+    }
     const closed = confirmWindow.waitForEvent('close');
     await confirm.click();
     await closed;
     await waitFor(async () => !await disconnected(), 'Turn On in bleib’s window did not reconnect');
     await waitFor(() => control('StaticText', 'bleib is on for ChatGPT.'), 'the chat did not say bleib is on');
+    if (!manual) {
+      await delay(700);
+      assert.equal(await editor.innerText(), task, 'Turn On must leave provider-restored text untouched');
+      assert.equal((await call({ action: 'receipts', offset: 0 })).value.items.length, before);
+    }
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });
@@ -244,8 +363,8 @@ export async function checkClickjacking(dist) {
 // through a page layer over it, on a frame drawn see-through, filtered or transformed, just after the page moved it,
 // from a page that focused bleib's frame, or as synthetic events and messages does nothing; the person's own Tab then
 // Return, and their steady press, share. The page's own styles can't restyle bleib's layer at all.
-export async function checkPrivateClickjack(build) {
-  const s = await privateSession(build);
+export async function checkPrivateClickjack(build, manual = true) {
+  const s = await privateSession(build, manual);
   try {
     const fresh = async query => {
       const view = await chat(s, query);
@@ -367,7 +486,8 @@ export async function checkPrivateClickjack(build) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
-  await checkClickjacking(resolve(dir, 'dist/chrome'));
-  await checkPrivateClickjack(resolve(dir, 'dist/chrome'));
-  console.log(JSON.stringify({ clickjacking: 'green' }));
+  const manual = !process.argv.includes('--default');
+  await checkClickjacking(resolve(dir, 'dist/chrome'), manual);
+  await checkPrivateClickjack(resolve(dir, 'dist/chrome'), manual);
+  console.log(JSON.stringify({ clickjacking: 'green', mode: manual ? 'manual' : 'default' }));
 }

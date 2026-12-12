@@ -27,6 +27,15 @@ export function compactPills(list: HTMLElement, moreLabel: (count: number) => st
   list.append(more);
   const reflow = () => {
     const rows = [...list.children, ...overflow.children].filter((row): row is HTMLElement => row instanceof HTMLElement && row !== more);
+    if (list.closest('[data-content-width], .private-ask-page, .chat-card-sample')) {
+      const width = measurePills(list, rows, more);
+      list.style.setProperty('--compact-pills-width', width.all + 'px');
+      const available = list.getBoundingClientRect().width;
+      const count = width.all <= available ? rows.length
+        : Math.max(2, width.withMore.filter(value => value <= available).length + 1);
+      put(rows, count);
+      return;
+    }
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const style = getComputedStyle(list);
     const wide = parseFloat(style.getPropertyValue('--compact-pill-wide-width'));
@@ -35,7 +44,7 @@ export function compactPills(list: HTMLElement, moreLabel: (count: number) => st
     put(rows, count);
   };
   const mutation = new MutationObserver(records => {
-    if (records.some(record => record.removedNodes.length)) reflow();
+    if (records.some(record => record.addedNodes.length || record.removedNodes.length)) reflow();
   });
   let mounted = false;
   const resize = new ResizeObserver(() => {
@@ -52,4 +61,25 @@ export function compactPills(list: HTMLElement, moreLabel: (count: number) => st
     disclosure.open = false;
     trigger.focus();
   });
+}
+
+// Measure at the preferred width without moving the real controls or changing the open disclosure.
+function measurePills(list: HTMLElement, rows: HTMLElement[], more: HTMLElement) {
+  const sample = list.cloneNode(false) as HTMLElement;
+  sample.classList.add('compact-measure');
+  sample.inert = true;
+  const disclosure = more.cloneNode(true) as HTMLElement;
+  disclosure.hidden = false;
+  disclosure.querySelector('summary')!.textContent = '+' + rows.length;
+  disclosure.querySelector('ul')?.remove();
+  sample.append(...rows.map(row => row.cloneNode(true)));
+  list.after(sample);
+  const all = sample.getBoundingClientRect().width;
+  const gap = parseFloat(getComputedStyle(sample).columnGap) || 0;
+  let used = 0;
+  const prefixes = [...sample.children].slice(0, -1).map(row => used += row.getBoundingClientRect().width + gap);
+  sample.append(disclosure);
+  const extra = disclosure.getBoundingClientRect().width;
+  sample.remove();
+  return { all, withMore: prefixes.map(width => width + extra) };
 }

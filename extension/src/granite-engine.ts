@@ -1,6 +1,6 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { openEncoder } from 'granite-encoder';
-import { slots } from '../../wallet/src/slots';
+import { modelSlots } from '../../wallet/src/slots';
 import type { ModelMode } from './model-messages';
 
 declare const GRANITE_ENCODER_PATH: string;
@@ -13,11 +13,11 @@ async function scoreHead(session: ort.InferenceSession, vector: Float32Array) {
     const { scores } = await session.run({ embedding: input });
     if (!scores) throw new Error('The Granite head returned no scores.');
     try {
-      if (!(scores.data instanceof Float32Array) || scores.data.length !== slots.length) {
+      if (!(scores.data instanceof Float32Array) || scores.data.length !== modelSlots.length) {
         throw new Error('The Granite head returned an unexpected shape.');
       }
       const values = scores.data;
-      return slots.map((slot, index) => ({ slot, score: values[index]! }));
+      return modelSlots.map((slot, index) => ({ slot, score: values[index]! }));
     } finally { scores.dispose(); }
   } finally { input.dispose(); }
 }

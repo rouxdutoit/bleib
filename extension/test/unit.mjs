@@ -80,6 +80,61 @@ test('a provider-restored draft can offer everyday details only', async t => {
   assert.deepEqual(await restoredOffer(target, draft, result), { state: 'no_match' });
 });
 
+test('Private ask accepts only the registered frame once per registration', async t => {
+  const { privateAsks } = await bundle('private-ask-service');
+  const original = globalThis.chrome;
+  t.after(() => { globalThis.chrome = original; });
+  globalThis.chrome = { runtime: { id: 'bleib', getURL: page => 'chrome-extension://dynamic/' + page } };
+  const notices = [];
+  const service = privateAsks({
+    generation: () => 'fixture-generation',
+    tell: async (target, action) => { notices.push(action); },
+    firefox: false,
+  });
+  const target = { tab: 1, frameId: 0, href: 'https://example.test/chat', document: 'content', documentId: 'original', site: 'chatgpt' };
+  const nonce = 'a'.repeat(32);
+  const fresh = 'b'.repeat(32);
+  const opened = service.mount(target, 'ticket', 'draft', 'AI', [{ index: 0, kind: 'private', text: 'Synthetic detail', private: true }], false, nonce);
+  assert.equal(opened.state, 'ready');
+
+  function connect(fragment, { tab = target.tab, frameId = 2 } = {}) {
+    let message;
+    let disconnect;
+    const views = [];
+    const port = {
+      name: 'private-ask' + fragment,
+      sender: { id: 'bleib', tab: { id: tab }, frameId, url: 'chrome-extension://dynamic/private-ask.html' + fragment },
+      onMessage: { addListener(listener) { message = listener; } },
+      onDisconnect: { addListener(listener) { disconnect = listener; } },
+      postMessage(value) { views.push(value); },
+      disconnect() { this.closed = true; disconnect?.(); },
+    };
+    assert.equal(service.connect(port), true);
+    message?.({ type: 'ready' });
+    return { port, views };
+  }
+
+  for (const unregistered of [connect(''), connect('#' + fresh), connect('#' + nonce, { tab: 2 }), connect('#' + nonce, { frameId: 0 })]) {
+    assert.equal(unregistered.port.closed, true);
+    assert.deepEqual(unregistered.views, []);
+  }
+  assert.deepEqual(notices, []);
+  const paired = connect('#' + nonce);
+  assert.equal(paired.views[0].view.pills[0].text, 'Synthetic detail');
+  assert.equal(connect('#' + nonce).port.closed, true);
+  assert.equal(service.registerFrame(target, 'different ask', fresh), false);
+  assert.equal(service.registerFrame({ ...target, documentId: 'replacement' }, opened.value.id, fresh), false);
+  assert.equal(service.registerFrame(target, opened.value.id, fresh), true);
+  assert.equal(paired.port.closed, true);
+  assert.equal(connect('#' + nonce).port.closed, true);
+  const replacement = connect('#' + fresh);
+  assert.equal(replacement.views[0].type, 'view');
+  assert.deepEqual(notices, ['private-ask-paired', 'private-ask-paired']);
+  service.close(target.tab, opened.value.id);
+  assert.equal(replacement.port.closed, true);
+  assert.equal(connect('#' + fresh).port.closed, true);
+});
+
 test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
   assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');
   assert.equal(candidateFact('Ich wohne in Berlin'), 'Ich wohne in Berlin');
@@ -589,7 +644,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   editor.value = 'Plan a flight\nwith a window seat';
   const original = editor.value;
   const prefix = 'About me: aisle seats\n';
-  assert.equal(prependDraft(editor, original, prefix, root), true);
+  assert.equal(prependDraft(editor, original, prefix, root), prefix);
   assert.equal(editor.value, prefix + original);
   editor.value += ' please';
   assert.equal(undoPrefix(editor, original, prefix, root), false);
@@ -959,6 +1014,56 @@ test('the watcher skips absent sessions and rejects malformed session state', ()
 });
 
 const { TypedDraft } = await bundle('typed-draft');
+const { composerKey, matchesKeyedBeforeInput, matchesKeyedInput } = await ts('keyed-input');
+
+test('only a fresh canceled composer keystroke can match a synthetic single-character edit', () => {
+  const editor = {};
+  const keydown = { isTrusted: true, target: editor, key: 'a', getModifierState: () => false };
+  const key = composerKey(keydown, editor, 1000);
+  const edit = { type: 'beforeinput', target: editor, inputType: 'insertText', data: 'a' };
+  assert.equal(matchesKeyedBeforeInput(undefined, edit, editor, 1010), false);
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1010), false, 'keydown alone cannot authorize an edit');
+  key.press = { isTrusted: true, defaultPrevented: false };
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1010), false, 'a native insertion may still follow');
+  key.press.defaultPrevented = true;
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1010), true);
+  assert.equal(matchesKeyedBeforeInput(key, edit, editor, 1101), false, 'the key expired');
+  assert.equal(matchesKeyedBeforeInput(key, edit, {}, 1010), false, 'the editor changed');
+  for (const fields of [{ target: {} }, { data: 'A' }, { data: 'ab' }, { isTrusted: true }, { isComposing: true },
+    { type: 'input' }, { inputType: '' }, { data: null }, { inputType: 'insertFromPaste' }, { inputType: 'deleteContentBackward' }]) {
+    assert.equal(matchesKeyedBeforeInput(key, { ...edit, ...fields }, editor, 1010), false);
+  }
+  for (const fields of [{ isTrusted: false }, { target: {} }, { key: 'Backspace' }, { key: 'Enter' },
+    { key: 'Dead' }, { isComposing: true }, { ctrlKey: true }, { metaKey: true }]) {
+    assert.equal(composerKey({ ...keydown, ...fields }, editor, 1000), undefined);
+  }
+  const draft = new TypedDraft();
+  draft.beforeInput('insertText', 'a', '');
+  draft.cancelBeforeInput();
+  assert.equal(draft.input('a', 'a', 'insertText', 1010), false, 'an abandoned announcement cannot authorize a later input');
+});
+
+test('only the next fresh input can complete a pending keyed announcement, with or without metadata', () => {
+  const editor = {};
+  const pending = { editor, letter: 'W', at: 1000, press: { isTrusted: true, defaultPrevented: true } };
+  const input = { type: 'input', target: editor, inputType: '', data: null };
+  assert.equal(matchesKeyedInput(undefined, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput(pending, input, editor, 1100), true);
+  assert.equal(matchesKeyedInput({ ...pending, press: undefined }, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput({ ...pending, press: { ...pending.press, isTrusted: false } }, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput({ ...pending, press: { ...pending.press, defaultPrevented: false } }, input, editor, 1010), false);
+  assert.equal(matchesKeyedInput(pending, input, editor, 1101), false);
+  assert.equal(matchesKeyedInput(pending, input, editor, 999), false);
+  assert.equal(matchesKeyedInput(pending, input, {}, 1010), false);
+  for (const inputType of ['', 'insertText']) for (const data of [null, 'W']) {
+    assert.equal(matchesKeyedInput(pending, { ...input, inputType, data }, editor, 1010), true);
+  }
+  for (const fields of [{ type: 'beforeinput' }, { type: 'compositionend' }, { target: {} }, { isTrusted: true },
+    { isComposing: true }, { inputType: 'insertFromPaste' }, { data: 'Wxyz' }, { data: '' }, { data: 'w' }]) {
+    assert.equal(matchesKeyedInput(pending, { ...input, ...fields }, editor, 1010), false);
+  }
+});
+
 test('quiet capture accepts only fresh typed text and refuses page rewrites and paste', () => {
   const typed = new TypedDraft();
   let text = '';
@@ -1644,7 +1749,11 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // give 72 bits, add about 50 KB.
     // Activity adds the shared Recently Saved renderer and its one-tap Undo (J39), and a save Undo can no longer take back
     // says where to change it instead, in English and German (J39 review): about 0.3 KB more.
-    for (const [file, maximum] of [['owner.js', 667 * 1024], ['background.js', 900 * 1024]]) {
+    // The appointment concept and its German compound forms add under 256 bytes to the shared lexical index.
+    // J69b adds the Suggestions switch and exclusion rows, plus receipt disposition copy in both locales.
+    // The full-width Activity overview, shared Back/disclosure controls and native EN/DE import copy add under 2 KB.
+    // J69d adds about 6.6 KB to the owner build for the bilingual sensitive-topic checks and the automatic pause row.
+    for (const [file, maximum] of [['owner.js', 678 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2065,7 +2174,8 @@ test('tips and status lines that name a place open it in one click', async () =>
   assert.equal(placeRoute('defaults'), 'settings/defaults');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
   assert.equal(placeRoute('working-rules'), 'your/working-rules');
-  for (const place of ['', 'settings', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
+  assert.equal(placeRoute('settings'), 'settings');
+  for (const place of ['', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
   assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
   const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full']) {
@@ -2079,6 +2189,16 @@ test('tips and status lines that name a place open it in one click', async () =>
   assert.equal(placeRoute(statuses.statusPlace('week_shared').values.place), 'receipts');
   assert.equal(placeRoute(statuses.statusPlace('review_waiting').values.place), 'review');
   assert.doesNotMatch(statuses.copy.week(1, 2, 'sensitive'), /receipts|Belegen/iu);
+});
+
+test('import summaries omit zero counts in English and German', async () => {
+  const { english, deutsch } = await bundle('owner-copy');
+  assert.equal(english.undoImportButton, 'Undo Import');
+  assert.equal(deutsch.undoImportButton, 'Import widerrufen');
+  const counts = { found: 1, kept: 0, sensitive: 1, merged: 0 };
+  assert.equal(english.exportSummary('Claude', counts), 'Found 1 memory from Claude: 1 private memory to review');
+  assert.equal(deutsch.exportSummary('Claude', counts), '1 Erinnerung aus Claude gefunden: 1 private Erinnerung zur Prüfung');
+  for (const copy of [english, deutsch]) assert.doesNotMatch(copy.exportSummary('Claude', { found: 0, kept: 0, sensitive: 0, merged: 0 }), /\b0\b/u);
 });
 
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
@@ -2403,7 +2523,13 @@ test('the store builds never mention a desktop app or Touch ID', async () => {
 // The reveal after an import (founder, 28 Nov): its count says singular and plural correctly in both languages and
 // leaves out a part that is zero; its title, line and primary name the AI, with the right possessive.
 test('the import reveal counts what came in and names the AI in English and German', async () => {
-  const { possessive, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  const { possessive, revealCaption, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  assert.equal(revealCaption('en', 1, 0), 'memory');
+  assert.equal(revealCaption('en', 3, 1, 2), 'memories, preference · some already in your bleib');
+  assert.equal(revealCaption('en', 0, 1, 1), 'preference · already in your bleib');
+  assert.equal(revealCaption('de', 2, 1, 2), 'Erinnerungen, Vorliebe · teilweise schon in deinem bleib');
+  assert.equal(revealCaption('de', 1, 0, 1), 'Erinnerung · schon in deinem bleib');
+  assert.equal(revealCaption('en', 0, 0), '');
   assert.equal(revealCount('en', 47, 12), '47 memories, 12 preferences');
   assert.equal(revealCount('en', 1, 1), '1 memory, 1 preference');
   assert.equal(revealCount('en', 2, 0), '2 memories');

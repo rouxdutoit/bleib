@@ -105,7 +105,14 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
         color: dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)', borderRadius: '9px' });
       assert.deepEqual(share, { text: t('Share', 'Teilen'), backgroundColor: dark ? 'rgb(255, 255, 255)' : 'rgb(25, 24, 23)',
         color: dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)' });
-      const { symbol, exact, words } = rendered.pills.find(item => item.private);
+      const { symbol, exact, words, background } = rendered.pills.find(item => item.private);
+      assert.notEqual(background, notice.backgroundColor, 'the Private Health capsule blends into its card');
+      if (dark) {
+        const health = rendered.pills.find(item => item.private);
+        assert.equal(health.background, 'rgb(36, 36, 36)', 'dark Health uses the dark cell fill');
+        assert.equal(health.wordsColor, 'rgb(244, 243, 241)', 'dark Health keeps readable ink');
+        assert.equal(health.symbolColor, health.wordsColor, 'the lock keeps the same readable ink');
+      }
       assert.deepEqual({ symbol, exact, words }, {
         symbol: 'lock', exact: t('Health', 'Gesundheit') + ': ' + asthma, words: t('Health', 'Gesundheit') + ' · Asthma',
       }, 'the private pill shows a lock and short label, and its sealed preview has the exact words');
@@ -113,9 +120,45 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
       assert.ok(everyday && everyday.symbol && everyday.symbol !== 'lock', 'an everyday pill keeps its usual symbol');
     };
     palette(drawn, false);
+    const privateLabel = frame.locator('.private-pill .private-words');
+    await frame.locator('.private-notice').evaluate(node => node.style.setProperty('--private-pill-width', '8.5rem'));
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit'),
+      'a Private name that cannot fit does not fall back to its category');
+    assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the category is clipped');
+    assert.match(await frame.locator('.private-pill .pill-detail').getAttribute('aria-label'), /asthma/iu, 'the exact preview was lost');
+    await frame.locator('.private-notice').evaluate(node => node.style.removeProperty('--private-pill-width'));
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
+      'the full Private name did not return when it fit');
+    assert.equal(await privateLabel.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'the full label is clipped');
+    const zoom = factor => s.owner.evaluate(async ({ href, factor }) => {
+      const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+      if (tab?.id === undefined) throw new Error('The fixture chat tab was not found');
+      await chrome.tabs.setZoom(tab.id, factor);
+    }, { href: page.url(), factor });
+    await zoom(2);
+    await waitFor(async () => await privateLabel.evaluate(node => node.checkVisibility() && node.scrollWidth <= node.clientWidth),
+      'the Private label is clipped at 200% browser zoom');
+    await zoom(1);
+    await waitFor(async () => await privateLabel.textContent() === t('Health', 'Gesundheit') + ' · Asthma',
+      'the full Private label did not return after zoom');
     await page.emulateMedia({ colorScheme: 'dark' });
     await delay(300);
     palette(await look(frame), true);
+    const dismissContrast = await frame.locator('.private-pill[data-privacy="health"]').evaluate(pill => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const pixel = colors => {
+        canvas.clearRect(0, 0, 1, 1);
+        for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); }
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const luminance = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+      const fill = getComputedStyle(pill).backgroundColor;
+      const x = getComputedStyle(pill.querySelector('.notice-x')).backgroundColor;
+      const [high, low] = [luminance(pixel([fill])), luminance(pixel([fill, x]))].sort((a, b) => b - a);
+      return (high + .05) / (low + .05);
+    });
+    assert.ok(dismissContrast >= 1.35, `dark Health dismiss circle blends into its pill: ${dismissContrast}`);
     await page.emulateMedia({ colorScheme: 'light' });
     // The frame is the notice: transparent around it, never an opaque box on the page.
     const element = await frame.frameElement();
@@ -182,18 +225,33 @@ export async function checkPrivateAskLeaks(build) {
     assert.doesNotMatch(await editor.innerText(), /asthma/u, 'a page message shared the Private detail');
     assert.deepEqual(await page.evaluate(() => window.heard), [], 'bleib posted something to the page');
 
-    // A frame the page loads itself, at the address bleib's frame has, is given nothing.
-    await page.evaluate(url => {
-      const decoy = document.createElement('iframe');
-      decoy.id = 'decoy-frame';
-      decoy.src = url;
-      document.body.append(decoy);
-    }, frame.url());
-    await delay(1500);
-    const decoy = page.frames().find(item => item !== frame && /private-ask\.html/u.test(item.url()));
-    if (decoy) assert.equal(await decoy.locator('body').innerText().catch(() => ''), '', 'a frame the page made was given the ask');
-    assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu, 'a frame the page made took bleib’s ask away');
-    await page.evaluate(() => document.getElementById('decoy-frame').remove());
+    const address = new URL(await (await frame.frameElement()).getAttribute('src'));
+    assert.match(address.hash, /^#[a-f0-9]{32}$/u);
+    assert.deepEqual(await page.evaluate(() => {
+      const host = document.querySelector('html > div[popover]');
+      return { openShadow: !!host.shadowRoot, visibleFrame: !!document.querySelector('.private-ask-frame') };
+    }), { openShadow: false, visibleFrame: false });
+    // Playwright reads the consumed fragment from bleib's frame for the replay case.
+    for (const fragment of ['', '#' + '0'.repeat(32), address.hash]) {
+      const url = new URL(address);
+      url.hash = fragment;
+      const attached = page.waitForEvent('frameattached');
+      await page.evaluate(href => {
+        const sibling = document.createElement('iframe');
+        sibling.id = 'unregistered-frame';
+        sibling.src = href;
+        document.body.append(sibling);
+      }, url.href);
+      const sibling = await attached;
+      await sibling.waitForURL(loaded => loaded.protocol === 'chrome-extension:' &&
+        loaded.pathname === url.pathname && loaded.hash === url.hash, { timeout: 5000 });
+      await sibling.waitForLoadState();
+      await delay(350);
+      assert.equal(await sibling.getByRole('button', { name: 'Share', exact: true }).count(), 0);
+      assert.equal(await sibling.locator('body').innerText(), '', 'an unregistered frame was given the ask');
+      await page.locator('#unregistered-frame').evaluate(node => node.remove());
+    }
+    assert.match(await frame.locator('.private-notice').innerText(), /asthma/iu, 'another frame replaced bleib’s ask');
 
     // The same Private detail picked at the empty composer, with words two and a half times as long, at a phone's width, in a bleib of their own:
     // bleib's frame and layer keep exactly the same size, so the size tells the page nothing about the words.
@@ -204,14 +262,14 @@ export async function checkPrivateAskLeaks(build) {
       await invokeAddDetails(t.owner, view.page);
       await view.click('menuitem', 'Health · Private');
       const frame = await askFrame(view.page);
-      // The frame reports its drawn height through the worker after it loads. Compare the same settled state for
-      // both details, while still requiring each frame to fit its own notice exactly.
+      // Frame layout rounds the viewport to whole CSS pixels. Allow for that conversion while comparing each
+      // frame with its notice, then compare the outer dimensions of the two asks exactly.
       await Promise.all([frame.evaluate(async () => { await document.fonts.ready; }),
         view.page.evaluate(async () => { await document.fonts.ready; })]);
       await waitFor(async () => {
         const notice = await frame.locator('.private-notice').boundingBox();
         const box = await (await frame.frameElement()).boundingBox();
-        return notice && box && box.width === notice.width && box.height === Math.ceil(notice.height);
+        return notice && box && Math.abs(box.width - notice.width) < 1 && box.height === Math.ceil(notice.height);
       }, 'the private frame did not settle to its drawn notice');
       await view.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       return { view, frame, box: await (await frame.frameElement()).boundingBox(), host: await view.page.locator('html > div[popover]').boundingBox() };
@@ -288,7 +346,7 @@ export async function checkPrivateUnpaired(build) {
     // The frame loads, but the worker never pairs with it, as on the real-site run's first session.
     const worker = s.context.serviceWorkers().find(item => item.url().startsWith(s.base));
     await worker.evaluate(() => chrome.runtime.onConnect.addListener(port => {
-      if (port.name === 'private-ask' && !port.sender?.url?.endsWith('?window')) port.disconnect();
+      if (port.name.startsWith('private-ask#')) port.disconnect();
     }));
     await editor.pressSequentially(hike);
     const waiting = await waitFor(async () => {

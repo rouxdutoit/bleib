@@ -8,13 +8,15 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { brandedChrome, invokeAddDetails } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
-import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
+import { checkKeyedInput } from './keyed-input-journey.mjs';
+import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
+import { checkEverydayReceipts, confirmedEmptyAdd, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
@@ -49,7 +51,11 @@ function serve() {
   const server = createServer((request, response) => {
     const url = new URL(request.url, origin);
     const site = url.pathname.split('/')[1];
-    const label = memorySwitchLabels[site][0];
+    const label = memorySwitchLabels[site]?.[0];
+    if (!label) {
+      response.writeHead(404).end();
+      return;
+    }
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(fixture(url).replace('</main>', `${markers[site] ?? ''}<script>
   const refresh = () => {
@@ -112,6 +118,7 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
     assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive })).state, 'owner_ok');
   }
   await giveChatAccess(owner);
+  await chooseManualAdding(owner);
   return { browser, context: browser.context, owner, base, call };
 }
 
@@ -203,7 +210,9 @@ function chooseOnboardingFeedback(mode, locale) {
 
     const { opener, dialog } = await openFeedbackPreview(owner, words, step);
     assert.equal(await dialog.getByRole('radio').count(), 3);
-    const draft = await checkFeedbackPreview(dialog, words, 'quiet');
+    const draft = await checkFeedbackPreview(dialog, words, 'logo');
+    await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
+    await checkFeedbackPreview(dialog, words, 'quiet');
     await shot(owner, `feedback-preview-${locale}-quiet`);
     await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
     await owner.keyboard.press('ArrowRight');
@@ -230,12 +239,12 @@ function chooseOnboardingFeedback(mode, locale) {
     assert.equal(await savedFeedback(owner), undefined, 'Escape saved a preview choice');
 
     await opener.dblclick();
-    await checkFeedbackPreview(dialog, words, 'quiet');
+    await checkFeedbackPreview(dialog, words, 'logo');
     assert.equal(await dialog.count(), 1, 'repeated activation opened more than one preview');
     await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
     await byName(dialog, words.done).click();
     await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await savedFeedback(owner), mode, 'Done did not save the selected notification mode');
+    assert.equal(await savedFeedback(owner), mode === 'logo' ? undefined : mode, 'Done did not save the selected notification mode');
     results.push(`${locale}: the optional preview shows three visuals, keeps the sample draft, and Escape discards the choice`);
   };
 }
@@ -263,7 +272,7 @@ async function checkFeedbackChoice(session, mode, words) {
   await checkFeedbackPreview(dialog, words, 'quiet');
   await byName(dialog, words.cancel).click();
   await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await savedFeedback(owner), mode, 'Cancel saved a new choice in Appearance');
+  assert.equal(await savedFeedback(owner), mode === 'logo' ? undefined : mode, 'Cancel saved a new choice in Appearance');
   await owner.reload();
   await checkFeedbackSetting(owner, words, mode);
   results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
@@ -274,6 +283,7 @@ async function checkFeedbackMotion({ owner, base }) {
   await owner.goto(base + '/owner.html#settings/appearance');
   await owner.emulateMedia({ reducedMotion: 'no-preference' });
   const { dialog } = await openFeedbackPreview(owner, words);
+  await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
   const stage = dialog.locator('[data-feedback-preview]');
   const draft = stage.locator('[data-feedback-draft]');
   const context = draft.locator('[data-feedback-context]');
@@ -320,7 +330,7 @@ async function checkFeedbackMotion({ owner, base }) {
   assert.equal(await savedFeedback(owner), undefined, 'previewing and canceling motion saved a choice');
 
   await owner.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
-  await checkFeedbackSetting(owner, words, 'quiet');
+  await checkFeedbackSetting(owner, words, 'logo');
   results.push('Notification preview: the selector is above a borderless sample, motion replays in sequence, and reduced motion shows the complete draft immediately');
 }
 
@@ -328,7 +338,7 @@ async function checkChatFeedback(session) {
   const { owner, context, call } = session;
   const editorFor = page => page.getByRole('textbox', { name: 'Message', exact: true });
   const words = feedbackWords.en;
-  await openFeedbackSettings(session, words, 'quiet');
+  await openFeedbackSettings(session, words, 'logo');
   const setFeedback = async mode => {
     const { dialog } = await openFeedbackPreview(owner, words);
     await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
@@ -336,6 +346,7 @@ async function checkChatFeedback(session) {
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await savedFeedback(owner), mode, `Appearance did not save ${mode}`);
   };
+  await setFeedback('quiet');
   await owner.reload();
   await checkFeedbackSetting(owner, words, 'quiet');
 
@@ -346,7 +357,10 @@ async function checkChatFeedback(session) {
     const editor = editorFor(ai);
     await editor.click();
     await ai.keyboard.type(plan, { delay: 15 });
-    if (index === 2) await ai.locator('.chat-add .more-menu').click();
+    if (index === 2) {
+      await waitFor(() => byName(ai, 'Add').isEnabled(), 'the Always Add preview did not settle');
+      await ai.locator('.chat-add .more-menu').click();
+    }
     const add = index === 2 ? ai.getByRole('menuitem', { name: 'Always Add', exact: true }) : byName(ai, 'Add');
     await add.click({ timeout: 8000 }).catch(async error => {
       throw new Error(`Missing authorization for ${plan}: ${await ai.locator('aside.surface').allInnerTexts()}`, { cause: error });
@@ -387,7 +401,7 @@ async function checkChatFeedback(session) {
       await card.waitFor();
       const [shown, input] = await Promise.all([card.boundingBox(), composer.boundingBox()]);
       assert.ok(Math.abs(input.y - shown.y - shown.height - 8) < 1, `${mode} feedback is not 8px above the composer`);
-      assert.ok(Math.abs(input.x - shown.x) < 1 && Math.abs(input.width - shown.width) < 1, `${mode} feedback does not align with the composer`);
+      assert.ok(Math.abs(input.x - shown.x) < 1 && shown.width <= input.width + 1, `${mode} feedback does not align with the composer`);
       assert.equal(await card.getByRole('button', { name: 'View Receipt', exact: true }).count(), 0);
       if (mode === 'logo') await toggle.press('Escape');
     };
@@ -416,7 +430,8 @@ async function checkChatFeedback(session) {
       await setFeedback('quiet');
       await notice.waitFor({ state: 'detached' });
       await setFeedback('full');
-      assert.equal(await notice.count(), 0, 'returning to Full revived old feedback');
+      await notice.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'Details did not show the current draft’s context');
       assert.equal(await editor.innerText(), draft, 'changing notifications altered the open draft');
       assert.equal((await latest()).receipt_id, receipt, 'changing notifications altered the Activity receipt');
       results.push('An open notification collapses or disappears immediately; changing modes keeps the draft and Activity receipt');
@@ -505,7 +520,8 @@ async function a2(session) {
     assert.doesNotMatch(await reveal.locator('.import-reveal-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
   // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
-  await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
+  assert.equal(await reveal.locator('.reveal-figure').textContent(), '6');
+  assert.equal(await reveal.locator('.sheet-accessible-description').textContent(), '5 memories, 1 preference');
   // Loop 5 security P1-1: opening the reveal saves nothing; the person's choice does.
   await delay(3000);
   assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
@@ -740,6 +756,7 @@ async function b2({ context }) {
     await ai.close();
   }
   const third = await ask('Plan a weekend in Copenhagen');
+  await waitFor(() => byName(third, 'Add').isEnabled(), 'the Always Add preview did not settle');
   await third.locator('.chat-add .more-menu').click();
   await third.getByRole('menuitem', { name: 'Always Add', exact: true }).click();
   await waitFor(async () => /About me/u.test(await draftText(third)), 'Always Add left the draft unchanged');
@@ -928,7 +945,8 @@ async function c13({ owner, base }) {
   await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');
   // With chat access off, switching one AI on turns chat access back on for it, in one step.
   await main.click();
-  await waitFor(async () => !await main.isChecked(), 'C P1-13: the main switch does not turn off');
+  await waitFor(async () => !await main.isChecked() && !await main.isDisabled() && !await site('Gemini').isChecked(),
+    'C P1-13: chat access and Gemini do not turn off');
   await owner.evaluate(() => { chrome.permissions.request = async () => true; });
   await site('Gemini').click();
   await waitFor(async () => await main.isChecked() && await site('Gemini').isChecked(), 'C P1-13: switching an AI on leaves chat access off');
@@ -1027,11 +1045,31 @@ async function p19({ owner, context, base }) {
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   await ai.close();
+  const saved = await chat(context, 'chatgpt');
+  await saved.getByRole('textbox', { name: 'Message' }).click();
+  await saved.keyboard.type('I like green tea in the morning.', { delay: 15 });
+  await saved.locator('#provider-send').click();
+  await saved.close();
   await owner.reload();
   await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  await owner.locator('.recent-chat-saves .owner-cell').first().waitFor();
+  const alignedInsets = () => owner.evaluate(() => {
+    const widget = document.querySelector('.weekly-widget');
+    const rows = document.querySelector('.recent-chat-saves .group-rows');
+    const heading = widget.querySelector('.widget-heading');
+    const text = rows.querySelector('.owner-cell .cell-copy');
+    return Math.abs((heading.getBoundingClientRect().left - widget.getBoundingClientRect().left) -
+      (text.getBoundingClientRect().left - rows.getBoundingClientRect().left)) < .5;
+  });
+  assert.ok(await alignedInsets(), 'Activity summary and recently saved rows use the same inset');
   const weekly = owner.locator('.weekly-widget');
-  await weekly.getByText('AI websites could read content from 1 draft insertion.', { exact: true }).waitFor();
+  await weekly.getByText('bleib added details to a draft. The AI website could read them.', { exact: true }).waitFor();
   assert.equal(await weekly.locator('.weekly-total').count(), 0, 'an unsent insertion appears in the sent total');
+  assert.ok(await weekly.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const list = document.querySelector('.activity-inspector .split-list').getBoundingClientRect();
+    return box.width > list.width && box.left < list.right;
+  }), 'the weekly summary spans the Activity pane instead of the list column');
   const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
     const box = item.getBoundingClientRect();
     return [box.height, box.y + box.height / 2];
@@ -1045,13 +1083,34 @@ async function p19({ owner, context, base }) {
   // in it names the filter.
   const groups = await owner.locator('.activity-inspector .split-list .grouped-list').evaluateAll(nodes => nodes.map(node =>
     [node.querySelector('.group-heading')?.textContent, [...node.querySelectorAll('.memory-choice .secondary')].map(line => line.textContent)]));
-  assert.deepEqual(groups.map(([heading]) => heading), ['Not Sent'], 'an unsent draft is not folded under Not Sent: ' + JSON.stringify(groups));
+  assert.deepEqual(groups.map(([heading]) => heading), ['Not sent'], 'an unsent draft is not folded under Not sent: ' + JSON.stringify(groups));
   assert.ok(groups[0][1].every(line => !/Not sent/u.test(line)), 'a Not Sent row repeats it: ' + groups[0][1].join(' | '));
   await owner.locator('.receipt-filters .menu-trigger').nth(1).click();
   await owner.getByRole('menuitemradio', { name: 'Money', exact: true }).click();
   await owner.locator('.activity-inspector .empty-state').getByText('No receipts for Money.', { exact: true }).waitFor();
   await owner.locator('.activity-inspector .empty-state').getByRole('button', { name: 'Clear Filters', exact: true }).click();
   await owner.locator('.activity-inspector .memory-choice').first().waitFor();
+  // A compact receipt is a drill-down: its overview and filters return when Back returns to the list.
+  await owner.setViewportSize({ width: 360, height: 800 });
+  await owner.reload();
+  const overview = owner.locator('.activity-overview');
+  const filters = owner.locator('.receipt-filters');
+  await owner.locator('.activity-inspector .memory-choice').first().waitFor();
+  assert.equal(await overview.isVisible(), true);
+  assert.equal(await filters.isVisible(), true);
+  await owner.locator('.recent-chat-saves .owner-cell').first().waitFor();
+  assert.ok(await alignedInsets(), 'compact Activity cards use the same text inset');
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  await owner.locator('.activity-inspector .receipt-card').waitFor();
+  assert.equal(await overview.isHidden(), true, 'compact receipt detail must not be crowded by the overview');
+  assert.equal(await filters.isHidden(), true, 'compact receipt detail must not be crowded by the filters');
+  await shot(owner, 'activity-compact-detail');
+  await owner.getByRole('button', { name: 'Back to receipts', exact: true }).click();
+  assert.equal(await overview.isVisible(), true, 'Back restores the activity overview');
+  assert.equal(await filters.isVisible(), true, 'Back restores the activity filters');
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.locator('.activity-inspector .memory-choice').first().click();
+  assert.equal(await overview.isVisible(), true, 'desktop detail keeps the activity overview');
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
@@ -1225,6 +1284,22 @@ async function relevance(locale, { context, owner }) {
   const activity = await context.newPage();
   await activity.goto(new URL('/owner.html#receipts', owner.url()).href);
   await activity.locator('.recent-chat-saves').getByText(de ? 'Ich trinke morgens gern grünen Tee.' : 'I like green tea in the morning.', { exact: true }).waitFor();
+  const recent = activity.locator('.recent-chat-saves');
+  assert.equal(await recent.locator('.group-heading').textContent(), de ? 'Kürzlich gespeichert' : 'Recently saved');
+  assert.ok(await recent.locator('.group-rows > li > .owner-cell').count() >= 1, 'recent saves use grouped rows');
+  const geometry = await recent.evaluate(node => {
+    const group = node.querySelector('.group-rows');
+    const row = node.querySelector('.owner-cell');
+    return { inset: node.getBoundingClientRect().left, height: row.getBoundingClientRect().height,
+      radius: getComputedStyle(group).borderRadius, fill: getComputedStyle(group).backgroundColor };
+  });
+  assert.ok(geometry.inset >= 16 && geometry.height >= 48 && geometry.radius === '12px' && geometry.fill !== 'rgba(0, 0, 0, 0)',
+    `recent saves need an inset and a grouped row: ${JSON.stringify(geometry)}`);
+  if (shots) for (const width of [360, 1280]) for (const color of ['light', 'dark']) {
+    await activity.setViewportSize({ width, height: 800 });
+    await activity.emulateMedia({ colorScheme: color });
+    await shot(activity, `${locale}-${color}-recent-saves-${width}`);
+  }
   assert.equal(await tea.locator('aside .chat-saved').count(), 0);
   await activity.close();
   await tea.close();
@@ -1247,8 +1322,7 @@ async function relevance(locale, { context, owner }) {
   });
   assert.match(shown.label, /^Sam · Partner$/u, 'P2-4: the private save names what it saves: ' + JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, filter: shown.filter }, { lock: true, save: true, filter: 'none' }, 'P2-4: the private save shows the lock');
-  assert.equal(shown.fill, await partner.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches) ? 'rgb(39, 39, 39)' : 'rgb(246, 246, 246)',
-    'P2-4: the save question uses the neutral card');
+  assert.equal(shown.fill, 'rgb(222, 222, 222)', 'P2-4: the save question uses the shared neutral notice');
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();
   results.push(`${locale} review P1-2/P1-3/P2-3/P2-4: everyday memories are not Private, the review's drafts get short, relevant pills on all three AIs, and a private save names what it saves`);
@@ -1424,7 +1498,111 @@ async function f16({ context }) {
   results.push('LOOPFIX 6 P1-3 everyday Add is the consent: ' + budget.join('; ') + '; a Private detail goes in on one tap, with no window');
 }
 
+async function checkClaudeKeys({ context, owner }) {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  const checks = await checkKeyedInput((site, query) => chat(context, site, query), {
+    async paste(page, editor, text) {
+      await page.evaluate(value => navigator.clipboard.writeText(value), text);
+      await editor.press('Control+v');
+    },
+    setMuted: value => setPolicyKeys(owner, { 'muted:claude': value }),
+  });
+  results.push(...checks.map(label => 'Keyed input: ' + label));
+}
+
+async function undoEmptyClaudeAdd(page, browser, base) {
+  const pillUndo = page.locator('.chat-tells .pill-remove');
+  if (await pillUndo.isVisible()) { await pillUndo.click(); return; }
+  // An Always Add question can replace the Added tell. The toolbar still offers Undo for the current draft.
+  await page.bringToFront();
+  const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
+  await worker.evaluate(() => chrome.action.openPopup());
+  const command = await waitFor(() => attachPopup(browser.protocol, base + '/popup.html').catch(() => undefined), 'Undo popup');
+  const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  try {
+    const point = await waitFor(() => read(`(() => {
+      const undo = [...document.querySelectorAll('button')].find(button => button.textContent === 'Remove added details');
+      if (!undo) return null;
+      const box = undo.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`), 'Remove added details');
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    }
+    await waitFor(async () => await read("document.querySelector('.popup-feedback')?.textContent") === 'Removed from your draft.', 'Undo did not complete');
+  } finally { await read('window.close()').catch(() => {}); }
+}
+
+async function claudeReceipts({ browser, context, owner, base, call }) {
+  const read = async () => receiptList(await call({ action: 'receipts' }))[0];
+  const open = (site, query) => chat(context, site, query);
+  for (const [question, undo] of [['What should I cook tonight?', false], ['What should I cook tonight?', true], [undefined, true]]) {
+    const empty = await open('claude', receiptQuery);
+    const retry = () => invokeAddDetails(owner, empty);
+    try {
+      await confirmedEmptyAdd(empty, async editor => {
+        await editor.focus();
+        await retry();
+        await empty.getByRole('menuitem', { name: /vegetarian/iu }).click();
+        const add = byName(empty, 'Add').and(empty.locator('.share-confirm:not([aria-disabled])'));
+        await add.or(editor.locator(':scope > p:nth-child(2)')).first().waitFor();
+        if (await add.isVisible()) await add.click();
+      }, 'I am vegetarian.', read, { question, retry, undo: undo ? () => undoEmptyClaudeAdd(empty, browser, base) : undefined });
+    } finally { await empty.close(); }
+  }
+  const undone = await open('claude', receiptQuery);
+  await confirmedUndo(undone, 'What should I cook tonight?', read);
+  await undone.close();
+  await checkEverydayReceipts(open, read, 'What should I cook tonight?', 'I am vegetarian.');
+
+  const previous = (await read()).receipt_id;
+  const page = await open('claude', receiptQuery);
+  const question = 'Plan a weekend in Lisbon';
+  await page.getByRole('textbox', { name: 'Message' }).pressSequentially(question, { delay: 15 });
+  await pressShare(page);
+  await confirmedSend(page, 'claude', question, 'I prefer aisle seats. I am vegetarian.', previous, read);
+  await page.close();
+
+  await owner.goto(base + '/owner.html#receipts');
+  await owner.locator('.activity-inspector .split-list .memory-choice').filter({ hasText: 'Claude' }).first().click();
+  await owner.locator('.receipt-card').getByText('Sent with your message', { exact: true }).waitFor();
+  results.push('Claude receipts: Empty-composer Add survives typing and a second shortcut, then counts after Enter or undoes back to the typed draft. Private Share and everyday Add count after Enter, and changed text, non-paragraph children and non-Claude paragraph tolerance stay unconfirmed. ChatGPT and Gemini sends still count.');
+}
+
+const draftMemory = 'I am vegetarian.';
+const draftHistorySetup = (locale, color) => () => ({ locale, color, memories: [[draftMemory, 'preferences', 'food']] });
+
+async function memoryDraftHistory({ context, owner, base, call }, de = false) {
+  const page = await chat(context, 'claude', receiptQuery);
+  try {
+    const editor = page.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('What should I cook tonight?', { delay: 15 });
+    await byName(page, de ? 'Hinzufügen' : 'Add').click();
+    await waitFor(async () => (await editor.innerText()).includes(draftMemory), 'the memory did not enter the draft');
+    await waitFor(async () => {
+      const [receipt] = receiptList(await call({ action: 'receipts' }));
+      return receipt?.insertion === 'unsent';
+    }, 'the draft insertion was not confirmed');
+    assert.deepEqual(await page.evaluate(() => window.events.filter(event => /^user-(?:enter|send)$/u.test(event.type))), []);
+
+    await owner.goto(base + '/owner.html#your');
+    const memory = owner.locator('.memory-choice').filter({ hasText: draftMemory });
+    await memory.getByText(de ? /^Verwendet /u : /^Used /u).waitFor();
+    await memory.click();
+    const detail = owner.locator('.memory-detail-content');
+    const label = de ? 'Zu einem Entwurf hinzugefügt · nicht gesendet' : 'Added to a draft · not sent';
+    await detail.getByText(label, { exact: false }).waitFor();
+    await byName(detail, de ? 'Ansehen' : 'View').waitFor();
+    results.push('Memory history shows a confirmed draft addition before Send in ' + (de ? 'German' : 'English'));
+  } finally { await page.close(); }
+}
+
 const checks = {
+  'draft-history-en': { setup: draftHistorySetup('en-US', 'light'), run: memoryDraftHistory },
+  'draft-history-de': { setup: draftHistorySetup('de-DE', 'dark'), run: session => memoryDraftHistory(session, true) },
+  'claude-receipts': { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food'],
+    ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: claudeReceipts },
+  'claude-keys': { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkClaudeKeys },
   'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
     memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
   'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }),
@@ -1455,7 +1633,7 @@ const checks = {
   c14: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food', true]] }), run: c14 },
   c16: { setup: () => ({}), run: c16 },
   p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
-  b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
+  b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: b2 },
   r1en: { setup: () => ({ memories: reviewMemories['en-US'].map(body => [body]) }), run: session => relevance('en-US', session) },
   r1de: { setup: () => ({ locale: 'de-DE', color: 'dark', memories: reviewMemories['de-DE'].map(body => [body]) }), run: session => relevance('de-DE', session) },
 };

@@ -23,6 +23,18 @@ export function revealCount(language: Language, memories: number, preferences: n
   return already ? `${kept} · ${counted(language, already, alreadyLabel(language), alreadyLabel(language))}` : kept;
 }
 
+// The figure supplies the total; its caption names the kinds without repeating numbers.
+export function revealCaption(language: Language, memories: number, preferences: number, already = 0) {
+  const kinds = [
+    memories ? words(language, memories === 1 ? 'memory' : 'memories', memories === 1 ? 'Erinnerung' : 'Erinnerungen') : '',
+    preferences ? words(language, preferences === 1 ? 'preference' : 'preferences', preferences === 1 ? 'Vorliebe' : 'Vorlieben') : '',
+  ].filter(Boolean).join(', ');
+  const known = already && (already < memories + preferences
+    ? words(language, 'some already in your bleib', 'teilweise schon in deinem bleib')
+    : words(language, 'already in your bleib', 'schon in deinem bleib'));
+  return [kinds, known].filter(Boolean).join(' · ');
+}
+
 const alreadyLabel = (language: Language) => words(language, 'already in your bleib', 'schon in deinem bleib');
 // The quiet pill on a row the AI kept that bleib already had.
 export const alreadyPill = (language: Language) => words(language, 'Already in your bleib', 'Schon in deinem bleib');

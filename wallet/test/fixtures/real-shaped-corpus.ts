@@ -363,5 +363,7 @@ const more: CorpusLine[] = [
   asked('a160', 'identity', 'I have asked about how long naturalisation takes in Switzerland.', true),
 ];
 
-export const corpus: CorpusLine[] = [...history, ...work, ...everyday, ...sensitive, ...more];
+export const corpus: CorpusLine[] = [...history, ...work, ...everyday, ...sensitive, ...more,
+  line('dentist-visit', 'health', 'My dentist visit moved to Friday.', true),
+  line('museum-visit', 'preferences', 'My museum visit moved to Friday.')];
 export const corpusLine = (id: string) => corpus.find(item => item.id === id)!;

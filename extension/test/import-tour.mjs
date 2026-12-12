@@ -163,17 +163,17 @@ const memoryChoices = page => page.evaluate(async () => (await chrome.storage.lo
 // list everything they kept, what bleib already had last in each group (loop 3 P1-2), and a line about how AIs should
 // answer is a preference whichever list the AI put it in (loop 3 P2-1).
 const revealExpected = {
-  chatgpt: t => ({ count: t('3 memories, 1 preference', '3 Erinnerungen, 1 Vorliebe'), figure: '4', privateRow: t('I have asthma.', 'Ich habe Asthma.'), groups: {
+  chatgpt: t => ({ count: t('3 memories, 1 preference', '3 Erinnerungen, 1 Vorliebe'), privateRow: t('I have asthma.', 'Ich habe Asthma.'), groups: {
     preferences: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')],
   } }),
-  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), figure: '3', already: 2,
+  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I have asthma.', 'Ich habe Asthma.')],
   } }),
   // Gemini's location setting is a place among the memories, saying where it came from (LOOPFIX 6 finding 25).
-  gemini: t => ({ count: t('2 memories, 3 preferences · 2 already in your bleib', '2 Erinnerungen, 3 Vorlieben · 2 schon in deinem bleib'), figure: '5', already: 2,
+  gemini: t => ({ count: t('2 memories, 3 preferences · 2 already in your bleib', '2 Erinnerungen, 3 Vorlieben · 2 schon in deinem bleib'), already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.'), t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'),
       t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
@@ -486,9 +486,11 @@ async function revealStep(page, locale, site, provider, first, ai, clicks) {
     if (!primary) {
       // A line bleib couldn't read waits behind Show Unread Line. Fixing it adds it to the staged selection.
       assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
+      const before = Number(await sheet.locator('.reveal-figure').textContent());
       await byName(sheet, t('Show Unread Line', 'Ungelesene Zeile anzeigen')).click();
       await sheet.locator('.import-unread-rows textarea').fill(fixedLine);
       assert.equal(await sheet.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
+      assert.equal(Number(await sheet.locator('.reveal-figure').textContent()), before + 1, 'fixing a line updates the hero figure');
       await byName(sheet, t('Hide Unread Line', 'Ungelesene Zeile ausblenden')).click();
       await byName(sheet, words.primary).focus();
     }
@@ -721,7 +723,8 @@ async function exportsGuide(page, locale, site) {
     // A data export from an AI ends in the same reveal as a pasted answer; Not Now closes the sheet.
     const words = revealWords(locale, brands[places.indexOf(site)]);
     const reveal = page.getByRole('dialog', { name: words.title, exact: true });
-    await reveal.locator('.sheet-description-row > p').filter({ hasText: t('1 memory', '1 Erinnerung') }).waitFor();
+    await reveal.locator('.sheet-description-row > p').filter({ hasText: t('memory', 'Erinnerung') }).waitFor();
+    assert.equal(await reveal.locator('.reveal-figure').textContent(), '1');
     assert.deepEqual(await reveal.locator('.import-reveal-row > .cell-copy').allTextContents(), [t('I always book an aisle seat.', 'Ich buche immer einen Gangplatz.')]);
     assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
     await capture(page, locale, 'ap-export-reveal-' + site);
@@ -732,7 +735,8 @@ async function exportsGuide(page, locale, site) {
     const words = revealWords(locale, brands[places.indexOf(site)]);
     const reveal = page.getByRole('dialog', { name: words.title, exact: true });
     await reveal.locator('.import-reveal-row.already').first().waitFor();
-    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
+    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), t('memory · already in your bleib', 'Erinnerung · schon in deinem bleib'));
+    assert.equal(await reveal.locator('.sheet-accessible-description').textContent(), t('1 memory · 1 already in your bleib', '1 Erinnerung · 1 schon in deinem bleib'));
     assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
     await capture(page, locale, 'ap-export-imported-' + site);
     await byName(reveal, words.notNow).click();
@@ -1277,7 +1281,7 @@ async function prepareDailyFixture(page, locale) {
   await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.getByRole('navigation').waitFor();
   const options = await context.newPage();
-  await options.goto(base + '/options.html');
+  await options.goto(base + '/fixture-options.html');
   await byName(options, t('Allow bleib to Read Drafts', 'Lesen von Entwürfen erlauben')).click();
   await byName(options, t('Open bleib', 'Dein bleib öffnen')).waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
@@ -1445,6 +1449,7 @@ async function reviewFixture(page, locale) {
   await split.locator('.memory-choice').filter({ hasText: /^Claude ·/u }).click();
   await byName(split.locator('.split-detail'), t('Review', 'Überprüfen')).click();
   const sheet = page.getByRole('dialog');
+  assert.equal(await sheet.locator('.import-sensitive > summary > .chevron').count(), 1, 'private import review uses the shared disclosure');
   await sheet.locator('.import-sensitive > summary').press('Enter');
   const privateRow = sheet.locator('.import-private li').filter({ hasText: privateMemory });
   const save = byName(privateRow, t('Save Privately', 'Privat speichern'));

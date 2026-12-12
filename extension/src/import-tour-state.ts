@@ -1,4 +1,5 @@
 import { reply, type Reply } from './messages';
+import { loadAskPreferences } from './ask-preferences';
 import { autoReadReply, destination, loginUrl, providers, sites, type Site } from './providers';
 import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
@@ -593,8 +594,7 @@ async function switchOff(tour: Tour): Promise<Reply> {
   return { state: 'opened', value: 'switching' };
 }
 
-// The run is over: the bleib window shows the summary, which waits. Practice follows in the last AI asked, once ever,
-// with its draft ready for Try It; every other tab bleib used is given back now.
+// Finish at the import summary. Manual adding can still offer its one practice draft in the last AI.
 async function finishRun(tour: Tour, inOwner: boolean): Promise<Reply> {
   await releaseImportClipboard();
   const last = [...tour.steps ?? []].reverse().find(item => item.tab !== undefined && !item.skipped);
@@ -602,7 +602,8 @@ async function finishRun(tour: Tour, inOwner: boolean): Promise<Reply> {
   const open = last?.tab !== undefined && await chrome.tabs.get(last.tab).then(() => true, () => false);
   // Practice needs something the person kept; a run where every AI remembered nothing ends with the summary alone.
   const kept = tour.steps?.some(item => !item.skipped && (item.unread || item.count && !item.empty));
-  const practice = importCoachSeenV1 !== true && open && kept ? last : undefined;
+  const { askBeforeAdding } = await loadAskPreferences();
+  const practice = askBeforeAdding && importCoachSeenV1 !== true && open && kept ? last : undefined;
   if (practice?.tab !== undefined) {
     await store.set({ importCoachSeenV1: true });
     await tourMove({ ...tour, site: practice.site, tab: practice.tab, switched: undefined, queue: [],

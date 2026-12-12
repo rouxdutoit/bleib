@@ -10,11 +10,16 @@ import { checkTokenDocs } from './design-tokens.mjs';
 import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { readPillPalettes } from './chat-pill-palette.mjs';
 import { checkSidebar } from './sidebar.mjs';
 import { checkSheets } from './sheets.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
+const languages = process.env.BLEIB_GALLERY_LANGUAGE ? [process.env.BLEIB_GALLERY_LANGUAGE] : ['en', 'de'];
+const appearances = process.env.BLEIB_GALLERY_APPEARANCE ? [process.env.BLEIB_GALLERY_APPEARANCE] : ['light', 'dark'];
+assert.ok(languages.every(language => ['en', 'de'].includes(language)));
+assert.ok(appearances.every(appearance => ['light', 'dark'].includes(appearance)));
 await checkStyleOwnership();
 await checkTokenDocs();
 await checkDesignRules();
@@ -32,8 +37,21 @@ const axe = async page => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   audits++;
 };
+async function checkPillPalette(page) {
+  const samples = await page.locator('#tells .chat-card-sample .pill:not(summary), .chat-suggestion.chat-card-sample .pill:not(summary)')
+    .evaluateAll(readPillPalettes);
+  assert.equal(samples.length, 10);
+  for (const { label, distinct, lighter, health, textRatio, symbolRatio } of samples) {
+    assert.ok(distinct, `Pill fill equals its card fill: ${label}`);
+    if (!health) assert.ok(lighter, `Pill fill must be lighter than its card: ${label}`);
+    assert.ok(textRatio >= 4.5, `Pill text contrast ${textRatio}: ${label}`);
+    assert.ok(symbolRatio >= 3, `Pill symbol contrast ${symbolRatio}: ${label}`);
+  }
+}
+
 try {
-  for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
+  for (const language of languages) for (const colorScheme of appearances) for (const [width, height] of reviewSizes) {
+    console.log(`Checking gallery ${language} ${colorScheme} ${width}px`);
     const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
@@ -42,6 +60,15 @@ try {
     const file = resolve(artifacts, `${language}-${colorScheme}-gallery-${width}.png`);
     await page.screenshot({ path: file, fullPage: true });
     await axe(page);
+    await checkPillPalette(page);
+    const band = await page.locator('.chat-suggestion.chat-card-sample .compact-pills').evaluate(node => {
+      const rail = node.getBoundingClientRect();
+      const items = [...node.children].filter(row => !row.hidden).map(row => row.getBoundingClientRect());
+      return { overflow: items.some(item => item.left < rail.left - .5 || item.right > rail.right + .5),
+        more: node.querySelector('.compact-more:not([hidden])') !== null };
+    });
+    assert.equal(band.overflow, false, 'compact pills must fit in the card');
+    if (width === 360) assert.ok(band.more, 'the narrow gallery ask must offer +N');
     const stacked = await page.locator('.stacked-rows .owner-cell').evaluateAll(rows => rows.map(row => {
       const [label, value] = [...row.children].map(node => node.getBoundingClientRect());
       return label.left === value.left && label.bottom <= value.top;
@@ -117,7 +144,7 @@ try {
       assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
       assert.deepEqual(await primary.boundingBox(), before);
       await page.mouse.up();
-      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the tick, then comes back.
       const copy = page.getByRole('button', { name: 'Copy', exact: true });
       assert.equal(await copy.getAttribute('title'), 'Copy');
       assert.equal((await copy.boundingBox()).height, 32);
@@ -192,6 +219,25 @@ try {
     await page.screenshot({ path: file.replace(/\.png$/u, '-menu.png'), fullPage: true });
     await page.keyboard.press(language === 'en' ? 'T' : 'R');
     assert.equal(await page.locator('[role=menuitemradio]:focus').innerText(), language === 'en' ? 'Travel' : 'Reisen');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    const unavailable = page.getByRole('menuitem', { name: language === 'en' ? 'Unavailable' : 'Nicht verfügbar', exact: true });
+    assert.equal(await unavailable.evaluate(item => item === document.activeElement && item.getAttribute('aria-disabled') === 'true'), true);
+    assert.equal(await unavailable.evaluate(item => {
+      const detail = document.createElement('span');
+      detail.className = 'menu-detail';
+      item.append(detail);
+      const matches = getComputedStyle(detail).color === getComputedStyle(item).color;
+      detail.remove();
+      return matches;
+    }), true, 'a focused unavailable item keeps its details legible');
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'focused unavailable gallery menu item');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-menu-unavailable.png'), fullPage: true });
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getByRole('menu').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await menu.evaluate(item => item === document.activeElement), true);
     await menu.press('Shift+F10');
@@ -292,9 +338,10 @@ try {
       await assert.rejects(checkDesktopDesign(page, 'guide outline drift'), /pointer-transparent/u);
       await change.evaluate(node => node.remove());
     }
-    const save = page.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
+    const buttons = page.locator('#buttons');
+    const save = buttons.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
     await save.press('Enter');
-    await page.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
+    await buttons.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
     await context.close();
   }
   // Every × (pill, ask, warning, tell and tip) is measured in pixels at 1× and 2×, light and dark (founder item 2).

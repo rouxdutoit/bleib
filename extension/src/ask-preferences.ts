@@ -11,11 +11,11 @@ export const askPreferencesKey = 'askPreferencesV1';
 const askCategories: readonly string[] = [...kinds.filter(kind => kind !== 'working-rules'), 'food', 'travel'];
 type SiteExclusion = { host: string; site: Site; at: number };
 type KindExclusion = { kind: string; at: number };
-export type AskPreferences = { hosts: SiteExclusion[]; kinds: KindExclusion[]; tabAdds: boolean };
+export type AskPreferences = { hosts: SiteExclusion[]; kinds: KindExclusion[]; tabAdds: boolean; askBeforeAdding: boolean };
 export type AskPreferenceChange =
   | { type: 'not-on-site'; site: Site } | { type: 'restore-site'; host: string }
   | { type: 'not-this-kind'; kind: string } | { type: 'restore-kind'; kind: string }
-  | { type: 'tab-adds'; enabled: boolean };
+  | { type: 'tab-adds' | 'ask-before-adding'; enabled: boolean };
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(values: Record<string, unknown>): Promise<void> };
 
 const providerHost = (site: Site) => new URL(providers[site].origin).host;
@@ -28,7 +28,7 @@ export function readAskPreferences(value: unknown): AskPreferences {
   const hosts = list(stored.hosts).flatMap(item => sites.includes(item.site as Site) && item.host === providerHost(item.site as Site)
     ? [{ host: item.host as string, site: item.site as Site, at: time(item.at) }] : []);
   const excluded = list(stored.kinds).flatMap(item => askCategories.includes(item.kind as string) ? [{ kind: item.kind as string, at: time(item.at) }] : []);
-  return { hosts: unique(hosts, item => item.host), kinds: unique(excluded, item => item.kind), tabAdds: stored.tabAdds !== false };
+  return { hosts: unique(hosts, item => item.host), kinds: unique(excluded, item => item.kind), tabAdds: stored.tabAdds !== false, askBeforeAdding: stored.askBeforeAdding === true };
 }
 
 function unique<T>(items: T[], key: (item: T) => string) {
@@ -46,6 +46,7 @@ function applyAskPreference(current: AskPreferences, change: AskPreferenceChange
       return { ...current, kinds: unique([...current.kinds, { kind: change.kind, at: now }], item => item.kind) };
     case 'restore-kind': return { ...current, kinds: current.kinds.filter(item => item.kind !== change.kind) };
     case 'tab-adds': return { ...current, tabAdds: change.enabled };
+    case 'ask-before-adding': return { ...current, askBeforeAdding: change.enabled };
   }
 }
 
@@ -54,10 +55,15 @@ export async function loadAskPreferences(area: Area = policyArea) {
   return readAskPreferences((await area.get(askPreferencesKey))[askPreferencesKey]);
 }
 
-export async function changeAskPreferences(change: AskPreferenceChange, area: Area = policyArea, now = Date.now()) {
-  const next = applyAskPreference(await loadAskPreferences(area), change, now);
-  if (next) await area.set({ [askPreferencesKey]: next });
-  return next;
+let changes: Promise<unknown> = Promise.resolve();
+export function changeAskPreferences(change: AskPreferenceChange, area: Area = policyArea, now = Date.now()) {
+  const operation = changes.then(async () => {
+    const next = applyAskPreference(await loadAskPreferences(area), change, now);
+    if (next) await area.set({ [askPreferencesKey]: next });
+    return next;
+  });
+  changes = operation.catch(() => {});
+  return operation;
 }
 
 export const quietOnSite = (preferences: AskPreferences, site: Site) => preferences.hosts.some(item => item.host === providerHost(site));
@@ -111,25 +117,27 @@ export function parseAskPreferenceChange(value: unknown): AskPreferenceChange | 
     case 'not-this-kind':
     case 'restore-kind':
       return askCategories.includes(change.kind as string) ? { type: change.type, kind: change.kind as string } : undefined;
-    case 'tab-adds': return typeof change.enabled === 'boolean' ? { type: 'tab-adds', enabled: change.enabled } : undefined;
+    case 'ask-before-adding':
+    case 'tab-adds': return typeof change.enabled === 'boolean' ? { type: change.type, enabled: change.enabled } : undefined;
   }
 }
 
 // Settings (owner window and options page) read the list and undo or change one preference at a time.
-export async function askPreferenceReply(message: Record<string, unknown>): Promise<Reply> {
+export async function askPreferenceReply(message: Record<string, unknown>, ownerWindow = true): Promise<Reply> {
   if (message.action === 'ask-preference-change') {
     const change = parseAskPreferenceChange(message.change);
-    if (!change || !await changeAskPreferences(change)) return { state: 'invalid' };
+    if (!change || change.type === 'ask-before-adding' && !change.enabled && !ownerWindow ||
+        !await changeAskPreferences(change)) return { state: 'invalid' };
   }
   const preferences = await loadAskPreferences();
-  return { state: 'ready', value: { exclusions: askExclusions(preferences), tabAdds: preferences.tabAdds } };
+  return { state: 'ready', value: { exclusions: askExclusions(preferences), tabAdds: preferences.tabAdds, askBeforeAdding: preferences.askBeforeAdding } };
 }
 
 // The ask itself may add or undo an exclusion only for its own site, and any kind.
 export async function askExclusionFromChat(site: Site, value: unknown): Promise<Reply> {
   const change = parseAskPreferenceChange(value);
   const own = change?.type === 'not-on-site' ? change.site === site : change?.type === 'restore-site' ? change.host === providerHost(site)
-    : change?.type === 'not-this-kind' || change?.type === 'restore-kind';
+    : change?.type === 'not-this-kind' || change?.type === 'restore-kind' || change?.type === 'ask-before-adding' && change.enabled;
   if (!change || !own || !await changeAskPreferences(change)) return { state: 'invalid' };
   const undo: AskPreferenceChange | undefined = change.type === 'not-on-site' ? { type: 'restore-site', host: providerHost(site) }
     : change.type === 'not-this-kind' ? { type: 'restore-kind', kind: change.kind } : undefined;

@@ -2,6 +2,7 @@ import { copy, language } from './copy';
 import { kindLabels } from './owner-copy';
 import { compactLabel } from './short-label';
 import { compactPills } from './ui/compact-pills';
+import { element } from './ui/elements';
 import { pillPreview } from './ui/pill-preview';
 import { crossGlyph, drawTick, mark, materialSymbol } from './ui/icons';
 
@@ -15,7 +16,7 @@ export const privateAskPage = 'private-ask.html';
 export const privateSettle = 400;
 
 export type FramePill = { index: number; kind: string; text: string; slot?: string; private?: true; category?: string };
-export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true };
+export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true; rtl?: boolean };
 export type ButtonBox = { x: number; y: number; width: number; height: number };
 
 // What the frame tells the worker, and what the worker tells it.
@@ -29,10 +30,19 @@ const categoryLabel = (category: string | undefined) => {
 };
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') {
-  const item = document.createElement(tag);
-  item.className = className;
-  if (text) item.textContent = text;
-  return item;
+  return element(tag, text, className);
+}
+
+// Measure only inside the sealed frame. The outer pill keeps its fixed width regardless of these words.
+function fitPrivateLabel(root: HTMLElement, pill: HTMLElement, label: HTMLElement, full: string, category: string) {
+  const observer = new ResizeObserver(() => {
+    if (!pill.isConnected) { observer.disconnect(); return; }
+    label.textContent = full;
+    if (label.scrollWidth > label.clientWidth) label.textContent = category;
+    label.closest('button')?.setAttribute('aria-label', label.textContent);
+  });
+  observer.observe(root);
+  observer.observe(pill);
 }
 
 export type Notice = { root: HTMLElement; share: HTMLButtonElement; removes: Map<number, HTMLButtonElement> };
@@ -75,8 +85,10 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     const symbol = materialSymbol(item.private ? 'lock' : label.symbol);
     symbol.classList.add('symbol');
     const name = category ? `${category}: ${item.text}` : item.text;
-    pill.append(symbol, node('span', item.private ? 'private-words' : 'private-label', label.text));
+    const words = node('span', item.private ? 'private-words' : 'private-label', label.text);
+    pill.append(symbol, words);
     if (!replica) pillPreview(pill, name);
+    if (category) fitPrivateLabel(root, pill, words, label.text, category);
     const remove = node('button', 'notice-x pill-remove');
     remove.type = 'button';
     remove.append(crossGlyph());

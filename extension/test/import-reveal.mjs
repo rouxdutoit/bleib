@@ -16,7 +16,7 @@ export const revealWords = (locale, name) => locale === 'de-DE' ? {
 };
 
 // Measured in the page (founder item 17): the sheet centred in the window, its padding symmetric, header, body and footer
-// on one leading and one trailing edge, the moment centred in order (mark and title, hero figure, count, closing line one
+// on one leading and one trailing edge, the moment centred in order (mark and title, count, closing line one
 // sentence per line), every footer control at one height on one centre line with the primary trailing, and the quiet undo
 // on the count's centre line. Returns a list of problems.
 export function revealIssues() {
@@ -43,7 +43,7 @@ export function revealIssues() {
   }
   const order = parts.map(([, part]) => part?.getBoundingClientRect().top ?? 0);
   if (order.some((top, index) => index && top < order[index - 1])) issues.push('the header, list and footer are out of order');
-  // The moment, centred (reveal polish, 29 Nov): the AI's mark leading the title on its line, one hero figure, the count
+  // The moment, centred: the AI's mark leading the title on its line, the count
   // with its quiet undo beside it, then the founder's line, one sentence per line; the list last before the footer.
   const header = card.querySelector(':scope > .sheet-header');
   const titleRow = header?.querySelector(':scope > .sheet-title-row');
@@ -74,17 +74,16 @@ export function revealIssues() {
     if (!near((start + end) / 2, centre, 1)) issues.push(`the title is ${((start + end) / 2 - centre).toFixed(2)} px off the sheet's centre`);
   }
   centred(figure, 'hero figure');
-  centred(description, 'count');
+  centred(description, 'caption');
   centred(note, 'closing line');
   const sequence = [titleRow, figure, description, noteRow].map(node => node?.getBoundingClientRect());
-  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, figure, count and closing line are out of order');
-  // The figure is the one hero: what every row adds up to, larger than anything else in the sheet.
-  // The reveal is the review (journey loop 4 P1-1): a row bleib left out for safety counts once ticked, a fixed line once added.
+  if (sequence.some((rect, index) => rect && index && sequence[index - 1] && rect.top < sequence[index - 1].bottom - 0.5)) issues.push('the title, figure, caption and closing line are out of order');
   const listed = card.querySelectorAll('.import-reveal-row:not(.unread):not([data-uncounted])').length +
     card.querySelectorAll('.import-unread-rows input[type="checkbox"]:checked').length;
   if (figure && figure.textContent.replace(/\D/gu, '') !== String(listed)) issues.push(`the hero figure reads ${figure.textContent} for ${listed} rows`);
   if (figure && note && parseFloat(getComputedStyle(figure).fontSize) < 2 * parseFloat(getComputedStyle(note).fontSize)) issues.push('the hero figure does not lead the hierarchy');
-  if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the count');
+  if (figure && figure.getAttribute('aria-hidden') !== 'true') issues.push('the hero figure is read out as well as the accessible breakdown');
+  if (/\d/u.test(description?.textContent ?? '')) issues.push('the caption repeats a numeral');
   // The founder's line is the headline statement: each sentence on its own single line at desktop sizes, German included.
   const lines = note ? [...note.querySelectorAll(':scope > .sheet-note-line')] : [];
   if (note && (!lines.length || lines.some(line => line.textContent.split(/(?<=\.) /u).length > 1))) issues.push('the closing line is not set one sentence per line');
@@ -96,7 +95,10 @@ export function revealIssues() {
   const rects = controls.map(node => node.getBoundingClientRect());
   if (controls.length !== 2) issues.push(`the footer holds ${controls.length} controls`);
   if (rects.some(rect => !near(rect.height, rects[0].height))) issues.push('footer controls differ in height: ' + rects.map(rect => rect.height).join(', '));
-  if (rects.some(rect => !near(rect.top + rect.height / 2, rects[0].top + rects[0].height / 2))) issues.push('footer controls are not on one centre line');
+  if (innerWidth < 480) {
+    if (rects.some((rect, index) => !near(rect.width, right - left) || index && rect.top < rects[index - 1].bottom))
+      issues.push('narrow footer controls are not full width in reading order');
+  } else if (rects.some(rect => !near(rect.top + rect.height / 2, rects[0].top + rects[0].height / 2))) issues.push('footer controls are not on one centre line');
   if (!controls.at(-1)?.matches('.primary') || !near(rects.at(-1)?.right ?? 0, right)) issues.push('the primary does not trail the footer');
   if (controls.filter(node => node.matches('.primary')).length !== 1) issues.push('the footer needs exactly one primary');
   const row = card.querySelector('.sheet-description-row');
@@ -121,17 +123,17 @@ export function revealIssues() {
 
 // The reveal at the end of a paste import, as the tour drives it: words, count, list, focus, axe and geometry, and that
 // nothing moves on by itself for three seconds.
-export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0 }) {
+export async function checkReveal(page, ai, { locale, provider, count, groups, privateRow, already = 0 }) {
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
-  assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), count, 'the reveal counts what came in');
-  assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-description-row > p').getAttribute('id'));
+  assert.equal(await sheet.locator('.sheet-accessible-description').textContent(), count, 'the accessible description counts what came in');
+  assert.doesNotMatch(await sheet.locator('.sheet-description-row > p').textContent(), /\d/u, 'the caption does not repeat a numeral');
+  assert.equal(await sheet.getAttribute('aria-describedby'), await sheet.locator('.sheet-accessible-description').getAttribute('id'));
   assert.equal(await sheet.locator('.sheet-note').textContent(), words.pending);
-  // The one hero figure: everything the AI kept, the count's total (reveal polish).
-  if (figure) assert.equal(await sheet.locator('.sheet-header > .reveal-figure').textContent(), figure, 'the reveal’s hero figure');
+  assert.equal(await sheet.locator('.reveal-figure').count(), 1, 'the reveal has one hero figure');
   assert.deepEqual(await sheet.locator('.sheet-note-line').allTextContents(), [words.pending], 'the review explains when it saves');
-  // The lines bleib couldn't read keep their own list (fixed there, they count in the figure and the count).
+  // The lines bleib couldn't read keep their own list and count once fixed.
   const listed = await sheet.locator('.sheet-body .grouped-list:not(:has(.import-unread-rows))').evaluateAll(sections => sections.map(section => [
     section.querySelector('.group-heading')?.textContent, [...section.querySelectorAll('.import-reveal-row > .cell-copy')].map(node => node.textContent)]));
   assert.deepEqual(listed, Object.entries(groups).map(([group, items]) => [words.groups[group], items]), 'the reveal lists what came in, grouped as the review');
@@ -142,10 +144,10 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   for (const pill of await quiet.locator('.pill').allTextContents()) assert.equal(pill.trim(), words.already);
   const footer = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.classList.contains('primary')]));
   assert.deepEqual(footer, [[words.notNow, false], [words.primary, true]], 'Not Now leads and the one primary trails');
-  // Side by side, the primary trails on the same line; stacked (German, larger text), it sits on top as NSAlert's does.
+  // Side by side the primary trails; when stacked the controls follow their reading order.
   const [leading, trailing] = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
   if (Math.abs(leading.top - trailing.top) < 1) assert.ok(trailing.left > leading.right, 'the primary does not trail');
-  else assert.ok(trailing.bottom <= leading.top, 'the stacked reveal buttons put the primary below');
+  else assert.ok(leading.bottom <= trailing.top, 'the stacked reveal buttons follow their reading order');
   assert.equal(await sheet.getByRole('button', { name: words.primary, exact: true }).evaluate(node => node === document.activeElement), true, 'the primary is focused');
   // The reveal saves nothing until the person chooses (loop 5 security P1-1), so there is no import to undo while it shows.
   await page.waitForTimeout(500);

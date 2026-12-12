@@ -580,7 +580,7 @@ async function render() {
       sessionStorage.removeItem(welcomeKey);
       // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success.
       // It is the window's tell (the one success primitive), so it never sits over the empty state.
-      // The library's first tip waits for it, so one yellow card shows at a time (TipKit).
+      // The library's first tip waits for it, so one card shows at a time (TipKit).
       if (!document.hidden) welcomed = showBanner(...successTell(vaultCopy(view.language).created));
     }
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;

@@ -101,9 +101,10 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
   const de = view.language === 'de';
   const rows = listRows();
   const group = rowList(de ? 'App verbinden' : 'Connect an app', rows);
+  group.dataset.connectApps = '';
   const states = new Map<string, HTMLElement>();
   // Each app is a navigation row (rule 9): its state, then the chevron that opens its sheet.
-  const notConnected = de ? 'Nicht verbunden' : 'Not Connected';
+  const notConnected = de ? 'Nicht verbunden' : 'Not connected';
   for (const [client, name] of Object.entries(mcpClients) as [McpClient, string][]) {
     const open = () => connectApp(view, client, name, paired.find(app => app.mcp && app.name === name));
     const row = navigationRow(textPair(name), providerIcon(name), open, notConnected);

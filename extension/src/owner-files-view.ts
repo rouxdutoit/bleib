@@ -10,8 +10,8 @@ import { actions, button, element } from './ui/elements';
 import { sharedLabels } from './receipt-labels';
 import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
-import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
-import { formatDate, formatDateTime } from './memory-library-copy';
+import { disclosure, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
+import { formatDate, formatDateTime, receiptStateLabel } from './memory-library-copy';
 import { menuButton } from './ui/menu';
 import { reviewQueue } from './ui/review-queue';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -43,9 +43,11 @@ export function exportButton(view: OwnerView, file: FileAction, labels: ExportLa
 
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
   const { stage, copy } = view;
+  const overview = element('div', '', 'activity-overview');
+  if (!id) stage.append(overview);
   if (!id && !desktop) {
-    const recent = element('div');
-    stage.append(recent);
+    const recent = element('div', '', 'recent-saves-container');
+    overview.append(recent);
     void showRecentSaves(recent, view.language, 'window');
   }
   if (id) {
@@ -71,7 +73,12 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
   // The summary heads the receipts, as in Screen Time, and only when there is something true to sum up.
   const summary = result.value as Summary;
   const hasActivity = summary.facts > 0 || summary.browserInsertions > 0 || summary.unconfirmedInsertions > 0;
-  await receiptList(view, memory, hasActivity ? weeklyWidget(view, summary) : undefined);
+  if (hasActivity) {
+    const weekly = element('div', '', 'weekly-summary-container');
+    weekly.append(weeklyWidget(view, summary));
+    overview.append(weekly);
+  }
+  await receiptList(view, memory);
 }
 
 async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
@@ -137,7 +144,7 @@ function changeHistory(view: OwnerView) {
 
 type MemorySource = { id: string; title?: string; kind: Kind };
 
-async function receiptList(view: OwnerView, initialMemory?: string, summary?: HTMLElement) {
+async function receiptList(view: OwnerView, initialMemory?: string) {
   const { stage, copy, language } = view;
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const sources = await ownerCall({ action: 'receipt-sources' });
@@ -227,10 +234,10 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     // was shared.
     const shown = [...receipts.filter(receipt => !unsent(receipt)), ...receipts.filter(unsent)];
     queue.update(shown.map(receipt => ({
-      group: unsent(receipt) ? t('Not Sent', 'Nicht gesendet') : formatDate(receipt.time, language),
+      group: unsent(receipt) ? t('Not sent', 'Nicht gesendet') : formatDate(receipt.time, language),
       title: receipt.agent, detail: receiptSubtitle(view, receipt),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
-    })), { header: summary, footer: next === null ? undefined : actions(more), empty: filteredEmpty() });
+    })), { footer: next === null ? undefined : actions(more), empty: filteredEmpty() });
     if (!receipts.length && (agent || kind || memory)) {
       queue.root.querySelector('.split-list .empty-state')?.append(button(t('Clear Filters', 'Filter zurücksetzen'), async () => {
         agent = kind = memory = undefined;
@@ -267,14 +274,19 @@ function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
   return [purposeTasks(entry.purpose).join(', '), shared].filter(Boolean).join(' · ');
 }
 
-const unsent = (entry: ActivityReceipt) => Boolean(entry.content) && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed');
+const unsent = (entry: ActivityReceipt) => Boolean(entry.content) && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed' || entry.insertion === 'removed');
 
 function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
   // Plain secondary text, as the chat receipt shows it: a box would read as a field to type in.
   const exact = element('p', entry.content, 'secondary receipt-exact');
   exact.dir = 'auto';
-  return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))), disclosure(copy.exactText, exact)];
+  const removed = entry.insertion !== 'removed' && entry.removed_entries?.length
+    ? sharedLabels(language, { ...entry, sent_entries: entry.removed_entries.filter(index => !entry.sent_entries?.includes(index)) }) : [];
+  const removedDetails = removed.length ? [element('h3', receiptStateLabel(language, 'removed')),
+    pillList(removed.map(label => symbolPill(label.text, label.symbol)))] : [];
+  return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))),
+    ...removedDetails, disclosure(copy.exactText, exact)];
 }
 
 function pillList(pills: HTMLElement[]) {
@@ -288,29 +300,11 @@ function pillList(pills: HTMLElement[]) {
   return list;
 }
 
-// The Mac disclosure: a chevron that turns down as the section opens (Finder's Get Info), never the HTML triangle.
-function disclosure(title: string, contents: HTMLElement) {
-  const root = element('details', '', 'receipt-disclosure');
-  const summary = element('summary');
-  summary.append(chevron(), document.createTextNode(title));
-  root.append(summary, contents);
-  return root;
-}
-
 function receiptDestination({ copy }: OwnerView, entry: Receipt) {
   if (entry.destination === 'local') return copy.onDevice;
   if (entry.browser_site && Object.hasOwn(providers, entry.browser_site)) return copy.chatDestination(providers[entry.browser_site].name);
   const evidence = entry.destination_basis === 'observed' ? copy.observed : copy.toolDestination(entry.agent);
   return [entry.provider ?? entry.destination, entry.model, entry.destination_host, evidence].filter(Boolean).join(' · ');
-}
-
-// A draft add counts as shared only once its message is sent; until then the receipt says so.
-function receiptState({ language }: OwnerView, entry: ActivityReceipt) {
-  const t = (en: string, de: string) => language === 'de' ? de : en;
-  if (entry.insertion === 'unconfirmed') return t('Insertion not confirmed', 'Einfügen nicht bestätigt');
-  if (entry.insertion === 'unsent') return t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet');
-  if (entry.insertion === 'sent') return entry.browser_share_mode === 'automatic' ? t('Added automatically · sent', 'Automatisch hinzugefügt · gesendet')
-    : t('Sent with your message', 'Mit deiner Nachricht gesendet');
 }
 
 function receiptCard(view: OwnerView, entry: ActivityReceipt) {
@@ -342,7 +336,8 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
   const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...working] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]), 'stacked');
-  const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
+  const state = receiptStateLabel(language, entry.insertion, entry.browser_share_mode === 'automatic');
+  const disclosed = state ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
     : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);
   card.append(head, fields,
     ...(entry.content ? [element('h3', disclosed)] : []), ...sharedDetails(view, entry), withheld,

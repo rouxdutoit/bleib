@@ -10,7 +10,7 @@ import { ruleFlag } from './rule-flag.js';
 import { taskNeeds, type TaskPick } from './task-rules.js';
 import { project } from './memory.js';
 import { aboutFacts, aboutLine, aboutSentence } from './about-line.js';
-import { everydayName } from './memory-topics.js';
+import { everydayName, sensitiveTopic } from './memory-topics.js';
 import { secretLine, steeringLine } from './draft-secrets.js';
 
 export const browserSites = {
@@ -36,7 +36,7 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('status'), credential }),
   z.strictObject({ action: z.literal('propose'), credential, site, note, capture: z.literal('offer').optional(), ticket: credential.optional() }),
   z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid(), ticket: credential.optional() }),
-  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional(), offer: z.literal(true).optional(), confirmedOnly: z.literal(true).optional(), entry: z.string().uuid().optional() }),
+  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional(), offer: z.literal(true).optional(), confirmedOnly: z.literal(true).optional(), defaultAutomatic: z.literal(true).optional(), entry: z.string().uuid().optional() }),
   z.strictObject({ action: z.literal('picks'), credential, site }),
   z.strictObject({ action: z.literal('pick'), credential, site, ticket: credential,
     include: z.array(z.number().int().min(0).max(askPillLimit - 1)).max(askPillLimit),
@@ -164,7 +164,9 @@ const hostnameLabel = /^(?!\p{N}+$)[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}
 
 function containsLink(text: string) {
   if (/(?:https?|ftp|javascript|data):|www\./iu.test(text)) return true;
-  const dotted = text.match(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu) ?? [];
+  // Medical initials and a union's punctuated name can be spoken without turning the line into a link.
+  const statements = text.replace(/\bI\.B\.S\.(?=\s|$)|(?<=member of |bei )ver\.di(?![.][\p{L}\p{N}]|[\p{L}\p{N}])/giu, '');
+  const dotted = statements.match(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu) ?? [];
   return dotted.some(token => {
     if (/^\d{1,3}(?:\.\d{1,3}){3}$/u.test(token)) return true;
     const labels = token.split('.');
@@ -185,7 +187,7 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
     // Closed templates only: a stated condition ("I have hay fever.") comes from a fixed list, as a role or a cuisine does.
     // A home in any city is letters only, and the instruction words above stay out (task coverage: weekend plans).
     if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && template !== 'education.course' &&
-      template !== 'health.condition' && template !== 'activities.sport' && template !== 'location.home' && !template?.startsWith('people.')) return;
+      template !== 'food.drink' && !template?.startsWith('format.') && template !== 'health.condition' && template !== 'activities.sport' && template !== 'location.home' && !template?.startsWith('people.')) return;
   }
   // The limits apply to what the memory says; the draft gets the whole stored sentence.
   const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
@@ -217,7 +219,7 @@ function ordinaryBrowserFact(kind: Kind, statement: string) {
 
 export function browserFactSensitive(store: MemoryStore, entry: { kind: Kind; sensitive: boolean; slot?: string }, statement: string) {
   if (entry.kind === workingRulesKind) return entry.sensitive || store.privateKinds.has(entry.kind) || !safeChatRule(statement.normalize('NFKC').trim());
-  return entry.sensitive || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
+  return entry.sensitive || Boolean(sensitiveTopic(statement)) || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
     !everydayKinds.has(entry.kind) && !ordinaryBrowserFact(entry.kind, statement);
 }
 

@@ -130,6 +130,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--pill-detail-max-height` | `15rem` |
 | `--compact-pill-medium-width` | `22` |
 | `--compact-pill-wide-width` | `34` |
+| `--compact-pills-width` | `max-content` |
 | `--pill-preview-delay` | `200ms` |
 | `--pill-preview-leave` | `120ms` |
 | `--memory-pill-inline-end` | `.625rem` |
@@ -287,14 +288,15 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tip-glyph` | `var(--space-4)` |
 | `--tip-title-line` | `var(--space-4)` |
 | `--notice-edit-max` | `20rem` |
-| `--private-fill` | `var(--tell-fill)`, `var(--card)` |
+| `--private-fill` | `var(--tell-fill)` |
 | `--private-ink` | `var(--notice-ink)` |
 | `--private-secondary` | `var(--notice-secondary)` |
 | `--private-words` | `var(--notice-secondary)` |
-| `--private-pill` | `var(--notice-pill)`, `var(--cell)` |
-| `--private-x-fill` | `var(--notice-x-fill)` |
-| `--private-x-hover` | `var(--notice-x-hover)` |
-| `--private-x-active` | `var(--notice-x-active)` |
+| `--private-pill` | `var(--notice-pill)` |
+| `--private-pill-width` | `12rem` |
+| `--private-x-fill` | `var(--notice-x-fill)`, `var(--health-x-fill)` |
+| `--private-x-hover` | `var(--notice-x-hover)`, `var(--health-x-hover)` |
+| `--private-x-active` | `var(--notice-x-active)`, `var(--health-x-active)` |
 | `--private-button` | `var(--btn)` |
 | `--private-button-ink` | `var(--btn-ink)` |
 | `--private-button-hover` | `var(--button-primary-hover)` |
@@ -395,9 +397,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--context-fill` | `#efefef`, `#323232` |
 | `--context-ink` | `#282828`, `#f7f7f7` |
 | `--context-muted` | `#515151`, `#dadada` |
-| `--context-edge` | `#2b2b2b26`, `#ffffff36` |
-| `--health-fill` | `#dedede` |
-| `--health-ink` | `var(--notice-pill-ink)` |
+| `--health-fill` | `#f3f3f3`, `var(--cell)` |
+| `--health-ink` | `var(--notice-pill-ink)`, `var(--ink)` |
 | `--sidebar-glyph` | `var(--accent-emphasis)` |
 | `--focus` | `#445baa`, `#dddddd`, `var(--notice-ink)`, `var(--notice-pill-ink)` |
 | `--brand-tile` | `#ffffff`, `#191919` |
@@ -417,6 +418,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
 | `--control-shadow` | `0 .5px 1px rgb(10 10 10 / .14)`, `0 .5px 1px rgb(0 0 0 / .4)` |
+| `--health-x-fill` | `color-mix(in srgb, var(--health-ink) 16%, transparent)` |
+| `--health-x-hover` | `color-mix(in srgb, var(--health-ink) 24%, transparent)` |
+| `--health-x-active` | `color-mix(in srgb, var(--health-ink) 32%, transparent)` |
 | `--window-ink` | `var(--ink)` |
 | `--window-label` | `var(--label)` |
 | `--window-label-2` | `var(--label-2)` |

@@ -5,13 +5,13 @@ import { clientDisplayName } from '../../wallet/src/client-names';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
+import { backControl, formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindChoiceLabel, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { ownerCall } from './owner-transport';
-import { formatDate, sharingLabel, storedCategory, words, type MemoryDetail } from './memory-library-copy';
+import { formatDate, receiptStateLabel, sharingLabel, storedCategory, words, type MemoryDetail } from './memory-library-copy';
 import { editWorkingRule, removePack, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
@@ -99,16 +99,16 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
 // Read: who gets this memory, as text. Edit (`choices` given): a pop-up per AI, applied with Done.
 function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const { language } = view;
-  // "Sharing", not "Shared with": the group lists how each connected AI gets this memory, shared yet or not (loop 5
-  // journey P2-14); a row says when it was shared.
   const title = words(language, 'Sharing', 'Teilen');
-  // The dates follow the receipts, the same record as Activity, so it never says "not shared" about a memory an AI
-  // has seen.
-  const shared = new Map<string, string>();
-  for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt.time);
+  // Each AI's row shows the latest receipt. Draft insertions are visible here as soon as the page could read them.
+  const shared = new Map<string, MemoryDetail['history'][number]>();
+  for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt);
   const sharedDetail = (name: string) => {
-    const time = shared.get(name);
-    return time ? words(language, 'Shared ', 'Geteilt am ') + formatDate(time, language) : undefined;
+    const receipt = shared.get(name);
+    if (!receipt) return undefined;
+    const date = formatDate(receipt.time, language);
+    const state = receipt.insertion === 'sent' ? undefined : receiptStateLabel(language, receipt.insertion);
+    return state ? [state, date].filter(Boolean).join(' · ') : words(language, 'Shared ', 'Geteilt am ') + date;
   };
   const elsewhere = [...shared.keys()].filter(name => !entry.choices.some(ai => ai.name === name));
   // Nothing shared yet is one grouped row like every other section of the record, never bare text between groups.
@@ -152,28 +152,6 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
 
-// Category and Private change right in the record, as Reminders' info pane does, so marking a memory Private is two
-// clicks, not Edit, the switch and Done. The Edit sheet keeps both for a fuller change.
-function detailCategory(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
-  return categoryMenu(view, memoryCategory(entry), category => {
-    if (category === memoryCategory(entry)) return;
-    const forced = Boolean(privacyReason(view, entry, category, entry.body));
-    return changeMemory(view, entry, { category, sensitive: forced || entry.privateEntry, ownerOnly: entry.ownerOnly }, update, output);
-  });
-}
-
-function detailPrivacy(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
-  const toggle = input('', 'checkbox');
-  toggle.checked = entry.privateEntry;
-  toggle.addEventListener('change', async event => {
-    if (!event.isTrusted) return;
-    toggle.disabled = true;
-    await changeMemory(view, entry, { sensitive: toggle.checked, ownerOnly: toggle.checked && entry.ownerOnly }, update, output);
-    if (toggle.isConnected) { toggle.checked = entry.privateEntry; toggle.disabled = false; }
-  });
-  return switchField(view.copy.private, toggle, false);
-}
-
 // `removeImport` takes out everything the import this memory came from brought; `leaving` runs once it has.
 export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>,
   removeImport?: (source: string, leaving: () => void) => Promise<void>) {
@@ -183,7 +161,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   title.dir = 'auto';
   title.tabIndex = -1;
   const output = alert();
-  const backButton = button(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
+  const backButton = backControl(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
   // On the toolbar capsule beside Edit, as every toolbar item.
   backButton.classList.add('split-back');
   const editButton = button(copy.edit, () => edit());
@@ -194,9 +172,9 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   // A kind that is always private shows a lock and its value, never a switch that cannot move (blueprint 02).
   const alwaysPrivate = () => lockedValue(words(language, 'Always private', 'Immer privat'));
   const info = formGroup(words(language, 'Details', 'Details'), [
-    [textPair(copy.kind), detailCategory(view, entry, update, output)],
+    [textPair(copy.kind), value(kindLabel(view, memoryCategory(entry)))],
     [textPair(copy.private), entry.fixedPrivacy || privacyReason(view, entry, memoryCategory(entry), entry.body) ? alwaysPrivate()
-      : detailPrivacy(view, entry, update, output)],
+      : value(entry.privateEntry ? words(language, 'On', 'Ein') : words(language, 'Off', 'Aus'))],
   ]);
   let beforeLeave: (() => Promise<boolean>) | undefined;
   let confirmation: Promise<boolean> | undefined;

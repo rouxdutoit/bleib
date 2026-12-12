@@ -63,6 +63,13 @@ const haushalt = '(?:mit (?:meine[mnr]|unsere[mnr]) (?:partner(?:in)?|frau|mann|
 const residence = new RegExp('^(?:i (?:(?:now |currently )?live ' + household + 'in|(?:just |recently )?moved to|(?:have|[\'’]ve) (?:just |recently )?moved to)' +
   '|ich (?:(?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?' + haushalt + 'in|bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach))' +
   ' ([\\p{L}][\\p{L} -]{1,60}?)(?: gezogen)?[.!]?$', 'iu');
+// Personal places can be written under any kind, including Preferences. Match the statement, not a city list.
+const place = /^(?:(?:i (?:(?:now |currently )?(?:live|reside|am based) in|come from|commute (?:from|to)|(?:work|am working) remotely from)|i(?: am|'m) from|(?:(?:my|our) )?(?:home|hometown) is(?: in)?|where i live is|ich (?:wohne in|lebe in|komme aus|pendle? (?:aus|von|nach|zu)|arbeite (?:remote|im homeoffice) (?:in|aus|von))|(?:(?:mein|unser) )?(?:zuhause|wohnort|heimatort) ist(?: in)?)\s+\p{L})/iu;
+export function personalPlace(text: string) {
+  const content = plainQuotes(text).normalize('NFKC').trim().replace(/\s+/gu, ' ');
+  return residence.test(content) || place.test(content);
+}
+
 // A move is kept as the home it names: "I just moved to Hamburg" becomes "I live in Hamburg."
 export function homeStatement(text: string) {
   const content = plainQuotes(text).trim();

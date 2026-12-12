@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createBackup } from '../src/backup.js';
-import { parseBackup } from '../src/backup-records.js';
+import { backupVersion, parseBackup } from '../src/backup-records.js';
 import { generateIdentity, identityToRecipient } from '../src/crypto.js';
 import { Store } from '../src/store.js';
 
@@ -61,4 +61,13 @@ it('preserves history rooted in an active memory, and rejects missing or cyclic 
   expect(() => parseBackup(JSON.stringify({ ...history, entries: [
     { ...backup.entries[0], entry: { ...entry, supersededBy: olderId } }, history.entries[1],
   ] }))).toThrow('invalid bleib data');
+});
+
+it('reads legacy version 2 and identifies the version that carries draft removals', () => {
+  const legacy = { ...backup, formatVersion: 2 };
+  expect(parseBackup(JSON.stringify(legacy))).toEqual(legacy);
+  const current = { ...backup, formatVersion: backupVersion, removedBrowserReceipts: [] };
+  expect(current.formatVersion).toBe(3);
+  expect(parseBackup(JSON.stringify(current))).toEqual(current);
+  expect(() => parseBackup(JSON.stringify({ ...current, formatVersion: 4 }))).toThrow('invalid bleib data');
 });

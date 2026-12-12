@@ -1,4 +1,5 @@
 import { openShadow } from '../content-instance';
+import { overshoot } from './position';
 
 // A bleib control on an AI's page acts only when the person could see it. Page script can
 // open its own top-layer element over bleib's, draw a decoy on it and let the click fall through (pointer-events:
@@ -61,6 +62,62 @@ export function clearOfPageLayers(control: HTMLElement, host: Element) {
     }
   }
   return true;
+}
+
+const everydayAsks = new WeakMap<HTMLElement, () => boolean>();
+
+// Watch only the visible ask's lifetime. Sample again at activation, before the next animation frame can catch a move.
+export function watchEverydayAsk(card: HTMLElement, surface: HTMLElement, dwell: number, position: () => void) {
+  const add = card.querySelector<HTMLButtonElement>('.share-confirm')!;
+  let pointerReady = false;
+  card.addEventListener('pointerdown', event => {
+    if (event.isTrusted && event.composedPath().includes(add)) pointerReady = everydayAskReady(card);
+  }, true);
+  card.addEventListener('click', event => {
+    if (!event.composedPath().includes(add)) return;
+    if (!event.isTrusted || event.detail > 0 && !pointerReady || !everydayAskReady(card)) event.stopImmediatePropagation();
+    pointerReady = false;
+  }, true);
+  let place = '';
+  let since = 0;
+  function sample(reset = false) {
+    const { x, y, width, height } = card.getBoundingClientRect();
+    // On screen, not merely rendered: checkVisibility doesn't test the viewport (J66/J67 review S-1).
+    const onScreen = x >= -overshoot && y >= -overshoot && x + width <= innerWidth + overshoot &&
+      y + height <= innerHeight + overshoot;
+    const visible = width > 0 && height > 0 && onScreen && !surface.hasAttribute('data-no-room') &&
+      card.checkVisibility(shown) && document.visibilityState === 'visible';
+    const next = [x, y, width, height, visible].join();
+    const now = performance.now();
+    if (reset || next !== place) { place = next; since = now; }
+    const ready = visible && now - since >= dwell;
+    if (ready) add.removeAttribute('aria-disabled');
+    else if (!add.hasAttribute('aria-disabled')) add.setAttribute('aria-disabled', 'true');
+    return ready;
+  }
+  // The pill can reflow inside an unchanged card, for example when forced colours add a border.
+  const previewSize = new ResizeObserver(position);
+  for (const label of card.querySelectorAll('.pill-preview-label')) previewSize.observe(label);
+  const placement = new MutationObserver(() => sample(true));
+  placement.observe(surface, { attributes: true, attributeFilter: ['data-no-room'] });
+  const visibility = () => sample(true);
+  document.addEventListener('visibilitychange', visibility);
+  everydayAsks.set(card, sample);
+  sample();
+  function watch() {
+    if (card.isConnected) { sample(); requestAnimationFrame(watch); }
+    else {
+      previewSize.disconnect();
+      placement.disconnect();
+      document.removeEventListener('visibilitychange', visibility);
+    }
+  }
+  requestAnimationFrame(watch);
+}
+
+export function everydayAskReady(card: HTMLElement, settled = true) {
+  const host = hostOf(card);
+  return Boolean(host && (!settled || everydayAsks.get(card)?.()) && clearOfPageLayers(card, host));
 }
 
 // bleib's layer is the page's topmost hit at the pointer, and inside it, this control.

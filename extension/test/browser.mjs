@@ -10,14 +10,16 @@ import { setTimeout } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
+import { checkKeyedInput } from './keyed-input-journey.mjs';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, privateSettle, probe } from './private-ask-helpers.mjs';
 import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
 import { attachPopup } from './chrome-session.mjs';
+import { checkEverydayReceipts, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic offline wallet test passphrase';
@@ -34,7 +36,7 @@ let daemon;
 let owner;
 let ownerTab;
 const selected = process.argv[2];
-const firefoxOnly = selected === 'firefox' || selected === 'firefox-private';
+const firefoxOnly = ['firefox', 'firefox-private', 'firefox-default'].includes(selected);
 const suite = process.env.BLEIB_BROWSER_SUITE ?? (firefoxOnly ? 'firefox' : ['en-US', 'de-DE'].includes(selected) ? selected : 'fixture');
 let scans = 0;
 let flows = 0;
@@ -94,8 +96,11 @@ async function localWallet(locale, target) {
   await ownerTab.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(passphrase);
   await create.click();
   await skipFirstImport(ownerTab, { feedback: 'full' });
-  if (selected && ['owner', locale].includes(selected)) {
-    await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
+  await chooseManualAdding(ownerTab);
+  if (!firefoxOnly && (!selected || ['owner', locale].includes(selected))) {
+    await mkdir(join(artifacts, 'owner'), { recursive: true });
+    // An empty bleib has a single full-width empty library, not a visible detail pane.
+    await ownerTab.getByText(de ? 'Hier erscheinen deine Erinnerungen.' : 'Your memories will appear here.', { exact: true }).waitFor();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
       await ownerTab.setViewportSize({ width, height });
       await axe(ownerTab, `owner empty ${locale}`, width, color);
@@ -105,6 +110,13 @@ async function localWallet(locale, target) {
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
       await ownerTab.setViewportSize({ width, height });
       await axe(ownerTab, `owner empty with nudge dismissed ${locale}`, width, color);
+      if (width === 360) assert.ok(await ownerTab.locator('.memory-list-body .empty-state > .actions').evaluate(actions => {
+        const bounds = actions.getBoundingClientRect();
+        const controls = [...actions.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect());
+        return Math.abs(bounds.left - 16) < 1 && Math.abs(innerWidth - bounds.right - 16) < 1 &&
+          controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
+          (index === 0 || box.top >= controls[index - 1].bottom));
+      }), 'compact empty-library actions use the window gutter and are full width in reading order');
       await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-empty-${width}.png`) });
     }
   }
@@ -225,6 +237,14 @@ async function pressAction(control, color) {
   return before;
 }
 
+// Add stays dimmed (aria-disabled) until its card has held still for the settle dwell (J66); every press waits for it.
+async function settled(control) {
+  await control.waitFor();
+  for (const start = Date.now(); !await control.isEnabled(); await setTimeout(50)) {
+    assert.ok(Date.now() - start < 5000, 'Add did not settle');
+  }
+  return control;
+}
 const addAction = (page, t) => page.getByRole('button', { name: t.add, exact: true })
   .or(page.getByRole('button', { name: t.once, exact: true }));
 
@@ -309,7 +329,7 @@ const labels = {
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
       auto: 'Allow and turn on Automatic', keep: 'Keep', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
-      requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
+      requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Switch off ${name}’s memory?`, switchOff: name => `Switch Off ${name}’s Memory`, done: 'Done',
     pauseAdvice: 'Choose Pause memory. Reset deletes what Claude remembers.', imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => state === 'on' ? `${name}’s own memory is still on.` : `${name}’s memory is off.`, checkMemory: name => `Check in ${name}`,
@@ -351,7 +371,7 @@ const labels = {
 async function providerConsent(t) {
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
   const memory = await pageAt(url(fixturePaths.claude.memory));
-  const settings = await pageAt(base + '/options.html');
+  const settings = await pageAt(base + '/fixture-options.html');
   const popup = await pageAt(base + '/popup.html');
   const read = message => settings.evaluate(message => chrome.runtime.sendMessage(message), message);
   const scripts = () => settings.evaluate(() => chrome.scripting.getRegisteredContentScripts());
@@ -396,6 +416,37 @@ async function providerConsent(t) {
   for (const page of [chat, memory, settings]) await page.close();
 }
 
+async function browserOptionsRoute(t, locale) {
+  // The wallet setup already opened an owner tab. Reuse it so the route has one real window to find.
+  const existing = ownerTab;
+  await existing.goto(base + '/owner.html#your');
+  await unlockOwner(existing, t);
+  for (const page of context.pages()) {
+    if (page !== existing && page.url().startsWith(base + '/owner.html')) await page.close();
+  }
+  await existing.evaluate(() => chrome.runtime.openOptionsPage());
+  await existing.waitForURL(/\/owner\.html#settings$/u);
+  await existing.locator('.settings-form').waitFor();
+  for (let tries = 0; tries < 50 && context.pages().some(page => page.url().includes('/options.html')); tries++) await setTimeout(100);
+  assert.equal(context.pages().some(page => page.url().includes('/options.html')), false, 'the transient browser options page closes');
+  assert.equal(context.pages().filter(page => /\/owner\.html(?:#|$)/u.test(page.url())).length, 1, 'Settings reuses the open owner window');
+  for (const color of ['light', 'dark']) await screenshot(existing, locale, color, 'options', 'body');
+  await existing.setViewportSize({ width: 1280, height: 800 });
+  const zoom = factor => existing.evaluate(async factor => {
+    const tab = await chrome.tabs.getCurrent();
+    await chrome.tabs.setZoom(tab.id, factor);
+  }, factor);
+  try {
+    await zoom(2);
+    await existing.waitForFunction(() => innerWidth <= 640);
+    assert.equal(await existing.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
+      'Settings fits at 200% browser zoom');
+  } finally { await zoom(1); }
+  // Keep the harness tab distinct from the user-facing owner window in later open-place checks.
+  await existing.goto(base + '/owner.html?harness');
+  await unlockOwner(existing, t);
+}
+
 async function unlockOwner(page, t) {
   assert.ok(/^(chrome|moz)-extension:\/\/[^/]+\/owner\.html/.test(page.url()), page.url());
   const lock = page.getByRole('button', { name: t.owner.lock, exact: true });
@@ -409,7 +460,7 @@ async function unlockOwner(page, t) {
 }
 
 async function readyOptions(t) {
-  const options = await pageAt(base + '/options.html');
+  const options = await pageAt(base + '/fixture-options.html');
   await options.getByText(t.ready, { exact: true }).waitFor();
   return options;
 }
@@ -509,7 +560,7 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   } else {
     await panel.bringToFront();
     await insert.click();
-    await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
+    await chat.waitForFunction(text => window.events.some(event => event.value === text), site === 'claude' ? exact.replaceAll('\n', '\n\n') : exact);
     const [receipt] = await daemon.wallet.timeline().then(result => result.receipts);
     assert.equal(receipt.content, exact.split('\n')[0]);
     await chat.getByRole('button', { name: t.remove, exact: true }).click();
@@ -564,7 +615,7 @@ async function quietFill(t, site, width, color) {
   const add = addAction(chat, t);
   await add.waitFor();
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
-  await add.click();
+  await (await settled(add)).click();
   await chat.waitForFunction(({ field, expected }) => {
     const text = field.value ?? field.innerText;
     return /^(?:About me|Über mich): /u.test(text) && text.endsWith(expected);
@@ -572,7 +623,9 @@ async function quietFill(t, site, width, color) {
   assert.equal(await chat.locator('main').getAttribute('data-provider-memory'), 'off');
   const combined = await editor.evaluate(el => el.value ?? el.innerText);
   assert.ok(combined.endsWith(original));
-  assert.match(combined, /^(?:About me|Über mich): [^\n]{1,270}\nPlan a flight$/u);
+  // Claude's ProseMirror puts the inserted line in its own paragraph, which innerText renders with a blank line (J62).
+  assert.match(combined, site === 'claude' ? /^(?:About me|Über mich): [^\n]{1,270}\n\n?Plan a flight$/u :
+    /^(?:About me|Über mich): [^\n]{1,270}\nPlan a flight$/u);
   const [receipt] = await daemon.wallet.receipts();
   assert.ok(combined.startsWith(receipt.content));
   assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
@@ -622,12 +675,14 @@ async function saveCards(t, locale, color) {
     const words = pill?.querySelector('.private-words');
     const style = getComputedStyle(notice);
     return { label: words?.checkVisibility() ? words.textContent : '', lock: Boolean(pill?.querySelector('svg[data-symbol="lock"]')?.checkVisibility()),
-      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
+      save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter,
+      shadow: style.boxShadow, labelFits: Boolean(words && words.scrollWidth <= words.clientWidth) };
   });
+  assert.equal(shown.labelFits, true, 'the Private label is never clipped');
   assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^Sam · Partner$/u, JSON.stringify(shown));
-  assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter },
-    { lock: true, save: true, fill: color === 'light' ? 'rgb(246, 246, 246)' : 'rgb(39, 39, 39)', material: 'none', filter: 'none' },
-    'The save question uses the neutral card');
+  assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter, shadow: shown.shadow },
+    { lock: true, save: true, fill: 'rgb(222, 222, 222)', material: 'none', filter: 'none', shadow: 'none' },
+    'The save question uses the same solid neutral notice as a Private share');
   assert.ok((await (await frame.frameElement()).boundingBox()).height <= 96);
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
@@ -702,6 +757,8 @@ async function shareOffer(t, locale, color) {
   const command = (await worker.evaluate(() => chrome.commands.getAll())).find(item => item.name === 'add-details');
   if (command?.shortcut) await chat.locator('aside button[aria-keyshortcuts]:visible').first().waitFor();
   else assert.equal(await add.getAttribute('aria-keyshortcuts'), null);
+  // Add stays dimmed until the card has held still for the settle dwell (J66), for every kind of press.
+  await settled(add);
   await add.press('Enter');
   const completed = chat.getByRole('heading', { name: t.added, exact: true });
   await completed.locator('.bleib-card-mark svg.brand-mark').waitFor();
@@ -710,7 +767,7 @@ async function shareOffer(t, locale, color) {
   const [receipt] = await daemon.wallet.receipts();
   assert.match(receipt.content, /^(?:About me|Über mich): /u);
   assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
-  assert.equal(await editor.innerText(), receipt.content + '\n' + task);
+  assert.equal(await editor.innerText(), receipt.content + '\n\n' + task);
   await axe(chat, 'share added card', 360, color, 'aside');
   await completed.blur();
   await screenshot(chat, locale, color, 'added');
@@ -766,7 +823,7 @@ async function inPageAsk(t, locale) {
   await editor.pressSequentially(task);
   await ask(chat).waitFor();
   await expectPills(chat, de ? ['Gangplatz', 'Vegan'] : ['Aisle seat', 'Vegetarian'], ['airline_seat', 'eco']);
-  await addAction(chat, t).click();
+  await (await settled(addAction(chat, t))).click();
   await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
   assert.deepEqual(await editor.evaluate(node => ({ paragraphs: node.querySelectorAll('p').length, breaks: node.querySelectorAll('br').length,
     literal: node.textContent.includes('\n') })), { paragraphs: 1, breaks: 0, literal: true }, 'the fixture has ChatGPT’s real composer shape');
@@ -787,7 +844,7 @@ async function inPageAsk(t, locale) {
   await clearBox(chat);
   await editor.pressSequentially(task);
   await ask(chat).waitFor();
-  await addAction(chat, t).click();
+  await (await settled(addAction(chat, t))).click();
   await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
   // Finding 17: a removal that can't be made says so. Here the person changed bleib's line first.
   await editor.press('ControlOrMeta+Home');
@@ -949,6 +1006,8 @@ async function expectPillsAfterRender(page, t, locale) {
 
 async function automaticAndShortcut(t, locale) {
   const draft = 'Plan a weekend in Lisbon';
+  const flight = 'Plan a flight to Lisbon';
+  const de = locale !== 'en-US';
   const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
   const openAutomatic = async chat => {
     const toggle = chat.locator('.chat-tells .automatic-add-toggle');
@@ -977,7 +1036,7 @@ async function automaticAndShortcut(t, locale) {
     await sized(first, 360, 'light');
     await bleibReady(first);
     const editor = first.getByRole('textbox', { name: 'Message' });
-    await editor.pressSequentially(draft);
+    await editor.pressSequentially(flight);
     const add = addAction(first, t);
     await add.waitFor();
     assert.equal(await first.locator('.chat-add').getAttribute('data-always-add') !== null, attempt === 2);
@@ -986,9 +1045,10 @@ async function automaticAndShortcut(t, locale) {
       await sized(first, 360, 'light');
     }
     if (attempt === 2) {
+      await settled(add);
       await first.locator('.chat-add .more-menu').click();
       await first.getByRole('menuitem', { name: mode, exact: true }).click();
-    } else await add.press('Enter');
+    } else await (await settled(add)).press('Enter');
     const done = first.getByRole('heading', { name: t.added, exact: true });
     await done.waitFor();
     if (attempt === 2) {
@@ -1002,21 +1062,21 @@ async function automaticAndShortcut(t, locale) {
     }
     await first.close();
   }
-  const { id, version } = (await daemon.wallet.entries()).find(entry => entry.slot === 'food.diet');
+  const { id, version, title } = (await daemon.wallet.entries()).filter(entry => entry.slot === 'travel.seat' && !entry.supersededBy).at(-1);
   const settings = await pageAt(base + '/owner.html#ais');
   await unlockOwner(settings, t);
-  const pin = settings.getByRole('switch', { name: locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', exact: true });
+  const pin = settings.getByRole('switch', { name: title, exact: true });
   await pin.check();
   await pin.waitFor();
   await settings.waitForFunction(label => [...document.querySelectorAll('input[role="switch"]')].some(item =>
     item.getAttribute('aria-label') === label && item.checked && !item.disabled),
-    locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
+    title);
   await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'logo' }));
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   await bleibReady(next);
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
-  // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
+  // Pinning the seat makes it available outside the flight task too.
   await openAutomatic(next);
   const chips = next.locator('.chat-tells .pill-remove');
   await chips.first().waitFor();
@@ -1033,25 +1093,22 @@ async function automaticAndShortcut(t, locale) {
   // (askOfferLimit, wallet/src/browser-suggestions.ts), which the narrowest compact row holds whole; up to four Always Add
   // details arrive together, so the Added tell is where "+N" shows, under a composer narrower than 22rem, where its row
   // holds three (ChatGPT's at 360 px; the fixture's Gemini composer is set that narrow here). With the keyboard
-  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there. Train and
-  // carry-on join the two Always Add details already on (the diet, and the seat for travel tasks): Always Add's limit of four.
+  // alone the person opens the tell, reaches "+N", opens it and leaves out a detail that was hidden there.
   {
-    const de = locale !== 'en-US';
-    for (const note of de ? ['Ich reise am liebsten mit dem Zug', 'Ich reise nur mit Handgepäck'] : ['I prefer travelling by train', 'I travel with carry-on only']) {
-      const page = await capture(t, note);
-      await page.close();
+    const notes = de ? ['Ich mag scharfes Essen.', 'Ich mag grünen Tee.', 'Ich mag dunkle Schokolade.']
+      : ['I like spicy food.', 'I prefer green tea.', 'I like dark chocolate.'];
+    const extra = [];
+    for (const body of notes) {
+      const item = await owner({ action: 'new-memory', body, kind: 'preferences', sensitive: false, category: 'food' });
+      const entry = await daemon.wallet.entry(item.id);
+      extra.push(entry);
+      await daemon.wallet.setAlwaysAdd(entry.id, entry.version, true);
     }
-    const extra = async () => {
-      const entries = await daemon.wallet.entries();
-      return ['travel.transport', 'travel.luggage'].map(slot => entries.filter(entry => entry.slot === slot && !entry.supersededBy).at(-1))
-        .filter(Boolean);
-    };
-    for (const { id, version } of await extra()) await daemon.wallet.setAlwaysAdd(id, version, true);
     const keys = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(keys, 360, 'light');
     await keys.addStyleTag({ content: '.composer-dock rich-textarea { inline-size: 20rem; max-inline-size: 20rem; }' });
     const field = keys.getByRole('textbox', { name: 'Message' });
-    await field.pressSequentially(draft);
+    await field.pressSequentially(flight);
     await openAutomatic(keys);
     const tell = keys.locator('.chat-tells .automatic-add-notice');
     const more = tell.locator('.compact-more:not([hidden]) > details > summary');
@@ -1094,10 +1151,9 @@ async function automaticAndShortcut(t, locale) {
       names.filter(name => name !== left).sort());
     const after = await field.innerText();
     assert.notEqual(after, before, 'leaving out the hidden detail left the draft as it was');
-    assert.ok(after.endsWith(draft), after);
+    assert.ok(after.endsWith(flight), after);
     await keys.close();
-    // Gone again, so the travel draft below meets only the two Always Add details it had before.
-    for (const { id, version } of await extra()) await owner({ action: 'delete', id, version });
+    for (const { id, version } of extra) await owner({ action: 'delete', id, version });
   }
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   await bleibReady(mixed);
@@ -1105,10 +1161,11 @@ async function automaticAndShortcut(t, locale) {
   await mixedDraft.pressSequentially(draft);
   await openAutomatic(mixed);
   await mixed.locator('.chat-tells .pill-remove').first().waitFor();
-  assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
+  await addAction(mixed, t).waitFor(); // The dietary detail still needs Add.
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^(?:About me|Über mich): .+[.!?] .+[.!?]$/u);
+  assert.match(lines[0], /^(?:About me|Über mich): .*?(?:aisle|Gangplatz)/iu);
+  assert.doesNotMatch(lines[0], /vegetari|vegan/iu);
   assert.equal(lines[1], draft);
   const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');
@@ -1131,6 +1188,8 @@ async function automaticAndShortcut(t, locale) {
   const address = shortcut.url();
   await shortcut.getByRole('textbox', { name: 'Message' }).pressSequentially(draft);
   assert.equal(await addAction(shortcut, t).count(), 0);
+  // The shortcut acts only once the ask has held still for the settle dwell (J66).
+  await shortcut.locator('.chat-add .share-confirm:not([aria-disabled])').waitFor({ state: 'attached' });
   // Playwright sends keys to the page, so use the extension's own tab message for browser chrome commands.
   const registered = await worker.evaluate(() => chrome.commands.getAll());
   assert.ok(registered.some(command => command.name === 'add-details'));
@@ -1142,7 +1201,7 @@ async function automaticAndShortcut(t, locale) {
     const text = document.querySelector('[role="textbox"]')?.innerText ?? '';
     return /^(?:About me|Über mich): /u.test(text) && text.endsWith(task);
   }, draft);
-  assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, false);
+  assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, true);
   await shortcut.close();
   flows += 4;
 }
@@ -1206,7 +1265,7 @@ async function failedReceipt(t) {
   });
   try {
     await editor.pressSequentially('Plan a weekend in Lisbon');
-    await addAction(chat, t).click();
+    await (await settled(addAction(chat, t))).click();
     await chat.getByLabel('bleib notifications').getByText('bleib couldn’t do that. Try again.', { exact: true }).waitFor();
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     assert.equal((await daemon.wallet.ownerStatus()).unlocked, false);
@@ -1409,7 +1468,7 @@ async function memoryGuideEdges(t) {
   await unseen.close();
   // J39 second review: with bleib paused on ChatGPT, Switch It Off from bleib still tells the person it couldn't.
   const enable = enabled => panel.evaluate(enabled => chrome.runtime.sendMessage({ action: 'enable', site: 'chatgpt', enabled }), enabled);
-  const panel = await pageAt(base + '/options.html');
+  const panel = await pageAt(base + '/fixture-options.html');
   assert.equal((await enable(false)).state, 'updated');
   const paused = await pageAt(url(fixturePaths.chatgpt.chat));
   await sized(paused, 360, 'light');
@@ -1465,7 +1524,7 @@ async function withdrawDuringFill(t, options) {
       return globalThis.realTabsSend(...args);
     };
   });
-  const pressed = add.click();
+  const pressed = (await settled(add)).click();
   try {
     for (let count = 0; count < 50 && !await worker.evaluate(() => globalThis.releaseWaiting); count++) await setTimeout(50);
     assert.equal(await worker.evaluate(() => globalThis.releaseWaiting), true);
@@ -1585,17 +1644,39 @@ async function importExport(t, locale, site, width, color, opener) {
     // An everyday memory came in, so the sheet becomes the reveal (founder, 28 Nov): what ChatGPT kept, counted and listed,
     // the private one waiting below, Not Now leading and the one primary opening ChatGPT's Memory settings.
     await modal.getByRole('heading', { name: de ? `Das hat ${name} über dich gespeichert.` : `This is what ${name} kept about you.`, exact: true }).waitFor();
-    assert.equal(await modal.locator('.sheet-description-row > p').textContent(), de ? '1 Erinnerung' : '1 memory');
+    assert.equal(await modal.locator('.reveal-figure').textContent(), '1');
+    assert.equal(await modal.locator('.sheet-description-row > p').textContent(), de ? 'Erinnerung' : 'memory');
+    assert.equal(await modal.locator('.sheet-accessible-description').textContent(), de ? '1 Erinnerung' : '1 memory');
     assert.deepEqual(await modal.locator('.import-reveal-row > .cell-copy').allTextContents(), ['I like tea.']);
     assert.deepEqual(await modal.locator('.sheet-actions > *').allTextContents(),
       de ? [`Gedächtnis von ${name} anlassen`, `Gedächtnis von ${name} ausschalten`] : [`Leave ${name}’s Memory On`, `Switch Off ${name}’s Memory`]);
     // One tap: bleib switches the memory off itself, so the primary is a button, not a link to the settings.
     assert.equal(await modal.locator('.sheet-actions > button.primary').count(), 1);
     assert.equal(await modal.locator('.import-summary').count(), 0);
+    if (de) {
+      await sized(page, 360, 'light');
+      const buttons = await modal.locator('.sheet-actions > button').evaluateAll(nodes => nodes.map(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const style = getComputedStyle(node);
+        return { height: node.getBoundingClientRect().height, lines: range.getClientRects().length,
+          fits: range.getBoundingClientRect().width <= node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + .5 };
+      }));
+      assert.equal(buttons.length, 2);
+      assert.ok(Math.abs(buttons[0].height - buttons[1].height) < 1 && buttons.every(item => item.lines === 1 && item.fits),
+        `German compact import actions must fit on one line at equal height: ${JSON.stringify(buttons)}`);
+    }
   } else {
     // Nothing everyday came in: the summary, the memory guide, and Done leading the switch-off.
     await modal.getByRole('heading', { name: t.guide(name) }).waitFor();
-    assert.equal(await modal.locator('.import-summary').count(), 1);
+    assert.equal(await modal.locator('.import-summary').count(), 2);
+    assert.equal(await modal.locator('.import-summary .pill').count(), 0, 'a zero-count import has no zero pill');
+    assert.doesNotMatch(await modal.locator('.import-summary').first().innerText(), /\b0\b/u, 'zero-count clauses are omitted');
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const fills = await modal.locator('.import-summary').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+      assert.equal(new Set(fills).size, 1, 'the summary and guide share one notice material');
+    }
     // The import is done, so the sheet's footer keeps one Done (blueprint 15).
     await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
     assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done', de ? `Gedächtnis von ${name} ausschalten` : `Switch Off ${name}’s Memory`]);
@@ -1704,21 +1785,46 @@ async function ownerScreens(t, locale, options) {
   const photo = async name => {
     const viewport = page.viewportSize();
     const newState = /^(?:memory-(?!detail$|search$)|learned-default$|duplicate-review$)/u.test(name);
-    const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360 : !newState || width !== 360);
+    const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360
+      : ['memory-collapsed-long', 'memory-no-results', 'duplicate-review'].includes(name) || !newState || width !== 360);
     for (const [width] of sizes) for (const color of ['light', 'dark']) {
-      await axe(page, `owner ${name} ${locale}`, width, color);
-      await page.evaluate(() => {
+      // A resize retains the desktop selection. Open a fresh compact view to capture the initial list instead.
+      const fresh = name === 'memories' && width === 360 ? await context.newPage() : undefined;
+      const target = fresh ?? page;
+      if (fresh) {
+        await fresh.setViewportSize({ width, height: 800 });
+        await fresh.goto(base + '/owner.html#your');
+        await unlockOwner(fresh, t);
+        await fresh.locator('.memory-row').first().waitFor();
+        assert.equal(await fresh.locator('.split-list').isVisible(), true, 'a fresh compact library opens on the list');
+        assert.equal(await fresh.locator('.split-detail').isVisible(), false, 'a fresh compact library does not open a detail');
+      }
+      await axe(target, `owner ${name} ${locale}`, width, color);
+      if (width === 360 && await target.locator('.settings-form:not([data-settings-pane="overview"])').count()) {
+        assert.ok(await target.locator('.owner-window > .workspace').evaluate(node => node.getBoundingClientRect().bottom >= innerHeight),
+          'a compact Settings pane fills the window');
+        assert.ok(await target.locator('.settings-form .text-rows .owner-cell').evaluateAll(rows => rows.every(row => {
+          const label = row.querySelector(':scope > .cell-copy');
+          const control = row.querySelector(':scope > button, :scope > .action, :scope > select, :scope > .menu-anchor');
+          if (!label || !control) return true;
+          const a = label.getBoundingClientRect();
+          const b = control.getBoundingClientRect();
+          return b.top >= a.bottom - 0.5 && b.width >= a.width - 1;
+        })), 'compact Settings controls stack below their labels');
+      }
+      await target.evaluate(() => {
         const active = document.activeElement;
         if (active instanceof HTMLElement && !active.closest('.menu-items, dialog[open]')) active.blur();
       });
-      await page.mouse.move(0, 0);
-      await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
+      await target.mouse.move(0, 0);
+      await target.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
       if (name === 'sharing' || name === 'delete') {
         const card = await page.getByRole('alertdialog').screenshot({
           path: join(ownerDir, `${locale}-${color}-${name}-card-${width}.png`),
         });
         if (width === 1280) await writeFile(join(ownerDir, `${locale}-${color}-${name}-card.png`), card);
       }
+      await fresh?.close();
     }
     if (viewport) await page.setViewportSize(viewport);
   };
@@ -1840,7 +1946,26 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await page.locator('.split-list').isVisible(), false);
   await photo('memory-collapsed');
   await sized(page, 360, 'light');
-  await page.locator('.split-back').click();
+  const detailTitle = page.locator('.memory-detail-heading h2');
+  const originalTitle = await detailTitle.textContent();
+  await detailTitle.evaluate((node, text) => { node.textContent = text; }, de
+    ? 'Ich trinke morgens gern grünen Tee mit meiner Familie.' : 'I enjoy green tea with my family every morning.');
+  assert.ok(await page.locator('.memory-detail-heading').evaluate(row => {
+    const title = row.querySelector('h2');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const lines = [...range.getClientRects()];
+    const icon = row.querySelector('svg').getBoundingClientRect();
+    return lines.length > 1 && icon.top < lines[0].bottom && icon.bottom <= lines[1].top + 1;
+  }), 'the category glyph aligns with the first line of a long title');
+  await photo('memory-collapsed-long');
+  await detailTitle.evaluate((node, text) => { node.textContent = text; }, originalTitle);
+  const backToList = page.locator('.owner-toolbar .split-back:visible');
+  assert.deepEqual(await backToList.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [box.width, box.height, node.nextElementSibling?.tagName];
+  }), [32, 32, 'H1'], 'compact Back precedes the title in the shared toolbar');
+  await backToList.click();
   await page.locator('.split-list').waitFor();
 
   await sized(page, 1280, 'light');
@@ -1873,6 +1998,14 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await chocolate().click();
   await duplicate.waitFor();
   assert.equal(await duplicate.locator('h2').first().textContent(), de ? 'Doppelte Erinnerungen' : 'Duplicate memories');
+  await sized(page, 360, 'light');
+  assert.ok(await duplicate.locator('.actions').evaluate(actions => {
+    const bounds = actions.getBoundingClientRect();
+    const controls = [...actions.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect());
+    return controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
+      (index === 0 || box.top >= controls[index - 1].bottom));
+  }), 'compact Review actions are full width in reading order');
+  await sized(page, 1280, 'light');
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? '2 Objekte zusammenführen' : 'Merge 2 Items', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
@@ -1890,11 +2023,18 @@ async function ownerAssistances(page, t, photo, nav, de) {
 }
 
 async function ownerReceipts(page, t, photo, nav, de) {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await nav(t.owner.receipts).click();
   const inspector = page.locator('.activity-inspector');
   // Drafts never sent fold under Not Sent below what reached an AI (0.9.11 P2), so the receipt with an exact text is
   // found by what it shared, not by its place.
   const listed = inspector.locator('.split-list .memory-choice').filter({ hasNotText: /Nothing shared|Nichts geteilt/u }).first();
+  await listed.waitFor();
+  // Capture the overview on its own in a compact window before opening a receipt.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole('button', { name: de ? 'Zurück zu den Belegen' : 'Back to receipts', exact: true }).click();
+  await photo('activity-overview');
+  await page.setViewportSize({ width: 1280, height: 800 });
   await listed.click();
   const summary = de ? 'Genauer Wortlaut' : 'Exact text';
   const exact = inspector.locator('.split-detail .receipt-disclosure').filter({ has: page.locator('summary').filter({ hasText: summary }) });
@@ -1932,15 +2072,26 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.locator('.review-split .memory-choice').first().waitFor();
   await photo('review');
   await nav(t.owner.requests).click();
+  const request = page.locator('.review-split .split-detail .request-card');
+  assert.ok(await request.evaluate(card => {
+    const pane = card.parentElement;
+    return Math.abs(card.getBoundingClientRect().left - pane.getBoundingClientRect().left - parseFloat(getComputedStyle(pane).paddingLeft)) < 1;
+  }), 'sharing requests start at the Review detail inset');
+  assert.equal(await request.locator('.actions > button').first().evaluate(node => node.getBoundingClientRect().height), 36,
+    'Review actions use the standard capsule height');
+  await photo('review-request');
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
+  assert.equal(await approval.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not Now', exact: true }).evaluate(node => node === document.activeElement), true,
+    'the safe answer holds initial focus');
+  assert.equal(await disclosure.locator('.chevron').count(), 1, 'the sharing disclosure uses the shared chevron');
   assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
+  await photo('sharing');
   await disclosure.press('Enter');
   await disclosure.press('Enter');
   assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'lock');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
-  await photo('sharing');
   const health = approval.locator('.approval-kind[data-privacy="health"]');
   assert.equal(await health.locator('svg').getAttribute('data-symbol'), 'lock');
   for (const colorScheme of ['light', 'dark']) {
@@ -1948,7 +2099,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     assert.deepEqual(await health.evaluate(node => {
       const style = getComputedStyle(node);
       return [style.backgroundColor, style.color];
-    }), ['rgb(222, 222, 222)', 'rgb(37, 37, 37)']);
+    }), colorScheme === 'light' ? ['rgb(243, 243, 243)', 'rgb(37, 37, 37)'] : ['rgb(36, 36, 36)', 'rgb(244, 243, 241)']);
   }
   await axe(page, 'owner sharing alert', 360, 'light');
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
@@ -1960,6 +2111,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();
   const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
   await aiRow.waitFor();
+  const aiGroups = page.locator('[data-settings-pane="ais"] > .grouped-list');
+  assert.equal(await aiGroups.first().locator('.group-footer').count(), 2, 'the privacy notes have their own spacing');
+  assert.ok(await aiGroups.evaluateAll(groups => {
+    const visible = groups.filter(group => group.checkVisibility());
+    return visible.slice(1).every((group, index) => group.getBoundingClientRect().top - visible[index].getBoundingClientRect().bottom >= 15.5);
+  }), 'AI groups keep the shared gap');
   const browserSwitch = options.getByRole('switch', { name: 'Gemini', exact: true });
   await browserSwitch.uncheck();
   await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();
@@ -2040,18 +2197,21 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await sized(page, 1280, 'light');
   await page.locator('.status-banner .pill-remove').press('Enter');
   await editedRow.waitFor();
-  // Private and the category change right in the record: select, then flip (journey loop 4 P2-12).
+  // The record is read-only; the Private switch remains available in Edit.
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   await tea.click();
   const teaEntry = async () => (await daemon.wallet.entries()).find(item => item.title === 'I like tea.');
   assert.equal(Boolean((await teaEntry()).sensitive), false);
-  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
-  for (let tries = 0; tries < 50 && !(await teaEntry())?.sensitive; tries++) await setTimeout(100);
-  assert.equal((await teaEntry()).sensitive, true, 'the detail pane’s Private switch marks the memory Private');
-  await detail.getByRole('switch', { name: /^(?:Private|Privat)$/u }).waitFor({ state: 'attached' });
-  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
-  for (let tries = 0; tries < 50 && (await teaEntry())?.sensitive; tries++) await setTimeout(100);
-  assert.equal((await teaEntry()).sensitive, false);
+  assert.equal(await detail.getByRole('switch', { name: /^(?:Private|Privat)$/u }).count(), 0);
+  assert.equal(await detail.locator('.grouped-list .menu-trigger').count(), 0, 'read values are not controls');
+  for (const isPrivate of [true, false]) {
+    await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
+    await editor.getByRole('switch', { name: /^(?:Private|Privat)$/u }).click();
+    await editor.getByRole('button', { name: /^(?:Done|Fertig)$/u }).click();
+    await editor.waitFor({ state: 'detached' });
+    for (let tries = 0; tries < 50 && Boolean((await teaEntry())?.sensitive) !== isPrivate; tries++) await setTimeout(100);
+    assert.equal(Boolean((await teaEntry()).sensitive), isPrivate, 'Edit saves the Private choice');
+  }
 }
 
 async function newMemoryKeyboard(page, pressFocused) {
@@ -2135,6 +2295,13 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
     ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   await photo('language-menu');
   await page.keyboard.press('ArrowDown');
+  const keyboardChoice = page.locator('.language-menu .menu-items button:focus-visible');
+  const keyboardPaint = await keyboardChoice.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { fill: style.backgroundColor, outline: style.outlineStyle, shadow: style.boxShadow };
+  });
+  assert.notEqual(keyboardPaint.fill, 'rgba(0, 0, 0, 0)', 'keyboard focus highlights the menu item');
+  assert.deepEqual([keyboardPaint.outline, keyboardPaint.shadow], ['none', 'none'], 'keyboard focus has no heavy border');
   await photo('language-menu-keyboard');
   await page.getByRole('menuitemradio', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
   await page.waitForFunction(language => document.documentElement.lang === language, alternate);
@@ -2275,7 +2442,7 @@ function firefoxOwner(driver) {
         const url = new URL(href);
         const value = url.protocol === 'moz-extension:' && url.pathname === path && url.searchParams.get('fixture');
         if (!value) continue;
-        if (path === '/options.html' && match(value)) return value;
+        if (path === '/fixture-options.html' && match(value)) return value;
         if (path === '/owner.html') {
           const result = JSON.parse(value);
           if (result.error) throw new Error(`Firefox owner fixture: ${result.error}`);
@@ -2306,10 +2473,19 @@ async function firefoxMemoryKeyboard(driver, owner) {
     }
     throw new Error('Firefox keyboard Edit fixture could not find ' + selector);
   };
-  await driver.call('WebDriver:ElementClick', { id: await find('.memory-choice') });
+  const act = async (method, selector, text) => {
+    for (let attempt = 0; ; attempt++) {
+      const id = await find(selector);
+      try { return await driver.call(method, { id, ...(text !== undefined && { text }) }); }
+      catch (error) {
+        // The owner renders as its asynchronous memory index settles. Reacquire only a detached control.
+        if (attempt === 2 || !/element.*is stale/iu.test(error.message)) throw error;
+      }
+    }
+  };
+  await act('WebDriver:ElementClick', '.memory-choice');
   for (const [label, key] of [['Enter', '\uE007'], ['Space', ' ']]) {
-    const edit = await find('.memory-detail-toolbar button:not(.split-back)');
-    await driver.call('WebDriver:ElementSendKeys', { id: edit, text: key });
+    await act('WebDriver:ElementSendKeys', '.memory-detail-toolbar button:not(.split-back)', key);
     const field = await find('dialog.memory-edit-sheet[open] textarea');
     const { value } = await driver.call('WebDriver:GetElementProperty', { id: field, name: 'value' });
     assert.equal(value, stored, `Firefox toolbar Edit with ${label} must preserve the stored memory text`);
@@ -2322,7 +2498,7 @@ async function firefoxMemoryKeyboard(driver, owner) {
 }
 
 // Firefox presents Private Save and Private Share in an extension-owned window.
-async function firefoxPrivateAsk(t, driver) {
+async function firefoxPrivateAsk(t, driver, readReceipt) {
   const handles = () => driver.call('WebDriver:GetWindowHandles');
   const key = value => driver.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'private-ask', actions: [
     { type: 'keyDown', value }, { type: 'keyUp', value },
@@ -2373,24 +2549,25 @@ async function firefoxPrivateAsk(t, driver) {
   await told.close();
 
   const task = 'Plan a hike for this weekend.';
-  async function offer(query) {
-    const chat = await pageAt(url(fixturePaths.chatgpt.chat + query));
+  async function offer(site, query) {
+    const chat = await pageAt(url(fixturePaths[site].chat + query));
     await bleibReady(chat);
     const editor = chat.getByRole('textbox', { name: 'Message' });
     const ask = await openAsk(chat, () => editor.pressSequentially(task));
-    assert.equal((await driver.call('WebDriver:GetElementText', { id: await find('.private-title') })).value, 'Share with ChatGPT?');
+    assert.equal((await driver.call('WebDriver:GetElementText', { id: await find('.private-title') })).value, `Share with ${providerNames[site]}?`);
     assert.deepEqual(await chat.evaluate(probe, 'asthma'), { dom: false, find: false, framed: false, titled: false });
     assert.equal(await editor.innerText(), task);
     return { chat, editor, ask };
   }
 
-  const dismissed = await offer('?firefoxPrivateDismiss');
+  const dismissed = await offer('chatgpt', '?firefoxPrivateDismiss');
   await key('\uE00C');
   await closed(dismissed.ask);
   assert.equal(await dismissed.editor.innerText(), task);
   await dismissed.chat.close();
 
-  const approved = await offer('?firefoxPrivateShare');
+  const previous = (await readReceipt())?.receipt_id;
+  const approved = await offer('claude', receiptQuery);
   const share = await find('.private-share');
   await key('\uE004');
   const { value: active } = await driver.call('WebDriver:GetActiveElement');
@@ -2398,9 +2575,42 @@ async function firefoxPrivateAsk(t, driver) {
   await setTimeout(privateSettle + 100);
   await key(' ');
   await closed(approved.ask);
-  assert.match(await approved.editor.innerText(), /asthma/iu);
+  await confirmedSend(approved.chat, 'claude', task, 'I have asthma.', previous, readReceipt);
   await approved.chat.close();
-  console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window.');
+  console.log('Firefox passed Private Save, dismiss and keyboard Share in bleib’s window. The Claude Share receipt was confirmed after Enter.');
+}
+
+async function firefoxAutomaticDefault(t, driver, owner) {
+  const change = async mode => {
+    await owner.statuses('/owner.html', result => 'latestReceipt' in result);
+    const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+    await driver.call('WebDriver:Navigate', { url: new URL('?adding=' + mode, href).href });
+    return owner.statuses('/owner.html', result => result.addingMode === mode && 'latestReceipt' in result);
+  };
+  const before = await change('default');
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?automatic-default'));
+  try {
+    await bleibReady(chat);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('Plan a flight to Lisbon');
+    await chat.waitForFunction(() => document.querySelector('[role="textbox"]').innerText.includes('I prefer aisle seats'));
+    const after = await owner.statuses('/owner.html', result => result.receipts === before.receipts + 1 &&
+      result.latestReceipt?.insertion === 'unsent');
+    assert.equal(after.latestReceipt.mode, 'automatic');
+    assert.equal(await chat.locator('.chat-add').count(), 0);
+    await editor.press('Control+a');
+    await editor.press('Delete');
+    const removed = await owner.statuses('/owner.html', result => result.latestReceipt?.insertion === 'removed');
+    assert.equal(removed.latestReceipt.receipt_id, after.latestReceipt.receipt_id);
+    assert.equal((await editor.innerText()).trim(), '');
+    await chat.locator('.automatic-add-toggle').waitFor({ state: 'hidden' });
+  } finally { await chat.close(); }
+
+  const readReceipt = async () => (await owner.statuses('/owner.html', result => 'latestReceipt' in result)).latestReceipt;
+  try {
+    await firefoxPrivateAsk(t, driver, readReceipt);
+    console.log('Firefox shipped default passed automatic insertion, removal, and Private approval.');
+  } finally { await change('manual'); }
 }
 
 async function firefoxFixtures() {
@@ -2423,7 +2633,7 @@ async function firefoxFixtures() {
   for (const name of ['owner', 'options']) {
     await cp(join(dir, `test/firefox-${name}-fixture.js`), join(addon, 'fixture-' + name + '.js'));
     if (name === 'owner') await appendFile(join(addon, name + '.html'), '<script defer src="axe.js"></script>\n');
-    await appendFile(join(addon, name + '.html'), `<script defer src="fixture-${name}.js"></script>\n`);
+    await appendFile(join(addon, name === 'owner' ? 'owner.html' : 'fixture-options.html'), `<script defer src="fixture-${name}.js"></script>\n`);
   }
   const profile = join(temp, 'firefox-owner');
   const loaded = await launchFirefox(profile, addon, { env: { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
@@ -2436,7 +2646,7 @@ async function firefoxFixtures() {
   try {
     const first = await owner.statuses('/owner.html', result => result.ready);
     scans += first.scans;
-    await owner.statuses('/options.html', status => status === 'consent_granted');
+    await owner.statuses('/fixture-options.html', status => status === 'consent_granted');
     const { value: optionsUrl } = await loaded.driver.call('WebDriver:GetCurrentURL');
     switchFixture = new URL('/fixture-switch.html', optionsUrl);
     const site = await context.newPage();
@@ -2455,30 +2665,38 @@ async function firefoxFixtures() {
     await sendDraft(captured);
     assert.equal(await captured.locator('.chat-saved').count(), 0);
     await owner.statuses('/owner.html', result => result.entries === 1);
-    const chat = await pageAt(url(fixturePaths.claude.chat));
+    if (selected === 'firefox-default') {
+      await captured.close();
+      await firefoxAutomaticDefault(t, loaded.driver, owner);
+      return;
+    }
+    const readReceipt = async () => (await owner.statuses('/owner.html', result => 'latestReceipt' in result)).latestReceipt;
+    const chat = await pageAt(url(fixturePaths.claude.chat + receiptQuery));
     await bleibReady(chat);
-    const editor = chat.getByRole('textbox', { name: 'Message' });
-    await editor.pressSequentially('Plan a weekend in Lisbon');
-    await chat.bringToFront();
-    await addAction(chat, t).click();
-    await chat.getByRole('heading', { name: t.added, exact: true }).waitFor().catch(async error => {
-      throw new Error(`Firefox share: ${await chat.locator('aside.quiet').innerText()} | ${await editor.innerText()} | ${JSON.stringify(await chat.evaluate(() => window.events.slice(-4)))}`, { cause: error });
-    });
-    assert.match(await editor.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
+    await confirmedUndo(chat, 'Plan a weekend in Lisbon', readReceipt);
     const receipt = await owner.statuses('/owner.html', result => result.receipts === 1);
     assert.match(receipt.head, /^[a-f0-9]{64}$/u);
-    await chat.locator('.chat-tells .pill-remove').click();
-    assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     await chat.close();
     await captured.close();
     if (selected !== 'firefox-private') {
+      await checkEverydayReceipts(async (site, query) => {
+        const page = await pageAt(url(fixturePaths[site].chat + query));
+        await bleibReady(page);
+        return page;
+      }, readReceipt, 'Plan a weekend in Lisbon', 'I prefer aisle seats.');
+      console.log('Firefox receipt journeys passed Claude Add, later typing, Undo and page rewrite, plus ChatGPT and Gemini sends.');
       await owner.statuses('/owner.html', result => result.entries === 1);
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
-    await firefoxPrivateAsk(t, loaded.driver);
+    if (selected === 'firefox-private') await firefoxPrivateAsk(t, loaded.driver, readReceipt);
+    else await firefoxAutomaticDefault(t, loaded.driver, owner);
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {
+    const settings = page.url();
+    // Authorize the same tab from its chat. The old settings document can still ask for its one-use flag.
+    await page.bringToFront();
+    await page.goto(url(fixturePaths[site].chat));
     switchFixture.search = new URLSearchParams({ site }).toString();
     await page.evaluate(href => {
       const frame = document.createElement('iframe');
@@ -2490,7 +2708,7 @@ async function firefoxFixtures() {
     const ready = page.frameLocator('#fixture-switch').locator('[data-result]');
     await ready.waitFor({ state: 'attached' });
     assert.equal(await ready.getAttribute('data-result'), 'authorized');
-    await page.reload();
+    await page.goto(settings);
   };
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {
@@ -2502,6 +2720,12 @@ async function firefoxFixtures() {
     }
     await paused(t, width, color);
   }
+  const keyed = await checkKeyedInput(async (site, query) => {
+    const page = await pageAt(url(fixturePaths[site].chat + query));
+    await bleibReady(page);
+    return page;
+  });
+  console.log(keyed.map(label => 'Firefox keyed input: ' + label).join('\n'));
   await context.close();
   context = undefined;
   console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 1 installation marker check, 28 provider surface checks and ${scans - before} axe scans and ${desktopChecksPassed()} desktop design checks.`);
@@ -2513,6 +2737,7 @@ try {
     // `chromium` runs both languages' full Chromium matrix without the Firefox part (`firefox` runs that alone).
     if (selected && !['owner', 'automatic', 'composer', 'chromium', locale].includes(selected)) continue;
     await launch(locale);
+    await browserOptionsRoute(t, locale);
     await providerConsent(t);
     flows++;
     const options = await readyOptions(t);
@@ -2542,6 +2767,8 @@ try {
     }
     const popup = await pageAt(base + '/popup.html');
     await popup.getByRole('button', { name: t.open }).waitFor();
+    assert.ok(await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).isVisible(),
+      'the access row remains in the popup');
     for (const site of Object.keys(fixturePaths)) {
       const guide = options.getByRole('heading', { name: t.guide(providerNames[site]) }).locator('..');
       const link = new URL(await guide.getByRole('link').getAttribute('href'));
@@ -2569,8 +2796,13 @@ try {
         return result;
       }));
       await screenshot(popup, locale, color, 'popup', 'body');
-      await screenshot(options, locale, color, 'options', 'body');
     }
+    await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true }).click();
+    const popupBack = popup.getByRole('button', { name: locale === 'de-DE' ? 'Zurück' : 'Back', exact: true });
+    await popupBack.waitFor();
+    assert.equal(await popupBack.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)', 'popup Back is quiet');
+    for (const color of ['light', 'dark']) await screenshot(popup, locale, color, 'popup-site-access', 'body');
+    await popupBack.click();
     await memoryGuideEdges(t);
     await providerDesignMatrix(t, locale);
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);

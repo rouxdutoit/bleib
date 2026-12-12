@@ -123,7 +123,7 @@ function memoryArea(initial = {}) {
 test('L4: "Not on this site" and "Don\'t suggest this kind" persist, list newest first and undo', async () => {
   const prefs = await bundle('ask-preferences');
   const area = memoryArea();
-  assert.deepEqual(await prefs.loadAskPreferences(area), { hosts: [], kinds: [], tabAdds: true });
+  assert.deepEqual(await prefs.loadAskPreferences(area), { hosts: [], kinds: [], tabAdds: true, askBeforeAdding: false });
   await prefs.changeAskPreferences({ type: 'not-on-site', site: 'claude' }, area, 1);
   await prefs.changeAskPreferences({ type: 'not-this-kind', kind: 'food' }, area, 2);
   await prefs.changeAskPreferences({ type: 'not-on-site', site: 'claude' }, area, 3);
@@ -135,12 +135,14 @@ test('L4: "Not on this site" and "Don\'t suggest this kind" persist, list newest
   const list = prefs.askExclusions(stored);
   assert.deepEqual(list.map(item => [item.type, item.id]), [['site', 'claude.ai'], ['kind', 'food']]);
   for (const item of list) await prefs.changeAskPreferences(item.undo, area, 5);
-  assert.deepEqual(await prefs.loadAskPreferences(area), { hosts: [], kinds: [], tabAdds: true });
+  assert.deepEqual(await prefs.loadAskPreferences(area), { hosts: [], kinds: [], tabAdds: true, askBeforeAdding: false });
   await prefs.changeAskPreferences({ type: 'tab-adds', enabled: false }, area);
   assert.equal((await prefs.loadAskPreferences(area)).tabAdds, false);
+  await prefs.changeAskPreferences({ type: 'ask-before-adding', enabled: true }, area);
+  assert.equal((await prefs.loadAskPreferences(area)).askBeforeAdding, true);
   // Damaged or foreign stored values fall back instead of silencing bleib somewhere unexpected.
   assert.deepEqual(prefs.readAskPreferences({ hosts: [{ host: 'evil.example', site: 'claude' }, 'x'], kinds: [{ kind: 'nope' }], tabAdds: 'no' }),
-    { hosts: [], kinds: [], tabAdds: true });
+    { hosts: [], kinds: [], tabAdds: true, askBeforeAdding: false });
   assert.equal(prefs.parseAskPreferenceChange({ type: 'restore-site', host: 'evil.example' }), undefined);
   assert.deepEqual(prefs.parseAskPreferenceChange({ type: 'restore-kind', kind: 'travel' }), { type: 'restore-kind', kind: 'travel' });
 });
@@ -154,7 +156,7 @@ test('L4: excluded kinds leave the ask, automatic additions included, and an emp
     { index: 3, privateDetail: true },
   ] };
   assert.deepEqual(offer.pills.map(prefs.pillCategory), ['food', 'travel', 'preferences', undefined]);
-  const none = { hosts: [], kinds: [], tabAdds: true };
+  const none = { hosts: [], kinds: [], tabAdds: true, askBeforeAdding: false };
   assert.equal(prefs.withoutExcludedKinds(offer, none), offer);
   const noFood = prefs.withoutExcludedKinds(offer, { ...none, kinds: [{ kind: 'food', at: 1 }] });
   assert.deepEqual(noFood.pills.map(pill => pill.index), [1, 2, 3], 'private details keep asking');
@@ -187,6 +189,13 @@ test('L4: the ask may exclude or undo only its own site, and Settings sees the s
   await prefs.askExclusionFromChat('claude', site.value.undo);
   settings = await prefs.askPreferenceReply({ action: 'ask-preference-change', change: { type: 'restore-kind', kind: 'travel' } });
   assert.deepEqual(settings.value.exclusions, []);
+  const askOn = { type: 'ask-before-adding', enabled: true };
+  const askOff = { ...askOn, enabled: false };
+  assert.equal((await prefs.askExclusionFromChat('claude', askOn)).state, 'updated');
+  assert.equal((await prefs.askExclusionFromChat('claude', askOff)).state, 'invalid');
+  assert.equal((await prefs.askPreferenceReply({ action: 'ask-preference-change', change: askOff }, false)).state, 'invalid');
+  assert.equal((await prefs.askPreferenceReply({ action: 'ask-preferences' })).value.askBeforeAdding, true);
+  assert.equal((await prefs.askPreferenceReply({ action: 'ask-preference-change', change: askOff })).value.askBeforeAdding, false);
   assert.deepEqual(await prefs.askPreferenceReply({ action: 'ask-preference-change', change: { type: 'tab-adds' } }), { state: 'invalid' });
 });
 

@@ -28,11 +28,11 @@ export function describeDialog(shell: HTMLDialogElement, text: string) {
   description.hidden = !text;
 }
 
-type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string | string[];
+type SheetStep = { title: string; description: string; descriptionLabel?: string; accessory?: HTMLElement; body: HTMLElement[]; note: string | string[];
   noteAccessory?: HTMLElement; lead?: Element; figure?: HTMLElement; footer: HTMLElement[] };
 
 // A sheet that goes on to its next step keeps its frame and changes what it says, as Setup Assistant's pages do: an
-// optional symbol leading the title on its line, the title, an optional hero figure under it, the description (with one
+// optional symbol leading the title on its line, an optional figure, the description (with one
 // quiet control beside it, if any), the closing statement (one sentence per line, with its own quiet control, if any),
 // the scrolling body and the footer. The header is the moment; the list is the last thing before the buttons (loop 3
 // P2-7). It returns the way back to the step before, exactly as it was.
@@ -47,6 +47,8 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
     footer: [...footer.childNodes], described: shell.getAttribute('aria-describedby') };
   const description = element('p', step.description, 'secondary');
   description.id = `description-${heading.id}`;
+  const spokenDescription = step.descriptionLabel ? element('span', step.descriptionLabel, 'visually-hidden sheet-accessible-description') : undefined;
+  if (spokenDescription) spokenDescription.id = `spoken-${description.id}`;
   const row = element('div', '', 'sheet-description-row');
   row.append(description, ...(step.accessory ? [step.accessory] : []));
   const note = element('p', '', 'sheet-note');
@@ -62,8 +64,8 @@ export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
     title = element('div', '', 'sheet-title-row');
     title.append(step.lead, heading);
   }
-  header.replaceChildren(title, ...(step.figure ? [step.figure] : []), row, noteRow);
-  shell.setAttribute('aria-describedby', description.id);
+  header.replaceChildren(title, ...(step.figure ? [step.figure] : []), row, noteRow, ...(spokenDescription ? [spokenDescription] : []));
+  shell.setAttribute('aria-describedby', spokenDescription?.id ?? description.id);
   body.replaceChildren(...step.body);
   body.scrollTop = 0;
   const edges = scrollEdges(body);

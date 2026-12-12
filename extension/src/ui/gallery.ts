@@ -6,7 +6,7 @@ import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
 import { confirmEditedMemory, requestDialogClose, restageSheet, showAlert, showChatSheet, showDialog } from './dialog';
-import { importGroupLabel, keepMemoryOn, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } from '../import-reveal-copy';
+import { importGroupLabel, keepMemoryOn, revealCaption, revealCount, revealLine, revealSentences, revealTitle, switchOffMemory } from '../import-reveal-copy';
 import { compactPills } from './compact-pills';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
@@ -16,7 +16,7 @@ import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
 import { makeToolbar } from '../ask-toolbar';
 import { brandLockup } from './brand';
-import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
+import { chatPanel, detailHeading, disclosure, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   notification, providerIcon, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
@@ -29,12 +29,16 @@ import { setupActions, setupPanel, setupStep } from './setup';
 import { checkRow, removableRow } from './settings-rows';
 import { chatTells } from './chat-tells';
 import { automaticAddNotice } from './automatic-add-notice';
+import { privateNotice } from '../private-ask-view';
+import { pill } from '../cards';
+import { useLanguage } from '../copy';
 import { heightScale, measure, palette, radiusScale, refreshMeasures, spaceScale, spec, typeScale, useAppearance, watchMeasures,
   type Appearance } from './gallery-sheet';
 
 const german = new URLSearchParams(location.search).get('language') === 'de';
 const text = (en: string, de: string) => german ? de : en;
 document.documentElement.lang = german ? 'de' : 'en';
+useLanguage(document.documentElement.lang);
 const app = document.querySelector<HTMLElement>('#app')!;
 const toolbar = element('header', '', 'app-header');
 const brand = element('div', '', 'owner-logo');
@@ -79,7 +83,8 @@ const heading = (name: string) => element('h3', name, 'gallery-subhead');
 // Tokens: the type scale and hierarchy, spacing, control heights, corners and colours, light and dark side by side.
 function tokenSheet() {
   const types: [string, string][] = [['large-title', text('Large Title', 'Großer Titel')], ['title', text('Title', 'Titel')],
-    ['title-2', text('Title 2', 'Titel 2')], ['title-3', text('Title 3', 'Titel 3')], ['hero-number', '23'], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
+    ['hero-number', '47'],
+    ['title-2', text('Title 2', 'Titel 2')], ['title-3', text('Title 3', 'Titel 3')], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
     ['body', text('Body', 'Fließtext')], ['control', text('Control', 'Bedienelement')], ['button', text('Large Button', 'Große Taste')],
     ['footnote', text('Footnote', 'Fußnote')], ['section-label', text('Section Label', 'Abschnitt')], ['code', 'npx @bleib/wallet'],
     ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
@@ -99,6 +104,7 @@ function tokenSheet() {
     heading(text('Spacing', 'Abstände')), spaceScale(['--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16']),
     heading(text('Import reveal and scroll edge', 'Import-Moment und Scrollkante')), spaceScale(['--reveal-mark', '--reveal-figure-gap', '--reveal-statement-gap',
       '--reveal-list-gap', '--scroll-edge']),
+    heading(text('Private pill width', 'Breite privater Angaben')), spaceScale(['--private-pill-width']),
     heading(text('Control heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
       '--chat-ask-height', '--target-large', '--row-height', '--toolbar-height']),
     heading(text('Corner radii', 'Eckenradien')), radiusScale(['--radius-segment', '--radius-menu-item', '--radius-control', '--radius-group',
@@ -216,7 +222,7 @@ function sheetStates() {
     }, cancel);
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
-  // A sheet's next step (restageSheet), as an import ends in its reveal: the mark and title, the hero figure, the count
+  // A sheet's next step (restageSheet), as an import ends in its reveal: the mark and title, the count
   // with its quiet Undo Import, the list, the closing line and the footer change in place, the primary takes focus, and
   // Undo steps back exactly.
   const nextStep = button(text('Show Next Step', 'Nächsten Schritt zeigen'), () => {
@@ -238,10 +244,10 @@ function sheetStates() {
         const undo = quietButton(text('Undo Import', 'Import widerrufen'), () => { dialog.classList.remove('import-reveal'); back(); save.focus(); });
         const glyph = providerIcon('chatgpt');
         glyph.classList.add('reveal-glyph');
-        // The reveal's one hero figure: what the list adds up to, read out as the count's words only.
         const figure = element('p', '2', 'reveal-figure');
         figure.setAttribute('aria-hidden', 'true');
-        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo, lead: glyph, figure,
+        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCaption(words, 2, 0),
+          descriptionLabel: revealCount(words, 2, 0), accessory: undo, lead: glyph, figure,
           body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealSentences(revealLine(words)), footer: [notNow, primary] });
         dialog.classList.add('import-reveal');
         primary.focus();
@@ -353,8 +359,10 @@ function displayStates() {
   // The site's notification header sits above the offered pills; the last pill's × dismisses it, as Escape does.
   const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), undefined, () => { ask.row.hidden = true; }, true, undefined,
     text('Needs your OK', 'Braucht dein OK'));
+  ask.row.classList.add('chat-card-sample');
   ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
-  const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
+  const example = pill(text('I prefer aisle seats.', 'Ich bevorzuge Gangplätze.'), 'preferences',
+    { text: text('Aisle seat', 'Gangplatz'), symbol: 'flight' });
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
   const details = cardPills(example, symbolPill(text('10k run · spring', '10-km-Lauf · Frühling'), 'directions_run'),
     symbolPill(text('Vegetarian', 'Vegetarisch'), 'eco'), symbolPill(text('Metric units', 'Metrische Einheiten'), 'tune'));
@@ -433,6 +441,7 @@ function displayStates() {
     spec(settingsRows, measure(() => settingsRows.querySelector('.owner-cell'), '--row-height', 'height', text('Row', 'Zeile')),
       measure(() => settingsRows.querySelector('.group-rows'), '--radius-group', 'radius', text('Corner', 'Ecke'))), opened,
     rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge,
+    disclosure(text('What stays private', 'Was privat bleibt'), element('p', text('Only the selected details are shared.', 'Nur die ausgewählten Angaben werden geteilt.'))),
     spec(banner, measure(() => banner, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')),
       measure(() => banner.querySelector('.bleib-card-mark'), '--bleib-card-tile', 'width', text('Tile', 'Kachel'))), learned,
     spec(ask.row, measure(() => ask.row, '--radius-chat-card', 'radius', text('Corner', 'Ecke')),
@@ -561,9 +570,18 @@ function pillStates() {
   const detail = chatPanel(text('A short label keeps the whole meaning', 'Kurze Angabe, ganze Bedeutung'), cardPills(diet));
   const automaticPill = exactPill(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight'),
     text('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.'));
-  const automaticCard = chatPanel(text('bleib remembered', 'bleib hat daran gedacht'), cardPills(automaticPill));
-  const automatic = automaticAddNotice(automaticCard, text('bleib remembered', 'bleib hat daran gedacht'));
-  pillRemove(automaticPill, text('Undo Aisle seat', 'Gangplatz rückgängig machen'), () => {
+  const automaticPills = cardPills(automaticPill);
+  compactPills(automaticPills, count => text(`${count} more details`, `${count} weitere Angaben`));
+  const automaticName = text('Added details', 'Hinzugefügte Angaben');
+  const automaticCard = chatPanel(automaticName, automaticPills);
+  automaticCard.dataset.automaticContext = '';
+  const more = menuButton('', [{ label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
+    { label: text('Ask Before Adding', 'Vor dem Hinzufügen fragen'), checked: false, run() {} }],
+    text('More Options', 'Weitere Optionen'), 'more');
+  more.root.classList.add('share-more');
+  automaticCard.append(more.root);
+  const automatic = automaticAddNotice(automaticCard, automaticName);
+  pillRemove(automaticPill, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => {
     automaticPill.closest('li')?.remove();
     automatic.collapse();
   });
@@ -619,12 +637,33 @@ function sidebarState() {
 function tellState() {
   const tells = chatTells(text('bleib tells', 'bleib-Hinweise'), new AbortController().signal, () => {}, () => {});
   tells.region.classList.add('gallery-static');
-  const pill = symbolPill(text('Short answers', 'Kurze Antworten'), 'tune');
-  pillRemove(pill, text('Undo', 'Rückgängig'), () => {});
-  const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(pill));
+  const detail = pill(text('I prefer short answers.', 'Ich mag kurze Antworten.'), 'preferences');
+  pillRemove(detail, text('Undo', 'Rückgängig'), () => {});
+  const health = pill(text('I have a dentist visit on Friday.', 'Am Freitag habe ich einen Zahnarzttermin.'), 'health');
+  pillRemove(health, text('Undo dentist visit', 'Zahnarzttermin rückgängig machen'), () => {});
+  const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(detail, health));
+  card.classList.add('chat-card-sample');
   tells.show(card);
   tells.hold();
   return spec(tells.region, measure(() => card, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')));
+}
+
+function privateAskState(save?: true) {
+  const health = { index: 0, kind: 'health', category: 'health', private: true as const,
+    text: text('My dentist visit moved to Friday.', 'Mein Zahnarzttermin wurde verschoben.') };
+  const privateDetail = { index: 1, kind: 'private', private: true as const,
+    text: text('My appointment starts at nine.', 'Mein Termin beginnt um neun.') };
+  const food = { index: 2, kind: 'preferences', text: text('I like spicy food.', 'Ich esse gern scharf.') };
+  const { root, removes, share } = privateNotice({ state: 'ask', provider: 'Claude', save,
+    pills: save ? [health] : [health, privateDetail, food] });
+  root.classList.add('chat-card-sample');
+  for (const [index, remove] of removes) remove.addEventListener('click', () => {
+    remove.closest('li')?.remove();
+    removes.delete(index);
+    root.hidden = !removes.size;
+  });
+  share.addEventListener('click', () => { root.hidden = true; });
+  return spec(root);
 }
 
 // Setup Assistant's first and only step as the product shows it: create with a passkey, Other Options leading
@@ -801,7 +840,7 @@ group('settings-lists', text('Exceptions, checks and lock', 'Ausnahmen, Prüfung
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
-group('tells', text('Tells', 'Hinweise oben'), tellState());
+group('tells', text('Tells', 'Hinweise'), tellState(), privateAskState(), privateAskState(true));
 group('setup', text('Setup assistant', 'Einrichtungsassistent'), setupState());
 group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 group('states', text('States', 'Zustände'), stateGrid()).classList.add('gallery-wide');

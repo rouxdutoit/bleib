@@ -1,6 +1,6 @@
 import { Tokenizer } from '@huggingface/tokenizers';
 import type { InferenceSession, Tensor } from 'onnxruntime-node';
-import { slots } from './slots.js';
+import { modelSlots } from './slots.js';
 import type { Picker } from './picker.js';
 
 type Runtime = { Tensor: typeof Tensor; InferenceSession: typeof InferenceSession };
@@ -60,9 +60,9 @@ export async function openMiniLMEngine({ Tensor, InferenceSession }: Runtime, as
         if (!scores) throw new Error('Invalid picker scores.');
         try {
           const values = scores.data;
-          if (!(values instanceof Float32Array) || values.length !== slots.length ||
+          if (!(values instanceof Float32Array) || values.length !== modelSlots.length ||
               !values.every(value => Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error('Invalid picker scores.');
-          return slots.map((slot, index) => ({ slot, score: values[index]! }))
+          return modelSlots.map((slot, index) => ({ slot, score: values[index]! }))
             .sort((a, b) => b.score - a.score || a.slot.localeCompare(b.slot));
         } finally { scores.dispose(); }
       } finally { vector.dispose(); }

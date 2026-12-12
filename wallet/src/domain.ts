@@ -85,6 +85,11 @@ export interface Agent {
   mcpFileSync?: string;
   browserConsentWithdrawn?: true;
   browserRecipientUnknown?: true;
+  browserAutomatic?: boolean;
+  // Receipt chain head at the last confirmed send of a draft holding a bleib receipt.
+  browserSendCheckpoint?: string;
+  // Receipt chain head when the owner last resumed automatic additions for a paused site.
+  browserAutomaticResume?: string;
   memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
   memoryDefaults?: Partial<Record<MemoryCategory, SharingChoice>>;
   introduced?: { destination: string; time: string };
@@ -192,7 +197,7 @@ export function validReceiptChain(receipts: readonly Receipt[], chain: NonNullab
 
 // A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go;
 // `sent_entries` lists the entries still in a message from which some were removed.
-export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[] };
+export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent' | 'removed'; sent_entries?: number[]; removed_entries?: number[] };
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
   | { state: 'no_match'; constraints?: string[]; ruleOffer?: true }

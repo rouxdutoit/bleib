@@ -47,13 +47,28 @@ export function chevron() {
   return icon;
 }
 
+// The same native disclosure used in receipts, with bleib's turning chevron in place of the browser triangle.
+export function disclosure(title: string, contents: HTMLElement) {
+  const root = element('details', '', 'receipt-disclosure');
+  const summary = element('summary');
+  summary.append(chevron(), document.createTextNode(title));
+  root.append(summary, contents);
+  return root;
+}
+
+export function backControl(label: string, run: () => void | Promise<void>) {
+  const control = button('', run);
+  control.classList.add('detail-back');
+  control.setAttribute('aria-label', label);
+  control.append(chevron());
+  return control;
+}
+
 export function detailHeading(title: string, back?: { label: string; run(): void | Promise<void> }) {
   const header = element('div', '', 'detail-heading');
   if (back) {
-    const control = button('', back.run);
-    control.classList.add('plain', 'detail-back');
-    control.setAttribute('aria-label', back.label);
-    control.append(chevron());
+    const control = backControl(back.label, back.run);
+    control.classList.add('plain');
     header.append(control);
   }
   const heading = element('h1', title, 'pane-title');
@@ -188,7 +203,6 @@ export function ownerToolbar(title: string, navigation: HTMLElement, back?: { la
   }
   compact.append(navigation);
   const heading = detailHeading(title, back);
-  // Every toolbar item sits on one capsule (macOS 27): Back as well as New, Edit and Lock.
   heading.querySelector('.detail-back')?.classList.remove('plain');
   bar.append(compact, heading);
   return bar;
@@ -215,7 +229,7 @@ export function successTell(text: string, ...extra: HTMLElement[]): [string, ...
   return [title, ...(line ? [element('p', line, 'secondary')] : []), ...extra];
 }
 
-// A sheet's own finish: a drawn yellow tick, one short headline and one line, then the sheet's Done.
+// A sheet's own finish: a drawn tick, one short headline and one line, then the sheet's Done.
 export function successMoment(title: string, line?: string) {
   const root = element('div', '', 'success-moment done');
   root.setAttribute('role', 'status');

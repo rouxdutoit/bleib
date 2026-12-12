@@ -9,7 +9,8 @@ const en = {
   // A private ask whose frame couldn't show: the Private detail waits in bleib's own window. The page never gets its
   // category or words, so the line names neither.
   privateWaiting: 'Open bleib to share your private detail', privateDetail: 'Private detail',
-  remembered: 'bleib remembered', justWhat: (name: string) => `Just what ${name} needs`,
+  addedDetails: 'Added details', leaveOut: (detail: string) => `Leave out ${detail}`,
+  askBeforeAdding: 'Ask Before Adding',
   alwaysScope: (name: string) => `In ${name}, by itself from now on`,
   ordinaryScope: (name: string) => `Allow bleib to add details from these categories in this ${name} account. It still asks about private details.`,
   exactFor: (name: string) => `Only these details go into this ${name} draft.`,
@@ -82,7 +83,8 @@ const de: typeof en = {
   shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an',
   privateAsk: { title: (name: string) => `Mit ${name} teilen?`, share: 'Teilen', needsOk: 'Braucht dein OK', once: 'Nur dieses Mal' },
   privateWaiting: 'Öffne bleib, um deine private Angabe zu teilen', privateDetail: 'Private Angabe',
-  remembered: 'bleib hat’s gemerkt', justWhat: (name: string) => `Nur das Nötige für ${name}`,
+  addedDetails: 'Hinzugefügte Angaben', leaveOut: (detail: string) => `${detail} weglassen`,
+  askBeforeAdding: 'Vor dem Hinzufügen fragen',
   alwaysScope: (name: string) => `In ${name} ab jetzt von selbst`,
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
   exactFor: (name: string) => `Nur diese Angaben kommen in deinen Entwurf bei ${name}.`,

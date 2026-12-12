@@ -1,3 +1,5 @@
+import type { Site } from './providers';
+
 export function draft(editor: HTMLElement) {
   if (editor instanceof HTMLTextAreaElement) return editor.value;
   if (modelEditor(editor)) return modelDraft(editor) ?? editor.innerText;
@@ -51,7 +53,7 @@ export function insertDraft(editor: HTMLElement, content: string, root: Document
   return draft(editor) === content;
 }
 
-export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document, authorized = () => true) {
+export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document, authorized = () => true, site?: Site) {
   if (!editor.isConnected || draft(editor) !== expected || /\r/u.test(prefix) ||
       editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
   editor.focus();
@@ -78,22 +80,66 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     const parts = prefix.split('\n');
     for (let index = 0; index < parts.length; index++) {
       if (parts[index] && (!authorized() || !root.execCommand('insertText', false, parts[index]))) return false;
-      if (index < parts.length - 1 && !root.execCommand('insertLineBreak', false)) return false;
+      if (index < parts.length - 1 && (!authorized() || !root.execCommand('insertLineBreak', false))) return false;
     }
     range.selectNodeContents(editor);
     range.collapse(false);
     selection?.removeAllRanges();
     selection?.addRange(range);
   }
-  const result = draft(editor);
-  // In an empty editor the closing line break is drawn as a second, empty line.
-  return result === prefix + expected || !expected && prefix.endsWith('\n') && result === prefix + '\n';
+  return authorized() ? confirmedPrefix(editor, expected, prefix, site) : false;
 }
 
-export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
-  if (!editor.isConnected || draft(editor) !== prefix + expected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+export function confirmedPrefix(editor: HTMLElement, expected: string, prefix: string, site?: Site) {
+  if (!editor.isConnected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+  const result = modelEditor(editor) ? modelDraft(editor) : draft(editor);
+  if (result === undefined) return false;
+  if (result === prefix + expected) return prefix;
+  if (site === 'claude' && !expected && prefix.endsWith('\n') && claudePlaceholder(editor, result, prefix + '\n')) {
+    return prefix + '\n';
+  }
+  // In an empty editor the closing line break is drawn as a second, empty line.
+  if (!expected && prefix.endsWith('\n') && result === prefix + '\n') return result;
+  return site === 'claude' ? paragraphPrefix(editor, expected, prefix, result) : false;
+}
+
+function paragraphPrefix(editor: HTMLElement, expected: string, prefix: string, result: string) {
+  const paragraphs = [...editor.childNodes];
+  if (paragraphs.length < 2 || !paragraphs.every(node => node instanceof HTMLParagraphElement)) return false;
+  // Claude's ProseMirror puts the inserted line in its own paragraph. Keep the actual rendered boundary for Undo.
+  if (!expected) {
+    const lines = prefix.split('\n');
+    const rendered = paragraphs.map(node => node.innerText);
+    return result === rendered.join('\n\n') && paragraphs.length === lines.length &&
+      paragraphs.every((node, index) => {
+        const placeholder = node.childNodes.length === 1 && node.firstChild instanceof HTMLBRElement;
+        return (placeholder ? '' : rendered[index]) === lines[index];
+      }) ? result : false;
+  }
+  const joined = prefix + '\n';
+  return prefix.endsWith('\n') && result === joined + expected &&
+    paragraphs[0]!.innerText === prefix.slice(0, -1) ? joined : false;
+}
+
+// ProseMirror draws a trailing <br> until the person types. The two paragraph separators stay in the draft.
+function claudePlaceholder(editor: HTMLElement, current: string, prefix: string) {
+  const [line, placeholder] = editor.childNodes;
+  return current === prefix + '\n' && editor.childNodes.length === 2 && line instanceof HTMLParagraphElement &&
+    prefix === line.innerText + '\n\n' && placeholder instanceof HTMLParagraphElement &&
+    placeholder.childNodes.length === 1 && placeholder.firstChild instanceof HTMLBRElement;
+}
+
+export function draftAfterPrefix(editor: HTMLElement, current: string, prefix: string, site?: Site) {
+  if (!current.startsWith(prefix)) return;
+  return site === 'claude' && claudePlaceholder(editor, current, prefix) ? '' : current.slice(prefix.length);
+}
+
+export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document, site?: Site) {
+  const intact = () => draftAfterPrefix(editor, draft(editor), prefix, site) === expected &&
+    !editor.querySelector('img, [contenteditable="false"], [data-mention]');
+  if (!editor.isConnected || !intact()) return false;
   editor.focus();
-  if (draft(editor) !== prefix + expected || root.activeElement !== editor || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+  if (!intact() || root.activeElement !== editor) return false;
   if (editor instanceof HTMLTextAreaElement) {
     if (editor.readOnly || editor.disabled) return false;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, expected);
@@ -133,6 +179,59 @@ function draftRange(editor: HTMLElement, expected: string, start: number, end: n
       return range.toString().replaceAll('\n', '') === expected.slice(start, end).replaceAll('\n', '') ? range : undefined;
     }
   }
+}
+
+// Use the draft's coordinates, including line breaks that DOM Range.toString() can omit.
+export function draftSelection(editor: HTMLElement, text: string) {
+  if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };
+  const selection = document.getSelection();
+  if (!selection?.rangeCount) return;
+  const selected = selection.getRangeAt(0);
+  if (!editor.contains(selected.startContainer) || !editor.contains(selected.endContainer)) return;
+  const tree = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  const runs: { node: Node; start: number; end: number }[] = [];
+  let cursor = 0;
+  for (let node = tree.nextNode(); node; node = tree.nextNode()) {
+    const value = node.textContent!;
+    if (!value) continue;
+    const start = text.indexOf(value, cursor);
+    if (start < 0 || /[^\n]/u.test(text.slice(cursor, start))) return;
+    cursor = start + value.length;
+    runs.push({ node, start, end: cursor });
+  }
+  if (/[^\n]/u.test(text.slice(cursor))) return;
+  const point = document.createRange();
+  const offset = (container: Node, index: number) => {
+    point.setStart(container, index);
+    point.collapse(true);
+    let prior = 0;
+    for (const { node, start, end } of runs) {
+      if (node === container) return start + index;
+      if (point.comparePoint(node, 0) >= 0) return prior === start ? start : undefined;
+      prior = end;
+    }
+    return cursor === text.length ? cursor : undefined;
+  };
+  const start = offset(selected.startContainer, selected.startOffset);
+  const end = offset(selected.endContainer, selected.endOffset);
+  if (start !== undefined && end !== undefined && end >= start) return { start, end };
+}
+
+export type DeleteGesture = 'backward' | 'forward' | 'cut';
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// A page can apply an edit itself. Only the exact deletion explained by the original selection counts.
+export function selectedDeletion(before: string, after: string, { start, end }: { start: number; end: number }, gesture: DeleteGesture) {
+  const size = before.length - after.length;
+  if (size <= 0) return;
+  if (start === end) {
+    if (gesture === 'cut') return;
+    const adjacent = graphemes.segment(before).containing(gesture === 'backward' ? start - 1 : start);
+    if (!adjacent || (gesture === 'backward' ? adjacent.index + adjacent.segment.length : adjacent.index) !== start) return;
+    start = adjacent.index;
+    end = start + adjacent.segment.length;
+  }
+  if (size === end - start && before.slice(0, start) + before.slice(end) === after) return { start, size };
 }
 
 export function replaceDraftRange(editor: HTMLElement, expected: string, start: number, end: number, replacement: string) {
@@ -212,15 +311,15 @@ async function modelEdit(editor: HTMLElement, expected: string, start: number, e
 }
 
 export async function prependDraftSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,
-  authorized = () => true) {
-  if (!modelEditor(editor)) return prependDraft(editor, expected, prefix, root, authorized);
+  authorized = () => true, site?: Site) {
+  if (!modelEditor(editor)) return prependDraft(editor, expected, prefix, root, authorized, site);
   if (/\r/u.test(prefix)) return false;
-  return modelEdit(editor, expected, 0, 0, prefix, prefix, root, authorized);
+  return await modelEdit(editor, expected, 0, 0, prefix, prefix, root, authorized) ? prefix : false;
 }
 
 export async function undoPrefixSettled(editor: HTMLElement, expected: string, prefix: string, root: Document = document,
-  authorized = () => true) {
-  if (!modelEditor(editor)) return undoPrefix(editor, expected, prefix, root);
+  authorized = () => true, site?: Site) {
+  if (!modelEditor(editor)) return undoPrefix(editor, expected, prefix, root, site);
   return modelEdit(editor, prefix + expected, 0, prefix.length, '', '', root, authorized);
 }
 

@@ -15,7 +15,7 @@ import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
-import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
@@ -29,12 +29,29 @@ const marker = '<a data-testid="accounts-profile-button" data-account-id="accoun
 const found = {};
 let surfaces = 0;
 
+async function popupSearchHeight(page, issues) {
+  if (!page.url().includes('/popup.html')) return;
+  const fields = await page.locator('.popup .search-field > input').evaluateAll(nodes => nodes
+    .filter(node => node.getClientRects().length && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    .map(node => ({ name: (node.getAttribute('aria-label') || node.textContent || node.className || node.tagName).trim().slice(0, 40),
+      height: node.getBoundingClientRect().height })));
+  // Blueprint 09 specifies a 36 px search in the compact popup; every other search keeps the shared regular-height check.
+  for (const { name, height } of fields) {
+    if (Math.abs(height - 36) > 0.5) issues.push(`${name}: the popup search is ${height} px tall, not 36 px`);
+    else {
+      const regular = issues.indexOf(`${name}: the search field is ${height} px tall, not the regular control height`);
+      if (regular !== -1) issues.splice(regular, 1);
+    }
+  }
+}
+
 async function measure(page, name, color) {
   await page.evaluate(() => document.fonts.ready);
   await delay(250);
   surfaces++;
   await page.screenshot({ path: join(output, `${color}-${name}.png`), animations: 'disabled' });
   const issues = [...await page.evaluate(`(${geometryIssues.toString()})()`), ...await page.evaluate(titleCaseIssues)];
+  await popupSearchHeight(page, issues);
   // The owner window never scrolls as a whole: each pane scrolls on its own (blueprint 01).
   if (page.url().includes('/owner.html')) {
     const [scroll, height, clipped] = await page.evaluate(() => [document.scrollingElement.scrollHeight, innerHeight,
@@ -156,7 +173,7 @@ async function importConflict(page, color) {
     const preferences = sections.filter(section => section.querySelector('.group-heading')?.textContent === answer).reduce((sum, section) => sum + rows(section), 0);
     const memories = sections.reduce((sum, section) => sum + rows(section), 0) - preferences;
     const part = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [];
-    return { count: node.querySelector('.sheet-description-row > p')?.textContent,
+    return { count: node.querySelector('.sheet-accessible-description')?.textContent,
       expected: [...part(memories, 'memory', 'memories'), ...part(preferences, 'preference', 'preferences')].join(', '),
       footer: [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim()) };
   }, words.groups.preferences);
@@ -204,8 +221,7 @@ async function protect(page, color) {
   return kit.path();
 }
 
-// Restore starts in the window (journey C P1-7): the backup and its kit open on this device, and the same review as an
-// import brings back what is missing, in the one sheet, with Cancel and the counted default in its footer.
+// Restore previews the missing memories and adds them from the same sheet after both files are verified.
 async function restoreHere(page, color, kitPath, backupPath) {
   const index = await owner({ action: 'memory-index', offset: 0 }, page);
   const lost = index.items.find(item => item.title === 'I work as an editor.');
@@ -220,11 +236,11 @@ async function restoreHere(page, color, kitPath, backupPath) {
     await chooser.setFiles(path);
   }
   await sheet.getByRole('button', { name: 'Open Backup', exact: true }).click();
-  await sheet.getByRole('checkbox', { name: 'I work as an editor.', exact: true }).waitFor();
+  await sheet.getByRole('listitem').filter({ hasText: /^I work as an editor\.$/u }).waitFor();
   await measure(page, 'restore-review', color);
   await sheetFooter(sheet, color, 'restore-review');
   if (await page.locator('dialog[open]').count() !== 1) (found[`${color} restore-review`] ??= []).push('the restore opens a second sheet');
-  await sheet.getByRole('button', { name: 'Save 1 Memory', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add Memories', exact: true }).click();
   await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
   const back = await owner({ action: 'memory-index', offset: 0 }, page);
@@ -276,21 +292,25 @@ function tellIssues() {
   return issues;
 }
 
-// Every sheet's footer: Cancel leading, the one default primary trailing, on one line at desktop widths.
-async function sheetFooter(sheet, color, name) {
+// Paired sheet actions keep Cancel leading and the default trailing on one line.
+async function sheetFooter(sheet, color, name, cancel = 'Cancel', primaryName) {
   const footer = await sheet.locator('.sheet-actions > button:not([hidden])').evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
-    return { name: (node.querySelector('.action-label') ?? node).textContent.trim(), primary: node.classList.contains('primary'), top: box.top,
+    return { name: (node.querySelector('.action-label') ?? node).textContent.trim(), primary: node.classList.contains('primary'),
+      top: box.top, left: box.left, right: box.right,
       trailing: Math.round(node.parentElement.getBoundingClientRect().right - box.right) };
   }));
   const last = footer.at(-1);
-  if (footer[0]?.name !== 'Cancel' || !last?.primary || last.trailing !== 0 || footer.some(item => item.top !== footer[0].top))
+  if ((primaryName && footer.length !== 2) || footer[0]?.name !== cancel || !last?.primary ||
+      (primaryName && last.name !== primaryName) || last.trailing !== 0 || footer[0].right > last.left ||
+      footer.some(item => item.top !== footer[0].top))
     (found[`${color} ${name}`] ??= []).push('the footer reads ' + JSON.stringify(footer));
 }
 
 // Edit opens a sheet over the window (macOS 27). Delete in it deletes at once with Undo, so no alert opens (loop 4 P2-12).
 async function sheets(page, color) {
   await page.locator('.memory-choice').filter({ hasText: 'I prefer aisle seats.' }).click();
+  await page.locator('.memory-detail-title').filter({ hasText: /^I prefer aisle seats\.$/u }).waitFor();
   await page.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit memory', exact: true });
   await editor.locator('textarea').waitFor();
@@ -298,6 +318,7 @@ async function sheets(page, color) {
   await sheetFooter(editor, color, 'memory-edit-sheet');
   await page.setViewportSize({ width: 360, height: 800 });
   await measure(page, 'memory-edit-sheet-360', color);
+  await sheetFooter(editor, color, 'memory-edit-sheet-360', 'Cancel', 'Done');
   const width = await editor.evaluate(node => node.getBoundingClientRect().width);
   if (width !== 360) (found[`${color} memory-edit-sheet-360`] ??= []).push(`the narrow sheet is ${width} px wide`);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -330,12 +351,15 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   }
   let add;
   for (let i = 0; i < 200 && !add; i++) {
-    add = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+    add = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm:not([aria-disabled], :disabled)")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
     if (!add) await delay(50);
   }
   if (!add) throw new Error('no ask for the trip in ' + key);
   await chat.mouse.click(add[0], add[1]);
-  await chat.getByRole('textbox', { name: 'Message' }).filter({ hasText: say.tripLine }).waitFor();
+  const draft = chat.getByRole('textbox', { name: 'Message' });
+  await draft.filter({ hasText: say.tripLine }).waitFor().catch(async error => {
+    throw new Error(`${key} draft after Add: ${JSON.stringify(await draft.innerText())}`, { cause: error });
+  });
   await chat.locator('#provider-send').click();
   for (let i = 0; i < 200; i++) {
     const items = await page.evaluate(() => chrome.runtime.sendMessage({ action: 'owner', command: { action: 'receipts', offset: 0 } }));
@@ -401,7 +425,10 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   if (!exact || exact.border !== '0px' || exact.field || !/rgba\(0, 0, 0, 0\)|transparent/u.test(exact.background)) {
     issues.push('the exact text is drawn as a field: ' + JSON.stringify(exact));
   }
-  await card.locator('.receipt-disclosure').last().locator('summary').press('Enter');
+  const details = card.locator('.receipt-disclosure').last().locator('summary');
+  await details.press('Enter');
+  assert.equal(await details.evaluate(node => node.matches(':focus-visible')), true);
+  await details.evaluate(node => node.blur());
   assertReceiptGeometry(await receiptGeometry(card));
   await page.setViewportSize({ width: 360, height: 800 });
   assertReceiptGeometry(await receiptGeometry(card));
@@ -461,7 +488,12 @@ async function switchesIn(page, scope, where, key) {
     const was = await target.isChecked();
     flipped++;
     const ink = async () => {
-      const value = await target.evaluate(switchInk);
+      let value = await target.evaluate(switchInk);
+      // The working-rule detail can redraw the switch while Chrome is reading its computed colors.
+      for (let attempt = 0; attempt < 5 && !value.fill; attempt++) {
+        await delay(100);
+        value = await target.evaluate(switchInk);
+      }
       if (value.fill !== value.accent || value.knob !== value.knobColour || (value.knobOnFill < 3 || value.state < 3))
         problems.push(`${where} “${name}” on is not ${value.onCard ? 'notice ink with a 3:1 knob' : 'the accent with a 3:1 knob'}: ${JSON.stringify(value)}`);
     };
@@ -532,6 +564,28 @@ async function windowLocale(color, locale) {
       if (!page) await delay(30);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
+    // At 200% zoom long setup actions must stay inside the compact footer, including German labels.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.evaluate(async () => { const tab = await chrome.tabs.getCurrent(); await chrome.tabs.setZoom(tab.id, 2); });
+    const setupFooter = page.locator('.setup-flow .setup-actions');
+    await setupFooter.waitFor();
+    await delay(250);
+    surfaces++;
+    await page.screenshot({ path: join(output, `${color}-setup-zoom-${locale}.png`), animations: 'disabled' });
+    const zoomed = await setupFooter.evaluate(row => {
+      const bounds = row.getBoundingClientRect();
+      const controls = [...row.querySelectorAll(':scope > button, :scope > .menu-anchor > .menu-trigger')]
+        .filter(node => node.checkVisibility());
+      return { count: controls.length, clipped: controls.filter(node => {
+          const box = node.getBoundingClientRect();
+          return box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5 ||
+            node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+        }).map(node => node.textContent.trim()) };
+    });
+    if (zoomed.count !== 2) (found[`${color} ${locale} setup-zoom`] ??= []).push(`setup shows ${zoomed.count} actions at 200%`);
+    if (zoomed.clipped.length) (found[`${color} ${locale} setup-zoom`] ??= []).push(`setup actions clip at 200%: ${zoomed.clipped.join(', ')}`);
+    await page.evaluate(async () => { const tab = await chrome.tabs.getCurrent(); await chrome.tabs.setZoom(tab.id, 1); });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: say.more, exact: true }).click();
     await page.getByRole('menuitem', { name: say.passphrase }).click();
     await chooseOwnPassphrase(page);
@@ -539,6 +593,7 @@ async function windowLocale(color, locale) {
     await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('offline geometry fixture passphrase');
     await page.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(page, { feedback: 'full' });
+    await chooseManualAdding(page);
     for (const [body, kind, category] of say.memories) await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     await owner({ action: 'working-rule-save', text: say.rule, fields: { target: 'all' } }, page);
     await giveChatAccess(page);
@@ -580,6 +635,11 @@ async function windowLocale(color, locale) {
     await page.locator('.memory-detail-toolbar').getByRole('button', { name: say.edit, exact: true }).click();
     await page.locator('dialog[open] input[role=switch]').waitFor();
     switches += await switchesIn(page, 'dialog[open]', 'edit sheet', key);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const edit = page.locator('dialog[open]');
+    const editName = `memory-edit-sheet-360-${locale}`;
+    await measure(page, editName, color);
+    await sheetFooter(edit, color, editName, locale === 'de-DE' ? 'Abbrechen' : 'Cancel', locale === 'de-DE' ? 'Fertig' : 'Done');
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
     if (switches < 11) (found[key] ??= []).push(`only ${switches} switches were flipped`);
@@ -651,6 +711,7 @@ async function run(color) {
     await chooseChatFeedback(page, 'full');
     await picker.getByRole('button', { name: 'Not Now', exact: true }).click();
     await page.locator('.owner-nav').waitFor();
+    await chooseManualAdding(page);
     // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,
     // and the library's first tip waits until it has gone (P2-8).
     const moment = page.locator('.status-banner .notification');
@@ -693,7 +754,7 @@ async function run(color) {
     await page.mouse.move(0, 400);
     // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
     // The selected memory fills a 360 px window, so Back leads to the list first.
-    const backToList = page.locator('.memory-detail-toolbar .split-back');
+    const backToList = page.locator('.split-back:visible');
     if (await backToList.isVisible()) await backToList.click();
     const categories = page.locator('.category-popup .menu-trigger.pop-up');
     await categories.waitFor();
@@ -1022,8 +1083,7 @@ async function run(color) {
     if (shadowIssues.length) found[`${color} chat-ask`] = shadowIssues;
     await chat.close();
 
-    // LOOPFIX 8 P1-7: at 360 and 390 px no notice has a scrollbar. Pills wrap to another row, a pill wider than the row
-    // ellipsizes its label, and every × and Add stay whole on screen and inside the card.
+    // The compact ask stays in one band. A visible +N keeps overflow reachable, and Open bleib is the no-room fallback.
     await owner({ action: 'new-memory', body: 'I am planning a trip to Japan in October.', kind: 'activities', sensitive: false }, page);
     await owner({ action: 'new-memory', body: 'I prefer window seats on long flights.', kind: 'preferences', category: 'travel', sensitive: false }, page);
     for (const width of [360, 390]) {
@@ -1045,34 +1105,63 @@ async function run(color) {
         }
         return results.filter(Boolean);
       };
+      let ready = false;
+      for (let attempt = 0; attempt < 200 && !ready; attempt++) {
+        [ready] = await narrowShadow('root => Boolean(root.querySelector("aside.quiet"))');
+        if (!ready) await delay(50);
+      }
+      assert.ok(ready, 'bleib reached the narrow composer');
       await narrow.getByRole('textbox', { name: 'Message' }).pressSequentially('Book me a flight to Tokyo for my Japan trip');
       let measured;
-      for (let i = 0; i < 200 && !measured?.pills; i++) {
+      for (let i = 0; i < 200 && !measured; i++) {
         [measured] = await narrowShadow(`function (root) {
           const ask = root.querySelector('.chat-ask.chat-add');
+          const shown = node => node?.checkVisibility({ visibilityProperty: true });
           if (!ask) return;
+          const fallback = root.querySelector('.composer-no-room button');
+          if (!shown(ask) && shown(fallback)) {
+            const box = fallback.getBoundingClientRect();
+            return { fallback: true, named: fallback.getAttribute('aria-label') === 'Open bleib',
+              fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
+          }
+          if (!shown(ask)) return;
           const card = ask.getBoundingClientRect();
           const inside = box => box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5 &&
             box.left >= 0 && box.right <= innerWidth;
-          const scrollers = [ask, ...ask.querySelectorAll('*')].filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1 ||
-            ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1).map(node => node.className);
-          const xs = [...ask.querySelectorAll('.pill .notice-x')];
+          const scrollers = [ask, ...ask.querySelectorAll('*')].filter(shown)
+            .filter(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 1 ||
+              ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1).map(node => node.className);
+          const pills = [...ask.querySelectorAll('.context-pill')].filter(shown);
+          const overflow = [...ask.querySelectorAll('.compact-overflow .context-pill')];
+          const more = ask.querySelector('.compact-more summary');
+          const visible = shown(more) ? [...pills, more] : pills;
+          const tops = visible.map(node => node.getBoundingClientRect().top);
           const add = ask.querySelector('.share-confirm');
-          return { pills: ask.querySelectorAll('.pill').length, scrollers, cardRight: card.right, width: innerWidth,
-            xs: xs.length, hiddenX: xs.filter(node => !inside(node.getBoundingClientRect())).length,
-            add: add ? inside(add.getBoundingClientRect()) : false,
-            cut: [...ask.querySelectorAll('.pill')].filter(node => !inside(node.getBoundingClientRect())).length };
+          return { pills: pills.length, scrollers, cardRight: card.right, width: innerWidth,
+            removesFit: pills.every(pill => {
+              const remove = pill.querySelector('.notice-x');
+              return shown(remove) && inside(remove.getBoundingClientRect());
+            }),
+            overflowReachable: overflow.length ? shown(more) && Number(more.textContent.slice(1)) === overflow.length &&
+              overflow.every(pill => pill.querySelector('.notice-x')) : !shown(more),
+            oneRow: Math.max(...tops) - Math.min(...tops) <= 1,
+            add: shown(add) && inside(add.getBoundingClientRect()),
+            cut: visible.filter(node => !inside(node.getBoundingClientRect())).length };
         }`);
-        if (!measured?.pills) await delay(50);
+        if (!measured) await delay(50);
       }
       surfaces++;
       await narrow.screenshot({ path: join(output, `${color}-chat-ask-${width}.png`), animations: 'disabled' });
       const problems = [];
-      if (!measured?.pills) problems.push('no ask at ' + width + ' px');
+      if (measured?.fallback) {
+        if (!measured.named || !measured.fits) problems.push('Open bleib is unnamed or cut off');
+      } else if (!measured?.pills) problems.push('no ask at ' + width + ' px');
       else {
         if (measured.scrollers.length) problems.push('a scrollbar inside the ask: ' + measured.scrollers.join(', '));
         if (measured.cardRight > measured.width) problems.push('the ask runs off the screen');
-        if (measured.xs < measured.pills || measured.hiddenX) problems.push(`a pill’s × is hidden (${measured.hiddenX} of ${measured.xs})`);
+        if (!measured.removesFit) problems.push('a visible pill’s × is hidden or cut off');
+        if (!measured.overflowReachable) problems.push('overflow pills are unreachable through +N');
+        if (!measured.oneRow) problems.push('the pill band wraps');
         if (measured.cut) problems.push(`${measured.cut} pill(s) cut off`);
         if (!measured.add) problems.push('Add is cut off');
       }

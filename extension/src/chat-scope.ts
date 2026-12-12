@@ -111,7 +111,7 @@ function currentEvidence(): Evidence | undefined {
   if (site) return evidence(site, new URL(location.href), document);
 }
 
-// The hostname is insufficient to bind Automatic. Unknown or ambiguous accounts always ask.
+// Automatic requires a corroborated recipient. The hostname alone cannot identify the account.
 export function currentRecipient() {
   return currentEvidence()?.recipient;
 }

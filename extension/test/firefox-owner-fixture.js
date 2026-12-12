@@ -7,18 +7,45 @@
   const result = {};
   const report = () => history.replaceState({}, '', '?fixture=' + encodeURIComponent(JSON.stringify(result)));
   const check = (condition, message) => { if (!condition) throw new Error(message); };
+  function watchWallet() {
+    setInterval(async () => {
+      try {
+        const { value: entries } = await command({ action: 'entries' });
+        const { value: receipts } = await command({ action: 'verify-receipts' });
+        const { value: recent } = await command({ action: 'receipts', offset: 0 });
+        const latest = recent.items[0];
+        result.entries = entries.items.length;
+        result.receipts = receipts.count;
+        result.head = receipts.head;
+        result.latestReceipt = latest ? { receipt_id: latest.receipt_id, insertion: latest.insertion, mode: latest.browser_share_mode } : null;
+        report();
+      } catch (error) {
+        result.error = error.message;
+        report();
+      }
+    }, 400);
+  }
   async function scan() {
     const audit = await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
     check(!audit.violations.length, JSON.stringify(audit.violations.map(item => item.id)));
     result.scans = (result.scans ?? 0) + 1;
   }
   try {
+    const mode = new URLSearchParams(location.search).get('adding');
+    if (mode === 'default' || mode === 'manual') {
+      const updated = await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: mode === 'manual' } });
+      check(updated.state === 'ready' && updated.value.askBeforeAdding === (mode === 'manual'), 'Set the requested Add mode');
+      result.addingMode = mode;
+      watchWallet();
+      return;
+    }
     if (location.search === '?keyboard-edit') {
       const { value: entries } = await command({ action: 'entries' });
       check(entries.items.length === 1, 'Expected one stored memory for keyboard Edit');
       const { value: entry } = await command({ action: 'entry', id: entries.items[0].id });
       result.keyboardEdit = entry.body;
       report();
+      watchWallet();
       return;
     }
     const heading = () => document.querySelector('h1')?.textContent;
@@ -36,6 +63,8 @@
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
     await chrome.storage.local.set({ chatFeedback: 'full' });
+    check((await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: true } })).state === 'ready',
+      'Enable manual Add for the consent and receipt journeys');
     const created = await send({ action: 'vault-status' });
     check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
     const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });
@@ -73,23 +102,11 @@
       await globalThis.bleibFirefoxAP({ send, command, check, result, report: reportTour });
       return;
     }
-    // The fixture's consent surface is the old options page; bleib's own routes open Settings → Chat Access instead.
-    await chrome.runtime.openOptionsPage();
+    // This temporary test add-on has a synthetic provider-consent surface, separate from the store options route.
+    await chrome.tabs.create({ url: chrome.runtime.getURL('fixture-options.html') });
     result.ready = true;
     report();
-    setInterval(async () => {
-      try {
-        const entries = await command({ action: 'entries' });
-        const receipts = await command({ action: 'verify-receipts' });
-        result.entries = entries.value.items.length;
-        result.receipts = receipts.value.count;
-        result.head = receipts.value.head;
-        report();
-      } catch (error) {
-        result.error = error.message;
-        report();
-      }
-    }, 400);
+    watchWallet();
   } catch (error) {
     result.error = error.message;
     report();

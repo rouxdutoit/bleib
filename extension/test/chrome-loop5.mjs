@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, pressFrameButton, pressShare } from './private-ask-helpers.mjs';
@@ -58,7 +58,7 @@ async function unpacked(build) {
 // authenticator), and the owner page's own calls.
 // `memory`: ChatGPT's memory switch on its settings page, 'on' or 'off', 'none' for a page with no switch, or 'changed'
 // for a page whose switch bleib doesn't recognise; `stuck` makes the switch ignore clicks.
-export async function session(build, { passkey = false, locale = 'en-US', memory = 'on', stuck = false, signedOut = false } = {}) {
+export async function session(build, { passkey = false, locale = 'en-US', memory = 'on', stuck = false, signedOut = false, manual = true } = {}) {
   const path = await unpacked(build);
   const browser = await brandedChrome(locale);
   const context = browser.context;
@@ -108,6 +108,7 @@ export async function session(build, { passkey = false, locale = 'en-US', memory
     await owner.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create Your bleib', exact: true }).click();
   }
   await skipFirstImport(owner, { feedback: 'full' });
+  if (manual) await chooseManualAdding(owner);
   const call = command => owner.evaluate(value => chrome.runtime.sendMessage({ action: 'owner', command: value }), command);
   const titles = async () => {
     const all = [];
@@ -951,7 +952,8 @@ export async function checkImportVolume(build) {
     const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
     await reveal.waitFor({ timeout: 30_000 });
     const openMs = Math.round(performance.now() - started);
-    assert.equal(await reveal.locator('.reveal-figure').textContent(), String(400), 'the reveal does not count all 400');
+    const count = Number((await reveal.locator('.reveal-figure').textContent()).replace(/\D/gu, ''));
+    assert.equal(count, 400, 'the reveal does not count all 400');
     assert.equal(await reveal.getByRole('button', { name: /Show Unread/u }).count(), 0, 'a cap sent items to unread');
     const showAll = reveal.getByRole('button', { name: 'Show All 360', exact: true });
     await showAll.waitFor();

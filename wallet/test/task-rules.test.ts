@@ -182,8 +182,8 @@ const reviewSentences: [string, Kind, boolean, Slot | undefined, string][] = [
   ['Mein Partner heißt Sam.', 'relationships', true, 'people.partner', 'relationships'],
   ['Antworte immer auf Deutsch.', 'preferences', false, 'format.language', 'preferences'],
   // Promise audit P22: tone, units and what goes in the coffee are everyday; a medicine is health, and stays private.
-  ['I prefer a casual tone.', 'preferences', false, undefined, 'preferences'],
-  ['Ich bevorzuge einen lockeren Ton.', 'preferences', false, undefined, 'preferences'],
+  ['I prefer a casual tone.', 'preferences', false, 'format.tone', 'preferences'],
+  ['Ich bevorzuge einen lockeren Ton.', 'preferences', false, 'format.tone', 'preferences'],
   ['I use metric units.', 'preferences', false, 'format.units', 'preferences'],
   ['I prefer Celsius.', 'preferences', false, 'format.units', 'preferences'],
   ['Ich nutze metrische Einheiten.', 'preferences', false, 'format.units', 'preferences'],

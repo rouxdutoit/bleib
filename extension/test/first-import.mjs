@@ -14,3 +14,11 @@ export async function chooseChatFeedback(page, mode) {
   // These fixtures exercise what happens in a provider with a chosen mode. The journey suite exercises the preview itself.
   await page.evaluate(mode => chrome.storage.local.set({ chatFeedback: mode }), mode);
 }
+
+
+// Journeys that exercise the Add and Always Add approvals explicitly run with the manual setting enabled.
+export function chooseManualAdding(page, enabled = true) {
+  return page.evaluate(enabled => chrome.runtime.sendMessage({
+    action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled },
+  }), enabled);
+}
