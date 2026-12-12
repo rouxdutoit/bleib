@@ -939,7 +939,8 @@ async function c13({ owner, base }) {
   await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');
   // With chat access off, switching one AI on turns chat access back on for it, in one step.
   await main.click();
-  await waitFor(async () => !await main.isChecked(), 'C P1-13: the main switch does not turn off');
+  await waitFor(async () => !await main.isChecked() && !await main.isDisabled() && !await site('Gemini').isChecked(),
+    'C P1-13: chat access and Gemini do not turn off');
   await owner.evaluate(() => { chrome.permissions.request = async () => true; });
   await site('Gemini').click();
   await waitFor(async () => await main.isChecked() && await site('Gemini').isChecked(), 'C P1-13: switching an AI on leaves chat access off');
