@@ -851,6 +851,7 @@ html:has(> body.popup) { overflow: hidden; }
   max-block-size: calc(100dvh - var(--anchor-block) - var(--ask-height) - var(--chat-anchor-gap));
 }
 .automatic-add-notice {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, max-content);
@@ -861,7 +862,8 @@ html:has(> body.popup) { overflow: hidden; }
 .automatic-add-notice:has(> [aria-expanded=true]) { inline-size: 100%; }
 .automatic-add-toggle {
   grid-area: 1 / 1;
-  place-self: end;
+  align-self: end;
+  justify-self: start;
   z-index: var(--z-menu);
   inline-size: var(--target);
   min-block-size: var(--target);
@@ -871,27 +873,26 @@ html:has(> body.popup) { overflow: hidden; }
   color: var(--brand-mark-ink);
   backdrop-filter: none;
 }
+@media (prefers-color-scheme: light) { .automatic-add-toggle { --focus: var(--notice-ink); } }
+.automatic-add-toggle:focus { outline: none; }
+.automatic-add-toggle:focus-visible[data-keyboard-focus] {
+  outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset);
+}
 .automatic-add-toggle[aria-expanded=false]:not(:disabled):hover { background: var(--brand-tile-hover); }
 .automatic-add-toggle > .brand-mark { color: inherit; }
 /* In the open state the same button overlays the card's own logo tile. */
 .automatic-add-toggle[aria-expanded=true] {
   --toggle-overhang: calc((var(--target-accessory) - var(--bleib-card-tile)) / 2);
-  position: relative; place-self: start;
-  margin-block-start: calc(var(--bleib-card-inset) - var(--toggle-overhang));
-  margin-inline: calc(var(--bleib-card-leading) - var(--toggle-overhang)) calc(var(--bleib-card-inset) - var(--toggle-overhang));
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--toggle-overhang));
+  inset-block-end: calc(-1 * var(--toggle-overhang));
   inline-size: var(--target-accessory); min-inline-size: 0; min-block-size: var(--target-accessory);
   border-radius: var(--bleib-card-tile-radius); background: transparent;
   --focus: var(--notice-ink);
 }
 .automatic-add-toggle[aria-expanded=true] > .brand-mark { visibility: hidden; }
-/* Tether to the tile itself when available, including headings that wrap to further lines. */
-@supports (anchor-scope: --automatic-add-mark) and (top: anchor(center)) {
-  .automatic-add-notice { position: relative; anchor-scope: --automatic-add-mark; }
-  .automatic-add-details > .bleib-card > .chat-title > .bleib-card-mark { anchor-name: --automatic-add-mark; }
-  .automatic-add-notice > .automatic-add-toggle[aria-expanded=true] {
-    position: absolute; position-anchor: --automatic-add-mark;
-    inset: auto; top: anchor(center); left: anchor(center); margin: 0; translate: -50% -50%;
-  }
+.surface[data-dock="below"] .automatic-add-toggle[aria-expanded=true] {
+  inset-block: calc(-1 * var(--toggle-overhang)) auto;
 }
 .automatic-add-details {
   grid-area: 1 / 1;
@@ -913,6 +914,24 @@ html:has(> body.popup) { overflow: hidden; }
   overflow: visible;
 }
 .bleib-card[data-automatic-context] > .chat-title { grid-column: 1; }
+.automatic-add-details > [data-automatic-context] > .chat-title {
+  align-self: end;
+  margin-inline-start: calc(-1 * var(--bleib-card-leading)); padding-inline-start: var(--bleib-card-leading);
+  margin-block-end: calc(-1 * var(--bleib-card-inset)); padding-block-end: var(--bleib-card-inset);
+}
+.automatic-add-details > [data-automatic-context] > .chat-title > .bleib-card-mark {
+  align-self: end; position: relative;
+  inset-inline-start: calc(-1 * var(--bleib-card-leading));
+  inset-block-end: calc(-1 * var(--bleib-card-inset));
+}
+.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title,
+.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title > .bleib-card-mark { align-self: start; }
+.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title {
+  margin-block: calc(-1 * var(--bleib-card-inset)) 0; padding-block: var(--bleib-card-inset) 0;
+}
+.surface[data-dock="below"] .automatic-add-details > [data-automatic-context] > .chat-title > .bleib-card-mark {
+  inset-block: calc(-1 * var(--bleib-card-inset)) auto;
+}
 .bleib-card[data-automatic-context] > .compact-pills { grid-column: 2; }
 .bleib-card[data-automatic-context] > .share-more { grid-column: 3; }
 [data-automatic-context]:not([data-show-details]) .chat-title-text { display: none; }
@@ -1457,6 +1476,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .switch-control input { opacity: 1; }
   .switch-track { visibility: hidden; }
   :focus-visible { outline-color: Highlight; }
+  .automatic-add-toggle:focus-visible[data-keyboard-focus] { outline-color: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

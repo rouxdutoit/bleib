@@ -393,8 +393,15 @@ async function checkChatFeedback(session) {
       }
       await toggle.waitFor();
       assert.equal(await toggle.getAttribute('aria-expanded'), String(mode === 'full'));
+      let closed;
       if (mode === 'logo') {
         assert.equal(await details.evaluate(node => node.inert), true);
+        const [mark, input] = await Promise.all([toggle.boundingBox(), composer.boundingBox()]);
+        assert.ok(mark && input && Math.abs(mark.x - input.x) <= 1 && Math.abs(input.y - mark.y - mark.height - 8) <= 1,
+          'the closed mark must sit at the leading edge, 8 px above the composer');
+        const paint = await toggle.evaluate(node => ({ outline: getComputedStyle(node).outlineStyle, shadow: getComputedStyle(node).boxShadow }));
+        assert.deepEqual(paint, { outline: 'none', shadow: 'none' }, 'the resting mark has an outline or shadow');
+        closed = mark;
         await toggle.click();
       }
       const card = details.locator('.bleib-card');
@@ -402,6 +409,11 @@ async function checkChatFeedback(session) {
       const [shown, input] = await Promise.all([card.boundingBox(), composer.boundingBox()]);
       assert.ok(Math.abs(input.y - shown.y - shown.height - 8) < 1, `${mode} feedback is not 8px above the composer`);
       assert.ok(Math.abs(input.x - shown.x) < 1 && shown.width <= input.width + 1, `${mode} feedback does not align with the composer`);
+      if (closed) {
+        const tile = await card.locator('.bleib-card-mark').boundingBox();
+        assert.ok(tile && Math.abs(tile.x - closed.x) <= 1 && Math.abs(tile.y + tile.height - closed.y - closed.height) <= 1,
+          'opening the card moved the mark away from its leading composer band');
+      }
       assert.equal(await card.getByRole('button', { name: 'View Receipt', exact: true }).count(), 0);
       if (mode === 'logo') await toggle.press('Escape');
     };

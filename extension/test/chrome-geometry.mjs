@@ -19,6 +19,7 @@ import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 import { askFrame, privateNoticeGeometry } from './private-ask-helpers.mjs';
+import { checkAutomaticMarkGeometry } from './automatic-mark-geometry.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
@@ -1206,6 +1207,7 @@ if (!only) for (const color of ['light', 'dark']) await run(color);
 for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) await windowLocale(color, locale);
 // Every in-page moment on the three provider fixtures, light and dark, English and German.
 if (!only) for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) surfaces += await chatMoments({ color, locale, output, found });
+if (!only) surfaces += await checkAutomaticMarkGeometry(resolve(dir, 'dist/chrome'));
 await writeFile(join(output, 'geometry.json'), JSON.stringify(found, null, 2) + '\n');
 const count = Object.values(found).flat().length;
 console.log(JSON.stringify({ geometrySurfaces: surfaces, geometryIssues: count }));
