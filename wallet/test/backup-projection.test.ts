@@ -77,8 +77,8 @@ it('rehearses and writes the projected entries, and leaves the stored entries as
       markdown: 'Synthetic note about a moon map.' });
     expect(byId.get(inbox.id)).toEqual({ entry: { ...inbox, file: `${inbox.id}.2.${inbox.file}`, sourceId: sha256(inbox.sourceId!) },
       markdown: 'Synthetic note about a tide table.' });
-    expect(store.entries.get(plain.id)).toEqual(plain);
-    expect(store.entries.get(inbox.id)).toEqual(inbox);
+    expect(store.entries.get(plain.id)).toEqual({ ...plain, memoryId: plain.id });
+    expect(store.entries.get(inbox.id)).toEqual({ ...inbox, memoryId: inbox.id });
   } finally {
     store.close();
   }

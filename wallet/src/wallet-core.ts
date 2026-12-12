@@ -216,17 +216,17 @@ export class WalletCore {
 
   private async lockState() {
     try {
-      await this.#state?.purgeDeletions(Infinity);
+      await this.#state?.purgeDeletions(this.now(), this.#state.compactionNeeded);
     } finally {
       this.close();
     }
   }
 
-  // A new unlock method rewrites the vault's root, so deletions still waiting for Undo are written first, with the
-  // root they were made under; written afterwards they would clash with the new one and lock the wallet.
+  // A new unlock method rewrites the vault root. Finish due cleanup before the rewrite
+  // and invalidate the old session's Undo tokens.
   settleDeletions() {
     return this.serial(async () => {
-      await this.#state?.purgeDeletions(Infinity);
+      await this.#state?.purgeDeletions(this.now(), this.#state.compactionNeeded);
       this.#deletionUndo.clear();
       this.#tidyUndo.clear();
       this.scheduleDeletion();
@@ -235,11 +235,11 @@ export class WalletCore {
 
   private scheduleDeletion() {
     clearTimeout(this.#deletionTimer);
-    if (!this.#deletionUndo.size && !this.#tidyUndo.size) return;
-    let expiry = Infinity;
+    let expiry = this.#state?.nextPurgeAt() ?? Infinity;
     for (const records of [this.#deletionUndo, this.#tidyUndo]) {
       for (const item of records.values()) expiry = Math.min(expiry, item.expires);
     }
+    if (!Number.isFinite(expiry)) return;
     this.#deletionTimer = schedule(() => {
       void this.serial(() => {}).catch(() => {});
     }, Math.max(1, expiry - this.now()));
@@ -249,8 +249,9 @@ export class WalletCore {
     const now = this.now();
     const expired = [...this.#deletionUndo].filter(([, item]) => item.expires <= now);
     const expiredTidy = [...this.#tidyUndo].filter(([, item]) => item.expires <= now);
-    if (!expired.length && !expiredTidy.length) return;
-    await this.#state?.purgeDeletions(now);
+    if (!expired.length && !expiredTidy.length && !this.#state?.compactionNeeded &&
+        (this.#state?.nextPurgeAt() ?? Infinity) > now) return;
+    await this.#state?.purgeDeletions(now, this.#state.compactionNeeded);
     for (const [token] of expired) this.#deletionUndo.delete(token);
     for (const [token] of expiredTidy) this.#tidyUndo.delete(token);
     this.scheduleDeletion();
@@ -294,11 +295,21 @@ export class WalletCore {
   }
 
   resume(store: Store, deadline: number) {
-    return this.serial(() => {
+    return this.serial(async () => {
       if (this.#state || deadline <= this.now()) { store.close(); return; }
+      try {
+        await store.ensureInstallId();
+        if (store.nextPurgeAt() <= this.now() || store.compactionNeeded) {
+          await store.purgeDeletions(this.now(), store.compactionNeeded);
+        }
+      } catch (error) {
+        store.close();
+        throw error;
+      }
       this.#state = store;
       this.#absoluteDeadline = deadline;
       this.touch();
+      this.scheduleDeletion();
       this.startTemplateMigration(store);
     });
   }
@@ -327,6 +338,13 @@ export class WalletCore {
         } else {
           this.#state = await this.verify(() => this.platform.unlock(passphrase));
           this.#absoluteDeadline = this.now() + (this.options.absoluteMs ?? Infinity);
+          try {
+            await this.expireDeletions();
+            this.scheduleDeletion();
+          } catch (error) {
+            this.close();
+            throw error;
+          }
           this.startTemplateMigration(this.#state);
         }
         this.touch();
@@ -2504,7 +2522,7 @@ export class WalletCore {
         if (record.deleted.has(entry.id)) restored.push(await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry)));
         else restored.push({ ...store.entries.get(entry.id)!, reviewedAt: entry.reviewedAt });
       }
-      await store.commit({ entries: restored });
+      await store.commit({ entries: restored, restores: store.undoTombstones(restored) });
       this.#tidyUndo.delete(token);
       this.scheduleDeletion();
     }, authorize);
@@ -2579,7 +2597,7 @@ export class WalletCore {
       }
       const restored = [];
       for (const entry of record.entries) restored.push(await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry)));
-      await store.commit({ entries: restored });
+      await store.commit({ entries: restored, restores: store.undoTombstones(restored) });
       this.#deletionUndo.delete(token);
       this.scheduleDeletion();
       return { count: restored.length };

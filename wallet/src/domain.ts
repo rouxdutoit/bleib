@@ -67,6 +67,7 @@ export interface Entry extends EntryRef {
   workingRule?: RuleMeta;
   // The stable logical memory ID. A local memory needs none: its ID is the first saved entry's (logicalMemoryIds).
   // A memory applied from sync carries the ID it has in the vault.
+  syncWithdrawn?: boolean;
   memoryId?: string;
 }
 

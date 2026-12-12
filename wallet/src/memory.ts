@@ -95,7 +95,7 @@ const deadline = (input: unknown, endOfDay = false) => {
 const dateExpired = (input: unknown, now: number, endOfDay = false) => input !== undefined && !(deadline(input, endOfDay) >= now);
 
 // Keep explicit owner-only entries outside every AI release, including private approvals.
-export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true;
+export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'syncWithdrawn'>) => entry.ownerOnly === true || entry.syncWithdrawn === true;
 
 /**
  * Reads an entry an AI may be given now. Returns nothing for owner-only, superseded, unreviewed unplaced imports,
@@ -121,7 +121,7 @@ export async function activeMemory(store: Store, entry: Entry, now: number) {
 }
 
 export function availableToProvider(entry: Entry, site?: BrowserSite) {
-  return !entry.providerScope || entry.providerScope === site;
+  return !entry.syncWithdrawn && (!entry.providerScope || entry.providerScope === site);
 }
 
 export async function project(store: Store, ask: Ask, now: number, site?: BrowserSite): Promise<Preview> {

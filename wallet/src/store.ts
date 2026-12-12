@@ -110,6 +110,7 @@ export async function prepareRecovery(home: string, language: 'en' | 'de' = 'en'
       await mkdir(join(home, 'entries'), { mode: 0o700, recursive: true });
       await mkdir(join(home, 'journal'), { mode: 0o700, recursive: true });
       await publish(walletFile(home), JSON.stringify(envelope));
+      await Store.initialize(home, identity, envelope.recipient);
     },
   };
 }
@@ -178,6 +179,16 @@ export class Store extends JournalStore {
     super(identity, recipient);
   }
 
+  static async initialize(home: string, identity: string, recipient: string) {
+    const store = new Store(home, identity, recipient);
+    try {
+      await store.replay();
+      await store.ensureInstallId();
+    } finally {
+      store.close();
+    }
+  }
+
   static async unlock(home: string, passphrase: string, beforeCommit?: BeforeCommit) {
     const envelope = await readEnvelope(home);
     const identity = await unwrapIdentity(envelope, passphrase);
@@ -188,7 +199,9 @@ export class Store extends JournalStore {
       if (checkpoint?.count !== store.receipts.size || checkpoint.authorization !== store.authorizationHead()) await store.writeReceiptHead();
       // Finish any interrupted file cleanup before publishing another replacement journal.
       await store.cleanRetiredJournal(await store.readJournalState());
-      // Undo is kept only for the unlocked session that made the deletion.
+      // A new wallet gets its install ID at its first open, and an older wallet at its first open after the receipt seam.
+      await store.ensureInstallId();
+      // Legacy Undo is session-scoped. D5 deletions keep their own deadlines.
       await store.purgeDeletions(Infinity);
       if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
@@ -223,6 +236,7 @@ export class Store extends JournalStore {
     const directory = await stageData(home, storage);
     const target = new Store(directory, this.identity, this.recipient);
     try {
+      await target.ensureInstallId();
       await target.writeReceiptHead();
       await publish(walletFile(home), JSON.stringify(envelope), true);
       await eraseOldGenerations(home, storage);
@@ -242,6 +256,7 @@ export class Store extends JournalStore {
     const target = new Store(data, identity, envelope.recipient);
     try {
       await source.copyHistory(target);
+      await target.ensureInstallId();
       await target.verifyReceipts();
       await publish(walletFile(home), JSON.stringify(envelope), true);
     } catch (error) {
@@ -297,7 +312,7 @@ export class Store extends JournalStore {
   private async copyHistory(target: Store) {
     const copied = new Map<string, Pick<Entry, 'digest' | 'file'>>();
     await this.replay(async change => {
-      if (!change.entries) return target.commit(change);
+      if (!change.entries) return target.commit(change, true, true);
       const entries = [];
       for (const entry of change.entries) {
         let replacement = copied.get(entry.file);
@@ -308,7 +323,7 @@ export class Store extends JournalStore {
         }
         entries.push({ ...entry, ...replacement });
       }
-      await target.commit({ ...change, entries });
+      await target.commit({ ...change, entries }, true, true);
     });
     await target.writeReceiptHead();
   }
@@ -355,11 +370,11 @@ export class Store extends JournalStore {
     return `${String(sequence).padStart(16, '0')}.jsonl.age`;
   }
 
-  async commit(change: Change, updateReceiptHead = true) {
+  async commit(change: Change, updateReceiptHead = true, replaying = false) {
     const changesAuthorization = Boolean(change.agents?.length || change.grants?.length || change.rules?.length ||
       change.removedRules?.length || change.destinationBlocks?.length || change.clearedDestinationBlocks?.length ||
       change.pairings?.length || change.privateKinds !== undefined);
-    const transaction = this.transaction(change);
+    const transaction = this.transaction(change, replaying);
     if (changesAuthorization) transaction.authorizationCheckpoint = true;
     const mac = this.mac(transaction);
     const ciphertext = await seal(this.recipient, JSON.stringify({ transaction, mac }) + '\n');
@@ -417,7 +432,7 @@ export class Store extends JournalStore {
     const remove = this.deletionsDue(now);
     const change = this.snapshot(remove);
     const removeFiles = await this.obsoleteEntryFiles(change.entries, remove);
-    if (!compact && !remove.size && !removeFiles.length) return;
+    if (!compact && !remove.size && !removeFiles.length && !this.compactionNeeded) return;
     await this.verifyReceipts();
     const state = { directory: `journal-${randomUUID()}`, remove: [...remove], removeFiles };
     const target = new Store(this.home, this.identity, this.recipient);

@@ -280,7 +280,7 @@ async function saveResidenceChain() {
   return chain;
 }
 
-it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s', async boundary => {
+it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain after the deadline on %s', async boundary => {
   const [berlin, munich, paris] = await saveResidenceChain();
   await owner({ action: 'edit', id: berlin!.id, version: berlin!.version, kind: 'location',
     title: berlin!.title, body: 'I used to live in Berlin', sensitive: true });
@@ -289,10 +289,11 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
   if (boundary === 'restart') {
     await daemon.close();
     const store = await Store.unlock(home, passphrase);
-    // The head-only tombstone is also the format written by older wallets.
+    // The durable tombstone and its deadline survive reopening the wallet.
     await store.commit({ deletions: [{ id: paris!.id, expires: now + 10 * 60_000 }] });
     store.close();
     expect(await stat(join(home, 'entries', berlinEdit.file))).toBeDefined();
+    now += 10 * 60_000;
     daemon = await startDaemon(home, { localOnly: true, idleMs: 120 * 60_000, now: () => now });
     await owner({ action: 'unlock', passphrase });
   } else {
@@ -306,11 +307,9 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
       version++;
     }
     await owner({ action: 'delete', id: paris!.id, version });
+    now += 10 * 60_000;
     if (boundary === 'lock') await owner({ action: 'lock' });
-    else {
-      now += 10 * 60_000;
-      await entries();
-    }
+    else await entries();
   }
   const files = await readdir(join(home, 'entries'));
   const identity = parseRecoveryKit(await readFile(kit, 'utf8'))!;
@@ -431,14 +430,17 @@ it('retries obsolete version cleanup after an interrupted compaction', async () 
   }
 });
 
-it('purges removals on owner lock and daemon shutdown', async () => {
+it('keeps D5 deadlines across owner lock and purges the due removal on shutdown', async () => {
   const [first, second] = await entries();
   await owner({ action: 'delete', id: first!.id, version: first!.version });
   await owner({ action: 'lock' });
-  await expect(stat(join(home, 'entries', first!.file))).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(stat(join(home, 'entries', first!.file))).resolves.toBeDefined();
   await owner({ action: 'unlock', passphrase });
+  expect((await entries()).map(item => item.id)).not.toContain(first!.id);
   await owner({ action: 'delete', id: second!.id, version: second!.version });
+  now += 10 * 60_000;
   await daemon.close();
+  await expect(stat(join(home, 'entries', first!.file))).rejects.toMatchObject({ code: 'ENOENT' });
   await expect(stat(join(home, 'entries', second!.file))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 

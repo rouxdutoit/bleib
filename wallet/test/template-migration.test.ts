@@ -51,6 +51,8 @@ it('rechecks legacy unmatched notes once and offers the training note with asthm
   ]);
   const superseded = await seed(store, 'I am training for a triathlon in spring.', { supersededBy: rows[0]!.id });
   await store.commit({ entries: [...rows, superseded], templateRulesVersion: olderVersion });
+  const persisted = store.entries.get(rows[0]!.id)!;
+  expect(persisted.memoryId).toBe(superseded.id);
   store.close();
 
   const loadModel = vi.fn(async () => ({ needs: async () => [] }));
@@ -59,7 +61,7 @@ it('rechecks legacy unmatched notes once and offers the training note with asthm
   await wallet.unlock(passphrase);
   expect(commits).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(commits).toHaveBeenCalledWith({
-    entries: [{ ...rows[0], slot: 'activities.sport' }], templateRulesVersion,
+    entries: [{ ...persisted, slot: 'activities.sport' }], templateRulesVersion,
   }));
   expect(loadModel).not.toHaveBeenCalled();
   const credential = browserCredential(await wallet.connectBrowser(() => true), 'claude');

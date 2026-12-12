@@ -2,8 +2,12 @@ import { backupEntryRestrictions } from './backup-merge.js';
 import * as z from 'zod';
 import { createBackup, openBackup, unverifiedBackup } from './backup.js';
 import { backupVersion, parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
-import { canonical, equal, sha256, UserError, validReceiptChain } from './domain.js';
+import {
+  canonical, equal, isV1Receipt, logicalMemoryIds, sha256, UserError, v1Record, validReceiptChain, walletV1Receipt,
+  type V1Chain, type V1Head, type V1Receipt,
+} from './domain.js';
 import { authenticate, base64url, journalKey, macHex, randomUUID } from './primitives.js';
+import { verifyReceiptCommitment, withoutReceiptText } from './receipt-v1.js';
 import type { Rule } from './policy.js';
 import type { PickerLearning } from './picker-learning.js';
 import type { LearningRecord } from './rule-learning.js';
@@ -18,7 +22,8 @@ export interface Change {
   pairings?: Pairing[];
   entries?: Entry[];
   removedEntries?: string[];
-  deletions?: { id: string; expires: number }[];
+  // A timed Undo record. Since the receipt seam each one names its durable D5 tombstone.
+  deletions?: { id: string; expires: number; tombstone?: string }[];
   grants?: Grant[];
   approvals?: Approval[];
   proposals?: Proposal[];
@@ -35,7 +40,42 @@ export interface Change {
   pickerLearning?: PickerLearning;
   templateRulesVersion?: number;
   ruleLearning?: LearningRecord[];
+  // The local install ID, written once: at the first open, or with the first record that needs it.
+  installId?: string;
+  // Durable D5 tombstones, the explicit restores that name them, and purges, which dominate restores. A purge names
+  // the memory (as a bleib-sync/1 purge does); a compaction keeps purged tombstones only in their scrubbed form.
+  tombstones?: Tombstone[];
+  restores?: string[];
+  purges?: Purge[];
+  purged?: PurgedTombstone[];
+  receiptRedactions?: ReceiptRedaction[];
+  // A remote apply: the verified bleib-sync/1 pin, written in the same transaction as the change it brings.
+  syncPin?: SyncPin;
+  remote?: true;
+  remoteBase?: SyncPin | null;
+  // Opaque bleib-sync/1 operations waiting for upload, and the ones the relay accepted.
+  outbox?: OutboxItem[];
+  outboxDone?: string[];
 }
+export interface Tombstone {
+  id: string; memory: string; entries: string[];
+  // UTC milliseconds: the deleting install's Undo deadline, for display and purge planning only.
+  undoUntil: number; author: string;
+}
+export type Purge = { memory: string; tombstones: string[]; time: number | null };
+export type ReceiptRedaction = { id: string; reason: 'purge' | 'owner'; time: number | null };
+export type SyncPin = { epoch: number; seq: number; head: string };
+export type RemoteMemory = { memory: string; status: string; withdrawals: readonly string[]; history: readonly unknown[] };
+const remoteFields = new Set([
+  'entries', 'deletions', 'removedEntries', 'tombstones', 'restores', 'purges', 'receiptRedactions', 'privateKinds',
+  'receipts', 'insertedBrowserReceipts', 'sentBrowserReceipts', 'memoryChanges',
+]);
+export type OutboxItem = { id: string; op: unknown };
+export type TombstoneState = Tombstone & { restored: boolean };
+// A purged tombstone keeps no wallet or memory ID: only digests that match a reference to it, its Undo deadline, author
+// and purge time. A purged memory leaves no ID or title in the journal.
+export type PurgedTombstone = Omit<Tombstone, 'memory' | 'entries'> & { memory: string; entries: string[]; time: number | null };
+export const purgedDigest = (id: string) => sha256('bleib purged reference\0' + id);
 export interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true; authorizationCheckpoint?: true }
 
 function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
@@ -52,6 +92,21 @@ function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
   }
   return chain;
 }
+
+export const purgeGrace = 24 * 60 * 60 * 1000;
+
+// bleib-sync/1 purge planning (ops.ts#planAppend): the deleting install may purge once its Undo deadline passes,
+// any other install only after a further 24 hours, and never while a restore names the tombstone.
+export function purgeDue(tombstone: TombstoneState, install: string | null, now: number) {
+  const elapsed = now - tombstone.undoUntil;
+  return !tombstone.restored && Number.isSafeInteger(now) &&
+    (tombstone.author === install ? elapsed >= 0 : elapsed > purgeGrace);
+}
+
+const headKey = (origin: string, chain: V1Chain) => origin + ' ' + chain;
+const redactV1 = (receipt: V1Receipt) => walletV1Receipt(withoutReceiptText(v1Record(receipt)));
+const earliest = (left: number | null | undefined, right: number | null | undefined) =>
+  left == null ? right ?? null : right == null ? left : Math.min(left, right);
 
 export const receiptHeadSchema = z.object({
   count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
@@ -78,10 +133,23 @@ export abstract class JournalStore {
   pickerLearning: PickerLearning = {};
   templateRulesVersion = 0;
   ruleLearning: LearningRecord[] = [];
+  // The hash of the last receipt recorded on any chain, which the receipt checkpoints anchor.
   lastReceipt: string | null = null;
   lastServerReceipt: string | null = null;
+  installId: string | null = null;
+  syncPin: SyncPin | null = null;
+  readonly tombstones = new Map<string, TombstoneState>();
+  readonly outbox = new Map<string, unknown>();
+  #pendingInstall?: string;
+  #deviceHead: string | null = null;
+  #v1Heads = new Map<string, V1Head>();
+  #redactions = new Map<string, Omit<ReceiptRedaction, 'id'>>();
+  #purged = new Map<string, PurgedTombstone>();
+  #purgedRefs = new Map<string, number | null>();
+  #redactedSinceCompaction = false;
+  #purgeClock?: number;
   #proposalEntries = new Map<string, string>();
-  #deleted = new Map<string, { entries: Entry[]; expires: number }>();
+  #deleted = new Map<string, { entries: Entry[]; expires: number; tombstone?: string }>();
   protected sequence = 0;
   protected head: string | null = null;
   #journalKey: Uint8Array;
@@ -102,9 +170,170 @@ export abstract class JournalStore {
     return macHex(this.#journalKey, text);
   }
 
-  protected transaction(change: Change): Transaction {
+  protected transaction(change: Change, replaying = false): Transaction {
+    if (!replaying) change = this.prepare(change);
+    this.validateChange(change);
     return { sequence: this.sequence + 1, previous: this.head, change,
       ...(change.receipts?.length ? { receiptCheckpoint: true } : {}) };
+  }
+
+  /** The local install ID. A store without one gets one, written with the first receipt that uses it. */
+  get localInstall() {
+    return this.installId ?? (this.#pendingInstall ??= randomUUID());
+  }
+
+  /** Writes the local install ID if this store has none yet: at wallet creation and on an older wallet's first open. */
+  async ensureInstallId() {
+    if (!this.installId) await this.commit({ installId: this.localInstall });
+    const unmapped = [...this.entries.values()].filter(entry => entry.memoryId === undefined);
+    if (unmapped.length) await this.commit({ entries: unmapped });
+    return this.installId!;
+  }
+
+  // Legacy histories resolve to their first entry ID. Persist the mapping on the next save, before a later
+  // compaction can remove the predecessor that established it.
+  private mappedEntries(entries: Entry[]) {
+    const combined = new Map(this.entries);
+    for (const deleted of this.#deleted.values()) for (const entry of deleted.entries) combined.set(entry.id, entry);
+    for (const entry of entries) {
+      const known = combined.get(entry.id);
+      if (known?.memoryId && entry.memoryId && known.memoryId !== entry.memoryId) {
+        throw new Error('The logical memory ID cannot change');
+      }
+      combined.set(entry.id, { ...entry, memoryId: entry.memoryId ?? known?.memoryId });
+    }
+    const resolve = logicalMemoryIds(combined);
+    return entries.map(entry => ({ ...entry, memoryId: resolve(entry.id) }));
+  }
+
+  private prepare(change: Change): Change {
+    let prepared = change;
+    if (!this.installId && change.installId === undefined && !change.remote &&
+        (change.templateRulesVersion !== undefined || change.deletions?.length)) {
+      prepared = { ...prepared, installId: this.localInstall };
+    }
+    if (change.entries?.length) prepared = { ...prepared, entries: this.mappedEntries(change.entries) };
+    if (change.remote || !change.deletions?.some(item => item.tombstone === undefined && this.entries.has(item.id))) return prepared;
+    const resolve = logicalMemoryIds(this.entries);
+    const tombstones: Tombstone[] = [];
+    const deletions = change.deletions.map(item => {
+      if (item.tombstone !== undefined || !this.entries.has(item.id)) return item;
+      const tombstone = { id: randomUUID(), memory: resolve(item.id), undoUntil: item.expires, author: this.localInstall,
+        entries: [...withPredecessors(this.entries.values(), [item.id])].sort() };
+      tombstones.push(tombstone);
+      return { ...item, tombstone: tombstone.id };
+    });
+    return { ...prepared, deletions, tombstones: [...prepared.tombstones ?? [], ...tombstones] };
+  }
+
+  /** IDs for the explicit restore written by Undo. An ordinary save does not restore a D5 deletion. */
+  undoTombstones(entries: readonly Entry[]) {
+    return [...new Set(entries.flatMap(({ id }) => {
+      const tombstone = this.#deleted.get(id)?.tombstone;
+      return tombstone && this.tombstones.has(tombstone) ? [tombstone] : [];
+    }))];
+  }
+
+  /**
+   * Commits the result of verified remote apply against the same prior pin used by the verifier. A withdrawal
+   * with no history retains the stored revisions and fences disclosure, like overlayMemory in the reducer.
+   */
+  async applyRemote(change: Change, pin: SyncPin, base: SyncPin | null, projection: readonly RemoteMemory[] = []) {
+    if (change.outbox?.length || change.outboxDone?.length) throw new Error('A remote apply writes no outbox echo');
+    if (Object.keys(change).some(field => !remoteFields.has(field))) throw new Error('A remote change carries local records');
+    const receipts = (change.receipts ?? []).filter(receipt => {
+      if (!isV1Receipt(receipt) || receipt.chain === 'local') throw new Error('Receipt chain verification failed');
+      const known = this.receipts.get(receipt.receipt_id);
+      if (known) {
+        try {
+          if (known.hash !== receipt.hash) throw new Error('Receipt hash mismatch');
+          verifyReceiptCommitment(v1Record(receipt));
+        } catch {
+          throw new Error('Receipt chain verification failed');
+        }
+      }
+      return !known;
+    });
+    const overlay = new Map(projection.map(memory => [memory.memory, memory]));
+    const entries = new Map((change.entries ?? []).map(entry => [entry.id, entry]));
+    if (overlay.size) {
+      const memoryOf = logicalMemoryIds(this.entries);
+      for (const entry of this.entries.values()) {
+        const memory = overlay.get(memoryOf(entry.id));
+        if (!memory || memory.status === 'purged') continue;
+        const withdrawn = memory.withdrawals.length > 0 && memory.history.length === 0;
+        const incoming = entries.get(entry.id);
+        if (incoming || withdrawn !== Boolean(entry.syncWithdrawn)) {
+          entries.set(entry.id, { ...(incoming ?? entry), syncWithdrawn: withdrawn });
+        }
+      }
+      for (const [id, entry] of entries) {
+        const memory = overlay.get(entry.memoryId ?? memoryOf(id));
+        if (memory) entries.set(id, { ...entry, syncWithdrawn: memory.withdrawals.length > 0 && memory.history.length === 0 });
+      }
+    }
+    const deletions = [...change.deletions ?? []];
+    const deleting = new Set(deletions.map(item => item.id));
+    const restored = new Set(change.restores);
+    const memoryOf = logicalMemoryIds(this.entries);
+    for (const tombstone of change.tombstones ?? []) {
+      if (restored.has(tombstone.id) || overlay.get(tombstone.memory)?.status !== 'deleted') continue;
+      for (const entry of this.entries.values()) {
+        if (entry.supersededBy || deleting.has(entry.id) || memoryOf(entry.id) !== tombstone.memory) continue;
+        deletions.push({ id: entry.id, expires: tombstone.undoUntil, tombstone: tombstone.id });
+        deleting.add(entry.id);
+      }
+    }
+    await this.commit({ ...change, entries: [...entries.values()], receipts, deletions, syncPin: pin, remote: true, remoteBase: base });
+  }
+
+  /** The head of every v1 (origin, chain) this store holds, and of its release device chain. */
+  receiptHeads() {
+    const v1 = [...this.#v1Heads].map(([key, head]) => {
+      const [origin, chain] = key.split(' ') as [string, V1Chain];
+      return { origin, chain, ...head };
+    }).sort((a, b) => a.origin < b.origin ? -1 : a.origin > b.origin ? 1 : a.chain < b.chain ? -1 : a.chain > b.chain ? 1 : 0);
+    return { device: this.#deviceHead, v1 };
+  }
+
+  v1Head(chain: V1Chain, origin = this.localInstall): V1Head | null {
+    return this.#v1Heads.get(headKey(origin, chain)) ?? null;
+  }
+
+  /** How a v1 receipt's text was removed, if it was: purge takes priority, with the earliest known time. */
+  redaction(id: string) {
+    return this.#redactions.get(id);
+  }
+
+  /** Whether a logical memory ID, or a wallet entry ID a purged tombstone covered, was purged here, and when. */
+  purgedAt(id: string): { time: number | null } | undefined {
+    const digest = purgedDigest(id);
+    return this.#purgedRefs.has(digest) ? { time: this.#purgedRefs.get(digest)! } : undefined;
+  }
+
+  purgedTombstones(): readonly PurgedTombstone[] {
+    return [...this.#purged.values()];
+  }
+
+  /**
+   * Tombstones whose bleib-sync/1 purge this install may plan now, including ones already purged here when the session
+   * ended first. A purged one keeps no memory ID: the sync ledger names its memory.
+   */
+  purgePlan(now: number) {
+    return [...this.tombstones.values(), ...[...this.#purged.values()].map(item => ({ ...item, restored: false }))]
+      .filter(item => purgeDue(item, this.installId, now)).map(item => item.id);
+  }
+
+  /** v1 receipts this install may append to sync: its own, on a chain that syncs. Pre-sync and local receipts never do. */
+  syncEligibleReceipts(privateEnabled = false) {
+    return [...this.receipts.values()].filter((receipt): receipt is V1Receipt =>
+      isV1Receipt(receipt) && (receipt.chain === 'everyday' || (privateEnabled && receipt.chain === 'private')) &&
+      this.installId !== null && receipt.origin === this.installId);
+  }
+
+  /** Whether a redaction removed receipt text that older journal segments still hold until the next compaction. */
+  get compactionNeeded() {
+    return this.#redactedSinceCompaction;
   }
 
   protected accept(transaction: Transaction, mac: string) {
@@ -138,7 +367,11 @@ export abstract class JournalStore {
     const entries = await Promise.all([...history].map(async id => {
       const entry = this.entries.get(id)!;
       const markdown = await this.readEntry(entry);
-      return { entry: this.projectBackupEntry(entry), markdown };
+      const portable = this.projectBackupEntry(entry);
+      const { memoryId, syncWithdrawn, ...release } = portable;
+      void memoryId;
+      void syncWithdrawn;
+      return { entry: release, markdown };
     }));
     // A v2 backup holds release receipts only; RestoreRehearsal refuses any other record before the backup is used.
     const data: BackupContents = { formatVersion: backupVersion, entries, receipts: [...this.receipts.values()] as BackupContents['receipts'], rules: [...this.rules.values()],
@@ -173,23 +406,186 @@ export abstract class JournalStore {
    * Checks that a change's receipts extend this store's receipt chains. apply() runs it on every transaction. A store
    * that persists a remote change before accepting it calls it first, so both paths use one rule.
    */
-  protected validateReceipts({ receipts, serverReceipts }: Change) {
-    if ((receipts?.length && !validReceiptChain(receipts, 'device', this.lastReceipt, this.receipts)) ||
-        (serverReceipts?.length && !validReceiptChain(serverReceipts, 'server', this.lastServerReceipt, this.serverReceipts))) {
-      throw new Error('Receipt chain verification failed');
+  protected validateReceipts({ receipts, serverReceipts, remote }: Change) {
+    if (!receipts?.length && !serverReceipts?.length) return;
+    const failed = () => new Error('Receipt chain verification failed');
+    if (serverReceipts?.length && !validReceiptChain(serverReceipts, 'server', this.lastServerReceipt, this.serverReceipts)) throw failed();
+    // The first v1 receipt closes the release device (or legacy) chain: it stays as the local pre-sync chain.
+    let closed = this.#v1Heads.size > 0;
+    const ids = new Set(this.serverReceipts.keys());
+    for (const receipt of serverReceipts ?? []) {
+      if (this.receipts.has(receipt.receipt_id)) throw failed();
+      ids.add(receipt.receipt_id);
+    }
+    const release = [];
+    const chains = new Map<string, V1Receipt[]>();
+    for (const receipt of receipts ?? []) {
+      if (ids.has(receipt.receipt_id)) throw failed();
+      ids.add(receipt.receipt_id);
+      if (!isV1Receipt(receipt)) {
+        if (closed || remote) throw failed();
+        release.push(receipt);
+        continue;
+      }
+      closed = true;
+      // Only an install itself appends to its chains, and local working-rule receipts never sync.
+      if (remote && (receipt.chain === 'local' || receipt.origin === this.installId)) throw failed();
+      const key = headKey(receipt.origin, receipt.chain);
+      const items = chains.get(key);
+      if (items) items.push(receipt);
+      else chains.set(key, [receipt]);
+    }
+    if (release.length && !validReceiptChain(release, 'device', this.#deviceHead, this.receipts)) throw failed();
+    for (const [key, items] of chains) {
+      const [first] = items;
+      if (!first || !validReceiptChain(items, first.chain, this.#v1Heads.get(key) ?? null, this.receipts, first.origin)) throw failed();
     }
   }
 
   private recordReceipts({ receipts, serverReceipts }: Change) {
-    for (const receipt of receipts ?? []) this.receipts.set(receipt.receipt_id, receipt);
+    for (const receipt of receipts ?? []) {
+      if (isV1Receipt(receipt)) this.#v1Heads.set(headKey(receipt.origin, receipt.chain), { index: receipt.index, hash: receipt.hash });
+      else this.#deviceHead = receipt.hash;
+      this.receipts.set(receipt.receipt_id, receipt);
+      this.applyRedaction(receipt.receipt_id);
+    }
     for (const receipt of serverReceipts ?? []) this.serverReceipts.set(receipt.receipt_id, receipt);
     this.lastReceipt = receipts?.at(-1)?.hash ?? this.lastReceipt;
     this.lastServerReceipt = serverReceipts?.at(-1)?.hash ?? this.lastServerReceipt;
   }
 
+  // Records a redaction and removes the receipt's text if it is held here. Release receipts keep their text: their hash
+  // covers it, so a purge leaves them on this device as the stated pre-sync limitation.
+  private redact(id: string, reason: ReceiptRedaction['reason'], time: number | null) {
+    const known = this.#redactions.get(id);
+    this.#redactions.set(id, known ? { reason: known.reason === 'purge' || reason === 'purge' ? 'purge' : 'owner',
+      time: earliest(known.time, time) } : { reason, time });
+    this.applyRedaction(id);
+  }
+
+  private applyRedaction(id: string) {
+    const receipt = this.receipts.get(id);
+    if (!receipt || !isV1Receipt(receipt)) return;
+    for (const { id: memory } of [...receipt.entries, ...(receipt.skipped ?? []).map(item => item.entry)]) {
+      const purged = this.purgedAt(memory);
+      if (!purged) continue;
+      const known = this.#redactions.get(id);
+      this.#redactions.set(id, { reason: 'purge', time: earliest(known?.time, purged.time) });
+    }
+    if (!this.#redactions.has(id) || receipt.salt === undefined) return;
+    this.receipts.set(id, redactV1(receipt));
+    this.#redactedSinceCompaction = true;
+  }
+
+  // The scrubbed form of a tombstone, for a purge at the given time.
+  private scrubbed(tombstone: Tombstone, time: number | null): PurgedTombstone {
+    return { id: tombstone.id, memory: purgedDigest(tombstone.memory), entries: tombstone.entries.map(purgedDigest).sort(),
+      undoUntil: tombstone.undoUntil, author: tombstone.author, time };
+  }
+
+  private recordPurged(item: PurgedTombstone) {
+    const known = this.#purged.get(item.id);
+    const purged = known ? { ...known, time: earliest(known.time, item.time) } : item;
+    this.#purged.set(item.id, purged);
+    this.tombstones.delete(item.id);
+    for (const digest of [purged.memory, ...purged.entries]) {
+      this.#purgedRefs.set(digest, this.#purgedRefs.has(digest) ? earliest(this.#purgedRefs.get(digest), purged.time) : purged.time);
+    }
+  }
+
+  private applyTombstones(change: Change) {
+    for (const tombstone of change.tombstones ?? []) {
+      const known = this.tombstones.get(tombstone.id);
+      if (!known && !this.#purged.has(tombstone.id)) this.tombstones.set(tombstone.id, { ...tombstone, restored: false });
+    }
+    for (const id of change.restores ?? []) {
+      // A purge dominates every restore, including one that races it.
+      const tombstone = this.tombstones.get(id);
+      if (tombstone) tombstone.restored = true;
+    }
+    for (const item of change.purged ?? []) this.recordPurged(item);
+    for (const { memory, tombstones, time } of change.purges ?? []) {
+      const ids = new Set(tombstones);
+      const resolve = logicalMemoryIds(this.entries);
+      const retained = [...this.entries.values()].filter(entry => resolve(entry.id) === memory);
+      const deleted = [...this.#deleted.values()].flatMap(item =>
+        item.entries.some(entry => (entry.memoryId ?? entry.id) === memory) ? item.entries : []);
+      const references = [...retained, ...deleted].map(entry => purgedDigest(entry.id));
+      for (const entry of retained) this.markDeleted(entry.id, 0);
+      for (const tombstone of [...this.tombstones.values()]) {
+        if (tombstone.memory !== memory && !ids.has(tombstone.id)) continue;
+        const item = this.scrubbed(tombstone, time);
+        this.recordPurged({ ...item, entries: [...new Set([...item.entries, ...references])].sort() });
+      }
+      for (const id of ids) {
+        const known = this.#purged.get(id);
+        if (known) this.recordPurged({ ...known, time });
+      }
+      this.#redactedSinceCompaction = true;
+    }
+    if (change.purged?.length || change.purges?.length) for (const id of this.receipts.keys()) this.applyRedaction(id);
+    for (const { id, reason, time } of change.receiptRedactions ?? []) this.redact(id, reason, time);
+  }
+
+  /**
+   * Checks a change against this store before it is applied: its receipt chains, install ID, sync pin and tombstone
+   * references. apply() runs it; a store that persists a change before applying it runs it first.
+   */
+  protected validateChange(change: Change) {
+    this.validateReceipts(change);
+    if (change.installId !== undefined && (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(change.installId) ||
+        (this.installId !== null && this.installId !== change.installId))) {
+      throw new Error('The install ID cannot change');
+    }
+    if (change.syncPin) {
+      const { epoch, seq, head } = change.syncPin;
+      if (!Number.isSafeInteger(epoch) || epoch < 1 || !Number.isSafeInteger(seq) || seq < 1 || typeof head !== 'string' || !/^[0-9a-f]{64}$/u.test(head) ||
+          (this.syncPin && (epoch < this.syncPin.epoch || seq <= this.syncPin.seq))) throw new Error('The sync pin cannot move back');
+    }
+    if (change.remote && (change.remoteBase === undefined || canonical(change.remoteBase) !== canonical(this.syncPin))) {
+      throw new Error('The verified sync base has changed');
+    }
+    const named = new Map<string, Tombstone>();
+    for (const tombstone of change.tombstones ?? []) {
+      const known = named.get(tombstone.id) ?? this.tombstones.get(tombstone.id);
+      if (known && canonical({ ...known, restored: undefined }) !== canonical(tombstone)) throw new Error('Tombstone changed');
+      named.set(tombstone.id, tombstone);
+    }
+    const restoring = new Set(change.restores);
+    const entries = new Map((change.entries ?? []).map(entry => [entry.id, entry]));
+    for (const entry of entries.values()) {
+      if (this.purgedAt(entry.memoryId ?? entry.id) || this.purgedAt(entry.id)) throw new Error('A purged memory cannot be restored');
+      const deleted = this.#deleted.get(entry.id)?.tombstone;
+      if (deleted && !restoring.has(deleted)) throw new Error('Undo must name its tombstone');
+    }
+    for (const id of restoring) {
+      if (!named.has(id) && !this.tombstones.has(id)) throw new Error('Unknown restore tombstone');
+    }
+    for (const { id, expires, tombstone } of change.deletions ?? []) {
+      if (tombstone === undefined) continue;
+      const state = named.get(tombstone) ?? this.tombstones.get(tombstone);
+      const entry = entries.get(id) ?? this.entries.get(id);
+      if (!state || !entry || state.undoUntil !== expires || state.memory !== (entry.memoryId ?? logicalMemoryIds(this.entries)(id))) {
+        throw new Error('Deletion does not match its tombstone');
+      }
+    }
+    const receipts = new Map((change.receipts ?? []).map(receipt => [receipt.receipt_id, receipt]));
+    for (const id of change.insertedBrowserReceipts ?? []) {
+      if (!(receipts.get(id) ?? this.receipts.get(id))?.browser_write) throw new Error('Unknown composer receipt');
+    }
+    for (const { id, kept } of change.sentBrowserReceipts ?? []) {
+      const receipt = receipts.get(id) ?? this.receipts.get(id);
+      if (!receipt?.browser_write || kept && !validKept(kept, receipt.entries.length)) throw new Error('Unknown composer receipt');
+    }
+    for (const { memory, tombstones } of change.purges ?? []) {
+      if (!tombstones.length || tombstones.some(id => this.#purged.has(id) ? this.#purged.get(id)!.memory !== purgedDigest(memory)
+        : (named.get(id) ?? this.tombstones.get(id))?.memory !== memory)) throw new Error('Unknown tombstone');
+    }
+  }
+
   protected apply(transaction: Transaction, mac: string) {
     const { change } = transaction;
-    this.validateReceipts(change);
+    this.validateChange(change);
     for (const rule of change.rules ?? []) this.rules.set(rule.id, rule);
     for (const id of change.removedRules ?? []) this.rules.delete(id);
     for (const item of change.destinationBlocks ?? []) this.destinationBlocks.set(item.agentId, item.time);
@@ -202,8 +598,12 @@ export abstract class JournalStore {
       this.entries.set(entry.id, entry);
       this.#deleted.delete(entry.id);
     }
+    if (change.installId !== undefined) this.installId = change.installId;
+    if (change.syncPin) this.syncPin = change.syncPin;
     for (const id of change.removedEntries ?? []) this.markDeleted(id, 0);
-    for (const { id, expires } of change.deletions ?? []) this.markDeleted(id, expires);
+    for (const { id, expires, tombstone } of change.deletions ?? []) this.markDeleted(id, expires, tombstone);
+    for (const item of change.outbox ?? []) this.outbox.set(item.id, item.op);
+    for (const id of change.outboxDone ?? []) this.outbox.delete(id);
     for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
     for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
@@ -225,6 +625,7 @@ export abstract class JournalStore {
     }
     for (const { proposalId, entryId } of change.proposalEntries ?? []) this.#proposalEntries.set(proposalId, entryId);
     this.recordReceipts(change);
+    this.applyTombstones(change);
     for (const id of change.insertedBrowserReceipts ?? []) {
       if (!this.receipts.get(id)?.browser_write) throw new Error('Unknown composer receipt');
       this.insertedBrowserReceipts.add(id);
@@ -242,14 +643,14 @@ export abstract class JournalStore {
     return [...this.sentBrowserReceipts].map(([id, kept]) => kept ? { id, kept } : { id });
   }
 
-  private markDeleted(id: string, expires: number) {
+  private markDeleted(id: string, expires: number, tombstone?: string) {
     if (!this.entries.has(id)) return;
     const entries = [];
     for (const member of withPredecessors(this.entries.values(), [id])) {
       entries.push(this.entries.get(member)!);
       this.entries.delete(member);
     }
-    this.#deleted.set(id, { entries, expires });
+    this.#deleted.set(id, { entries, expires, ...(tombstone === undefined ? {} : { tombstone }) });
   }
 
   protected snapshot(remove: Set<string>) {
@@ -258,30 +659,84 @@ export abstract class JournalStore {
       const source = this.#proposalEntries.get(item.id);
       return item.status !== 'saved' || (source !== undefined && !remove.has(source));
     });
+    // Deletions purged by this compaction purge their tombstones, and every tombstone of a purged memory is kept only in
+    // its scrubbed form. The snapshot holds the redacted v1 receipts, so their text leaves the disk with the old journal.
+    const time = this.#purgeClock ?? Date.now();
+    const purged = new Map(this.#purged);
+    const refs = new Map(this.#purgedRefs);
+    const purgeMemory = (memory: string, at: number | null) => {
+      for (const tombstone of this.tombstones.values()) {
+        if (tombstone.memory !== memory || purged.has(tombstone.id)) continue;
+        const item = this.scrubbed(tombstone, at);
+        purged.set(item.id, item);
+        for (const digest of [item.memory, ...item.entries]) refs.set(digest, refs.has(digest) ? earliest(refs.get(digest), at) : at);
+      }
+    };
+    for (const [id, item] of this.#deleted) {
+      const tombstone = item.tombstone === undefined ? undefined : this.tombstones.get(item.tombstone);
+      if (remove.has(id) && tombstone) purgeMemory(tombstone.memory, time);
+    }
+    for (const tombstone of [...this.tombstones.values()]) {
+      if (refs.has(purgedDigest(tombstone.memory))) purgeMemory(tombstone.memory, refs.get(purgedDigest(tombstone.memory)) ?? null);
+    }
+    const redactions = new Map(this.#redactions);
+    const receipts = [...this.receipts.values()].map(receipt => {
+      if (!isV1Receipt(receipt)) return receipt;
+      for (const { id } of [...receipt.entries, ...(receipt.skipped ?? []).map(ref => ref.entry)]) {
+        const digest = purgedDigest(id);
+        if (!refs.has(digest)) continue;
+        const known = redactions.get(receipt.receipt_id);
+        redactions.set(receipt.receipt_id, { reason: 'purge', time: earliest(known?.time, refs.get(digest)) });
+      }
+      return redactions.has(receipt.receipt_id) && receipt.salt !== undefined ? redactV1(receipt) : receipt;
+    });
+    const tombstones = [...this.tombstones.values()].filter(item => !purged.has(item.id));
     return {
       rules: [...this.rules.values()], destinationBlocks: [...this.destinationBlocks].map(([agentId, time]) => ({ agentId, time })),
       entries: [...this.entries.values()].filter(entry => !remove.has(entry.id))
         .concat(pending.flatMap(([, item]) => item.entries)),
-      deletions: pending.map(([id, { expires }]) => ({ id, expires })),
+      deletions: pending.map(([id, { expires, tombstone }]) => ({ id, expires, ...(tombstone === undefined ? {} : { tombstone }) })),
       agents: [...this.agents.values()], pairings: [...this.pairings.values()], grants: [...this.grants.values()],
       approvals: [...this.approvals.values()].filter(item =>
         !item.entries.some(ref => remove.has(ref.id)) && !item.skipped?.some(ref => remove.has(ref.entry.id))),
       proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], serverReceipts: [...this.serverReceipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
+      receipts, serverReceipts: [...this.serverReceipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
       pickerLearning: this.pickerLearning, templateRulesVersion: this.templateRulesVersion,
       ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
+      ...(this.installId === null ? {} : { installId: this.installId }),
+      tombstones: tombstones.map(({ id, memory, entries, undoUntil, author }) => ({ id, memory, entries, undoUntil, author })),
+      restores: tombstones.filter(item => item.restored).map(item => item.id),
+      purged: [...purged.values()], receiptRedactions: [...redactions].map(([id, redaction]) => ({ id, ...redaction })),
+      ...(this.syncPin === null ? {} : { syncPin: this.syncPin }),
+      outbox: [...this.outbox].map(([id, op]) => ({ id, op })),
     } satisfies Change;
   }
 
+  /** Next time an unlocked store may compact a D5 deletion, even if its Undo token was lost on lock. */
+  nextPurgeAt() {
+    let next = Infinity;
+    for (const { tombstone } of this.#deleted.values()) {
+      if (tombstone === undefined) continue;
+      const state = this.tombstones.get(tombstone);
+      if (!state || state.restored) continue;
+      next = Math.min(next, state.undoUntil + (state.author === this.installId ? 0 : purgeGrace + 1));
+    }
+    return next;
+  }
+
+  // A finite time is the caller's clock. Infinity settles only legacy Undo records across a lock or reopen.
   protected deletionsDue(now: number) {
+    const clock = Number.isFinite(now) ? now : Date.now();
+    this.#purgeClock = clock;
     // Old compactions could leave predecessors pointing to a head that had already been purged.
     const orphaned = [...this.entries.values()].filter(({ supersededBy }) =>
       supersededBy && supersededBy !== 'undone' && !this.entries.has(supersededBy)).map(({ id }) => id);
     const remove = withPredecessors(this.entries.values(), orphaned);
-    for (const { entries, expires } of this.#deleted.values()) {
-      if (expires > now) continue;
+    for (const { entries, expires, tombstone } of this.#deleted.values()) {
+      const state = tombstone === undefined ? undefined : this.tombstones.get(tombstone);
+      if (state ? !purgeDue(state, this.installId, clock) : expires > now) continue;
       for (const entry of entries) remove.add(entry.id);
     }
     return remove;
@@ -291,6 +746,14 @@ export abstract class JournalStore {
   protected adoptCompaction(target: JournalStore, remove: Set<string>) {
     this.sequence = target.sequence;
     this.head = target.head;
+    for (const [id, receipt] of target.receipts) this.receipts.set(id, receipt);
+    for (const [id, entry] of target.entries) this.entries.set(id, entry);
+    this.#redactions = new Map(target.#redactions);
+    this.#purged = new Map(target.#purged);
+    this.#purgedRefs = new Map(target.#purgedRefs);
+    this.tombstones.clear();
+    for (const [id, tombstone] of target.tombstones) this.tombstones.set(id, { ...tombstone });
+    this.#redactedSinceCompaction = false;
     for (const [id, { entries }] of this.#deleted) if (entries.some(entry => remove.has(entry.id))) this.#deleted.delete(id);
     for (const id of remove) this.entries.delete(id);
     for (const id of this.approvals.keys()) if (!target.approvals.has(id)) this.approvals.delete(id);
