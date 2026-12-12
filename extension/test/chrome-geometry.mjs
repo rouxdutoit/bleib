@@ -156,7 +156,7 @@ async function importConflict(page, color) {
     const preferences = sections.filter(section => section.querySelector('.group-heading')?.textContent === answer).reduce((sum, section) => sum + rows(section), 0);
     const memories = sections.reduce((sum, section) => sum + rows(section), 0) - preferences;
     const part = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [];
-    return { count: node.querySelector('.sheet-description-row > p')?.textContent,
+    return { count: node.querySelector('.sheet-accessible-description')?.textContent,
       expected: [...part(memories, 'memory', 'memories'), ...part(preferences, 'preference', 'preferences')].join(', '),
       footer: [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim()) };
   }, words.groups.preferences);

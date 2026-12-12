@@ -122,8 +122,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site 
   const set = shapes[de ? 'de' : 'en'];
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
-  const count = async () => (await sheet.locator('.sheet-description-row > p').textContent()).split(' · ')[0]
-    .match(/\d+/gu)?.reduce((total, part) => total + Number(part), 0) ?? 0;
+  const count = async () => Number((await sheet.locator('.reveal-figure').textContent()).replace(/\D/gu, ''));
   for (const name of ['mixed', 'json', 'table']) {
     const [text, facts] = set[name];
     await pasteAnswer(page, { locale, provider }, text);
@@ -175,8 +174,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site 
   const fixed = t('I live in Berlin.', 'Ich wohne in Berlin.');
   await lines.locator('textarea').nth(2).fill(fixed);
   assert.equal(await lines.getByRole('checkbox', { name: t(`Add “${fixed}”`, `„${fixed}“ hinzufügen`), exact: true }).isChecked(), true);
-  await page.waitForFunction(() => (document.querySelector('dialog.import-reveal .sheet-description-row > p')?.textContent?.split(' · ')[0]
-    .match(/\d+/gu) ?? []).reduce((total, part) => total + Number(part), 0) === 3);
+  await page.waitForFunction(() => Number(document.querySelector('dialog.import-reveal .reveal-figure')?.textContent?.replace(/\D/gu, '')) === 3);
   await capture(page, locale, 'ap-paste-lines-' + site);
   await page.waitForTimeout(700);
   await nothingSaved(page, sheet);

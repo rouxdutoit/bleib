@@ -951,8 +951,8 @@ export async function checkImportVolume(build) {
     const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
     await reveal.waitFor({ timeout: 30_000 });
     const openMs = Math.round(performance.now() - started);
-    const counts = (await reveal.locator('.sheet-description-row > p').textContent()).split(' · ')[0].match(/\d+/gu) ?? [];
-    assert.equal(counts.reduce((sum, count) => sum + Number(count), 0), 400, 'the reveal does not count all 400');
+    const count = Number((await reveal.locator('.reveal-figure').textContent()).replace(/\D/gu, ''));
+    assert.equal(count, 400, 'the reveal does not count all 400');
     assert.equal(await reveal.getByRole('button', { name: /Show Unread/u }).count(), 0, 'a cap sent items to unread');
     const showAll = reveal.getByRole('button', { name: 'Show All 360', exact: true });
     await showAll.waitFor();
