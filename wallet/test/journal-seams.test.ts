@@ -352,7 +352,7 @@ it('settles a pending deletion when a verified purge arrives before the local Un
   expect(await journalText()).not.toContain(entry.title);
 });
 
-it.each(['local', 'remote'])('purges both logical IDs of a merged history on %s deletion', async source => {
+it.each(['local', 'remote'])('purges the replaced histories when %s deletes the surviving memory', async source => {
   const a = await addEntry('Fictional rose preference', { memoryId: randomUUID() });
   const b = await addEntry('Fictional lily preference', { memoryId: randomUUID() });
   const merged = await store.putEntry({ id: randomUUID(), version: 1, title: 'Fictional flower preferences', kind: 'preferences',
@@ -366,8 +366,8 @@ it.each(['local', 'remote'])('purges both logical IDs of a merged history on %s 
   if (source === 'local') {
     await store.commit({ deletions: [{ id: merged.id, expires: until }] });
   } else {
-    const tombstone: Tombstone = { id: randomUUID(), memory: b.memoryId!, entries: [b.id], undoUntil: until, author: peer };
-    await remoteApply({ tombstones: [tombstone], purges: [{ memory: b.memoryId!, tombstones: [tombstone.id], time: until }] }, pin(1));
+    const tombstone: Tombstone = { id: randomUUID(), memory: a.memoryId!, entries: [merged.id], undoUntil: until, author: peer };
+    await remoteApply({ tombstones: [tombstone], purges: [{ memory: tombstone.memory, tombstones: [tombstone.id], time: until }] }, pin(1));
   }
   await store.purgeDeletions(until);
   await reopen();
@@ -378,6 +378,59 @@ it.each(['local', 'remote'])('purges both logical IDs of a merged history on %s 
   const journal = await journalText();
   expect(journal).not.toContain('Shared fictional rose');
   expect(journal).not.toContain('Shared fictional lily');
+});
+
+it('keeps the surviving memory live and revisable when a peer purges only the replaced memory', async () => {
+  const a = await addEntry('Fictional rose preference', { memoryId: randomUUID() });
+  const b = await addEntry('Fictional lily preference', { memoryId: randomUUID() });
+  const merged = await store.putEntry({ ...a, id: randomUUID(), version: 2, title: 'Fictional flower preferences' }, 'Fictional flowers');
+  await store.commit({ entries: [merged, { ...a, supersededBy: merged.id }, { ...b, supersededBy: merged.id }] });
+  const receipt = v1({ entries: [{ id: a.memoryId!, version: 2 }] });
+  await store.commit({ receipts: [receipt] });
+
+  const tombstone: Tombstone = { id: randomUUID(), memory: b.memoryId!, entries: [b.id], undoUntil: now, author: peer };
+  const active = [{ memory: a.memoryId!, status: 'active', withdrawals: [], history: [{}] }];
+  await store.applyRemote({ tombstones: [tombstone], purges: [{ memory: tombstone.memory, tombstones: [tombstone.id], time: now }] },
+    pin(1), null, active);
+  await store.purgeDeletions(now);
+  await reopen();
+  expect(store.purgedAt(b.memoryId!)).toEqual({ time: now });
+  expect(store.purgedAt(a.memoryId!)).toBeUndefined();
+  expect(store.purgedAt(a.id)).toBeUndefined();
+  expect(store.purgedAt(merged.id)).toBeUndefined();
+  expect(store.entries.get(merged.id)?.supersededBy).toBeUndefined();
+  expect(await store.readEntry(store.entries.get(merged.id)!)).toBe('Fictional flowers');
+  expect(store.receipts.get(receipt.receipt_id)).toHaveProperty('content', receipt.content);
+  expect(await readdir(join(home, 'entries'))).not.toContain(b.file);
+  expect(await journalText()).not.toContain(b.title);
+
+  const later = await store.putEntry({ ...merged, id: randomUUID(), version: 3 }, 'Fictional spring flowers');
+  await store.applyRemote({ entries: [later, { ...merged, supersededBy: later.id }] }, pin(2), pin(1), active);
+  expect(store.entries.get(later.id)).toMatchObject({ memoryId: a.memoryId, version: 3 });
+  expect(store.lastIgnoredRemote).toBeUndefined();
+});
+
+it('scrubs a replaced predecessor from a pending peer deletion without discarding its restorable head', async () => {
+  const a = await addEntry('Fictional rose preference', { memoryId: randomUUID() });
+  const b = await addEntry('Fictional lily preference', { memoryId: randomUUID() });
+  const merged = await store.putEntry({ ...a, id: randomUUID(), version: 2 }, 'Fictional flowers');
+  await store.commit({ entries: [merged, { ...a, supersededBy: merged.id }, { ...b, supersededBy: merged.id }] });
+  const first: Tombstone = { id: randomUUID(), memory: a.memoryId!, entries: [merged.id], undoUntil: now + 600_000, author: peer };
+  const second: Tombstone = { ...first, id: randomUUID(), memory: b.memoryId!, entries: [b.id], undoUntil: now };
+  await store.applyRemote({ tombstones: [first] }, pin(1), null,
+    [{ memory: first.memory, status: 'deleted', withdrawals: [], history: [] }]);
+  await remoteApply({ tombstones: [second], purges: [{ memory: second.memory, tombstones: [second.id], time: now }] }, pin(2));
+  await store.purgeDeletions(now);
+  await reopen();
+  expect(await readdir(join(home, 'entries'))).not.toContain(b.file);
+  expect(await readdir(join(home, 'entries'))).toContain(merged.file);
+  expect(store.tombstones.has(first.id)).toBe(true);
+  expect(store.purgedAt(first.memory)).toBeUndefined();
+
+  const restored = await store.putEntry({ ...merged, version: 3 }, 'Fictional spring flowers');
+  await remoteApply({ restores: [first.id], entries: [restored] }, pin(3));
+  expect(store.entries.get(restored.id)).toMatchObject({ version: 3 });
+  expect(store.entries.has(b.id)).toBe(false);
 });
 
 it('stops planning acknowledged or verified purges across compaction and reopen', async () => {

@@ -12,3 +12,9 @@ The Apache licence does not grant rights to the bleib name or logo.
 ## bleib-sync/1 Companion notes
 
 The receipt chain rule puts records with working-rule metadata on the local chain. The Companion also uses the local chain when the disclosed kinds include `working-rules` without that metadata, such as a browser projection that includes a working rule. The sync kind allowlist excludes working rules, and the receipt text can contain the rule itself. Keeping the whole receipt local protects that text and its audit trail.
+
+### Replacing several memories
+
+A local replace keeps the logical ID of the new entry (A) and links the old entries to it in local history. In one sync append, write a `revision` for A with A's observed revision parents and other required causal references. For each absorbed logical memory (B and any others), write a `delete` for that memory's own observed revisions with its own tombstone and Undo deadline. Revision parents and tombstones stay within their logical memory. The replace emits no `delete` for A. An absorbed memory that never synced needs no sync operation.
+
+A purge for B scrubs B and its predecessors. The replacement under A stays live. Purging A also scrubs the predecessors kept in A's local replace history.
