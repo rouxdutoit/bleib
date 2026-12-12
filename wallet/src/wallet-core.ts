@@ -1,3 +1,4 @@
+import { asksEveryTime, automaticSafe } from './browser-automatic.js';
 import { importMetadata, type ImportMetadata } from './import-metadata.js';
 import { canHandOffContext } from './draft-secrets.js';
 import { byteLength, randomUUID } from './primitives.js';
@@ -24,7 +25,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
-import { alwaysAddCandidate, alwaysAddLimit, asksEveryTime, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
+import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateRulesVersion, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
@@ -1133,8 +1134,7 @@ export class WalletCore {
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
         !privateEntries.has(ref.id) && !hinted?.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
           (pinned.has(ref.id) || tasks.has(ref.id) || projection.releasedKinds[index] === workingRulesKind)) &&
-          (!defaultAutomatic || !sensitiveMemory(facts[index]!)) &&
-          this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language, defaultAutomatic) ? [index] : []) : [];
+          this.autoCandidate(store, agent, ref.id, facts[index]!, observations[index]!, ask.language, defaultAutomatic) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const eligible = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now, defaultAutomatic) ? candidates : [];
       const automatic = automaticPaused ? [] : eligible;
@@ -1147,13 +1147,15 @@ export class WalletCore {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         const entry = store.entries.get(ref.id);
-        if (defaultMode && !privateDetail && !eligible.includes(index) &&
-            !asksEveryTime(kind) && !store.grants.get(`automatic:${agent.id}:${kind}`)?.revoked && (!entry || effectiveChoice(entry, agent) !== 'ask')) {
+        if (defaultMode && !privateDetail && entry && !this.pinFor(entry, agent) && agent.browserSite &&
+            effectiveChoice(entry, agent) !== 'ask' && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + ref.id)?.count ?? 0) >= 2) {
           offer.removed.add(index);
           return [];
         }
         return [privateDetail ? { index, privateDetail: true as const }
-          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: entry?.slot, canAlwaysAdd: repeated.has(kind) }];
+          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: entry?.slot,
+            canAlwaysAdd: repeated.has(kind) && !asksEveryTime(kind, entry?.slot, facts[index]) &&
+              (!this.options.browserAutomaticDefault || entry && automaticSafe(entry, facts[index]!)) }];
       });
       if (!pills.length) {
         this.#browserOffers.delete(ticket);
@@ -1228,12 +1230,13 @@ export class WalletCore {
     return entry.alwaysAdd || !this.options.kindScopedBrowserAutomatic ? true : 'task';
   }
 
-  private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language'], defaultAutomatic = false) {
+  private autoCandidate(store: Store, agent: Agent, id: string, sentence: string, { slot, score }: Observation, language: Ask['language'], defaultAutomatic = false) {
     const entry = store.entries.get(id);
-    if (entry?.workingRule?.pack || entry && asksEveryTime(entry.kind)) return false;
+    if (!entry || entry.workingRule?.pack || asksEveryTime(entry.kind, entry.slot, sentence) ||
+        this.options.browserAutomaticDefault && !automaticSafe(entry, sentence)) return false;
     // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
-    if (agent.browserSite && entry && !this.pinFor(entry, agent) && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
-    return !!entry && !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||
+    if (agent.browserSite && !this.pinFor(entry, agent) && (store.browserSuggestionRemovals.get(agent.browserSite + ':' + id)?.count ?? 0) >= 2) return false;
+    return !privateMemory(entry, store.privateKinds) && effectiveChoice(entry, agent) !== 'ask' && (defaultAutomatic || this.pinFor(entry, agent) ||
       entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
       effectiveChoice(entry, agent) === 'always' ||
       !this.options.kindScopedBrowserAutomatic && language !== undefined && isSlot(slot) &&
@@ -1318,7 +1321,11 @@ export class WalletCore {
       const introduce = mode === 'introduce';
       const eligible = introduce && this.options.kindScopedBrowserAutomatic
         ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : undefined;
-      if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length ||
+      const facts = browserFacts(projection);
+      if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length || projection.entries.some(({ id }, index) => {
+        const entry = store.entries.get(id)!;
+        return asksEveryTime(entry.kind, entry.slot, facts[index]) || this.options.browserAutomaticDefault && !automaticSafe(entry, facts[index]!);
+      }) ||
           (eligible
             ? !projection.releasedKinds.every(kind => eligible.has(kind))
             : !offer.first || this.hasReleasedTo(store, agent.id)))) {
@@ -1331,8 +1338,8 @@ export class WalletCore {
       if (!consent) return { state: 'denied' } as const;
       if (automatic && (include.some(index => !offer.automatic.includes(index)) || projection.sensitiveKinds.length || consent.needed.length ||
           ![...consent.grants.values()].every(grant => grant.duration === 'automatic') ||
-          defaultAutomatic && browserFacts(projection).some(sensitiveMemory) ||
-          !include.every(index => this.autoCandidate(store, agent, offer.projection.entries[index]!.id, offer.observations[index]!, ask.language, defaultAutomatic)) ||
+          !include.every((index, selected) => this.autoCandidate(store, agent, offer.projection.entries[index]!.id,
+            facts[selected]!, offer.observations[index]!, ask.language, defaultAutomatic)) ||
           projection.entries.some(ref => {
             const entry = store.entries.get(ref.id);
             return offer.pinned.has(ref.id) && (!entry || !this.pinFor(entry, agent));
@@ -1438,9 +1445,14 @@ export class WalletCore {
       return memoryCategory(entry);
     };
     const adding = await this.alwaysAddedCategories(store, agent, now);
-    const candidates = new Set(projection.entries.flatMap((ref, index) => projection.sensitiveKinds.includes(projection.releasedKinds[index]!) ? []
-      : [categoryOf(ref.id)].filter((category): category is MemoryCategory => Boolean(category) &&
-        !agent.alwaysOffered?.includes(category!) && !adding.has(category!) && agent.memoryDefaults?.[category!] !== 'always')));
+    const facts = browserFacts(projection);
+    const candidates = new Set(projection.entries.flatMap((ref, index) => {
+      const entry = store.entries.get(ref.id);
+      if (!entry || asksEveryTime(entry.kind, entry.slot, facts[index]) || projection.sensitiveKinds.includes(entry.kind) ||
+          this.options.browserAutomaticDefault && !automaticSafe(entry, facts[index]!)) return [];
+      return [categoryOf(ref.id)].filter((category): category is MemoryCategory => Boolean(category) &&
+        !agent.alwaysOffered?.includes(category!) && !adding.has(category!) && agent.memoryDefaults?.[category!] !== 'always');
+    }));
     if (!candidates.size) return;
     // Earlier Adds by hand in this account that are in a draft: this one makes the third.
     const counts = new Map<MemoryCategory, number>();
