@@ -197,7 +197,13 @@ const en: Docs = {
       {
         id: 'permissions',
         h: 'Share just enough',
-        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Private and sensitive details always ask.' }],
+        blocks: [
+          { p: 'bleib looks on your device for details that fit your request. Once it verifies your ChatGPT, Claude or Gemini account and any workspace you’re using, it automatically adds recognised everyday details to your draft. If bleib can’t verify where the details would go, it asks first.' },
+          { p: 'That can include the style and length you like in replies, your food preferences, the city where you live or work, and simple family facts without names, such as family members’ ages and cities and your marital status. It can also include travel preferences, tools you use for work, when you’re free each week, courses you take and loyalty memberships without membership numbers.' },
+          { p: 'bleib asks before adding health details, names of people close to you, sensitive family matters, or details about religion, politics, sexuality or personal finances. To add a street address or anything you mark Private, tap Share in the sealed bleib box.' },
+          { p: 'The AI site can read a detail as soon as it enters the draft, before you press Send. Tap the bleib icon by the message box to see and remove what was added. If you remove the same automatically added detail twice on the same AI, bleib learns to leave it out there by default.' },
+          { p: 'Turn on “Ask before adding everyday details” in Settings → Suggestions to make bleib ask before adding any detail.' },
+        ],
       },
       {
         id: 'suggestions',
@@ -278,24 +284,23 @@ const en: Docs = {
     title: 'Permissions',
     visual: 'private',
     description: 'Choose what each AI can get from your memory.',
-    intro: ['bleib checks what a request needs on your device and suggests only the relevant minimum. Nothing goes into a chat until you add it.'],
+    intro: ['bleib checks on your device which details fit your request. On a verified ChatGPT, Claude or Gemini account, it automatically adds recognised everyday details to your draft. bleib verifies the workspace too if there is one. If it can’t verify the account or workspace, it asks before adding anything.'],
     sections: [
       {
         h: 'Your choices',
         blocks: [
-          { p: 'bleib shows the details it would add, just above the message box. You can add them or leave them out.' },
-          {
-            rows: [
-              { k: 'Add', v: 'Adds the details to this message, once. The first time with each AI account, this is the only choice.' },
-              { k: 'Always add', v: 'Offered once you’ve added the same kind of detail twice in the same account and workspace. bleib then adds that kind to new chats there by itself. Unused for 90 days, it switches off.' },
-              { k: 'Allow Once', v: 'For private or sensitive details: you check them in bleib and share them for this request only.' },
-            ],
-          },
+          { p: 'bleib can add your preferred reply style and length, food preferences, and the city where you live or work. It can add simple family facts without names, including family members’ ages and cities and your marital status. It can also add travel preferences, work tools, when you’re free each week, courses and loyalty memberships without membership numbers.' },
+          { p: 'Turn on “Ask before adding everyday details” in Settings → Suggestions to make bleib ask every time. When bleib offers a detail with an Add button, tap Add to put it in this draft.' },
+          { p: 'The AI site can read a detail as soon as it enters the draft, before you press Send. Tap the bleib icon by the message box to see what was added and remove individual details. The site may already have read a detail you remove.' },
+          { p: 'If you remove the same automatically added detail twice on the same AI, bleib learns to stop adding it there. A memory you set to Always Add in the bleib window keeps that choice.' },
         ],
       },
       {
         h: 'bleib always asks about sensitive information',
-        blocks: [{ p: 'Health, money, relationships, location, contact details, identity and sign-in details always need your approval for each request. So does anything you mark private or bleib can’t confidently classify. Switching to another account or workspace asks again. Saving follows the same rule: a few everyday preferences save quietly, with a × to undo, and everything else asks first.' }],
+        blocks: [
+          { p: 'bleib asks before adding health details, names of people close to you, sensitive family matters, or details about religion, politics, sexuality or personal finances.' },
+          { p: 'For a street address or anything you mark Private, you have to tap Share in a sealed bleib box. The AI site can read the detail once you share it and it enters the draft.' },
+        ],
       },
       {
         h: 'Change your mind',
@@ -597,7 +602,10 @@ const en: Docs = {
         h: 'What AI providers can see',
         blocks: [
           { p: 'bleib picks the relevant minimum on your device and saves a receipt before adding anything. As soon as it places details in an AI’s message box, the AI provider can read them, even before you press Send. You can remove them from the draft, but the provider may already have seen them. The provider’s privacy policy applies to what it receives.' },
-          { p: 'If you choose Always add for a kind of detail, bleib adds it to new chats in that account by itself. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
+          { p: 'bleib automatically adds recognised everyday details to your draft on a verified ChatGPT, Claude or Gemini account and, where there is one, a verified workspace. If bleib can’t verify the account or workspace, it asks first. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
+          { p: 'Everyday details include your preferred reply style and length, food preferences, and the city where you live or work. They also include simple family facts without names, such as family members’ ages and cities and your marital status, as well as travel preferences, work tools, weekly availability, courses and loyalty memberships without membership numbers.' },
+          { p: 'bleib asks before adding health details, names of people close to you, sensitive family matters, religion, politics, sexuality or personal finances. A street address or anything you mark Private needs your approval. Tap Share in the sealed bleib box to add it to the draft.' },
+          { p: 'Tap the bleib icon by the message box to see and remove what was added. Remove the same automatically added detail twice on the same AI and bleib learns to leave it out there by default. To make bleib ask about every detail, turn on “Ask before adding everyday details” in Settings → Suggestions.' },
           { p: 'If you connect an AI app on your computer, it starts on Ask and gets only details your choices allow. bleib asks each time before sharing private details. The app may keep or forward what it receives.' },
         ],
       },
@@ -817,7 +825,13 @@ const de: Docs = {
       {
         id: 'permissions',
         h: 'Nur das Nötige teilen',
-        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
+        blocks: [
+          { p: 'bleib sucht auf deinem Gerät nach Angaben, die zu deiner Anfrage passen. Wenn bleib dein Konto bei ChatGPT, Claude oder Gemini und gegebenenfalls deinen Arbeitsbereich eindeutig erkennt, fügt es erkannte Alltagsangaben automatisch in deinen Entwurf ein. Kann bleib das Ziel nicht sicher erkennen, fragt es zuerst nach.' },
+          { p: 'Dazu gehören zum Beispiel der Ton und die Länge, die du dir für Antworten wünschst, deine Essensvorlieben und die Stadt, in der du wohnst oder arbeitest. Auch einfache Familienangaben ohne Namen können dazukommen, etwa wie alt deine Angehörigen sind, in welchen Städten sie wohnen und welchen Familienstand du hast. Dazu kommen Reisevorlieben, Werkzeuge für die Arbeit, deine freien Zeiten im Lauf der Woche, Kurse und Mitgliedschaften in Bonusprogrammen ohne Mitgliedsnummer.' },
+          { p: 'Bei Angaben zu Gesundheit, sensiblen Familienangelegenheiten, Religion, Politik, Sexualität und persönlichen Finanzen sowie bei Namen von Menschen, die dir nahestehen, fragt bleib vor dem Einfügen nach. Eine Straßenadresse oder eine als „Privat“ markierte Angabe kommt erst in den Entwurf, wenn du in der abgeschirmten bleib-Box auf „Teilen“ tippst.' },
+          { p: 'Die KI-Website kann eine Angabe lesen, sobald sie im Entwurf steht, noch bevor du auf „Senden“ tippst. Über das bleib-Symbol am Eingabefeld siehst du, was hinzugefügt wurde, und kannst es entfernen. Entfernst du dieselbe automatisch eingefügte Angabe bei derselben KI zweimal, merkt sich bleib, dass es sie dort künftig auslassen soll.' },
+          { p: 'Soll bleib bei jeder Angabe nachfragen? Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“.' },
+        ],
       },
       {
         id: 'suggestions',
@@ -898,24 +912,23 @@ const de: Docs = {
     title: 'Berechtigungen',
     visual: 'private',
     description: 'Entscheide, was jede KI aus deinem Gedächtnis sehen darf.',
-    intro: ['bleib prüft auf deinem Gerät, was eine Anfrage braucht, und schlägt nur das Nötige vor. In einen Chat kommt nichts, bevor du es hinzufügst.'],
+    intro: ['bleib prüft auf deinem Gerät, welche Angaben zu deiner Anfrage passen. Wenn bleib dein Konto bei ChatGPT, Claude oder Gemini und gegebenenfalls deinen Arbeitsbereich eindeutig erkennt, fügt es erkannte Alltagsangaben automatisch in deinen Entwurf ein. Kann bleib das Konto oder den Arbeitsbereich nicht sicher erkennen, fragt es vor dem Einfügen nach.'],
     sections: [
       {
         h: 'Du entscheidest',
         blocks: [
-          { p: 'bleib zeigt dir direkt über dem Nachrichtenfeld, welche Angaben es hinzufügen würde. Du kannst sie hinzufügen oder weglassen.' },
-          {
-            rows: [
-              { k: 'Hinzufügen', v: 'Fügt die Angaben einmal in diese Nachricht ein. Beim ersten Mal mit einem KI-Konto ist das die einzige Wahl.' },
-              { k: 'Immer hinzufügen', v: 'Gibt es, sobald du Angaben derselben Art im selben Konto und Arbeitsbereich zweimal hinzugefügt hast. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Nach 90 Tagen ohne Nutzung schaltet es sich ab.' },
-              { k: 'Einmal erlauben', v: 'Für private oder sensible Angaben: Du prüfst sie in bleib und teilst sie nur für diese Anfrage.' },
-            ],
-          },
+          { p: 'bleib kann automatisch ergänzen, welchen Ton und welche Länge du bei Antworten magst, was du gern isst und in welcher Stadt du wohnst oder arbeitest. Dazu gehören auch einfache Familienangaben ohne Namen, etwa wie alt deine Angehörigen sind, in welchen Städten sie wohnen oder welchen Familienstand du hast. Auch deine Reisevorlieben, Werkzeuge für die Arbeit, freie Zeiten in der Woche, Kurse und Mitgliedschaften in Bonusprogrammen ohne Mitgliedsnummer kommen dafür infrage.' },
+          { p: 'Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“, damit bleib bei jeder Angabe nachfragt. Wenn bleib dir eine Angabe mit „Hinzufügen“ vorschlägt, kannst du sie damit in diesen Entwurf übernehmen.' },
+          { p: 'Die KI-Website kann eine Angabe lesen, sobald sie im Entwurf steht, noch bevor du auf „Senden“ tippst. Tipp auf das bleib-Symbol am Eingabefeld, um zu sehen, was hinzugefügt wurde, und einzelne Angaben zu entfernen. Die Website kann sie dann schon gelesen haben.' },
+          { p: 'Entfernst du dieselbe automatisch eingefügte Angabe bei derselben KI zweimal, fügt bleib sie dort künftig nicht mehr automatisch ein. Hast du für eine Erinnerung im bleib-Fenster „Immer hinzufügen“ eingestellt, gilt diese Einstellung weiter.' },
         ],
       },
       {
         h: 'Bei sensiblen Angaben fragt bleib jedes Mal',
-        blocks: [{ p: 'Bei Gesundheit, Geld, Beziehungen, Aufenthaltsort, Kontaktdaten, Identität und Anmeldedaten braucht bleib für jede Anfrage deine Zustimmung. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann. Wechselst du zu einem anderen Konto oder Arbeitsbereich, fragt bleib neu. Beim Speichern gilt dieselbe Regel: Ein paar alltägliche Vorlieben speichert bleib im Hintergrund, mit einem × zum Rückgängigmachen. Bei allem anderen fragt es vorher.' }],
+        blocks: [
+          { p: 'bleib fragt vor dem Einfügen nach, wenn es um Gesundheit, Namen von Menschen, die dir nahestehen, sensible Familienangelegenheiten, Religion, Politik, Sexualität oder persönliche Finanzen geht.' },
+          { p: 'Eine Straßenadresse und alles, was du als „Privat“ markierst, gibst du in einer abgeschirmten bleib-Box mit „Teilen“ frei. Sobald die Angabe dann im Entwurf steht, kann die KI-Website sie lesen.' },
+        ],
       },
       {
         h: 'Zugriff ändern',
@@ -1217,7 +1230,10 @@ const de: Docs = {
         h: 'Was KI-Anbieter sehen können',
         blocks: [
           { p: 'bleib wählt auf deinem Gerät nur das Nötige aus und speichert einen Beleg, bevor es etwas einfügt. Sobald bleib Angaben in das Nachrichtenfeld einer KI einfügt, kann der Anbieter sie lesen, auch bevor du auf Senden tippst. Du kannst sie aus dem Entwurf entfernen, doch der Anbieter kann sie dann schon gesehen haben. Für erhaltene Daten gilt die Datenschutzerklärung des jeweiligen Anbieters.' },
-          { p: 'Wählst du für eine Art von Angaben „Immer hinzufügen“, ergänzt bleib sie in neuen Chats dieses Kontos von selbst. Um Konten auseinanderzuhalten, liest es Kontohinweise auf der Seite, und der Beleg behält einen Einweg-Fingerabdruck dieses Hinweises.' },
+          { p: 'bleib fügt erkannte Alltagsangaben automatisch in deinen Entwurf ein, wenn es dein Konto bei ChatGPT, Claude oder Gemini und gegebenenfalls deinen Arbeitsbereich eindeutig erkennt. Kann bleib das Konto oder den Arbeitsbereich nicht sicher erkennen, fragt es zuerst nach. Um Konten auseinanderzuhalten, liest bleib Hinweise auf der Seite und speichert einen Einweg-Fingerabdruck des Kontohinweises im Beleg.' },
+          { p: 'Zu den Alltagsangaben gehören der gewünschte Ton und die Länge von Antworten, Essensvorlieben sowie die Stadt, in der du wohnst oder arbeitest. Dazu zählen auch einfache Familienangaben ohne Namen, etwa wie alt deine Angehörigen sind, in welchen Städten sie wohnen oder welchen Familienstand du hast. Weitere Beispiele sind Reisevorlieben, Werkzeuge für die Arbeit, freie Zeiten in der Woche, Kurse und Mitgliedschaften in Bonusprogrammen ohne Mitgliedsnummer.' },
+          { p: 'bleib fragt vor dem Einfügen nach, wenn es um Gesundheit, Namen von Menschen, die dir nahestehen, sensible Familienangelegenheiten, Religion, Politik, Sexualität oder persönliche Finanzen geht. Eine Straßenadresse und alles, was du als „Privat“ markierst, gibst du mit „Teilen“ in einer abgeschirmten bleib-Box frei.' },
+          { p: 'Über das bleib-Symbol am Eingabefeld kannst du nachsehen, was hinzugefügt wurde, und Angaben entfernen. Wenn du dieselbe automatisch eingefügte Angabe bei derselben KI zweimal entfernst, merkt sich bleib, dass es sie dort künftig auslassen soll. Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“, wenn bleib bei jeder Angabe nachfragen soll.' },
           { p: 'Wenn du eine KI-App auf deinem Rechner verbindest, fragt bleib anfangs jedes Mal nach, und die App bekommt nur Angaben, die deine Freigaben erlauben. Bei privaten Angaben fragt bleib jedes Mal. Die App kann die Angaben behalten oder weitergeben.' },
         ],
       },
