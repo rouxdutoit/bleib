@@ -1753,7 +1753,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // J69b adds the Suggestions switch and exclusion rows, plus receipt disposition copy in both locales.
     // The full-width Activity overview, shared Back/disclosure controls and native EN/DE import copy add under 2 KB.
     // J69d adds about 6.6 KB to the owner build for the bilingual sensitive-topic checks and the automatic pause row.
-    for (const [file, maximum] of [['owner.js', 678 * 1024], ['background.js', 900 * 1024]]) {
+    // J69e adds about 18 KB of bilingual templates, locality names and precise-address checks used by owner classification.
+    for (const [file, maximum] of [['owner.js', 694 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }

@@ -61,8 +61,9 @@ const sensitiveTopics: [Kind, RegExp][] = [
     "(?:i am|i'm|i am currently|i'm currently) expecting(?: a (?:baby|child))?(?! to\\b| an? (?!baby\\b|child\\b))|\\d+ weeks along|trying for a (?:baby|child)|breastfeed(?:ing)?|abortion|postpartum",
     "aa meetings?|alcoholics anonymous|(?:in|my) recovery|(?:am|i'm) sober|see a shrink|my analyst|self[- ]harm|suicid\\p{L}*|my mental state|addict(?:ion|ed)?|alcoholic|smoke weed",
     "crohn(?:'s)?|multiple sclerosis|(?:have|with|diagnosed with) ms|lupus|neurodivergen\\p{L}*|dyslex\\p{L}*|endometriosis|pcos|psoriasis|on the spectrum|long[- ]covid|gout|deaf|tinnitus|colou?r blind|stoma|pacemakers?|cpap|immunocompromised|copd|eczema|heart murmur|schizophrenia|parkinson(?:'s)?|in remission",
-    "overweight|weight loss|vertigo|dementia|low[- ]fodmap|prediabet\\p{L}*|i\\.b\\.s\\.?|lactose[- ]free|can't eat gluten|step[- ]free access|gut issues|my gut|weak bladder|prostate|medical reasons|health reasons",
+    "overweight|weight loss|vertigo|dementia|low[- ]fodmap|prediabet\\p{L}*|i\\.b\\.s\\.?|lactose[- ]free|gluten[- ]free|can't eat gluten|step[- ]free access|gut issues|my gut|weak bladder|prostate|medical reasons|health reasons",
   ].join('|'))],
+  ['health', stems('glutenfrei|laktosefrei|fodmap[- ]arm|ich vertrage kein|meine[mnsr]? (?:darm|verdauung)|dialyse|bestrahlung')],
   ['health', words('pille|tabletten|morbus crohn|multiple sklerose|(?:habe|mit) ms|adhs|ich stille|ich erwarte(?: \\p{L}+){0,4} (?:ein kind|ein baby)|ein kind zu bekommen|in behandlung|ich bin trocken|seit (?:einem jahr|jahren) clean|anonyme[nr]? alkoholiker[nr]?|psychologischer betreuung|keine laktose|laktosefrei\\p{L}*|meine[rn]? (?:blase|prostata|knie)|meines zuckers|am herzen|long covid')],
   ['health', stems('sertralin|metformin|antidepressiv|statin|betablocker|hormontherap|antibabypille|fehlgeburt|abtreib|kinderwunsch|suizidgedanken|selbstverletz|alkoholiker|suchtbehandl|neurodermitis|legasthen|endometrios|schuppenflecht|autis|rheuma|gicht|schwerhör|herzschrittmacher|essstörung|schlafstörung|übergewichtig|zwangsstörung|magenproblem|kiffe')],
   // Religion and belief, ethnicity, politics and unions, genetic and identifying biometric data, and sex life.
@@ -75,7 +76,9 @@ const sensitiveTopics: [Kind, RegExp][] = [
   ].join('|'))],
   ['identity', words('muslim[ae]?|katholisch|evangelisch|christlich|jüdisch|juden?|jüdin|hindu|buddhist(?:in)?|atheist(?:in)?|ramadan|sabbat|halal|koscher|ich bete|heilige messe|ich bin (?:homosexuell|heterosexuell|asexuell|pansexuell|eine? trans (?:frau|mann))|ich lebe polyamor|ich stehe auf (?:männer|frauen)|ich habe mich .{0,30}geoutet|ich wähle grün|mitglied der grünen|(?:in der|mitglied der) afd|bei ver\\.di|ig metall|\\p{L}+er herkunft|ich bin (?:schwarz|weiß|roma|romni)|auf bewährung|mein(?:e[mnrs]?)? (?:dna|genom|fingerabdrücke?|irisscan|weltanschauung)')],
   ['identity', stems('moschee|synagoge|kopftuch|(?:zur|in die|aus der) kirche|religionszugehörigkeit|geschlechtsidentität|sexualleben|queerfreundlich|gewerkschaft|betriebsrat|spd-mitglied|klimademo|ethnische herkunft|vorbestraft|gentest|genetische daten|biometrische daten')],
-  ['relationships', words("i have a (?:boyfriend|girlfriend|partner)|ich habe (?:einen freund|eine freundin)")],
+  ['identity', words('halal|kosher|religious reasons|fasting for (?:my )?faith|fasting until sunset|fastenzeit|fastenbrechen|religiöse[nr]? gründe[n]?|freitagsgebet|gottesdienst|mormons?|sexual orientation|(?:gay|lesbian|bisexual|asexual|pansexual|heterosexual|homosexual|queer|non[- ]binary)')],
+  ['identity', stems('religiös(?:em|en) gründ|homosexuell|heterosexuell|bisexuell|asexuell|pansexuell|nicht-binär')],
+  ['relationships', words("i have a (?:boyfriend|girlfriend|partner|husband|wife)|ich habe (?:einen freund|eine freundin)|i live with (?:my )?(?:partner|wife|husband|girlfriend|boyfriend|family|kids|children|parents)|i am married|i'm married")],
   ['finances', words("on benefits|broke until payday|bürgergeld|hartz iv")],
   ['finances', words([
     'salary|salaries|my rent|rent is|my income|i earn|earning \\p{Sc}?\\d|net worth|my savings|savings of|my debts?|in debt|loans?|mortgage|credit card(?: number)?|credit score',
@@ -89,21 +92,26 @@ const sensitiveTopics: [Kind, RegExp][] = [
   ['identity', stems('reisepass|personalausweis|ausweisnummer|führerschein|geburtsdatum|geboren am|mein geburtstag ist|pronomen|sexuelle orientierung|ich bin (?:schwul|lesbisch|bisexuell|trans|queer|nicht-binär)|meine religion|ich wähle (?:die )?(?:partei|cdu|csu|spd|grüne|afd|fdp|linke)|vorstrafe'
     + '|staatsbürger|staatsangehörig|einbürger|aufenthalts(?:titel|erlaubnis|genehmigung|status|recht)|niederlassungserlaubnis|daueraufenthalt|arbeitserlaubnis|visum|visa(?![\\p{L}]|[ -]?(?:card|karte))|asyl|flüchtlingsstatus')],
   ['contact', words('my (?:email|e-mail)(?: address)?|my (?:phone|mobile|cell)(?: number)?|my address|i live at|postcode|post code|zip code|[\\p{L}.+-]+@[\\p{L}-]+\\.[\\p{L}]{2,}|\\+?\\d[\\d ()-]{7,}\\d')],
-  ['contact', stems('meine (?:e-?mail|telefonnummer|handynummer|adresse|anschrift)|ich wohne in der |postleitzahl|plz')],
+  ['contact', stems('meine (?:e-?mail|telefonnummer|handynummer|adresse|anschrift)|postleitzahl|plz')],
   ['relationships', words([
     'my (?:partner|wife|husband|girlfriend|boyfriend|fiancée?|spouse|ex|son|daughter|child|children|kids?|mother|father|mum|mom|dad|parents|sister|brother|grandmother|grandfather|family)',
-    'divorce[ds]?|separated from|dating|marriage|married to|custody|affair|breakup|break-up|widowed|my late (?:wife|husband|mother|father)',
+    'divorce[ds]?|separat(?:ed|ion)|dating|marriage|married to|custody|affair|breakup|break-up|widowed|my late (?:wife|husband|mother|father|brother|sister|son|daughter|partner)',
   ].join('|'))],
-  ['relationships', stems('mein(?:e[mnr]?)? (?:partner|partnerin|frau|mann|freundin|freund|verlobte|sohn|tochter|kind|kinder|mutter|vater|mama|papa|eltern|schwester|bruder|oma|opa|familie)|scheidung|geschieden|getrennt von|sorgerecht|verheiratet mit|verwitwet')],
+  ['relationships', stems('mein(?:e[mnr]?)? (?:partner|partnerin|frau|mann|freundin|freund|verlobte|sohn|tochter|kind|kinder|mutter|vater|mama|papa|eltern|schwester|bruder|oma|opa|familie)|scheidung|geschieden|getrennt von|sorgerecht|verheiratet mit|verwitwet|trennung|fremdgeh|verstorbene[rn]? (?:vater|mutter|partner)')],
 ];
 
-// A street with a house number, in either language, is an exact address.
-const streetAddress = /\b\d{1,4}[a-z]? [\p{L} .-]{2,40} (?:street|st\.|road|rd\.|avenue|ave\.|lane|drive|way)\b|\b[\p{L}-]{3,40}(?:straße|strasse|str\.|weg|gasse|allee|platz|ring|damm) \d{1,4}[a-z]?\b/iu;
+// House numbers, bare postcodes, and streets people say they live on need Share.
+const streetAddress = /(?<![\p{L}\p{N}])\d{1,5}[a-z]? [\p{L}\p{M} .'-]{2,50} (?:street|st\.?|road|rd\.?|avenue|ave\.?|lane|drive|way|boulevard|court|close|square)(?!\p{L})|[\p{L}\p{M}-]{2,40}(?:straße|strasse|str\.|weg|gasse|allee|platz|ring|damm|ufer) \d{1,5}[a-z]?(?![\p{L}\p{N}])/iu;
+const streetOnly = /^i (?:live|reside) on \p{L}|(?:^| )\p{L}[\p{L}\p{M}' -]{1,60} (?:street|road|avenue|lane|drive|boulevard|court|close|square)(?=[.!]?$)|[\p{L}\p{M}-]{2,40}(?:straße|strasse|str\.|gasse|allee)(?=[.!]?$)|^ich (?:wohne|lebe) (?:in|an|auf) .{1,60} (?:straße|strasse|gasse|allee|weg|platz|ufer|ring|damm)[.!]?$/iu;
+const postcode = /^(?:(?:i (?:live|reside) in|ich (?:wohne|lebe) in) )?\d{5}(?:-\d{4})?(?: [\p{L}\p{M} '-]{2,60})?[.!]?$|(?<![\p{L}\p{N}])(?:gir 0aa|[a-z]{1,2}\d[a-z\d]? \d[a-z]{2})(?![\p{L}\p{N}])/iu;
+const loyaltyId = words('(?:loyalty|rewards?|frequent[- ]flyer|membership|member) (?:id|number|no\\.)|mitgliedsnummer|vielfliegernummer|bahnbonus[- ]nummer|bonusprogrammnummer' +
+  '|(?:miles (?:&|and|und) more|flying blue|aeroplan|avios|mileageplus|bahnbonus|world of hyatt|marriott bonvoy|hilton honors) (?:[A-Z]{0,4}[0-9][A-Z0-9-]{3,}|number|nummer)');
 
-export function sensitiveTopic(text: string): Kind | undefined {
+export function sensitiveTopic(text: string, ignorePlainFamily = false): Kind | undefined {
   const content = statement(text);
-  if (streetAddress.test(content)) return 'contact';
-  return sensitiveTopics.find(([, pattern]) => pattern.test(content))?.[0];
+  if ([streetAddress, streetOnly, postcode].some(pattern => pattern.test(content))) return 'contact';
+  if (loyaltyId.test(content)) return 'identity';
+  return sensitiveTopics.find(([kind, pattern]) => !(ignorePlainFamily && kind === 'relationships') && pattern.test(content))?.[0];
 }
 
 // Building a company and doing the work: founders' lines are Work, never Preferences.

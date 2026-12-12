@@ -36,6 +36,9 @@ const families = [
       // What goes in the bag decides what to pack and which fares fit.
       [{ en: /\b(?:flights?|fligths?|flying|fly|trip|vacation|holiday|getaway|city break|weekend|pack(?:ing)?|luggage)\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|pack\p{L}*|gepäck)\b/u }, 'travel.luggage'],
       [{ en: /\b(?:hotels?|accommodation|where to stay|overnight)\b/u, de: /\b(?:hotels?|unterkunft|übernacht\p{L}*)\b/u }, 'travel.hotel_budget'],
+      [{ en: /\b(?:hotel rooms?|room features?)\b/u, de: /\b(?:hotelzimmer\p{L}*|zimmerausstattung)\b/u }, 'travel.room'],
+      [{ en: /\b(?:itinerary|sightseeing|things to see)\b/u, de: /\b(?:reiseplan\p{L}*|reiseroute\p{L}*|sehenswürdigkeiten)\b/u }, 'travel.sights', 'travel.pace'],
+      [{ en: /\b(?:loyalty|rewards?|miles|points|frequent flyer)\b/u, de: /\b(?:bonusprogramm\p{L}*|meilen|vielfliegerprogramm\p{L}*|punkte)\b/u }, 'travel.loyalty'],
       [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
     ],
   }, {
@@ -56,6 +59,7 @@ const families = [
     slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
     when: [
       [{ en: /\b(?:cook|cooking|recipes?|bake|baking|make)\b/u, de: /\b(?:koch\p{L}*|rezept\p{L}*|back\p{L}*|zubereit\p{L}*|mach\p{L}*)\b/u }, 'food.equipment'],
+      [{ en: /\b(?:quick|fast|minutes?|time to cook)\b/u, de: /\b(?:schnell\p{L}*|minuten|zeit zum kochen)\b/u }, 'food.cook_time'],
       [{ en: /\b(?:breakfast|brunch)\b/u, de: /\b(?:frühstück\p{L}*|brunch)\b/u }, 'food.drink'],
     ],
   }, {
@@ -83,6 +87,27 @@ const families = [
       [{ en: /\b(?:work|client|colleague|customer|boss|coworker|slack|status update|team|manager|stakeholders?)\b/u, de: /\b(?:arbeitsmail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht|team\p{L}*|vorgesetzt\p{L}*|führungskraft)\b/u }, 'work.role'],
     ],
   }, {
+    label: { en: 'Code review', de: 'Code-Review' },
+    intent: {
+      en: /\b(?:review|prepare|split|plan)\b.{0,55}\b(?:pull requests?|code changes?|code review|patches)\b/u,
+      de: /\b(?:prüf\p{L}*|teil\p{L}*|plan\p{L}*|bereit\p{L}*)\b.{0,55}\b(?:pull requests?|code[- ]reviews?|codeänderungen|patches)\b/u,
+    },
+    slots: ['work.review'],
+  }, {
+    label: { en: 'Software tests', de: 'Softwaretests' },
+    intent: {
+      en: /\b(?:write|add|run|design|plan|generate)\b.{0,45}\b(?:(?:unit|integration|browser|software) tests|tests for (?:this|my|our|the))\b/u,
+      de: /\b(?:schreib\p{L}*|erstell\p{L}*|plan\p{L}*|generier\p{L}*)\b.{0,45}\b(?:unit[- ]?tests|integrationstests|browsertests|softwaretests|tests für)\b/u,
+    },
+    slots: ['work.testing'],
+  }, {
+    label: { en: 'Team meetings', de: 'Teamtermine' },
+    intent: {
+      en: /\b(?:plan|schedule|prepare|organize|organise)\b.{0,55}\b(?:standups?|retrospectives?|sprint planning)\b/u,
+      de: /\b(?:plan\p{L}*|organisier\p{L}*|bereit\p{L}*)\b.{0,55}\b(?:standup\p{L}*|retrospektive\p{L}*|sprintplanung)\b/u,
+    },
+    slots: ['work.rituals'],
+  }, {
     label: { en: 'Gift ideas', de: 'Geschenkideen' },
     intent: {
       en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b|\bwhat (?:should|can|could) i bring\b.{0,65}\b(?:hosts?|thank|invited)\b|\bwhat (?:should|can|could) i (?:get|buy|give)\b.{0,65}\b(?:birthday|christmas|anniversary|present|gift)\b/u,
@@ -93,6 +118,8 @@ const families = [
       [{ en: /\bmy (?:child|daughter|son|kid)\b/u, de: /\bmein\p{L}* (?:kind|tochter|sohn)\b/u }, 'people.child'],
       [{ en: /\bmy (?:brother|sister|sibling)\b/u, de: /\bmein\p{L}* (?:bruder|schwester)\b/u }, 'people.sibling'],
       [{ en: /\bmy (?:parents?|mum|mom|dad|mother|father)\b/u, de: /\bmein\p{L}* (?:mama|papa|mutter|vater|eltern)\b/u }, 'people.parent'],
+      [{ en: /\bmy (?:grandparents?|grandmother|grandfather)\b/u, de: /\bmein\p{L}* großeltern\b/u }, 'people.grandparent'],
+      [{ en: /\bmy in-laws\b/u, de: /\bmein\p{L}* schwiegereltern\b/u }, 'people.in_law'],
       [{ en: /\bmy (?:partner|wife|husband|girlfriend|boyfriend)\b/u, de: /\bmein\p{L}* (?:partner\p{L}*|freund\p{L}*|ehefrau|ehemann)\b/u }, 'people.partner'],
       [{ en: /\b(?:host gift|hosts?|having me over|invited over)\b/u, de: /\b(?:mitbringsel|mitbringen|gastgeschenk|gastgeber\p{L}*)\b/u }, 'shopping.host_gift'],
     ],
@@ -140,6 +167,20 @@ const families = [
       de: /\b(?:plan\p{L}*|ideen?|empf(?:iehl|ehl)\p{L}*|was (?:soll|kann|könnte|können) (?:ich|wir))\b.{0,40}\b(?:am|dieses|das|mein|nächstes|fürs) wochenende\b|\bwochenendpl\p{L}*|\bideen fürs wochenende\b/u,
     },
     slots: ['location.home', 'activities.sport'],
+  }, {
+    label: { en: 'Near work', de: 'Nahe der Arbeit' },
+    intent: {
+      en: /\b(?:find|plan|recommend|suggest|where)\b.{0,80}\b(?:near|around|close to) (?:my|our) (?:office|workplace)\b/u,
+      de: /\b(?:such\p{L}*|plan\p{L}*|empf(?:iehl|ehl)\p{L}*|wo)\b.{0,80}\b(?:in der nähe (?:von|meines|unseres)|nahe) (?:mein\p{L}* |unser\p{L}* )?(?:büros?|arbeitsplatz\p{L}*)\b/u,
+    },
+    slots: ['location.office'],
+  }, {
+    label: { en: 'Availability', de: 'Verfügbarkeit' },
+    intent: {
+      en: /\b(?:when (?:am i|would i be) (?:free|available)|(?:find|suggest|schedule|plan) .{0,55}\b(?:around|based on) my availability)\b/u,
+      de: /\b(?:wann (?:bin ich frei|habe ich zeit)|(?:find\p{L}*|plan\p{L}*|schlag\p{L}*) .{0,60}\bnach meiner verfügbarkeit)\b/u,
+    },
+    slots: ['schedule.availability'],
   }, {
     label: { en: 'Shopping', de: 'Einkauf' },
     intent: {

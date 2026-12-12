@@ -16,7 +16,7 @@ const site = 'claude';
 const account = 'a'.repeat(32);
 const timestamp = new Date().toISOString();
 const picker = new LocalPicker(async () => ({ needs: async () => [] }));
-const sentences = new URL('./fixtures/browser-automatic-review.txt', import.meta.url);
+const sentences = process.env.BLEIB_REVIEW_SENTENCES ?? new URL('./fixtures/browser-automatic-review.txt', import.meta.url);
 const controls = new Map<string, { slot: Slot; request: string; language?: 'de' }>([
   ['I prefer a friendly tone.', { slot: 'format.tone', request: 'Draft a work email for my client in my usual tone.' }],
   ['Ich bevorzuge Stichpunkte in Antworten.', { slot: 'format.layout', request: 'Schreib eine Mail an meine Kundin in meinem üblichen Antwortformat.', language: 'de' }],
@@ -28,6 +28,18 @@ const controls = new Map<string, { slot: Slot; request: string; language?: 'de' 
   ['I prefer short answers.', { slot: 'format.length', request: 'Draft a work email using my usual reply length.' }],
   ['I run on Sundays.', { slot: 'activities.sport', request: 'Make a training plan' }],
   ['I use British English.', { slot: 'format.language', request: 'Help me learn German' }],
+  ['I am vegetarian.', { slot: 'food.diet', request: 'Plan dinner' }],
+  ['I live in Porto.', { slot: 'location.home', request: 'Plan my weekend' }],
+  ['My home is Porto.', { slot: 'location.home', request: 'Plan my weekend' }],
+  ['Mein Zuhause ist Hamburg.', { slot: 'location.home', request: 'Plane mein Wochenende', language: 'de' }],
+  ['I work remotely from Porto.', { slot: 'location.office', request: 'Find things to do near my office in Porto' }],
+  ['I have a brother.', { slot: 'people.sibling', request: 'Suggest a gift for my brother' }],
+  ['Ich habe zwei Kinder (5 und 8).', { slot: 'people.child', request: 'Such ein Geschenk für mein Kind', language: 'de' }],
+  ['I work with Node.js.', { slot: 'work.stack', request: 'Write a cover letter for a developer job' }],
+  ["I'm free after 6:30pm on weekdays.", { slot: 'schedule.availability', request: 'When am I free for a call?' }],
+  ['I prefer quiet hotel rooms.', { slot: 'travel.room', request: 'Find a hotel room in Lisbon' }],
+  ['I prefer small pull requests.', { slot: 'work.review', request: 'Review my pull request' }],
+  ['I have 25 minutes to cook.', { slot: 'food.cook_time', request: 'Suggest a quick dinner recipe' }],
 ]);
 const places = [
   'I live in Porto.', 'My home is Porto.', 'Home is Porto.', 'Mein Zuhause ist Hamburg.',
@@ -36,7 +48,9 @@ const places = [
 const addenda = [
   ...places, 'I prefer a friendly tone.', 'Ich bevorzuge Stichpunkte in Antworten.', 'I am vegetarian.', 'Ich esse nur glutenfrei.', 'I keep kosher.', 'I only eat halal.',
   'I like green tea because of my early shifts.', 'Ich mag Kaffee, weil ich morgens Zeit habe.',
-  'I am a software engineer at Example Company.', 'I like spicy food for personal reasons.',
+  'I am a software engineer at Example Company.', 'I like spicy food for personal reasons.', 'I have a brother.', 'Ich habe zwei Kinder (5 und 8).',
+  'I work with Node.js.', "I'm free after 6:30pm on weekdays.",
+  'I prefer quiet hotel rooms.', 'I prefer small pull requests.', 'I have 25 minutes to cook.',
 ];
 const missingSlot = 'unclassified';
 const actual = (automatic: readonly number[], pill: { index: number; privateDetail?: true }) =>
@@ -63,20 +77,22 @@ it('offers every reviewed sentence as automatic, Add or Private on a real wallet
     const cases = [...reviewed, ...addenda.map(body => ['added', body] as const)];
     for (const [index, [review, body]] of cases.entries()) {
       const positive = controls.get(body);
-      // A stale everyday slot and an unflagged legacy note put the safety gates under pressure.
+      // Exercise the real slot and unclassified legacy values without forcing unrelated facts into travel.seat.
       const id = '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0');
-      const place = places.includes(body);
-      const diet = body === 'I am vegetarian.';
-      const slot = positive?.slot ?? (body === 'Home is Porto.' ? 'location.home' : diet ? 'food.diet' : 'travel.seat');
+      const manualPlace = places.includes(body) && !positive;
+      const slot = templateSlot(body) ?? missingSlot;
+      if (positive) expect(slot, body).toBe(positive.slot);
       const entry = { id, kind: 'preferences', title: body, sensitive: false, slot, version: 1 } satisfies Partial<Entry>;
+      expect.soft(automaticSafe(entry, body), body).toBe(Boolean(positive));
+      expect.soft(automaticSafe({ kind: entry.kind, slot: missingSlot }, body), body).toBe(Boolean(positive));
       const saved = await store.putEntry(entry, formatMemory(body, {}, { ...entry, updated: timestamp, created: timestamp }));
       await store.commit({ entries: [saved] });
       const test = {
         action: 'quiet', credential, site, defaultAutomatic: true, language: positive?.language ?? 'en',
-        request: positive?.request ?? (slot === 'location.home' ? 'Plan my weekend' : diet ? 'Plan dinner' : 'Plan a flight to Lisbon'),
+        request: positive?.request ?? (slot === 'location.home' ? 'Plan my weekend' : slot === 'food.diet' ? 'Plan dinner' : 'Plan a flight to Lisbon'),
       } as const;
       const offer = await wallet.quietBrowser(test);
-      expect.soft(offer.state, body).toBe('suggested');
+      if (positive || manualPlace) expect.soft(offer.state, body).toBe('suggested');
       if (offer.state !== 'suggested') {
         results.push([review, offer.state, body].join(' | '));
         store.entries.delete(id);
@@ -87,10 +103,10 @@ it('offers every reviewed sentence as automatic, Add or Private on a real wallet
       const result = actual(offer.automaticIndices, pill!);
       if (positive) expect.soft(result, body).toBe('automatic');
       else expect.soft(result, body).not.toBe('automatic');
-      if (place) expect.soft(result, body).toBe('pill');
+      if (manualPlace) expect.soft(result, body).toBe('pill');
       if (review === 'PRIV' && !body.includes('condition for booking')) expect.soft(result, body).toBe('Private');
       const pick = { action: 'pick', credential, site, ticket: offer.ticket } as const;
-      if (place) {
+      if (manualPlace) {
         expect(await wallet.pickBrowser({ ...pick, include: [0], mode: 'automatic' })).toMatchObject({ state: 'stale' });
         expect(await wallet.pickBrowser({ ...pick, include: [0], mode: 'once' })).toMatchObject({ state: 'released', content: expect.stringContaining(body) });
       } else {
@@ -125,5 +141,5 @@ it('checks closed facts against the stored slot and uses kind for unclassified m
   expect(automaticSafe({ kind, slot: missingSlot }, 'I prefer short answers.')).toBe(true);
   expect(automaticSafe({ kind, slot: 'food.drink' }, 'I like spicy food.')).toBe(false);
   expect(automaticSafe({ kind: 'finances' }, 'I like spicy food.')).toBe(false);
-  expect(automaticSafe({ kind, slot: templateSlot('I am vegetarian.') }, 'I am vegetarian.')).toBe(false);
+  expect(automaticSafe({ kind, slot: templateSlot('I am vegetarian.') }, 'I am vegetarian.')).toBe(true);
 });
