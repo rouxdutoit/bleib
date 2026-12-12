@@ -290,6 +290,7 @@ async function sheetFooter(sheet, color, name) {
 // Edit opens a sheet over the window (macOS 27). Delete in it deletes at once with Undo, so no alert opens (loop 4 P2-12).
 async function sheets(page, color) {
   await page.locator('.memory-choice').filter({ hasText: 'I prefer aisle seats.' }).click();
+  await page.locator('.memory-detail-title').filter({ hasText: /^I prefer aisle seats\.$/u }).waitFor();
   await page.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit memory', exact: true });
   await editor.locator('textarea').waitFor();
