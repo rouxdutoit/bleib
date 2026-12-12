@@ -95,7 +95,8 @@ it('keeps a head per (origin, chain) across reopen and closes the release chain 
   const everyday = v1();
   const local = v1({ chain: 'local', kinds: ['working-rules'], grant_id: 'nothing-released',
     working_rules: { tool: 'Fictional Tool', count: 1, project: 'website' } });
-  await store.commit({ receipts: [everyday, local] });
+  const privateReceipt = v1({ chain: 'private', kinds: ['health'] });
+  await store.commit({ receipts: [everyday, local, privateReceipt] });
   const second = v1();
   await store.commit({ receipts: [second] });
   expect(second).toMatchObject({ index: 2, prev_hash: everyday.hash });
@@ -104,6 +105,7 @@ it('keeps a head per (origin, chain) across reopen and closes the release chain 
   expect(store.receiptHeads()).toEqual({ device: before.hash, v1: [
     { origin: install, chain: 'everyday', index: 2, hash: second.hash },
     { origin: install, chain: 'local', index: 1, hash: local.hash },
+    { origin: install, chain: 'private', index: 1, hash: privateReceipt.hash },
   ] });
   expect(store.lastReceipt).toBe(second.hash);
   // The release chain stays as the pre-sync chain and takes no more receipts.
@@ -111,6 +113,7 @@ it('keeps a head per (origin, chain) across reopen and closes the release chain 
   // A broken link or a receipt claiming another install's head is refused.
   await expect(store.commit({ receipts: [v1({ previous: null })] })).rejects.toThrow('Receipt chain verification failed');
   expect(store.syncEligibleReceipts().map(item => item.receipt_id)).toEqual([everyday.receipt_id, second.receipt_id]);
+  expect(store.syncEligibleReceipts(true).map(item => item.receipt_id)).toEqual([everyday.receipt_id, privateReceipt.receipt_id, second.receipt_id]);
 });
 
 it('tombstones a deletion, restores it on Undo, and purges every tombstone of the memory with redaction', async () => {
@@ -128,6 +131,9 @@ it('tombstones a deletion, restores it on Undo, and purges every tombstone of th
     author: store.localInstall, restored: false });
   // Undo names the tombstone along with the restored entry.
   const again = await store.putEntry({ ...shared, version: 2 }, 'Fictional ferry preference');
+  await expect(store.commit({ entries: [again] })).rejects.toThrow('Undo must name its tombstone');
+  await expect(store.commit({ entries: [again], restores: first.filter(item => item.memory !== shared.id).map(item => item.id) }))
+    .rejects.toThrow('Undo must name its tombstone');
   await store.commit({ entries: [again], restores: store.undoTombstones([again]) });
   expect(first.find(item => item.memory === shared.id)!.restored).toBe(true);
   await store.commit({ deletions: [{ id: shared.id, expires: now + 1_200_000 }] });
