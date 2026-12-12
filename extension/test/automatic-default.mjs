@@ -257,12 +257,12 @@ async function capAndResume(s, locale) {
     try {
       if (index >= 2) continue;
       await page.locator('#provider-send').evaluate((node, far) => {
-        node.style.cssText = far ? 'position:fixed;left:8px;top:8px' : 'position:absolute;inset:0;opacity:0';
+        node.style.cssText = far ? 'transform:translateY(-260px)' : 'position:absolute;inset:0;opacity:0';
       }, index === 1);
       await sawSend(page);
       await wait(async () => !(await editor.innerText()).trim(), 'fixture sent from a rejected Send control');
       await delay(250);
-      assert.equal((await readReceipt(s, added.receipt_id)).insertion, 'unsent');
+      assert.equal((await readReceipt(s, added.receipt_id)).insertion, 'unsent', index ? 'distant control' : 'transparent overlay');
     } finally { await page.close(); }
   }
   const next = await open(s, 'chatgpt', 1280, 'light');
