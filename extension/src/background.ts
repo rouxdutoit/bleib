@@ -466,7 +466,6 @@ async function choice(message: Record<string, unknown>, target: Target) {
   if (result.state !== 'released') return result;
   if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', checkDraft, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
   if (result.undo) remember(result.undo, target);
-  if (result.alwaysOffer) remember(result.alwaysOffer.ticket, target);
   rememberReceipt(result.receipt_id, target);
   if (mode === 'automatic') {
     // Claude may serialize the new paragraph as two visual line breaks.
@@ -606,7 +605,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const defaultAutomatic = !preferences.askBeforeAdding && message.manual !== true;
       const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
         ...(defaultAutomatic && { defaultAutomatic: true }),
-        ...((restored || !check.stableAccount) && { confirmedOnly: true }) }, target);
+        ...((restored || !check.stableAccount || preferences.askBeforeAdding) && { confirmedOnly: true }) }, target);
       const filtered = withCategories(withoutExcludedKinds(offered, preferences));
       const result = restored ? await restoredOffer(target, message.request, filtered) : filtered;
       // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
@@ -675,12 +674,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'private-ask-window': return reply(await privateAsk.showWindow(target, message.id) ? 'opened' : 'stale');
     case 'private-ask-key': privateAsk.armed(target); return reply('ready');
     case 'private-ask-close': privateAsk.close(target.tab, typeof message.id === 'string' ? message.id : null); return reply('ready');
-    // Yes to "Add {category} details in {AI} by yourself from now on?" only while bleib still knows the account.
-    case 'always-offer': {
-      if (!scopedTicket(message.ticket, target) || typeof message.accept !== 'boolean') return reply('stale');
-      if (message.accept && !await activeChat(target, 'chat-check', { accountCheck: true })) return reply('changed');
-      return walletRequest({ action: 'always-offer', ticket: message.ticket, accept: message.accept }, target);
-    }
     // The message holding bleib's text was seen to go. Record which details it still held.
     case 'composer-sent': {
       const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];

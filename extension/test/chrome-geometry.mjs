@@ -919,7 +919,7 @@ async function run(color) {
     await page.getByRole('button', { name: 'Backed Up', exact: true }).waitFor();
     if (await page.locator('dialog[open]').count()) (found[`${color} backup-now-folder`] ??= []).push('Back Up Now opened a sheet with a folder chosen');
     // The backup it wrote to the folder is the one the restore below opens.
-    const backupPath = join(browser.profile, 'restore-backup.age');
+    const backupPath = join(path, 'restore-backup.age');
     await writeFile(backupPath, Buffer.from(await page.evaluate(async () => {
       const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Backups');
       const files = [];

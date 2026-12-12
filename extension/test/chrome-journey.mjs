@@ -350,24 +350,9 @@ async function checkChatFeedback(session) {
   await owner.reload();
   await checkFeedbackSetting(owner, words, 'quiet');
 
-  // Follow the existing authorization path so the automatic draft and its receipt exercise the real policy.
-  const plans = ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May', 'Plan a weekend in Copenhagen'];
-  for (const [index, plan] of plans.entries()) {
-    const ai = await chat(context);
-    const editor = editorFor(ai);
-    await editor.click();
-    await ai.keyboard.type(plan, { delay: 15 });
-    if (index === 2) {
-      await waitFor(() => byName(ai, 'Add').isEnabled(), 'the Always Add preview did not settle');
-      await ai.locator('.chat-add .more-menu').click();
-    }
-    const add = index === 2 ? ai.getByRole('menuitem', { name: 'Always Add', exact: true }) : byName(ai, 'Add');
-    await add.click({ timeout: 8000 }).catch(async error => {
-      throw new Error(`Missing authorization for ${plan}: ${await ai.locator('aside.surface').allInnerTexts()}`, { cause: error });
-    });
-    await waitFor(async () => /About me: .*aisle seats/u.test(await editor.innerText()), 'the approved travel context stayed out of the draft');
-    await ai.close();
-  }
+  // Automatic mode is the default; the fixture setup opted into manual mode for the other journeys.
+  await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'ask-preference-change',
+    change: { type: 'ask-before-adding', enabled: false } }));
   assert.equal((await call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
 
   for (const mode of ['quiet', 'logo', 'full']) {
@@ -754,32 +739,36 @@ async function b1({ context }) {
   results.push('B P0-1 typed token and password are flagged, and the warning outlives Return');
 }
 
-// B P0-2: after Always Add, the next chat of that kind adds by itself and stops asking.
-async function b2({ context }) {
+// B P0-2: repeated Adds stay manual, then the owner can restore automatic adding.
+async function b2({ context, owner }) {
   const draftText = page => page.getByRole('textbox', { name: 'Message' }).innerText();
-  const ask = async question => {
+  for (const question of ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May', 'Plan a weekend in Copenhagen']) {
     const ai = await chat(context, 'chatgpt');
-    await ai.getByRole('textbox', { name: 'Message' }).click();
-    await ai.keyboard.type(question, { delay: 15 });
-    return ai;
-  };
-  for (const question of ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May']) {
-    const ai = await ask(question);
-    await byName(ai, 'Add').click();
-    await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-    await ai.close();
+    try {
+      await ai.getByRole('textbox', { name: 'Message' }).pressSequentially(question, { delay: 15 });
+      await byName(ai, 'Add').click();
+      await waitFor(async () => /About me/u.test(await draftText(ai)), 'manual Add left the draft unchanged');
+      await ai.waitForTimeout(500);
+      assert.equal(await ai.locator('[data-question=always], .added-question').count(), 0);
+      assert.equal(await ai.getByText('Always add these?', { exact: true }).count(), 0);
+    } finally { await ai.close(); }
   }
-  const third = await ask('Plan a weekend in Copenhagen');
-  await waitFor(() => byName(third, 'Add').isEnabled(), 'the Always Add preview did not settle');
-  await third.locator('.chat-add .more-menu').click();
-  await third.getByRole('menuitem', { name: 'Always Add', exact: true }).click();
-  await waitFor(async () => /About me/u.test(await draftText(third)), 'Always Add left the draft unchanged');
-  await third.close();
-  const fourth = await ask('Plan a long weekend in Amsterdam');
-  await waitFor(async () => /About me/u.test(await draftText(fourth)), 'B P0-2: after Always Add the next travel draft is not added automatically', 6000);
-  assert.equal(await byName(fourth, 'Always Add').count(), 0, 'B P0-2: Always Add is still offered once it is on');
-  await fourth.close();
-  results.push('B P0-2 Always Add adds the next travel draft by itself and is not offered again');
+  const fourth = await chat(context, 'chatgpt');
+  try {
+    await fourth.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a long weekend in Amsterdam');
+    await byName(fourth, 'Add').waitFor();
+    assert.doesNotMatch(await draftText(fourth), /About me/u, 'manual mode added without consent');
+    await fourth.locator('.chat-add .more-menu').click();
+    assert.equal(await fourth.getByRole('menuitem', { name: 'Always Add', exact: true }).count(), 0);
+  } finally { await fourth.close(); }
+  await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'ask-preference-change',
+    change: { type: 'ask-before-adding', enabled: false } }));
+  const automatic = await chat(context, 'chatgpt');
+  try {
+    await automatic.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a weekend in Vienna');
+    await waitFor(async () => /About me/u.test(await draftText(automatic)), 'default automatic mode did not add');
+  } finally { await automatic.close(); }
+  results.push('B P0-2 repeated manual Adds do not offer Always Add; the owner can restore automatic adding');
 }
 
 // B P0-3: bleib never takes the keyboard from the composer: not on a private detail's approval, not after a click on ×.
@@ -1527,7 +1516,7 @@ async function checkClaudeKeys({ context, owner }) {
 async function undoEmptyClaudeAdd(page, browser, base) {
   const pillUndo = page.locator('.chat-tells .pill-remove');
   if (await pillUndo.isVisible()) { await pillUndo.click(); return; }
-  // An Always Add question can replace the Added tell. The toolbar still offers Undo for the current draft.
+  // If the Added tell is no longer visible, the toolbar still offers Undo for the current draft.
   await page.bringToFront();
   const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
   await worker.evaluate(() => chrome.action.openPopup());

@@ -167,8 +167,6 @@ export class WalletCore {
   #slotMigration?: Store;
   #addUndo = new Map<string, { agentId: string; observations: Observation[]; expires: number }>();
   #browserOffers = new Map<string, BrowserOffer>();
-  // "Add {category} details in {AI} by yourself from now on?", offered after the third Add of a category in an account.
-  #alwaysOffers = new Map<string, { agentId: string; category: MemoryCategory; expires: number }>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #scopedApprovals = new Set<string>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number; replaces?: { id: string; version: number } }>();
@@ -879,7 +877,7 @@ export class WalletCore {
       const grants = [...store.grants.values()].filter(grant => grant.agentId === id &&
         (enabled ? grant.duration === 'automatic' && !grant.withdrawn && (!scoped || Boolean(grant.decidedAt)) : !grant.revoked &&
           (grant.duration === 'automatic' || grant.duration === 'always')));
-      if (scoped && enabled && !grants.length) throw refuse('automatic_choose', 'Choose Always add for a detail in a chat first.');
+      if (scoped && enabled && !grants.length) throw refuse('automatic_choose', 'Automatic adding is not available for this account yet.');
       await store.commit({ agents: [{ ...agent, introduced: enabled
         ? { destination: agent.destination.value, time: new Date(now).toISOString() } : undefined }],
       grants: grants.map(grant => ({ ...grant, revoked: !enabled, lastUsed: enabled ? now : grant.lastUsed })) });
@@ -887,7 +885,7 @@ export class WalletCore {
   }
 
   // Why the "Always add everyday details" switch can't turn on yet, as automatic() would refuse it: an account bleib can't
-  // tell apart, nothing shared yet, or (Always Add by category) no category chosen with Always Add in a chat.
+  // tell apart, nothing shared yet, or (legacy kind-scoped sharing) no automatic grant.
   private automaticBlocked(store: Store, agent: Agent): 'automatic_account' | 'automatic_share' | 'automatic_choose' | undefined {
     if (!agent.browserSite || this.options.browserAutomaticDefault) return;
     if (agent.browserRecipientUnknown) return 'automatic_account';
@@ -1142,8 +1140,6 @@ export class WalletCore {
       const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, tasks, expires: now + tenMinutes,
         removed: new Set(), first, pinned, automatic, defaultAutomatic, privateEntries, confirmedOnly: input.confirmedOnly };
       this.#browserOffers.set(ticket, offer);
-      const repeated = !first && !input.confirmedOnly
-        ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : new Set<Kind>();
       const pills = projection.entries.flatMap((ref, index) => {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
@@ -1154,9 +1150,7 @@ export class WalletCore {
           return [];
         }
         return [privateDetail ? { index, privateDetail: true as const }
-          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: entry?.slot,
-            canAlwaysAdd: repeated.has(kind) && !asksEveryTime(kind, entry?.slot, facts[index]) &&
-              (!this.options.browserAutomaticDefault || entry && automaticSafe(entry, facts[index]!)) }];
+          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: entry?.slot }];
       });
       if (!pills.length) {
         this.#browserOffers.delete(ticket);
@@ -1437,8 +1431,8 @@ export class WalletCore {
       ? [...new Set(projection.releasedKinds)].map(kind => ({ ...scopeFor(agent, kind, offer.ask.purpose),
         id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false,
         lastUsed: now, decidedAt: introduced.time })) : [];
-    // Always Add in the chat is the same choice as Always Add on the memory: these details now add by themselves for
-    // this AI, up to the limit, and the person can turn each off in their bleib.
+    // Preserve explicit introduction requests from older browser clients: their selected details are scoped to this AI,
+    // and the person can turn them off in their bleib. Current chats do not offer this choice.
     const alwaysEntries: Entry[] = [];
     if (mode === 'introduce' && this.options.kindScopedBrowserAutomatic) {
       let pins = [...store.entries.values()].filter(item => !item.supersededBy && this.pinFor(item, agent)).length;
@@ -1449,11 +1443,9 @@ export class WalletCore {
         pins++;
       }
     }
-    const offered = mode === 'once' && !offer.confirmedOnly ? await this.thirdAddCategory(store, agent, projection, now) : undefined;
     await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
       ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
-      ...(offered ? { agents: [{ ...agent, alwaysOffered: [...agent.alwaysOffered ?? [], offered] }] } : {}),
       ...(mode !== 'automatic' ? { pickerLearning: this.feedback(store, offer, include, 'add') } : {}) });
     for (const index of include) offer.removed.add(index);
     if (mode !== 'automatic' || offer.removed.size === offer.projection.entries.length) this.#browserOffers.delete(ticket);
@@ -1462,77 +1454,8 @@ export class WalletCore {
     const undo = secret();
     this.#addUndo.set(undo, { agentId: agent.id, observations: include.map(index => offer.observations[index]!),
       expires: now + tenMinutes });
-    let alwaysOffer: { ticket: string; category: MemoryCategory } | undefined;
-    if (offered) {
-      for (const [key, item] of this.#alwaysOffers) if (item.expires <= now) this.#alwaysOffers.delete(key);
-      if (this.#alwaysOffers.size >= 64) this.#alwaysOffers.delete(this.#alwaysOffers.keys().next().value!);
-      alwaysOffer = { ticket: secret(), category: offered };
-      this.#alwaysOffers.set(alwaysOffer.ticket, { agentId: agent.id, category: offered, expires: now + tenMinutes });
-    }
-    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, facts: browserFacts(projection), undo,
-      ...(alwaysOffer && { alwaysOffer }) } as const
+    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, facts: browserFacts(projection), undo } as const
       : { state: 'locked' } as const;
-  }
-
-  // The everyday category this Add makes the third the person added by hand in this AI account, if bleib may offer to
-  // add it by itself: never a Private detail, never twice, never one already added by itself, never an account bleib
-  // can't tell apart from another.
-  private async thirdAddCategory(store: Store, agent: Agent, projection: Preview, now: number) {
-    if (!agent.browserSite || !this.options.kindScopedBrowserAutomatic || agent.browserRecipientUnknown ||
-        !this.hasReleasedTo(store, agent.id, true)) return;
-    const categoryOf = (id: string) => {
-      const entry = store.entries.get(id);
-      if (!entry || entry.workingRule || privateMemory(entry, store.privateKinds) || asksEveryTime(entry.kind)) return;
-      return memoryCategory(entry);
-    };
-    const adding = await this.alwaysAddedCategories(store, agent, now);
-    const facts = browserFacts(projection);
-    const candidates = new Set(projection.entries.flatMap((ref, index) => {
-      const entry = store.entries.get(ref.id);
-      if (!entry || asksEveryTime(entry.kind, entry.slot, facts[index]) || projection.sensitiveKinds.includes(entry.kind) ||
-          this.options.browserAutomaticDefault && !automaticSafe(entry, facts[index]!)) return [];
-      return [categoryOf(ref.id)].filter((category): category is MemoryCategory => Boolean(category) &&
-        !agent.alwaysOffered?.includes(category!) && !adding.has(category!) && agent.memoryDefaults?.[category!] !== 'always');
-    }));
-    if (!candidates.size) return;
-    // Earlier Adds by hand in this account that are in a draft: this one makes the third.
-    const counts = new Map<MemoryCategory, number>();
-    for (const receipt of store.receipts.values()) {
-      if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || receipt.browser_share_mode ||
-          !receipt.decisions?.some(decision => decision.mode === 'once') ||
-          receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
-      for (const category of new Set(receipt.entries.map(ref => categoryOf(ref.id)))) {
-        if (category && candidates.has(category)) counts.set(category, (counts.get(category) ?? 0) + 1);
-      }
-    }
-    return [...candidates].find(category => (counts.get(category) ?? 0) >= 2);
-  }
-
-  // One tap on the offer turns Always Add on for that category in this AI account; dismissing it leaves it off, and the
-  // offer never comes back (it was recorded when it was made).
-  alwaysOfferBrowser({ credential, site, ticket, accept }: Extract<BrowserCommand, { action: 'always-offer' }>) {
-    return this.withAgent(credential, async (store, agent) => {
-      const now = this.now();
-      const item = this.#alwaysOffers.get(ticket);
-      if (!item || item.agentId !== agent.id || item.expires <= now) return { state: 'stale' } as const;
-      this.#alwaysOffers.delete(ticket);
-      if (!accept) {
-        await store.commit({ agents: [{ ...agent, memoryDefaults: { ...agent.memoryDefaults, [item.category]: 'ask' } }] });
-        return { state: 'dismissed' } as const;
-      }
-      const kind: Kind = item.category === 'food' || item.category === 'travel' ? 'preferences' : item.category;
-      if (agent.browserRecipientUnknown || sensitiveKind(kind) || store.privateKinds.has(kind) || !this.hasReleasedTo(store, agent.id, true)) {
-        return { state: 'stale' } as const;
-      }
-      const time = new Date(now).toISOString();
-      const grants: Grant[] = this.automaticKind(store, agent, kind, now) ? [] : [{ ...scopeFor(agent, kind, browserPurpose),
-        id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false, lastUsed: now, decidedAt: time }];
-      const introduced = agent.introduced?.destination === agent.destination.value ? agent.introduced
-        : { destination: agent.destination.value, time };
-      await store.commit({ agents: [{ ...agent, introduced, memoryDefaults: { ...agent.memoryDefaults, [item.category]: 'always' } }],
-        ...(grants.length ? { grants } : {}) });
-      return { state: 'updated' } as const;
-    }, site);
   }
 
   undoBrowserAdd({ credential, site, ticket }: Extract<BrowserCommand, { action: 'undo-add' }>) {
@@ -2405,12 +2328,16 @@ export class WalletCore {
           return { time, agent, id: receipt_id, insertion: removed ? 'removed' as const : omitted ? 'unsent' as const : insertion };
         });
       const always = !!await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault);
+      // The default browser policy needs no separate chat opt-in for the owner's per-memory choice.
       const rows = this.siteAgents(store, entry).map(agent => ({ agent, row: {
         id: agent.id, name: agent.name,
-        allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
+        allowed: always && !agent.browserRecipientUnknown &&
+          (this.options.browserAutomaticDefault || this.isAutomatic(store, agent, now)) && this.hasReleasedTo(store, agent.id),
         override: entry.sharing?.[agent.id],
         // The memory says Always Add only while bleib really adds it by itself for this AI account.
-        choice: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.automaticKind(store, agent, entry.kind, now) &&
+        choice: always && !agent.browserRecipientUnknown &&
+          (this.options.browserAutomaticDefault ? this.browserAutomaticChoice(store, agent) !== false :
+            this.isAutomatic(store, agent, now) && this.automaticKind(store, agent, entry.kind, now)) &&
           (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' as const : 'ask' as const,
       } }));
       // Sharing lists each AI once, though a second account or a reconnect gives it another
@@ -2466,9 +2393,10 @@ export class WalletCore {
       if (!entry || entry.supersededBy || entry.version !== version || !agent?.browserSite || agent.revoked || !availableToProvider(entry, agent.browserSite)) {
         throw new UserError('Open the current memory and try again.');
       }
-      if (choice === 'always' && (agent.browserRecipientUnknown || !this.isAutomatic(store, agent, now) ||
+      if (choice === 'always' && (agent.browserRecipientUnknown ||
+          !this.options.browserAutomaticDefault && !this.isAutomatic(store, agent, now) ||
           !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault))) {
-        throw new UserError('Choose Always Add for this account in a chat first.');
+        throw new UserError('This account cannot add this memory automatically.');
       }
       if (choice === 'always' && !this.pinFor(entry, agent) && [...store.entries.values()].filter(item =>
         !item.supersededBy && this.pinFor(item, agent)).length >= alwaysAddLimit) {
@@ -2482,8 +2410,7 @@ export class WalletCore {
       const histories = { ...agent.memoryChoices };
       if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
           await alwaysAddCandidate(store, entry, now, this.options.browserAutomaticDefault)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
-      // Always Add on the memory is the same choice as Always Add in the chat, so it also opens the memory's kind for
-      // this AI account when the chat never did.
+      // The owner's per-memory choice also opens the memory's kind for this AI account.
       const grants: Grant[] = choice === 'always' && !this.automaticKind(store, agent, entry.kind, now)
         ? [{ ...scopeFor(agent, entry.kind, browserPurpose), id: `automatic:${agent.id}:${entry.kind}`, duration: 'automatic',
           sensitive: false, revoked: false, lastUsed: now, decidedAt: new Date(now).toISOString() }] : [];

@@ -271,6 +271,7 @@ async function run(locale) {
     // One approval was consumed. The next exact request can be allowed by kind.
     assert.equal(state(await ask(ordinary)), 'approval_required');
     await askButton.click();
+    // The owner-window MCP approval remains available even though chats no longer offer Always Add.
     await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).check();
     await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });

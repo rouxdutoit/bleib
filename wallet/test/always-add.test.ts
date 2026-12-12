@@ -10,8 +10,7 @@ import { prepareKit, Store } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
 import { validKept } from '../src/backup-records.js';
 
-// Founder decision 9: Always add is offered after TWO confirmed one-time additions of the same kind,
-// in the same account and workspace. These run with the extension's own wallet options.
+// These tests use the extension wallet options and synthetic accounts.
 const passphrase = 'synthetic always add wallet';
 const draft = 'Plan a flight to Lisbon';
 const account = 'a'.repeat(32);
@@ -59,14 +58,11 @@ async function addOnce(credential: string, confirm = true) {
   return shown;
 }
 
-const canAlwaysAdd = (shown: Awaited<ReturnType<typeof suggest>>) => shown.pills.every(pill => 'canAlwaysAdd' in pill && pill.canAlwaysAdd);
-
-it('offers Always add after two confirmed one-time additions, not three', async () => {
+it('keeps the legacy explicit introduction scoped to confirmed additions', async () => {
   const credential = await session(account);
-  expect(canAlwaysAdd(await addOnce(credential))).toBe(false);
-  expect(canAlwaysAdd(await addOnce(credential))).toBe(false);
+  await addOnce(credential);
+  await addOnce(credential);
   const third = await suggest(credential);
-  expect(canAlwaysAdd(third)).toBe(true);
   await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.ticket, include: [0], mode: 'introduce' }))
     .resolves.toMatchObject({ state: 'released' });
   expect(await suggest(credential)).toMatchObject({ automaticIndices: [0] });
@@ -81,12 +77,16 @@ it('counts only confirmed insertions in the same account and workspace', async (
   expect((await wallet.activityReceipts(undefined, () => true)).map(item => 'insertion' in item && item.insertion))
     .toEqual(['unconfirmed', 'unsent']);
   const unconfirmed = await suggest(credential);
-  expect(canAlwaysAdd(unconfirmed)).toBe(false);
   await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: unconfirmed.ticket, include: [0], mode: 'introduce' }))
     .resolves.toEqual({ state: 'stale' });
   await addOnce(credential);
-  expect(canAlwaysAdd(await suggest(credential))).toBe(true);
-  expect(canAlwaysAdd(await suggest(await session(otherWorkspace)))).toBe(false);
+  const eligible = await suggest(credential);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: eligible.ticket, include: [0], mode: 'introduce' }))
+    .resolves.toMatchObject({ state: 'released' });
+  const other = await session(otherWorkspace);
+  const otherOffer = await suggest(other);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential: other, ticket: otherOffer.ticket, include: [0], mode: 'introduce' }))
+    .resolves.toEqual({ state: 'stale' });
 });
 
 it('records unconfirmed, unsent and sent browser shares in memory history', async () => {
@@ -226,45 +226,65 @@ it.each([false, true])('offers a home city with default automatic set to %s', as
     .resolves.toMatchObject({ state: 'released', content: expect.stringContaining(home) });
 });
 
-// 30 Nov 2026: after the third Add by hand of a category in one account, bleib offers once to add that category by
-// itself there. One tap says yes; dismissing it, or letting it pass, is final for that category and account; another
-// account of the same AI keeps its own count; a Private detail is never offered.
-it('offers once, after the third Add of a category in an account, to add it by itself', async () => {
+it.each([false, true])('three manual Adds never return a chat offer (default automatic: %s)', async defaultAutomatic => {
   const credential = await session(account);
-  const release = async (which = credential) => {
-    const shown = await suggest(which);
-    const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential: which, ticket: shown.ticket, include: [0], mode: 'once' });
+  for (let index = 0; index < 4; index++) {
+    const shown = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: draft, language: 'en',
+      ...(defaultAutomatic ? { defaultAutomatic: true as const } : {}) });
+    if (shown.state !== 'suggested') throw new Error(`Expected a suggestion, received ${shown.state}`);
+    expect(shown.pills.every(pill => !('canAlwaysAdd' in pill))).toBe(true);
+    const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [0], mode: 'once' });
     if (released.state !== 'released') throw new Error(`Expected a release, received ${released.state}`);
+    expect(released).not.toHaveProperty('alwaysOffer');
     await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
-    return released;
-  };
-  expect(await release()).not.toHaveProperty('alwaysOffer');
-  expect(await release()).not.toHaveProperty('alwaysOffer');
-  const third = await release();
-  expect(third).toMatchObject({ alwaysOffer: { category: 'travel', ticket: expect.any(String) } });
-  if (!('alwaysOffer' in third) || !third.alwaysOffer) throw new Error('Expected the offer');
-  // Only this account may answer it, and only once.
-  const other = await session(otherWorkspace);
-  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential: other, ticket: third.alwaysOffer.ticket, accept: true }))
-    .resolves.toEqual({ state: 'stale' });
-  expect(await release()).not.toHaveProperty('alwaysOffer');
-  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential, ticket: third.alwaysOffer.ticket, accept: true }))
-    .resolves.toEqual({ state: 'updated' });
-  expect(await suggest(credential)).toMatchObject({ automaticIndices: [0] });
-  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential, ticket: third.alwaysOffer.ticket, accept: true }))
-    .resolves.toEqual({ state: 'stale' });
-  // The other account counts its own Adds and still adds nothing by itself.
-  expect(await suggest(other)).toMatchObject({ automaticIndices: [] });
-  await release(other);
-  await release(other);
-  const declined = await release(other);
-  if (!('alwaysOffer' in declined) || !declined.alwaysOffer) throw new Error('Expected the offer in the other account');
-  await expect(wallet.alwaysOfferBrowser({ action: 'always-offer', site: 'claude', credential: other, ticket: declined.alwaysOffer.ticket, accept: false }))
-    .resolves.toEqual({ state: 'dismissed' });
-  for (let index = 0; index < 3; index++) expect(await release(other)).not.toHaveProperty('alwaysOffer');
-  expect(await suggest(other)).toMatchObject({ automaticIndices: [] });
-  await expect(wallet.quietBrowser({ action: 'quiet', credential: other, site: 'claude', request: draft, language: 'en', defaultAutomatic: true }))
-    .resolves.toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ detail: expect.stringMatching(/aisle seats/u) }] });
+  }
+  await wallet.lock();
+  const store = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    const agent = [...store.agents.values()].find(item => item.browserSite === 'claude' && item.destination.value.endsWith(account));
+    expect(agent).toBeDefined();
+    expect(agent).not.toHaveProperty('alwaysOffered');
+  } finally { store.close(); }
+});
+
+it('loads a stored agent with the deprecated alwaysOffered field', async () => {
+  const credential = await session(account);
+  await wallet.lock();
+  const store = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    const agent = [...store.agents.values()].find(item => item.browserSite === 'claude' && item.destination.value.endsWith(account))!;
+    await store.commit({ agents: [{ ...agent, alwaysOffered: ['travel'] }] });
+    await expect(store.backup()).resolves.toBeInstanceOf(Uint8Array);
+  } finally { store.close(); }
+  await wallet.unlock(passphrase);
+  expect((await suggest(credential)).state).toBe('suggested');
+  await wallet.lock();
+  const reopened = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    expect([...reopened.agents.values()].find(item => item.browserSite === 'claude' && item.destination.value.endsWith(account)))
+      .toMatchObject({ alwaysOffered: ['travel'] });
+  } finally { reopened.close(); }
+});
+
+it('keeps the owner per-memory choice available without a chat offer', async () => {
+  const credential = await session(account);
+  await addOnce(credential);
+  const seat = (await wallet.entries())[0]!;
+  const agent = (await wallet.grants()).agents.find(item => item.browserSite === 'claude' && item.destination.value.endsWith(account))!;
+  expect((await wallet.memoryDetail(seat.id)).choices.find(item => item.id === agent.id)).toMatchObject({ allowed: true });
+  await wallet.memorySharing(seat.id, seat.version, agent.id, 'always');
+  expect((await wallet.memoryDetail(seat.id)).choices.find(item => item.id === agent.id)).toMatchObject({ choice: 'always' });
+  await expect(wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: draft, language: 'en', defaultAutomatic: true }))
+    .resolves.toMatchObject({ state: 'suggested', automaticIndices: [0] });
+  await expect(wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: draft, language: 'en', confirmedOnly: true }))
+    .resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
+});
+
+it('keeps manual asks manual for an agent with a legacy automatic grant', async () => {
+  const credential = await session(account);
+  await alwaysAdded(credential);
+  await expect(wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: draft, language: 'en', confirmedOnly: true }))
+    .resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
 });
 
 it('never offers to add a Private category by itself', async () => {

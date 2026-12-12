@@ -293,36 +293,48 @@ async function capAndResume(s, locale) {
   } finally { await next.page.close(); await owner.close(); }
 }
 
-async function alwaysOfferDismissal(s, locale) {
-  for (const [decision, query] of [['close', ''], ['decline', 'alternateAccount=1']]) {
-    await preference(s, { type: 'ask-before-adding', enabled: true });
+async function noAlwaysOfferAfterManualAdds(s, locale) {
+  for (const manual of [false, true]) {
+    await preference(s, { type: 'ask-before-adding', enabled: manual });
+    const query = manual ? 'alternateAccount=1' : '';
     for (let count = 0; count < 3; count++) {
       const { page, editor, tools } = await open(s, 'chatgpt', 1280, 'light', query);
       try {
-        await editor.pressSequentially(taskFor(locale));
-        await wait(() => tools.read("root => Boolean(root.querySelector('.share-confirm:not([aria-disabled], :disabled)'))"), 'manual Add dwell');
-        await tools.click('.share-confirm');
-        await wait(async () => (await editor.innerText()).includes(fact), 'one-time Add');
-        if (count === 2) {
-          const question = '[data-question=always]';
-          await wait(() => tools.read(`root => Boolean(root.querySelector('${question}'))`), 'Always Add question');
-          await tools.click(question + (decision === 'close' ? ' .notice-x' : ' .chat-ask-actions .chat-ask-button:not(.primary)'));
-          await wait(() => tools.read(`root => !root.querySelector('${question}')`), 'Always Add question closed');
+        if (manual) {
+          await editor.pressSequentially(taskFor(locale));
+          await wait(() => tools.read("root => Boolean(root.querySelector('.share-confirm:not([aria-disabled], :disabled)'))"), 'manual Add dwell');
+          await tools.click('.chat-add .share-more .menu-trigger');
+          await wait(() => tools.read("root => Boolean(root.querySelector('.menu-items:popover-open'))"), 'manual Add menu');
+          assert.equal(await tools.read(`root => [...root.querySelectorAll('.menu-items:popover-open [role=menuitem]')]
+            .some(item => /^(Always Add|Immer hinzufügen)$/u.test(item.getAttribute('aria-label') ?? item.textContent.trim()))`), false);
+          await page.keyboard.press('Escape');
+          await tools.click('.share-confirm');
+        } else {
+          // Choose the memory explicitly while automatic adding remains the default.
+          await invokeAddDetails(s.owner, page);
+          const item = await wait(() => tools.read(`root => [...root.querySelectorAll('[role=menuitem]')]
+            .find(item => /spicy|scharf/iu.test(item.getAttribute('aria-label') ?? item.textContent))?.getAttribute('aria-label')`), 'memory picker item');
+          const selector = `[role=menuitem][aria-label=${JSON.stringify(item)}]`;
+          await tools.click(selector);
         }
+        await wait(async () => (await editor.innerText()).includes(fact), 'one-time Add');
+        await wait(async () => (await receipts(s))[0]?.insertion === 'unsent', 'manual insertion confirmed');
+        await delay(500);
+        assert.equal(await tools.read("root => Boolean(root.querySelector('[data-question=always], .added-question'))"), false,
+          'a repeated manual Add showed the Always Add question');
         await sawSend(page);
       } finally { await page.close(); }
     }
-    await preference(s, { type: 'ask-before-adding', enabled: false });
-    const { page, editor, tools } = await open(s, 'chatgpt', 1280, 'light', query);
+    const next = await open(s, 'chatgpt', 1280, 'light', query);
     try {
-      await editor.pressSequentially(taskFor(locale));
-      if (decision === 'close') {
-        await wait(async () => (await editor.innerText()).includes(fact), 'close left automatic adding enabled');
+      await next.editor.pressSequentially(taskFor(locale));
+      if (manual) {
+        await wait(() => measure(next.tools, '.chat-add'), 'manual mode still asks');
+        assert.equal(await next.editor.innerText(), taskFor(locale));
       } else {
-        await wait(() => measure(tools, '.chat-add'), 'Not Now kept this category as a manual ask');
-        assert.equal(await editor.innerText(), taskFor(locale));
+        await wait(async () => (await next.editor.innerText()).includes(fact), 'default automatic adding remains on');
       }
-    } finally { await page.close(); }
+    } finally { await next.page.close(); }
   }
 }
 
@@ -597,7 +609,7 @@ for (const [phase, build] of builds) for (const locale of locales) {
       await leaveOutAndLearn(s, locale);
     });
     await withSession(build, locale, s => capAndResume(s, locale));
-    await withSession(build, locale, s => alwaysOfferDismissal(s, locale));
+    await withSession(build, locale, s => noAlwaysOfferAfterManualAdds(s, locale));
   }
   console.log(phase, locale, 'passed');
 }

@@ -11,7 +11,6 @@ export function runBrowserCore(wallet: WalletCore, command: BrowserAction) {
     case 'picks': return wallet.picksBrowser(command);
     case 'pick': return wallet.pickBrowser(command);
     case 'undo-add': return wallet.undoBrowserAdd(command);
-    case 'always-offer': return wallet.alwaysOfferBrowser(command);
     case 'ask-words': return wallet.askWordsBrowser(command);
     case 'preview': return wallet.previewBrowser(command);
     case 'release': return wallet.releaseBrowser(command);

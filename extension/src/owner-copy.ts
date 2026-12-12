@@ -63,9 +63,9 @@ export const english = {
   // Why the switch stays off, and what to do (LOOPFIX 8).
   automaticBlocked: (code: string, name: string, site?: string) => code === 'automatic_account'
     ? `bleib can’t tell which ${name} account this is, so it asks each time.` + (site === 'chatgpt' ? ` Add a detail in ${name} and answer Personal or Work.` : '')
-    : code === 'automatic_share' ? `Add a detail in ${name} once first.` : `Choose Always Add on an ask in ${name} first.`,
+    : code === 'automatic_share' ? `Add a detail in ${name} once first.` : 'Automatic adding is not available for this account yet.',
   automatic_account: 'bleib can’t tell which account this is, so it asks each time.', automatic_share: 'Add a detail in this AI once first.',
-  automatic_choose: 'Choose Always Add on an ask in this AI first.',
+  automatic_choose: 'Automatic adding is not available for this account yet.',
   accessDecisions: 'Sharing Permissions', remove: 'Remove', privateKinds: 'Always ask for these categories',
   tools: 'Installed tools', connections: 'Browser connections', connect: 'Connect', connected: 'Connected',
   connectExplain: 'Compare the code with the one in your browser before you approve the request.',
@@ -169,9 +169,9 @@ export const deutsch: typeof english = {
   automaticChoice: 'Alltägliche Angaben immer hinzufügen', connectedAIs: 'KIs', noAIs: 'Hier erscheinen deine verbundenen KIs.',
   automaticBlocked: (code: string, name: string, site?: string) => code === 'automatic_account'
     ? `bleib kann nicht erkennen, welches ${name}-Konto das ist, und fragt deshalb jedes Mal.` + (site === 'chatgpt' ? ` Füge in ${name} eine Angabe hinzu und antworte mit Privat oder Arbeit.` : '')
-    : code === 'automatic_share' ? `Füge zuerst einmal eine Angabe in ${name} hinzu.` : `Wähle zuerst bei einem Vorschlag in ${name} „Immer hinzufügen“.`,
+    : code === 'automatic_share' ? `Füge zuerst einmal eine Angabe in ${name} hinzu.` : 'Für dieses Konto ist automatisches Hinzufügen noch nicht verfügbar.',
   automatic_account: 'bleib kann nicht erkennen, welches Konto das ist, und fragt deshalb jedes Mal.', automatic_share: 'Füge zuerst einmal eine Angabe in dieser KI hinzu.',
-  automatic_choose: 'Wähle zuerst bei einem Vorschlag in dieser KI „Immer hinzufügen“.',
+  automatic_choose: 'Für dieses Konto ist automatisches Hinzufügen noch nicht verfügbar.',
   accessDecisions: 'Freigaben', remove: 'Entfernen', privateKinds: 'Bei diesen Kategorien immer fragen',
   tools: 'Installierte Programme', connections: 'Browser-Verbindungen', connect: 'Verbinden', connected: 'Verbunden',
   connectExplain: 'Vergleiche den Code mit dem in deinem Browser, bevor du die Anfrage bestätigst.',

@@ -94,6 +94,7 @@ export interface Agent {
   memoryDefaults?: Partial<Record<MemoryCategory, SharingChoice>>;
   introduced?: { destination: string; time: string };
   // Categories bleib has offered to add by itself in this AI account after the third Add: offered once, ever.
+  /** @deprecated Retained for wallets and backups created before chat offers were removed. */
   alwaysOffered?: MemoryCategory[];
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }

@@ -333,7 +333,7 @@ const labels = {
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Switch off ${name}’s memory?`, switchOff: name => `Switch Off ${name}’s Memory`, done: 'Done',
     pauseAdvice: 'Choose Pause memory. Reset deletes what Claude remembers.', imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => state === 'on' ? `${name}’s own memory is still on.` : `${name}’s memory is off.`, checkMemory: name => `Check in ${name}`,
-    share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always add is on', private: 'Private details stay in your bleib.',
+    share: 'Add to your message?', once: 'Add just this once', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
@@ -354,7 +354,7 @@ const labels = {
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
     guide: name => `Gedächtnis von ${name} ausschalten?`, switchOff: name => `Gedächtnis von ${name} ausschalten`, done: 'Fertig',
     pauseAdvice: 'Wähle „Pausieren“. „Zurücksetzen“ löscht, was Claude sich gemerkt hat.', imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => state === 'on' ? `Das eigene Gedächtnis von ${name} ist noch an.` : `Das Gedächtnis von ${name} ist aus.`, checkMemory: name => `In ${name} prüfen`,
-    share: 'Zu deiner Nachricht hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an', private: 'Private Angaben bleiben in deinem bleib.',
+    share: 'Zu deiner Nachricht hinzufügen?', once: 'Einmal hinzufügen', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
@@ -634,9 +634,7 @@ async function quietFill(t, site, width, color) {
   if (await undo.count()) {
     while (await undo.count()) await undo.first().press('Enter');
   } else {
-    // The Always Add question takes the Added tell's place (content.ts): bleib's line comes out with the toolbar
-    // popup's Remove Added Details, pressed as a person would, never through a script's message.
-    assert.equal(await chat.locator('.chat-tells .added-question').count(), 1, 'Added left the page with no way to take its details out');
+    // The popup also offers Remove Added Details if the tell has already gone.
     await removeAddedInPopup(chat);
   }
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
@@ -1010,7 +1008,6 @@ async function automaticAndShortcut(t, locale) {
   const draft = 'Plan a weekend in Lisbon';
   const flight = 'Plan a flight to Lisbon';
   const de = locale !== 'en-US';
-  const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
   const openAutomatic = async chat => {
     const toggle = chat.locator('.chat-tells .automatic-add-toggle');
     // The tell comes well under a second after the draft; if it never does, say what the chat showed instead.
@@ -1041,16 +1038,12 @@ async function automaticAndShortcut(t, locale) {
     await editor.pressSequentially(flight);
     const add = addAction(first, t);
     await add.waitFor();
-    assert.equal(await first.locator('.chat-add').getAttribute('data-always-add') !== null, attempt === 2);
+    assert.equal(await first.locator('.chat-add').getAttribute('data-always-add'), null);
     if (attempt === 0) {
       for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'first-share');
       await sized(first, 360, 'light');
     }
-    if (attempt === 2) {
-      await settled(add);
-      await first.locator('.chat-add .more-menu').click();
-      await first.getByRole('menuitem', { name: mode, exact: true }).click();
-    } else await (await settled(add)).press('Enter');
+    await (await settled(add)).press('Enter');
     const done = first.getByRole('heading', { name: t.added, exact: true });
     await done.waitFor();
     if (attempt === 2) {
@@ -1069,6 +1062,8 @@ async function automaticAndShortcut(t, locale) {
   await unlockOwner(settings, t);
   const pin = settings.getByRole('switch', { name: title, exact: true });
   await pin.check();
+  await settings.evaluate(() => chrome.runtime.sendMessage({ action: 'ask-preference-change',
+    change: { type: 'ask-before-adding', enabled: false } }));
   await pin.waitFor();
   await settings.waitForFunction(label => [...document.querySelectorAll('input[role="switch"]')].some(item =>
     item.getAttribute('aria-label') === label && item.checked && !item.disabled),
@@ -1157,6 +1152,11 @@ async function automaticAndShortcut(t, locale) {
     await keys.close();
     for (const { id, version } of extra) await owner({ action: 'delete', id, version });
   }
+  // Keep the dietary detail manual so this exercises an automatic and a manual detail together.
+  const food = (await daemon.wallet.entries()).find(entry => /vegetari|vegan/iu.test(entry.title));
+  const gemini = (await daemon.wallet.grants()).agents.find(agent => agent.browserSite === 'gemini' && !agent.browserRecipientUnknown);
+  assert.ok(food && gemini);
+  await owner({ action: 'memory-sharing', id: food.id, version: food.version, agent: gemini.id, choice: 'ask' });
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   await bleibReady(mixed);
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
@@ -1183,6 +1183,8 @@ async function automaticAndShortcut(t, locale) {
   await toggle.uncheck();
   await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
     locale === 'en-US' ? 'Suggest' : 'Vorschlagen', { exact: true }).first().waitFor();
+  await settings.evaluate(() => chrome.runtime.sendMessage({ action: 'ask-preference-change',
+    change: { type: 'ask-before-adding', enabled: true } }));
   await settings.close();
 
   const shortcut = await pageAt(url(fixturePaths.claude.chat));

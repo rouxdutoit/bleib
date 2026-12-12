@@ -31,8 +31,8 @@ export function savedCard(text: string, kind: string | undefined,
 }
 
 // An ask holding a Private detail is bleib's own frame (private-ask-view.ts), never this card.
-type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: (index: number) => boolean | Promise<boolean>; extra?: HTMLElement };
+type Choice = 'once';
+type AddedDetail = { remove: (index: number) => boolean | Promise<boolean> };
 type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
 export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
 
@@ -52,7 +52,7 @@ function shortcutKeys(shortcut: string) {
   return parts.map(part => names[part] ?? part).join('+');
 }
 
-export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string, canIntroduce: boolean,
+export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string,
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void,
   dismiss: () => void, notify: (card: HTMLElement, keyboard: boolean) => void, exclude: (change: AskExclusion) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
@@ -75,15 +75,14 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     { label: copy.notOnSite, run: () => exclude({ type: 'not-on-site' }) },
     ...categories.map(kind => ({ label: copy.dontSuggest(categoryName(kind, true).name), run: () => exclude({ type: 'not-this-kind', kind }) })),
   ];
-  const entries = [...exclusions];
-  const more = menuButton('', entries, copy.moreOptions, 'more');
+  const more = menuButton('', exclusions, copy.moreOptions, 'more');
   more.root.classList.add('share-more');
   addAction(more.root);
   addAction(addOnce);
   let completion: HTMLElement | undefined;
   let busy = false;
 
-  function done({ remove, extra }: AddedDetail, winner: HTMLButtonElement) {
+  function done({ remove }: AddedDetail, winner: HTMLButtonElement) {
     const keyboard = winner.matches(':focus-visible');
     const added = cardPills();
     for (const item of selected.values()) {
@@ -98,7 +97,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
         if (keyboard) added.querySelector<HTMLButtonElement>('.pill-remove')?.focus({ preventScroll: true });
       });
     }
-    completion = card(copy.added, added, ...(extra ? [extra] : []));
+    completion = card(copy.added, added);
     completion.querySelector('h2')?.classList.add('done');
     // AutoFill returns focus to the field after a choice: the caret goes back to the draft, and the tell's
     // undo stays one Alt+Shift+↓ away.
@@ -125,12 +124,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   }
 
   function refresh() {
-    const items = [...selected.values()];
-    const always = canIntroduce && !first && items.length && items.every(item => item.canAlwaysAdd);
-    entries.splice(0, entries.length, ...(always ? [{ heading: copy.ordinaryScope(provider) },
-      { label: copy.alwaysAdd, run: () => activate('introduce', addOnce) }, 'separator' as const] : []), ...exclusions);
-    row.toggleAttribute('data-always-add', Boolean(always));
-    addOnce.disabled = !items.length;
+    addOnce.disabled = !selected.size;
     describe();
   }
 

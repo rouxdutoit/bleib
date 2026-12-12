@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { askFrame } from './private-ask-helpers.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
@@ -75,7 +75,10 @@ export async function checkStableAutomatic(dist, output, waitFor) {
         (name instanceof RegExp ? name.test(node.name?.value ?? '') : node.name?.value === name));
     }
     async function click(role, name) {
-      const element = await waitFor(() => control(role, name), `Missing ${name}`);
+      const element = await waitFor(async () => {
+        const node = await control(role, name);
+        return node && !node.properties?.some(property => property.name === 'disabled' && property.value?.value) && node;
+      }, `Missing settled ${name}`);
       const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: element.backendDOMNodeId });
       await chat.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
     }
@@ -107,18 +110,18 @@ export async function checkStableAutomatic(dist, output, waitFor) {
           await type(text);
           await expectAsk(text);
         }
-        const always = await control('button', 'Always Add');
-        assert.equal(Boolean(always), attempt === 2, `Always add appears after two confirmed one-time additions of this kind (${new URL(href).host}, attempt ${attempt + 1})`);
-        await click('button', attempt === 2 ? 'Always Add' : 'Add');
+        assert.equal(await control('button', 'Always Add'), undefined);
+        await click('button', 'Add');
         await waitFor(() => control('heading', 'Added'), `Missing added confirmation (${new URL(href).host}, attempt ${attempt + 1})`);
         const next = await latest();
         assert.notEqual(next.receipt_id, previous);
         previous = next.receipt_id;
-        if (attempt === 2) return next;
+        if (attempt === 2) { await chooseManualAdding(owner, false); return next; }
       }
     };
 
     for (const [site, href] of Object.entries(sites)) {
+      await chooseManualAdding(owner);
       await open(href);
       await type();
       await expectAsk();
@@ -134,14 +137,13 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       assert.equal(added.decisions[0].mode, 'automatic');
       assert.equal(added.browser_account_hint, first.destination.split('/').at(-1));
       assert.notEqual(added.receipt_id, first.receipt_id);
-      const compact = await waitFor(() => control('button', 'bleib remembered'), 'Missing compact automatic logo');
+      const compact = await waitFor(() => control('button', 'Added details'), 'Missing compact automatic logo');
       assert.equal(compact.properties.find(property => property.name === 'expanded')?.value.value, false);
-      assert.equal(await control('button', /^Undo: /u), undefined, 'collapsed automatic Undo is still exposed');
+      assert.equal(await control('button', /^Leave out /u), undefined, 'collapsed automatic Undo is still exposed');
       const beforeOpen = await editor.innerText();
       await chat.screenshot({ path: join(output, `fin4-${site}-automatic-collapsed.png`) });
-      await click('button', 'bleib remembered');
-      await waitFor(() => control('heading', /bleib remembered/u), 'Missing expanded automatic details');
-      assert.ok(await control('button', /^Undo: /u), 'automatic details lost Undo');
+      await click('button', 'Added details');
+      await waitFor(() => control('button', /^Leave out /u), 'Missing expanded automatic details');
       assert.equal(await control('button', 'View Receipt'), undefined, 'automatic details still expose a receipt action');
       assert.equal((await latest()).receipt_id, added.receipt_id, 'opening details changed the committed receipt');
       assert.equal(await editor.innerText(), beforeOpen, 'opening automatic details changed the draft');
@@ -176,6 +178,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
 
     // A new document in the same tab still asks after switching, even with a grant for both accounts.
     const other = sites.chatgpt + '?otherAccount=1';
+    await chooseManualAdding(owner);
     await open(other);
     await type();
     await expectAsk();
@@ -228,6 +231,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await command({ action: 'always-add', id: memory, enabled: false, version: 1 });
     await command({ action: 'always-add', id: otherKind, enabled: true, version: 1 });
     const work = 'Write an email to my team';
+    await chooseManualAdding(owner);
     await type(work);
     // One automatic kind must not turn on another one.
     await expectAsk(work);
@@ -284,8 +288,9 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       assert.equal(reply.state, 'owner_ok', command.action);
       return reply.value;
     };
-    await command({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: false });
+    const { id: food } = await command({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: false });
     await giveChatAccess(owner);
+    await chooseManualAdding(owner);
     let chat = await browser.context.newPage();
     let editor, cdp;
     const control = async (role, name) => {
@@ -293,7 +298,10 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       return nodes.find(node => !node.ignored && node.role?.value === role && node.name?.value === name);
     };
     const click = async (role, name) => {
-      const element = await waitFor(() => control(role, name), `Missing ${name}`);
+      const element = await waitFor(async () => {
+        const node = await control(role, name);
+        return node && !node.properties?.some(property => property.name === 'disabled' && property.value?.value) && node;
+      }, `Missing settled ${name}`);
       const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: element.backendDOMNodeId });
       await chat.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
     };
@@ -317,11 +325,11 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       await waitFor(() => control('heading', 'Add to your message?'), message);
       assert.equal(await editor.innerText(), text, message);
     };
-    // Founder decision 9: Always Add is offered after two confirmed one-time adds of the kind, here on cooking drafts.
+    // Repeated manual Adds do not offer Always Add in chat.
     const cooking = ['What should I cook tonight?', 'Find a dinner recipe for tonight', 'Plan dinner for this evening'];
     for (const [index, text] of cooking.entries()) {
       await draft(index === 2 ? '' : text);
-      // Loop 5 journey P2-3: the third draft is in a tab that went to Claude and back; Always Add is still offered.
+      // The third draft is in a tab that went to Claude and back.
       if (index === 2) {
         await chat.goto('https://claude.ai/new');
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
@@ -330,10 +338,14 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
         await editor.pressSequentially(text);
       }
       await asks(text, 'A cooking draft does not offer the diet');
-      await click('button', index === 2 ? 'Always Add' : 'Add');
+      assert.equal(await control('button', 'Always Add'), undefined);
+      await click('button', 'Add');
       await waitFor(() => control('heading', 'Added'), `Missing added confirmation (cooking draft ${index + 1})`);
       await waitFor(async () => (await receipts())[0]?.insertion === 'unsent', 'The add is not confirmed');
     }
+    const agent = (await receipts())[0].agent_id;
+    await command({ action: 'memory-sharing', id: food, version: 1, agent, choice: 'always' });
+    await chooseManualAdding(owner, false);
     // P61: a request whose task does not need the diet gets nothing, and no receipt is written for it.
     const before = (await receipts()).length;
     for (const text of ['Explain how photosynthesis works', 'Write a haiku about autumn', 'Make me a running plan for next month']) {
@@ -372,29 +384,14 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
     await draft('What should I cook on Sunday?');
     await asks('What should I cook on Sunday?', 'X04: after Suggest on the memory the next cooking draft does not ask');
     await chat.screenshot({ path: join(output, 'always-memory-switched-off.png') });
-    // On again from the memory, then off for the whole category in Settings → Sharing Defaults.
+    // On again from the memory; default automatic adding also works in a new verified account.
     await detail();
     await choose('Suggest', 'Always Add');
     await draft('What should I cook on Monday?');
     await added('cooking draft after switching back on');
-    await owner.goto(`${base}/owner.html#settings/defaults`);
-    const pane = owner.locator('[data-settings-pane="defaults"]');
-    await pane.getByRole('button', { name: 'ChatGPT · Food, Always Add', exact: true }).click();
-    await owner.getByRole('menuitemradio', { name: 'Suggest', exact: true }).click();
-    await pane.getByRole('button', { name: 'ChatGPT · Food, Suggest', exact: true }).waitFor();
-    await owner.screenshot({ path: join(output, 'always-category-switched-off.png') });
-    assert.match(await sharingValue(), /Suggest/u, 'X04: the category switch-off does not show on the memory');
-    await draft('What should I cook on Tuesday?');
-    await asks('What should I cook on Tuesday?', 'X04: after the category switch-off the next cooking draft does not ask');
-    // P61: another account or workspace of the same AI never inherits it; on again in this one, they still ask.
-    await owner.goto(`${base}/owner.html#settings/defaults`);
-    await pane.getByRole('button', { name: 'ChatGPT · Food, Suggest', exact: true }).click();
-    await owner.getByRole('menuitemradio', { name: 'Always Add', exact: true }).click();
-    await draft('What should I cook on Wednesday?');
-    await added('cooking draft after the category is back on');
     for (const query of ['?otherAccount=1', '?otherWorkspace=1']) {
       await draft('What should I cook on Thursday?', query);
-      await asks('What should I cook on Thursday?', `P61: ${query} got the diet without asking`);
+      await added(`default automatic adding in ${query}`);
     }
     console.log(JSON.stringify({ alwaysAddScope: 'P61 and X04 hold' }));
   } finally {

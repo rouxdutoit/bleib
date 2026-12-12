@@ -16,7 +16,7 @@ export async function chooseChatFeedback(page, mode) {
 }
 
 
-// Journeys that exercise the Add and Always Add approvals explicitly run with the manual setting enabled.
+// Journeys that exercise the manual Add ask explicitly run with the manual setting enabled.
 export function chooseManualAdding(page, enabled = true) {
   return page.evaluate(enabled => chrome.runtime.sendMessage({
     action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled },

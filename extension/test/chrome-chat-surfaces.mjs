@@ -203,25 +203,20 @@ for (const locale of ['en-US', 'de-DE']) {
         } finally { await page.close(); }
       }
 
-      // The third Add of one category by hand offers Always Add; its approval line names the AI and that bleib adds them
-      // by itself from now on.
+      // Three manual Adds never open an Always Add question.
       {
-        let offered;
         for (let attempt = 0; attempt < 3; attempt++) {
-          const { page, editor, find, click, cdp } = await chatPage(s.context, `https://chatgpt.com/?j39=always-${attempt}`);
+          const { page, editor, find, click } = await chatPage(s.context, `https://chatgpt.com/?j39=repeat-${attempt}`);
           try {
             await editor.pressSequentially('What should I cook tonight?');
-            await until(() => find('button', say('Add', 'Hinzufügen')), Boolean, 'Add ask');
+            await until(() => find('button', say('Add', 'Hinzufügen')), node => node &&
+              !node.properties?.some(property => property.name === 'disabled' && property.value?.value), 'settled Add ask');
             await click('button', say('Add', 'Hinzufügen'));
             await until(() => editor.innerText(), text => /^(?:About me|Über mich): /u.test(text), 'Add did not fill the draft');
-            if (attempt === 2) {
-              offered = await until(() => find('group', say('Always add these?', 'Diese immer hinzufügen?')), Boolean, 'Always Add follow-up');
-              await expectApproval(page, cdp, say('In ChatGPT, by itself from now on', 'In ChatGPT ab jetzt von selbst'), 'always-add');
-              await click('button', say('Not Now', 'Nicht jetzt'));
-            }
+            await delay(500);
+            assert.equal(await find('group', say('Always add these?', 'Diese immer hinzufügen?')), undefined);
           } finally { await page.close(); }
         }
-        assert.ok(offered);
       }
 
       // The tab's own badge gives way to the global "•" (an approval waiting, mcp-bridge.ts) when it has nothing to say,

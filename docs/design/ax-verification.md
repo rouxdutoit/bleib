@@ -20,7 +20,7 @@ The local [review board](../../extension/test/artifacts/phase07/ax/index.html) h
 | 10 Add | `94b3e51` | Card and completion stay clear of the editor and Send, with removable pills and a receipt path. The manual picker remains the existing Fill route. Where the viewport has no safe position, the anchored card is hidden. |
 | 11 Save | `4ecb223` | Everyday save quietly; sensitive and uncertain details ask. Both save variants use the same BleibCard and scoped pill Undo. |
 | 12 Before you send | `556c01a` | Local-only warning with Keep in draft, Replace and a quiet More menu. Placeholder Undo sits on its pill. |
-| 13 First share | `2a6bf25` | Exact everyday preview, a one-time action and a separate Always add confirmation. Sensitive text remains behind the owner proof. |
+| 13 First share | `2a6bf25` | Exact everyday preview and a one-time action. The former chat Always Add confirmation was removed on 12 December; sensitive text remains behind the owner proof. |
 | 14 In-chat receipts | `43c3f2f` | Receipt metadata and exact text require a committed in-scope record. Activity keeps that record if Undo removes the addition from the draft. A separate receipt disposition for Undo remains unavailable. |
 | 15 Sheets, alerts and menus | `5c0b022` | Shared native footer, safe default focus, guarded cancellation and focus return. Existing popover placement and browser fallback are reused. |
 | 16 Feedback | `caffb23` | Setup, import, chat and the owner window use the shared site card. Popup search shows inline progress after 200 ms. Existing owner lists retain their local loading and error paths. |
