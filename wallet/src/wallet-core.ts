@@ -696,8 +696,9 @@ export class WalletCore {
   ask(credential: string, input: Ask, mcpSession?: string) {
     return this.withAgent<ToolReply>(credential, async (store, agent) => {
       if (Boolean(agent.mcpKey) !== Boolean(mcpSession)) return { state: 'denied' };
-      const parsed = askSchema.parse(input);
-      const ask = { ...parsed, kinds: [...new Set(parsed.kinds)].sort() };
+      const parsed = askSchema.safeParse(input);
+      if (!parsed.success) throw new UserError('The request has invalid fields.');
+      const ask = { ...parsed.data, kinds: [...new Set(parsed.data.kinds)].sort() };
       const now = this.now();
       const projection = await project(store, ask, now);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' };
@@ -1948,8 +1949,9 @@ export class WalletCore {
 
   propose(credential: string, input: unknown) {
     return this.withAgent<ToolReply>(credential, async (store, agent) => {
-      const proposal = proposeSchema.parse(input);
-      if (proposal.kind === workingRulesKind) return { state: 'denied' };
+      const parsed = proposeSchema.safeParse(input);
+      if (!parsed.success) throw new UserError('The proposal has invalid fields.');
+      if (parsed.data.kind === workingRulesKind) return { state: 'denied' };
       const pending = [...store.proposals.values()].filter(item => !item.status && !item.importId);
       if (pending.length >= maxPendingProposals ||
           pending.filter(item => item.agentId === agent.id || (!item.agentId && item.agent === agent.name)).length >= maxPendingPerAgent) {
@@ -1957,7 +1959,7 @@ export class WalletCore {
       }
       const id = randomUUID();
       await store.commit({ proposals: [{
-        ...proposal, id, agent: agent.name, agentId: agent.id, time: new Date(this.now()).toISOString(),
+        ...parsed.data, id, agent: agent.name, agentId: agent.id, time: new Date(this.now()).toISOString(),
       }] });
       return { state: 'proposal_pending', proposal_id: id };
     });

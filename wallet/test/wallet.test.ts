@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generateIdentity, identityToRecipient, seal, unseal, unwrapIdentity, wrapIdentity } from '../src/crypto.js';
-import { secret, type Ask, type ToolReply } from '../src/domain.js';
+import { secret, UserError, type Ask, type ToolReply } from '../src/domain.js';
 import { splitMarkdown } from '../src/memory.js';
 import { receiptTextDigest } from '../src/receipt-v1.js';
 import { prepareKit, Store } from '../src/store.js';
@@ -172,6 +172,25 @@ describe('crypto and wallet storage', { timeout: 15_000 }, () => {
 });
 
 describe('pairing and consent', { timeout: 15_000 }, () => {
+  it('refuses lone surrogates before requests reach the owner', async () => {
+    const x = await fresh();
+    try {
+      await x.wallet.importWorkspace(fixture('openclaw'), 'openclaw');
+      const { credential } = await paired(x.wallet);
+      for (const bad of ['\ud83d', '\udc00']) {
+        await expect(x.wallet.ask(credential, { ...ask, purpose: ask.purpose + bad })).rejects.toBeInstanceOf(UserError);
+        await expect(x.wallet.ask(credential, { ...ask, question: ask.question + bad })).rejects.toBeInstanceOf(UserError);
+        const proposal = { kind: 'preferences', content: 'Fictional tea preference', reason: 'Fictional reason' };
+        await expect(x.wallet.propose(credential, { ...proposal, content: proposal.content + bad })).rejects.toBeInstanceOf(UserError);
+        await expect(x.wallet.propose(credential, { ...proposal, reason: proposal.reason + bad })).rejects.toBeInstanceOf(UserError);
+      }
+      expect(await x.wallet.approvals()).toEqual([]);
+      expect(await x.wallet.proposals()).toEqual([]);
+      expect((await x.wallet.ownerStatus()).unlocked).toBe(true);
+      expect((await x.wallet.ask(credential, { ...ask, purpose: ask.purpose + ' \ud83c\udf75' })).state).toBe('approval_required');
+    } finally { await x.close(); }
+  });
+
   it('expires codes at ten minutes, consumes one exactly once, and rejects other credentials', async () => {
     const x = await fresh();
     try {
