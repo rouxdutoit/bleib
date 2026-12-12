@@ -4,9 +4,11 @@ bleib is an AI memory wallet for ChatGPT, Claude and Gemini. Your bleib is encry
 
 Open your bleib from the toolbar. Create it with a passphrase, then save the encrypted backup and recovery kit outside the browser. Keep both files somewhere safe. In a fresh profile, **Restore your bleib** accepts those files or an encrypted backup made by the desktop wallet. Set a passphrase for the new browser. Chrome can also use a passkey that supports unlocking encrypted data.
 
-Choose which AIs bleib can work with in Settings. When you type a clear everyday preference, bleib saves it with Undo. Private or unclear details wait for a decision. In a new chat, check the suggested details before adding an **About me** line. bleib writes a receipt before adding the line. The AI’s site can read it as soon as it appears in the draft. Removing it keeps it out of the draft and the site may already have seen it.
+Choose which AIs bleib can work with in Settings. In ChatGPT, Claude and Gemini, bleib can automatically add recognized, relevant everyday details to your draft when the account and, where applicable, workspace are verified. These can include reply style and length, food preferences, a home or work city, simple family facts, travel preferences and work tools. The icon at the left of the message box opens the added details so you can remove one, or delete the **About me** line while keeping your message. Removing the same automatic detail twice on one AI teaches bleib to stop adding it there, unless you explicitly set it to Always Add. You can restore it in Settings → Suggestions.
 
-Every browser draft share asks while bleib has no independent way to verify the receiving account. Sensitive information always asks. Approved local AI apps can remember a choice for everyday details. You can stop reading drafts for a site or withdraw all chat access at any time. Providers may keep details they already received.
+bleib asks before adding health details, names of people close to you, sensitive family matters, religion, politics, sexuality, personal finances such as income and debts, a street address or anything you mark Private. Private details appear in a sealed bleib approval with **Share**, which the chat site cannot read before you share. In Firefox this opens in a small bleib window. To review everyday details before adding, turn on **Ask before adding everyday details** in Settings → Suggestions. If bleib cannot verify the receiving account, it asks instead.
+
+Each share leaves a receipt in Activity. The AI site can read a detail as soon as it appears in the draft, before you send; it may already have read a detail you remove. Stored memories and receipts are encrypted on your device, and bleib collects no telemetry. You can stop reading drafts for a site or withdraw chat access at any time.
 
 Your bleib includes a weekly summary, receipts, a backup reminder, open-format export and a confirmed erase action. Losing or removing a browser profile may also remove your bleib. The encrypted backup and recovery kit restore it without an account.
 
@@ -41,7 +43,7 @@ The optional desktop wallet has its own transport and build. See [wallet setup](
 
 Contact [support@bleib.dev](mailto:support@bleib.dev) for help, [privacy@bleib.dev](mailto:privacy@bleib.dev) about privacy, or [security@bleib.dev](mailto:security@bleib.dev) to report a security issue.
 
-The Firefox listing declares the kinds of information in drafts and approved details. Drafts are processed by bleib on this device. When you allow a share, only the approved details are added to your draft on the AI site.
+The Firefox listing declares the kinds of information in drafts and approved details. Drafts are processed by bleib on this device. Eligible everyday details may be added automatically; Private details require your approval. The AI site can read an added detail as soon as it enters the draft.
 
 ### Optional Chrome model
 
