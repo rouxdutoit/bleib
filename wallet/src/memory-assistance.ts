@@ -1,6 +1,6 @@
 import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
-import { templateSlot } from './picker.js';
+import { everydayTemplateSlot, templateSlot } from './picker.js';
 import type { Slot } from './slots.js';
 import { everydayDevice, everydayRoutine } from './everyday-facts.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
@@ -38,8 +38,17 @@ type Placed = { kind: Kind; sensitive: boolean };
 function placedKind(text: string): Placed | undefined {
   const quoted = plainQuotes(text).trim();
   const content = pastQuestion(quoted) ? pastQuestionTopic(quoted) || quoted : quoted;
-  const sensitiveWords = sensitiveTopic(content);
+  const everydaySlot = everydayTemplateSlot(content);
+  const plainFamily = everydaySlot?.startsWith('people.') === true;
+  const sensitiveWords = sensitiveTopic(content, plainFamily);
   const by = (kind: Kind, everyday = false): Placed => ({ kind, sensitive: !everyday && (sensitiveKind(kind) || sensitiveWords !== undefined) });
+  if (sensitiveWords === 'contact' || sensitiveWords === 'credentials') return by(sensitiveWords);
+  if (everydaySlot && !sensitiveWords) {
+    // The People category is reserved for protected details. Plain family facts keep their people slot.
+    const family = everydaySlot.split('.')[0];
+    if (family === 'location' || family === 'work' || family === 'activities' || family === 'schedule' || family === 'education') return by(family);
+    return by('preferences');
+  }
   // A stated condition or a named relative is health or People even when it is not one of the usual words ("I have hay
   // fever.", "My sister is called Mia.").
   const slot = templateSlot(content);
@@ -49,7 +58,7 @@ function placedKind(text: string): Placed | undefined {
   if (everydayName(content)) return by('identity', true);
   const captured = assessBrowserCapture(content);
   // A home city, with whom someone lives there, is a place ("I live with my partner in Lisbon."); a street address isn't.
-  if (captured.kind === 'location' && captured.slot === 'residence') return { kind: 'location', sensitive: sensitiveWords === 'contact' };
+  if (captured.kind === 'location' && captured.slot === 'residence') return { kind: 'location', sensitive: false };
   // Health, money, IDs, an exact address, relationships, contact details and credentials stay Private whatever else the
   // line says: "I had knee surgery last year and avoid running downhill." is health, not Activities.
   if (sensitiveWords) return by(sensitiveWords);

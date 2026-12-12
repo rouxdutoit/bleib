@@ -18,6 +18,8 @@ import { chatMoments } from './chrome-chat-moments.mjs';
 import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askFrame, privateNoticeGeometry } from './private-ask-helpers.mjs';
+import { checkAutomaticMarkGeometry } from './automatic-mark-geometry.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
@@ -538,6 +540,30 @@ const windowWords = {
       ['Ich reise am liebsten mit dem Zug.', 'preferences', 'travel'], ['Ich arbeite als Redakteurin.', 'work'], ['Ich habe Asthma.', 'health']] },
 };
 
+async function measurePrivateAsk(context, locale, color) {
+  const chat = await context.newPage();
+  const key = `${color} ${locale} private-ask-360`;
+  try {
+    await chat.setViewportSize({ width: 360, height: 800 });
+    await chat.goto('https://chatgpt.com/?geometry-private');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially(locale === 'de-DE' ? 'Plane eine Wanderung fürs Wochenende.' : 'Plan a hike for this weekend.');
+    const frame = await askFrame(chat);
+    await frame.evaluate(async () => { await document.fonts.ready; });
+    const notice = frame.locator('.private-notice');
+    const shape = await notice.evaluate(privateNoticeGeometry);
+    if (!shape.contained || shape.truncated || Math.abs(shape.spare) > 0.5 || Math.abs(shape.leading) > 0.5)
+      (found[key] ??= []).push(`the short Private capsule does not fit its lock, label and ×: ${JSON.stringify(shape)}`);
+    const box = await (await frame.frameElement()).boundingBox();
+    const composer = await chat.locator('form[data-type="unified-composer"]').boundingBox();
+    if (Math.abs(box.x - composer.x) > 0.5 || Math.abs(composer.y - box.y - box.height - 8) > 0.5 || box.width > composer.width + 0.5)
+      (found[key] ??= []).push(`the sealed rectangle is outside the leading composer band: ${JSON.stringify({ box, composer })}`);
+    await chat.screenshot({ path: join(output, `${color}-private-ask-360-${locale}.png`), animations: 'disabled' });
+    surfaces++;
+  } finally { await chat.close(); }
+}
+
 async function windowLocale(color, locale) {
   const say = windowWords[locale];
   const key = `${color} ${locale} switches`;
@@ -603,6 +629,7 @@ async function windowLocale(color, locale) {
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     await activityReceipt(page, chat, await browser.context.newCDPSession(chat), say, color, base);
     await chat.close();
+    await measurePrivateAsk(browser.context, locale, color);
     // Setup Check names each item and puts its state underneath (loop 2 P2-9).
     await page.goto(base + '/owner.html#settings/setupCheck');
     await page.locator('[data-check-id]').first().waitFor();
@@ -1180,6 +1207,7 @@ if (!only) for (const color of ['light', 'dark']) await run(color);
 for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) await windowLocale(color, locale);
 // Every in-page moment on the three provider fixtures, light and dark, English and German.
 if (!only) for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) surfaces += await chatMoments({ color, locale, output, found });
+if (!only) surfaces += await checkAutomaticMarkGeometry(resolve(dir, 'dist/chrome'));
 await writeFile(join(output, 'geometry.json'), JSON.stringify(found, null, 2) + '\n');
 const count = Object.values(found).flat().length;
 console.log(JSON.stringify({ geometrySurfaces: surfaces, geometryIssues: count }));

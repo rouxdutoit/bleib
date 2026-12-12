@@ -66,6 +66,33 @@ export async function pressFrameButton(page, name, { settle = 300 } = {}) {
   return frame;
 }
 
+// Called in the sealed document, whose viewport is the reserved frame.
+export function privateNoticeGeometry(notice) {
+  const pill = notice.querySelector('.compact-pills > li > .private-pill');
+  const label = pill.querySelector('.private-words');
+  const lock = pill.querySelector('.symbol');
+  const remove = pill.querySelector('.notice-x');
+  const share = notice.querySelector('.private-share');
+  const rect = node => node.getBoundingClientRect();
+  const card = rect(notice);
+  const capsule = rect(pill);
+  const pillStyle = getComputedStyle(pill);
+  const rtl = pillStyle.direction === 'rtl';
+  const start = node => rtl ? -rect(node).right : rect(node).left;
+  const end = node => rtl ? -rect(node).left : rect(node).right;
+  const fits = (outer, inner) =>
+    inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 &&
+    inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+  return {
+    contained: card.left >= 0 && card.right <= innerWidth && card.top >= 0 && card.bottom <= innerHeight &&
+      fits(card, capsule) && fits(card, rect(share)) && [lock, label, remove].every(node => fits(capsule, rect(node))),
+    spare: start(remove) - end(label) - parseFloat(pillStyle.columnGap) - parseFloat(getComputedStyle(remove).marginInlineStart),
+    leading: start(lock) - start(pill) - parseFloat(pillStyle.paddingInlineStart),
+    truncated: label.scrollWidth > label.clientWidth,
+    ellipsis: getComputedStyle(label).textOverflow === 'ellipsis',
+  };
+}
+
 export const frameText = async page => (await askFrame(page)).locator('.private-notice').innerText();
 
 // Everything a hostile page can read for itself, run in the page's own world.

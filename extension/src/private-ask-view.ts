@@ -33,18 +33,6 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
   return element(tag, text, className);
 }
 
-// Measure only inside the sealed frame. The outer pill keeps its fixed width regardless of these words.
-function fitPrivateLabel(root: HTMLElement, pill: HTMLElement, label: HTMLElement, full: string, category: string) {
-  const observer = new ResizeObserver(() => {
-    if (!pill.isConnected) { observer.disconnect(); return; }
-    label.textContent = full;
-    if (label.scrollWidth > label.clientWidth) label.textContent = category;
-    label.closest('button')?.setAttribute('aria-label', label.textContent);
-  });
-  observer.observe(root);
-  observer.observe(pill);
-}
-
 export type Notice = { root: HTMLElement; share: HTMLButtonElement; removes: Map<number, HTMLButtonElement> };
 
 // The notice itself. `replica` leaves out every Private detail's category and words and every control's action: it is
@@ -63,10 +51,10 @@ export function privateNotice(view: FrameView, replica = false): Notice {
   const head = node('div', 'private-head');
   const tile = node('span', 'private-tile');
   tile.append(mark());
-  const share = node('button', 'private-share');
+  const share = node('button', replica ? 'private-share' : 'private-share chat-ask-button primary');
   share.type = 'button';
   if (done) {
-    // After the tap: the same white capsule, keeping its width, with the drawn tick.
+    // After the tap: the same capsule, keeping its width, with the drawn tick.
     share.append(node('span', 'private-share-label', copy.privateAsk.share), drawTick());
     share.classList.add('done');
     share.disabled = true;
@@ -88,7 +76,6 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     const words = node('span', item.private ? 'private-words' : 'private-label', label.text);
     pill.append(symbol, words);
     if (!replica) pillPreview(pill, name);
-    if (category) fitPrivateLabel(root, pill, words, label.text, category);
     const remove = node('button', 'notice-x pill-remove');
     remove.type = 'button';
     remove.append(crossGlyph());
@@ -102,7 +89,7 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     pills.append(row);
   }
   root.append(head, pills);
-  compactPills(pills, count => language === 'de' ? `${count} weitere Angaben` : `${count} more details`);
+  compactPills(pills, count => language === 'de' ? `${count} weitere Angaben` : `${count} more details`, { refreshAfterFonts: !replica });
   if (replica) {
     root.setAttribute('aria-hidden', 'true');
     root.inert = true;

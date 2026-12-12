@@ -199,36 +199,31 @@ it('switches Always Add off on the memory and for its category', async () => {
   expect((await suggest(credential)).automaticIndices).toEqual([0]);
 });
 
-// Places ask first, every time (promises P22, P30; promise audit 3 N27): a home city may join a draft that needs it
-// ("Plan my weekend", task coverage 29 Nov), but only through the ask. Two confirmed adds offer no Always Add for it,
-// Always Add chosen anyway adds nothing by itself, and Settings' Always Add list leaves it out.
-it.each([{}, { defaultAutomatic: true as const }])('never adds a home city by itself with options %j', async options => {
+// A home city can join a relevant first draft in default mode. Manual mode still needs Add.
+it.each([false, true])('offers a home city with default automatic set to %s', async defaultAutomatic => {
   const home = 'I live in Porto.';
   const preview = await wallet.guidedImportPreview([home]);
   await wallet.saveGuidedImport('ChatGPT', [home], [{ index: 0 }], preview.revision);
   const entry = (await wallet.entries()).find(item => item.title === home)!;
   expect(entry).toMatchObject({ kind: 'location', slot: 'location.home', sensitive: false });
   const credential = await session(account);
-  const weekend = async () => {
-    const shown = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request: 'Plan my weekend', language: 'en', ...options });
-    if (shown.state !== 'suggested') throw new Error(`Expected a suggestion, received ${shown.state}`);
-    const pill = shown.pills.find(pill => 'detail' in pill && /Porto/u.test(pill.detail ?? ''));
-    expect(pill, 'the weekend draft is offered the home city').toBeDefined();
-    return { shown, index: pill!.index, pill };
-  };
-  for (let round = 0; round < 2; round++) {
-    const { shown, index } = await weekend();
-    const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [index], mode: 'once' });
-    if (released.state !== 'released') throw new Error(`Expected a release, received ${released.state}`);
-    await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
-  }
-  const third = await weekend();
-  expect(third.pill).toMatchObject({ canAlwaysAdd: false });
-  await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.shown.ticket, include: [third.index], mode: 'introduce' });
-  const after = await weekend();
-  expect(after.shown.automaticIndices).not.toContain(after.index);
-  expect((await wallet.alwaysAddEntries(() => true)).map(item => item.id)).not.toContain(entry.id);
-  await expect(wallet.setAlwaysAdd(entry.id, entry.version, true, () => true)).rejects.toThrow();
+  const request = {
+    action: 'quiet', credential, site: 'claude', request: 'Plan my weekend', language: 'en',
+    ...(defaultAutomatic && { defaultAutomatic: true as const }),
+  } as const;
+  const shown = await wallet.quietBrowser(request);
+  if (shown.state !== 'suggested') throw new Error(`Expected a suggestion, received ${shown.state}`);
+  const pill = shown.pills.find(pill => 'detail' in pill && /Porto/u.test(pill.detail ?? ''));
+  expect(pill, 'the weekend draft is offered the home city').toBeDefined();
+  const index = pill!.index;
+  expect(shown.automaticIndices).toEqual(defaultAutomatic ? [index] : []);
+  const pick = { action: 'pick' as const, site: 'claude' as const, credential, ticket: shown.ticket, include: [index] };
+  if (!defaultAutomatic) await expect(wallet.pickBrowser({ ...pick, mode: 'automatic' })).resolves.toEqual({ state: 'stale' });
+  // A stale release consumes the ticket. Take a fresh offer for the manual Add.
+  const offer = defaultAutomatic ? shown : await wallet.quietBrowser(request);
+  if (offer.state !== 'suggested') throw new Error(offer.state);
+  await expect(wallet.pickBrowser({ ...pick, ticket: offer.ticket, mode: defaultAutomatic ? 'automatic' : 'once' }))
+    .resolves.toMatchObject({ state: 'released', content: expect.stringContaining(home) });
 });
 
 // 30 Nov 2026: after the third Add by hand of a category in one account, bleib offers once to add that category by

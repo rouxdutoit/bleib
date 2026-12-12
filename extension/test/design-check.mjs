@@ -203,13 +203,13 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
-      // The sealed Share uses the site's compact capsule under its own press guard.
+      // The sealed Share uses Add's primary button and keeps its own press guard.
       if (control.matches('.private-head > .private-share')) {
-        if (style.fontWeight !== expected['weight-semibold'] || style.lineHeight !== '18px' ||
+        if (!control.matches('.chat-ask-button.primary') || style.fontWeight !== expected['weight-semibold'] || style.lineHeight !== '18px' ||
             parseFloat(style.minBlockSize) !== pixels('target-accessory') ||
             parseFloat(style.paddingBlockStart) !== pixels('notice-primary-block') ||
-            parseFloat(style.paddingInlineStart) !== pixels('notice-primary-inline') || style.backdropFilter !== 'none') {
-          found(control, 'Private Share must use the notice capsule');
+            parseFloat(style.paddingInlineStart) !== pixels('notice-header-primary-inline') || style.backdropFilter !== 'none') {
+          found(control, 'Private Share must use the same primary capsule as Add');
         }
         return;
       }

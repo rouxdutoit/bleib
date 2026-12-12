@@ -2,36 +2,32 @@
 
 **Name** bleib
 
-**Kurzbeschreibung** Dein KI-Gedächtnis gehört dir. Hol es aus ChatGPT, Claude und Gemini, schalte ihres aus und behalte deins verschlüsselt bei dir.
+**Kurzbeschreibung** bleib ergänzt ChatGPT, Claude und Gemini automatisch um passende Angaben. Dein Gedächtnis bleibt verschlüsselt bei dir.
 
 **Kategorie** Datenschutz und Sicherheit
 
-**Zweck** Bewahre deine Erinnerungen auf deinem Gerät auf und füge passende, von dir freigegebene Angaben in Entwürfe bei ChatGPT, Claude und Gemini ein.
+**Zweck** Bewahre KI-Erinnerungen auf diesem Gerät verschlüsselt auf und ergänze unterstützte KI-Chatentwürfe nach den Entscheidungen der Person um passende Angaben, mit Belegen.
+
+**Hilfe** support@bleib.dev
+
+**Datenschutz** https://bleib.dev/de/datenschutz/app/
 
 ## Beschreibung
 
-Dein KI-Gedächtnis gehört dir. bleib bewahrt, was deine KIs über dich wissen, verschlüsselt auf deinem Gerät auf. Was bleibt, entscheidest du.
+Dein KI-Gedächtnis auf deinem Gerät.
 
-ChatGPT, Claude und Gemini führen jeweils ihr eigenes Gedächtnis über dich, in ihren eigenen Konten. Mit bleib hast du ein Gedächtnis für alle drei, und es gehört dir.
+Wenn du ChatGPT, Claude oder Gemini etwas schreibst, sucht bleib in deinem Gedächtnis nach passenden Alltagsangaben und kann sie automatisch in deinen Entwurf einfügen. Dazu gehören der Ton und die Länge, die du dir für Antworten wünschst, dein Geschmack und deine Ernährung, dein Wohn- oder Arbeitsort auf Stadtebene, einfache Familienangaben wie „Ich habe einen Bruder“, deine Reisevorlieben und die Programme und Werkzeuge, mit denen du arbeitest. bleib nutzt dafür eine begrenzte Auswahl erkannter Angaben. Automatisches Hinzufügen setzt voraus, dass bleib dein Konto und gegebenenfalls deinen Arbeitsbereich erkennt. Ist nicht sicher, wohin eine Angabe geht, fragt bleib zuerst.
 
-Hol es zu dir. bleib führt dich durch den Import aus ChatGPT, Claude und Gemini. Prüfe, was jede KI über dich gespeichert hat. Du kannst die Stichwörter ändern, mit denen bleib passende Erinnerungen vorschlägt. Bei Vermutungen ist das Häkchen zunächst aus. Du kannst auch aus einer Datei oder aus einer kopierten Antwort importieren. Schreib eine Erinnerung direkt in dein bleib oder lass bleib eine klare Alltagsvorliebe aus deinem Entwurf behalten. Das kannst du jederzeit rückgängig machen. Private oder unklare Angaben warten auf dein Ja.
+Ein kleines bleib-Symbol links am Eingabefeld zeigt, wenn Angaben hinzugefügt wurden. Tipp darauf, um genau zu sehen, was hinzugefügt wurde, und einzelne Angaben zu entfernen. Du kannst auch die Zeile „Über mich“ löschen und deine Nachricht stehen lassen. Entfernst du dieselbe automatisch hinzugefügte Angabe bei derselben KI zweimal, lernt bleib, sie dort nicht mehr automatisch hinzuzufügen. Eine Angabe, für die du ausdrücklich „Immer hinzufügen“ gewählt hast, ist davon ausgenommen. Unter Einstellungen → Vorschläge kannst du eine nicht mehr automatisch hinzugefügte Angabe wieder zulassen. Unter Einstellungen → Darstellung kannst du statt des voreingestellten Symbols auch „Leise“ oder „Details“ wählen.
 
-Schalte ihr Gedächtnis aus. Sind deine Erinnerungen in deinem bleib, tippst du einmal auf „Ausschalten“, und bleib öffnet die Einstellungen der KI vor deinen Augen und schaltet ihr eigenes Gedächtnis dort sichtbar für dich aus und prüft den Schalter; klappt das nicht, zeigt bleib dir den Schalter der KI zum Antippen. Ausschalten ist nicht löschen: Was die KI schon gespeichert hat, bleibt dort in deinem Konto, bis du es in ihren Einstellungen löschst. bleib löscht nie etwas für dich.
+bleib fragt bei Gesundheitsdaten, Namen von Menschen, die dir nahestehen, sensiblen Familienangelegenheiten sowie Angaben zu Religion, Politik, Sexualität und persönlichen Finanzen wie Einkommen und Schulden, bevor es etwas davon hinzufügt. Bei einer Straßenadresse und allem, was du als privat markierst, braucht bleib immer dein OK. Private Angaben erscheinen in einer abgeschirmten bleib-Box mit „Teilen“. Die Chatseite kann sie dort nicht lesen, bevor du auf „Teilen“ tippst. In Firefox öffnet sich die private Freigabe in einem kleinen bleib-Fenster.
 
-Nur das Nötige, mit Beleg. Schon bei deiner ersten Nachricht kann bleib passende Alltagsangaben wie deinen Geschmack beim Essen oder die gewünschte Antwortlänge einfügen, wenn es dein Konto und deinen Arbeitsbereich eindeutig erkennt. Bei persönlichen oder unklaren Angaben fragt bleib zuerst. Du kannst die Zeile „Über mich“ löschen oder einzelne Angaben über das bleib-Symbol am Entwurf weglassen. Wenn du Alltagsangaben vorher prüfen möchtest, aktiviere unter „Einstellungen → Vorschläge“ die Option „Vor dem Hinzufügen von Alltagsangaben fragen“. Bei privaten Angaben wie Gesundheitsnotizen wartet bleib jedes Mal auf dein „Teilen“ in seiner eigenen Freigabe. Mit dem Tastenkürzel „Aus bleib einfügen“ kannst du selbst eine Erinnerung auswählen. Unter „Aktivität“ siehst du, was im Entwurf stand und ob du es gesendet oder entfernt hast. Die Chatseite kann den eingefügten Text schon vor dem Abschicken lesen. Du schickst die Nachricht selbst ab.
+Möchtest du Alltagsangaben vor dem Hinzufügen prüfen? Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“.
 
-Das bleib-Symbol erscheint am Entwurf, solange er automatisch eingefügte Angaben enthält. Unter „Darstellung“ kannst du „Leise“, „Symbol“ oder „Details“ wählen.
+Für jedes Teilen gibt es einen Beleg unter „Aktivität“. Die KI-Website kann eine eingefügte Angabe sofort lesen, noch bevor du sendest, und hat sie möglicherweise schon gelesen, wenn du sie entfernst. Du entscheidest, wann du die Nachricht abschickst.
 
-bleib prüft den Anfang deines Entwurfs auf deinem Gerät auf mögliche Geheimnisse und kann einen erkannten Wert durch einen Platzhalter ersetzen. Die KI-Website kann ihr Eingabefeld lesen, sobald du Text eingibst oder einfügst.
+Du kannst Erinnerungen importieren und prüfen, was du behalten möchtest. Nach dem Import kann bleib dir helfen, das eigene Gedächtnis der KI auszuschalten. Was die KI bereits gespeichert hat, bleibt in deinem dortigen Konto, bis du es löschst.
 
-Verschlüsselt auf deinem Gerät. Dein bleib, die Prüfung vor dem Abschicken und dein Import bleiben auf deinem Gerät. Kein Server von bleib hält dein Gedächtnis. bleib liest Entwürfe nur auf den KI-Seiten, die du erlaubst. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt. Bei einem Import, den du startest, liest es nur die bleib-import-Liste in der Antwort der KI auf die Import-Anfrage von bleib, sobald diese Antwort fertig ist, nie eine andere Antwort und nie deine eigenen Nachrichten. Auf bleib.dev hat es ab der Installation Zugriff, damit dein Passkey funktioniert, und liest dort nichts. Öffne dein bleib mit einer Passphrase oder ab Firefox 150 mit einem passenden Passkey. Bewahre die verschlüsselte Sicherung und das Wiederherstellungspaket auf, damit du dein bleib in einem anderen Profil öffnen kannst.
+Deine gespeicherten Erinnerungen und Belege sind auf deinem Gerät verschlüsselt. bleib verarbeitet Entwürfe auf deinem Gerät und erhebt keine Telemetriedaten. Es liest Entwürfe nur auf KI-Seiten, die du erlaubst. Mit einer verschlüsselten Sicherung und dem Wiederherstellungspaket kannst du dein Gedächtnis in einem anderen Browserprofil wiederherstellen.
 
-Du wechselst von einer älteren Version? In 0.10.0 lassen sich dein bisheriges bleib und seine Sicherung nicht öffnen. Du fängst mit einem neuen bleib an. Bewahre die neue verschlüsselte Sicherung und das Wiederherstellungspaket auf.
-
-Du kannst auch ein KI-Programm auf deinem Computer verbinden, etwa eins zum Coden, und entscheidest, was es bekommt, auch die Arbeitsregeln, die du freigibst.
-
-Funktioniert in der EU. Ohne Konto, ohne Tracking. Für Firefox ab Version 140 auf dem Computer, außerdem für Chrome und Edge ab Version 116. Passkeys in Firefox brauchen Version 150 oder neuer und einen Passkey-Anbieter mit PRF.
-
-Kostenlos und quelloffen. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.
-
-**Datenschutz** [Datenschutz in der App](https://bleib.dev/de/datenschutz/app/). **Hilfe** `support@bleib.dev`.
+Du wechselst von einer Version vor 0.10.0? Dein altes bleib und seine alte Sicherung lassen sich mit dieser Version nicht öffnen. Leg ein neues bleib an und bewahre seine verschlüsselte Sicherung und das Wiederherstellungspaket auf.

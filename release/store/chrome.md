@@ -1,85 +1,63 @@
 # Chrome Web Store
 
-Listing and Privacy practices for the desktop Chrome extension. Use one item for English and German. Category in both locales is **Privacy & Security** (Productivity). Chrome takes the name and short description from the manifest, and the detailed description and screenshots from Store listing. The current manifest has a single English description. To ship the short descriptions below in both languages, the extension owner needs to add `_locales/en/messages.json`, `_locales/de/messages.json`, a `default_locale` and a localized manifest description. [Listing fields](https://developer.chrome.com/docs/webstore/cws-dashboard-listing), [categories](https://developer.chrome.com/docs/webstore/best-practices), [extension manifest](https://developer.chrome.com/docs/extensions/reference/manifest), [localization](https://developer.chrome.com/docs/extensions/reference/api/i18n).
+Use one desktop listing with English and German. The current package generates different localized short descriptions in `extension/build.mjs`; the extension owner must update them and rebuild before submission. The listing text below and [permission justifications](permissions.md) describe the requested copy. Use the data-use table and reviewer notes in [Chrome Web Store guidance](../../extension/CHROMEWEBSTORE.md).
 
 ## English (en)
 
 **Name** · bleib
 
-**Short description** · Save your preferences on this device and add what’s relevant to new chats in ChatGPT, Claude and Gemini.
+**Short description** · bleib automatically adds helpful details to ChatGPT, Claude and Gemini, while your memory stays encrypted on your device.
 
 **Detailed description**
 
-Your AI memory. In your hands.
+Your AI memory, on your device.
 
-Stop repeating yourself to every AI.
+When you write to ChatGPT, Claude or Gemini, bleib finds relevant everyday details in your memory and can add them to your draft automatically. These include the tone and length you like in replies, your tastes and diet, the city where you live or work, simple family facts such as “I have a brother”, how you like to travel and the tools you use for work. bleib uses a limited set of recognized details. Automatic adding needs a recognized account and, where applicable, workspace; if bleib cannot verify where the detail would go, it asks first.
 
-A password manager, for your preferences.
+A small bleib icon at the left of the message box shows when details have been added. Tap it to see exactly what was added and remove individual details, or delete the “About me” line while keeping your message. If you remove the same automatically added detail twice on the same AI, bleib learns to stop adding it there. This does not override a detail you explicitly set to Always Add. You can restore a stopped detail in Settings → Suggestions. In Settings → Appearance you can also choose Quiet or Details instead of the default icon.
 
-Each AI sees only what it needs.
+bleib asks before adding health details, the names of people close to you, sensitive family matters, religion, politics, sexuality, or personal financial details such as income and debts. A street address and anything you mark Private always need your OK. Private details appear in a sealed bleib box with a Share button; the chat site cannot read them there before you choose Share. In Firefox, the private approval opens in a small bleib window.
 
-bleib works with ChatGPT, Claude and Gemini in Chrome. Install and open the free bleib desktop app, then connect this browser. bleib is in development.
+Prefer to review everyday details before they are added? Turn on “Ask before adding everyday details” in Settings → Suggestions.
 
-- Tell an AI an everyday preference, like “I prefer aisle seats.” bleib can save it as you type. Choose **Undo** to take back a save. Other things you tell an AI can wait in your review list.
-- Bring over visible memories from the three AI sites. Review what you want to keep.
-- Start typing in a new chat. bleib uses your draft to find what fits on this device and can add a short line about you. Nothing goes in until you tap Add, and that tap is the consent for an everyday detail. It asks every time for health, money, people, contact and ID details and anything you mark private, in bleib's own black notice that the site can't read; one tap on Share is your yes, and a place goes in only when you tap Add.
-- Your memory is shared when added. The AI site can read the added text right away. You decide when to press Send. Undo can remove the automatic addition from an unchanged draft. The receipt stays.
-- If bleib can’t recognize the page, it pauses.
+Every share leaves a receipt in Activity. The AI site can read an added detail as soon as it enters the draft, before you send, and may already have read it if you remove it. You decide when to send the message.
 
-We never see your memory. Your saved memory and receipts are encrypted on this device. No bleib account. No tracking. Free and open source.
+You can import memories and review what to keep. After an import, bleib can help switch off that AI’s own memory; memories the AI already saved stay in your account there until you delete them.
 
-**Single purpose description** · Keep your AI memory on this device and share only the relevant parts with the AI chat you’re using, under your rules and with a receipt.
+Your stored memories and receipts are encrypted on your device. bleib processes drafts locally and has no telemetry. It reads drafts only on AI sites you allow. Save an encrypted backup and recovery kit to restore your memory in another browser profile.
+
+Updating from a version before 0.10.0? Your old bleib and its old backup can’t be opened by this version. Start a new bleib and save its encrypted backup and recovery kit.
+
+**Single purpose** · Keep AI memories encrypted on this device and add relevant details to supported AI chat drafts under the person’s choices, with receipts.
 
 ## Deutsch (de)
 
 **Name** · bleib
 
-**Kurzbeschreibung** · Speichere deine Vorlieben auf diesem Gerät und ergänze passende Infos in neuen Chats mit ChatGPT, Claude und Gemini.
+**Kurzbeschreibung** · bleib ergänzt ChatGPT, Claude und Gemini automatisch um passende Angaben. Dein Gedächtnis bleibt verschlüsselt bei dir.
 
 **Ausführliche Beschreibung**
 
-Dein KI-Gedächtnis. In deiner Hand.
+Dein KI-Gedächtnis auf deinem Gerät.
 
-Du musst dich nicht bei jeder KI wiederholen.
+Wenn du ChatGPT, Claude oder Gemini etwas schreibst, sucht bleib in deinem Gedächtnis nach passenden Alltagsangaben und kann sie automatisch in deinen Entwurf einfügen. Dazu gehören der Ton und die Länge, die du dir für Antworten wünschst, dein Geschmack und deine Ernährung, dein Wohn- oder Arbeitsort auf Stadtebene, einfache Familienangaben wie „Ich habe einen Bruder“, deine Reisevorlieben und die Programme und Werkzeuge, mit denen du arbeitest. bleib nutzt dafür eine begrenzte Auswahl erkannter Angaben. Automatisches Hinzufügen setzt voraus, dass bleib dein Konto und gegebenenfalls deinen Arbeitsbereich erkennt. Ist nicht sicher, wohin eine Angabe geht, fragt bleib zuerst.
 
-Wie ein Passwortmanager. Für deine Vorlieben.
+Ein kleines bleib-Symbol links am Eingabefeld zeigt, wenn Angaben hinzugefügt wurden. Tipp darauf, um genau zu sehen, was hinzugefügt wurde, und einzelne Angaben zu entfernen. Du kannst auch die Zeile „Über mich“ löschen und deine Nachricht stehen lassen. Entfernst du dieselbe automatisch hinzugefügte Angabe bei derselben KI zweimal, lernt bleib, sie dort nicht mehr automatisch hinzuzufügen. Eine Angabe, für die du ausdrücklich „Immer hinzufügen“ gewählt hast, ist davon ausgenommen. Unter Einstellungen → Vorschläge kannst du eine nicht mehr automatisch hinzugefügte Angabe wieder zulassen. Unter Einstellungen → Darstellung kannst du statt des voreingestellten Symbols auch „Leise“ oder „Details“ wählen.
 
-Jede KI sieht nur, was sie braucht.
+bleib fragt bei Gesundheitsdaten, Namen von Menschen, die dir nahestehen, sensiblen Familienangelegenheiten sowie Angaben zu Religion, Politik, Sexualität und persönlichen Finanzen wie Einkommen und Schulden, bevor es etwas davon hinzufügt. Bei einer Straßenadresse und allem, was du als privat markierst, braucht bleib immer dein OK. Private Angaben erscheinen in einer abgeschirmten bleib-Box mit „Teilen“. Die Chatseite kann sie dort nicht lesen, bevor du auf „Teilen“ tippst. In Firefox öffnet sich die private Freigabe in einem kleinen bleib-Fenster.
 
-bleib funktioniert mit ChatGPT, Claude und Gemini in Chrome. Installiere und öffne die kostenlose bleib-App auf deinem Computer. Verbinde dann diesen Browser. bleib ist in Entwicklung.
+Möchtest du Alltagsangaben vor dem Hinzufügen prüfen? Aktiviere unter Einstellungen → Vorschläge „Vor dem Hinzufügen von Alltagsangaben fragen“.
 
-- Sag einer KI zum Beispiel: „Ich bevorzuge einen Gangplatz.“ bleib kann solche Vorlieben schon beim Tippen speichern. Mit **Rückgängig** nimmst du das Speichern zurück. Andere Angaben kannst du später prüfen.
-- Übernimm sichtbare Erinnerungen von den drei KI-Websites. Du entscheidest, was du behältst.
-- Schreib etwas in einen neuen Chat. bleib sucht auf deinem Gerät nach passenden Angaben und kann sie als kurze Zeile über dich ergänzen. Beim ersten Teilen mit jeder KI fragt bleib nach. Bei Gesundheit, Geld, Personen und Aufenthaltsorten fragt bleib jedes Mal. Das gilt auch für alles, was du als privat markierst oder was bleib nicht sicher einordnen kann.
-- Sobald bleib etwas einfügt, ist es geteilt. Die KI-Website kann es sofort lesen. Du entscheidest, wann du den Entwurf abschickst. Solange der Entwurf unverändert ist, kannst du die automatische Ergänzung rückgängig machen. Der Beleg bleibt.
-- Wenn bleib die Seite nicht erkennt, pausiert es.
+Für jedes Teilen gibt es einen Beleg unter „Aktivität“. Die KI-Website kann eine eingefügte Angabe sofort lesen, noch bevor du sendest, und hat sie möglicherweise schon gelesen, wenn du sie entfernst. Du entscheidest, wann du die Nachricht abschickst.
 
-Wir sehen dein Gedächtnis nie. Deine gespeicherten Erinnerungen und Belege sind auf diesem Gerät verschlüsselt. Kein bleib-Konto. Kein Tracking. Kostenlos und quelloffen.
+Du kannst Erinnerungen importieren und prüfen, was du behalten möchtest. Nach dem Import kann bleib dir helfen, das eigene Gedächtnis der KI auszuschalten. Was die KI bereits gespeichert hat, bleibt in deinem dortigen Konto, bis du es löschst.
 
-**Einzelner Zweck** · Dein KI-Gedächtnis bleibt auf diesem Gerät. bleib teilt nur die Angaben, die zum aktuellen KI-Chat passen, nach deinen Regeln und mit Beleg.
+Deine gespeicherten Erinnerungen und Belege sind auf deinem Gerät verschlüsselt. bleib verarbeitet Entwürfe auf deinem Gerät und erhebt keine Telemetriedaten. Es liest Entwürfe nur auf KI-Seiten, die du erlaubst. Mit einer verschlüsselten Sicherung und dem Wiederherstellungspaket kannst du dein Gedächtnis in einem anderen Browserprofil wiederherstellen.
+
+Du wechselst von einer Version vor 0.10.0? Dein altes bleib und seine alte Sicherung lassen sich mit dieser Version nicht öffnen. Leg ein neues bleib an und bewahre seine verschlüsselte Sicherung und das Wiederherstellungspaket auf.
+
+**Einziger Zweck** · Bewahre KI-Erinnerungen auf diesem Gerät verschlüsselt auf und ergänze unterstützte KI-Chatentwürfe nach den Entscheidungen der Person um passende Angaben, mit Belegen.
 
 ## Privacy practices
 
-Use the English justification for the dashboard fields. German equivalents are in [Permission justifications](permissions.md). If the dashboard presents one Host permission justification, paste the three host entries together. Select **No, I am not using remote code.** Extension JS and CSS ship in the package. The page watcher is outside the extension. [Privacy practices fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy/).
-
-### Data usage
-
-Use the following checkboxes for the described build. Chrome requires disclosure of local handling too. [Official checkbox screenshot](https://developer.chrome.com/static/docs/webstore/cws-dashboard-privacy/image/screenshot-data-certifi-1955439870c37.png), [Chrome User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
-
-| Dashboard checkbox | Select | Basis |
-| --- | --- | --- |
-| Personally identifiable information | Yes | Draft and import text can contain names, addresses or contact details. |
-| Health information | Yes | Draft and import text can contain health details. Health notes need approval every time before sharing from your memory. |
-| Financial and payment information | Yes | Draft and import text can contain financial details. Money notes need approval every time before sharing from your memory. |
-| Authentication information | Yes | bleib issues, stores and uses its own revocable browser-pairing credential for the local app. The extension has no access flow for AI-site passwords or session cookies. |
-| Personal communications | Yes | The extension reads supported chat drafts and passes candidate statements, eligible new-chat drafts or manual questions to the local app. |
-| Location | Yes | Draft and import text can contain locations. The extension does not request device geolocation. |
-| Web history | Yes | Conservative selection for local use of the supported tab’s current URL and short-lived URL bindings. No history API, browsing log or other sites. |
-| User activity | Yes | The extension responds to typing in recognized editors and clicks on its controls. No usage analytics or keystroke log. |
-| Website content | Yes | The extension reads supported composers and text visible on supported memory pages. |
-
-**Certifications** · Check all three after the founder confirms the final build and published policy agree with these answers. In dashboard order, the commitments cover sale of user data, use or transfers unrelated to the single purpose, and use or transfers for creditworthiness or lending. The answer is affirmative for all three commitments. [Official certification controls](https://developer.chrome.com/static/docs/webstore/cws-dashboard-privacy/image/screenshot-data-certifi-1955439870c37.png), [Limited Use policy](https://developer.chrome.com/docs/webstore/program-policies/policies).
-
-**Privacy policy** · Enter `https://bleib.dev/privacy/app/` after that route is published and agrees with the signed build. German counterpart `https://bleib.dev/de/datenschutz/app/`. The release notice needs to state Chrome Limited Use compliance and cover the handling in [Store privacy copy](firefox.md#this-add-on-has-a-privacy-policy). The main site’s privacy page covers a different surface. [Privacy policy requirements](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
-
-**Release check** · The current pairing copy mentions quiet saving and sharing context. Chrome requires an affirmative in-product choice after a prominent explanation of what is handled and why. Verify the release flow describes draft reading before Send, local processing and review, imports, and exposure on insertion. Content scripts in the current build can read drafts and evaluate candidates before pairing, even though wallet operations require pairing. The extension owner needs to gate that handling on consent and test decline, revoke and reinstall. [Disclosure and consent FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
+Use the [bilingual permission justifications](permissions.md) and the [data-use table](../../extension/CHROMEWEBSTORE.md#privacy-practices). Disclose local processing as well as additions visible to the AI site. Check the final package, privacy policy and consent flow against the submitted answers before release.

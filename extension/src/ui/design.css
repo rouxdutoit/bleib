@@ -347,15 +347,7 @@
   --private-fill: var(--tell-fill);
   --private-ink: var(--notice-ink);
   --private-secondary: var(--notice-secondary);
-  --private-words: var(--notice-secondary);
-  --private-pill: var(--notice-pill);
-  --private-pill-width: 12rem;
-  --private-x-fill: var(--notice-x-fill);
-  --private-x-hover: var(--notice-x-hover);
-  --private-x-active: var(--notice-x-active);
-  --private-button: var(--btn);
-  --private-button-ink: var(--btn-ink);
-  --private-button-hover: var(--button-primary-hover);
+  --private-slot-width: 12rem;
   --private-tile: var(--notice-header-tile);
   --private-tile-radius: var(--notice-header-tile-radius);
   --private-mark: var(--notice-header-mark);
@@ -547,9 +539,6 @@
     --context-muted: #dadada;
     --health-fill: var(--cell);
     --health-ink: var(--ink);
-    --health-x-fill: color-mix(in srgb, var(--health-ink) 16%, transparent);
-    --health-x-hover: color-mix(in srgb, var(--health-ink) 24%, transparent);
-    --health-x-active: color-mix(in srgb, var(--health-ink) 32%, transparent);
     --brand-tile: #191919;
     --brand-mark-ink: #ffffff;
     --focus: #dddddd;
@@ -862,6 +851,7 @@ html:has(> body.popup) { overflow: hidden; }
   max-block-size: calc(100dvh - var(--anchor-block) - var(--ask-height) - var(--chat-anchor-gap));
 }
 .automatic-add-notice {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, max-content);
@@ -872,7 +862,8 @@ html:has(> body.popup) { overflow: hidden; }
 .automatic-add-notice:has(> [aria-expanded=true]) { inline-size: 100%; }
 .automatic-add-toggle {
   grid-area: 1 / 1;
-  place-self: end;
+  align-self: end;
+  justify-self: start;
   z-index: var(--z-menu);
   inline-size: var(--target);
   min-block-size: var(--target);
@@ -881,6 +872,11 @@ html:has(> body.popup) { overflow: hidden; }
   background: var(--brand-tile);
   color: var(--brand-mark-ink);
   backdrop-filter: none;
+}
+@media (prefers-color-scheme: light) { .automatic-add-toggle { --focus: var(--notice-ink); } }
+.automatic-add-toggle:focus { outline: none; }
+.automatic-add-toggle:focus-visible[data-keyboard-focus] {
+  outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset);
 }
 .automatic-add-toggle[aria-expanded=false]:not(:disabled):hover { background: var(--brand-tile-hover); }
 .automatic-add-toggle > .brand-mark { color: inherit; }
@@ -897,7 +893,7 @@ html:has(> body.popup) { overflow: hidden; }
 .automatic-add-toggle[aria-expanded=true] > .brand-mark { visibility: hidden; }
 /* Tether to the tile itself when available, including headings that wrap to further lines. */
 @supports (anchor-scope: --automatic-add-mark) and (top: anchor(center)) {
-  .automatic-add-notice { position: relative; anchor-scope: --automatic-add-mark; }
+  .automatic-add-notice { anchor-scope: --automatic-add-mark; }
   .automatic-add-details > .bleib-card > .chat-title > .bleib-card-mark { anchor-name: --automatic-add-mark; }
   .automatic-add-notice > .automatic-add-toggle[aria-expanded=true] {
     position: absolute; position-anchor: --automatic-add-mark;
@@ -945,7 +941,7 @@ html:has(> body.popup) { overflow: hidden; }
   --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
   background: var(--notice-fill); color: var(--notice-ink); backdrop-filter: var(--notice-frost);
 }
-:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .primary:not(.done) {
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .primary:not(.done) {
   box-shadow: inset 0 0 0 var(--rule) var(--notice-button-edge);
 }
 :is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .menu-items {
@@ -956,13 +952,13 @@ html:has(> body.popup) { overflow: hidden; }
   --on-card-muted: var(--window-on-card-muted);
   color: var(--window-ink);
 }
-:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .pill {
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .pill {
   padding-block: var(--notice-pill-block); padding-inline: var(--notice-pill-start) var(--notice-pill-end);
   --focus: var(--notice-pill-ink);
   border: 0; border-radius: var(--capsule); box-shadow: none; background: var(--notice-pill); color: var(--notice-pill-ink);
   font-weight: var(--weight-medium);
 }
-:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .pill .symbol {
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .pill .symbol {
   inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--notice-pill-symbol);
 }
 .pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
@@ -984,14 +980,14 @@ html:has(> body.popup) { overflow: hidden; }
   --notice-x-hover: var(--notice-dismiss-hover);
   --notice-x-active: var(--notice-dismiss-active);
 }
-:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
-:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 @media (hover: hover) {
   .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
-  :is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
+  :is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
 }
 /* Pressed comes after hover: a pointer that presses is also hovering, and the approved .26 must win. */
-:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+:is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 /* TipKit's TipView: the symbol and the × sit on the title's first line, the message follows
    directly in the secondary colour, and actions are text buttons in a row after a hairline. Insets are 12 px all round. */
@@ -1137,11 +1133,11 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-ask-info .bleib-card-pills > li { display: flex; min-inline-size: 0; }
 .chat-ask-info .pill { white-space: nowrap; min-inline-size: 0; }
 .chat-ask-info .pill > span:not(.chat-ask-label-hidden) { min-inline-size: 0; overflow: hidden; text-overflow: clip; }
-.chat-ask .chat-ask-button {
+:is(.chat-ask, .private-notice) .chat-ask-button {
   flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0; padding-inline: var(--space-2);
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
 }
-.chat-ask .chat-ask-button.primary {
+:is(.chat-ask, .private-notice) .chat-ask-button.primary {
   padding: var(--notice-primary-block) var(--notice-primary-inline); font-weight: var(--weight-semibold);
 }
 /* The everyday ask matches the current BleibCard on bleib.dev: title and purpose next to the app tile, actions at
@@ -1186,7 +1182,7 @@ html:has(> body.popup) { overflow: hidden; }
 }
 /* A two-line tab prompt (decision 17) has no details band. */
 .tour-card.chat-suggestion .chat-ask-info:empty { display: none; }
-.chat-suggestion .chat-ask-button.primary { padding-inline: var(--notice-header-primary-inline); }
+:is(.chat-suggestion, .private-notice) .chat-ask-button.primary { padding-inline: var(--notice-header-primary-inline); }
 .chat-suggestion .private-waiting { min-inline-size: 0; max-inline-size: 100%; text-align: start; }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 /* A card title runs the card's full width before it wraps, as a notification's does; balancing left the German working
@@ -1468,6 +1464,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .switch-control input { opacity: 1; }
   .switch-track { visibility: hidden; }
   :focus-visible { outline-color: Highlight; }
+  .automatic-add-toggle:focus-visible[data-keyboard-focus] { outline-color: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -1484,6 +1481,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 html:has(> body.private-ask-page) { background: transparent; }
 body.private-ask-page { background: transparent; overflow: hidden; }
 body.private-ask-page.private-window { display: grid; place-items: center; min-block-size: 100dvh; padding: var(--space-3); box-sizing: border-box; background: var(--cell); }
+/* The embedded document paints only its content. Its viewport and hit area still belong to the fixed-size stand-in. */
+body.private-ask-page:not(.private-window) > .private-notice { inline-size: max-content; max-inline-size: 100%; }
 body.private-window .private-notice { inline-size: min(100%, var(--floating-width)); }
 .private-notice {
   box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--private-gap); min-inline-size: 0; margin: 0;
@@ -1508,46 +1507,29 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-sub { grid-column: 2 / 4; grid-row: 2; color: var(--private-secondary); }
 .private-share {
   position: relative; grid-column: 3; grid-row: 1 / 3; align-self: start; justify-self: end; display: grid; place-items: center;
-  min-block-size: var(--target-accessory); padding: var(--notice-primary-block) var(--notice-primary-inline); border: 0; border-radius: var(--capsule);
-  background: var(--private-button); color: var(--private-button-ink); box-shadow: inset 0 0 0 var(--rule) var(--notice-button-edge); font: inherit; font-weight: var(--weight-semibold);
-  white-space: nowrap; cursor: pointer; backdrop-filter: none;
+  border-radius: var(--capsule); white-space: nowrap;
 }
-.private-notice .private-share:not(:disabled):is(:hover, [data-state=hover]) { background: var(--private-button-hover); }
+/* Keep the stand-in's original measurements, including the public button's inset. */
+.private-notice[aria-hidden="true"] .private-share {
+  min-block-size: var(--target-accessory); padding: var(--notice-primary-block) var(--notice-primary-inline);
+  font: inherit; font-weight: var(--weight-semibold);
+}
 .private-share:focus-visible { outline: var(--focus-ring-width) solid var(--private-ink); outline-offset: var(--focus-ring-offset); }
-.private-share.done, .private-share.done:disabled { cursor: default; opacity: 1; background: var(--private-button); color: var(--private-button-ink); }
+.private-share.done:disabled { opacity: 1; }
 .private-share.done > .private-share-label { visibility: hidden; }
 .private-share.done > .tick { position: absolute; inline-size: var(--notice-x); block-size: var(--notice-x); }
 .private-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
-
 .private-pills > li { min-inline-size: 0; max-inline-size: 100%; }
-.private-notice .pill {
-  display: inline-flex; align-items: center; gap: var(--private-pill-gap); max-inline-size: 100%; min-inline-size: 0; box-sizing: border-box;
+.private-notice .pill { white-space: nowrap; }
+.private-notice[aria-hidden="true"] .pill {
+  gap: var(--private-pill-gap);
   padding-block: var(--notice-pill-block); padding-inline: var(--notice-pill-start) var(--notice-pill-end);
-  border: 0; border-radius: var(--capsule); background: var(--private-pill); color: var(--private-ink);
-  font: inherit; font-weight: var(--weight-medium); white-space: nowrap;
+  font: inherit; font-weight: var(--weight-medium);
 }
 .private-notice .pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
-.private-notice .pill .symbol { flex: none; inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--private-ink); }
-.private-words, .private-label { min-inline-size: 0; overflow: hidden; text-overflow: clip; color: var(--private-words); }
-.private-label { color: var(--private-ink); }
-.private-notice .private-pill {
-  max-inline-size: min(var(--private-pill-width), 100%);
-}
-:is(.private-ask, .private-ask-page:not(.private-window), .chat-card-sample) .private-pill { inline-size: var(--private-pill-width); }
-.private-notice .private-pill[data-privacy="health"] { background: var(--health-fill); color: var(--health-ink); }
-
-.private-notice .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; background: var(--private-x-fill); color: var(--private-ink); border: 0; cursor: pointer; }
-@media (hover: hover) { .private-notice .notice-x:not(:disabled):hover { background: var(--private-x-hover); } }
-.private-notice .notice-x:active:not(:disabled) { background: var(--private-x-active); }
-.private-notice .private-pill[data-privacy="health"] :is(.private-words, .symbol, .notice-x) { color: var(--health-ink); }
-@media (prefers-color-scheme: dark) {
-  .private-notice .private-pill[data-privacy="health"] {
-    --private-x-fill: var(--health-x-fill);
-    --private-x-hover: var(--health-x-hover);
-    --private-x-active: var(--health-x-active);
-  }
-}
-.private-notice .notice-x:focus-visible { outline: var(--focus-ring-width) solid currentColor; outline-offset: var(--focus-ring-offset); }
+.private-notice[aria-hidden="true"] .pill .symbol { inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); }
+.private-notice[aria-hidden="true"] .private-pill { inline-size: var(--private-slot-width); max-inline-size: 100%; }
+.private-words, .private-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (forced-colors: active) {
   .private-notice .private-pill { outline: var(--rule) solid CanvasText; outline-offset: calc(-1 * var(--rule)); }
 }

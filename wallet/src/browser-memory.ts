@@ -4,7 +4,7 @@ import { authenticate, base64url } from './primitives.js';
 import * as z from 'zod';
 import { askSchema } from './request-schema.js';
 import { kinds, type Kind, type Preview, sensitiveKind } from './domain.js';
-import { templateSlot } from './picker.js';
+import { everydayTemplateSlot, plainFamilySlot, templateSlot } from './picker.js';
 import { workingRulesKind } from './working-rules.js';
 import { ruleFlag } from './rule-flag.js';
 import { taskNeeds, type TaskPick } from './task-rules.js';
@@ -178,11 +178,17 @@ function containsLink(text: string) {
 const fitnessRun = (text: string) => templateSlot(text) === 'activities.sport' ? text.replace(/(?<=\b(?:5k|10k|km|a) )run\b/iu, 'race') : text;
 
 function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) {
-  if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»·]/u.test(text) ||
-      containsLink(text) ||
-      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(fitnessRun(text))) return;
+  const closed = everydayTemplateSlot(text);
+  // The whole template bounds these literals. The full stored sentence still goes in the draft.
+  let screened = text;
+  if (closed === 'work.stack') screened = screened.replace(/\bNode\.js\b/giu, 'NodeJS');
+  if (closed === 'work.testing') screened = screened.replace(/^I run tests with /iu, 'I use ');
+  if (closed === 'schedule.availability') screened = screened.replace(/(?<=\d):(?=\d)/gu, '');
+  if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»·]/u.test(screened) ||
+      containsLink(screened) ||
+      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(fitnessRun(screened))) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
-  if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
+  if (!closed && !recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
     const template = templateSlot(text);
     // Closed templates only: a stated condition ("I have hay fever.") comes from a fixed list, as a role or a cuisine does.
     // A home in any city is letters only, and the instruction words above stay out (task coverage: weekend plans).
@@ -217,9 +223,11 @@ function ordinaryBrowserFact(kind: Kind, statement: string) {
   return assessment.kind === kind && assessment.automatic;
 }
 
-export function browserFactSensitive(store: MemoryStore, entry: { kind: Kind; sensitive: boolean; slot?: string }, statement: string) {
+export function browserFactSensitive(store: Pick<MemoryStore, 'privateKinds'>, entry: { kind: Kind; sensitive: boolean; slot?: string }, statement: string) {
   if (entry.kind === workingRulesKind) return entry.sensitive || store.privateKinds.has(entry.kind) || !safeChatRule(statement.normalize('NFKC').trim());
-  return entry.sensitive || Boolean(sensitiveTopic(statement)) || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
+  const plainFamily = Boolean(plainFamilySlot(statement));
+  return entry.sensitive || store.privateKinds.has(entry.kind) || plainFamily && store.privateKinds.has('relationships') ||
+    Boolean(sensitiveTopic(statement, plainFamily)) || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || sensitiveKind(entry.kind) ||
     !everydayKinds.has(entry.kind) && !ordinaryBrowserFact(entry.kind, statement);
 }
 

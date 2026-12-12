@@ -16,7 +16,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
-import { askFrame, pressFrameButton, privateSettle, probe } from './private-ask-helpers.mjs';
+import { askFrame, pressFrameButton, privateNoticeGeometry, privateSettle, probe } from './private-ask-helpers.mjs';
 import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
 import { attachPopup } from './chrome-session.mjs';
 import { checkEverydayReceipts, confirmedSend, confirmedUndo, receiptQuery } from './composer-receipt-journey.mjs';
@@ -678,7 +678,9 @@ async function saveCards(t, locale, color) {
       save: notice.hasAttribute('data-save'), fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter,
       shadow: style.boxShadow, labelFits: Boolean(words && words.scrollWidth <= words.clientWidth) };
   });
-  assert.equal(shown.labelFits, true, 'the Private label is never clipped');
+  assert.equal(shown.labelFits, true, 'the short Private label fits');
+  const shape = await frame.locator('.private-notice').evaluate(privateNoticeGeometry);
+  assert.ok(shape.contained && Math.abs(shape.spare) <= 0.5 && Math.abs(shape.leading) <= 0.5, 'the Private save pill hugs its words');
   assert.match(shown.label, color === 'light' ? /^(?:\p{L}+ · )?Asthma$/u : /^Sam · Partner$/u, JSON.stringify(shown));
   assert.deepEqual({ lock: shown.lock, save: shown.save, fill: shown.fill, material: shown.material, filter: shown.filter, shadow: shown.shadow },
     { lock: true, save: true, fill: 'rgb(222, 222, 222)', material: 'none', filter: 'none', shadow: 'none' },

@@ -1,7 +1,7 @@
 import { element } from './elements';
 
 // Move overflow into a disclosure so a hidden chip and its remove button stay reachable.
-export function compactPills(list: HTMLElement, moreLabel: (count: number) => string) {
+export function compactPills(list: HTMLElement, moreLabel: (count: number) => string, { refreshAfterFonts = false } = {}) {
   list.classList.add('compact-pills');
   const more = element('li', '', 'compact-more');
   more.hidden = true;
@@ -48,8 +48,12 @@ export function compactPills(list: HTMLElement, moreLabel: (count: number) => st
   });
   let mounted = false;
   const resize = new ResizeObserver(() => {
-    if (list.isConnected) { mounted = true; reflow(); }
-    else if (mounted) { resize.disconnect(); mutation.disconnect(); }
+    if (list.isConnected) {
+      // A cached intrinsic width can outlive the fallback font without resizing the list itself.
+      if (!mounted && refreshAfterFonts) void document.fonts.ready.then(() => { if (list.isConnected) reflow(); });
+      mounted = true;
+      reflow();
+    } else if (mounted) { resize.disconnect(); mutation.disconnect(); }
   });
   resize.observe(list);
   mutation.observe(list, { childList: true });
