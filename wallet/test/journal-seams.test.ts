@@ -379,3 +379,24 @@ it.each(['local', 'remote'])('purges both logical IDs of a merged history on %s 
   expect(journal).not.toContain('Shared fictional rose');
   expect(journal).not.toContain('Shared fictional lily');
 });
+
+it('stops planning acknowledged or verified purges across compaction and reopen', async () => {
+  const local = await addEntry('Fictional rose preference');
+  await store.commit({ deletions: [{ id: local.id, expires: now }] });
+  const [own] = store.tombstones.values();
+  const remote: Tombstone = { id: randomUUID(), memory: randomUUID(), entries: [], undoUntil: now, author: peer };
+  await remoteApply({ tombstones: [remote] }, pin(1));
+  const later = now + purgeGrace + 1;
+  expect(store.purgePlan(later)).toEqual([own!.id, remote.id]);
+
+  await expect(store.markPurgesUploaded([randomUUID()])).rejects.toThrow('Unknown uploaded purge tombstone');
+  await store.markPurgesUploaded([own!.id, own!.id]);
+  await store.markPurgesUploaded([own!.id]);
+  expect(store.purgePlan(later)).toEqual([remote.id]);
+  await remoteApply({ purges: [{ memory: remote.memory, tombstones: [remote.id], time: later }] }, pin(2));
+  expect(store.purgePlan(later)).toEqual([]);
+  await store.purgeDeletions(later);
+  await reopen();
+  expect(store.purgePlan(later)).toEqual([]);
+  expect(store.purgedTombstones().map(item => item.id)).toEqual(expect.arrayContaining([own!.id, remote.id]));
+});

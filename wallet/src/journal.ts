@@ -49,6 +49,7 @@ export interface Change {
   restoredBackupTombstones?: string[];
   purges?: Purge[];
   purged?: PurgedTombstone[];
+  uploadedPurges?: string[];
   receiptRedactions?: ReceiptRedaction[];
   // A remote apply: the verified bleib-sync/1 pin, written in the same transaction as the change it brings.
   syncPin?: SyncPin;
@@ -173,6 +174,7 @@ export abstract class JournalStore {
   #redactions = new Map<string, Omit<ReceiptRedaction, 'id'>>();
   #restoredBackupTombstones = new Set<string>();
   #purged = new Map<string, PurgedTombstone>();
+  #uploadedPurges = new Set<string>();
   #purgedRefs = new Map<string, number | null>();
   #redactedSinceCompaction = false;
   #purgeClock?: number;
@@ -325,7 +327,8 @@ export abstract class JournalStore {
       !ignored.has(entry.id) && !this.purgedAt(entry.id) &&
       (!previous || !ignored.has(previous.id) && !this.purgedAt(previous.id)));
     await this.commit({ ...change, entries: [...entries.values()], receipts, deletions, tombstones, restores, memoryChanges,
-      ...(note.entries || note.restores ? { ignoredRemote: note } : {}), syncPin: pin, remote: true, remoteBase: base });
+      ...(note.entries || note.restores ? { ignoredRemote: note } : {}),
+      uploadedPurges: change.purges?.flatMap(purge => purge.tombstones), syncPin: pin, remote: true, remoteBase: base });
   }
 
   /** Settle peer deletions only at the verified relay head, using its complete memory projection after catch-up. */
@@ -378,7 +381,13 @@ export abstract class JournalStore {
    */
   purgePlan(now: number) {
     return [...this.tombstones.values(), ...[...this.#purged.values()].map(item => ({ ...item, restored: false }))]
-      .filter(item => purgeDue(item, this.installId, now)).map(item => item.id);
+      .filter(item => !this.#uploadedPurges.has(item.id) && purgeDue(item, this.installId, now)).map(item => item.id);
+  }
+
+  /** Acknowledge a purge after the relay accepts it. Retries and verified relay echoes are idempotent. */
+  async markPurgesUploaded(tombstones: readonly string[]) {
+    const uploadedPurges = [...new Set(tombstones)].filter(id => !this.#uploadedPurges.has(id));
+    if (uploadedPurges.length) await this.commit({ uploadedPurges });
   }
 
   /** v1 receipts this install may append to sync: its own, on a chain that syncs. Pre-sync and local receipts never do. */
@@ -635,6 +644,12 @@ export abstract class JournalStore {
     for (const id of restoring) {
       if (!named.has(id) && !this.tombstones.has(id)) throw new Error('Unknown restore tombstone');
     }
+    const scrubbed = new Set(change.purged?.map(item => item.id));
+    for (const id of change.uploadedPurges ?? []) {
+      if (!named.has(id) && !this.tombstones.has(id) && !this.#purged.has(id) && !scrubbed.has(id)) {
+        throw new Error('Unknown uploaded purge tombstone');
+      }
+    }
     for (const { id, expires, tombstone } of change.deletions ?? []) {
       if (tombstone === undefined) continue;
       const state = named.get(tombstone) ?? this.tombstones.get(tombstone);
@@ -704,6 +719,7 @@ export abstract class JournalStore {
     for (const { proposalId, entryId } of change.proposalEntries ?? []) this.#proposalEntries.set(proposalId, entryId);
     this.recordReceipts(change);
     this.applyTombstones(change);
+    for (const id of change.uploadedPurges ?? []) this.#uploadedPurges.add(id);
     for (const id of change.insertedBrowserReceipts ?? []) {
       if (!this.receipts.get(id)?.browser_write) throw new Error('Unknown composer receipt');
       this.insertedBrowserReceipts.add(id);
@@ -795,7 +811,7 @@ export abstract class JournalStore {
       tombstones: tombstones.map(({ id, memory, entries, undoUntil, author }) => ({ id, memory, entries, undoUntil, author })),
       restores: tombstones.filter(item => item.restored).map(item => item.id),
       restoredBackupTombstones: tombstones.filter(item => this.#restoredBackupTombstones.has(item.id)).map(item => item.id),
-      purged: [...purged.values()], receiptRedactions: [...redactions].map(([id, redaction]) => ({ id, ...redaction })),
+      purged: [...purged.values()], uploadedPurges: [...this.#uploadedPurges], receiptRedactions: [...redactions].map(([id, redaction]) => ({ id, ...redaction })),
       ...(this.syncPin === null ? {} : { syncPin: this.syncPin }),
       ...(this.lastIgnoredRemote && { ignoredRemote: this.lastIgnoredRemote }),
       outbox: [...this.outbox].map(([id, op]) => ({ id, op })),
