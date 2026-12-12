@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseRecoveryKit, unseal } from '../src/age.js';
 import { canonical, createV1Receipt, sha256, type Entry, type ReleaseReceipt, type V1Receipt, type V1ReceiptInput } from '../src/domain.js';
 import { purgeDue, purgeGrace, purgedDigest, type Change, type SyncPin, type Tombstone } from '../src/journal.js';
@@ -312,26 +312,62 @@ it('preserves an offline peer deletion for an on-time restore, even past the gra
   const back = await store.putEntry({ ...entry, memoryId: memory, version: 2 }, 'Fictional plant preference');
   const active = [{ memory, status: 'active', withdrawals: [], history: [{}] }];
   await store.applyRemote({ entries: [back], restores: [tombstone.id] }, pin(2), pin(1), active);
-  await store.completeRemoteCatchUp(pin(2), late, active);
+  await store.completeRemoteCatchUp({ pin: pin(2), signedTime: late }, active);
   await store.purgeDeletions(late);
   expect(store.syncPin).toEqual(pin(2));
   expect(store.entries.get(back.id)).toMatchObject({ version: 2 });
   expect(store.tombstones.get(tombstone.id)?.restored).toBe(true);
 });
 
-it('purges a peer deletion after catch-up at the verified head without a restore', async () => {
+it('uses signed head time for peer purge even when the local clock is 25 hours ahead', async () => {
   const entry = await addEntry('Fictional plant preference');
   const memory = entry.id;
   const deleted = [{ memory, status: 'deleted', withdrawals: [], history: [] }];
   const tombstone: Tombstone = { id: randomUUID(), memory, entries: [entry.id], undoUntil: now, author: peer };
   await store.applyRemote({ tombstones: [tombstone] }, pin(1), null, deleted);
-  await store.completeRemoteCatchUp(pin(1), now + purgeGrace, deleted);
-  expect(store.purgedAt(memory)).toBeUndefined();
-  await expect(store.completeRemoteCatchUp(pin(2), now + purgeGrace + 1, deleted)).rejects.toThrow('verified sync base');
-  await store.completeRemoteCatchUp(pin(1), now + purgeGrace + 1, deleted);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 25 * 60 * 60 * 1000);
+  try {
+    await store.completeRemoteCatchUp({ pin: pin(1), signedTime: null }, deleted);
+    expect(store.purgedAt(memory)).toBeUndefined();
+    await store.completeRemoteCatchUp({ pin: pin(1), signedTime: now + purgeGrace }, deleted);
+    expect(store.purgedAt(memory)).toBeUndefined();
+    await expect(store.completeRemoteCatchUp({ pin: pin(2), signedTime: now + purgeGrace + 1 }, deleted)).rejects.toThrow('verified sync base');
+    await store.completeRemoteCatchUp({ pin: pin(1), signedTime: now + purgeGrace + 1 }, deleted);
+  } finally { clock.mockRestore(); }
   await store.purgeDeletions(now + purgeGrace + 1);
   expect(store.purgedAt(memory)).toEqual({ time: now + purgeGrace + 1 });
   expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
+});
+
+it('purges pending peer deletions on the next unlock after leaving sync', async () => {
+  const entry = await addEntry('Fictional lighthouse preference');
+  const restored = await addEntry('Fictional marina preference');
+  const receipt = v1({ content: 'Shared fictional lighthouse', entries: [{ id: entry.id, version: 1 }] });
+  const outboxId = randomUUID();
+  await store.commit({ receipts: [receipt], outbox: [{ id: outboxId, op: { text: 'Fictional queued lighthouse' } }] });
+  const pending: Tombstone = { id: randomUUID(), memory: entry.id, entries: [entry.id], undoUntil: now + 600_000, author: peer };
+  const undone = { ...pending, id: randomUUID(), memory: restored.id, entries: [restored.id] };
+  await store.applyRemote({ tombstones: [pending, undone], restores: [undone.id] }, pin(1), null,
+    [{ memory: entry.id, status: 'deleted', withdrawals: [], history: [] }]);
+  await store.leaveSync();
+  await store.leaveSync();
+  expect(store.purgedAt(entry.id)).toBeUndefined();
+  expect(await readdir(join(home, 'entries'))).toContain(entry.file);
+
+  await reopen();
+  expect(store.purgedAt(entry.id)?.time).toBeLessThan(pending.undoUntil);
+  expect(store.tombstones.get(undone.id)?.restored).toBe(true);
+  expect(store.entries.has(restored.id)).toBe(true);
+  expect(store.receipts.get(receipt.receipt_id)).not.toHaveProperty('content');
+  expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
+  const journal = await journalText();
+  expect(journal).not.toContain(entry.title);
+  expect(journal).not.toContain(receipt.content);
+  expect(journal).not.toContain('Fictional queued lighthouse');
+  expect(store.outbox.size).toBe(0);
+  expect(store.purgePlan(pending.undoUntil + purgeGrace + 1)).toEqual([]);
+  expect(store.syncEligibleReceipts()).toEqual([]);
+  await expect(remoteApply({ restores: [pending.id] }, pin(2))).rejects.toThrow('left sync');
 });
 
 it('settles a pending deletion when a verified purge arrives before the local Undo deadline', async () => {

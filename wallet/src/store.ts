@@ -201,8 +201,7 @@ export class Store extends JournalStore {
       await store.cleanRetiredJournal(await store.readJournalState());
       // A new wallet gets its install ID at its first open, and an older wallet at its first open after the receipt seam.
       await store.ensureInstallId();
-      // Undo cannot survive a reopen. Settle this install's pending deletions before exposing the wallet.
-      await store.purgeDeletions(Date.now(), false, true);
+      await store.settleUnlock(Date.now());
       if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
     } catch (error) {

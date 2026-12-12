@@ -65,7 +65,7 @@ export class BrowserStore extends JournalStore {
     const store = new BrowserStore(identity, root);
     try {
       await store.replay(history);
-      await store.purgeDeletions(Date.now(), false, true);
+      await store.settleUnlock(Date.now());
       return store;
     } catch (error) {
       store.close();

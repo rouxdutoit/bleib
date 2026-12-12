@@ -53,6 +53,7 @@ export interface Change {
   receiptRedactions?: ReceiptRedaction[];
   // A remote apply: the verified bleib-sync/1 pin, written in the same transaction as the change it brings.
   syncPin?: SyncPin;
+  syncLeft?: true;
   remote?: true;
   remoteBase?: SyncPin | null;
   ignoredRemote?: IgnoredRemote;
@@ -68,6 +69,7 @@ export interface Tombstone {
 export type Purge = { memory: string; tombstones: string[]; time: number | null };
 export type ReceiptRedaction = { id: string; reason: 'purge' | 'owner'; time: number | null };
 export type SyncPin = { epoch: number; seq: number; head: string };
+export type VerifiedCatchUpHead = { pin: SyncPin; signedTime: number | null };
 type IgnoredRemote = { pin: SyncPin; entries: number; restores: number };
 export type RemoteMemory = { memory: string; status: string; withdrawals: readonly string[]; history: readonly unknown[] };
 const remoteFields = new Set([
@@ -157,6 +159,7 @@ export abstract class JournalStore {
   lastIgnoredRemote: IgnoredRemote | undefined;
   readonly outbox = new Map<string, unknown>();
   #pendingInstall?: string;
+  #syncLeft = false;
   #deviceHead: string | null = null;
   #v1Heads = new Map<string, V1Head>();
   #redactions = new Map<string, Omit<ReceiptRedaction, 'id'>>();
@@ -319,20 +322,28 @@ export abstract class JournalStore {
       uploadedPurges: change.purges?.flatMap(purge => purge.tombstones), syncPin: pin, remote: true, remoteBase: base });
   }
 
-  /** Settle peer deletions only at the verified relay head, using its complete memory projection after catch-up. */
-  async completeRemoteCatchUp(pin: SyncPin, now: number, projection: readonly RemoteMemory[]) {
+  /** The sync adapter supplies the verified head, its authenticated timestamp, and the complete projection. */
+  async completeRemoteCatchUp({ pin, signedTime }: VerifiedCatchUpHead, projection: readonly RemoteMemory[]) {
+    this.validateRemoteBase(pin);
+    if (signedTime === null || !Number.isSafeInteger(signedTime) || signedTime <= 0) return;
     const deleted = new Set(projection.filter(item => item.status === 'deleted').map(item => item.memory));
-    const due = new Map<string, string[]>();
-    for (const tombstone of this.tombstones.values()) {
-      if (tombstone.author === this.installId || !deleted.has(tombstone.memory) || !purgeDue(tombstone, this.installId, now)) continue;
-      const ids = due.get(tombstone.memory) ?? [];
-      ids.push(tombstone.id);
-      due.set(tombstone.memory, ids);
+    const purges = this.tombstonePurges(signedTime, tombstone => tombstone.author !== this.installId &&
+      deleted.has(tombstone.memory) && purgeDue(tombstone, this.installId, signedTime));
+    if (purges.length) await this.commit({ purges, remote: true, remoteBase: pin });
+  }
+
+  /** Persist an explicit opt-out or verified removal before the adapter stops receiving changes. */
+  async leaveSync() {
+    if (!this.#syncLeft) await this.commit({ syncLeft: true });
+  }
+
+  protected async settleUnlock(now: number) {
+    if (this.#syncLeft) {
+      const purges = this.tombstonePurges(now, tombstone => tombstone.author !== this.installId && !tombstone.restored);
+      if (purges.length) await this.commit({ purges });
     }
-    if (due.size) await this.commit({
-      purges: [...due].map(([memory, tombstones]) => ({ memory, tombstones, time: now })),
-      remote: true, remoteBase: pin,
-    });
+    // Unlock starts without the previous session's local Undo tokens.
+    await this.purgeDeletions(now, false, true);
   }
 
   /** The head of every v1 (origin, chain) this store holds, and of its release device chain. */
@@ -368,6 +379,7 @@ export abstract class JournalStore {
    * ended first. A purged one keeps no memory ID: the sync ledger names its memory.
    */
   purgePlan(now: number) {
+    if (this.#syncLeft) return [];
     return [...this.tombstones.values(), ...[...this.#purged.values()].map(item => ({ ...item, restored: false }))]
       .filter(item => !this.#uploadedPurges.has(item.id) && purgeDue(item, this.installId, now)).map(item => item.id);
   }
@@ -380,6 +392,7 @@ export abstract class JournalStore {
 
   /** v1 receipts this install may append to sync: its own, on a chain that syncs. Pre-sync and local receipts never do. */
   syncEligibleReceipts(privateEnabled = false) {
+    if (this.#syncLeft) return [];
     return [...this.receipts.values()].filter((receipt): receipt is V1Receipt =>
       isV1Receipt(receipt) && (receipt.chain === 'everyday' || (privateEnabled && receipt.chain === 'private')) &&
       this.installId !== null && receipt.origin === this.installId);
@@ -598,6 +611,11 @@ export abstract class JournalStore {
     for (const { id, reason, time } of change.receiptRedactions ?? []) this.redact(id, reason, time);
   }
 
+  private validateRemoteBase(base: SyncPin | null | undefined) {
+    if (this.#syncLeft) throw new Error('This wallet has left sync');
+    if (base === undefined || canonical(base) !== canonical(this.syncPin)) throw new Error('The verified sync base has changed');
+  }
+
   /**
    * Checks a change against this store before it is applied: its receipt chains, install ID, sync pin and tombstone
    * references. apply() runs it; a store that persists a change before applying it runs it first.
@@ -613,9 +631,8 @@ export abstract class JournalStore {
       if (!Number.isSafeInteger(epoch) || epoch < 1 || !Number.isSafeInteger(seq) || seq < 1 || typeof head !== 'string' || !/^[0-9a-f]{64}$/u.test(head) ||
           (this.syncPin && (epoch < this.syncPin.epoch || seq <= this.syncPin.seq))) throw new Error('The sync pin cannot move back');
     }
-    if (change.remote && (change.remoteBase === undefined || canonical(change.remoteBase) !== canonical(this.syncPin))) {
-      throw new Error('The verified sync base has changed');
-    }
+    if (change.remote) this.validateRemoteBase(change.remoteBase);
+    if (this.#syncLeft && change.outbox?.length) throw new Error('This wallet has left sync');
     const named = new Map<string, Tombstone>();
     for (const tombstone of change.tombstones ?? []) {
       const known = named.get(tombstone.id) ?? this.tombstones.get(tombstone.id);
@@ -685,6 +702,11 @@ export abstract class JournalStore {
     for (const { id, expires, tombstone } of change.deletions ?? []) this.markDeleted(id, expires, tombstone);
     for (const item of change.outbox ?? []) this.outbox.set(item.id, item.op);
     for (const id of change.outboxDone ?? []) this.outbox.delete(id);
+    if (change.syncLeft) {
+      this.#syncLeft = true;
+      if (this.outbox.size) this.#redactedSinceCompaction = true;
+      this.outbox.clear();
+    }
     for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
     for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
@@ -801,6 +823,7 @@ export abstract class JournalStore {
       restoredBackupTombstones: tombstones.filter(item => this.#restoredBackupTombstones.has(item.id)).map(item => item.id),
       purged: [...purged.values()], uploadedPurges: [...this.#uploadedPurges], receiptRedactions: [...redactions].map(([id, redaction]) => ({ id, ...redaction })),
       ...(this.syncPin === null ? {} : { syncPin: this.syncPin }),
+      ...(this.#syncLeft ? { syncLeft: true as const } : {}),
       ...(this.lastIgnoredRemote && { ignoredRemote: this.lastIgnoredRemote }),
       outbox: [...this.outbox].map(([id, op]) => ({ id, op })),
     } satisfies Change;
@@ -822,19 +845,23 @@ export abstract class JournalStore {
     return next;
   }
 
+  private tombstonePurges(time: number, include: (tombstone: TombstoneState) => boolean): Purge[] {
+    const byMemory = new Map<string, string[]>();
+    for (const tombstone of this.tombstones.values()) {
+      if (!include(tombstone)) continue;
+      const ids = byMemory.get(tombstone.memory) ?? [];
+      ids.push(tombstone.id);
+      byMemory.set(tombstone.memory, ids);
+    }
+    return [...byMemory].map(([memory, tombstones]) => ({ memory, tombstones, time }));
+  }
+
   // A restored backup is a new install with its own local copy and no Undo session. Its pending tombstones
   // still need to redact receipts at their original deadlines, even when the deleted entries were left out.
   protected async purgeRestoredTombstones(now: number) {
-    if (!Number.isSafeInteger(now)) return;
-    const due = new Map<string, string[]>();
-    for (const id of this.#restoredBackupTombstones) {
-      const tombstone = this.tombstones.get(id);
-      if (!tombstone || tombstone.undoUntil > now) continue;
-      const ids = due.get(tombstone.memory) ?? [];
-      ids.push(id);
-      due.set(tombstone.memory, ids);
-    }
-    if (due.size) await this.commit({ purges: [...due].map(([memory, tombstones]) => ({ memory, tombstones, time: now })) });
+    if (!Number.isSafeInteger(now) || !this.#restoredBackupTombstones.size) return;
+    const purges = this.tombstonePurges(now, tombstone => this.#restoredBackupTombstones.has(tombstone.id) && tombstone.undoUntil <= now);
+    if (purges.length) await this.commit({ purges });
   }
 
   // Closing an Undo session settles this install's deletes and legacy local deletes.
