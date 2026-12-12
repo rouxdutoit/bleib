@@ -53,6 +53,7 @@ export interface Change {
   syncPin?: SyncPin;
   remote?: true;
   remoteBase?: SyncPin | null;
+  ignoredRemote?: IgnoredRemote;
   // Opaque bleib-sync/1 operations waiting for upload, and the ones the relay accepted.
   outbox?: OutboxItem[];
   outboxDone?: string[];
@@ -65,6 +66,7 @@ export interface Tombstone {
 export type Purge = { memory: string; tombstones: string[]; time: number | null };
 export type ReceiptRedaction = { id: string; reason: 'purge' | 'owner'; time: number | null };
 export type SyncPin = { epoch: number; seq: number; head: string };
+type IgnoredRemote = { pin: SyncPin; entries: number; restores: number };
 export type RemoteMemory = { memory: string; status: string; withdrawals: readonly string[]; history: readonly unknown[] };
 const remoteFields = new Set([
   'entries', 'deletions', 'removedEntries', 'tombstones', 'restores', 'purges', 'receiptRedactions', 'privateKinds',
@@ -139,6 +141,7 @@ export abstract class JournalStore {
   installId: string | null = null;
   syncPin: SyncPin | null = null;
   readonly tombstones = new Map<string, TombstoneState>();
+  lastIgnoredRemote: IgnoredRemote | undefined;
   readonly outbox = new Map<string, unknown>();
   #pendingInstall?: string;
   #deviceHead: string | null = null;
@@ -255,12 +258,20 @@ export abstract class JournalStore {
       return !known;
     });
     const overlay = new Map(projection.map(memory => [memory.memory, memory]));
+    const memoryOf = logicalMemoryIds(this.entries);
     const entries = new Map((change.entries ?? []).map(entry => [entry.id, entry]));
+    const ignored = new Set<string>();
+    for (const [id, entry] of entries) {
+      if (!this.purgedAt(id) && !this.purgedAt(entry.memoryId ?? memoryOf(id))) continue;
+      entries.delete(id);
+      ignored.add(id);
+    }
+    const restores = change.restores?.filter(id => !this.#purged.has(id));
+    const note = { pin, entries: ignored.size, restores: (change.restores?.length ?? 0) - (restores?.length ?? 0) };
     if (overlay.size) {
-      const memoryOf = logicalMemoryIds(this.entries);
       for (const entry of this.entries.values()) {
         const memory = overlay.get(memoryOf(entry.id));
-        if (!memory || memory.status === 'purged') continue;
+        if (ignored.has(entry.id) || !memory || memory.status === 'purged') continue;
         const withdrawn = memory.withdrawals.length > 0 && memory.history.length === 0;
         const incoming = entries.get(entry.id);
         if (incoming || withdrawn !== Boolean(entry.syncWithdrawn)) {
@@ -272,11 +283,12 @@ export abstract class JournalStore {
         if (memory) entries.set(id, { ...entry, syncWithdrawn: memory.withdrawals.length > 0 && memory.history.length === 0 });
       }
     }
-    const deletions = [...change.deletions ?? []];
+    const deletions = (change.deletions ?? []).filter(({ id, tombstone }) =>
+      !ignored.has(id) && !this.purgedAt(id) && (tombstone === undefined || !this.#purged.has(tombstone)));
     const deleting = new Set(deletions.map(item => item.id));
-    const restored = new Set(change.restores);
-    const memoryOf = logicalMemoryIds(this.entries);
-    for (const tombstone of change.tombstones ?? []) {
+    const restored = new Set(restores);
+    const tombstones = change.tombstones?.filter(item => !this.#purged.has(item.id));
+    for (const tombstone of tombstones ?? []) {
       if (restored.has(tombstone.id) || overlay.get(tombstone.memory)?.status !== 'deleted') continue;
       for (const entry of this.entries.values()) {
         if (entry.supersededBy || deleting.has(entry.id) || memoryOf(entry.id) !== tombstone.memory) continue;
@@ -284,7 +296,27 @@ export abstract class JournalStore {
         deleting.add(entry.id);
       }
     }
-    await this.commit({ ...change, entries: [...entries.values()], receipts, deletions, syncPin: pin, remote: true, remoteBase: base });
+    const memoryChanges = change.memoryChanges?.filter(({ entry, previous }) =>
+      !ignored.has(entry.id) && !this.purgedAt(entry.id) &&
+      (!previous || !ignored.has(previous.id) && !this.purgedAt(previous.id)));
+    await this.commit({ ...change, entries: [...entries.values()], receipts, deletions, tombstones, restores, memoryChanges,
+      ...(note.entries || note.restores ? { ignoredRemote: note } : {}), syncPin: pin, remote: true, remoteBase: base });
+  }
+
+  /** Settle peer deletions only at the verified relay head, using its complete memory projection after catch-up. */
+  async completeRemoteCatchUp(pin: SyncPin, now: number, projection: readonly RemoteMemory[]) {
+    const deleted = new Set(projection.filter(item => item.status === 'deleted').map(item => item.memory));
+    const due = new Map<string, string[]>();
+    for (const tombstone of this.tombstones.values()) {
+      if (tombstone.author === this.installId || !deleted.has(tombstone.memory) || !purgeDue(tombstone, this.installId, now)) continue;
+      const ids = due.get(tombstone.memory) ?? [];
+      ids.push(tombstone.id);
+      due.set(tombstone.memory, ids);
+    }
+    if (due.size) await this.commit({
+      purges: [...due].map(([memory, tombstones]) => ({ memory, tombstones, time: now })),
+      remote: true, remoteBase: pin,
+    });
   }
 
   /** The head of every v1 (origin, chain) this store holds, and of its release device chain. */
@@ -608,6 +640,10 @@ export abstract class JournalStore {
     }
     if (change.installId !== undefined) this.installId = change.installId;
     if (change.syncPin) this.syncPin = change.syncPin;
+    if (change.ignoredRemote) {
+      this.lastIgnoredRemote = change.ignoredRemote;
+      if (change.remote && change.ignoredRemote.entries) this.#redactedSinceCompaction = true;
+    }
     for (const id of change.removedEntries ?? []) this.markDeleted(id, 0);
     for (const { id, expires, tombstone } of change.deletions ?? []) this.markDeleted(id, expires, tombstone);
     for (const item of change.outbox ?? []) this.outbox.set(item.id, item.op);
@@ -718,6 +754,7 @@ export abstract class JournalStore {
       restores: tombstones.filter(item => item.restored).map(item => item.id),
       purged: [...purged.values()], receiptRedactions: [...redactions].map(([id, redaction]) => ({ id, ...redaction })),
       ...(this.syncPin === null ? {} : { syncPin: this.syncPin }),
+      ...(this.lastIgnoredRemote && { ignoredRemote: this.lastIgnoredRemote }),
       outbox: [...this.outbox].map(([id, op]) => ({ id, op })),
     } satisfies Change;
   }
@@ -728,8 +765,8 @@ export abstract class JournalStore {
     for (const { tombstone } of this.#deleted.values()) {
       if (tombstone === undefined) continue;
       const state = this.tombstones.get(tombstone);
-      if (!state || state.restored) continue;
-      next = Math.min(next, state.undoUntil + (state.author === this.installId ? 0 : purgeGrace + 1));
+      if (!state || state.restored || state.author !== this.installId) continue;
+      next = Math.min(next, state.undoUntil);
     }
     return next;
   }
@@ -744,7 +781,7 @@ export abstract class JournalStore {
     const remove = withPredecessors(this.entries.values(), orphaned);
     for (const { entries, expires, tombstone } of this.#deleted.values()) {
       const state = tombstone === undefined ? undefined : this.tombstones.get(tombstone);
-      if (state ? !purgeDue(state, this.installId, clock) : expires > now) continue;
+      if (state ? state.author !== this.installId || !purgeDue(state, this.installId, clock) : expires > now) continue;
       for (const entry of entries) remove.add(entry.id);
     }
     return remove;

@@ -262,3 +262,65 @@ it('commits verified page data with its pin and rejects a tampered page before i
   expect(await store.readEntry(store.entries.get(entry.id)!)).toBe(revision!.text);
   expect(store.outbox.size).toBe(0);
 });
+
+it('records and ignores remote restores and entries after a local purge', async () => {
+  const entry = await addEntry('Fictional ferry preference');
+  await store.commit({ deletions: [{ id: entry.id, expires: now + 600_000 }] });
+  const [own] = store.tombstones.values();
+  const { restored: _restored, ...tombstone } = own!;
+  expect(_restored).toBe(false);
+  await store.purgeDeletions(tombstone.undoUntil);
+
+  await remoteApply({ restores: [tombstone.id] }, pin(1));
+  expect(store.lastIgnoredRemote).toEqual({ pin: pin(1), entries: 0, restores: 1 });
+  const late = await store.putEntry({ ...entry, id: randomUUID(), version: 2, memoryId: tombstone.memory }, 'Fictional late edit');
+  await remoteApply({ tombstones: [tombstone], restores: [tombstone.id], entries: [late] }, pin(2));
+  expect(store.entries.size).toBe(0);
+  expect(store.tombstones.size).toBe(0);
+  await store.purgeDeletions(now);
+  await reopen();
+  expect(store.lastIgnoredRemote).toEqual({ pin: pin(2), entries: 1, restores: 1 });
+  expect(store.syncPin).toEqual(pin(2));
+  expect(await readdir(join(home, 'entries'))).not.toContain(late.file);
+  expect(await journalText()).not.toContain(late.id);
+});
+
+it('preserves an offline peer deletion for an on-time restore, even past the grace period', async () => {
+  const entry = await addEntry('Fictional plant preference');
+  const memory = entry.memoryId ?? entry.id;
+  const receipt = v1({ entries: [{ id: memory, version: 1 }] });
+  await store.commit({ receipts: [receipt] });
+  const tombstone: Tombstone = { id: randomUUID(), memory, entries: [entry.id], undoUntil: now + 600_000, author: peer };
+  await store.applyRemote({ tombstones: [tombstone] }, pin(1), null, [{ memory, status: 'deleted', withdrawals: [], history: [] }]);
+
+  const late = tombstone.undoUntil + purgeGrace + 1;
+  expect(store.nextPurgeAt()).toBe(Infinity);
+  await store.purgeDeletions(late, true);
+  await reopen();
+  expect(store.purgedAt(memory)).toBeUndefined();
+  expect(store.entries.has(entry.id)).toBe(false);
+  expect(store.receipts.get(receipt.receipt_id)).toHaveProperty('content', receipt.content);
+  const back = await store.putEntry({ ...entry, memoryId: memory, version: 2 }, 'Fictional plant preference');
+  const active = [{ memory, status: 'active', withdrawals: [], history: [{}] }];
+  await store.applyRemote({ entries: [back], restores: [tombstone.id] }, pin(2), pin(1), active);
+  await store.completeRemoteCatchUp(pin(2), late, active);
+  await store.purgeDeletions(late);
+  expect(store.syncPin).toEqual(pin(2));
+  expect(store.entries.get(back.id)).toMatchObject({ version: 2 });
+  expect(store.tombstones.get(tombstone.id)?.restored).toBe(true);
+});
+
+it('purges a peer deletion after catch-up at the verified head without a restore', async () => {
+  const entry = await addEntry('Fictional plant preference');
+  const memory = entry.id;
+  const deleted = [{ memory, status: 'deleted', withdrawals: [], history: [] }];
+  const tombstone: Tombstone = { id: randomUUID(), memory, entries: [entry.id], undoUntil: now, author: peer };
+  await store.applyRemote({ tombstones: [tombstone] }, pin(1), null, deleted);
+  await store.completeRemoteCatchUp(pin(1), now + purgeGrace, deleted);
+  expect(store.purgedAt(memory)).toBeUndefined();
+  await expect(store.completeRemoteCatchUp(pin(2), now + purgeGrace + 1, deleted)).rejects.toThrow('verified sync base');
+  await store.completeRemoteCatchUp(pin(1), now + purgeGrace + 1, deleted);
+  await store.purgeDeletions(now + purgeGrace + 1);
+  expect(store.purgedAt(memory)).toEqual({ time: now + purgeGrace + 1 });
+  expect(await readdir(join(home, 'entries'))).not.toContain(entry.file);
+});
