@@ -994,8 +994,23 @@ async function run(color) {
     await page.getByLabel('Passphrase', { exact: true }).first().fill('offline geometry fixture passphrase');
     await page.keyboard.press('Enter');
     await page.locator('.owner-nav').waitFor();
-    // Opened from a chat's Unlock, the lock panel asks for the passkey at once: one touch and bleib is open, with
-    // nothing to press first (loop-1 P1-6).
+    // A successful passphrase unlock is remembered across reloads, including in the toolbar popup.
+    await page.locator('.toolbar-lock').click();
+    const phrase = page.locator('.lock-card').getByLabel('Passphrase', { exact: true });
+    await phrase.waitFor();
+    await page.reload();
+    await phrase.waitFor();
+    assert.equal(await phrase.evaluate(node => document.activeElement === node), true);
+    const lockedPopup = await browser.context.newPage();
+    await lockedPopup.goto(base + '/popup.html');
+    await lockedPopup.locator('.lock-card').getByLabel('Passphrase', { exact: true }).waitFor();
+    await lockedPopup.close();
+    await page.bringToFront();
+    await page.getByRole('button', { name: 'Other Ways to Unlock', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Unlock with Passkey', exact: true }).click();
+    await passkeyUnlock.click();
+    await page.locator('.owner-nav').waitFor();
+    // The successful passkey now leads again and starts immediately in the chat's unlock window.
     await page.locator('.toolbar-lock').click();
     await passkeyUnlock.waitFor();
     await page.evaluate(() => { location.hash = '#unlock/chatgpt'; });

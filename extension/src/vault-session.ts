@@ -18,6 +18,7 @@ import { recentChatSavesKey } from './recent-chat-saves';
 
 type Session = { id: string; recipient: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
+const phrasePreferred = 'passphrasePreferredFor';
 // The moving idle deadline has its own key, so pages that watch unlock and lock never see ordinary use.
 const idleKey = 'vaultIdle';
 type IdleDeadline = { generation: string; expires: number };
@@ -151,6 +152,7 @@ export class BrowserVault {
     const { passkey, passphrase } = root.wrappers;
     return { phase: 'ready', unlocked: Boolean(unlocked),
       storagePersistence, kitSaved: marker?.ready === true, backupAt: marker?.backupAt, protectionOffered: marker?.protectionNotice !== undefined, protectionOfferedAt: marker?.protectionNotice,
+      preferPassphrase: Boolean(passphrase && passkey && await readPolicy(phrasePreferred).catch(() => undefined) === root.id),
       passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
       passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
@@ -288,7 +290,14 @@ export class BrowserVault {
 
   async unlock(passphrase: string) {
     const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase));
-    if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
+    await this.finishUnlock(root, identity, 'phrase');
+  }
+
+  private async finishUnlock(root: VaultRoot, identity: string, method: 'phrase' | 'key') {
+    if (this.active?.id === root.id && await this.ready()) return;
+    await this.activate(root.id, identity);
+    // Remember only a successful unlock, never a proof for another action. A preference failure cannot undo an unlock.
+    await writePolicy(phrasePreferred, method === 'phrase' ? root.id : null).catch(() => {});
   }
 
   async provePasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>, use?: (access: WrapAccess) => Promise<void>) {
@@ -312,7 +321,7 @@ export class BrowserVault {
 
   async unlockPasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>) {
     const identity = await this.provePasskey(root, readProof);
-    if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
+    await this.finishUnlock(root, identity, 'key');
   }
 
   recovered() {

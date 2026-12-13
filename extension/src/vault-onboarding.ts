@@ -21,7 +21,7 @@ export const firstImportKey = 'bleib-first-import';
 
 export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost' | 'erasing'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
-  kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
+  kitSaved?: boolean; backupAt?: number; passphrase?: boolean; preferPassphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
 function phraseForm(title: string, run: (passphrase: string) => Promise<void>, canSubmit?: () => boolean) {
   const passphrase = newPassphrase();

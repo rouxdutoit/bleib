@@ -132,7 +132,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
   const intro = [...panel.children];
   const passkey = vault?.passkey;
   const labelledBy = panel.getAttribute('aria-labelledby');
-  let method: 'key' | 'phrase' = canUsePasskey && passkey ? 'key' : 'phrase';
+  let method: 'key' | 'phrase' = canUsePasskey && passkey && !(vault?.passphrase && vault.preferPassphrase) ? 'key' : 'phrase';
   let ceremony: AbortController | undefined;
   let start: (() => Promise<void>) | undefined;
   // After three wrong passphrases Forgot Passphrase? comes forward as a bordered button, as the login window offers
