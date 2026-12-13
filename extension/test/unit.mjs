@@ -3106,3 +3106,61 @@ test('a tab’s badge shows only its own state and otherwise hands the tab back 
   assert.equal(tabBadgeText('paused-on-site'), 'Ⅱ');
   for (const status of ['active', 'locked', 'needs-access', 'disconnected', undefined]) assert.equal(tabBadgeText(status), null, String(status));
 });
+
+// FF-0101: one task that never finished held the worker's queue, and every later message (the popup, chat cards) hung.
+test('the worker queue runs one task at a time and releases a stuck task after its limit', async () => {
+  const { serialQueue, QueueTimeout } = await ts('serial-queue');
+  const stuck = [];
+  const serialize = serialQueue(60, error => stuck.push(error));
+  const order = [];
+  const first = serialize(async () => { await new Promise(done => setTimeout(done, 20)); order.push('first'); return 1; });
+  const second = serialize(async () => { order.push('second'); return 2; });
+  assert.deepEqual(await Promise.all([first, second]), [1, 2]);
+  assert.deepEqual(order, ['first', 'second'], 'tasks run in order, one at a time');
+  const never = serialize(() => new Promise(() => {}));
+  const after = serialize(async () => 'answered');
+  await assert.rejects(never, error => error instanceof QueueTimeout);
+  assert.equal(await after, 'answered', 'the next task runs once the stuck one is released');
+  assert.equal(stuck.length, 1, 'the release is logged');
+  const failed = serialize(async () => { throw new Error('boom'); });
+  await assert.rejects(failed, /boom/u);
+  assert.equal(await serialize(async () => 'still going'), 'still going', 'a failed task does not stop the queue');
+  assert.equal(await serialize(() => new Promise(done => setTimeout(() => done('long'), 90)), 200), 'long', 'a task may ask for a longer limit');
+  assert.equal(stuck.length, 1);
+});
+
+test('a tab that never answers the worker fails after the reply limit', async () => {
+  const { tabMessage, QueueTimeout } = await ts('serial-queue');
+  const sent = [];
+  globalThis.chrome = { tabs: { sendMessage: (tab, message, options) => {
+    sent.push([tab, message, options]);
+    return message.action === 'answer' ? Promise.resolve({ ok: true }) : new Promise(() => {});
+  } } };
+  try {
+    assert.deepEqual(await tabMessage(7, { action: 'answer' }, { frameId: 0 }, 50), { ok: true });
+    await assert.rejects(tabMessage(7, { action: 'manual-fill' }, { frameId: 0 }, 50), error => error instanceof QueueTimeout);
+    assert.deepEqual(sent.map(([tab, message, options]) => [tab, message.action, options.frameId]), [[7, 'answer', 0], [7, 'manual-fill', 0]]);
+  } finally { delete globalThis.chrome; }
+});
+
+// Firefox logged Zod's blocked `new Function` probe as a CSP error on every bleib page.
+test('bleib’s pages build Zod schemas without probing for eval', async () => {
+  for (const jitless of [true, false]) {
+    const { outputFiles } = await build({
+      stdin: { contents: `${jitless ? "import '../../wallet/src/zod-jitless';\n" : ''}import { proposeSchema } from '../../wallet/src/request-schema';\nproposeSchema.safeParse({});`,
+        resolveDir: new URL('../src', import.meta.url).pathname, sourcefile: 'entry.ts', loader: 'ts' },
+      bundle: true, format: 'iife', write: false,
+    });
+    const Original = globalThis.Function;
+    let probes = 0;
+    // Zod keeps its configuration on globalThis; each bundle here starts as a fresh page would.
+    delete globalThis.__zod_globalConfig;
+    globalThis.Function = new Proxy(Original, { construct(target, args) { probes++; return Reflect.construct(target, args); } });
+    try { new Original(outputFiles[0].text)(); } finally { globalThis.Function = Original; delete globalThis.__zod_globalConfig; }
+    assert.equal(probes > 0, !jitless, jitless ? 'jitless Zod built a function' : 'the check no longer sees Zod’s probe');
+  }
+  for (const entry of ['background', 'owner', 'panel']) {
+    const source = await readFile(new URL(`../src/${entry}.ts`, import.meta.url), 'utf8');
+    assert.match(source, /^import '\.\.\/\.\.\/wallet\/src\/zod-jitless';\n/u, `${entry} sets Zod jitless before any other import`);
+  }
+});

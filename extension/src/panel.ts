@@ -1,3 +1,4 @@
+import '../../wallet/src/zod-jitless';
 import { showRecentSaves } from './recent-saves-view';
 import { deutsch, english, kindLabels } from './owner-copy';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
@@ -19,7 +20,7 @@ import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton, setLines } from './ui/elements';
 import { mark, materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
-import { send } from './messages';
+import { send, type Reply } from './messages';
 import { reportCopy } from './page-report';
 import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
@@ -281,19 +282,48 @@ async function lockedPopup(module: HTMLElement) {
   focusLockDefault(module);
 }
 
+// The popup's card and title draw before it asks the worker anything, so it never opens as an empty panel (FF-0101).
+function popupShell() {
+  const title = element('h1', '', 'module-title');
+  title.append(mark(), element('span', 'bleib'));
+  const header = element('div', '', 'popup-header');
+  header.append(title);
+  const module = card(header);
+  module.classList.add('popup-module');
+  app.replaceChildren(module);
+  return { module, header };
+}
+
+// The first answer the popup needs. If the worker is slow to answer, a quiet line offers Try Again; any answer opens the popup.
+function firstAnswer(module: HTMLElement, ask: () => Promise<Reply>, slow = 3000) {
+  return new Promise<Reply>(resolve => {
+    let done = false;
+    const answer = (result: Reply) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const attempt = () => { void ask().then(answer); };
+    const timer = setTimeout(() => {
+      if (done || !module.isConnected) return;
+      const de = language === 'de';
+      const output = element('div', '', 'popup-feedback');
+      output.setAttribute('aria-live', 'polite');
+      output.append(element('p', de ? 'bleib antwortet gerade nicht.' : 'bleib isn’t responding right now.'));
+      module.append(output, actions(button(de ? 'Erneut versuchen' : 'Try Again', attempt)));
+    }, slow);
+    attempt();
+  });
+}
+
 async function popup(initialized: boolean, unlocked: boolean) {
   refreshAppRequest = undefined;
   const de = language === 'de';
   const output = element('div', '', 'popup-feedback');
   output.setAttribute('aria-live', 'polite');
-  const title = element('h1', '', 'module-title');
-  title.append(mark(), element('span', 'bleib'));
-  const header = element('div', '', 'popup-header');
-  header.append(title);
   const list = element('div', '', 'module-list');
-  const module = card(header);
-  module.classList.add('popup-module');
-  app.replaceChildren(module);
+  const { module, header } = popupShell();
   if (!unlocked && initialized) {
     await lockedPopup(module);
     performance.mark('bleib-popup-interactive');
@@ -556,8 +586,7 @@ async function openPanel() {
   if (document.body.classList.contains('fill')) return fill();
   if (!document.body.classList.contains('popup') && !FIXTURE_ORIGIN) return;
   const popupPage = document.body.classList.contains('popup');
-  const ready = popupPage ? send({ action: 'setup-status' }) : undefined;
-  const state = await ready;
+  const state = popupPage ? await firstAnswer(popupShell().module, () => send({ action: 'setup-status' })) : undefined;
   const initialized = state?.state === 'ready' || state?.state === 'wallet_format';
   const unlocked = state?.state === 'ready' && (state.value as { unlocked?: boolean })?.unlocked === true;
   return popupPage ? popup(initialized, unlocked) : options();

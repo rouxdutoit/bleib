@@ -1,3 +1,4 @@
+import '../../wallet/src/zod-jitless';
 import { erasePending, erasePendingKey } from './erase-state';
 import { secretLine } from '../../wallet/src/draft-secrets';
 import { vaultWriter } from './vault-store';
@@ -41,6 +42,7 @@ import { placeRoute } from './bleib-places';
 import { sentFact } from './detect';
 import { adoptMirrored, policyArea, restoreMirror } from './policy-mirror';
 import { privateAsks, type AskWords } from './private-ask-service';
+import { derivingTaskLimit, serialQueue, tabMessage } from './serial-queue';
 import { languageKey as chatLanguageKey } from './copy';
 
 const life = 10 * 60_000;
@@ -57,6 +59,8 @@ type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: s
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
 const composerReleases = new ComposerReleases();
+// Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
+const serialize = serialQueue();
 const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
 
 const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
@@ -286,8 +290,8 @@ async function chatCheck(target: Target, action: string, fields: Record<string, 
     if (await providerTextAccess(target.site) !== 'allowed' || (await chrome.tabs.get(target.tab)).url !== target.href) return;
     if (generation !== undefined && (generation !== releaseGeneration || !vault.activeNow())) return;
     const { href, document, recipient, documentId } = target;
-    const response = await chrome.tabs.sendMessage(target.tab, { action, href, document, recipient, ...fields },
-      { frameId: 0, ...(documentId ? { documentId } : {}) });
+    const response = await tabMessage<{ ok?: boolean; stableAccount?: boolean } | undefined>(target.tab,
+      { action, href, document, recipient, ...fields }, { frameId: 0, ...(documentId ? { documentId } : {}) });
     if (response?.ok === true) return { stableAccount: Boolean(recipient) && response.stableAccount === true && await stableTabAccount(target) };
   } catch { return; }
 }
@@ -789,9 +793,14 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
       if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
       const fill = message.action === 'popup-chat-fill';
       if (!fill && !await vault.ready()) return reply('locked');
-      const response = await chrome.tabs.sendMessage(active.id, { action: fill ? 'manual-fill' : message.action, href: active.url },
-        { frameId: 0 }).catch(() => undefined) as { ok?: boolean } | undefined;
-      return reply(response?.ok ? (fill ? 'opened' : 'undone') : 'changed');
+      // The chat answers a fill by asking the worker to open the fill window, which queues behind this task: its answer
+      // is awaited after the queue moves on (FF-0101 deadlock).
+      const tab = active.id;
+      const request = { action: fill ? 'manual-fill' : message.action, href: active.url };
+      return outsideQueue(async () => {
+        const response = await tabMessage<{ ok?: boolean } | undefined>(tab, request, { frameId: 0 }).catch(() => undefined);
+        return reply(response?.ok ? (fill ? 'opened' : 'undone') : 'changed');
+      });
     }
     case 'enable':
       if (!options || !sites.includes(message.site as Site)) return reply('invalid');
@@ -1020,13 +1029,10 @@ async function eraseDatabases() {
   }
 }
 
-// Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
-let queue = Promise.resolve();
-function serialize<T>(task: () => Promise<T>) {
-  const run = queue.then(task);
-  queue = run.then(() => {}, () => {});
-  return run;
-}
+// A reply that still waits for a tab finishes after the queue moves on, as the tab may need the queue to answer.
+const afterQueue = Symbol('afterQueue');
+type Deferred = Reply & { [afterQueue]?: () => Promise<Reply> };
+const outsideQueue = (run: () => Promise<Reply>): Reply => Object.assign(reply('pending'), { [afterQueue]: run });
 
 function dispatch(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey) {
   const interrupted = interruptRelease(message, sender);
@@ -1036,7 +1042,7 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
     const { client, ...request } = message;
     vaultWriter(typeof client === 'string' ? client : undefined);
     try { return await routeMessage(request, sender, derive); } finally { vaultWriter(); }
-  }).catch(error => {
+  }, derive ? derivingTaskLimit : undefined).then(result => (result as Deferred | undefined)?.[afterQueue]?.() ?? result).catch(error => {
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
     return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
   });
@@ -1164,7 +1170,7 @@ function checkDeadline() {
 }
 chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (name === lockAlarm) void checkDeadline().catch(() => {});
-  else if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
+  else if (isBackupAlarm(name)) void serialize(() => scheduledBackup(vault)).catch(() => {});
   else void serialize(() => mcp.alarm(name)).catch(() => {});
 });
 // L3: tabs hear about changes their page cannot see: lock, access, and the person's pauses and exclusions.
@@ -1218,9 +1224,7 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
   if (FIREFOX && origins?.includes(passkeyOriginPermission)) void serialize(syncSiteMarker).catch(() => {});
   if (permissions?.includes('nativeMessaging')) void mcp.start().catch(() => {});
   if (!sites.some(site => origins?.includes(sitePattern(site)))) return;
-  queue = queue.then(async () => {
-    await providerPermissionsChanged();
-  }).catch(() => {});
+  void serialize(providerPermissionsChanged).catch(() => {});
 });
 
 // Lock with the device, as the keychain does when the screen locks, unless the person switched that off.

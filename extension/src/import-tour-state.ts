@@ -11,6 +11,7 @@ import { answerItemText, answerObject } from './import-answer';
 import { releaseImportClipboard } from './import-clipboard';
 import { emptyMemoryKey, tourKey } from './import-checklist';
 import { continueImport, importInterruption, interruptImport, type ImportInterruption } from './import-interruption';
+import { tabMessage } from './serial-queue';
 
 const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
@@ -133,7 +134,7 @@ async function askInTab(tour: Tour) {
   if (!at || at.site !== tour.site || at.hash || !providers[tour.site].route.test(at.path)) return tourMove(tour, 'draft', chat(tour.site));
   await writeTour(withStep(tour, { promptId: crypto.randomUUID() }), 'draft');
   await chrome.tabs.update(tour.tab, { active: true });
-  const reached = await chrome.tabs.sendMessage(tour.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => undefined);
+  const reached = await tabMessage<{ ok?: boolean }>(tour.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => undefined);
   if (reached?.ok) return reply('opened');
   return freshChat(tour, tab);
 }
