@@ -452,11 +452,11 @@ async function render() {
       return;
     }
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
-    const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
+    const passkeyOffered = settingUp && await offerPasskey();
     if (revision !== version) return;
     const unsupported = result?.state === 'wallet_format';
     const panel = settingUp
-      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered)
+      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered, () => eraseAndStartOver(view))
       : unlockCard(view, vault, unsupported);
     app.classList.toggle('lock-screen', !settingUp);
     app.replaceChildren(info, flash, panel);

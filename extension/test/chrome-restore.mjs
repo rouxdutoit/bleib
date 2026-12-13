@@ -295,8 +295,12 @@ export async function restoreFromSetup(owner, backup, kit, passphrase, label) {
   await owner.getByRole('menuitem', { name: 'Restore Your bleib', exact: true }).click();
   const form = owner.locator('.restore-form');
   await chooseFiles(owner, form, backup, kit);
-  await form.getByLabel('Passphrase', { exact: true }).fill(passphrase);
-  await form.getByRole('button', { name: 'Restore Your bleib', exact: true }).click();
+  if (passphrase) {
+    const phraseOption = form.getByRole('button', { name: 'Use a Passphrase Instead', exact: true });
+    if (await phraseOption.isVisible()) await phraseOption.click();
+    await form.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  }
+  await form.getByRole('button', { name: passphrase ? 'Restore Your bleib' : 'Continue with Passkey', exact: true }).click();
   await owner.locator('.owner-nav').waitFor({ timeout: 15_000 }).catch(async error => {
     throw new Error(`${label}: restore did not open the library (${await form.getByRole('alert').textContent({ timeout: 1000 }).catch(() => '')})`, { cause: error });
   });
@@ -306,7 +310,10 @@ export async function restoreFromSetup(owner, backup, kit, passphrase, label) {
 async function restoreInNewProfile(path, files, backup, before, label) {
   const { browser, owner, command } = await profile(path);
   try {
-    await restoreFromSetup(owner, backup, files.kit, phrase, label);
+    const key = label.startsWith('passkey');
+    if (key) await virtualAuthenticator(browser, owner);
+    await restoreFromSetup(owner, backup, files.kit, key ? undefined : phrase, label);
+    assert.equal(Boolean((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }))).value.passkey), key);
     const after = await snapshot(command);
     assert.deepEqual(after.entries, before.entries, label + ': every memory and its privacy come back');
     assert.deepEqual(after.receipts, before.receipts, label + ': every receipt and its sent state come back');
