@@ -565,7 +565,6 @@ if (process.env.BLEIB_CHROME_PERMISSIONS_ONLY === '1') process.exit(0);
 // Measured spacing and centring of every key row, toolbar, menu, button and pill, light and dark.
 execFileSync(process.execPath, ['test/chrome-geometry.mjs'], { cwd: dir, stdio: 'inherit',
   env: { ...process.env, BLEIB_SKIP_BUILD: '1', BLEIB_ARTIFACTS: resolve(output, 'geometry') } });
-execFileSync(process.execPath, ['test/import-tour.mjs'], { cwd: dir, stdio: 'inherit',
-  env: { ...process.env, BLEIB_PORT_BASE: process.env.BLEIB_PORT_BASE ?? '65400', BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });
-// The run's reveal survives a redraw or reload of the bleib window (real-site P0, 0.9.11).
-execFileSync(process.execPath, ['test/chrome-import-redraw.mjs'], { cwd: dir, stdio: 'inherit' });
+// Bring your memories, one AI at a time (IMPORT-CALM): the journey's import cases.
+execFileSync(process.execPath, ['test/chrome-journey.mjs', '--only=calmPicker,storyboard,storyboardDe,resultKinds,slow-chatgpt,' +
+  'slow-claude,slow-gemini,pausedReply,claudeArrival,manualAnswer'], { cwd: dir, stdio: 'inherit' });

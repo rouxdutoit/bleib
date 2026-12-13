@@ -3,7 +3,7 @@ export type WhatsNewEntry = {
   id: string;
   // The release that introduces the change.
   version: string;
-  kind: 'default-changed' | 'new';
+  kind: 'default-changed' | 'new' | 'fixed';
   text: { en: string; de: string };
   // The owner window route where it can be changed, such as settings/suggestions (owner.html#settings/suggestions).
   settings?: string;
@@ -168,6 +168,22 @@ export const whatsNew: readonly WhatsNewEntry[] = [
   { id: 'automatic-everyday-facts', version: '0.10.1', kind: 'default-changed', text: {
     en: 'Changed: bleib can now add your reply style and length, food preferences, home or work city, family members’ ages and cities, marital status, weekly availability, courses, loyalty programme membership, travel preferences and work tools automatically. It still asks about health, religion, names of people close to you and money. A street address or anything Private needs Share.',
     de: 'Geändert: bleib kann jetzt deinen bevorzugten Antwortstil und die gewünschte Antwortlänge, Essgewohnheiten, deinen Wohn- oder Arbeitsort auf Stadtebene, Alter und Wohnorte von Familienmitgliedern, deinen Familienstand, deine Verfügbarkeit im Wochenverlauf, Kurse, Mitgliedschaften in Bonusprogrammen, Reisevorlieben und Arbeitswerkzeuge von selbst hinzufügen. Bei Gesundheit, Religion, Namen von Menschen, die dir nahestehen, und Geld fragt bleib weiterhin. Eine Straßenadresse oder private Angaben brauchen deine Freigabe.',
+  } },
+  { id: 'calm-import', version: '0.10.2', kind: 'default-changed', text: {
+    en: 'Changed: Bring your memories asks one AI at a time and waits for its whole answer before it adds anything.',
+    de: 'Geändert: „Erinnerungen mitnehmen“ fragt jeweils eine KI und wartet ihre ganze Antwort ab, bevor etwas hinzukommt.',
+  } },
+  { id: 'passkey-managers', version: '0.10.2', kind: 'new', text: {
+    en: 'New: Passkeys work with password managers such as Proton Pass and 1Password.',
+    de: 'Neu: Passkeys funktionieren mit Passwortmanagern wie Proton Pass und 1Password.',
+  } },
+  { id: 'firefox-freeze', version: '0.10.2', kind: 'fixed', text: {
+    en: 'Fixed: bleib no longer freezes in Firefox.',
+    de: 'Behoben: bleib friert in Firefox nicht mehr ein.',
+  } },
+  { id: 'fewer-interruptions', version: '0.10.2', kind: 'default-changed', settings: 'settings/chatAccess', text: {
+    en: 'Changed: Fewer interruptions. ChatGPT, Claude and Gemini work from the start, and bleib shows fewer tips and confirmations.',
+    de: 'Geändert: Weniger Unterbrechungen. ChatGPT, Claude und Gemini funktionieren von Anfang an, und bleib zeigt weniger Tipps und Bestätigungen.',
   } },
 ];
 
