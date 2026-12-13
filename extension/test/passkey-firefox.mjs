@@ -125,10 +125,12 @@ async function exercise(syntheticPrf) {
     }
     await readStage(driver, ['create']);
     await click('create');
-    let result = await readStage(driver, ['skip', 'fallback']);
-    if (result.stage === 'skip') {
-      await click('skip');
-      await readStage(driver, ['lock']);
+    let result = await readStage(driver, ['skip', 'lock', 'fallback']);
+    if (result.stage !== 'fallback') {
+      if (result.stage === 'skip') {
+        await click('skip');
+        await readStage(driver, ['lock']);
+      }
       await click('lock');
       await readStage(driver, ['unlock']);
       await click('unlock');
