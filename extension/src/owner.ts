@@ -1,3 +1,4 @@
+import '../../wallet/src/zod-jitless';
 import { languageKey as chatLanguageKey } from './copy';
 import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
