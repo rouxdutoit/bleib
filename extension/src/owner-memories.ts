@@ -10,7 +10,7 @@ import type { SymbolName } from './ui/icons';
 import { requestDialogClose, showAlert } from './ui/dialog';
 import { importDialog, pendingImportReviews } from './owner-import';
 import { askQuestions } from './onboarding-questions-view';
-import { importPicker } from './owner-import-tour';
+
 import { approvalCard } from './owner-sharing';
 import { menuButton } from './ui/menu';
 import { reviewQueue, type QueueItem } from './ui/review-queue';
@@ -73,7 +73,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const queue = reviewQueue(copy.review, t('Decision details', 'Details zur Entscheidung'), t('Review', 'Überprüfen'), copy.reviewEmpty);
   const controls = menuButton(t('Import', 'Import'), [
-    { label: t('Bring from an AI…', 'Von einer KI mitnehmen …'), run: () => { importPicker(view); } },
+    { label: t('Bring from an AI…', 'Von einer KI mitnehmen …'), run: () => { location.hash = 'bring'; } },
     { label: t('Add Your Preferences', 'Vorlieben hinzufügen'), run: () => askQuestions(view) },
     { label: copy.importExport, run: () => importDialog(view) },
     { label: copy.pasteMemory, run: () => pasteMemory(view) },

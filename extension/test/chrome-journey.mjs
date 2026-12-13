@@ -1,6 +1,7 @@
 // The journey reviews' P0 steps replayed in real Chrome on the offline provider fixtures (reviews/journey a, b, c).
 // Each check reproduces the step a person took and fails on the behaviour the review found.
 // node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 65430; harness ports stay in 65000–65535).
+import { slowReply, pausedReply, claudeArrival, calmPicker, manualAnswer, storyboard, resultKinds } from './import-calm.mjs';
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
@@ -453,7 +454,7 @@ const receiptList = reply => Array.isArray(reply.value) ? reply.value : reply.va
 // A P0-1: a memory saved somewhere else shows in an open bleib window without a reload.
 async function a1(session) {
   const { owner, context, base } = session;
-  await owner.locator('.empty-state .import-tiles').waitFor();
+  await owner.locator('.import-card .import-checklist').waitFor();
   const other = await context.newPage();
   await other.goto(base + '/owner.html');
   await other.locator('.owner-nav').waitFor();
@@ -489,34 +490,38 @@ async function a2(session) {
   const answer = { format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: ['My name is Sam.', 'I work as a product designer.'], preferences: ['I prefer short answers.'],
     memories: ['I am vegetarian.', 'I have asthma.', 'I live in Berlin.', 'I have two children.', 'I have asked about hiking routes.'] };
-  // LOOPFIX 6: one AI here; the whole run (every AI asked before any reveal) is the import tour's own suite.
-  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
   const opened = context.waitForEvent('page');
-  await byName(owner, 'Continue').click();
+  await byName(owner, 'Ask ChatGPT…').click();
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
   // LOOPFIX 6 finding 3: Continue was the consent; bleib sends its question itself and reads the answer, nobody copies it.
   await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
-  await ai.locator('.tour-card').waitFor({ state: 'detached' });
+  await ai.locator('.tour-card').waitFor();
   assert.equal(await ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length), 1, 'bleib did not send its prompt itself');
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify(answer));
-  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
-  await reveal.waitFor({ timeout: 10_000 });
+  await rows(owner).filter({ hasText: 'I am vegetarian.' }).waitFor({ timeout: 10000 });
   const saved = (await session.call({ action: 'memory-index' })).value.items.map(item => item.title);
   assert.ok(saved.includes('I am vegetarian.') && saved.includes('I live in Berlin.'), 'safe memories saved before the footer');
   assert.ok(!saved.includes('I have asthma.'), 'health still requires a tap');
   assert.ok(!saved.includes('I have two children.'), 'family still requires a tap');
   assert.ok(!saved.includes('I have asked about hiking routes.'), 'past questions wait for a choice');
-  const asthma = reveal.getByRole('checkbox', { name: 'I have asthma.' });
-  assert.equal(await asthma.isChecked(), false);
-  await shot(owner, 'import-arrival');
-  await asthma.check();
-  await byName(reveal, 'Switch Off ChatGPT’s Memory').click();
-  await waitFor(() => ai.isClosed(), 'switch-off did not return the tab', 15000);
-  assert.equal(await owner.evaluate(async () => (await chrome.storage.local.get('importTourChoicesV1')).importTourChoicesV1?.chatgpt), 'off');
-  await rows(owner).filter({ hasText: 'I have asthma.' }).waitFor();
+  const pending = (await session.call({ action: 'pending-imports' })).value;
+  const count = pending.reduce((total, batch) => total + batch.count, 0);
+  assert.ok(count >= 2);
+  const review = (await session.call({ action: 'import-review', id: pending[0].id, offset: 0 })).value.items;
+  assert.ok(review.some(item => item.content === 'I have asthma.'));
+  assert.ok(review.some(item => item.content === 'I have two children.'));
+  const row = owner.locator('[data-site=chatgpt].import-checklist-row');
+  await row.getByText(`Added ${saved.length} · Today · ${count} to review`).waitFor();
+  assert.equal(await owner.locator('.import-card .primary').innerText(), 'Ask Claude…');
   assert.equal(await owner.locator('dialog[open]').count(), 0);
-  results.push('A2 saves on arrival, keeps health opt-in and returns after a verified switch-off');
+  assert.equal(await owner.evaluate(async () => (await chrome.storage.local.get('importTourChoicesV1')).importTourChoicesV1), undefined);
+  await shot(owner, 'import-arrival');
+  await owner.reload();
+  await row.getByRole('button', { name: 'Ask Again' }).waitFor();
+  await owner.locator('[data-owner-route=review]').click();
+  await owner.getByText(/ChatGPT/u).first().waitFor();
+  results.push('A2 saves everyday items, queues private items, shows the actual counts and leaves provider settings alone');
 }
 
 // LOOPFIX 8 P0-2, the real-site steps: an import run, then Lock, Forgot Passphrase?, Erase bleib and Start Over, then Create.
@@ -525,18 +530,13 @@ async function a2(session) {
 // registered scripts. The new bleib starts at Bring your memories with no counts, and its Not Now works.
 async function e1(session) {
   const { owner, context, base } = session;
-  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
   const opened = context.waitForEvent('page');
-  await byName(owner, 'Continue').click();
+  await byName(owner, 'Ask ChatGPT…').click();
   const ai = await opened;
   await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
-  await ai.locator('.tour-card').waitFor({ state: 'detached' });
+  await ai.locator('.tour-card').waitFor();
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.', 'I have asthma.'] }));
-  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
-  await reveal.waitFor({ timeout: 10_000 });
-  await owner.keyboard.press('Escape');
-  await reveal.waitFor({ state: 'detached' });
   await rows(owner).filter({ hasText: 'I am vegetarian.' }).waitFor();
   const kept = () => owner.evaluate(async () => {
     const names = (await indexedDB.databases()).map(item => item.name);
@@ -594,7 +594,7 @@ async function e1(session) {
   assert.doesNotMatch(await owner.locator('main').innerText(), /kept|Your memories are in your bleib/u, 'the new bleib shows the old run');
   assert.equal(await byName(bring, 'Not Now').count(), 0);
   await second.reload();
-  await second.locator('.empty-state .import-tiles').waitFor({ timeout: 10_000 });
+  await second.locator('.import-card .import-checklist').waitFor({ timeout: 10_000 });
   assert.equal(await second.evaluate(() => sessionStorage.getItem('bleib-selected-memory')), null, 'recreating bleib revived the other owner’s selection');
   assert.equal(await second.locator('.memory-choice').count(), 0, 'the other owner revived erased memories');
   await dormant.detach();
@@ -602,77 +602,50 @@ async function e1(session) {
   results.push('LOOPFIX 8 P0-2 Erase bleib and Start Over after an import leaves nothing behind; the new bleib starts fresh');
 }
 
-// Close keeps an unanswered run available; Skip stops that AI, and Done ends its checklist so another import can start.
+// Returning to the library preserves the run. Stop is on the AI, and ignores a late answer.
 async function e2({ owner, context, call }) {
   const ai = await context.newPage();
   await ai.goto(origin + fixturePaths.chatgpt.chat + '?owned-original');
-  const open = async () => {
-    await owner.bringToFront();
-    await owner.evaluate(() => { location.hash = 'bring'; });
-    await owner.locator('dialog.import-checklist-dialog').waitFor();
-  };
-  await open();
-  for (const name of ['Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).uncheck();
-  await byName(owner.locator('dialog[open]'), 'Continue').click();
+  await owner.bringToFront();
+  await byName(owner, 'Ask ChatGPT…').click();
   await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
-  const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
-  await byName(sheet, 'Close').click();
-  await sheet.waitFor({ state: 'detached' });
   const run = () => owner.evaluate(async () => (await chrome.storage.session.get('importTourV1')).importTourV1);
-  assert.equal((await run()).stage, 'sent', 'Close cancelled the unanswered run');
-  await open();
-  await byName(sheet, 'Close').waitFor();
-  assert.equal(await byName(ai, 'Skip This AI').count(), 0);
-  await byName(sheet, 'Skip This AI').click();
-  await sheet.waitFor({ state: 'detached' });
-  await ai.waitForURL(/owned-original/u);
+  await owner.reload();
+  await owner.getByText('Asking ChatGPT…').waitFor();
+  assert.equal((await run()).stage, 'sent');
+  assert.equal(await byName(owner, 'Ask Claude…').isDisabled(), true);
+  await ai.bringToFront();
+  await byName(ai, 'Stop').click();
+  await waitFor(async () => !await run(), 'Stop left an active run');
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer short answers.'], memories: [] }));
-  await delay(1200);
-  assert.equal(await run(), undefined, 'a late reply reopened a skipped AI');
-  assert.equal(await owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true }).count(), 0);
-  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a skipped reply saved memories');
-  await open();
-  await owner.locator('dialog[open]').getByRole('checkbox', { name: 'ChatGPT', exact: true }).waitFor({ timeout: 5000 });
-  assert.equal(await run(), undefined, 'Returning to the wallet left the previous run active');
-  for (const name of ['ChatGPT', 'Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
-  await byName(owner.locator('dialog[open]'), 'Continue').click();
+  await delay(2400);
+  assert.equal(await run(), undefined);
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
+  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0);
+  await byName(owner, 'Ask ChatGPT…').click();
   await waitFor(async () => (await run())?.stage === 'sent', 'the person could not start another import');
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0);
-  results.push('Close preserves an unanswered run. Skip ignores late replies and allows a fresh import.');
+  results.push('Stop ignores late replies and allows a fresh import.');
 }
 
-// The deadline itself emits no storage event: the owner clock must retire the last Reading frame and offer a retry.
-async function e3({ owner, context, base, call }) {
-  await owner.clock.install();
-  await owner.goto(base + '/owner.html#bring');
-  for (const name of ['Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).uncheck();
+async function e3({ owner, context, call }) {
   const opened = context.waitForEvent('page');
-  await byName(owner.locator('dialog[open]'), 'Continue').click();
+  await byName(owner, 'Ask ChatGPT…').click();
   const ai = await opened;
   await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
-  const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
-  await sheet.getByText('Reading…', { exact: true }).waitFor();
-  const read = () => owner.evaluate(async () => ({ now: Date.now(), run: (await chrome.storage.session.get('importTourV1')).importTourV1 }));
-  const before = await read();
-  await owner.clock.fastForward(before.run.expires - before.now + 2000);
-  const after = await read();
-  assert.equal(after.run.expires, before.run.expires, 'the expiry regression changed storage instead of advancing the owner clock');
-  assert.ok(after.now > after.run.expires);
-  assert.doesNotMatch(await sheet.innerText(), /Reading…|Waiting/u, 'the expired owner sheet kept its running copy');
-  await sheet.getByText('The import took too long in ChatGPT.', { exact: true }).waitFor();
-  const retry = byName(sheet, 'Ask Again');
-  await retry.waitFor();
-  await byName(sheet, 'Close').waitFor();
-  assert.equal(await byName(sheet, 'Continue').count(), 0, 'expiry still offers the old Continue action');
-  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a no-answer expiry saved memories');
-  assert.doesNotMatch(await sheet.innerText(), /Your AIs remember nothing about you\./u, 'no answer became an empty success');
-  const settledCopy = await sheet.locator('.import-checklist-row .cell-copy').first().elementHandle();
-  await retry.focus();
-  await owner.clock.fastForward(5000);
-  assert.equal(await settledCopy.evaluate(node => node.isConnected), true, 'the expired sheet kept rebuilding its rows');
-  assert.equal(await retry.evaluate(node => document.activeElement === node), true, 'the expired sheet lost keyboard focus');
-  results.push('An unchanged no-answer deadline retires Reading, explains the timeout and offers Ask Again without saving memories');
+  await ai.evaluate(() => window.fixtureReply('I could not produce a list.'));
+  await byName(ai, 'Add This Answer').waitFor({ timeout: 10000 });
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
+  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0);
+  await ai.evaluate(() => {
+    document.querySelector('.history .turn:last-child code').textContent = JSON.stringify({ format: 'bleib-import', version: 1,
+      source: 'chatgpt', language: 'en', about: [], preferences: [], memories: ['I prefer tea.'] });
+  });
+  await byName(ai, 'Add This Answer').click();
+  await rows(owner).filter({ hasText: 'I prefer tea.' }).waitFor({ timeout: 8000 });
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
+  results.push('A failed read stays on the page and Add This Answer re-reads the completed turn.');
 }
 
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
@@ -1584,6 +1557,14 @@ async function ownerFriction({ owner, base, call, context }, locale) {
 }
 
 const checks = {
+  storyboard: { setup: () => ({}), run: storyboard },
+  storyboardDe: { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => storyboard(session, true) },
+  resultKinds: { setup: () => ({}), run: resultKinds },
+  ...Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['slow-' + site, { setup: () => ({}), run: session => slowReply(session, site) }])),
+  pausedReply: { setup: () => ({}), run: session => pausedReply(session, phrase) },
+  claudeArrival: { setup: () => ({}), run: claudeArrival },
+  calmPicker: { setup: () => ({}), run: calmPicker },
+  manualAnswer: { setup: () => ({}), run: manualAnswer },
   'fr-d2-en': { setup: () => ({}), run: session => ownerFriction(session, 'en-US') },
   'fr-d2-de': { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => ownerFriction(session, 'de-DE') },
   'draft-history-en': { setup: draftHistorySetup('en-US', 'light'), run: memoryDraftHistory },
@@ -1636,7 +1617,7 @@ try {
   for (const [name, check] of Object.entries(checks)) {
     if (only && !only.includes(name)) continue;
     const session = await bleib(check.setup());
-    try { await check.run(session); }
+    try { await check.run(session); console.log('PASS', name); }
     finally { await session.browser.close(); }
   }
   console.log(results.join('\n'));

@@ -112,3 +112,4 @@ export function broughtFrom(store: Pick<Storage, 'getItem'>, sites: readonly Sit
   const checklist = readChecklist({ getItem: key => store.getItem(key), setItem: () => {}, removeItem: () => {} }, sites);
   return (checklist?.done[site] ?? 0) > 0 || store.getItem(`${importedKey}:${site}`) !== null;
 }
+export const arrivalKey = (site: Site) => 'importArrivalV1:' + site;

@@ -99,19 +99,17 @@ async function localWallet(locale, target) {
   await chooseManualAdding(ownerTab);
   if (!firefoxOnly && (!selected || ['owner', locale].includes(selected))) {
     await mkdir(join(artifacts, 'owner'), { recursive: true });
-    // An empty bleib has a single full-width empty library, not a visible detail pane.
-    await ownerTab.locator('.empty-state .import-tiles').waitFor();
+    // The provider list sits beside the empty library, or uses its own column in compact windows.
+    await ownerTab.locator('.import-card .import-checklist').waitFor();
     assert.equal(await ownerTab.locator('[data-tip="chat-access"]').count(), 0);
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
       await ownerTab.setViewportSize({ width, height });
       await axe(ownerTab, `owner empty ${locale}`, width, color);
-      if (width === 360) assert.ok(await ownerTab.locator('.memory-list-body .empty-state > .actions').evaluate(actions => {
-        const bounds = actions.getBoundingClientRect();
-        const controls = [...actions.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect());
-        return Math.abs(bounds.left - 16) < 1 && Math.abs(innerWidth - bounds.right - 16) < 1 &&
-          controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
-          (index === 0 || box.top >= controls[index - 1].bottom));
-      }), 'compact empty-library actions use the window gutter and are full width in reading order');
+      if (width === 360) assert.ok(await ownerTab.locator('.import-card').evaluate(card => {
+        const controls = [...card.querySelectorAll('.import-checklist button')].map(button => button.getBoundingClientRect());
+        return controls.length === 3 && controls.every((box, index) => box.left > 0 && box.right <= innerWidth &&
+          (index === 0 || box.top >= controls[index - 1].bottom && Math.abs(controls[0].right - box.right) < 1));
+      }), 'compact import actions fit the window and align in reading order');
       await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-empty-${width}.png`) });
     }
   }
@@ -1609,10 +1607,9 @@ async function importExport(t, locale, site, width, color, opener) {
   await unlockOwner(page, t);
   if (opener) {
     // Bring Your Memories opens the import picker itself, not the Review queue.
-    const picker = page.getByRole('dialog', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories' });
+    const picker = page.getByRole('region', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories' });
     await picker.waitFor();
-    await page.keyboard.press('Escape');
-    await picker.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('dialog[open]').count(), 0);
     await page.evaluate(() => { location.hash = 'review'; });
     await unlockOwner(page, t);
   }
@@ -2596,6 +2593,26 @@ async function firefoxAutomaticDefault(t, driver, owner) {
   } finally { await change('manual'); }
 }
 
+async function firefoxImport(driver, owner) {
+  const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+  const opened = context.waitForEvent('page');
+  await driver.call('WebDriver:Navigate', { url: new URL('?import-calm#bring', href).href });
+  const ai = await opened;
+  await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
+  await ai.evaluate(() => window.fixtureThinking());
+  await setTimeout(3900);
+  await ai.locator('.import-ask').filter({ hasText: 'bleib is asking Claude' }).waitFor();
+  await ai.evaluate(() => {
+    window.fixturePending(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
+      about: [], preferences: [], memories: [{ text: 'I prefer tea.' }, { text: 'I have diabetes.', sensitive: 'health' }] }));
+    window.fixtureIdle();
+  });
+  // Wait for bleib to return to the owner before Marionette enumerates the remaining windows.
+  if (!ai.isClosed()) await ai.waitForEvent('close', { timeout: 12000 });
+  await owner.statuses('/owner.html', result => result.imported);
+  console.log('Firefox Claude import waited for Send, added one memory and held one for Review.');
+}
+
 async function firefoxFixtures() {
   const t = labels['en-US'];
   const before = scans;
@@ -2672,7 +2689,10 @@ async function firefoxFixtures() {
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
     if (selected === 'firefox-private') await firefoxPrivateAsk(t, loaded.driver, readReceipt);
-    else await firefoxAutomaticDefault(t, loaded.driver, owner);
+    else {
+      await firefoxAutomaticDefault(t, loaded.driver, owner);
+      await firefoxImport(loaded.driver, owner);
+    }
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {

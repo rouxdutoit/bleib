@@ -21,6 +21,7 @@ import { alert, fieldError, input, select, switchField } from './ui/forms';
 import { accents, accentValue, saveAccent, type Accent } from './ui/appearance';
 import { formGroup, listRows, navigationRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
+import { addAnswer } from './owner-import-tour';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -327,6 +328,12 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
     ...(desktop ? [] : [row('keyboard'), detailRow(names.setupCheck, 'setupCheck', navigation.open, setupCheckValue(language, checks), checkRowSymbol())]));
   const files = element('div', '', 'group-rows');
   files.append(row('backup'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
+  if (!desktop) {
+    const paste = rowContent(button('', () => addAnswer(view)), ownerSymbol('approvals'),
+      textPair(words(language, 'Add an AI’s Answer…', 'Antwort einer KI hinzufügen …')));
+    paste.setAttribute('aria-haspopup', 'dialog');
+    files.append(paste);
+  }
   const privacy = element('div', '', 'group-rows');
   const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
   erase.classList.add('destructive');

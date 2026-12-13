@@ -31,6 +31,28 @@
     result.scans = (result.scans ?? 0) + 1;
   }
   try {
+    if (location.search === '?import-calm' || ['#bring', '#import-done'].includes(location.hash)) {
+      if (location.search === '?import-calm') {
+        const started = await send({ action: 'tour-start', site: 'claude', language: 'en' });
+        check(started.state === 'opened', 'Start the offline Claude import');
+      }
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const row = document.querySelector('.import-checklist-row[data-site="claude"]');
+        check(!document.querySelector('dialog[open]'), 'Import opened a sheet by itself');
+        if (row?.textContent.includes('Added 1 · Today')) {
+          check(row.textContent.includes('1 to review'), 'Missing pending count on Claude row');
+          const pending = (await command({ action: 'pending-imports' })).value;
+          const entries = (await command({ action: 'memory-index' })).value.items;
+          check(pending.some(batch => batch.provider === 'Claude' && batch.count === 1), 'Missing Claude review');
+          check(entries.some(item => item.title === 'I prefer tea.'), 'Missing Claude memory');
+          result.imported = true;
+          report();
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
+      throw new Error('Claude did not finish in the owner fixture');
+    }
     const mode = new URLSearchParams(location.search).get('adding');
     if (mode === 'default' || mode === 'manual') {
       const updated = await send({ action: 'ask-preference-change', change: { type: 'ask-before-adding', enabled: mode === 'manual' } });

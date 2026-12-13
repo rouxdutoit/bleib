@@ -2644,21 +2644,21 @@ test('arrival commits everyday rows before review and preserves every reason to 
   const writes = [];
   let active = true;
   const wallet = {
-    guidedImportPreview: async () => ({ revision: 'original', rows }),
+    guidedImportPreview: async () => ({ revision: 'original', rows, already: [] }),
     saveGuidedImport: async (name, facts, chosen, revision, allowed) => {
       assert.equal(allowed(), true);
       assert.equal(revision, 'original');
       assert.deepEqual(facts, examples.map(row => row.content));
       writes.push([name, chosen]);
-      return { kept: chosen.length };
+      return { kept: chosen.filter(item => !item.review).length, sensitive: chosen.filter(item => item.review).length };
     },
   };
   const vault = { ready: async () => active ? wallet : undefined, activeNow: () => active };
   const saved = await saveArrival(vault, 'ChatGPT', parsed);
-  assert.deepEqual(saved, { count: examples.length, saved: 2, added: [0, 1] });
+  assert.deepEqual(saved, { saved: 2, review: 6, known: 0 });
   active = false;
   assert.equal(await saveArrival(vault, 'Claude', parsed), undefined);
-  assert.deepEqual(writes, [['ChatGPT', [{ index: 0 }, { index: 1 }]]]);
+  assert.deepEqual(writes, [['ChatGPT', [{ index: 0 }, { index: 1 }, ...[2, 3, 4, 5, 6, 10].map(index => ({ index, review: true }))]]]);
 });
 
 test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a finished one (journey loop 4 P1-1, loop 5 security P1-2)', async () => {
@@ -2790,41 +2790,22 @@ test('an everyday memory reads Suggest under Sharing, and only a Private one Ask
   assert.equal(sharingLabel('de', 'always', false), 'Immer hinzufügen');
 });
 
-test('Bring your memories says "Reading…" only while bleib reads, and a step that never started says so (LOOPFIX 6 findings 1, 2, 6)', async () => {
-  const { rowState, running } = await bundle('import-progress', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
-  const { startChecklist, begin, absorbRun } = await ts('import-checklist');
-  const now = 1_000_000;
-  // A checklist left over from a run that never started: no progress, only each AI's account line (finding 1).
-  const stale = begin(startChecklist(['chatgpt', 'claude', 'gemini']), 'chatgpt');
-  for (const site of ['chatgpt', 'claude', 'gemini']) assert.deepEqual(rowState('en', site, stale, undefined, now), { account: true });
-  // While bleib asks: only the AI it is on says what it is doing; the rest wait; nothing reads before the prompt is sent.
-  const steps = [{ site: 'chatgpt' }, { site: 'claude' }, { site: 'gemini' }];
-  const opening = { site: 'chatgpt', stage: 'draft', steps, since: now - 2000, heard: true };
-  assert.equal(rowState('en', 'chatgpt', stale, opening, now).text, 'Opening…');
-  assert.equal(rowState('en', 'claude', stale, opening, now).text, 'Waiting');
-  const reading = { ...opening, stage: 'sent' };
-  assert.equal(rowState('en', 'chatgpt', stale, reading, now).text, 'Reading…');
-  assert.equal(rowState('de', 'chatgpt', stale, reading, now).text, 'Wird gelesen …');
-  // An answer read counts, an unreadable one asks to be pasted, and the next AI is the one reading.
-  const later = { site: 'gemini', stage: 'sent', steps: [{ site: 'chatgpt', count: 214 }, { site: 'claude', unread: true }, { site: 'gemini' }] };
-  assert.deepEqual(rowState('en', 'chatgpt', stale, later, now), { done: true, text: '214 found' });
-  assert.equal(rowState('en', 'claude', stale, later, now).text, 'Paste the answer in bleib');
-  assert.equal(rowState('en', 'gemini', stale, later, now).text, 'Reading…');
-  const signedOut = { site: 'chatgpt', stage: 'done', steps: [{ site: 'chatgpt', skipped: true, signedOut: true }] };
-  assert.equal(rowState('en', 'chatgpt', stale, signedOut, now).text, 'Not signed in');
-  assert.equal(rowState('de', 'chatgpt', stale, signedOut, now).text, 'Nicht angemeldet');
-  // Once the run is over its findings stay for the summary: an empty answer and an AI left out.
-  const done = { site: 'gemini', stage: 'done', steps: [{ site: 'chatgpt', count: 4 }, { site: 'claude', empty: true }, { site: 'gemini', skipped: true }] };
-  assert.equal(running(done, now), false);
-  const kept = absorbRun(stale, done.steps);
-  assert.deepEqual(kept.empty, ['claude']);
-  assert.deepEqual(kept.skipped, ['gemini']);
-  assert.equal(rowState('en', 'claude', kept, done, now, {}, { claude: 'off' }).text, 'Claude remembers nothing about you, and its own memory is off.');
-  assert.equal(rowState('en', 'gemini', kept, done, now).text, 'Not used');
-  // The summary says whose memory is off, after what came in (findings 10, 24).
-  const saved = { ...kept, done: { ...kept.done, chatgpt: 4 } };
-  assert.equal(rowState('en', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 kept · ChatGPT’s memory is off');
-  assert.equal(rowState('de', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 behalten · Das Gedächtnis von ChatGPT ist aus');
+test('import rows separate a committed addition from pending, empty and duplicate-only answers', async () => {
+  const { summary, lastAddition } = await bundle('import-progress');
+  const old = { added: false };
+  const at = new Date(2026, 9, 7, 12).getTime();
+  const saved = { saved: 14, last: { at, count: 14 } };
+  const last = lastAddition([{ id: 'early' }, { id: 'today' }, { id: 'reviewed' }],
+    new Map([['early', at - 86400000], ['today', at - 5000], ['reviewed', at]]));
+  assert.equal(summary('en', undefined, 0, { ...old, last }, new Date(at)).text, 'Added 2 · Today');
+  assert.deepEqual(summary('en', undefined, 0, old), { text: '', added: false, asked: false });
+  assert.equal(summary('en', saved, 2, old, new Date(at)).text, 'Added 14 · Today · 2 to review');
+  assert.equal(summary('de', saved, 2, old, new Date(at)).text, '14 hinzugefügt · Heute · 2 zum Überprüfen');
+  assert.doesNotMatch(summary('en', saved, 0, old, new Date(at + 86400000)).text, /Today/u);
+  assert.deepEqual(summary('en', { saved: 0, review: 1 }, 1, old), { text: '1 to review', added: false, asked: true });
+  assert.deepEqual(summary('en', { saved: 0, known: 1 }, 0, old), { text: 'Already in your bleib', added: false, asked: true });
+  assert.deepEqual(summary('en', { empty: true }, 0, old), { text: 'Remembers nothing about you', added: false, asked: true });
+  assert.equal(summary('de', undefined, 0, { added: true }).text, 'Schon hinzugefügt');
 });
 
 test('practice starts from what the person brought in, then every other everyday task (LOOPFIX 6 finding 11)', async () => {
@@ -2955,7 +2936,6 @@ test('a long trusted paste retains only bounded credential provenance', async ()
 });
 
 const { importInterruption, interruptImport, continueImport } = await ts('import-interruption');
-const { importStatus } = await bundle('import-progress');
 
 test('locking preserves the import step and discards every answer; continuing renews the deadline', () => {
   for (const stage of ['draft', 'waiting', 'sent', 'checking', 'review', 'settings']) {
@@ -2971,16 +2951,11 @@ test('locking preserves the import step and discards every answer; continuing re
   }
 });
 
-test('import status shows provider-specific Send instructions and a restart after expiry', () => {
-  for (const [site, name] of Object.entries({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' })) {
-    const waiting = { site, stage: 'waiting', expires: 200 };
-    assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}.` });
-    assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden.` });
-    assert.deepEqual(importStatus('en', { ...waiting, stage: 'sent' }, 199), {});
-    assert.equal(importStatus('en', waiting, 200).action, 'Ask Again');
-    assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');
-    assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
-  }
+test('only an unsent request can time out while asking an AI', () => {
+  const waiting = { site: 'chatgpt', stage: 'waiting', expires: 200 };
+  assert.equal(importInterruption(waiting, 199), undefined);
+  assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
+  assert.equal(importInterruption({ ...waiting, stage: 'sent' }, 600000), undefined);
 });
 
 test('short and compact labels keep complete names or use the localized category and its symbol', async () => {

@@ -32,15 +32,12 @@ export type ImportReveal = {
   saved(count: number): void;
 };
 
-// Tour arrivals are already in the wallet. Only additions and explicit conflict choices need saving here.
 // A row without its own tick keeps its words on the ticked rows' text edge.
 function pastTick(content: string) {
   return element('span', content, 'cell-copy past-tick');
 }
 
-type Source = Omit<ImportReveal, 'footer'> & { arrived?: boolean; added?: number[] };
-
-async function prepare(view: OwnerView, output: () => HTMLElement, options: Source, refresh: () => void) {
+async function prepare(view: OwnerView, output: () => HTMLElement, options: ImportReveal, refresh: () => void) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   const metadata = options.unread.importMetadata?.slice();
   const preview = await ownerCall({ action: 'guided-import-preview', facts: options.facts, metadata });
@@ -70,7 +67,6 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
     if (decision) return decision === 'keep' ? [] : [{ index: row.index, replace: decision === 'use' }];
     return ticks.get(row.index)?.checked ? [{ index: row.index }] : [];
   });
-  const pending = new Map<RevealItem, string>();
   const items: RevealItem[] = rows.map(row => {
     const { category, group } = placed(row.content, row.kind, row.index, row.pastQuestion);
     const item: RevealItem = { content: row.content, group, category, sensitive: row.sensitive };
@@ -82,7 +78,6 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
         changed();
       }));
     }
-    if (options.arrived && row.sensitive) notes.push(secondaryLine(t('Select to save as Private.', 'Zum privaten Speichern auswählen.')));
     if (row.conflicts.length) {
       const existing = [...new Set(row.conflicts)];
       const both = row.conflictSites.every(site => site && site !== options.site) && group === 'preferences';
@@ -93,11 +88,10 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
       decisions.set(row.index, choice);
       const extra = element('div', '', 'import-review-extra');
       extra.append(...notes, ...existing.map(content => secondaryLine(t(`Already in your bleib: ${content}`, `Schon in deinem bleib: ${content}`))), choice);
-      return { ...item, extra, control: pastTick(row.content), counted: options.arrived ? () => choice.value !== 'keep' : undefined };
+      return { ...item, extra, control: pastTick(row.content) };
     }
     const check = input('', 'checkbox');
-    // The automatic run already saved eligible rows. Every remaining row needs an explicit choice.
-    check.checked = !options.arrived && !row.choiceNeeded && !leftByBleib(row);
+    check.checked = !row.choiceNeeded && !leftByBleib(row);
     check.addEventListener('change', () => changed());
     ticks.set(row.index, check);
     // The review's own row: the tick and the statement as one label, its hit target, in the copy column.
@@ -111,13 +105,10 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
     notes.push(...origin(row.content), ...(why ? [secondaryLine(why)] : []));
     const extra = notes.length ? element('div', '', 'import-review-extra') : undefined;
     extra?.append(...notes);
-    const choice = { ...item, control: label, extra, counted: options.arrived || leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
-    if (options.arrived && !heldBack(row) && !row.choiceNeeded) {
-      pending.set(choice, JSON.stringify([row.content, row.kind, row.sensitive, row.metadata, group]));
-    }
+    const choice = { ...item, control: label, extra, counted: leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
     return choice;
   });
-  for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: !options.added?.includes(item.index),
+  for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: true,
     control: pastTick(item.content) });
 
   let saved: { key: string; id?: string } = { key: '' };
@@ -168,63 +159,16 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
     return { secrets: out.filter(row => row.secret).length, instructions: out.filter(row => !row.secret).length,
       first: out.length ? ticks.get(out[0]!.index) : undefined };
   };
-  return { items, pending, held, settle, unreadSection: unread.section,
+  return { items, held, settle, unreadSection: unread.section,
     fixed: () => unread.added().map(content => ({ content, sensitive: false, ...placed(content, 'preferences', options.facts.length) })) };
 }
 
-export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal, sources?: Source[]): Promise<HTMLElement | false> {
-  const inputs = sources ?? [options];
+export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal) {
   let live: RevealLive | undefined;
-  const parts: Exclude<Awaited<ReturnType<typeof prepare>>, false>[] = [];
-  for (const source of inputs) {
-    const part = await prepare(view, () => report, source, () => live?.refresh());
-    if (!part || !shell.open || !shell.isConnected) return false;
-    parts.push(part);
-  }
-  const held = () => parts.map(part => part.held()).reduce((all, next) => ({
-    secrets: all.secrets + next.secrets, instructions: all.instructions + next.instructions, first: all.first ?? next.first,
-  }));
-  const settle = async () => {
-    for (const part of parts) if (!await part.settle()) return false;
-    return true;
-  };
-  // Identical rows need only one choice. Keep distinct conflicts, reasons for holding and hints separate.
-  const items: RevealItem[] = [];
-  const saved = new Map<string, RevealItem>();
-  const pending = new Map<string, { names: string[]; label: HTMLElement }>();
-  for (const [index, part] of parts.entries()) {
-    for (const item of part.items) {
-      if (inputs.length > 1 && item.counted) {
-        const extra = item.extra ??= element('div', '', 'import-review-extra');
-        const name = inputs[index]!.name;
-        const key = part.pending.get(item);
-        const same = key && pending.get(key);
-        if (same) {
-          same.names.push(name);
-          same.label.textContent = new Intl.ListFormat(view.language).format(same.names);
-          continue;
-        }
-        const label = secondaryLine(name);
-        if (key) pending.set(key, { names: [name], label });
-        extra.prepend(label);
-      }
-      if (!item.counted && inputs.length > 1) {
-        const previous = saved.get(item.content);
-        if (previous) {
-          if (!item.already) previous.already = false;
-          continue;
-        }
-        saved.set(item.content, item);
-      }
-      items.push(item);
-    }
-  }
-  const unread = inputs.flatMap(input => input.unread);
-  const unreadSection = unread.length ? element('div', '', 'stack') : undefined;
-  for (const part of parts) if (part.unreadSection) unreadSection?.append(part.unreadSection);
-  const name = new Intl.ListFormat(view.language).format(inputs.map(input => input.name));
-  report = showReveal(view, shell, { name, site: inputs.length === 1 ? options.site : undefined, items,
-    unread, staged: !sources, combined: inputs.length > 1, held, unreadSection, fixed: () => parts.flatMap(part => part.fixed()),
-    footer: options.footer(settle), bind: value => { live = value; } });
+  const part = await prepare(view, () => report, options, () => live?.refresh());
+  if (!part || !shell.open || !shell.isConnected) return false;
+  report = showReveal(view, shell, { name: options.name, site: options.site, items: part.items,
+    unread: options.unread, staged: true, held: part.held, unreadSection: part.unreadSection, fixed: part.fixed,
+    footer: options.footer(part.settle), bind: value => { live = value; } });
   return report;
 }
