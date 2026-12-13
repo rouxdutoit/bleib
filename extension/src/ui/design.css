@@ -2901,7 +2901,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .detail-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .detail-heading .pane-title:focus { outline: none; }
 .detail-back { min-block-size: var(--target); inline-size: var(--target); padding: 0; }
-.detail-back .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
+.detail-back .chevron {
+  /* Rotation leaves the two stroked sides on the point's half of the square: shift the ink back onto the circle's centre. */
+  translate: calc(var(--chevron-size) * sqrt(2) / 4) 0;
+  transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2));
+}
 .memory-toolbar-back { display: none; }
 .settings-form .owner-cell > :last-child:not(.cell-copy, .chevron) { flex-shrink: 0; }
 .settings-form .owner-cell > :is(button, .action) {
@@ -2910,15 +2914,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;
 }
-/* One secondary push button: on a grouped row it is lifted off the grey group, the cell fill with a
-   hairline and a 1-step shadow, as System Settings draws its row commands and pop-ups; 12 px in at 32 px tall. Every
-   pop-up on a grouped row is drawn this way: the memory record, the Edit sheet and the reveal's choices too (loop 5
-   journey P2-12). */
-.settings-form .owner-cell > :is(button, .action, select):not(.done, .primary, .plain),
-.settings-form .owner-cell > .menu-anchor > .menu-trigger,
-.owner .group-rows :is(select, .menu-trigger.form-popup):not(.plain) {
-  background-color: var(--cell); box-shadow: 0 0 0 var(--rule) var(--hairline), var(--control-shadow);
-}
+/* Row commands and pop-ups on a grouped row keep the one secondary push button: the secondary fill, edgeless, as on the
+   site (founder, 13 Dec: no borders). */
 .settings-form .owner-cell > :is(button, .action):not(.done, .primary, .plain) { padding-inline: var(--control-inline-inset); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
