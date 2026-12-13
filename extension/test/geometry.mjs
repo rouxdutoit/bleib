@@ -96,7 +96,7 @@ export function geometryIssues(root = document) {
 
   // Pop-up buttons (macOS 27): a menu pop-up or a select. The title and chevron.up.chevron.down (never a ▼) sit on the
   // control's centre line to ±0.5 px, the chevrons' ink sits as far from the trailing edge as the title from the leading
-  // one, and the control is the secondary button fill (lifted on a grouped row). A pull-down keeps its single down chevron.
+  // one, and the control is the secondary button fill, edgeless. A pull-down keeps its single down chevron.
   for (const control of all('.menu-trigger.form-popup, select').filter(live)) {
     const outer = box(control);
     const select = control.matches('select');
@@ -111,16 +111,11 @@ export function geometryIssues(root = document) {
       continue;
     }
     const style = getComputedStyle(control);
-    // Loop 4 design P1-2: a pop-up is the one secondary push button. On a grouped row (Settings, the memory record, the
-    // Edit sheet, the reveal; loop 5 journey P2-12) it is lifted off the group (the cell fill, a hairline and a 1-step
-    // shadow); everywhere else it sits on the secondary fill, edgeless.
-    const lifted = control.matches('.settings-form .owner-cell > select, .settings-form .owner-cell > .menu-anchor > .menu-trigger, ' +
-      '.owner .group-rows :is(select, .menu-trigger.form-popup):not(.plain)');
-    if (edges(style) || !lifted && style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
-    const fills = (lifted ? ['var(--cell)', 'var(--button-secondary-hover)'] : ['var(--btn2)', 'var(--button-secondary-hover)'])
-      .map(value => resolve(control.parentElement, 'background-color', value));
+    // Loop 4 design P1-2: a pop-up is the one secondary push button: the secondary fill, edgeless, on a grouped row too
+    // (founder, 13 Dec: no borders).
+    if (edges(style) || style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
+    const fills = ['var(--btn2)', 'var(--button-secondary-hover)'].map(value => resolve(control.parentElement, 'background-color', value));
     if (!fills.includes(style.backgroundColor)) issues.push(`${name(control)}: the pop-up is not on the secondary button fill`);
-    if (lifted && style.boxShadow === 'none') issues.push(`${name(control)}: the pop-up on a grouped row is not lifted off the group`);
     const title = textBox(select ? control.querySelector('selectedcontent') ?? face : face);
     const ink = box(glyphs[0].querySelector('path'));
     if (!title) continue;
