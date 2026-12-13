@@ -372,6 +372,27 @@ window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamM
   }
   code.textContent = text;
 };
+// A copyable intermediate step, a long tool call, then a completed block before Send returns.
+window.fixtureThinking = () => {
+  const submit = document.querySelector('#provider-send');
+  submit.setAttribute('aria-label', { chatgpt: 'Stop generating', claude: 'Stop Response', gemini: 'Stop generating response' }[site]);
+  const holder = document.createElement('template');
+  holder.innerHTML = turns.ai[0] + turns.ai[1];
+  const turn = holder.content.firstElementChild;
+  turn.innerHTML = '<div data-testid="thinking" role="status">Thinking through the steps…</div><button aria-label="Copy message">Copy</button>';
+  document.querySelector('.history').append(turn);
+  window.fixtureStep = text => { turn.firstChild.textContent = text; };
+  window.fixturePending = text => {
+    submit.hidden = true;
+    submit.style.display = 'none';
+    window.fixtureReply(text, { streamMs: 20 });
+  };
+  window.fixtureIdle = () => {
+    submit.hidden = false;
+    submit.style.display = '';
+    submit.setAttribute('aria-label', 'Send');
+  };
+};
 function paintSend(editor) {
   const value = editor.value ?? editor.innerText;
   const empty = !value.trim();

@@ -1,3 +1,5 @@
+import { composer, visible } from './providers';
+import { composerFrame } from './ui/position';
 import { importGroups, importLimit, type ReplySite } from '../../wallet/src/provider-reply';
 
 // The answer the import prompt asks for, read from the AI's own conversation so the person never copies it (journey loop 4
@@ -18,17 +20,25 @@ const userTurns: Record<ReplySite, string> = {
   claude: '[data-testid="user-message"]',
   gemini: 'user-query',
 };
-// What each AI shows while it is still writing a reply. ChatGPT keeps its Stop button in the page at zero size once the
-// reply is done, so only a Stop button with a size counts.
-const writing: Record<ReplySite, string> = {
-  chatgpt: '[data-testid="stop-button"], .result-streaming',
-  claude: '[data-is-streaming="true"], button[aria-label="Stop response"]',
-  gemini: 'model-response [aria-busy="true"], button[aria-label="Stop response"]',
-};
-// What each AI adds to a reply once it is finished: ChatGPT's Copy message button under the turn.
-const finished: Partial<Record<ReplySite, string>> = {
-  chatgpt: 'button[aria-label="Copy message"], button[data-testid="copy-turn-action-button"]',
-};
+// Copy is available on intermediate steps too. Generation controls take precedence.
+const stopping = '[data-testid="stop-button"], [data-testid="stop-response"], button[aria-label^="Stop" i], ' +
+  'button[aria-label*="anhalten" i], button[aria-label*="stoppen" i], button[aria-label="Abbrechen" i], .stop-icon';
+const streaming = '.result-streaming, [data-is-streaming="true"], [data-streaming="true"], [aria-busy="true"]';
+const progress = '[role="status"], [role="progressbar"], [data-testid*="thinking" i], [data-testid*="reasoning" i], ' +
+  '[data-testid*="tool-" i], [data-testid*="subagent" i], [data-message-author-role="tool"], model-thoughts, .thinking-block';
+const send = 'button[data-testid="send-button"]:not([aria-label]), button[aria-label="Send" i], button[aria-label="Send message" i], ' +
+  'button[aria-label="Send prompt" i], button[aria-label="Senden" i], button[aria-label="Nachricht senden" i], button[aria-label="Prompt senden" i], button[aria-label="Anfrage senden" i]';
+
+// Never substitute an arbitrary form submit, Stop, dictation or model control for Send.
+export function importSend(site: ReplySite, editor: HTMLElement) {
+  const frame = composerFrame(editor, send, site);
+  const scope = frame === editor ? editor.closest('form, fieldset, input-area-v2') ?? editor.parentElement :
+    site === 'gemini' && !frame.querySelector(send) ? frame.closest('input-area-v2, .input-area, form') ?? frame : frame;
+  const buttons = [...scope?.querySelectorAll<HTMLButtonElement>(send) ?? []].filter(node =>
+    visible(node) && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0 && !node.matches(stopping) && !node.querySelector(stopping));
+  return buttons.length === 1 ? buttons[0] : undefined;
+}
+
 const outside = '[contenteditable], textarea, form, fieldset, rich-textarea, nav, aside, header, footer, [role="navigation"], ' +
   '[data-message-author-role="user"], [data-testid="user-message"], user-query';
 
@@ -47,7 +57,7 @@ export function extendBaseline(baseline: AnswerBaseline, root: ParentNode = docu
 
 // The newest reply turn of this AI, when it appeared after the baseline.
 export function newReply(site: ReplySite, baseline: AnswerBaseline, root: ParentNode = document) {
-  const turns = [...root.querySelectorAll<HTMLElement>(replies[site])].filter(turn => !turn.parentElement?.closest(replies[site]));
+  const turns = [...root.querySelectorAll<HTMLElement>(replies[site])].filter(turn => !turn.parentElement?.closest(replies[site]) && !turn.closest(progress + ', [hidden], [aria-hidden=true]'));
   const latest = turns.at(-1);
   return latest && !baseline.turns.has(latest) && !latest.closest(outside) ? latest : undefined;
 }
@@ -66,7 +76,7 @@ export function recoverableReply(site: ReplySite, baseline: AnswerBaseline, prom
   const fresh = (selector: string) => topLevel(root, selector).filter(turn => !baseline.turns.has(turn));
   const requests = fresh(userTurns[site]);
   if (requests.length > 1 || (requests[0] ? !matchesPrompt(requests[0], prompt) : !sent)) return;
-  if (fresh(replies[site]).length !== 1) return;
+  // Tool calls may each produce an assistant turn. Only the latest can contain the final answer.
   const reply = newReply(site, baseline, root);
   return reply && (!requests[0] || requests[0].compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING) ? reply : undefined;
 }
@@ -78,16 +88,25 @@ export function findImportExchange(site: ReplySite, prompt: string, root: Parent
   if (!latest || !matchesPrompt(latest, prompt)) return;
   const answers = topLevel(root, replies[site]).filter(turn => !turn.closest(outside) &&
     latest.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING);
-  return { reply: answers.length === 1 ? answers[0] : undefined };
+  return { reply: answers.filter(turn => !turn.closest(progress + ', [hidden], [aria-hidden=true]')).at(-1) };
 }
 
-const sized = (node: Element) => node.matches('.result-streaming, [data-is-streaming="true"], [aria-busy="true"]') ||
-  node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
-export function stillWriting(site: ReplySite, reply: Element, root: ParentNode = document) {
-  const done = finished[site];
-  const turn = reply.closest('article, [data-testid^="conversation-turn"]') ?? reply;
-  if (done && turn.querySelector(done)) return false;
-  return reply.matches(writing[site]) || [...reply.querySelectorAll(writing[site]), ...root.querySelectorAll(writing[site])].some(sized);
+export function stillWriting(site: ReplySite, reply: Element, root: Document = document) {
+  if (reply.closest(streaming) || reply.querySelector(streaming)) return true;
+  if ([...root.querySelectorAll<HTMLElement>(stopping + ', .result-streaming, [data-is-streaming=true], [data-streaming=true]')].some(node => {
+    const rect = node.getBoundingClientRect();
+    return visible(node) && rect.width && rect.height;
+  })) return true;
+  // Empty composers normally disable Send. It must be back in place, even when disabled.
+  const editor = composer(site, root);
+  return !editor || Boolean(editor.closest(streaming)) || !importSend(site, editor);
+}
+
+export function answerBody(reply: HTMLElement) {
+  if (reply.closest(progress)) return;
+  const body = reply.cloneNode(true) as HTMLElement;
+  for (const step of body.querySelectorAll(progress + ', button, [hidden], [aria-hidden="true"]')) step.remove();
+  return body.textContent?.trim() || undefined;
 }
 
 // The bleib-import JSON in the AI's new reply, or nothing while there is none.
@@ -95,7 +114,7 @@ export function importAnswerText(site: ReplySite, reply: Element, baseline: Answ
   let found: string | undefined;
   let empty: string | undefined;
   for (const block of reply.querySelectorAll<HTMLElement>('pre, code')) {
-    if (baseline.blocks.has(block) || block.closest(outside) || block.parentElement?.closest('pre, code')) continue;
+    if (baseline.blocks.has(block) || block.closest(outside + ', ' + progress + ', [hidden], [aria-hidden="true"]') || block.parentElement?.closest('pre, code')) continue;
     const text = block.textContent ?? '';
     if (text.length > importLimit) continue;
     // A list with something in it wins over an empty one the reply may also quote.
@@ -145,6 +164,7 @@ export function answerObject(json: string, site?: ReplySite, empty = true) {
   try {
     const value = JSON.parse(json) as Record<string, unknown>;
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.format !== 'bleib-import') return false;
+    if (value.version !== undefined && value.version !== 1 && value.version !== 2) return false;
     if (value.source !== undefined && site && value.source !== site) return false;
     const lists = importGroups.filter(group => Array.isArray(value[group]));
     if (lists.length !== importGroups.length) return false;
