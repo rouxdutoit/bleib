@@ -18,6 +18,7 @@ const personalThread = '/claude/chat/own-message';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const text = (page, value) => page.getByText(value, { exact: true });
 const send = (page, message) => page.evaluate(message => window.bleibFixtureOwner(message), message);
+const command = (page, fields) => send(page, { action: 'owner', command: fields });
 const tags = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 const sent = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('j33-sent') ?? '[]'));
 
