@@ -7,7 +7,8 @@ import { authenticate, base64url, sha256 } from '../../wallet/src/primitives';
 import { WalletCore } from '../../wallet/src/wallet-core';
 import { openPicker } from './browser-picker';
 import { BrowserStore, passkeyAccess, type WrapAccess } from './vault-store';
-import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
+import { queueCapture, replayCapture, type CaptureSource } from './locked-chat-saves';
+import { readRoot, removeCapture, vaultPersistence, type VaultRoot } from './vault-db';
 import { unwrap, type Wrappers } from './vault-crypto';
 import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
@@ -18,12 +19,13 @@ import { recentChatSavesKey } from './recent-chat-saves';
 
 type Session = { id: string; recipient: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
+const phrasePreferred = 'passphrasePreferredFor';
 // The moving idle deadline has its own key, so pages that watch unlock and lock never see ordinary use.
 const idleKey = 'vaultIdle';
 type IdleDeadline = { generation: string; expires: number };
 const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
-// bleib locks after the chosen idle time (ten minutes unless the person chose otherwise), when the device locks, and
+// bleib locks after an optional idle time, when the device locks, and
 // when the browser quits; "Never" alone survives a restart (lock-store.ts).
 export function recoveryIdentity(kit: unknown) {
   const identity = typeof kit === 'string' ? parseRecoveryKit(kit) : undefined;
@@ -67,7 +69,8 @@ export async function renewProviderScope(site: Site) {
 }
 
 export class BrowserVault {
-  constructor(private readonly onLocked: () => void = () => {}, private readonly beforeLock = async () => {}) {}
+  constructor(private readonly onLocked: () => void = () => {}, private readonly beforeLock = async () => {},
+    private readonly onActivated: () => void = () => {}) {}
 
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
@@ -151,6 +154,7 @@ export class BrowserVault {
     const { passkey, passphrase } = root.wrappers;
     return { phase: 'ready', unlocked: Boolean(unlocked),
       storagePersistence, kitSaved: marker?.ready === true, backupAt: marker?.backupAt, protectionOffered: marker?.protectionNotice !== undefined, protectionOfferedAt: marker?.protectionNotice,
+      preferPassphrase: Boolean(passphrase && passkey && await readPolicy(phrasePreferred).catch(() => undefined) === root.id),
       passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
       passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
@@ -174,6 +178,7 @@ export class BrowserVault {
       await this.lock();
       throw error;
     }
+    this.onActivated();
     return this.wallet;
   }
 
@@ -288,7 +293,14 @@ export class BrowserVault {
 
   async unlock(passphrase: string) {
     const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase));
-    if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
+    await this.finishUnlock(root, identity, 'phrase');
+  }
+
+  private async finishUnlock(root: VaultRoot, identity: string, method: 'phrase' | 'key') {
+    if (this.active?.id === root.id && await this.ready()) return;
+    await this.activate(root.id, identity);
+    // Remember only a successful unlock, never a proof for another action. A preference failure cannot undo an unlock.
+    await writePolicy(phrasePreferred, method === 'phrase' ? root.id : null).catch(() => {});
   }
 
   async provePasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>, use?: (access: WrapAccess) => Promise<void>) {
@@ -312,7 +324,7 @@ export class BrowserVault {
 
   async unlockPasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>) {
     const identity = await this.provePasskey(root, readProof);
-    if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
+    await this.finishUnlock(root, identity, 'key');
   }
 
   recovered() {
@@ -422,7 +434,26 @@ export class BrowserVault {
     await this.lock();
   }
 
+  async queueChatSave(source: CaptureSource, note: string) {
+    const [root, marker] = await Promise.all([this.checkedRoot(), this.recovery()]);
+    if (!root || marker?.id !== root.id) return false;
+    const scope = canonical([marker.consentScope, await providerScope(source.site)]);
+    return queueCapture(root, source, note, scope);
+  }
+
+  async replayChatSave(apply: (source: CaptureSource, note: string) => Promise<boolean>) {
+    const session = this.active;
+    if (!session || !this.activeNow() || await erasePending()) return false;
+    return replayCapture(session.id, session.identity, async item => {
+      const marker = await this.recovery();
+      if (marker?.id !== session.id || item.scope !== canonical([marker.consentScope, await providerScope(item.site)])) return true;
+      if (this.active !== session || !this.activeNow()) return false;
+      return apply(item, item.note);
+    });
+  }
+
   async renewConsent() {
+    await removeCapture('all');
     const marker = await this.recovery();
     if (marker) await this.saveRecovery({ ...marker, consentScope: crypto.randomUUID() });
     const wallet = await this.ready();

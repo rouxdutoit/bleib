@@ -113,6 +113,41 @@ function read<T>(store: string, key: IDBValidKey) {
 export const readRoot = async () => currentRoot(await read<VaultRoot>('vault', 'root'));
 export const readFile = (key: string) => read<Uint8Array>('entries', key);
 
+// Numeric keys in the vault store are ordered pending chat saves. The only other key is the string "root".
+// Keep the recipient check and append in one transaction so an erase cannot leave a save for the old vault.
+const captureKeys = () => IDBKeyRange.bound(1, Number.MAX_SAFE_INTEGER);
+
+export function appendCapture(root: Pick<VaultRoot, 'id' | 'recipient'>, bytes: Uint8Array) {
+  return transaction(['vault'], 'readwrite', tx => {
+    const vault = tx.objectStore('vault');
+    const current = vault.get('root');
+    current.onsuccess = () => {
+      if (current.result?.id !== root.id || current.result.recipient !== root.recipient) return tx.abort();
+      const last = vault.openKeyCursor(captureKeys(), 'prev');
+      last.onsuccess = () => vault.add(bytes, Number(last.result?.key ?? 0) + 1);
+    };
+    return () => undefined;
+  });
+}
+
+export function nextCapture() {
+  return transaction(['vault'], 'readonly', tx => {
+    const request = tx.objectStore('vault').openCursor(captureKeys());
+    let item: { key: number; bytes: Uint8Array } | undefined;
+    request.onsuccess = () => {
+      if (typeof request.result?.key === 'number') item = { key: request.result.key, bytes: request.result.value };
+    };
+    return () => item;
+  });
+}
+
+export function removeCapture(key: number | 'all') {
+  return transaction(['vault'], 'readwrite', tx => {
+    tx.objectStore('vault').delete(key === 'all' ? captureKeys() : key);
+    return () => undefined;
+  });
+}
+
 export function readHistory() {
   return transaction(stores, 'readonly', (tx, abort) => {
     const request = tx.objectStore('vault').get('root');
@@ -150,7 +185,7 @@ export function writeVault(before: VaultRoot | undefined, after: VaultRoot, chan
       const journal = tx.objectStore('journal');
       const entries = tx.objectStore('entries');
       if (change.clear || change.trim) journal.clear();
-      if (change.clear) entries.clear();
+      if (change.clear) { entries.clear(); vault.delete(captureKeys()); }
       for (const file of change.trim ?? []) entries.delete(file);
       for (const [file, bytes] of change.files ?? []) entries.add(bytes, file);
       if (change.segment) journal.add(change.segment, change.sequence);

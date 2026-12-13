@@ -48,7 +48,7 @@ const receiptLife = 3 * 60 * 60_000;
 const identifier = /^[0-9a-f-]{36}$/u;
 const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
-const vault = new BrowserVault(() => invalidateReleases(), pauseImportTour);
+const vault = new BrowserVault(() => invalidateReleases(), pauseImportTour, resumeChatSaves);
 const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
@@ -150,7 +150,7 @@ function openPlace(place: unknown) {
 
 // Unlock from chat opens a small unlock window, then returns to the chat so its ask runs again.
 const unlockReturnKey = 'unlockReturn';
-type UnlockReturn = { tab: number; window?: number };
+type UnlockReturn = { tab: number; window?: number; owner?: number; request?: string };
 
 async function unlockFromChat(target: Target) {
   if (await vault.ready()) return reply('ready');
@@ -167,7 +167,8 @@ async function unlockFromChat(target: Target) {
   if (open) {
     await chrome.tabs.update(open.tabId, { active: true });
     await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
-    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab } satisfies UnlockReturn });
+    // Wake just this lock card without changing its destination. A retry in the same chat needs a fresh event.
+    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, owner: open.tabId, request: crypto.randomUUID() } satisfies UnlockReturn });
     return reply('opened');
   }
   const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#unlock/${target.site}`), type: 'popup',
@@ -496,6 +497,18 @@ async function claimComposerRelease(message: Record<string, unknown>, sender: ch
 
 const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, target.recipient, target.container);
 
+// Yield the worker's queue between facts. A transient failure leaves the head sealed for the next unlock or resume.
+function resumeChatSaves() {
+  void serialize(() => vault.replayChatSave(async (source, note) => {
+    if (quietOnSite(await loadAskPreferences(), source.site)) return true;
+    const proposal = { action: 'propose', note };
+    const offered = await walletRequest({ ...proposal, capture: 'offer' }, source);
+    // A Private save or an update still needs a decision. Route it to Review, never replay a consent ticket.
+    const result = offered.state === 'confirm_save' ? await walletRequest(proposal, source) : offered;
+    return ['saved', 'duplicate', 'queued', 'denied', 'quiet', 'consent_required'].includes(result.state);
+  })).then(more => { if (more) resumeChatSaves(); }).catch(() => {});
+}
+
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it.
 const recentSaves = recentChatSaves(memoryStorage);
@@ -536,6 +549,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
           !sentFact(message.note, message.draft)) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
+      if (result.state === 'locked' && !message.ticket && await vault.queueChatSave(target, message.note)) return reply('queued');
       if (result.ticket) {
         remember(result.ticket, target);
         const item = scopedTicket(result.ticket, target);

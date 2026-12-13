@@ -1252,7 +1252,20 @@ async function unlockInChat(t) {
   assert.ok((await editor.innerText()).endsWith(draft));
   assert.equal((await daemon.wallet.ownerStatus()).unlocked, true);
   await chat.close();
-  flows++;
+
+  // An unlock elsewhere retries a still-typed draft without a shortcut. Manual Add still waits for the person.
+  await daemon.wallet.lock();
+  const waiting = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await bleibReady(waiting);
+  const field = waiting.getByRole('textbox', { name: 'Message' });
+  await field.pressSequentially(draft);
+  await setTimeout(450);
+  assert.equal(await waiting.locator('.chat-locked, .chat-add').count(), 0);
+  await daemon.wallet.unlock(passphrase);
+  await addAction(waiting, t).waitFor();
+  assert.equal(await field.innerText(), draft);
+  await waiting.close();
+  flows += 2;
 }
 
 async function failedReceipt(t) {
@@ -2668,7 +2681,7 @@ async function firefoxFixtures() {
     await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
     await sendDraft(captured);
     assert.equal(await captured.locator('.chat-saved').count(), 0);
-    await owner.statuses('/owner.html', result => result.entries === 1);
+    await owner.statuses('/owner.html', result => result.lockedSave && result.entries === 1);
     if (selected === 'firefox-default') {
       await captured.close();
       await firefoxAutomaticDefault(t, loaded.driver, owner);

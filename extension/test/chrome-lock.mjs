@@ -349,13 +349,13 @@ async function run(path, output, locale, color) {
     await page.goto(base + '/owner.html');
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('.toolbar-lock').click();
-    await unlock.waitFor();
+    await page.getByLabel(t.passphrase, { exact: true }).waitFor();
     const worker = browser.context.serviceWorkers().find(item => item.url().startsWith(base)) ?? await browser.context.waitForEvent('serviceworker');
     await worker.evaluate(() => chrome.action.openPopup());
     const command = await attachPopup(browser.protocol, base + '/popup.html');
     const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
     await waitFor(() => read('Boolean(document.querySelector(".lock-card .setup-actions > .primary"))'), `${prefix}: native popup lock card`);
-    checkRow(await read(`(${lockMetrics})()`), [t.other, t.passkey], `${prefix} native popup`);
+    checkRow(await read(`(${lockMetrics})()`), [t.other, t.unlock], `${prefix} native popup`);
     const capture = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(resolve(output, `${prefix}-popup-locked-native.png`), Buffer.from(capture.data, 'base64'));
     await read('window.close()');

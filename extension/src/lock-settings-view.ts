@@ -2,8 +2,7 @@ import { idleLimit, lockChoices, lockSettings, type LockAfter, type LockSettings
 import { words } from './memory-library-copy';
 import type { OwnerView } from './owner-controls';
 import { ownerMessage } from './owner-transport';
-import { requestDialogClose, showAlert } from './ui/dialog';
-import { button, element } from './ui/elements';
+import { element } from './ui/elements';
 import { input, switchField } from './ui/forms';
 import { formGroup, groupFooter, textPair } from './ui/layout';
 import { menuButton } from './ui/menu';
@@ -45,34 +44,6 @@ export function lockWarning(lock: LockSettings & { deviceSignal: boolean }, t: T
   return t('Doesn’t lock when your computer locks.', 'Sperrt nicht, wenn dein Computer gesperrt wird.');
 }
 
-// Never is allowed, not recommended: NSAlert with Keep Locked as the default and the destructive choice trailing.
-// Its message teaches the core idea in the founder's words: leaving memories readable is what an AI company does.
-function confirmNever(view: OwnerView) {
-  const t: T = (en, de) => words(view.language, en, de);
-  return new Promise<boolean>(resolve => {
-    let keep = false;
-    const shell = showAlert(view.stage, t('Keep bleib unlocked?', 'bleib entsperrt lassen?'), dialog => {
-      const unlocked = button(t('Keep Unlocked', 'Entsperrt lassen'), () => { keep = true; dialog.close(); });
-      unlocked.classList.add('destructive');
-      return { message: t('Anyone who uses this browser could read your memories, the same way an AI company can read the memories it keeps for you. Locked, they’re yours alone.',
-        'Jeder, der diesen Browser nutzt, könnte deine Erinnerungen lesen – so wie ein KI-Unternehmen die Erinnerungen lesen kann, die es für dich speichert. Gesperrt gehören sie nur dir.'),
-      cancel: button(t('Keep Locked', 'Gesperrt lassen'), () => requestDialogClose(dialog), true), actions: [unlocked] };
-    });
-    shell.classList.add('lock-never');
-    // NSAlert stacks these long labels with the default on top; side by side the default would trail. Keep Locked
-    // keeps focus either way.
-    const footer = shell.querySelector('.sheet-actions');
-    const keepLocked = footer?.querySelector('.primary');
-    if (footer && keepLocked instanceof HTMLElement) {
-      // Moving the focused default blurs it, so it takes focus again.
-      footer.append(keepLocked);
-      footer.classList.add('alert-stacked');
-      keepLocked.focus();
-    }
-    shell.addEventListener('close', () => resolve(keep), { once: true });
-  });
-}
-
 async function save(view: OwnerView, settings: LockSettings) {
   const reply = await ownerMessage({ action: 'lock-settings-change', settings });
   return view.report(reply) ? lockSettings(reply.value) : undefined;
@@ -92,7 +63,7 @@ export async function lockGroup(view: OwnerView): Promise<HTMLElement> {
   }
 
   async function choose(after: LockAfter) {
-    if (after === current.after || after === 'never' && !await confirmNever(view)) return redraw('popup');
+    if (after === current.after) return redraw('popup');
     current = await save(view, { ...current, after }) ?? current;
     redraw('popup');
   }

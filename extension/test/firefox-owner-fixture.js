@@ -102,10 +102,35 @@
       await globalThis.bleibFirefoxAP({ send, command, check, result, report: reportTour });
       return;
     }
+    // The first provider fixture sends a fact while locked. Wait for the durable write before unlocking.
+    check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock before the first chat');
     // This temporary test add-on has a synthetic provider-consent surface, separate from the store options route.
     await chrome.tabs.create({ url: chrome.runtime.getURL('fixture-options.html') });
     result.ready = true;
     report();
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('bleib-vault');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const pending = await new Promise((resolve, reject) => {
+          const get = db.transaction('vault').objectStore('vault').get(1);
+          get.onsuccess = () => resolve(get.result);
+          get.onerror = () => reject(get.error);
+        });
+        if (pending) {
+          check(new TextDecoder().decode(pending).startsWith('age-encryption.org/v1\n-> mlkem768x25519 '), 'Sealed chat save');
+          check(!(await browser.storage.session.get('vaultUnlock')).vaultUnlock, 'No unlock key while waiting');
+          result.lockedSave = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    } finally { db.close(); }
+    check(result.lockedSave, 'Missing locked chat save');
+    check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Unlock after the first chat');
     watchWallet();
   } catch (error) {
     result.error = error.message;
