@@ -59,7 +59,27 @@ for (const locale of ['en-US', 'de-DE']) {
       const page = await s.context.newPage();
       await page.goto('https://chatgpt.com/?j39=unselected');
       await page.getByRole('textbox').first().pressSequentially('Plan a hike this weekend.');
-      assert.equal(await page.locator('html > div[popover]').count(), 0, 'A switched-off AI has a page overlay');
+      // A paused AI keeps its quiet content script (the shortcut still leads to Settings), but draws nothing.
+      await page.waitForTimeout(300);
+      // The shipped host's shadow root is closed, so CDP pierces it and counts the elements that render a box.
+      const cdp = await s.context.newCDPSession(page);
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      const html = root.children?.find(node => node.nodeName === 'HTML');
+      const hosts = (html?.children ?? []).filter(node => node.nodeName === 'DIV' && node.attributes?.includes('popover'));
+      const inside = [];
+      const walk = node => { for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
+        if (child.nodeType === 1) inside.push(child);
+        walk(child);
+      } };
+      for (const host of hosts) for (const shadowRoot of host.shadowRoots ?? []) walk(shadowRoot);
+      const drawn = [];
+      for (const node of inside) {
+        const box = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendNodeId }).catch(() => undefined);
+        if (box && box.model.width > 1 && box.model.height > 1) drawn.push(`${node.nodeName}.${node.attributes?.[node.attributes.indexOf('class') + 1] ?? ''} ${box.model.width}x${box.model.height}`);
+      }
+      await cdp.detach();
+      assert.ok(hosts.length === 0 || inside.length > 0, 'the bleib host was not pierced');
+      assert.deepEqual(drawn, [], 'A switched-off AI draws bleib UI on its page');
       await page.close();
     }
     if (!before) await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'provider-resume', site: 'chatgpt' }));
