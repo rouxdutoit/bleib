@@ -468,8 +468,9 @@ test('L10: the shipped registry names a version and both languages, and a settin
   const { placeRoute } = await bundle('bleib-places');
   for (const entry of whatsNew) {
     assert.match(entry.version, /^\d+\.\d+\.\d+$/u);
-    assert.match(entry.text.en, entry.kind === 'new' ? /^New: .+\.$/u : /^Changed: .+\.$/u);
-    assert.match(entry.text.de, entry.kind === 'new' ? /^Neu: .+\.$/u : /^Geändert: .+\.$/u);
+    const [en, de] = { new: ['New', 'Neu'], fixed: ['Fixed', 'Behoben'], 'default-changed': ['Changed', 'Geändert'] }[entry.kind];
+    assert.match(entry.text.en, new RegExp(`^${en}: .+\\.$`, 'u'));
+    assert.match(entry.text.de, new RegExp(`^${de}: .+\\.$`, 'u'));
     assert.doesNotMatch(entry.text.en + entry.text.de, /Change in Settings|Einstellungen/u, entry.id);
     if (entry.settings) assert.equal(placeRoute(entry.settings.split('/')[1]),
       entry.settings === 'settings/defaults' ? 'settings/ais' : entry.settings, entry.id);

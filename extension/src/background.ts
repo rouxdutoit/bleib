@@ -1041,8 +1041,8 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
     await interrupted;
     // The window's name only marks whose write this is; it is not part of the request (passkey proofs digest it).
     const { client, ...request } = message;
-    vaultWriter(typeof client === 'string' ? client : undefined);
-    try { return await routeMessage(request, sender, derive); } finally { vaultWriter(); }
+    const release = vaultWriter(typeof client === 'string' ? client : undefined);
+    try { return await routeMessage(request, sender, derive); } finally { release(); }
   }, derive ? derivingTaskLimit : undefined).then(result => (result as Deferred | undefined)?.[afterQueue]?.() ?? result).catch(error => {
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
     return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');

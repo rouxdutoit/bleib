@@ -117,16 +117,27 @@ export const readFile = (key: string) => read<Uint8Array>('entries', key);
 // Keep the recipient check and append in one transaction so an erase cannot leave a save for the old vault.
 const captureKeys = () => IDBKeyRange.bound(1, Number.MAX_SAFE_INTEGER);
 
+// A locked bleib keeps at most this many sealed chat saves; past it a save is dropped, so a page that keeps sending
+// can't fill the disk before the next unlock (0.10.2 review S4). Answers whether the save was kept.
+export const captureLimit = 200;
 export function appendCapture(root: Pick<VaultRoot, 'id' | 'recipient'>, bytes: Uint8Array) {
   return transaction(['vault'], 'readwrite', tx => {
     const vault = tx.objectStore('vault');
     const current = vault.get('root');
+    let kept = false;
     current.onsuccess = () => {
       if (current.result?.id !== root.id || current.result.recipient !== root.recipient) return tx.abort();
-      const last = vault.openKeyCursor(captureKeys(), 'prev');
-      last.onsuccess = () => vault.add(bytes, Number(last.result?.key ?? 0) + 1);
+      const count = vault.count(captureKeys());
+      count.onsuccess = () => {
+        if (count.result >= captureLimit) return;
+        const last = vault.openKeyCursor(captureKeys(), 'prev');
+        last.onsuccess = () => {
+          vault.add(bytes, Number(last.result?.key ?? 0) + 1);
+          kept = true;
+        };
+      };
     };
-    return () => undefined;
+    return () => kept;
   });
 }
 

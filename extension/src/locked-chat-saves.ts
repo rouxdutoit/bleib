@@ -25,8 +25,7 @@ export async function sealCapture(root: Destination, { site, recipient, containe
 export async function queueCapture(root: Destination, source: CaptureSource, note: string, scope: string) {
   const bytes = await sealCapture(root, source, note, scope);
   if (!bytes) return false;
-  await appendCapture(root, bytes);
-  return true;
+  return appendCapture(root, bytes);
 }
 
 export async function openCapture(id: string, identity: string, bytes: Uint8Array): Promise<Capture | undefined> {

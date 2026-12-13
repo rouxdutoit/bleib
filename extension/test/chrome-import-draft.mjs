@@ -63,24 +63,22 @@ async function checkSurface(page, selector) {
   assert.deepEqual(result.violations.map(item => item.id), []);
 }
 
+// Ask Claude… in the library starts one AI's import (IMPORT-CALM); the fixture page calls the same worker request.
 async function openPicker(owner, t) {
-  await owner.goto(new URL('#bring', owner.url()).href);
-  const sheet = owner.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen') });
-  for (const name of ['ChatGPT', 'Gemini']) await sheet.getByRole('checkbox', { name, exact: true }).uncheck();
-  await button(sheet, t('Continue', 'Weiter')).click();
-  return sheet;
+  const result = await send(owner, { action: 'tour-start', site: 'claude', language: t('en', 'de') });
+  assert.equal(result.state, 'opened');
 }
+const noImport = owner => owner.waitForFunction(async () => !(await chrome.storage.session.get('importTourV1')).importTourV1);
 
 async function emptyImport(owner, t, context) {
   const page = context.waitForEvent('page');
-  const sheet = await openPicker(owner, t);
+  await openPicker(owner, t);
   const ai = await page;
   await ai.waitForURL(chatUrl);
   await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
   await ai.evaluate(() => window.fixtureReply(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
     about: [], memories: [], preferences: [] })));
-  await owner.waitForFunction(async () => !(await chrome.storage.session.get('importTourV1')).importTourV1);
-  await sheet.waitFor({ state: 'detached' });
+  await noImport(owner);
 }
 
 async function protection(owner, t, context) {
@@ -97,7 +95,7 @@ async function restoredImport(owner, t, context) {
   await ai.evaluate(() => sessionStorage.setItem('restore-on-reload', 'yes'));
   await openPicker(owner, t);
   const editor = ai.getByRole('textbox', { name: 'Message' });
-  const waiting = text(ai, t('Press Send in Claude', 'Sende in Claude'));
+  const waiting = text(ai, t('Press Send to ask Claude', 'Drück auf Senden, um Claude zu fragen'));
   await waiting.waitFor();
   const question = await editor.innerText();
   if (process.env.BLEIB_ARTIFACTS) await ai.screenshot({ path: join(out, 'F1-press-send-' + await owner.locator('html').getAttribute('lang') + '.png') });
@@ -114,10 +112,9 @@ async function restoredImport(owner, t, context) {
   await ai.evaluate(() => window.fixtureReply(JSON.stringify({
     format: 'bleib-import', version: 2, source: 'claude', language: 'en', about: ['I am vegetarian.'], memories: [], preferences: [],
   })));
-  const review = owner.locator('dialog.import-review-sheet[open]');
-  await text(review, 'I am vegetarian.').waitFor({ timeout: 10000 });
-  await button(review, t('Leave Claude’s Memory On', 'Gedächtnis von Claude anlassen')).click();
+  // The answer comes in by itself: no review sheet, no reveal.
   await owner.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } })).value.items.length === 1);
+  assert.equal(await owner.locator('dialog[open]').count(), 0, 'the import opened a sheet');
   assert.deepEqual(await sent(ai), [{ trusted: true, text: question }]);
 }
 
@@ -145,7 +142,9 @@ async function scenario(locale, method) {
     const fresh = await opening;
     await fresh.waitForURL(chatUrl);
     await fresh.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
-    await checkSurface(owner, 'dialog.import-checklist-dialog');
+    await owner.reload();
+    await owner.locator('.import-checklist').waitFor();
+    await checkSurface(owner, '.import-checklist');
     assert.equal(await editor.innerText(), ownDraft);
     assert.deepEqual(await sent(ai), []);
     const messages = await sent(fresh);
@@ -155,11 +154,9 @@ async function scenario(locale, method) {
     if (process.env.BLEIB_ARTIFACTS) await ai.screenshot({ path: join(out, 'occupied-' + locale + '.png') });
     await fresh.evaluate(() => window.fixtureReply(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
       about: ['I am vegetarian.'], memories: [], preferences: [] })));
-    const review = owner.locator('dialog.import-reveal[open]');
-    await text(review, 'I am vegetarian.').waitFor();
+    await owner.locator('.memory-choice').filter({ hasText: 'I am vegetarian.' }).waitFor({ timeout: 12000 });
     assert.equal((await command(owner, { action: 'memory-index' })).value.items.length, 1);
-    await owner.keyboard.press('Escape');
-    await review.waitFor({ state: 'detached' });
+    assert.equal(await owner.locator('dialog[open]').count(), 0, 'the import opened a sheet');
     assert.equal(await editor.innerText(), ownDraft);
     assert.deepEqual(await sent(ai), []);
   } finally { await close(); }

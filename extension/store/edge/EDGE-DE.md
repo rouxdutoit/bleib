@@ -22,9 +22,11 @@ Möchtest du Alltagsangaben vor dem Hinzufügen prüfen? Aktiviere unter Einstel
 
 Für jedes Teilen gibt es einen Beleg unter „Aktivität“. Die KI-Website kann eine eingefügte Angabe sofort lesen, noch bevor du sendest, und hat sie möglicherweise schon gelesen, wenn du sie entfernst. Du entscheidest, wann du die Nachricht abschickst.
 
-Du kannst Erinnerungen importieren und prüfen, was du behalten möchtest. Nach dem Import kann bleib dir helfen, das eigene Gedächtnis der KI auszuschalten. Was die KI bereits gespeichert hat, bleibt in deinem dortigen Konto, bis du es löschst.
+Um deine Erinnerungen mitzunehmen, tippst du in bleib auf „ChatGPT fragen …“ (oder Claude, Gemini). bleib schreibt seine Importfrage in den Chat dieser KI, sendet sie für dich und fügt die Erinnerungen aus der Antwort hinzu. Private oder unsichere Angaben warten unter „Überprüfen“. Du kannst jederzeit stoppen. Nach dem Import kann bleib dir helfen, das eigene Gedächtnis der KI auszuschalten. Was die KI bereits gespeichert hat, bleibt in deinem dortigen Konto, bis du es löschst.
 
-Deine gespeicherten Erinnerungen und Belege sind auf deinem Gerät verschlüsselt. bleib verarbeitet Entwürfe auf deinem Gerät und erhebt keine Telemetriedaten. Es liest Entwürfe nur auf KI-Seiten, die du erlaubst. Mit einer verschlüsselten Sicherung und dem Wiederherstellungspaket kannst du dein Gedächtnis in einem anderen Browserprofil wiederherstellen.
+Deine gespeicherten Erinnerungen und Belege sind auf deinem Gerät verschlüsselt. bleib verarbeitet Entwürfe auf deinem Gerät und erhebt keine Telemetriedaten. Es ist ab der Installation auf ChatGPT, Claude und Gemini aktiv. Unter Einstellungen → Chat-Zugriff kannst du es für jede KI ausschalten. Mit einer verschlüsselten Sicherung und dem Wiederherstellungspaket kannst du dein Gedächtnis in einem anderen Browserprofil wiederherstellen.
+
+Passkeys funktionieren mit Passwortmanagern wie Proton Pass und 1Password. Für jeden Passkey-Schritt öffnet sich eine kleine Seite auf bleib.dev. Ihr Server sieht dabei deine IP-Adresse und die Uhrzeit. Die Seite speichert nichts und sendet nichts an einen Server.
 
 Du wechselst von einer Version vor 0.10.0? Dein altes bleib und seine alte Sicherung lassen sich mit dieser Version nicht öffnen. Leg ein neues bleib an und bewahre seine verschlüsselte Sicherung und das Wiederherstellungspaket auf.
 

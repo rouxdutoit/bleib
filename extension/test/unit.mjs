@@ -3194,3 +3194,36 @@ test('bleib’s pages build Zod schemas without probing for eval', async () => {
     assert.match(source, /^import '\.\.\/\.\.\/wallet\/src\/zod-jitless';\n/u, `${entry} sets Zod jitless before any other import`);
   }
 });
+
+// 0.10.2 review S4: a locked bleib keeps at most 200 sealed chat saves; past that a save is dropped, never queued.
+test('the locked-save queue stops at its limit and keeps the saves it has', async () => {
+  const { appendCapture, captureLimit } = await bundle('vault-db');
+  const records = new Map([['root', { id: 'v1', recipient: 'age1test' }]]);
+  const inRange = (range, key) => typeof key === 'number' && key >= range.lower && key <= range.upper;
+  const later = (request, result) => { setTimeout(() => { request.result = result(); request.onsuccess?.(); }); return request; };
+  const db = { close() {}, transaction() {
+    const tx = { abort() { setTimeout(() => tx.onabort?.()); }, objectStore: () => ({
+      get: key => later({}, () => records.get(key)),
+      count: range => later({}, () => [...records.keys()].filter(key => inRange(range, key)).length),
+      openKeyCursor: range => later({}, () => {
+        const keys = [...records.keys()].filter(key => inRange(range, key)).sort((a, b) => b - a);
+        return keys.length ? { key: keys[0] } : null;
+      }),
+      add: (value, key) => { records.set(key, value); return {}; },
+    }) };
+    // Completes after the root read, the count and the cursor have each had their turn, as a real transaction would.
+    setTimeout(() => setTimeout(() => setTimeout(() => setTimeout(() => tx.oncomplete?.()))));
+    return tx;
+  } };
+  const previous = { indexedDB: globalThis.indexedDB, IDBKeyRange: globalThis.IDBKeyRange };
+  globalThis.indexedDB = { open() { const request = {}; setTimeout(() => { request.result = db; request.onsuccess?.(); }); return request; } };
+  globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+  try {
+    const root = { id: 'v1', recipient: 'age1test' };
+    for (let index = 0; index < captureLimit; index++) assert.equal(await appendCapture(root, new Uint8Array([index % 255])), true);
+    assert.equal(captureLimit, 200);
+    assert.equal(await appendCapture(root, new Uint8Array([1])), false, 'a save past the limit was queued');
+    assert.equal([...records.keys()].filter(key => typeof key === 'number').length, captureLimit);
+    assert.deepEqual(records.get(1), new Uint8Array([0]), 'the first save was replaced');
+  } finally { Object.assign(globalThis, previous); }
+});

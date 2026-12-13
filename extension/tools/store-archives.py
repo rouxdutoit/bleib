@@ -39,7 +39,8 @@ ARCHIVES = (
     ('firefox', 'firefox-amo', '.xpi'),
 )
 TOUR_FILES = tuple(f'extension/test/{name}' for name in (
-    'import-tour.mjs', 'fixtures.mjs', 'ay-chat.mjs', 'chrome-dev2.mjs', 'chrome-session.mjs',
+    'chrome-journey.mjs', 'import-calm.mjs', 'composer-receipt-journey.mjs', 'keyed-input-journey.mjs', 'policy-keys.mjs',
+    'fixtures.mjs', 'chrome-session.mjs',
     'component-bounds.mjs', 'design-check.mjs', 'design-tokens.mjs', 'firefox.mjs', 'first-import.mjs',
     'geometry.mjs', 'import-paste.mjs', 'import-reveal.mjs', 'marionette.mjs', 'owner-design-check.mjs',
     'private-ask-helpers.mjs', 'setup-helpers.mjs', 'title-case.mjs', 'firefox-ap-fixture.js',

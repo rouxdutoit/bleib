@@ -375,10 +375,10 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     await again.getByRole('button', { name: 'Open Backup', exact: true }).click();
     await again.waitFor({ state: 'detached' });
     await owner.locator('.status-banner').getByText('This backup has no memories to add.', { exact: true }).waitFor();
-    await pane.getByRole('button', { name: 'Undo Restore', exact: true }).click();
+    await owner.locator('[data-owner-undo]:not([hidden])').click();
     await owner.locator('.status-banner').getByText('Restore undone.', { exact: true }).waitFor();
     const undone = (await command({ action: 'memory-index', offset: 0 })).items;
-    for (const fact of current) assert.equal(undone.some(item => item.title === fact), false, fact + ' was removed by Undo Restore');
+    for (const fact of current) assert.equal(undone.some(item => item.title === fact), false, fact + ' was removed by Undo');
 
   } finally { await browser.close(); }
 }

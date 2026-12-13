@@ -4,9 +4,9 @@ Production target **desktop Firefox 140.0 or later**. Add-on ID `bleib@bleib.dev
 
 For support, email [support@bleib.dev](mailto:support@bleib.dev).
 
-The `https://bleib.dev/*` host permission is requested at install, because passkeys use bleib.dev as their relying party. It lets Firefox 150 or later save and use the passkey under bleib.dev. The extension opens https://bleib.dev/key/ so password managers can handle WebAuthn. The page processes the passkey response and encryption output in memory and returns them to the extension for verification. The page receives no wallet contents and sends no results to the server. If it cannot load, the extension asks the browser directly. If you withdraw the grant in Add-ons, bleib asks again when you choose a passkey. Passphrase remains available.
+The `https://bleib.dev/*` host permission is requested at install, because passkeys use bleib.dev as their relying party. It lets Firefox 150 or later save and use the passkey under bleib.dev. The extension opens https://bleib.dev/key/ so password managers can handle WebAuthn. The page handles the passkey response and its encryption output in memory and hands them straight to the extension for verification. It receives no wallet contents, stores nothing and sends nothing to a server. Like any page load, bleib.dev’s host sees the IP address and time. If the page cannot load, the extension asks the browser directly. If you withdraw the grant in Add-ons, bleib asks again when you choose a passkey. Passphrase remains available.
 
-The `idle` permission locks bleib as soon as the device’s screen locks; the person can switch this off in Settings. bleib reads only the locked state and never records activity. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). The `alarms` permission wakes the background page at that deadline so the unlock key is removed on time even when no bleib page is open. The `contextMenus` permission adds one Lock bleib item to the menu of bleib’s own toolbar icon. The keyboard commands are Add suggested details (Alt+Shift+U) and Lock bleib (Alt+Shift+L).
+The `idle` permission locks bleib as soon as the device’s screen locks; the person can switch this off in Settings. bleib reads only the locked state and never records activity. Separately, bleib locks itself when the browser quits, or after the idle time the person chooses instead. The `alarms` permission wakes the background page at that deadline so the unlock key is removed on time even when no bleib page is open. The `contextMenus` permission adds one Lock bleib item to the menu of bleib’s own toolbar icon. The keyboard commands are Add suggested details (Alt+Shift+U) and Lock bleib (Alt+Shift+L).
 
 ## Build from the source ZIP
 
@@ -19,23 +19,23 @@ npm --prefix extension run package
 npm --prefix extension run test:package
 ```
 
-The unsigned AMO upload is `extension/dist/store/bleib-0.10.1-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
+The unsigned AMO upload is `extension/dist/store/bleib-0.10.2-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
 
 ```sh
-cmp extension/dist/store/bleib-0.10.1-firefox-amo.xpi /path/to/submitted/bleib-0.10.1-firefox-amo.xpi
+cmp extension/dist/store/bleib-0.10.2-firefox-amo.xpi /path/to/submitted/bleib-0.10.2-firefox-amo.xpi
 ```
 
 `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the Firefox build before the separate BIP-39 licence is added. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` in a Git checkout. Every release archive carries `THIRD-PARTY-NOTICES.txt` and `LICENSE-BIP39.txt`; the source ZIP carries the notices and the licence source at `wallet/docs/LICENSE-BIP39.txt`. `npm run test:package` checks the notices, licences, release contents, the Chrome/Edge byte match and `extension/dist/store/SHA256SUMS`.
 
 ## Account-free provider fixtures
 
-The source ZIP includes the synthetic ChatGPT, Claude and Gemini fixtures and the guided-tour runner and its helpers under `extension/test/`. It excludes screenshots, browser profiles and accounts. After the installation above, use a Chromium binary compatible with the pinned Playwright version and run from the extracted root:
+The source ZIP includes the synthetic ChatGPT, Claude and Gemini fixtures and the import journey runner and its helpers under `extension/test/`. It excludes screenshots, browser profiles and accounts. After the installation above, use a Chromium binary compatible with the pinned Playwright version and run from the extracted root:
 
 ```sh
-BLEIB_AP_QUICK=1 npm --prefix extension run test:tour -- en-US
+npm --prefix extension run test:tour
 ```
 
-Playwright normally finds its browser in its own cache; set `PLAYWRIGHT_BROWSERS_PATH` if it is installed elsewhere. The runner serves its fictional provider pages on loopback, blocks other page HTTP requests, and builds a special fixture extension with loopback permission. It exercises guided import, simulated provider Memory switches and a practice add without any provider account. This fixture build is for testing: the submitted XPI does not grant loopback access. The included Firefox variant timed out waiting for the import stage in this candidate; use the Chromium fixture and the Firefox walkthrough below while that test is investigated.
+Playwright normally finds its browser in its own cache; set `PLAYWRIGHT_BROWSERS_PATH` if it is installed elsewhere. The runner serves its fictional provider pages on loopback, blocks other page HTTP requests, and builds a special fixture extension with loopback permission. It exercises Bring your memories one AI at a time (bleib sends its question, waits for the whole answer, saves everyday details and keeps private ones for Review), Stop, a refused Send and pasting an answer, without any provider account. This fixture build is for testing: the submitted XPI does not grant loopback access. For Firefox, use the walkthrough below.
 
 ## WebAssembly and data files
 
@@ -53,12 +53,12 @@ The manifest’s `browser_specific_settings.gecko.data_collection_permissions.re
 | `personallyIdentifyingInfo`, `locationInfo`, `healthInfo`, `financialAndPaymentInfo` | Details in drafts, imports or memories. Sensitive details require explicit approval each time they are shared. |
 | `authenticationInfo` | Unlock handling and local likely-secret detection. The AI website can read its editor as soon as a person types or pastes. The extension’s bounded check can replace detected text in the draft. |
 
-bleib does not collect telemetry, crash reports, site-wide browsing history or a copy of a wallet. It performs its own processing locally. Each supported AI needs site access and draft access. Everyday details such as food tastes or preferred answer length can be inserted automatically from the first draft when relevant and the account and workspace can be verified. Health, names of people close to the person, sensitive family matters, religion, politics, sexuality, personal finances such as income and debts, and uncertain details need approval. A street address always needs approval. The global setting in Suggestions restores manual Add. Private details need fresh Share every time. The site can see the exact details as soon as they enter its composer. bleib does not send the message. [Mozilla data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
+bleib does not collect telemetry, crash reports, site-wide browsing history or a copy of a wallet. It performs its own processing locally. Site access to ChatGPT, Claude and Gemini is granted at install; the person can switch bleib off for each AI in Settings → Chat Access, which pauses bleib there. Everyday details such as food tastes or preferred answer length can be inserted automatically from the first draft when relevant and the account and workspace can be verified. Health, names of people close to the person, sensitive family matters, religion, politics, sexuality, personal finances such as income and debts, and uncertain details need approval. A street address always needs approval. The global setting in Suggestions restores manual Add. Private details need fresh Share every time. The site can see the exact details as soon as they enter its composer. bleib never sends the person’s own message. The only message it sends is its fixed import question, once, after the person presses Ask ChatGPT… (or Claude, Gemini) in bleib; it then reads only the `bleib-import` answer to that question. [Mozilla data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 
 ## Reviewer walkthrough
 
 1. Open the toolbar action and create your bleib in one step. Use a passkey in Firefox 150 or later with a compatible provider, or use the passphrase bleib suggests (Use This Passphrase), or Choose My Own. Add a fictional memory from **Your bleib** with **+**.
-2. Open **Bring your memories** and choose **Paste Memories**. Paste a fictional preference such as “I prefer aisle seats” and review it before saving. There is no bleib account to create. The source ZIP also includes the offline provider fixtures described above.
+2. In **Review**, open **Import** and choose **Paste Memories**. Paste a fictional preference such as “I prefer aisle seats” and review it before saving. There is no bleib account to create. The source ZIP also includes the offline provider fixtures described above.
 3. Open **Settings → Backup and recovery** and choose **Set up protection**. Save both files in that sheet and restore them in a fresh Firefox profile. If Firefox asks where to save, choose a folder and wait for the completed download before continuing.
 
 Switch Off changes only the person's own memory preference in their own AI account, on that AI's own settings page, after the person taps Switch Off in bleib. bleib brings the page to the front, outlines the switch, flips it in view with a one-line card and reads it back before returning to the bleib window. It never acts in a background tab, never deletes anything (Claude's question is answered with Pause memory, never Reset memory) and never bypasses a limit, sign-in, verification or safety measure of the AI service; on a changed page it clicks nothing and asks the person to tap the outlined switch.

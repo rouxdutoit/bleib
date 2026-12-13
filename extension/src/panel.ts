@@ -375,7 +375,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const protection = await send({ action: 'needs-protection' });
   if (protection.state === 'tip' && main.isConnected) {
     const reminder = element('p', '', 'popup-protection');
-    reminder.append(element('span', de ? 'Dein Wiederherstellungspaket fehlt.' : 'Your recovery kit is missing.'),
+    reminder.append(element('span', de ? 'Wiederherstellungspaket fehlt.' : 'Your recovery kit is missing.'),
       action('owner-backup', de ? 'Einrichten …' : 'Set Up…', output));
     list.after(reminder);
   }

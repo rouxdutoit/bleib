@@ -26,8 +26,10 @@ Prefer to review everyday details before they are added? Turn on “Ask before a
 
 Every share leaves a receipt in Activity. The AI site can read an added detail as soon as it enters the draft, before you send, and may already have read it if you remove it. You decide when to send the message.
 
-You can import memories and review what to keep. After an import, bleib can help switch off that AI’s own memory; memories the AI already saved stay in your account there until you delete them.
+To bring your memories, press Ask ChatGPT… (or Claude, Gemini) in bleib. bleib writes its import question in that AI’s chat, presses Send for you and adds the memories from the answer; private or uncertain ones wait in Review. You can stop at any time. After an import, bleib can help switch off that AI’s own memory; memories the AI already saved stay in your account there until you delete them.
 
-Your stored memories and receipts are encrypted on your device. bleib processes drafts locally and has no telemetry. It reads drafts only on AI sites you allow. Save an encrypted backup and recovery kit to restore your memory in another browser profile.
+Your stored memories and receipts are encrypted on your device. bleib processes drafts locally and has no telemetry. It works on ChatGPT, Claude and Gemini from install; switch any of them off in Settings → Chat Access. Save an encrypted backup and recovery kit to restore your memory in another browser profile.
+
+Passkeys work with password managers such as Proton Pass and 1Password. Each passkey step opens a small page on bleib.dev. Its server sees your IP address and the time; the page stores nothing and sends nothing to a server.
 
 Updating from a version before 0.10.0? Your old bleib and its old backup can’t be opened by this version. Start a new bleib and save its encrypted backup and recovery kit.

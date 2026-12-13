@@ -1,6 +1,6 @@
 {
   "name": "bleib-browser-extension",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,7 @@
     "test:browser": "node test/browser.mjs",
     "test:firefox": "node test/browser.mjs firefox",
     "test:firefox-passkey": "node test/passkey-firefox.mjs",
-    "test:tour": "node test/import-tour.mjs",
+    "test:tour": "node test/chrome-journey.mjs --only=calmPicker,storyboard,storyboardDe,resultKinds,slow-chatgpt,slow-claude,slow-gemini,pausedReply,claudeArrival,manualAnswer",
     "test:chrome": "node test/chrome.mjs",
     "test:providers": "node test/gemini-composer.mjs",
     "test:pills": "node test/pill-preview.mjs",
@@ -33,7 +33,8 @@
     "test:geometry": "node test/chrome-geometry.mjs",
     "test:lessons": "node test/chrome-lessons.mjs",
     "test:journey": "node test/chrome-journey.mjs",
-    "test:placement": "node test/composer-placement.mjs"
+    "test:placement": "node test/composer-placement.mjs",
+    "test:scale": "node test/chrome-scale.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
