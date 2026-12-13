@@ -2663,8 +2663,9 @@ async function firefoxPopupFill(t, driver, extension) {
     const tab = (await chrome.tabs.query({})).find(item => item.url === href);
     await chrome.windows.update(tab.windowId, { focused: true });
     await chrome.tabs.update(tab.id, { active: true });
-    const fill = await ask('popup-chat-fill', 8000);
-    const status = await ask('setup-status', 4000);
+    // Marionette drops a connection that is silent for 8 s, so a stuck worker must show inside that.
+    const fill = await ask('popup-chat-fill', 5000);
+    const status = await ask('setup-status', 2000);
     const fillTabs = (await chrome.tabs.query({})).filter(item => (item.url ?? '').includes('/fill.html#'));
     await Promise.all(fillTabs.map(item => chrome.tabs.remove(item.id)));
     return { fill: fill?.state, status: status?.state, fillTabs: fillTabs.length };`);
