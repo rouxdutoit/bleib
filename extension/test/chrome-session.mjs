@@ -19,10 +19,13 @@ export async function brandedChrome(locale = 'en-US', colorScheme = 'light', hea
       env: { ...process.env, LANGUAGE: locale.split('-')[0] },
       headless, locale, colorScheme, reducedMotion: 'reduce',
       ignoreDefaultArgs: ['--disable-extensions'],
-      args: ['--enable-unsafe-extension-debugging', '--disable-background-networking', ...(!headless ? ['--ozone-platform=x11'] : []),
+      args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost', '--no-proxy-server', '--enable-unsafe-extension-debugging', '--disable-background-networking', ...(!headless ? ['--ozone-platform=x11'] : []),
         ...(colorScheme === 'dark' ? ['--force-dark-mode'] : []), ...extraArgs],
       ...contextOptions,
     });
+    // Passkey suites opt into the local HTTPS fixture. Everything else
+    // exercises the extension fallback without reaching the production RP.
+    await context.route('https://bleib.dev/key/**', route => route.abort());
     const protocol = await context.browser().newBrowserCDPSession();
     return {
       context, protocol, profile,

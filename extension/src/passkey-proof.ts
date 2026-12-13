@@ -1,7 +1,7 @@
 import { base64url, sha256, utf8 } from '../../wallet/src/primitives';
 import { canonical, UserError } from '../../wallet/src/domain';
 import type { PasskeyAlgorithm, RegisteredPasskey } from './vault-crypto';
-import { passkeyOrigin } from './passkey-rp';
+import { ceremonyOrigin, passkeyOrigin } from './passkey-rp';
 
 export const passkeyChallengeLifetime = 120_000;
 
@@ -31,10 +31,14 @@ export function credentialId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,1366}$/u.test(value);
 }
 
-export function checkClientData(bytes: BufferSource, challenge: Uint8Array, type: 'get' | 'create') {
+export function checkClientData(bytes: BufferSource, challenge: Uint8Array, type: 'get' | 'create', expectedOrigin?: string) {
   const data = JSON.parse(new TextDecoder().decode(bytes));
+  // The requester knows which route ran. The worker independently limits
+  // signed proofs to the hosted page or this extension's offline origin.
+  const allowed = expectedOrigin ? data.origin === expectedOrigin :
+    data.origin === ceremonyOrigin || data.origin === passkeyOrigin();
   if (data.type !== `webauthn.${type}` || data.crossOrigin === true ||
-      data.challenge !== base64url(challenge) || data.origin !== passkeyOrigin()) throw new UserError('passkey_failed');
+      data.challenge !== base64url(challenge) || !allowed) throw new UserError('passkey_failed');
 }
 
 export async function checkAuthenticatorData(data: Uint8Array, key: RegisteredPasskey) {

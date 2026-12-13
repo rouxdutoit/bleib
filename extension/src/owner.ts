@@ -3,7 +3,7 @@ import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
-import { offerPasskey } from './passkey';
+import { canRegisterPasskey } from './passkey';
 import { offerNewPassphrase } from './owner-unlock-settings';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { showRecovery } from './vault-recovery-view';
@@ -457,8 +457,8 @@ async function render() {
       return;
     }
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
-    const passkeyOffered = settingUp && await offerPasskey();
-    if (revision !== version) return;
+    // The extension page's platform capability probe cannot see managers on the HTTPS page.
+    const passkeyOffered = settingUp && canRegisterPasskey;
     const unsupported = result?.state === 'wallet_format';
     const panel = settingUp
       ? welcome(view, vault.phase === 'storage_lost', passkeyOffered, () => eraseAndStartOver(view))

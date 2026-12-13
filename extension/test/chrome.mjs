@@ -1,3 +1,4 @@
+import { virtualManager } from './passkey-site.mjs';
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { componentBounds } from './component-bounds.mjs';
@@ -8,7 +9,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
-import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
+import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkAlwaysAddScope, checkStableAutomatic } from './chrome-fin4.mjs';
@@ -428,7 +429,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
   try {
     const version = await browser.protocol.send('Browser.getVersion');
     assert.match(version.product, /^Chrome\//u);
-    await instrumentPasskeysAndFolder(browser.context);
+    await instrumentFolder(browser.context);
     await developerMode(browser.context);
     const id = await browser.install(resolve(dir, 'dist/chrome'));
     const base = 'chrome-extension://' + id;
@@ -459,13 +460,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       ? 'Richte bleib ein, damit dein KI-Gedächtnis auf diesem Gerät bleibt.' : 'Set up bleib to keep your AI memory on this device.');
     await opened.read('window.close()');
     await owner.bringToFront();
-    const cdp = await browser.context.newCDPSession(owner);
-    await cdp.send('WebAuthn.enable');
-    // Light runs create with PRF evaluated during create (one prompt); dark runs keep the hmac-secret fallback (two).
     const prfAtCreate = color === 'light';
-    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
-      transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-      ...prfAtCreate ? { hasPrf: true } : { hasHmacSecret: true }, automaticPresenceSimulation: true } });
+    const manager = await virtualManager(browser.context, { prfAtCreate });
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
     await setupMenu(owner, prefix, i === 1);
@@ -474,7 +470,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
     await skipFirstImport(owner);
-    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1, prfAtCreate);
+    await checkPasskeyMetrics(manager, i === 1, prfAtCreate);
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(health.value.kitSaved, false);
     assert.equal(health.value.backupAt, undefined);
@@ -524,7 +520,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     // Unlock is a real assertion: the key wrapped with the output from create opens with the output from get.
-    assert.equal((await owner.evaluate(() => window.arOptions)).at(-1).operation, 'get');
+    assert.equal(manager.calls.at(-1).operation, 'get');
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
     // Per-site access lives only in Settings → Chat Access, one switch per AI (loop 1 P1-11); nothing is granted yet.

@@ -232,10 +232,10 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
       // A lost reply can follow a committed setup. Resume it before offering the passphrase.
       const status = await ownerMessage({ action: 'vault-status' });
       if ((status.value as VaultStatus | undefined)?.phase === 'ready') await view.reload();
-      else if (result.state !== 'cancelled') choosePhrase(true);
+      else if (result.state !== 'cancelled' && result.state !== 'passkey_no_prf') choosePhrase(true);
       else {
-        // A cancelled or timed-out passkey sheet leaves Try Again and the passphrase, never a stuck step (founder).
-        setLines(output, copy.passkeyCancelled);
+        // Keep retry and the passphrase available when the manager can't complete setup.
+        setLines(output, result.state === 'passkey_no_prf' ? copy.passkey_no_prf : copy.passkeyCancelled);
         const label = passkey.querySelector('.action-label');
         if (label) label.textContent = copy.tryAgain;
       }

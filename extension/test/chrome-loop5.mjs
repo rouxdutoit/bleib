@@ -808,15 +808,16 @@ export async function checkPasskeyFailStates(build) {
       await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).waitFor();
     } else assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible(), true, 'the passphrase step has no field');
     // 0.9.11 P2: a passkey that is made but can't protect a bleib (a password manager without PRF or hmac-secret, as the
-    // real-site run met) is a failure, not a cancel: Create says so and goes on to the passphrase, never silent.
+    // real-site run met) explains the encryption requirement and offers the passphrase.
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
     await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
       transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     await owner.reload();
     await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 15_000 });
-    await owner.getByText('The passkey wasn’t set up. You can use a passphrase instead.', { exact: true }).waitFor({ timeout: 60_000 });
-    assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible().catch(() => false) ||
-      await owner.getByRole('button', { name: 'Use This Passphrase', exact: true }).isVisible(), true, 'a failed passkey leaves no way on');
+    await owner.getByText('This passkey doesn’t support the encryption bleib needs.', { exact: true }).waitFor();
+    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await owner.getByRole('button', { name: 'Use This Passphrase', exact: true }).waitFor();
   } finally {
     await browser.close();
     await rm(path, { recursive: true, force: true });

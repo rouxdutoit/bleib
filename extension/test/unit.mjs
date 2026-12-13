@@ -725,7 +725,8 @@ test('production manifests require only the three AI sites and the passkey host 
     const modes = JSON.parse(await readFile(new URL('../src/import-reply-modes.json', import.meta.url)));
     const copyOnly = browser === 'chrome' && Object.values(modes).includes(false);
     assert.deepEqual(manifest.optional_permissions, copyOnly ? ['nativeMessaging', 'clipboardRead'] : ['nativeMessaging']);
-    assert.equal(manifest.content_scripts, undefined);
+    assert.deepEqual(manifest.content_scripts, browser === 'chrome' ? [{ matches: ['https://bleib.dev/key/*'],
+      js: ['site-installation-marker.js'], run_at: 'document_start' }] : undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
     const { addFromBleib } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
@@ -1468,6 +1469,53 @@ test('Firefox keeps the site marker only while the bleib.dev grant is in place',
   }
 });
 
+test('the passkey bridge accepts one trusted port from its own page and replies only to its caller', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/site-installation-marker.ts', import.meta.url).pathname],
+    bundle: true, format: 'iife', define: { FIREFOX: 'false' }, write: false });
+  const nonce = crypto.randomUUID();
+  const origin = 'https://bleib.dev';
+  const location = new URL(origin + '/key/#' + nonce);
+  let receive, request;
+  const window = {
+    addEventListener(name, fn) { assert.equal(name, 'message'); receive = fn; },
+    removeEventListener(name, fn) { assert.equal(fn, receive); receive = undefined; },
+  };
+  const runtime = { id: 'fixture', onMessage: {
+    addListener(fn) { request = fn; },
+    removeListener(fn) { assert.equal(fn, request); request = undefined; },
+  } };
+  runInNewContext(outputFiles[0].text, { location, window, top: window, chrome: { runtime } });
+  let sent;
+  const port = { postMessage(message) { sent = structuredClone(message); }, close() {} };
+  const data = { type: 'bleib-key', nonce };
+  const event = { isTrusted: true, origin, source: window, data, ports: [port] };
+  for (const invalid of [{ origin: 'https://other.bleib.dev' }, { source: {} }, { source: null }, { isTrusted: false },
+    { data: { ...data, nonce: crypto.randomUUID() } }, { ports: [] }]) {
+    receive({ ...event, ...invalid });
+    assert.equal(request, undefined);
+  }
+  receive(event);
+  assert.equal(receive, undefined);
+  const message = { operation: 'get', nonce, publicKey: { challenge: [1], allowCredentials: [{ id: [2] }],
+    extensions: { prf: { eval: { first: [3] } } } } };
+  request(message, { id: 'other' }, assert.fail);
+  request({ ...message, nonce: 'other' }, runtime, assert.fail);
+  assert.equal(sent, undefined);
+  let wire, response;
+  assert.equal(request(message, runtime, value => { wire = value; response = structuredClone(value); }), true);
+  assert.equal(request, undefined);
+  assert.equal(sent.publicKey.extensions.prf.eval.first.byteLength, 1);
+  const result = { id: 'fixture', prf: new Uint8Array(32).fill(7) };
+  port.onmessage({ data: { nonce: 'other', result } });
+  assert.equal(response, undefined);
+  assert.ok(result.prf.every(byte => byte === 0));
+  result.prf.fill(7);
+  port.onmessage({ data: { nonce, result } });
+  assert.ok(response.prf.every(byte => byte === 7));
+  assert.ok(result.prf.every(byte => byte === 0) && wire.prf.every(byte => byte === 0));
+});
+
 test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/passkey-proof.ts', import.meta.url).pathname],
     bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
@@ -1498,7 +1546,11 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     const proof = { id: key.id, clientData: [...clientData], authenticatorData: [...data], signature, prf: new Array(32).fill(9) };
     assert.deepEqual([...await verifyAssertion(key, challenge, proof)], proof.prf);
     await assert.rejects(verifyAssertion(key, new Uint8Array(32), proof), /passkey_failed/u);
-    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://bleib.dev',
+    const hosted = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://bleib.dev',
+      challenge: Buffer.from(challenge).toString('base64url') }))];
+    assert.deepEqual([...await verifyAssertion(key, challenge, { ...proof, clientData: hosted,
+      signature: await sign(data, hosted) })], proof.prf);
+    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://other.bleib.dev',
       challenge: Buffer.from(challenge).toString('base64url') }))];
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, clientData: otherOrigin,
       signature: await sign(data, otherOrigin) }), /passkey_failed/u);
@@ -1552,6 +1604,8 @@ test('a passkey created with PRF is accepted only as one coherent create ceremon
         [...hash, flags, 0, 0, 0, 0, ...new Array(16).fill(0), id.length >> 8, id.length & 255, ...id, ...cose];
       const creation = { id: key.id, clientData: client(), authenticatorData: authenticator(), prf: new Array(32).fill(7) };
       assert.deepEqual([...await verifyCreation(key, challenge, creation)], creation.prf);
+      assert.deepEqual([...await verifyCreation(key, challenge, { ...creation,
+        clientData: client(undefined, 'https://bleib.dev') })], creation.prf);
       // Extension outputs after the key (flag ED) do not change which key is attested.
       assert.deepEqual([...await verifyCreation(key, challenge, { ...creation,
         authenticatorData: authenticator({ flags: 0xc5, cose: [...made.cose, 0xa0] }) })], creation.prf);
@@ -1559,7 +1613,7 @@ test('a passkey created with PRF is accepted only as one coherent create ceremon
       const rejected = [
         { ...creation, id: 'other' },
         { ...creation, clientData: client('webauthn.get') },
-        { ...creation, clientData: client(undefined, 'https://bleib.dev') },
+        { ...creation, clientData: client(undefined, 'https://bleib.dev.invalid') },
         { ...creation, clientData: client(undefined, undefined, new Uint8Array(32)) },
         { ...creation, authenticatorData: authenticator({ hash: rp.map((byte, index) => index ? byte : byte ^ 1) }) },
         { ...creation, authenticatorData: authenticator({ flags: 0x41 }) },

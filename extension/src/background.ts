@@ -18,6 +18,7 @@ import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { resumeSite, injectAfterUpdate, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
+import { toolbarPasskey } from './toolbar-passkey';
 import { passkeyOriginPermission } from './passkey-rp';
 import { syncSiteMarker } from './site-marker-registration';
 import { destination, providers, sites, sites as sitesList, type Site } from './providers';
@@ -1075,6 +1076,12 @@ async function tellBadge(sender: chrome.runtime.MessageSender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.action === 'toolbar-passkey' && fromExtension(sender) && !sender.tab && (sender.frameId ?? 0) === 0 &&
+      sender.url === chrome.runtime.getURL('popup.html')) {
+    // Don't hold the wallet queue while waiting on the authenticator.
+    void toolbarPasskey(request => dispatch(request, sender)).then(respond, () => respond(reply('passkey_failed')));
+    return true;
+  }
   // This read-only check also serves content while the worker awaits an exact-draft response.
   if (message?.action === 'chat-access-status') void chatAccessStatus(sender).then(respond, () => respond(reply('denied')));
   else if (message?.action === 'claim-composer-release') void claimComposerRelease(message, sender)

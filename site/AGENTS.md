@@ -1,3 +1,3 @@
 # Website security
 
-Keep WebAuthn off bleib.dev. Do not serve passkey registration or assertion code from the website, including third-party scripts that start those ceremonies. bleib.dev is the relying party for the browser extension’s local vault, and only the installed extension should ask the browser to create or use that credential. The existing installation check may report the extension version.
+Only the installed extension initiates a passkey request. The sole WebAuthn host is the static `/key/` popup. It shows the centred bleib mark in the system appearance behind the browser or password manager prompt, with no other controls or status screen. Keep it independent of the marketing site, with no analytics, storage, network calls or third-party code. Keep the script integrity hash and the dedicated headers in sync. The installation check may report the extension version.
