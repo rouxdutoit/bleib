@@ -1858,7 +1858,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // J69e adds about 18 KB of bilingual templates, locality names and precise-address checks used by owner classification.
     // 12 Dec: the closed everyday templates and hand-curated place names (J69e, J72) add about 16 KiB to each build.
     // The worker now parses and commits provider replies as they arrive, even with no owner window open.
-    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 928 * 1024]]) {
+    // 0.10.2: the bleib.dev passkey popup hand-off and the serial queue's timeouts and watchdog add about 2 KB to the worker.
+    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 936 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
