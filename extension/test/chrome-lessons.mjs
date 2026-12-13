@@ -785,6 +785,81 @@ async function skillsViews({ owner, id, call }) {
   results.push('Skills: a skill zip imports through Review, and the rules export as a skill zip and sized instructions');
 }
 
+// The last icon-menu check leaves a locked wallet. Exercise real trusted sends and the extension's own IndexedDB.
+async function lockedChatSaves({ owner, call, worker }, browser) {
+  const ordinary = 'I prefer short status updates.';
+  const needsTap = 'I have diabetes.';
+  const other = 'Ich bevorzuge metrische Einheiten.';
+  const blocked = 'I prefer budget hotels.';
+  const command = command => call({ action: 'owner', command });
+  const queued = () => owner.evaluate(async words => {
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('bleib-vault');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const rows = await new Promise((resolve, reject) => {
+        const get = db.transaction('vault').objectStore('vault').getAll(IDBKeyRange.bound(1, Number.MAX_SAFE_INTEGER));
+        get.onsuccess = () => resolve(get.result);
+        get.onerror = () => reject(get.error);
+      });
+      const decoded = rows.map(row => new TextDecoder().decode(row));
+      const session = await chrome.storage.session.get();
+      const stored = JSON.stringify([session, await chrome.storage.local.get(), decoded]);
+      return { count: rows.length, sealed: decoded.every(text => text.startsWith('age-encryption.org/v1\n-> mlkem768x25519 ')),
+        readable: words.some(word => stored.includes(word)), unlocked: Boolean(session.vaultUnlock) };
+    } finally { db.close(); }
+  }, [ordinary, needsTap, other, blocked, 'AGE-SECRET-KEY-']);
+  const chat = await chatPage(browser.context, 'chatgpt', '?memoryOff=1');
+  await bleibReady(chat);
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  const send = async (text, count) => {
+    await editor.pressSequentially(text);
+    assert.equal((await queued()).count, count - 1, 'typing alone must not queue a draft');
+    await chat.locator('#provider-send').click();
+    await waitFor(async () => (await queued()).count === count, 'a sent fact was not queued');
+    assert.deepEqual(await queued(), { count, sealed: true, readable: false, unlocked: false });
+    assert.equal(await chat.locator('.chat-locked, .save-offer, .chat-saved').count(), 0);
+  };
+  await send(ordinary, 1);
+  await send(needsTap, 2);
+  await send(other, 3);
+  await send(ordinary, 4);
+  assert.equal((await command({ action: 'unlock', passphrase: 'wrong fixture passphrase' })).state, 'proof_failed');
+  assert.equal((await command({ action: 'unlock', passphrase: phrase })).state, 'try_later');
+  assert.deepEqual(await queued(), { count: 4, sealed: true, readable: false, unlocked: false });
+
+  // Stop the worker and close the sending page. No content script, proof or in-memory queue can rescue these facts.
+  await chat.close();
+  const targets = async () => (await browser.protocol.send('Target.getTargets')).targetInfos;
+  const background = (await targets()).find(target => target.url === worker.url() && target.type === 'service_worker');
+  await browser.protocol.send('Target.closeTarget', { targetId: background.targetId });
+  await waitFor(async () => !(await targets()).some(target => target.targetId === background.targetId), 'worker stopped');
+  await delay(1100);
+  assert.equal((await command({ action: 'unlock', passphrase: phrase })).state, 'owner_ok');
+  await waitFor(async () => !(await queued()).count, 'unlock did not drain pending saves');
+  const entries = async () => (await command({ action: 'entries' })).value.items;
+  const saved = await entries();
+  for (const note of [ordinary, other]) assert.equal(saved.filter(entry => entry.title === note && entry.automaticCapture).length, 1);
+  assert.equal(saved.some(entry => entry.title === needsTap), false);
+  assert.equal((await command({ action: 'proposals' })).value.items.filter(item => item.content === needsTap).length, 1);
+
+  await command({ action: 'lock' });
+  const paused = await chatPage(browser.context, 'chatgpt', '?memoryOff=1');
+  await bleibReady(paused);
+  await paused.getByRole('textbox', { name: 'Message' }).pressSequentially(blocked);
+  await paused.locator('#provider-send').click();
+  await waitFor(async () => (await queued()).count === 1, 'save before withdrawal');
+  await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-withdraw' }));
+  assert.equal((await queued()).count, 0);
+  await paused.close();
+  await giveChatAccess(owner);
+  assert.equal((await command({ action: 'unlock', passphrase: phrase })).state, 'owner_ok');
+  assert.equal((await entries()).some(entry => entry.title === blocked), false);
+  results.push('Locked chat: hybrid saves survive worker shutdown, private details await Review, withdrawal clears the queue');
+}
+
 // Lock: each Lock Automatically span moves the idle deadline, Never immediately seals the key so bleib opens after a
 // restart, and every way to lock works: the toolbar, the popup, the browser key and the toolbar icon's menu.
 // Headless Chrome delivers neither browser keys nor the icon's menu, so those go through the fixture build's handlers.
@@ -983,7 +1058,7 @@ try {
   else if (only === '--only-news') await whatsNewView(bleib);
   else if (only === '--only-disconnect') await disconnectJourney(bleib, on.context);
   else if (only === '--only-update') await updateInjection(bleib, on.context);
-  else if (only === '--only-lock') await lockViews(bleib, on);
+  else if (only === '--only-lock') { await lockViews(bleib, on); await lockedChatSaves(bleib, on); }
   else if (!process.argv.includes('--only-latency')) {
     await readableExport(bleib);
     await statuses(bleib, on.context);
@@ -1004,6 +1079,7 @@ try {
   if (!only) {
     await refusedExport(bleib);
     await lockViews(bleib, on);
+    await lockedChatSaves(bleib, on);
   }
   console.log(results.join('\n'));
 } finally {

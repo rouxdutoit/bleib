@@ -1,3 +1,4 @@
+import { sha256 } from '../../wallet/src/primitives';
 import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { recordTipEvent, tipActionPerformed } from './ui/tips';
 import { visitEvent } from './tip-catalog';
@@ -142,6 +143,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let restoreEligible = true;
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
+  let lockedDraft: { editor: HTMLElement; at: string; recipient?: string; digest: string } | undefined;
   // A typed fact waits here until its message is sent, and goes the moment the draft changes.
   let heldFact: { editor: HTMLElement; text: string; note: string } | undefined;
   let lastSend: { at: string; time: number; editor?: HTMLElement; recipient?: string } = { at: '', time: 0 };
@@ -204,8 +206,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const tabState = watchTabStatus(signal, request, status => {
     controls.dataset.status = status;
     tabStatus = status;
-    if (status === 'active') paint();
-    else if (activeOffer?.restored) resting();
+    if (status === 'active') { paint(); retryLockedDraft(); }
+    else {
+      if (status !== 'locked') lockedDraft = undefined;
+      if (activeOffer?.restored) resting();
+    }
   });
 
   // The keyboard command opens a menu at the composer. Searching all of bleib stays the last item.
@@ -530,6 +535,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function afterSend(sent: SentDraft) {
+    lockedDraft = undefined;
     heldFact = undefined;
     restoreEligible = false;
     if (tabStatus === 'active') void requestFrom(sent, 'restored-draft-clear');
@@ -664,6 +670,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!carried) { tells.clear(); live.say(''); }
       latestAutomatic = undefined;
       resumeAfterUnlock = undefined;
+      lockedDraft = undefined;
       heldFact = undefined;
       href = location.href;
       page = next;
@@ -774,15 +781,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   async function saveFact(sent: SentDraft, note: string) {
-    if (!shows('permission') || note === lastCapture || inspectDraft(note).length) return;
-    lastCapture = note;
+    const digest = sha256(note);
+    if (!shows('permission') || digest === lastCapture || inspectDraft(note).length) return;
+    lastCapture = digest;
     const result = await requestFrom(sent, 'capture', { note, draft: sent.text });
-    if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
+    if (['queued', 'quiet', 'locked', 'storage_lost', 'storage_full', 'unavailable'].includes(result.state)) {
+      if (lastCapture === digest) lastCapture = '';
+      return;
+    }
     if (signal.aborted || (await send({ action: 'chat-access-status' })).state !== 'allowed') return;
     if (result.state === 'confirm_save' && result.ticket) {
       if (!result.everyday && !result.replaces) await confirmPrivateSave(sent, note, result.ticket, result.kind);
       else confirmSave(sent, note, result.ticket, result.kind, result.replaces);
-    } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) lastCapture = '';
+    }
   }
 
   const focusDraft = () => { if (page.state === 'chat') page.editor.focus({ preventScroll: true }); };
@@ -915,7 +926,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!candidateFact(text) || taskFacts(text, language).length) void quietFill(page.editor, text, href, false, true);
   }
 
+  // Only retry the same person's still-typed draft. A page restore, edit, account switch or Send cancels the retry.
+  function retryLockedDraft() {
+    if (!lockedDraft || document.hidden || tabStatus !== 'active') return;
+    const { editor, at, recipient, digest } = lockedDraft;
+    lockedDraft = undefined;
+    if (muted || signal.aborted || tour.blocking() || awaitingDraft || privacy.visible() || !sameEditor(editor, at) || recipient !== currentRecipient()) return;
+    const text = typed.read(draft(editor));
+    if (text && sha256(text) === digest) void quietFill(editor, text, at);
+  }
+
   async function quietFill(editor: HTMLElement, original: string, at: string, requested = false, restored = false) {
+    if (requested) lockedDraft = undefined;
     if (inspectDraft(original).length) return;
     const route = chatRoute();
     // bleib's line taken out by hand leaves nothing filled, however the page emptied the box.
@@ -937,6 +959,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       await offerChoice(route.site, editor, original, at, recipient, result, undefined, restored);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       if (attempted === original) attempted = '';
+      if (!restored && !requested && result.state === 'locked') lockedDraft = { editor, at, recipient, digest: sha256(original) };
       if (!restored && requested) walletUnavailable(result.state, () => quietFill(editor, draft(editor), at, requested));
     } else if (result.state === 'denied' && !restored && requested) void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
@@ -1689,6 +1712,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (personal && event instanceof InputEvent) follow(page.editor, event, undefined, keyed);
       return;
     }
+    lockedDraft = undefined;
     heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
@@ -2143,6 +2167,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, listening);
   document.addEventListener('compositionend', onEditorInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });
+  document.addEventListener('visibilitychange', retryLockedDraft, { signal });
   // Back from the bleib window, a share that was approved there goes in without another click.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void approvalWait?.run(); }, { signal });
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);

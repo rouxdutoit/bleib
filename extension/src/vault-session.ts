@@ -7,7 +7,8 @@ import { authenticate, base64url, sha256 } from '../../wallet/src/primitives';
 import { WalletCore } from '../../wallet/src/wallet-core';
 import { openPicker } from './browser-picker';
 import { BrowserStore, passkeyAccess, type WrapAccess } from './vault-store';
-import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
+import { queueCapture, replayCapture, type CaptureSource } from './locked-chat-saves';
+import { readRoot, removeCapture, vaultPersistence, type VaultRoot } from './vault-db';
 import { unwrap, type Wrappers } from './vault-crypto';
 import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
@@ -68,7 +69,8 @@ export async function renewProviderScope(site: Site) {
 }
 
 export class BrowserVault {
-  constructor(private readonly onLocked: () => void = () => {}, private readonly beforeLock = async () => {}) {}
+  constructor(private readonly onLocked: () => void = () => {}, private readonly beforeLock = async () => {},
+    private readonly onActivated: () => void = () => {}) {}
 
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
@@ -176,6 +178,7 @@ export class BrowserVault {
       await this.lock();
       throw error;
     }
+    this.onActivated();
     return this.wallet;
   }
 
@@ -431,7 +434,26 @@ export class BrowserVault {
     await this.lock();
   }
 
+  async queueChatSave(source: CaptureSource, note: string) {
+    const [root, marker] = await Promise.all([this.checkedRoot(), this.recovery()]);
+    if (!root || marker?.id !== root.id) return false;
+    const scope = canonical([marker.consentScope, await providerScope(source.site)]);
+    return queueCapture(root, source, note, scope);
+  }
+
+  async replayChatSave(apply: (source: CaptureSource, note: string) => Promise<boolean>) {
+    const session = this.active;
+    if (!session || !this.activeNow() || await erasePending()) return false;
+    return replayCapture(session.id, session.identity, async item => {
+      const marker = await this.recovery();
+      if (marker?.id !== session.id || item.scope !== canonical([marker.consentScope, await providerScope(item.site)])) return true;
+      if (this.active !== session || !this.activeNow()) return false;
+      return apply(item, item.note);
+    });
+  }
+
   async renewConsent() {
+    await removeCapture('all');
     const marker = await this.recovery();
     if (marker) await this.saveRecovery({ ...marker, consentScope: crypto.randomUUID() });
     const wallet = await this.ready();
