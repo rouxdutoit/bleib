@@ -475,13 +475,16 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
 
 // The fill window, as the popup's "Use from bleib in this chat" opens it. Search Your bleib in the key's menu searches in
 // place since finding 27 (test/chrome-library-select.mjs), so the menu no longer leads here.
+// FF-0101: the row asks the chat to fill while the chat asks the worker to open this window; both must answer.
 async function openSearch(page) {
-  await page.bringToFront();
-  const opened = await worker.evaluate(async href => {
-    const tab = (await chrome.tabs.query({ url: 'http://127.0.0.1/*' })).find(item => item.url === href);
-    return tab && chrome.tabs.sendMessage(tab.id, { action: 'manual-fill', href }, { frameId: 0 });
-  }, page.url());
-  assert.equal(opened?.ok, true, 'the fill window did not open');
+  await pressInPopup(page, 'Use from bleib in this chat|In diesem Chat aus bleib einfügen', async (read, find, open) => {
+    for (let waited = 0; waited < 8000; waited += 100) {
+      if (!await open()) return true;
+      await setTimeout(100);
+    }
+    assert.fail(`the popup stayed open after Use from bleib in this chat: ${await read(`document.querySelector('#app')?.innerText ?? ''`)} ` +
+      JSON.stringify(context.pages().map(item => item.url())));
+  });
 }
 
 async function fill(t, site, width, color, textarea = false, abandon = false) {
@@ -547,11 +550,16 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   flows++;
 }
 
-// The toolbar popup over the chat, as the person opens it: its Remove Added Details takes bleib's line out of the draft.
-async function removeAddedInPopup(chat) {
+// The toolbar popup over the chat, as the person opens it: presses the popup button named by `label` (a pattern), then
+// hands the popup's evaluator to `after`.
+async function pressInPopup(chat, label, after) {
   await chat.bringToFront();
-  await worker.evaluate(() => chrome.action.openPopup());
   const protocol = await context.browser().newBrowserCDPSession();
+  // A popup.html tab may be open beside the toolbar popup.
+  const popups = async () => (await protocol.send('Target.getTargets')).targetInfos
+    .filter(target => target.url === base + '/popup.html').map(target => target.targetId);
+  const tabs = new Set(await popups());
+  await worker.evaluate(() => chrome.action.openPopup());
   try {
     let command;
     for (let waited = 0; !command && waited < 8000; waited += 100) {
@@ -560,22 +568,59 @@ async function removeAddedInPopup(chat) {
     }
     assert.ok(command, 'the toolbar popup did not open');
     const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
-    const find = `[...document.querySelectorAll('button')].find(node => /^(?:Remove added details|Angaben entfernen)$/u.test(node.textContent))`;
+    const find = `[...document.querySelectorAll('button')].find(node => /^(?:${label})$/u.test(node.textContent))`;
+    // The popup's rows arrive one by one and move the button: press it once it has stayed put.
     let box;
-    for (let waited = 0; !box && waited < 8000; waited += 100) {
+    let previous;
+    let steady = 0;
+    for (let waited = 0; waited < 8000; waited += 150) {
       box = await read(`(() => { const node = ${find}; if (!node) return null; const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-      if (!box) await setTimeout(100);
+      steady = box && previous && box.x === previous.x && box.y === previous.y ? steady + 1 : 0;
+      if (steady === 2) break;
+      previous = box;
+      await setTimeout(150);
     }
-    assert.ok(box, 'the popup offers no Remove Added Details for the chat bleib just filled');
+    assert.ok(box, `the popup offers no ${label}`);
     for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    const open = async () => (await popups()).some(id => !tabs.has(id));
+    // A popup that closed itself has nothing left to answer.
+    if (!await after(read, find, open)) await read('window.close()').catch(() => {});
+  } finally { await protocol.detach().catch(() => {}); }
+}
+
+// Its Remove Added Details takes bleib's line out of the draft.
+async function removeAddedInPopup(chat) {
+  await pressInPopup(chat, 'Remove added details|Angaben entfernen', async (read, find) => {
     let said = '';
     for (let waited = 0; !said && waited < 8000; waited += 100) {
       said = await read(`document.querySelector('.popup-feedback')?.textContent ?? ''`);
       if (!said) await setTimeout(100);
     }
     assert.equal(await read(`Boolean(${find})`), false, 'Remove Added Details stayed after it was pressed');
-    await read('window.close()').catch(() => {});
-  } finally { await protocol.detach().catch(() => {}); }
+  });
+}
+
+// The popup draws its card and title before the worker answers, and offers Try Again while it doesn't (FF-0101: the
+// popup opened at zero size while the worker was stuck).
+async function stalledPopup(t) {
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+    let held = true;
+    chrome.runtime.sendMessage = (message, ...rest) => held && message?.action === 'setup-status' ? undefined : original(message, ...rest);
+    window.releaseWorker = () => { held = false; };
+  });
+  try {
+    await page.goto(base + '/popup.html');
+    await page.locator('.popup-module .module-title').waitFor({ timeout: 1000 });
+    const retry = page.getByRole('button', { name: /^(?:Try Again|Erneut versuchen)$/u });
+    await retry.waitFor({ timeout: 5000 });
+    assert.ok(await page.locator('.popup-module').evaluate(node => node.getBoundingClientRect().height > 40), 'the waiting popup has no size');
+    await page.evaluate(() => window.releaseWorker());
+    await retry.click();
+    await page.getByRole('button', { name: t.open }).waitFor();
+    assert.equal(await retry.count(), 0, 'Try Again stayed after the worker answered');
+  } finally { await page.close(); }
 }
 
 async function quietFill(t, site, width, color) {
@@ -2596,6 +2641,71 @@ async function firefoxAutomaticDefault(t, driver, owner) {
   } finally { await change('manual'); }
 }
 
+// FF-0101: Use from bleib in this chat with a chat in front and its composer empty. The worker asked the chat to fill and
+// waited inside its queue; the chat's own fill request queued behind it, and nothing answered again: the toolbar popup
+// opened at zero size and chats got nothing.
+async function firefoxPopupFill(t, driver, extension) {
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?popupFill'));
+  await bleibReady(chat);
+  await chat.bringToFront();
+  const run = async script => {
+    const { value } = await driver.call('WebDriver:ExecuteAsyncScript', { scriptTimeout: 30_000, args: [chat.url()], script:
+      `const done = arguments[arguments.length - 1]; (async href => { ${script} })(arguments[0]).then(done, error => done({ error: String(error) }));` });
+    return value;
+  };
+  const { value: home } = await driver.call('WebDriver:GetWindowHandle');
+  const { handle } = await driver.call('WebDriver:NewWindow', { type: 'window' }).then(value => value.value ?? value);
+  await driver.call('WebDriver:SwitchToWindow', { handle, focus: false });
+  await driver.call('WebDriver:Navigate', { url: extension + '/popup.html' });
+  const result = await run(`
+    const ask = (action, limit) => Promise.race([new Promise(done => chrome.runtime.sendMessage({ action }, done)),
+      new Promise(done => setTimeout(() => done({ state: 'no answer in ' + limit + ' ms' }), limit))]);
+    const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+    await chrome.windows.update(tab.windowId, { focused: true });
+    await chrome.tabs.update(tab.id, { active: true });
+    const fill = await ask('popup-chat-fill', 8000);
+    const status = await ask('setup-status', 4000);
+    const fillTabs = (await chrome.tabs.query({})).filter(item => (item.url ?? '').includes('/fill.html#'));
+    await Promise.all(fillTabs.map(item => chrome.tabs.remove(item.id)));
+    return { fill: fill?.state, status: status?.state, fillTabs: fillTabs.length };`);
+  await driver.call('WebDriver:CloseWindow');
+  await driver.call('WebDriver:SwitchToWindow', { handle: home, focus: false });
+  assert.deepEqual(result, { fill: 'opened', status: 'ready', fillTabs: 1 }, 'Firefox Use from bleib in this chat left the worker stuck');
+  // The toolbar popup over the chat, pressed in the browser's own toolbar, has its full size.
+  await driver.call('Marionette:SetContext', { value: 'chrome' });
+  let sizes;
+  try {
+    const { value } = await driver.call('WebDriver:ExecuteAsyncScript', { scriptTimeout: 30_000, args: [], script: `
+      const done = arguments[arguments.length - 1];
+      (async () => {
+        const win = Services.wm.getMostRecentWindow('navigator:browser');
+        const id = 'bleib_bleib_dev-browser-action';
+        try { win.CustomizableUI.addWidgetToArea(id, win.CustomizableUI.AREA_NAVBAR); } catch {}
+        const node = win.CustomizableUI.getWidget(id)?.forWindow(win)?.node;
+        (node?.querySelector('.unified-extensions-item-action-button') ?? node)?.click();
+        const measure = () => [...win.document.querySelectorAll('browser[webextension-view-type="popup"]')].map(item => {
+          const box = item.getBoundingClientRect();
+          return { width: Math.round(box.width), height: Math.round(box.height) };
+        });
+        for (let waited = 0; waited < 5000 && !measure().some(box => box.height > 40); waited += 100) await new Promise(next => setTimeout(next, 100));
+        const sizes = measure();
+        for (const panel of win.document.querySelectorAll('panel')) if (panel.state === 'open') panel.hidePopup();
+        return sizes;
+      })().then(done, error => done([{ error: String(error) }]));` });
+    sizes = value;
+  } finally { await driver.call('Marionette:SetContext', { value: 'content' }); }
+  assert.ok(sizes.length === 1 && sizes[0].height > 40 && sizes[0].width > 200, 'Firefox toolbar popup size: ' + JSON.stringify(sizes));
+  await chat.close();
+  // Chats still get bleib afterwards: a request in a chat shows the Add card.
+  const later = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1&afterPopupFill'));
+  await bleibReady(later);
+  await later.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a flight');
+  await addAction(later, t).waitFor();
+  await later.close();
+  console.log('Firefox passed Use from bleib in this chat from the popup: the fill window opened, the worker kept answering, ' +
+    `the toolbar popup measured ${sizes[0].width}x${sizes[0].height}, and a later chat showed Add.`);
+}
+
 async function firefoxFixtures() {
   const t = labels['en-US'];
   const before = scans;
@@ -2661,6 +2771,7 @@ async function firefoxFixtures() {
     assert.match(receipt.head, /^[a-f0-9]{64}$/u);
     await chat.close();
     await captured.close();
+    await firefoxPopupFill(t, loaded.driver, `${switchFixture.protocol}//${switchFixture.host}`);
     if (selected !== 'firefox-private') {
       await checkEverydayReceipts(async (site, query) => {
         const page = await pageAt(url(fixturePaths[site].chat + query));
@@ -2750,6 +2861,7 @@ try {
     }
     const popup = await pageAt(base + '/popup.html');
     await popup.getByRole('button', { name: t.open }).waitFor();
+    await stalledPopup(t);
     assert.equal(await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).count(), 0,
       'the access row remains in the popup');
     for (const site of Object.keys(fixturePaths)) {
