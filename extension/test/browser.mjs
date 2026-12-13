@@ -1339,7 +1339,14 @@ async function memoryGuideFlow(t, site, width, color, locale, authorize = author
   await page.waitForFunction(count => {
     const controls = [...document.querySelectorAll('[role="switch"]')];
     return controls.length === count && controls.every(control => control.getAttribute('aria-checked') === 'false');
-  }, memorySwitchLabels[site].length, { timeout: 15_000 });
+  }, memorySwitchLabels[site].length, { timeout: 15_000 }).catch(async error => {
+    const state = await page.evaluate(() => ({
+      visibility: document.visibilityState,
+      attached: Boolean(document.querySelector('html > div[popover]')),
+      switches: [...document.querySelectorAll('[role="switch"]')].map(control => control.getAttribute('aria-checked')),
+    }));
+    throw new Error(`${site} switch at ${width}px in ${color}: ${JSON.stringify(state)}`, { cause: error });
+  });
   assert.deepEqual(await page.getByRole('switch').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))),
     memorySwitchLabels[site].map(() => 'false'), `bleib switched off every ${name} memory switch`);
   if (site === 'claude') {

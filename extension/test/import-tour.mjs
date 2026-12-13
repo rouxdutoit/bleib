@@ -448,6 +448,7 @@ async function importRun(page, locale) {
   assert.ok(entries.every(item => !/asthma|hiking|Wanderweg/iu.test(item.title)));
   assert.equal(await sheet.locator('input:checked').count(), 0);
   assert.deepEqual(await memoryChoices(page), {});
+  assert.equal(await sheet.getByRole('checkbox', { name: t('I have asthma.', 'Ich habe Asthma.') }).count(), 1);
   await capture(page, locale, 'ap-combined-reveal');
   await off.click();
   await waitFor(async () => {
@@ -598,6 +599,7 @@ async function questions(page, locale) {
   await byName(sheet, t('Short', 'Kurz')).click();
   await waitFor(async () => (await command(page, { action: 'memory-index' })).value.items.some(item =>
     item.title === t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')), 'pill saved immediately');
+  await sheet.locator('.category-pill[aria-pressed=true]').first().waitFor();
   await capture(page, locale, 'ap-questions');
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'detached' });
@@ -1365,14 +1367,20 @@ async function importEdges(owner) {
     for (const name of brands) await sheet.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);
     const label = byName(sheet, 'Continue');
     mockModes.set(site, mode);
-    const [first] = await Promise.all([context.waitForEvent('page'), label.click()]);
+    const opened = [];
+    const track = tab => opened.push(tab);
+    context.on('page', track);
+    try { await label.click(); await waitFor(() => opened.length >= (mode === 'occupied' ? 2 : 1), 'open the import tab'); }
+    finally { context.off('page', track); }
+    const [first, fresh] = opened;
 
     if (mode === 'signed-out' || mode === 'temporary') {
       await waitFor(() => first.isClosed(), 'automatic skip for ' + mode, 15_000);
       await sheet.waitFor({ state: 'detached' });
       await capture(owner, 'en-US', 'ap-' + mode);
     } else {
-      const ai = mode === 'occupied' ? await context.waitForEvent('page') : first;
+      const ai = fresh ?? first;
+      await ai.waitForURL(origin + fixturePaths[site].chat);
       await waitFor(async () => await scriptSends(ai) === 1, 'one prompt in a regular chat');
       await byName(owner.getByRole('dialog'), 'Skip This AI').click();
       await waitFor(() => ai.isClosed(), 'close the import tab');
@@ -1382,6 +1390,7 @@ async function importEdges(owner) {
         await first.close();
       }
     }
+    await owner.waitForFunction(async () => !(await chrome.storage.session.get('importTourV1')).importTourV1);
     mockModes.delete(site);
     flows++;
   }

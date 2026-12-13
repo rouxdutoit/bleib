@@ -2189,6 +2189,9 @@ dialog > .card > .sheet-actions { flex: none; }
 .setup-actions > .primary:last-child { margin-inline-start: auto; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
+  /* Leave room for the destructive reset label when the wallet is missing. */
+  .setup-flow .restore-form .setup-actions { flex-wrap: wrap; }
+  .setup-flow .restore-form .setup-actions > .primary { min-inline-size: auto; }
 }
 /* At phone width a setup page grows with its content and the window scrolls, with no small scroller inside the panel. */
 @media (max-width: 400px) {
@@ -2991,6 +2994,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   inline-size: min(100%, var(--proof-width)); justify-self: center; justify-items: stretch;
 }
 .memory-list-body .empty-state[role=region] > h2 { color: var(--label); }
+.memory-list-body .empty-state[role=region] .import-privacy { text-align: start; }
 .memory-list-body .empty-state[role=region] > .actions { justify-content: end; }
 .memory-list-body .empty-state > button { justify-self: center; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }

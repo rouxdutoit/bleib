@@ -204,7 +204,7 @@ function chooseOnboardingFeedback(mode, locale) {
     assert.equal(await byName(step, de ? 'Nicht jetzt' : 'Not Now').count(), 0);
     assert.equal(await savedFeedback(owner), undefined);
     await shot(owner, `feedback-onboarding-${locale}-${mode}`);
-    await chooseChatFeedback(owner, mode);
+    if (mode !== 'default' && mode !== 'logo') await chooseChatFeedback(owner, mode);
   };
 }
 
@@ -1518,13 +1518,13 @@ const checks = {
   'claude-receipts': { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food'],
     ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: claudeReceipts },
   'claude-keys': { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkClaudeKeys },
-  'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
+  'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('default', 'en-US'),
     memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
   'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }),
     run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
   'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
     run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
-  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US') }), run: checkFeedbackMotion },
+  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('default', 'en-US') }), run: checkFeedbackMotion },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },

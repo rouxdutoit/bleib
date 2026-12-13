@@ -70,6 +70,7 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
     if (decision) return decision === 'keep' ? [] : [{ index: row.index, replace: decision === 'use' }];
     return ticks.get(row.index)?.checked ? [{ index: row.index }] : [];
   });
+  const pending = new Map<RevealItem, string>();
   const items: RevealItem[] = rows.map(row => {
     const { category, group } = placed(row.content, row.kind, row.index, row.pastQuestion);
     const item: RevealItem = { content: row.content, group, category, sensitive: row.sensitive };
@@ -110,7 +111,11 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
     notes.push(...origin(row.content), ...(why ? [secondaryLine(why)] : []));
     const extra = notes.length ? element('div', '', 'import-review-extra') : undefined;
     extra?.append(...notes);
-    return { ...item, control: label, extra, counted: options.arrived || leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
+    const choice = { ...item, control: label, extra, counted: options.arrived || leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
+    if (options.arrived && !heldBack(row) && !row.choiceNeeded) {
+      pending.set(choice, JSON.stringify([row.content, row.kind, row.sensitive, row.metadata, group]));
+    }
+    return choice;
   });
   for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: !options.added?.includes(item.index),
     control: pastTick(item.content) });
@@ -163,7 +168,7 @@ async function prepare(view: OwnerView, output: () => HTMLElement, options: Sour
     return { secrets: out.filter(row => row.secret).length, instructions: out.filter(row => !row.secret).length,
       first: out.length ? ticks.get(out[0]!.index) : undefined };
   };
-  return { items, held, settle, unreadSection: unread.section,
+  return { items, pending, held, settle, unreadSection: unread.section,
     fixed: () => unread.added().map(content => ({ content, sensitive: false, ...placed(content, 'preferences', options.facts.length) })) };
 }
 
@@ -183,14 +188,25 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     for (const part of parts) if (!await part.settle()) return false;
     return true;
   };
-  // Show matching saved facts once. A pending decision belongs to its own provider and keeps its source.
+  // Identical rows need only one choice. Keep distinct conflicts, reasons for holding and hints separate.
   const items: RevealItem[] = [];
   const saved = new Map<string, RevealItem>();
+  const pending = new Map<string, { names: string[]; label: HTMLElement }>();
   for (const [index, part] of parts.entries()) {
     for (const item of part.items) {
       if (inputs.length > 1 && item.counted) {
         const extra = item.extra ??= element('div', '', 'import-review-extra');
-        extra.prepend(secondaryLine(inputs[index]!.name));
+        const name = inputs[index]!.name;
+        const key = part.pending.get(item);
+        const same = key && pending.get(key);
+        if (same) {
+          same.names.push(name);
+          same.label.textContent = new Intl.ListFormat(view.language).format(same.names);
+          continue;
+        }
+        const label = secondaryLine(name);
+        if (key) pending.set(key, { names: [name], label });
+        extra.prepend(label);
       }
       if (!item.counted && inputs.length > 1) {
         const previous = saved.get(item.content);

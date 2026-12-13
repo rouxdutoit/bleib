@@ -338,7 +338,7 @@ function dataSheet(view: OwnerView, selected: Site[]) {
   }, view.language === 'de' ? 'Fertig' : 'Done');
 }
 
-// The run's next sheet in this window: the next reveal, or the summary.
+// Return to the combined review, progress or the wallet.
 function carryOnTo(value: unknown) {
   if (value === 'next-reveal') location.hash = 'import-reply';
   else if (value === 'import-done' || value === 'import-run') location.hash = value;

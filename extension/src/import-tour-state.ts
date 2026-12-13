@@ -382,12 +382,12 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     await session.set({ [tourKey]: { ...tour, switched: { site: tour.site, outcome } } });
     return reply('owner_ok');
   }
-  // The guide's Not Now or Done, where bleib couldn't switch it off itself: the next reveal, in the bleib window.
+  // The person finished a manual step. Continue only with the remaining providers from the approved list.
   if (action === 'tour-continue' && isMemorySettings(at) && tour.stage === 'settings') {
     await recordMemoryChoice(tour.site, message.off === true ? 'off' : message.off === false ? 'done' : 'later');
     return nextSwitch(tour);
   }
-  // Practice is done: the person's tabs come back and the bleib window, where the summary waits, comes forward.
+  // Return from an existing practice session to the wallet.
   if (action === 'tour-skip' && ['example', 'practice'].includes(tour.stage)) {
     await session.remove(tourKey);
     await giveBackTabs(tour);
@@ -528,7 +528,7 @@ const withStep = (tour: Tour, change: Partial<TourStep>): Tour =>
   ({ ...tour, steps: tour.steps?.map(item => item.site === tour.site ? { ...item, ...change } : item) });
 
 // The next AI chosen at Start, asked in its own tab (the person's open one, or a new one), so no stop sits between AIs.
-// With every AI asked, the reveals follow in the bleib window.
+// One review follows the last answer.
 async function nextRead(tour: Tour, inOwner = false): Promise<Reply> {
   const [site, ...queue] = tour.queue ?? [];
   if (!site) return nextReveal(tour, inOwner);
