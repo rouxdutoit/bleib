@@ -1296,7 +1296,9 @@ async function p4({ owner, context, base }) {
       await chrome.storage.local.set({ vaultRecovery: { ...vaultRecovery, ready: true } });
     });
     await popup.reload();
-    await popup.locator('.popup-status').filter({ hasText: /\S/u }).waitFor();
+    // A settled popup no longer has a status line. Check the import command and the worker's protection decision.
+    await byName(popup, 'Bring Your Memories').waitFor();
+    assert.equal(await popup.evaluate(async () => (await chrome.runtime.sendMessage({ action: 'needs-protection' })).state), 'quiet');
     assert.equal(await line.count(), 0);
   } finally { await popup.close(); }
   results.push('FR-D1 Setup Check warns for a missing kit, the popup shows one line, and the library stays quiet');
