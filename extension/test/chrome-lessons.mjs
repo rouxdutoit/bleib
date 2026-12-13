@@ -850,14 +850,16 @@ async function lockedChatSaves({ owner, call, worker }, browser) {
   await bleibReady(paused);
   await paused.getByRole('textbox', { name: 'Message' }).pressSequentially(blocked);
   await paused.locator('#provider-send').click();
-  await waitFor(async () => (await queued()).count === 1, 'save before withdrawal');
-  await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-withdraw' }));
-  assert.equal((await queued()).count, 0);
+  await waitFor(async () => (await queued()).count === 1, 'save before the pause');
+  // Access is granted at install and paused per AI. A fact sealed before the pause never reaches the wallet.
+  await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'provider-remove', site: 'chatgpt' }));
   await paused.close();
-  await giveChatAccess(owner);
   assert.equal((await command({ action: 'unlock', passphrase: phrase })).state, 'owner_ok');
+  await waitFor(async () => !(await queued()).count, 'unlock did not drop the paused save');
   assert.equal((await entries()).some(entry => entry.title === blocked), false);
-  results.push('Locked chat: hybrid saves survive worker shutdown, private details await Review, withdrawal clears the queue');
+  await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'provider-resume', site: 'chatgpt' }));
+  await giveChatAccess(owner);
+  results.push('Locked chat: hybrid saves survive worker shutdown, private details await Review, a paused AI drops its queue');
 }
 
 // Lock: each Lock Automatically span moves the idle deadline, Never immediately seals the key so bleib opens after a

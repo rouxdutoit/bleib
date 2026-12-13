@@ -36,13 +36,7 @@ const en = {
   setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
   storage_full: 'Your bleib is out of space.',
-  consentTitle: 'Allow bleib to read your drafts?',
-  consentRead: 'bleib reads your drafts on chatgpt.com, claude.ai, and gemini.google.com to save preferences and find useful details to share.',
-  consentLocal: 'bleib processes the text it reads on this device. bleib reads nothing on these pages until you choose Allow.',
-  consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
-  consentAllow: 'Allow bleib to Read Drafts',
-  consentWithdraw: 'Stop Reading My Drafts',
-  consent_required: 'bleib can’t read drafts yet.', allowAccess: 'Allow Access',
+  consent_required: 'bleib can’t read drafts yet.',
   locked: 'Unlock your bleib and try again.',
   lockedChat: 'bleib is locked.', unlock: 'Unlock',
 
@@ -108,13 +102,7 @@ const de: typeof en = {
   setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
   storage_lost: 'Öffne dein bleib, um deine Erinnerungen aus einer Sicherung wiederherzustellen.',
   storage_full: 'Dein bleib hat keinen freien Speicher mehr.',
-  consentTitle: 'Darf bleib deine Entwürfe lesen?',
-  consentRead: 'bleib liest deine Entwürfe auf chatgpt.com, claude.ai und gemini.google.com, um Vorlieben zu speichern und passende Angaben zum Teilen zu finden.',
-  consentLocal: 'bleib verarbeitet den gelesenen Text auf diesem Gerät. Erst wenn du zustimmst, liest bleib etwas auf diesen Seiten.',
-  consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
-  consentAllow: 'Lesen von Entwürfen erlauben',
-  consentWithdraw: 'Meine Entwürfe nicht mehr lesen',
-  consent_required: 'bleib darf noch keine Entwürfe lesen.', allowAccess: 'Zugriff erlauben',
+  consent_required: 'bleib darf noch keine Entwürfe lesen.',
   locked: 'Entsperre dein bleib und versuch es noch einmal.',
   lockedChat: 'bleib ist gesperrt.', unlock: 'Entsperren',
 
@@ -172,7 +160,6 @@ export async function loadLanguage() {
 
 // A status that names a place carries the one button that goes there, never only directions.
 export function statusPlace(state: string): { label: string; action: string; values?: Record<string, unknown> } | undefined {
-  if (state === 'consent_required') return { label: copy.allowAccess, action: 'open-place', values: { place: 'chatAccess' } };
   if (state === 'denied') return { label: copy.access, action: 'open-place', values: { place: 'ais' } };
   // The popup's weekly line: memories waiting open Review, what AIs saw opens the receipts in Activity.
   if (state === 'review_waiting') return { label: copy.review, action: 'open-place', values: { place: 'review' } };

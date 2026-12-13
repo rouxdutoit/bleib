@@ -262,7 +262,11 @@ export class VaultOwner {
         await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
         const backup = restoreData(message.backup, message.kit);
         try {
-          await this.vault.setup(passphraseAccess(phrase(message.passphrase)), backup);
+          if (message.key) {
+            const { key, prf } = await registeredPasskey(message);
+            try { await this.vault.setup(passkeyAccess(key, prf), backup); }
+            finally { prf.fill(0); }
+          } else await this.vault.setup(passphraseAccess(phrase(message.passphrase)), backup);
         } catch (error) {
           if (error instanceof UserError && ['passphrase_length', 'passphrase_too_long', 'storage_full', 'vault_exists', 'wallet_format'].includes(error.message)) throw error;
           throw new UserError('restore_failed');

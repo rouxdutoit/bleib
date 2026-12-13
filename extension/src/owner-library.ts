@@ -13,7 +13,7 @@ import { plusGlyph } from './ui/icons';
 import { backControl, emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
-import { exportReminder, importPicker } from './owner-import-tour';
+import { emptyImport, exportReminder } from './owner-import-tour';
 import { kindChoiceLabel, kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
@@ -101,9 +101,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   newButton.setAttribute('aria-keyshortcuts', 'Meta+N Control+N');
   search.control.setAttribute('aria-keyshortcuts', 'Meta+F Control+F');
   const order = element('div');
-  // Chat access is taught by the top library tip; other nudges are one line of status.
-  const access = options.nudge?.key === 'provider-access' ? options.nudge : undefined;
-  const nudge = localNudge(view, access ? undefined : options.nudge);
+  const nudge = localNudge(view, options.nudge);
   const tips = element('div', '', 'library-tip');
   const duplicates = nudgeRow(t('Duplicate memories', 'Doppelte Erinnerungen'), button(t('Review', 'Prüfen'), options.review, true));
   duplicates.hidden = true;
@@ -219,7 +217,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       // once every AI is in, Add a Memory is the one thing left.
       else if (!entries.length && !desktop && !everyAIImported(localStorage, sites)) {
         const add = button(t('Add a Memory', 'Erinnerung hinzufügen'), compose);
-        placeholder.append(actions(add, button(t('Bring Your Memories', 'Erinnerungen mitnehmen'), () => importPicker(view), true)));
+        emptyImport(view, placeholder, add);
       } else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
       else placeholder.append(button(t('Clear Filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
       listBody.append(placeholder);
@@ -374,7 +372,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     }
     rerender();
     if (id) await select(id, reveal);
-    // One band above the list: the chat-access tip outranks everything, then duplicates, then any other tip, then a nudge.
+    // One band above the list: duplicates, then any other tip, then a nudge.
     const titles = entries.map(item => cleanFact(item.title));
     let repeats = false;
     if (new Set(titles).size !== titles.length) {
@@ -402,18 +400,17 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   // One tip at a time, chosen by the rules in tip-catalog.ts. The empty state already teaches adding.
   async function libraryTip(band = false) {
     if (desktop || !stage.isConnected) return;
-    // Without chat access bleib does nothing in the AIs, so that tip outranks every other one, even when empty.
-    if (!entries.length && !access) return;
+    if (!entries.length) return;
     await options.tipsAfter;
     if (!stage.isConnected) return;
     const contents = tipContents(language, {
-      'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
+      protect: options.protect, answers: () => askQuestions(view, true),
       'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
       'connect-app': () => { location.hash = 'ais'; },
     }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
     const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
       // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
-      'chat-access': Boolean(access), protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
+      protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
       answers: !band && entries.length > 0,
       // Try it in a chat retires once bleib has added something in a chat.
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,

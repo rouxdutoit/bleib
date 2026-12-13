@@ -188,7 +188,6 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
     await setup(owner);
     const options = await context.newPage();
     await options.goto(base + '/fixture-options.html');
-    await options.getByRole('button', { name: 'Allow bleib to Read Drafts' }).click();
     await options.getByText('Your bleib is ready.').waitFor();
     await options.close();
     await owner.goto(base + '/owner.html#settings/suggestions');

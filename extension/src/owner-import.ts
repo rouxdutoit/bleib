@@ -45,14 +45,19 @@ function revealFooter(view: OwnerView, shell: HTMLDialogElement, site: Site): [H
   return [notNow, switchOff];
 }
 
-export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided = false) {
+export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided = false, downloaded = false) {
   const { copy } = view;
   dialog(view, copy.importExport, shell => {
     const provider = select(sites.map(site => [site, providers[site].name]), selected);
     const instructions = element('div', '', 'stack');
     const site = () => provider.value as Site;
     const output = alert();
-    const file = filePicker(copy.exportFile, '.zip,.json,.html', () => { output.textContent = ''; }, guided
+    const file = filePicker(copy.exportFile, '.zip,.json,.html', () => {
+      output.textContent = '';
+      if (downloaded && file.file) void processFile().then(async reply => {
+        if (view.report(reply, output)) await revealFile(reply);
+      });
+    }, guided
       ? view.language === 'de' ? 'Du kannst die Datei auch hierher ziehen.' : 'You can also drop the file here.'
       : undefined);
     const finish = element('div', '', 'stack');
@@ -74,7 +79,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
     };
     provider.addEventListener('change', refresh);
     refresh();
-    const importFile = doneAction(view, copy.reviewFile, copy.fileReviewed, async () => {
+    const processFile = async () => {
       const chosen = file.file;
       if (!chosen) {
         setLines(output, copy.chooseExport);
@@ -124,7 +129,8 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       } finally {
         provider.disabled = file.choose.disabled = false;
       }
-    }, output, async reply => {
+    };
+    const revealFile = async (reply: Awaited<ReturnType<typeof processFile>>) => {
       if (guided) await ownerMessage({ action: 'tour-export-dismiss', site: site() });
       void recordImported(providers[site()].name);
       libraryChanged();
@@ -175,7 +181,8 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       finish.append(confirmation, review, guide);
       notice.focus();
       if (summary.sensitive) await importReview(view, summary.id, review);
-    });
+    };
+    const importFile = downloaded ? undefined : doneAction(view, copy.reviewFile, copy.fileReviewed, processFile, output, revealFile);
     // Undoing the import leaves the sheet finished, saying so.
     const undone = () => {
       const notice = notification(copy.importUndone);
@@ -185,7 +192,10 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       notice.focus();
     };
     const form = element('div', '', 'stack');
-    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root);
+    if (!downloaded) form.append(field(copy.from, provider), instructions);
+    else form.append(element('p', view.language === 'de' ? `Wähle den Export von ${providers[selected].name}, um Erinnerungen zu importieren.`
+      : `Choose your ${providers[selected].name} export to import memories.`));
+    form.append(element('p', copy.exportLocal), file.root);
     return { body: [form, output, finish], primary: importFile };
   }, copy.cancel);
 }

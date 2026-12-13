@@ -8,7 +8,7 @@ import { WalletCore } from '../../wallet/src/wallet-core';
 import { openPicker } from './browser-picker';
 import { BrowserStore, passkeyAccess, type WrapAccess } from './vault-store';
 import { queueCapture, replayCapture, type CaptureSource } from './locked-chat-saves';
-import { readRoot, removeCapture, vaultPersistence, type VaultRoot } from './vault-db';
+import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
 import { unwrap, type Wrappers } from './vault-crypto';
 import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
@@ -382,13 +382,6 @@ export class BrowserVault {
     return typeof count === 'number' && (await wallet.entries()).length <= count;
   }
 
-  async protectionAfterImport() {
-    const marker = await this.recovery();
-    if (!marker || marker.ready && marker.backupAt) return false;
-    const wallet = await this.ready();
-    return Boolean(wallet && !await this.protectionDeferred(wallet));
-  }
-
   // Whether the Protect offer is due on this surface. `record` marks it offered; the window asks without it and records
   // only once its tip is actually on screen, so an offer the person never saw is never used up.
   async protectionNotice(surface: 'owner' | 'popup' | 'chat', record = true) {
@@ -450,14 +443,6 @@ export class BrowserVault {
       if (this.active !== session || !this.activeNow()) return false;
       return apply(item, item.note);
     });
-  }
-
-  async renewConsent() {
-    await removeCapture('all');
-    const marker = await this.recovery();
-    if (marker) await this.saveRecovery({ ...marker, consentScope: crypto.randomUUID() });
-    const wallet = await this.ready();
-    if (wallet) await wallet.withdrawBrowserConsent(() => {});
   }
 
   private async siteCredential(site: Site, recipient?: string, container?: string) {

@@ -6,7 +6,7 @@ import { ComposerReleases } from './composer-release';
 import { appConnectionsKey } from './mcp-command';
 import { McpBridge } from './mcp-bridge';
 import { clearRestoredDraft, dismissRestoredDraft, restoredDraftKey, restoredOffer } from './restored-draft';
-import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
+import { draftExceptions } from './draft-exceptions';
 import { learningDraftLimit } from '../../wallet/src/rule-learning';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
 import { browserCommand } from '../../wallet/src/browser-memory';
@@ -17,7 +17,7 @@ import { relevance } from '../../wallet/src/local-memory';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
-import { grantSite, injectAfterUpdate, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
+import { resumeSite, injectAfterUpdate, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
 import { passkeyOriginPermission } from './passkey-rp';
 import { syncSiteMarker } from './site-marker-registration';
 import { destination, providers, sites, sites as sitesList, type Site } from './providers';
@@ -848,17 +848,6 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
     sensitive || ownerOnly ? { id, kind, private: true } : { id, title }) };
 }
 
-const popupSiteKey = 'popupSiteRequest';
-type PendingSiteRequest = { site: Site; expires: number };
-async function openRequestedSite(site: Site) {
-  const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
-  if (pending?.site !== site || pending.expires <= Date.now()) return reply('changed');
-  if (!await grantSite(site)) return reply('consent_required');
-  await memoryStorage.remove(popupSiteKey);
-  await chrome.tabs.create({ url: providers[site].origin + providers[site].chat });
-  return reply('opened');
-}
-
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
     case 'setup-status': {
@@ -907,20 +896,6 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
         { frameId: 0 }).catch(() => undefined) as { ok?: boolean } | undefined;
       return reply(response?.ok ? (fill ? 'opened' : 'undone') : 'changed');
     }
-    case 'provider-prepare': {
-      const site = message.site as Site;
-      if (options || !sites.includes(site)) return reply('denied');
-      await memoryStorage.set({ [popupSiteKey]: { site, expires: Date.now() + 2 * 60_000 } });
-      return reply('ready');
-    }
-    case 'provider-finish':
-      return !options && sites.includes(message.site as Site) ? openRequestedSite(message.site as Site) : reply('denied');
-    case 'provider-open': {
-      const site = message.site as Site;
-      if (!sites.includes(site) || await providerTextAccess(site) !== 'allowed') return reply('consent_required');
-      await chrome.tabs.create({ url: providers[site].origin + providers[site].chat });
-      return reply('opened');
-    }
     case 'enable':
       if (!options || !sites.includes(message.site as Site)) return reply('invalid');
       await policyArea.set({ [`muted:${message.site}`]: message.enabled !== true });
@@ -957,9 +932,6 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     await vault.deferProtection();
     return reply('owner_ok');
   }
-  if (ownerTab && message.action === 'protection-after-import') {
-    return reply(await vault.protectionAfterImport() ? 'tip' : 'quiet');
-  }
   // The window asks whether Protect is due without using it up, and says when its tip actually showed.
   if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
     const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
@@ -972,42 +944,19 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         !await vault.ready()) return reply('owner_locked');
-    return handleTour(message, sender, ownerTab, panel, () => vault.unlockDeadline());
+    return handleTour(message, sender, ownerTab, panel, vault);
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
   if (ownerTab && message.action === 'memory-switch-off' && sites.includes(message.site as Site)) return switchOffFromOwner(message.site as Site, sender.tab?.windowId);
   if ((ownerTab || panel && !options) && message.action === 'open-report') return openReport(message.sites, 'chat');
-  if ((panel || ownerTab) && message.action === 'consent-accept') {
+  if ((panel || ownerTab) && message.action === 'provider-resume' && sites.includes(message.site as Site)) {
     const site = message.site as Site;
-    // Switching an AI's chat access on also reconnects it where the person had disconnected it.
-    if (sites.includes(site)) return reply(await grantSite(site) && await reconnectSite(site) ? 'consent_granted' : 'consent_required');
-    // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
-    if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
-      await syncProviderScripts(true);
-      return reply('consent_granted');
-    }
-    return reply('invalid');
+    return reply(await resumeSite(site) && await reconnectSite(site) ? 'updated' : 'denied');
   }
   if ((options || ownerTab) && message.action === 'provider-remove' && sites.includes(message.site as Site)) {
-    // Off gives the site back to the browser. A host the browser keeps granted (a policy or a test build) is muted, so
-    // switching a site off always takes bleib out of it; switching it on again clears both.
-    const origins = [sitePattern(message.site as Site)];
-    await chrome.permissions.remove({ origins }).catch(() => false);
     await policyArea.set({ [`muted:${message.site}`]: true });
-    await syncProviderScripts();
     return reply('updated');
-  }
-  if ((options || ownerTab) && message.action === 'consent-withdraw') {
-    tickets.clear();
-    const draftKeys = Object.keys(await memoryStorage.get()).filter(key => key.startsWith('restored-draft:'));
-    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey, ...draftKeys]);
-    await syncProviderScripts(false);
-    await vault.renewConsent();
-    return reply('consent_required');
-  }
-  if ((panel || ownerTab) && message.action === 'consent-status') {
-    return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
   if ((ownerTab || panel && !options) && message.action === 'vault-activity') return reply(await vault.touch() ? 'ready' : 'locked');
   if (panel && !options && message.action === 'lock-now') {
@@ -1125,10 +1074,6 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
   const owns = page === chrome.runtime.getURL('owner.html') && sender.tab?.id !== undefined;
   const options = Boolean(FIXTURE_ORIGIN) && page === chrome.runtime.getURL('fixture-options.html');
   if ((owns || options) && message.action === 'provider-remove') invalidateReleases();
-  if ((owns || options) && message.action === 'consent-withdraw') {
-    invalidateReleases();
-    return policyArea.remove('providerTextConsentV1');
-  }
   if (options && message.action === 'enable' && message.enabled !== true && sites.includes(message.site as Site)) {
     invalidateReleases();
     return policyArea.set({ [`muted:${message.site}`]: true });
@@ -1150,21 +1095,14 @@ async function recordSignIn(site: Site, href: string, account: boolean, recognis
   if (seen[site] !== now) await chrome.storage.session.set({ [signedInKey]: { ...seen, [site]: now } });
 }
 
-// Revoke optional provider access and verify erasure before the owner window returns to Create.
+// Suspend provider scripts and verify erasure before the owner window returns to Create.
 async function eraseEverything() {
   await storage.set({ [erasePendingKey]: true });
   tickets.clear();
   invalidateReleases();
   await vault.lock();
   mcp.stop();
-  await syncProviderScripts(false);
-  const optionalOrigins = chrome.runtime.getManifest().optional_host_permissions ?? [];
-  const origins = [...new Set(sites.map(sitePattern))].filter(origin => optionalOrigins.includes(origin));
-  if (origins.length) {
-    await chrome.permissions.remove({ origins });
-    const granted = (await chrome.permissions.getAll()).origins ?? [];
-    if (origins.some(origin => granted.includes(origin))) throw new Error('Chat access remains.');
-  }
+  await syncProviderScripts();
   await chrome.alarms?.clearAll();
   await chrome.storage.session.clear();
   const keys = Object.keys(await storage.get()).filter(key => key !== erasePendingKey);
@@ -1178,6 +1116,7 @@ async function eraseEverything() {
       Object.keys(await storage.get()).some(key => key !== erasePendingKey)) throw new Error('Browser data remains.');
   vault.forgetSettings();
   await storage.remove(erasePendingKey);
+  await syncProviderScripts();
 }
 
 async function eraseDatabases() {
@@ -1302,7 +1241,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   // After an update, open AI tabs get the new version instead of going silent.
-  void restoreProviderScripts().then(() => reason === 'update' ? injectAfterUpdate() : undefined)
+  void restoreProviderScripts().then(() => injectAfterUpdate())
     .catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
@@ -1345,11 +1284,11 @@ function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, 
   const keys = Object.keys(changes);
   return area === 'session' ? keys.includes('vaultUnlock')
     : area === 'local' && keys.some(key => key === askPreferencesKey || key.startsWith('muted:') ||
-      ['providerTextConsentV1', 'providerPermissionsChanged'].includes(key));
+      key === 'providerPermissionsChanged');
 }
-// The worker owns Chat Access consent, the pauses and the ask's exclusions from its first start,
+// The worker owns the pauses and the ask's exclusions from its first start,
 // and puts their storage.local mirror back whenever anything else rewrites it.
-void erasePending().then(pending => pending ? undefined : adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', ...sites.map(site => `muted:${site}`)])).catch(() => {});
+void erasePending().then(pending => pending ? undefined : adoptMirrored(['askPreferencesV1', ...sites.map(site => `muted:${site}`)])).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local') void erasePending().then(pending => pending ? undefined : restoreMirror(changes)).catch(() => {});
   if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
@@ -1392,8 +1331,6 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
   if (permissions?.includes('nativeMessaging')) void mcp.start().catch(() => {});
   if (!sites.some(site => origins?.includes(sitePattern(site)))) return;
   queue = queue.then(async () => {
-    const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
-    if (pending && sites.includes(pending.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);
     await providerPermissionsChanged();
   }).catch(() => {});
 });

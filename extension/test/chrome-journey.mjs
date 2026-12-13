@@ -199,53 +199,12 @@ function chooseOnboardingFeedback(mode, locale) {
     const de = locale === 'de-DE';
     const words = de ? feedbackWords.de : feedbackWords.en;
     const step = owner.getByRole('region', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories', exact: true });
-    await byName(step, words.opener).waitFor();
-    assert.equal(await step.getByRole('radio').count(), 0, 'the import page contains inline notification choices');
-    assert.equal(await owner.getByRole('dialog', { name: words.dialog, exact: true }).count(), 0, 'notification choices opened automatically');
-    assert.equal(await savedFeedback(owner), undefined, 'onboarding wrote a preference before any choice');
-    if (mode === 'quiet') {
-      await shot(owner, `feedback-onboarding-${locale}-${mode}`);
-      return;
-    }
-
-    const { opener, dialog } = await openFeedbackPreview(owner, words, step);
-    assert.equal(await dialog.getByRole('radio').count(), 3);
-    const draft = await checkFeedbackPreview(dialog, words, 'logo');
-    await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
-    await checkFeedbackPreview(dialog, words, 'quiet');
-    await shot(owner, `feedback-preview-${locale}-quiet`);
-    await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
-    await owner.keyboard.press('ArrowRight');
-    assert.deepEqual(await checkFeedbackPreview(dialog, words, 'logo'), draft, 'switching to Icon shifted or edited the draft');
-    await shot(owner, `feedback-preview-${locale}-logo`);
-    await owner.keyboard.press('ArrowRight');
-    assert.deepEqual(await checkFeedbackPreview(dialog, words, 'full'), draft, 'switching to Details shifted or edited the draft');
-    await shot(owner, `feedback-preview-${locale}-full`);
-
-    const viewport = owner.viewportSize();
-    await owner.setViewportSize({ width: 360, height: 640 });
-    const panel = await dialog.boundingBox();
-    assert.ok(panel && panel.x >= 0 && panel.x + panel.width <= 360, 'the preview is clipped in a narrow window');
-    await checkFeedbackPreview(dialog, words, 'full');
-    const audit = await new AxeBuilder({ page: owner }).include('dialog[open]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-    assert.deepEqual(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], 'notification preview accessibility');
-    await shot(owner, `feedback-preview-${locale}-narrow`);
-    await owner.setViewportSize(viewport);
-
-    assert.equal(await savedFeedback(owner), undefined, 'previewing a mode changed the preference');
-    await owner.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    await waitFor(() => opener.evaluate(button => button === document.activeElement), 'the preview did not restore focus');
-    assert.equal(await savedFeedback(owner), undefined, 'Escape saved a preview choice');
-
-    await opener.dblclick();
-    await checkFeedbackPreview(dialog, words, 'logo');
-    assert.equal(await dialog.count(), 1, 'repeated activation opened more than one preview');
-    await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
-    await byName(dialog, words.done).click();
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await savedFeedback(owner), mode === 'logo' ? undefined : mode, 'Done did not save the selected notification mode');
-    results.push(`${locale}: the optional preview shows three visuals, keeps the sample draft, and Escape discards the choice`);
+    await step.waitFor();
+    assert.equal(await byName(step, words.opener).count(), 0);
+    assert.equal(await byName(step, de ? 'Nicht jetzt' : 'Not Now').count(), 0);
+    assert.equal(await savedFeedback(owner), undefined);
+    await shot(owner, `feedback-onboarding-${locale}-${mode}`);
+    if (mode !== 'default' && mode !== 'logo') await chooseChatFeedback(owner, mode);
   };
 }
 
@@ -479,7 +438,7 @@ const receiptList = reply => Array.isArray(reply.value) ? reply.value : reply.va
 // A P0-1: a memory saved somewhere else shows in an open bleib window without a reload.
 async function a1(session) {
   const { owner, context, base } = session;
-  await owner.getByText('Your memories will appear here.', { exact: true }).waitFor();
+  await owner.locator('.empty-state .import-tiles').waitFor();
   const other = await context.newPage();
   await other.goto(base + '/owner.html');
   await other.locator('.owner-nav').waitFor();
@@ -492,11 +451,29 @@ async function a1(session) {
 }
 
 // A P0-2 and P0-3, and P0-1 on the way back: the import tour from Bring Your Memories to the first Add and its Undo.
+async function arrivalExport({ owner, base, call }) {
+  await owner.evaluate(() => chrome.storage.local.set({ waitingExportsV1: { chatgpt: { requestedAt: Date.now(), arrived: true } } }));
+  await owner.goto(base + '/owner.html#download-chatgpt');
+  const dialog = owner.getByRole('dialog');
+  const file = dialog.locator('input[type=file]');
+  await file.waitFor({ state: 'attached' });
+  assert.equal(await byName(dialog, 'Import Memories').count(), 0);
+  await shot(owner, 'download-arrived');
+  await file.setInputFiles({ name: 'memories.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ memories: ['I like tea.', 'I have asthma.'] })) });
+  await dialog.locator('.reveal-figure').waitFor();
+  const entries = (await call({ action: 'memory-index' })).value.items;
+  assert.deepEqual(entries.map(row => row.title), ['I like tea.']);
+  assert.equal(await owner.evaluate(async () => (await chrome.storage.local.get('waitingExportsV1')).waitingExportsV1?.chatgpt), undefined);
+  await shot(owner, 'download-reveal');
+  results.push('A downloaded provider file imports on selection without a second submit');
+}
+
 async function a2(session) {
   const { owner, context } = session;
   const answer = { format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: ['My name is Sam.', 'I work as a product designer.'], preferences: ['I prefer short answers.'],
-    memories: ['I am vegetarian.', 'I have asthma.', 'I live in Berlin.'] };
+    memories: ['I am vegetarian.', 'I have asthma.', 'I live in Berlin.', 'I have two children.', 'I have asked about hiking routes.'] };
   // LOOPFIX 6: one AI here; the whole run (every AI asked before any reveal) is the import tour's own suite.
   for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
   const opened = context.waitForEvent('page');
@@ -510,51 +487,22 @@ async function a2(session) {
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify(answer));
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
   await reveal.waitFor({ timeout: 10_000 });
-  // P0-3: everything is kept by default, ticked in the reveal itself; the health detail is kept as Private, not dropped.
-  const facts = [...answer.about, ...answer.preferences, ...answer.memories];
-  for (const fact of facts) assert.equal(await reveal.getByRole('checkbox', { name: fact, exact: true }).isChecked(), true, `A P0-3: "${fact}" is ticked`);
-  const asthma = reveal.locator('.import-reveal-row').filter({ hasText: 'I have asthma.' });
-  assert.match(await asthma.innerText(), /Private/u, 'A P0-3: the health detail is marked Private');
-  for (const fact of ['I work as a product designer.', 'I live in Berlin.']) {
-    assert.doesNotMatch(await reveal.locator('.import-reveal-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
-  }
-  // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
-  assert.equal(await reveal.locator('.reveal-figure').textContent(), '6');
-  assert.equal(await reveal.locator('.sheet-accessible-description').textContent(), '5 memories, 1 preference');
-  // Loop 5 security P1-1: opening the reveal saves nothing; the person's choice does.
-  await delay(3000);
-  assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
-  for (const fact of facts) assert.equal(await rows(owner).filter({ hasText: fact }).count(), 0, `loop 5 security P1-1: "${fact}" was saved before the person chose`);
+  const saved = (await session.call({ action: 'memory-index' })).value.items.map(item => item.title);
+  assert.ok(saved.includes('I am vegetarian.') && saved.includes('I live in Berlin.'), 'safe memories saved before the footer');
+  assert.ok(!saved.includes('I have asthma.'), 'health still requires a tap');
+  assert.ok(!saved.includes('I have two children.'), 'family still requires a tap');
+  assert.ok(!saved.includes('I have asked about hiking routes.'), 'past questions wait for a choice');
+  const asthma = reveal.getByRole('checkbox', { name: 'I have asthma.' });
+  assert.equal(await asthma.isChecked(), false);
+  await shot(owner, 'import-arrival');
+  await asthma.check();
   await byName(reveal, 'Switch Off ChatGPT’s Memory').click();
-  // bleib switched ChatGPT's memory off itself after the tap, in ChatGPT's tab, and the reveal says so (LOOPFIX 6 finding 10).
-  await reveal.locator('.setup-success').filter({ hasText: 'ChatGPT’s memory is off.' }).waitFor({ timeout: 10_000 });
-  // Loop 3 P1-1: behind the summary, the library is full, not empty.
-  const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
-  await summary.waitFor({ timeout: 10_000 });
-  await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: bleib looks empty after Switch Off', 5000);
-  assert.equal(await owner.getByText('Your memories will appear here.', { exact: true }).count(), 0);
-  results.push('loop 5 security P1-1 the reveal saves nothing until Switch Off; the library is full behind the summary');
-  await byName(summary, 'Try It in ChatGPT').click();
-  await ai.bringToFront();
-  const practiceDraft = await ai.getByRole('textbox', { name: 'Message' }).innerText();
-  await byName(ai, 'Add').click();
-  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-  await ai.locator('.chat-tells .pill-remove').first().click();
-  await waitFor(async () => await ai.getByRole('textbox', { name: 'Message' }).innerText() === practiceDraft, 'Undo did not restore the practice draft');
-  await delay(5000);
-  assert.equal(ai.isClosed(), false, 'Undo ended practice automatically');
-  assert.equal(await ai.locator('.chat-tells .pill-remove').count(), 0);
-  results.push('A P0-3 import keeps every fact by default and keeps the health detail Private; job and city stay everyday');
-  results.push('A P0-2 Undo restores the practice draft and Done stays in bleib');
-  await owner.bringToFront();
-  await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
-  results.push('A P0-1 the library shows the imported memories on return, without a reload');
-  await byName(summary, 'Done').click();
-  await waitFor(() => ai.isClosed(), 'the practice tab was not given back', 10_000);
-  await summary.waitFor({ state: 'detached' });
-  results.push('LOOPFIX 6 bleib sends its own prompt, reads the answer, switches memory off in view on the AI’s settings page, and gives the tab back');
+  await waitFor(() => ai.isClosed(), 'switch-off did not return the tab', 15000);
+  assert.equal(await owner.evaluate(async () => (await chrome.storage.local.get('importTourChoicesV1')).importTourChoicesV1?.chatgpt), 'off');
+  await rows(owner).filter({ hasText: 'I have asthma.' }).waitFor();
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
+  results.push('A2 saves on arrival, keeps health opt-in and returns after a verified switch-off');
 }
-
 
 // LOOPFIX 8 P0-2, the real-site steps: an import run, then Lock, Forgot Passphrase?, Erase bleib and Start Over, then Create.
 // Erase leaves nothing of the old bleib anywhere bleib keeps things: the window's localStorage and sessionStorage (the
@@ -572,9 +520,9 @@ async function e1(session) {
     about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.', 'I have asthma.'] }));
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
   await reveal.waitFor({ timeout: 10_000 });
-  await byName(reveal, 'Leave ChatGPT’s Memory On').click();
-  const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
-  await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor({ timeout: 10_000 });
+  await owner.keyboard.press('Escape');
+  await reveal.waitFor({ state: 'detached' });
+  await rows(owner).filter({ hasText: 'I am vegetarian.' }).waitFor();
   const kept = () => owner.evaluate(async () => {
     const names = (await indexedDB.databases()).map(item => item.name);
     const filled = [];
@@ -594,8 +542,6 @@ async function e1(session) {
   const before = await kept();
   assert.ok(before.local.some(key => /import/iu.test(key)), 'the import left nothing in the window to erase: ' + JSON.stringify(before));
   assert.ok(before.scripts.length, 'Chat Access registered no scripts to erase');
-  await byName(summary, 'Done').click();
-  await summary.waitFor({ state: 'detached' });
   await owner.locator('.memory-choice').filter({ hasText: 'I am vegetarian.' }).click();
   const selected = await owner.evaluate(() => sessionStorage.getItem('bleib-selected-memory'));
   assert.ok(selected, 'the first owner has a selected memory');
@@ -613,7 +559,7 @@ async function e1(session) {
   await byName(owner.getByRole('alertdialog', { name: 'Erase bleib and start over?', exact: true }), 'Erase bleib and Start Over').click();
   await byName(owner, 'Continue with Passkey').waitFor({ timeout: 15_000 });
   const after = await kept();
-  assert.deepEqual(after, { local: [], session: [], storageLocal: [], storageSession: [], databases: [], scripts: [] },
+  assert.deepEqual(after, { local: [], session: [], storageLocal: [], storageSession: [], databases: [], scripts: ['bleib-providers'] },
     'Erase bleib and Start Over left something behind: ' + JSON.stringify(after));
   assert.equal(owner.url(), base + '/owner.html', 'the bleib window did not open again on Create');
   await dormant.send('Emulation.setScriptExecutionDisabled', { value: false });
@@ -631,10 +577,9 @@ async function e1(session) {
   const bring = owner.getByRole('region', { name: 'Bring your memories' });
   await bring.waitFor({ timeout: 20_000 });
   assert.doesNotMatch(await owner.locator('main').innerText(), /kept|Your memories are in your bleib/u, 'the new bleib shows the old run');
-  await byName(bring, 'Not Now').click();
-  await owner.getByText('Your memories will appear here.', { exact: true }).waitFor({ timeout: 10_000 });
+  assert.equal(await byName(bring, 'Not Now').count(), 0);
   await second.reload();
-  await second.getByText('Your memories will appear here.', { exact: true }).waitFor({ timeout: 10_000 });
+  await second.locator('.empty-state .import-tiles').waitFor({ timeout: 10_000 });
   assert.equal(await second.evaluate(() => sessionStorage.getItem('bleib-selected-memory')), null, 'recreating bleib revived the other owner’s selection');
   assert.equal(await second.locator('.memory-choice').count(), 0, 'the other owner revived erased memories');
   await dormant.detach();
@@ -648,11 +593,12 @@ async function e2({ owner, context, call }) {
   await ai.goto(origin + fixturePaths.chatgpt.chat + '?owned-original');
   const open = async () => {
     await owner.bringToFront();
-    await byName(owner, 'Bring Your Memories').click();
+    await owner.evaluate(() => { location.hash = 'bring'; });
+    await owner.locator('dialog.import-checklist-dialog').waitFor();
   };
   await open();
-  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
-  await byName(owner, 'Continue').click();
+  for (const name of ['Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).uncheck();
+  await byName(owner.locator('dialog[open]'), 'Continue').click();
   await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
   const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
   await byName(sheet, 'Close').click();
@@ -663,33 +609,31 @@ async function e2({ owner, context, call }) {
   await byName(sheet, 'Close').waitFor();
   assert.equal(await byName(ai, 'Skip This AI').count(), 0);
   await byName(sheet, 'Skip This AI').click();
-  await byName(sheet, 'Done').waitFor();
+  await sheet.waitFor({ state: 'detached' });
   await ai.waitForURL(/owned-original/u);
   await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer short answers.'], memories: [] }));
   await delay(1200);
-  assert.equal((await run()).stage, 'done', 'a late reply reopened a skipped AI');
+  assert.equal(await run(), undefined, 'a late reply reopened a skipped AI');
   assert.equal(await owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true }).count(), 0);
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a skipped reply saved memories');
-  await byName(sheet, 'Done').click();
-  await sheet.waitFor({ state: 'detached' });
   await open();
-  await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).waitFor({ timeout: 5000 });
-  assert.equal(await run(), undefined, 'Done left the previous run active');
-  for (const name of ['ChatGPT', 'Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
-  await byName(owner, 'Continue').click();
+  await owner.locator('dialog[open]').getByRole('checkbox', { name: 'ChatGPT', exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await run(), undefined, 'Returning to the wallet left the previous run active');
+  for (const name of ['ChatGPT', 'Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
+  await byName(owner.locator('dialog[open]'), 'Continue').click();
   await waitFor(async () => (await run())?.stage === 'sent', 'the person could not start another import');
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0);
-  results.push('Close preserves an unanswered run; Skip ignores late replies, and Done allows a fresh import');
+  results.push('Close preserves an unanswered run. Skip ignores late replies and allows a fresh import.');
 }
 
 // The deadline itself emits no storage event: the owner clock must retire the last Reading frame and offer a retry.
 async function e3({ owner, context, base, call }) {
   await owner.clock.install();
   await owner.goto(base + '/owner.html#bring');
-  for (const name of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name, exact: true }).uncheck();
+  for (const name of ['Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).uncheck();
   const opened = context.waitForEvent('page');
-  await byName(owner, 'Continue').click();
+  await byName(owner.locator('dialog[open]'), 'Continue').click();
   const ai = await opened;
   await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
   const sheet = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
@@ -894,22 +838,24 @@ async function c3({ owner, context, base }) {
   results.push('C P0-3 Chat Access stays in Settings; no control opens the legacy options page');
 }
 
-// C P1-13 (loop 1 P1-11): Chat Access is a settings pane, as System Settings' Bluetooth: one main switch, then one switch
-// per AI with a footer. No info card, no extra headings, no push buttons, and the list lives only here.
+// Each AI has an independent preference. Neither direction calls a browser permission API.
 async function c13({ owner, base }) {
   await owner.goto(base + '/owner.html#settings/chatAccess');
   const pane = owner.locator('[data-settings-pane="chatAccess"]');
-  const main = pane.getByRole('switch', { name: 'Chat access', exact: true });
-  await main.waitFor();
+  await owner.evaluate(() => {
+    window.hostRequests = [];
+    for (const action of ['request', 'remove']) chrome.permissions[action] = async query => {
+      window.hostRequests.push(query);
+      return false;
+    };
+  });
   const site = name => pane.getByRole('switch', { name, exact: true });
   await waitFor(async () => await site('ChatGPT').count() === 1, 'C P1-13: the pane has no per-site switches');
   assert.equal(await pane.getByRole('button').count(), 0, 'C P1-13: the pane still has push buttons');
-  assert.equal(await pane.getByRole('switch').count(), 4, 'C P1-13: one main switch and one per AI');
+  assert.equal(await pane.getByRole('switch').count(), 3, 'one switch per AI');
   assert.equal(await pane.locator('.group-heading').count(), 0, 'C P1-13: the pane repeats headings');
-  const text = await pane.innerText();
-  assert.equal(text.match(/chat access/giu)?.length, 1, 'C P1-13: “Chat access” repeats in the pane: ' + text);
-  assert.doesNotMatch(text, /\bOn\b|Remove Access/u, 'C P1-13: rows still say On next to a Remove Access button');
-  await pane.getByText('Let bleib check your drafts in these AIs on this device.', { exact: true }).waitFor();
+  await pane.getByText('bleib checks your drafts on this device for the AIs you turn on.', { exact: true }).waitFor();
+  await shot(owner, 'chat-access');
   for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await site(name).isChecked(), true, `C P1-13: ${name} starts off`);
   const access = () => owner.evaluate(async () => {
     const muted = (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true;
@@ -921,44 +867,15 @@ async function c13({ owner, base }) {
   await delay(300);
   assert.equal(await site('ChatGPT').isChecked(), false, 'C P1-13: the ChatGPT switch springs back on');
   assert.equal(await site('Claude').isChecked(), true, 'C P1-13: switching ChatGPT off changed Claude');
-  // On asks the browser from the same click. Headless Chrome has no prompt to answer, so stand in for a person who allows it.
-  await owner.evaluate(() => {
-    const request = chrome.permissions.request.bind(chrome.permissions);
-    window.siteRequests = [];
-    chrome.permissions.request = async query => {
-      window.siteRequests.push({ origins: query.origins, gesture: navigator.userActivation.isActive });
-      chrome.permissions.request = request;
-      return true;
-    };
-  });
   await site('ChatGPT').click();
-  const requests = await waitFor(() => owner.evaluate(() => window.siteRequests.length && window.siteRequests), 'C P1-13: switching ChatGPT on never asks the browser');
-  assert.equal(requests[0].gesture, true, 'C P1-13: the site request runs outside the click');
-  assert.deepEqual(requests[0].origins, ['http://127.0.0.1/*'], 'C P1-13: the request names another site');
-  await waitFor(async () => await access() === 'on' && await site('ChatGPT').isChecked(), 'C P1-13: switching ChatGPT on does not turn it on');
-  // The main switch turns chat access off everywhere, and back on with the sites that kept their permission.
-  await main.click();
-  await waitFor(async () => await owner.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0),
-    'C P1-13: the main switch leaves the chat script registered');
-  await waitFor(async () => !await main.isChecked() && !await main.isDisabled(), 'C P1-13: the main switch does not turn off');
-  // The switch confirms itself (founder rule, 28 Nov): no line appears under it.
-  assert.equal(await pane.locator('.secondary').count(), 0, 'switching chat access off inserted text');
-  await waitFor(async () => !await site('Claude').isChecked(), 'C P1-13: with chat access off, a site still reads on');
-  await main.click();
-  await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');
-  // With chat access off, switching one AI on turns chat access back on for it, in one step.
-  await main.click();
-  await waitFor(async () => !await main.isChecked() && !await main.isDisabled() && !await site('Gemini').isChecked(),
-    'C P1-13: chat access and Gemini do not turn off');
-  await owner.evaluate(() => { chrome.permissions.request = async () => true; });
-  await site('Gemini').click();
-  await waitFor(async () => await main.isChecked() && await site('Gemini').isChecked(), 'C P1-13: switching an AI on leaves chat access off');
+  await waitFor(async () => await access() === 'on' && await site('ChatGPT').isChecked(), 'ChatGPT did not resume');
+  assert.deepEqual(await owner.evaluate(() => window.hostRequests), []);
   // The per-site list lives only here, not again in AIs and Tools.
   await owner.goto(base + '/owner.html#settings/ais');
   await owner.locator('[data-settings-pane="ais"] .grouped-list').first().waitFor();
   assert.equal(await owner.locator('[data-settings-pane="ais"] [data-chat-access], [data-settings-pane="ais"] [data-chat-access-sites]').count(), 0,
     'C P1-13: AIs and Tools repeats the per-site list');
-  results.push('C P1-13 Chat Access is one main switch and one switch per AI with a footer; on asks the browser from the click, off gives the site back');
+  results.push('Chat access changes one AI without a browser prompt');
 }
 
 // Loop 1 P2-12: each Switch Off Memory row carries one control, Check in {AI}, which opens that AI's Memory setting.
@@ -1393,9 +1310,6 @@ async function p4({ owner, context, base }) {
     await delay(1500);
     return read();
   };
-  // Chat access not given yet, as on the review's day 1: its tip outranks the rest and holds the band.
-  const consent = await owner.evaluate(async () => (await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1);
-  await setPolicyKeys(owner, { providerTextConsentV1: undefined });
   const day1 = await visit();
   assert.equal(day1.offered, day1.protect > 0, `P1-4: day 1 recorded the offer ${day1.offered ? 'without' : 'with'} its tip on screen (${day1.showing})`);
   // A day later: the tips' clock and the offer's mark move back, a new generation so no open tab merges them back.
@@ -1417,12 +1331,10 @@ async function p4({ owner, context, base }) {
   await owner.evaluate(async () => {
     const { vaultRecovery: recovery } = await chrome.storage.local.get('vaultRecovery');
     for (const key of ['protectionNotice', 'protectionContextShown', 'protectionPopup']) delete recovery[key];
-    // Chat access back, so the popup shows its commands rather than the consent screen.
     const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
     tips.closed = [...new Set([...tips.closed, 'protect'])];
     await chrome.storage.local.set({ vaultRecovery: recovery, bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
   });
-  await setPolicyKeys(owner, { providerTextConsentV1: consent });
   const popup = await context.newPage();
   await popup.goto(base + '/popup.html');
   // The popup has asked and settled its tip once its weekly line is written, the last thing it does.
@@ -1606,18 +1518,19 @@ const checks = {
   'claude-receipts': { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food'],
     ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: claudeReceipts },
   'claude-keys': { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkClaudeKeys },
-  'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US'),
+  'feedback': { setup: () => ({ beforeImport: chooseOnboardingFeedback('default', 'en-US'),
     memories: [['I prefer aisle seats.', 'preferences', 'travel']] }), run: checkChatFeedback },
   'feedback-logo': { setup: () => ({ beforeImport: chooseOnboardingFeedback('logo', 'en-US') }),
     run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
   'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
     run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
-  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('quiet', 'en-US') }), run: checkFeedbackMotion },
+  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('default', 'en-US') }), run: checkFeedbackMotion },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },
   a8: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: a8 },
   a1: { setup: () => ({}), run: a1 },
+  arrivalExport: { setup: () => ({}), run: arrivalExport },
   a2: { setup: () => ({ skip: false }), run: a2 },
   e1: { setup: () => ({ skip: false }), run: e1 },
   e2: { setup: () => ({}), run: e2 },

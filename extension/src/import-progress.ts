@@ -5,25 +5,15 @@ import { autoReadReply, providers, type Site } from './providers';
 
 // The run as the background keeps it in session storage (import-tour-state.ts): which AI bleib is on, at which stage,
 // and what each AI answered so far.
-type LiveStep = { site: Site; count?: number; empty?: boolean; unread?: boolean; skipped?: boolean };
+type LiveStep = { site: Site; count?: number; saved?: number; signedOut?: boolean; empty?: boolean; unread?: boolean; skipped?: boolean };
 export type LiveRun = { site: Site; stage: string; steps?: LiveStep[]; since?: number; heard?: boolean; expires?: number; interruption?: ImportInterruption };
 export type EmptyState = 'on' | 'off' | 'unknown';
 // What a row of Bring your memories says (findings 1, 6): `account` asks for the AI's own account line instead (before
-// anything runs), `done` draws the tick, and `stalled` says that this AI's step didn't start.
-export type RowState = { text?: string; done?: boolean; account?: boolean; stalled?: boolean };
+// anything runs), `done` draws the tick.
+export type RowState = { text?: string; done?: boolean; account?: boolean };
 
-// A step that hasn't started 10 s after it began has stalled: the sheet says so, with Try Again.
-const stallAfter = 10_000;
-export const stalled = (run: LiveRun | undefined, now: number) =>
-  Boolean(run && !importInterruption(run, now) && run.stage === 'draft' && !run.heard && run.since !== undefined && now - run.since >= stallAfter);
 export const running = (run: LiveRun | undefined, now: number) =>
   Boolean(run && (run.expires === undefined || run.expires > now) && !run.interruption && ['draft', 'occupied', 'waiting', 'sent', 'checking'].includes(run.stage));
-
-export function occupiedDraftLine(language: 'en' | 'de', site: Site) {
-  const name = providers[site].name;
-  return language === 'de' ? `Sende oder lösche deine ungesendete Nachricht in ${name}, damit bleib gleich danach fragen kann.`
-    : `Send or clear your unsent message in ${name} so bleib can ask right after.`;
-}
 
 export function copyAnswerLine(language: 'en' | 'de', site: Site) {
   const name = providers[site].name;
@@ -43,9 +33,8 @@ export function importStatus(language: 'en' | 'de', run: LiveRun | undefined, no
     case 'ask-again': return { notice: t(`bleib couldn’t read a complete answer in ${name}.`, `bleib konnte in ${name} keine vollständige Antwort lesen.`),
       action: t('Ask Again', 'Noch einmal fragen') };
   }
-  if (run.stage === 'occupied') return { notice: occupiedDraftLine(language, run.site) };
   if (!autoReadReply[run.site] && ['sent', 'review'].includes(run.stage)) return { notice: copyAnswerLine(language, run.site) };
-  return run.stage === 'waiting' ? { notice: t(`Press Send in ${name}, then come back here.`, `Drück in ${name} auf Senden und komm dann hierher zurück.`) } : {};
+  return run.stage === 'waiting' ? { notice: t(`Press Send in ${name}.`, `Drück in ${name} auf Senden.`) } : {};
 }
 
 // One row, from the checklist (what is saved), the live run (what is happening) and what bleib saw of the AI's own
@@ -67,11 +56,11 @@ export function rowState(language: 'en' | 'de', site: Site, checklist: Checklist
     return { text: t('Waiting for you to copy', 'Wartet darauf, dass du kopierst') };
   }
   if (step?.unread) return { text: live ? t('Paste the answer in bleib', 'Antwort in bleib einfügen') : t('Couldn’t read the answer', 'Antwort nicht lesbar') };
+  if (step?.signedOut) return { text: t('Not signed in', 'Nicht angemeldet') };
   if (step?.skipped || !checklist.selected.includes(site) || !live && checklist.skipped.includes(site)) return { text: t('Not used', 'Nicht genutzt') };
-  if (live?.site === site && live.stage === 'occupied') return {};
   if (live?.site === site && live.stage === 'waiting') return { text: t('Waiting for Send', 'Wartet auf Senden') };
   if (live?.site === site && live.stage !== 'draft') return { text: t('Reading…', 'Wird gelesen …') };
-  if (live?.site === site) return stalled(live, now) ? { text: t('Didn’t start', 'Nicht gestartet'), stalled: true } : { text: t('Opening…', 'Wird geöffnet …') };
+  if (live?.site === site) return { text: t('Opening…', 'Wird geöffnet …') };
   if (step && live) return { text: t('Waiting', 'Wartet') };
   return { account: true };
 }

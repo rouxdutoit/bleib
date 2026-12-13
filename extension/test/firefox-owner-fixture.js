@@ -52,9 +52,8 @@
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
     check(['Choose a passphrase', 'Create your bleib'].includes(heading()), 'First-run offers an available unlock method');
     await scan();
-    // bleib.dev is granted at install for passkeys, and its installation marker is the only script before consent.
     const scripts = await chrome.scripting.getRegisteredContentScripts();
-    check(scripts.every(script => script.id === 'bleib-installation-marker'), 'Chat scripts need prior consent');
+    check(scripts.some(script => script.id === 'bleib-providers'), 'Chat scripts registered at install');
     check((await browser.permissions.getAll()).origins.includes('https://bleib.dev/*'), 'Passkey site access is granted at install');
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
@@ -104,7 +103,7 @@
     }
     // The first provider fixture sends a fact while locked. Wait for the durable write before unlocking.
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock before the first chat');
-    // This temporary test add-on has a synthetic provider-consent surface, separate from the store options route.
+    // This temporary test add-on has a fixture settings surface, separate from the store options route.
     await chrome.tabs.create({ url: chrome.runtime.getURL('fixture-options.html') });
     result.ready = true;
     report();

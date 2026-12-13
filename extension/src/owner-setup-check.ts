@@ -5,7 +5,6 @@ import { send } from './messages';
 import { reportCopy } from './page-report';
 import type { OwnerView } from './owner-controls';
 import { protectWallet } from './owner-protection';
-import { requestSite } from './provider-consent';
 import { providers, type Site } from './providers';
 import type { SetupRow } from './setup-check';
 import { button } from './ui/elements';
@@ -41,7 +40,6 @@ function names(sites: readonly Site[] | undefined, language: 'en' | 'de') {
 // secondary line, so a title never states what isn't true ("Recovery kit · Not saved yet", loop 2 P2-9).
 function title(row: SetupRow, t: T) {
   switch (row.id) {
-    case 'ai-access': return t('AI access', 'KI-Zugriff');
     case 'page-recognised': return t('Chat pages', 'Chatseiten');
     case 'recovery-kit': return t('Recovery kit', 'Wiederherstellungspaket');
     case 'backup-recent': return t('Backup', 'Sicherung');
@@ -53,7 +51,6 @@ function title(row: SetupRow, t: T) {
 function detail(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, t: T) {
   const ok = row.state === 'ok';
   switch (row.id) {
-    case 'ai-access': return t('No AI is allowed yet.', 'Noch ist keine KI erlaubt.');
     case 'page-recognised': return ok ? t('Recognised', 'Erkannt')
       : t(`bleib couldn’t find the message box in ${names(row.sites, view.language)}.`,
         `bleib hat das Eingabefeld in ${names(row.sites, view.language)} nicht gefunden.`);
@@ -74,24 +71,10 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
   const fix = row.state === 'suggest' ? t('Set Up…', 'Einrichten …') : t('Fix…', 'Beheben …');
   const done = () => view.reload();
   switch (row.fix) {
-    case 'allow-ai': {
-      const site = row.site;
-      if (!site) return button(fix, () => open('chatAccess'));
-      // The permission prompt needs the click itself, so it is requested before anything else is awaited.
-      return button(fix, async () => {
-        if (await requestSite(site)) await send({ action: 'consent-accept', site });
-        await done();
-      });
-    }
     // Reconnect is the fix itself, named as the AIs list names it.
     case 'reconnect-ai': return button(t('Reconnect', 'Erneut verbinden'), async () => {
-      const result = await send({ action: 'consent-accept', site: row.site });
-      if (result.state === 'consent_granted') await done();
-      else view.report(result);
-    });
-    case 'resume-ai': return button(fix, async () => {
-      const result = await send({ action: 'consent-accept', site: row.site });
-      if (result.state === 'consent_granted') await done();
+      const result = await send({ action: 'provider-resume', site: row.site });
+      if (result.state === 'updated') await done();
       else view.report(result);
     });
     // A report anyone can email, copied on the device, never a GitHub page.

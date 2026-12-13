@@ -1,7 +1,7 @@
 // Real-site P0 (0.9.11): after a run of three AIs the bleib window showed the empty library, no reveal, and the answer
 // was gone. The run handed the answer to the window once and cleared it; a save made elsewhere while the window was in
 // the background drew the window again as it came forward, between the route and the reveal, and the reveal was lost.
-// It also checks the run's end: Done on the summary after Try It ends the run (it brought the practice forward again).
+// One answer to the combined reveal returns directly to the library.
 // node test/chrome-import-redraw.mjs. Real Chrome, offline fixtures on BLEIB_REDRAW_PORT.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -17,7 +17,6 @@ const port = Number(process.env.BLEIB_REDRAW_PORT ?? Number(process.env.BLEIB_PO
 const origin = `http://127.0.0.1:${port}`;
 const suite = 'chrome-' + (port.toString(16) + '0000000000').slice(0, 12);
 const sites = ['chatgpt', 'claude', 'gemini'];
-const names = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
 
 // Each AI's chat, and its memory settings with switches that move when clicked; Claude's memory is already off.
 const server = createServer((request, response) => {
@@ -60,8 +59,6 @@ const answers = {
   claude: { about: [], preferences: [], memories: [] },
   gemini: { about: [], preferences: ['I prefer metric units.'], memories: ['I play the cello.', 'I live near the Elbe.'] },
 };
-const revealOf = (owner, site) => owner.getByRole('dialog', { name: `This is what ${names[site]} kept about you.`, exact: true });
-
 const browser = await brandedChrome('en-US', 'light', true);
 const { context } = browser;
 context.setDefaultTimeout(20_000);
@@ -99,21 +96,27 @@ try {
       }, { once: true }));
     }
     await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: site, language: 'en', ...answers[site] }, null, 2));
-    if (site !== 'claude') await ai.locator('aside .chat-card', { hasText: `${names[site]}’s answer is in bleib.` }).waitFor();
+    if (site !== 'claude') {
+      await owner.waitForFunction(async site => (await chrome.storage.session.get('importTourV1')).importTourV1?.steps
+        .some(step => step.site === site && step.saved > 0), site);
+      assert.equal(await ai.locator('aside .chat-card:visible').count(), 0, 'No page tell after an import');
+    }
   }
-  // The last AI is read: the first reveal is in the bleib window, with ChatGPT's whole answer.
-  const first = revealOf(owner, 'chatgpt');
+  // The combined review includes both the first large answer and the last answer.
+  const first = owner.locator('dialog.import-reveal');
   await first.waitFor({ timeout: 15_000 }).catch(async () => {
     throw new Error(`no reveal after the run: ${owner.url()}, ${await owner.locator('dialog[open]').count()} sheets open`);
   });
-  assert.match(await first.locator('.sheet-header').innerText(), /\b309\b/u, 'the reveal does not hold ChatGPT’s answer');
+  assert.ok(await first.locator('.import-reveal-row').count() >= 309);
+  for (const more of await first.locator('.reveal-more button').all()) await more.click();
+  await first.getByText('I play the cello.', { exact: true }).waitFor();
   // A reload while the reveal waits shows the same reveal again, never the paste step.
   await owner.reload();
   await first.waitFor({ timeout: 15_000 }).catch(async () => {
     throw new Error(`no reveal after a reload: ${(await owner.locator('dialog[open]').allInnerTexts()).join(' | ').slice(0, 200)}`);
   });
   assert.equal(await owner.locator('textarea.paste-field:visible').count(), 0, 'a reload fell back to the paste step');
-  // lf7 gate, failure B: a button always has a name. From here to the summary, every DOM change is looked at as it
+  // lf7 gate, failure B: a button always has a name. From here to the wallet, every DOM change is looked at as it
   // happens (a MutationObserver runs before the page's next task), so a sheet's primary that is nameless for one moment,
   // as the summary's was while it read the run, is caught every time, not only when axe happens to scan then. Each
   // name a sheet's primary shows is kept too, so the pending Switch Off is seen with its own.
@@ -139,32 +142,10 @@ try {
     new MutationObserver(look).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     look();
   });
-  // Deciding there moves the run on, and the answer is gone from the run.
-  await first.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
-  await revealOf(owner, 'gemini').waitFor();
-  const kept = await owner.evaluate(async () => (await chrome.storage.session.get('importTourV1')).importTourV1.steps.find(step => step.site === 'chatgpt'));
-  assert.equal(kept.answer, undefined, 'ChatGPT’s answer stayed in the run after the person decided');
-  // The summary: Try It brings the practice forward; back in bleib, Done ends the run there and then.
-  await revealOf(owner, 'gemini').getByRole('button', { name: 'Switch Off Gemini’s Memory', exact: true }).click();
-  const summary = owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
-  await summary.getByText('Your memories are in your bleib.', { exact: true }).waitFor();
-  await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).waitFor();
-  const { nameless, names: shownNames } = await owner.evaluate(() => ({ nameless: window.namelessButtons, names: window.primaryNames }));
-  assert.deepEqual(nameless, [], 'a button showed without a name between Switch Off and the summary');
-  // While Switch Off is pending, its button is dimmed and busy, and says what is happening.
-  for (const site of ['ChatGPT', 'Gemini']) {
-    const at = shownNames.findIndex(item => item.name === `Switch Off ${site}’s Memory`);
-    assert.ok(at >= 0, `the ${site} reveal's primary was never seen: ${JSON.stringify(shownNames)}`);
-    assert.deepEqual(shownNames[at + 1], { name: `Switching Off ${site}’s Memory…`, disabled: true, busy: true },
-      `${site}: the pending Switch Off has no name of its own: ${JSON.stringify(shownNames)}`);
-  }
-  assert.equal(shownNames.at(-1).name, 'Try It in Gemini', `the summary's primary: ${JSON.stringify(shownNames)}`);
-  await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).click();
-  await summary.getByRole('button', { name: 'Try It in Gemini', exact: true }).waitFor({ state: 'detached' });
-  await owner.bringToFront();
-  await summary.getByRole('button', { name: 'Done', exact: true }).click();
-  await summary.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => { throw new Error('Done after Try It did not close the summary'); });
-  assert.equal(await owner.evaluate(async () => (await chrome.storage.session.get('importTourV1')).importTourV1), undefined, 'Done left the run going');
+  await first.getByRole('button', { name: /Switch Off Memory in ChatGPT and Gemini/u }).click();
+  await owner.waitForFunction(async () => !(await chrome.storage.session.get('importTourV1')).importTourV1);
+  assert.deepEqual(await owner.evaluate(() => window.namelessButtons), []);
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
   console.log(JSON.stringify({ importRedraw: 'green' }));
 } finally {
   await browser.close();

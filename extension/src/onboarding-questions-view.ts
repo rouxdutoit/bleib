@@ -1,11 +1,9 @@
-import { actions, button, element, iconButton, submitButton } from './ui/elements';
-import { categoryPill, field, input, section, symbolPill } from './ui/forms';
-import { choice, customChoice, questionPlan, questions, type Answer, type AnswerGroup } from './onboarding-answers';
+import { actions, button, element, submitButton } from './ui/elements';
+import { alert, categoryPill, field, input, section, symbolPill } from './ui/forms';
+import { choice, customChoice, questionPlan, type Answer, type AnswerGroup } from './onboarding-answers';
 import { dialog, type OwnerView, type Page } from './owner-controls';
 import { ownerCall } from './owner-transport';
-import { closeGlyph, materialSymbol } from './ui/icons';
-import { listRows, rowContent, rowList, textPair } from './ui/layout';
-import { showGuidedReview } from './guided-import-view';
+import { libraryChanged, type ReviewRow } from './guided-import-view';
 
 async function priorAnswers() {
   const contents: string[] = [];
@@ -27,36 +25,73 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
   if (!contents || !view.stage.isConnected) return;
   const plan = questionPlan(contents, language, navigator.language);
   if (onlyGaps && !plan.pages.length) return;
-  dialog(view, t('Make Answers Feel More Like You', 'Mach die Antworten persönlicher'), shell => {
+  dialog(view, t('Make answers feel more like you', 'Mach die Antworten persönlicher'), shell => {
     const stage = element('div', '', 'stack');
-    const footer = actions();
-    if (!plan.pages.length) return [element('p', t('Your bleib already has these preferences.', 'Diese Vorlieben sind schon in deinem bleib.'))];
-    const selected = new Map<string, Answer>();
-    if (plan.initial) selected.set(plan.initial.id + ':' + plan.initial.group, plan.initial);
-    let index = 0;
-    let editing: { group: AnswerGroup; answer?: Answer } | undefined;
-    const key = (answer: Answer) => answer.id + ':' + answer.group;
-    const set = (group: AnswerGroup, answer: Answer) => {
-      if (!group.multiple) for (const row of selected.values()) if (row.group === group.id) selected.delete(key(row));
-      selected.set(key(answer), answer);
-    };
-    const selectedFor = (group: AnswerGroup) => [...selected.values()].filter(answer => answer.group === group.id);
-    const move = (to: number) => {
-      editing = undefined;
-      index = to;
-      render();
-      stage.querySelector<HTMLElement>('h3')?.focus();
-    };
+    const output = alert();
+    type Picked = { answer: Answer; id: string; replaced?: Picked };
+    const selected = new Map<string, Picked>();
+    let editing: AnswerGroup | undefined;
+    let pending = Promise.resolve();
+    let saving = false;
+    let dirty = false;
+    const key = (answer: Answer) => answer.group + ':' + answer.id;
+    shell.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    shell.addEventListener('close', () => { if (dirty) void view.reload(); }, { once: true });
+
+    function choose(group: AnswerGroup, answer: Answer) {
+      // Keep successive taps in order even when the previous wallet write is still in flight.
+      pending = pending.then(() => saveAnswer(group, answer), () => saveAnswer(group, answer));
+      return pending;
+    }
+
+    async function saveAnswer(group: AnswerGroup, answer: Answer) {
+      saving = true;
+      output.textContent = '';
+      try {
+        const previous = selected.get(key(answer)) ?? (!group.multiple
+          ? [...selected.values()].find(item => item.answer.group === group.id) : undefined);
+        if (previous && previous.answer.id === answer.id) {
+          if (!view.report(await ownerCall({ action: 'undo-import', id: previous.id }), output)) return;
+          selected.delete(key(previous.answer));
+          if (previous.replaced) selected.set(key(previous.replaced.answer), previous.replaced);
+        } else {
+          const facts = [answer.content];
+          const preview = await ownerCall({ action: 'guided-import-preview', facts });
+          if (!view.report(preview, output)) return;
+          const { revision, rows } = preview.value as { revision: string; rows: ReviewRow[] };
+          const row = rows[0];
+          if (!row || row.secret || row.steering || row.conflicts.some(text => text !== previous?.answer.content)) {
+            output.textContent = t('Choose a different answer.', 'Wähle eine andere Antwort.');
+            return;
+          }
+          // Replace only the preference picked in this sheet, never an intervening change from another window.
+          if (previous && !row.conflicts.length) {
+            output.textContent = t('Remove your previous choice first.', 'Entferne zuerst deine vorherige Auswahl.');
+            return;
+          }
+          const result = await ownerCall({ action: 'guided-import-save', provider: 'bleib', facts, revision,
+            selection: [{ index: 0, replace: Boolean(previous) }] });
+          if (!view.report(result, output)) return;
+          if (previous) selected.delete(key(previous.answer));
+          selected.set(key(answer), { answer, id: (result.value as { id: string }).id, replaced: previous });
+        }
+        dirty = true;
+        libraryChanged();
+        editing = undefined;
+        render();
+        [...stage.querySelectorAll<HTMLButtonElement>('.category-pill')].find(node => node.textContent === answer.label)?.focus();
+      } finally { saving = false; }
+    }
     const heading = (label: string) => {
       const node = element('h3', label);
       node.tabIndex = -1;
       return node;
     };
 
-    function editor(group: AnswerGroup, previous?: Answer, returnTo?: string) {
+    function editor(group: AnswerGroup, returnTo: string) {
       const edit = element('form', '', 'stack');
-      const value = input(previous?.label ?? '', 'text', 500);
-      const save = submitButton(t('Done', 'Fertig'));
+      const value = input('', 'text', 500);
+      const save = submitButton(t('Add', 'Hinzufügen'));
       const cancel = () => {
         editing = undefined;
         render();
@@ -72,45 +107,25 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
       edit.addEventListener('submit', event => {
         event.preventDefault();
         if (!event.isTrusted) return;
-        const answer = customChoice(group, value.value, previous?.id);
-        if (!answer) return;
-        if (previous) selected.delete(key(previous));
-        set(group, answer);
-        cancel();
+        const answer = customChoice(group, value.value);
+        if (answer) void choose(group, answer);
       });
       queueMicrotask(() => value.focus());
       return edit;
     }
 
-    function editActions(group: AnswerGroup, answer: Answer) {
-      const edit = iconButton(t(`Edit ${answer.label}`, `${answer.label} bearbeiten`), materialSymbol('edit'),
-        () => { editing = { group, answer }; render(); });
-      const remove = iconButton(t(`Remove ${answer.label}`, `${answer.label} entfernen`), closeGlyph(),
-        () => { selected.delete(key(answer)); editing = undefined; move(index); });
-      edit.classList.add('plain');
-      remove.classList.add('plain');
-      return [edit, remove];
-    }
-
     function groupView(group: AnswerGroup) {
       const pills = element('div', '', 'actions');
-      const choices = [...group.options.map(option => {
-        const answer = choice(group, option.id, language)!;
-        return selected.get(key(answer)) ?? answer;
-      }),
-        ...selectedFor(group).filter(answer => !group.options.some(option => option.id === answer.id))];
-      for (const answer of choices) {
-        const control = categoryPill(answer.label, undefined, selected.has(key(answer)), () => {
-          if (selected.has(key(answer))) selected.delete(key(answer));
-          else set(group, answer);
-          render();
-          [...stage.querySelectorAll<HTMLButtonElement>('.category-pill')].find(node => node.textContent === answer.label)?.focus();
-        });
-        pills.append(control);
+      const choices = group.options.map(option => choice(group, option.id, language)!);
+      if (plan.initial?.group === group.id && !choices.some(item => item.id === plan.initial?.id)) choices.push(plan.initial);
+      for (const { answer } of selected.values()) {
+        if (answer.group === group.id && !choices.some(item => item.id === answer.id)) choices.push(answer);
       }
+      for (const answer of choices) pills.append(categoryPill(answer.label, undefined, selected.has(key(answer)),
+        () => { void choose(group, answer); }));
       const custom = t('Something else…', 'Etwas anderes …');
-      pills.append(categoryPill(custom, undefined, editing?.group === group && !editing.answer, () => {
-        editing = { group }; render();
+      pills.append(categoryPill(custom, undefined, editing === group, () => {
+        editing = group; render();
       }));
       pills.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -122,60 +137,16 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
         controls[event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 : (offset + controls.length) % controls.length]?.focus();
       });
       return section(group.title[language], pills,
-        ...selectedFor(group).map(answer => actions(symbolPill(answer.label), ...editActions(group, answer))),
-        ...(editing?.group === group ? [editor(group, editing.answer, custom)] : []));
+        ...(editing === group ? [editor(group, custom)] : []));
     }
 
     function render() {
-      const page = plan.pages[index];
-      const back = button(t('Back', 'Zurück'), () => move(index - 1));
-      back.disabled = index === 0;
-      back.classList.add('plain');
-      if (page) {
-        const progress = questions.findIndex(question => question.id === page.id) + 1;
-        const skip = button(t('Skip', 'Überspringen'), () => {
-          for (const group of page.groups) for (const answer of selectedFor(group)) selected.delete(key(answer));
-          move(index + 1);
-        });
-        skip.classList.add('plain');
-        stage.replaceChildren(heading(page.title[language]), element('p', t(`${progress} of 5`, `${progress} von 5`), 'secondary'),
-          ...page.groups.map(groupView));
-        footer.replaceChildren(back, skip, button(t('Continue', 'Weiter'), () => move(index + 1), true));
-        return;
-      }
-      const summary = heading(t('Your answers', 'Deine Antworten'));
-      const parts = questions.flatMap(question => {
-        const rows = listRows();
-        rows.classList.add('text-rows');
-        for (const group of question.groups) for (const answer of selectedFor(group)) {
-          const row = element('li');
-          const commands = element('span', '', 'row-accessory');
-          commands.append(...editActions(group, answer));
-          row.append(rowContent(element('div'), null, textPair(answer.content), commands));
-          if (editing?.answer === answer) row.append(editor(group, answer));
-          rows.append(row);
-        }
-        return rows.childElementCount ? [rowList(question.title[language], rows)] : [];
-      });
-      const review = element('div', '', 'stack');
-      const chosen = [...selected.values()];
-      const imported = plan.preselected.length ? [section(t('Already in your bleib', 'Schon in deinem bleib'),
-        actions(...plan.preselected.map(answer => symbolPill(answer.label))))] : [];
-      const done = button(t('Done', 'Fertig'), () => { shell.close(); }, true);
-      stage.replaceChildren(summary, ...parts, ...imported, review);
-      footer.replaceChildren(back, ...(!chosen.length ? [done] : []));
-      if (!chosen.length || editing) return;
-      void showGuidedReview(view, review, 'bleib', chosen.map(answer => answer.content), {
-        compact: true,
-        primary: control => footer.replaceChildren(back, control),
-        saved() {
-          stage.replaceChildren(summary, review);
-          footer.replaceChildren(done);
-          done.focus();
-        },
-      });
+      stage.replaceChildren(...plan.pages.flatMap(page => [heading(page.title[language]), ...page.groups.map(groupView)]));
+      if (plan.preselected.length) stage.append(section(t('Already in your bleib', 'Schon in deinem bleib'),
+        actions(...plan.preselected.map(answer => symbolPill(answer.label)))));
+      if (!stage.childElementCount) stage.append(element('p', t('Your bleib already has these preferences.', 'Diese Vorlieben sind schon in deinem bleib.')));
     }
     render();
-    return { body: [stage], footer };
+    return { body: [output, stage], initialFocus: 'title' };
   }, view.copy.close);
 }

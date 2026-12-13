@@ -529,13 +529,13 @@ const windowWords = {
   'en-US': { locale: 'en-US', more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib',
     trip: 'Plan a long weekend in Lisbon in March', tripLine: 'About me: I prefer aisle seats. I am vegetarian. I prefer travelling by train.',
     why: 'Why', task: 'Trip planning', subtitle: 'Trip planning · Aisle seat, Vegetarian, Train', edit: 'Edit', rule: 'Use British spelling.',
-    checks: { 'recovery-kit': ['Recovery kit', 'Not saved yet'], 'backup-recent': ['Backup', 'No backup yet'], 'ai:chatgpt': ['ChatGPT', 'Allowed'] },
+    checks: { 'recovery-kit': ['Recovery kit', 'Not saved yet'], 'backup-recent': ['Backup', 'No backup yet'] },
     memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
       ['I prefer travelling by train.', 'preferences', 'travel'], ['I work as an editor.', 'work'], ['I have asthma.', 'health']] },
   'de-DE': { locale: 'de-DE', more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen',
     trip: 'Plane ein langes Wochenende in Lissabon im März', tripLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch. Ich reise am liebsten mit dem Zug.',
     why: 'Warum', task: 'Reiseplanung', subtitle: 'Reiseplanung · Gangplatz, Vegetarisch, Zug', edit: 'Bearbeiten', rule: 'Schreib in britischem Englisch.',
-    checks: { 'recovery-kit': ['Wiederherstellungspaket', 'Noch nicht gesichert'], 'backup-recent': ['Sicherung', 'Noch keine Sicherung'], 'ai:chatgpt': ['ChatGPT', 'Erlaubt'] },
+    checks: { 'recovery-kit': ['Wiederherstellungspaket', 'Noch nicht gesichert'], 'backup-recent': ['Sicherung', 'Noch keine Sicherung'] },
     memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'], ['Ich esse vegetarisch.', 'preferences', 'food'],
       ['Ich reise am liebsten mit dem Zug.', 'preferences', 'travel'], ['Ich arbeite als Redakteurin.', 'work'], ['Ich habe Asthma.', 'health']] },
 };
@@ -571,9 +571,6 @@ async function windowLocale(color, locale) {
   const browser = await brandedChrome(locale, color, true);
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
       if (!providerHosts[url.host]) return route.abort();
@@ -688,9 +685,6 @@ async function run(color) {
   const browser = await brandedChrome('en-US', color, true);
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
       const site = providerHosts[url.host];
@@ -712,12 +706,29 @@ async function run(color) {
     await page.getByRole('button', { name: 'Continue with Passkey', exact: true }).waitFor();
     // Setup Assistant leaves focus on the document when a page loads (blueprint 07, founder item 6).
     await setupStep(page, 'setup-passkey', color, true);
+    // A previous installation marker without its database must never trap the owner in Restore.
+    await page.evaluate(() => chrome.storage.local.set({ vaultRecovery: { id: 'offline-lost', ready: true } }));
+    await page.reload();
+    const resetLost = page.getByRole('button', { name: 'Erase and Start Over', exact: true });
+    await resetLost.waitFor();
+    await measure(page, 'storage-lost', color);
+    await resetLost.click();
+    const confirmErase = page.getByRole('alertdialog');
+    await confirmErase.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await resetLost.click();
+    await confirmErase.getByRole('button', { name: 'Erase bleib and Start Over', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue with Passkey', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menu', { name: 'Other Options' }).waitFor();
     await measure(page, 'setup-other-options', color);
     await page.getByRole('menuitem', { name: 'Restore Your bleib' }).click();
     await page.getByRole('button', { name: 'Choose Encrypted Backup…', exact: true }).waitFor();
     await setupStep(page, 'setup-restore', color);
+    const restore = page.locator('.restore-form');
+    assert.equal(await restore.getByRole('button', { name: 'Continue with Passkey' }).isDisabled(), true);
+    await restore.getByRole('button', { name: 'Use a Passphrase Instead' }).click();
+    await restore.getByLabel('Passphrase', { exact: true }).waitFor();
+    await measure(page, 'setup-restore-phrase', color);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
@@ -730,14 +741,11 @@ async function run(color) {
     await page.getByLabel('Passphrase', { exact: true }).first().fill('offline geometry fixture passphrase');
     await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('offline geometry fixture passphrase');
     await page.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
-    // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
+    // The empty library contains the picker.
     const picker = page.getByRole('region', { name: 'Bring your memories' });
     await picker.waitFor();
-    await page.reload();
-    await picker.waitFor();
-    await setupStep(page, 'import-picker', color, true);
     await chooseChatFeedback(page, 'full');
-    await picker.getByRole('button', { name: 'Not Now', exact: true }).click();
+    assert.equal(await picker.locator('button.primary').count(), 1);
     await page.locator('.owner-nav').waitFor();
     await chooseManualAdding(page);
     // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,
@@ -755,6 +763,7 @@ async function run(color) {
     });
     if (welcome.hud || welcome.covered.length) (found[`${color} setup-complete`] ??= []).push('the setup moment: ' + JSON.stringify(welcome));
     await moment.waitFor({ state: 'detached', timeout: 10_000 });
+    await measure(page, 'import-picker', color);
     await measure(page, 'library-empty', color);
     for (const [body, kind, category, sensitive] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
@@ -1056,8 +1065,7 @@ async function run(color) {
     if ((await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'open-place', place: '../owner' }))).state !== 'invalid')
       (found[`${color} one-click`] ??= []).push('open-place accepts an unknown place');
     await popup.close();
-    // While no AI is allowed the popup teaches Use bleib with an AI with a tip, its row staying in place (loop 2 P2-6);
-    // its subview replaces the rows and fits 600 px in German too.
+    // Muting all three sites must not prompt for access.
     const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));
     await setPolicyKeys(page, quiet);
     for (const german of [false, true]) {
@@ -1067,25 +1075,10 @@ async function run(color) {
       await view.goto(base + '/popup.html');
       const suffix = german ? '-de' : '';
       const access = view.locator('.popup-main > .module-list > .owner-cell').filter({ hasText: german ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' });
-      await access.waitFor();
-      if (!german) {
-        await view.locator('[data-tip="popup-chat-access"]').waitFor();
-        if (!await access.evaluate(row => row === row.parentElement.lastElementChild))
-          (found[`${color} popup-chat-access-tip`] ??= []).push('Use bleib with an AI moved from its place');
-        await measure(view, 'popup-chat-access-tip', color);
-      }
-      await access.click();
-      await view.getByRole('button', { name: german ? 'Zurück' : 'Back', exact: true }).waitFor();
-      await view.getByRole('button', { name: 'ChatGPT', exact: true }).click();
-      await view.getByRole('button', { name: german ? 'Zugriff erlauben' : 'Allow Access', exact: true }).waitFor();
-      const subview = await view.evaluate(() => ({ rows: document.querySelector('.popup-main')?.checkVisibility() ?? false,
-        height: document.scrollingElement.scrollHeight, back: document.querySelector('.popup-header .detail-back')?.getBoundingClientRect().height }));
-      if (subview.rows) (found[`${color} popup-site-access${suffix}`] ??= []).push('the subview is appended under the main rows');
-      if (subview.height > 600) (found[`${color} popup-site-access${suffix}`] ??= []).push(`the subview is ${subview.height} px tall`);
-      if (subview.back !== 32) (found[`${color} popup-site-access${suffix}`] ??= []).push(`Back is ${subview.back} px`);
-      await measure(view, 'popup-site-access' + suffix, color);
-      await view.keyboard.press('Escape');
       await view.locator('.popup-main').waitFor();
+      assert.equal(await access.count(), 0);
+      assert.equal(await view.locator('[data-tip="popup-chat-access"]').count(), 0);
+      await measure(view, 'popup-muted' + suffix, color);
       await view.close();
     }
     await setPolicyKeys(page, Object.fromEntries(Object.keys(quiet).map(key => [key, undefined])));

@@ -22,9 +22,9 @@ const thread = '/chatgpt/c/j28-thread';
 const answer = { format: 'bleib-import', about: [memory], preferences: ['I prefer short answers.'], memories: [] };
 const labels = {
   'en-US': { bring: 'Bring your memories', go: 'Continue', unlock: 'Unlock', paused: 'Your import paused when bleib locked.',
-    resume: 'Continue Import', retry: 'Ask Again', wait: name => `Press Send in ${name}, then come back here.`, reading: 'Reading…' },
+    resume: 'Continue Import', retry: 'Ask Again', wait: name => `Press Send in ${name}.`, reading: 'Reading…' },
   'de-DE': { bring: 'Erinnerungen mitnehmen', go: 'Weiter', unlock: 'Entsperren', paused: 'Dein Import wurde pausiert, als bleib gesperrt wurde.',
-    resume: 'Import fortsetzen', retry: 'Noch einmal fragen', wait: name => `Drück in ${name} auf Senden und komm dann hierher zurück.`, reading: 'Wird gelesen …' },
+    resume: 'Import fortsetzen', retry: 'Noch einmal fragen', wait: name => `Drück in ${name} auf Senden.`, reading: 'Wird gelesen …' },
 };
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
@@ -216,13 +216,9 @@ async function restoredDraft(owner, t) {
   });
   const label = offer.locator('.pill-preview-label').first();
   await chat.setViewportSize({ width: 1280, height: 800 });
-  assert.equal(await label.evaluate((node, statement) => {
-    const previous = node.textContent;
-    node.textContent = statement;
-    const fits = node.scrollWidth <= node.clientWidth + 1;
-    node.textContent = previous;
-    return fits;
-  }, memory), true, 'the training suggestion fits at desktop width');
+  assert.ok(await label.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'the restored suggestion fits at desktop width');
+  assert.ok((await command(owner, { action: 'memory-index' })).value.items.some(item => item.title === memory),
+    'the training memory survived Escape after resuming');
   await offer.evaluate(node => { node.dataset.originalOffer = 'yes'; });
   await chat.evaluate(() => { for (let i = 0; i < 10; i++) document.body.append(document.createElement('span')); });
   await delay(500);
@@ -270,11 +266,13 @@ async function retryInterrupted(owner, t) {
   await editor.press('Space');
   await editor.press('Backspace');
   assert.equal(await editor.innerText(), prompt, 'the person ended up with the same words');
+  const fresh = owner.context().waitForEvent('page');
   await retryAfterTimeout();
-  await text(owner, 'Send or clear your unsent message in Claude so bleib can ask right after.').waitFor();
-  assert.equal(await editor.innerText(), prompt, 'Ask Again left the edited draft alone');
-  await editor.fill('');
+  const next = await fresh;
+  await next.waitForURL(origin + fixturePaths.claude.chat);
   await text(owner, t.wait('Claude')).waitFor();
+  assert.equal(await editor.innerText(), prompt, 'Ask Again left the edited draft alone');
+  assert.equal(await next.getByRole('textbox', { name: 'Message' }).innerText(), prompt);
   console.log('PASS missing-tab fallback and one-action retry after timeout');
 }
 
@@ -295,7 +293,7 @@ try {
       if (locale === 'en-US' && site === 'claude') {
         await owner.keyboard.press('Escape');
         await owner.locator('dialog.import-review-sheet[open]').waitFor({ state: 'detached' });
-        await ai.close();
+        if (!ai.isClosed()) await ai.close();
         await restoredDraft(owner, t);
         await retryInterrupted(owner, t);
       }

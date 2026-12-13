@@ -260,7 +260,7 @@ test('L3: a disconnected account is checked by its own tab and remembered for th
     return { data, get: async key => Object.fromEntries(keys(key).filter(name => name in data).map(name => [name, data[name]])),
       set: async values => { Object.assign(data, values); }, remove: async key => { for (const name of keys(key)) delete data[name]; } };
   };
-  const local = area({ providerTextConsentV1: true });
+  const local = area({});
   const session = area();
   const sent = [];
   const previous = globalThis.chrome;
@@ -315,7 +315,7 @@ test('P2-16: after an update the new version goes into open tabs of allowed and 
   globalThis.indexedDB = memoryIndexedDB();
   t.after(() => { globalThis.indexedDB = previousDB; });
   const { injectAfterUpdate } = await bundle('provider-consent');
-  const local = { providerTextConsentV1: true, 'muted:claude': true };
+  const local = { 'muted:claude': true };
   const injected = [];
   const tabs = [
     { id: 1, url: 'https://chatgpt.com/c/1' }, { id: 2, url: 'https://chatgpt.com/', incognito: true },
@@ -337,10 +337,9 @@ test('P2-16: after an update the new version goes into open tabs of allowed and 
   assert.deepEqual(injected, [[1, 'content.js'], [6, 'content.js'], [4, 'content.js']],
     'one failed tab does not stop the rest; incognito, discarded and not-allowed AIs are left alone');
   injected.length = 0;
-  delete local.providerTextConsentV1;
-  globalThis.indexedDB = memoryIndexedDB(); // the worker's copy, now saying chat access is off
+  globalThis.chrome.permissions.contains = async () => false;
   await injectAfterUpdate();
-  assert.deepEqual(injected, [], 'nothing goes in with chat access off');
+  assert.deepEqual(injected, [], 'browser revocation blocks injection');
 });
 
 test('L3: the page reporter sends one message when recognition settles, and ignores a composer that only blinks', async () => {
@@ -376,7 +375,7 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   };
   const rows = setupRows(healthy);
   assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
-    ['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'ok', 'allow-ai'], ['page-recognised', 'ok', 'report-page'],
+    ['page-recognised', 'ok', 'report-page'],
     ['recovery-kit', 'ok', 'save-recovery-kit'], ['backup-recent', 'ok', 'back-up-now'], ['lock-timer', 'ok', 'lock-settings'],
   ]);
   // The Locking row carries the person's choice, so its title follows it; Never warns while it is on.
@@ -388,11 +387,11 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
     recognition: { chatgpt: { recognised: false }, gemini: { recognised: false } }, kitSaved: false,
     backupAt: now - 8 * 86_400_000, lock: { after: '10', withDevice: false } });
   assert.deepEqual(troubled.filter(row => row.state === 'warn').map(row => [row.id, row.fix, row.sites]), [
-    ['ai:claude', 'resume-ai', undefined], ['page-recognised', 'report-page', ['chatgpt']],
+    ['page-recognised', 'report-page', ['chatgpt']],
     ['recovery-kit', 'save-recovery-kit', undefined], ['backup-recent', 'back-up-now', undefined], ['lock-timer', 'lock-settings', undefined],
   ]);
   const unchosen = setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } });
-  assert.deepEqual(unchosen.slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  assert.equal(unchosen.some(row => row.id === 'ai-access'), false);
   assert.equal(unchosen.some(row => row.id === 'page-recognised'), false, 'pages are checked only once an AI is allowed');
   assert.equal(setupRows({ ...healthy, backupAt: undefined }).find(row => row.id === 'backup-recent').state, 'warn');
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
@@ -411,7 +410,7 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   assert.equal(setupRows({ ...healthy, kitSaved: false }).find(row => row.id === 'recovery-kit').state, 'warn', 'after Protect was offered');
   // Journey loop 4 P0-1: a disconnected AI is never "Allowed"; its row is the Reconnect.
   const away = setupRows({ ...healthy, disconnected: ['claude'] });
-  assert.deepEqual(away.slice(0, 2).map(row => [row.id, row.state, row.fix]), [['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'warn', 'reconnect-ai']]);
+  assert.deepEqual(away.slice(0, 1).map(row => [row.id, row.state, row.fix]), [['ai:claude', 'warn', 'reconnect-ai']]);
   assert.equal(setupFixSection['reconnect-ai'], 'settings/ais');
 });
 
@@ -420,12 +419,12 @@ test('L7: a fix from the popup opens its place in the owner window and refuses u
   const opened = [];
   const open = async section => { opened.push(section); return { state: 'opened' }; };
   assert.deepEqual(await runSetupFix('back-up-now', open), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('resume-ai', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('allow-ai', open), { state: 'invalid' });
   assert.deepEqual(await runSetupFix('reconnect-ai', open), { state: 'opened' });
   // Journey loop 4 P2-17: the page report is copied in Setup Check, never a GitHub page.
   assert.deepEqual(await runSetupFix('report-page', open), { state: 'opened' });
   assert.deepEqual(await runSetupFix('https://example.org', open), { state: 'invalid' });
-  assert.deepEqual(opened, ['protect', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
+  assert.deepEqual(opened, ['protect', 'settings/ais', 'settings/setupCheck']);
 });
 
 test('P2-17, loop 5: a page report names the AI host, the step, the check, bleib, the browser and the system, and nothing from the page or the person', async () => {
