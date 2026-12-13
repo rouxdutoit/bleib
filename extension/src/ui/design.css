@@ -782,11 +782,11 @@ html:has(> body.popup) { overflow: hidden; }
 .popup .popup-main > .module-list > .owner-cell > .cell-copy { flex: 1; min-inline-size: 0; display: grid; gap: var(--rule); }
 .popup .popup-main > .module-list > .owner-cell > .chevron { margin-inline-end: 0; }
 /* The week's line is quiet secondary text under the search. */
-.popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.popup .popup-status:empty { display: none; }
-.popup .popup-status:has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
-.popup .popup-status > span { flex: 1; min-inline-size: 0; }
-.popup .popup-status > button { flex: none; min-block-size: var(--target); }
+.popup :is(.popup-status, .popup-protection) { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.popup :is(.popup-status, .popup-protection):empty { display: none; }
+.popup :is(.popup-status, .popup-protection):has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
+.popup :is(.popup-status, .popup-protection) > span { flex: 1; min-inline-size: 0; }
+.popup :is(.popup-status, .popup-protection) > button { flex: none; min-block-size: var(--target); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);

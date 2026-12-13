@@ -67,6 +67,7 @@
       'Enable manual Add for the consent and receipt journeys');
     const created = await send({ action: 'vault-status' });
     check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
+    check((await send({ action: 'vault-recovery-kit' })).state !== 'owner_ok', 'Kit needs fresh owner proof');
     const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });
     check(recovery?.state === 'owner_ok', 'Get recovery kit: ' + recovery?.state);
     const { kit, ticket } = recovery.value;
@@ -74,7 +75,7 @@
     const kitUrl = URL.createObjectURL(new Blob([kit], { type: 'text/plain' }));
     check((await send({ action: 'vault-recovery-bind', ticket, url: kitUrl })).state === 'owner_ok', 'Bind recovery kit download');
     check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing recovery download');
-    const kitDownloadId = await chrome.downloads.download({ url: kitUrl, filename: 'fixture-kit.txt', saveAs: false });
+    const kitDownloadId = await chrome.downloads.download({ url: kitUrl, filename: 'fixture-kit.txt' });
     for (let index = 0; index < 50; index++) {
       const [item] = await browser.downloads.search({ id: kitDownloadId });
       if (item?.state === 'complete') break;
@@ -85,11 +86,12 @@
     check((await send({ action: 'vault-status' })).value.kitSaved, 'Kit verified after the download');
     check(!(await send({ action: 'vault-status' })).value.backupAt, 'Backup is optional after setup');
     check((await browser.downloads.search({ id: kitDownloadId })).length === 0, 'Download history erased');
-    const archive = await send({ action: 'owner-file', file: 'backup', passphrase: phrase });
+    const archive = await send({ action: 'owner-file', file: 'backup' });
     check(archive?.state === 'owner_ok', 'Backup: ' + archive?.state);
     check(atob(archive.value.data).startsWith('age-encryption.org/v1\n-> mlkem768x25519 '), 'Encrypted backup format');
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
     check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
+    check((await send({ action: 'owner-file', file: 'backup' })).state === 'owner_locked', 'A locked vault cannot make a backup');
     check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');
     check(Boolean((await browser.storage.session.get('vaultUnlock')).vaultUnlock?.identity), 'Trusted session holds the unlock');
     await chrome.scripting.registerContentScripts([{ id: 'session-probe', matches: chrome.runtime.getManifest().host_permissions.filter(host => host.startsWith('http://127.0.0.1')),

@@ -334,7 +334,11 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
   const copy = lang === 'de' ? deutsch : english;
   return {
     copy, language: lang, stage,
-    async reload() { if (revision === version) await render(); },
+    async reload(message, ...extra) {
+      if (revision !== version) return;
+      await render();
+      if (message && revision === version + 1 && unlocked) showBanner(message, ...extra);
+    },
     async locked(message) {
       await hideMemories();
       if (message) showBanner(message);
@@ -616,9 +620,6 @@ async function render() {
         if ((await ownerMessage({ action: 'consent-status' })).state === 'consent_required') {
           nudge = { key: 'provider-access', text: vaultCopy(view.language).enable,
             action: () => { void ownerMessage({ action: 'provider-settings' }); } };
-        } else if (vault.backupAt && Date.now() - vault.backupAt >= 30 * 86_400_000) {
-          nudge = { key: 'backup-' + vault.backupAt, text: view.language === 'de' ?
-            'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
         }
       }
       if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
@@ -633,7 +634,7 @@ async function render() {
           },
           listen(choose) { categoryChoose = choose; },
         },
-        protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined, tipsAfter: welcomed,
+        tipsAfter: welcomed,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }

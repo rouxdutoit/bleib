@@ -1,4 +1,4 @@
-import { everyAIImported, readChecklist } from './import-checklist';
+import { everyAIImported } from './import-checklist';
 import { sites } from './providers';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { clientDisplayName } from '../../wallet/src/client-names';
@@ -6,7 +6,7 @@ import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { searchField } from './ui/forms';
 import { categoryItems, type Category } from './owner-categories';
-import { recordTipEvent, showTip, tipActionPerformed, visibleTip } from './ui/tips';
+import { recordTipEvent, showTip, tipActionPerformed } from './ui/tips';
 import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
 import { askQuestions } from './onboarding-questions-view';
 import { plusGlyph } from './ui/icons';
@@ -30,7 +30,7 @@ type CategoryList = { selected: Category; show(items: ReturnType<typeof category
   listen(choose: (key: Category) => void): void };
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
   categories: CategoryList;
-  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void>;
+  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void };
   // A tell on screen (the setup moment) holds the first tip until it has gone: one card at a time.
   tipsAfter?: Promise<void> };
 
@@ -48,7 +48,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let entries: MemoryIndex[] = [];
   let indexed = false;
   const remind = desktop ? [] : await exportReminder(view);
-  let protection: 'passkey' | 'passphrase' | undefined;
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
   let detailVersion = 0;
@@ -357,12 +356,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (accumulated.length === page.items.length && !id) rerender();
     } while (offset !== null);
     indexed = true;
-    // Ask only when the offer can be seen: a sheet on top would use it up unseen.
-    if (options.protect && entries.length && !protection && !document.querySelector('dialog[open]')) {
-      const result = await ownerMessage({ action: 'needs-protection' });
-      if (!stage.isConnected || ticket !== indexVersion) return;
-      if (result.state === 'tip') protection = result.value === 'passphrase' ? 'passphrase' : 'passkey';
-    }
     if (!id && selected) {
       const index = oldOrder.indexOf(selected);
       id = [selected, oldOrder[index + 1], oldOrder[index - 1]].find(candidate => candidate && entries.some(entry => entry.id === candidate));
@@ -390,15 +383,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     nudge.hidden = repeats || tipShown;
   }
 
-  // Protect is offered only where the person sees it: never in this tab while they are in the AI's tab, nor during an
-  // import still going on there; the next time this tab shows, it gets its turn.
-  function protectSeen() {
-    const touring = Boolean(readChecklist(localStorage, sites)?.active);
-    if (document.visibilityState === 'visible' && !touring) return true;
-    if (!touring) document.addEventListener('visibilitychange', () => { if (stage.isConnected && document.visibilityState === 'visible') void libraryTip(); }, { once: true });
-    return false;
-  }
-
   // One tip at a time, chosen by the rules in tip-catalog.ts. The empty state already teaches adding.
   async function libraryTip(band = false) {
     if (desktop || !stage.isConnected) return;
@@ -407,23 +391,18 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     await options.tipsAfter;
     if (!stage.isConnected) return;
     const contents = tipContents(language, {
-      'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
+      'chat-access': access?.action, answers: () => askQuestions(view, true),
       'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
       'connect-app': () => { location.hash = 'ais'; },
-    }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
-    const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
+    }, { shortcut: shortcutLabel() });
+    await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
       // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
-      'chat-access': Boolean(access), protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
+      'chat-access': Boolean(access),
       answers: !band && entries.length > 0,
       // Try it in a chat retires once bleib has added something in a chat.
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
       'connect-app': !band,
     });
-    // The offer counts as made only once its tip is on screen; until then it waits for the next library visit.
-    if (shown && visibleTip() === 'protect') {
-      protection = undefined;
-      await ownerMessage({ action: 'protection-shown' });
-    }
   }
 
   function compose() {

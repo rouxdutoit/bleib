@@ -13,9 +13,8 @@ import { copyAnswerLine, importStatus, rowState, running, stalled, type EmptySta
 import { importInterruption, type ImportInterruption } from './import-interruption';
 import { memoryOffLine, pauseAdvice } from './memory-guide';
 import { practiceTask } from './practice-task';
-import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
+import { setupActions, setupStep } from './vault-onboarding';
 import { feedbackPreviewLabel, openFeedbackPreview } from './owner-chat-feedback';
-import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton, setLines } from './ui/elements';
 import { alert, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
@@ -266,11 +265,7 @@ function progressSheet(view: OwnerView, checklist: Checklist, close: () => void)
     await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
     if (run && ['example', 'practice', 'done'].includes(run.stage)) await tourMessage('finish');
     close();
-    if (nothingAnywhere(checklist) && !sites.some(site => empty[site] === 'on') &&
-      (await ownerMessage({ action: 'protection-after-import' })).state === 'tip') {
-      const status = await ownerMessage({ action: 'vault-status' });
-      if (status.state === 'owner_ok') protectWallet(view, status.value as VaultStatus);
-    } else await finishTour(view);
+    if (!nothingAnywhere(checklist) || sites.some(site => empty[site] === 'on')) await finishTour(view);
   };
   const primary = button('', async () => {
     const now = Date.now();

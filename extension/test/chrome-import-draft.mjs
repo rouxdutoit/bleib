@@ -18,7 +18,6 @@ const personalThread = '/claude/chat/own-message';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const text = (page, value) => page.getByText(value, { exact: true });
 const send = (page, message) => page.evaluate(message => window.bleibFixtureOwner(message), message);
-const command = (page, fields) => send(page, { action: 'owner', command: fields });
 const tags = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 const sent = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('j33-sent') ?? '[]'));
 
@@ -115,22 +114,12 @@ async function emptyImport(owner, t, context) {
 }
 
 async function protection(owner, t, context) {
-  // The actual empty-import finish path offered protection on every run before the session deferral.
-  await owner.evaluate(() => localStorage.setItem('pinCoachSeenV1', 'yes'));
-  const protect = owner.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
   await emptyImport(owner, t, context);
-  await protect.waitFor();
-  await button(protect, t('Not Now', 'Später')).click();
-  await protect.waitFor({ state: 'detached' });
-  assert.equal((await send(owner, { action: 'protection-after-import' })).state, 'quiet');
-  await emptyImport(owner, t, context);
-  await owner.waitForFunction(() => !document.querySelector('dialog.import-checklist-dialog[open]'));
-  assert.equal(await protect.count(), 0);
-  assert.equal((await command(owner, { action: 'new-memory', sensitive: false, body: 'I am vegetarian.' })).state, 'owner_ok');
-  assert.equal((await send(owner, { action: 'protection-after-import' })).state, 'tip');
-  await emptyImport(owner, t, context);
-  await protect.waitFor();
-  await button(protect, t('Not Now', 'Später')).click();
+  await owner.getByRole('navigation').waitFor();
+  const kit = await send(owner, { action: 'vault-status' });
+  assert.equal(kit.value.kitSaved, false);
+  assert.equal(await owner.locator('dialog[open]').count(), 0, 'An empty import opened another sheet');
+  assert.equal(await owner.locator('[data-tip="protect"]').count(), 0);
 }
 
 async function restoredImport(owner, t, context) {

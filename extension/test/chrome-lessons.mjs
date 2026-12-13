@@ -388,9 +388,8 @@ async function setupAndNews({ send }) {
   const rows = Object.fromEntries(check.value.map(row => [row.id, row]));
   for (const site of ['chatgpt', 'claude', 'gemini']) assert.equal(rows[`ai:${site}`].state, 'ok', site);
   assert.deepEqual(rows['page-recognised'], { id: 'page-recognised', state: 'warn', fix: 'report-page', sites: ['gemini'] });
-  // Design loop 4 P2-9: before Protect is offered, a new bleib's kit and backup are suggestions, not problems.
-  assert.equal(rows['recovery-kit'].state, 'suggest');
-  assert.equal(rows['backup-recent'].state, 'suggest');
+  assert.equal(rows['recovery-kit'].state, 'warn');
+  assert.equal(rows['backup-recent'].state, 'warn');
   assert.equal(rows['lock-timer'].state, 'ok');
   assert.deepEqual(await send({ action: 'whats-new' }), { state: 'quiet' }, 'a fresh install has nothing to be told');
   results.push('L7 setup check rows and L10 What\'s New answer the owner window');
@@ -675,8 +674,7 @@ async function whatsNewView({ owner, id, send }) {
   results.push('L10 What\'s New tells once at the top centre and opens Settings → Suggestions');
 }
 
-// L1 in Backup and Recovery: the sheet, the Format pop-up, proof, the Save panel and the success moment. Then both
-// files again, read from disk: memories and every receipt with its sent state (promise audit X09).
+// L1 in Backup and Recovery: proof protects both the Markdown download and the combined archive.
 async function readableExportView({ owner, id, call }, context) {
   await owner.goto(ownerUrl(id) + '#settings/backup');
   await button(owner, 'Export Readable Copy…').click();
@@ -714,14 +712,14 @@ async function readableExportView({ owner, id, call }, context) {
   const again = owner.getByRole('dialog', { name: 'Export a readable copy' });
   await again.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await recordSaves(owner);
-  const downloads = [];
-  owner.on('download', file => downloads.push(file));
-  await button(again, 'Export…').click();
+  const [archive] = await Promise.all([owner.waitForEvent('download'), button(again, 'Export…').click()]);
   await again.waitFor({ state: 'detached' });
-  await waitFor(() => downloads.length === 2, 'both readable files saved');
-  assert.deepEqual(await owner.evaluate(() => window.bleibSaves.map(name => name.replace(/\d{4}-\d{2}-\d{2}/u, 'date'))),
-    ['bleib-date.md', 'bleib-date.json']);
-  const [markdown, json] = await Promise.all(downloads.map(async file => readFile(await file.path(), 'utf8')));
+  const names = await owner.evaluate(() => window.bleibSaves);
+  assert.deepEqual(names.map(name => name.replace(/\d{4}-\d{2}-\d{2}/u, 'date')), ['bleib-date.zip']);
+  const path = await archive.path();
+  const stem = names[0].slice(0, -4);
+  const markdown = execFileSync('unzip', ['-p', path, stem + '.md'], { encoding: 'utf8' });
+  const json = execFileSync('unzip', ['-p', path, stem + '.json'], { encoding: 'utf8' });
   const state = item => item.insertion === 'unconfirmed' ? 'not_confirmed' : item.insertion === 'unsent' ? 'not_sent'
     : item.insertion === 'sent' ? item.browser_share_mode === 'automatic' ? 'sent_automatically' : 'sent' : item.content ? 'shared' : 'nothing_shared';
   const parsed = JSON.parse(json);

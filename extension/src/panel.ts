@@ -14,7 +14,7 @@ import { field, inlineProgress, input, searchField, symbolPill } from './ui/form
 import { brandLockup } from './ui/brand';
 import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
-import { showTip, visibleTip } from './ui/tips';
+import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
@@ -374,19 +374,19 @@ async function popup(initialized: boolean, unlocked: boolean) {
       action('tour-open-export', de ? 'Export hinzufügen' : 'Add Your Export', output, { site }, waiting[site]?.arrived === true)));
     main.append(notice);
   }
-  const protection = site ? undefined : await send({ action: 'needs-protection' });
-  // Until an AI is allowed bleib does nothing in chats; a tip says so and points at Use bleib with an AI, which keeps its place.
+  const protection = await send({ action: 'needs-protection' });
+  if (protection.state === 'tip' && main.isConnected) {
+    const reminder = element('p', '', 'popup-protection');
+    reminder.append(element('span', de ? 'Dein Wiederherstellungspaket fehlt.' : 'Your recovery kit is missing.'),
+      action('owner-backup', de ? 'Einrichten …' : 'Set Up…', output));
+    list.after(reminder);
+  }
+  // Until an AI is allowed bleib does nothing in chats; a tip points at the access row.
   const noAI = !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed');
-  // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
-  // codes with AIs.
   if (!site && module.isConnected) {
-    const shown = await showTip(tipRules, 'popup', tipContents(language, {
-      protect: async () => { await send({ action: 'owner-backup' }); },
+    await showTip(tipRules, 'popup', tipContents(language, {
       'connect-app': async () => { await send({ action: 'access' }); },
-    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
-    { protect: protection?.state === 'tip', 'popup-chat-access': noAI });
-    // The offer counts as made only once its tip is on screen, as in the window.
-    if (shown && visibleTip() === 'protect') await send({ action: 'protection-shown' });
+    }), { mount: node => main.append(node) }, { 'popup-chat-access': noAI });
   }
   const result = await send({ action: 'review-status' });
   if (!module.isConnected) return;

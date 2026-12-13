@@ -53,8 +53,8 @@ test('L1: the readable export lists every memory under its category with the pri
   assert.ok(german.includes('_Importiert aus ChatGPT · Hinzugefügt 2026-11-20_'));
 });
 
-test('L1: the JSON export keeps every field, says it is unencrypted, and the files are Blobs for the UI to save', async () => {
-  const { readableFiles, readableJson } = await bundle('readable-export');
+test('L1: the JSON export keeps every field and says it is unencrypted', async () => {
+  const { readableJson } = await bundle('readable-export');
   const json = JSON.parse(readableJson(memories, exportedAt));
   assert.equal(json.format, 'bleib-readable-export');
   assert.equal(json.encrypted, false);
@@ -63,12 +63,7 @@ test('L1: the JSON export keeps every field, says it is unencrypted, and the fil
     ['I’m vegetarian.', 'food', false, 'import'], ['I have asthma.\nMild, since childhood.', 'health', true, 'user'],
     ['I prefer an aisle seat.', 'travel', false, 'chat'],
   ]);
-  const files = readableFiles(memories, ['markdown', 'json'], 'en', exportedAt);
-  assert.deepEqual(files.map(file => [file.name, file.type, file.blob instanceof Blob]), [
-    ['bleib-2026-11-27.md', 'text/markdown', true], ['bleib-2026-11-27.json', 'application/json', true],
-  ]);
-  assert.match(await files[0].blob.text(), /### Food/u);
-  assert.equal(JSON.parse(await files[1].blob.text()).memories.length, 3);
+
 });
 
 test('X09: the readable export carries every receipt with its AI, account, date, sent state, purpose and what was shared', async () => {
@@ -106,13 +101,29 @@ test('L1: the readable export asks the owner proof runner every time and passes 
   const refused = await requestReadableExport(async message => { asked.push(message); return { state: 'proof_failed' }; }, 'en');
   assert.deepEqual(refused, { state: 'proof_failed' });
   assert.deepEqual(asked, [{ action: 'owner-file', file: 'export-readable', language: 'en' }]);
-  const done = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify(memories) } }), 'de', ['json']);
+  const done = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify(memories) } }), 'de', 'json');
   assert.equal(done.state, 'owner_ok');
-  assert.deepEqual(done.files.map(file => file.name), ['bleib-' + new Date().toISOString().slice(0, 10) + '.json']);
+  assert.match(done.file.name, /^bleib-\d{4}-\d{2}-\d{2}\.json$/u);
+  assert.equal(JSON.parse(await done.file.blob.text()).memories.length, 3);
   assert.deepEqual(await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: '{' } }), 'en'), { state: 'request_failed' });
   const both = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify({ memories, receipts }) } }), 'en');
-  assert.match(await both.files[0].blob.text(), /## Receipts\n\n### ChatGPT/u);
-  assert.equal(JSON.parse(await both.files[1].blob.text()).receipts.length, 3);
+  assert.match(both.file.name, /^bleib-\d{4}-\d{2}-\d{2}\.zip$/u);
+  assert.equal(both.file.blob.type, 'application/zip');
+  const bytes = Buffer.from(await both.file.blob.arrayBuffer());
+  const files = new Map();
+  let offset = 0;
+  while (bytes.readUInt32LE(offset) === 0x04034b50) {
+    const size = bytes.readUInt32LE(offset + 18);
+    const nameSize = bytes.readUInt16LE(offset + 26);
+    const name = bytes.toString('utf8', offset + 30, offset + 30 + nameSize);
+    const start = offset + 30 + nameSize + bytes.readUInt16LE(offset + 28);
+    files.set(name, bytes.toString('utf8', start, start + size));
+    offset = start + size;
+  }
+  const base = both.file.name.slice(0, -4);
+  assert.deepEqual([...files.keys()], [base + '.md', base + '.json']);
+  assert.match(files.get(base + '.md'), /## Receipts\n\n### ChatGPT/u);
+  assert.equal(JSON.parse(files.get(base + '.json')).receipts.length, 3);
 });
 
 function memoryArea(initial = {}) {
@@ -372,7 +383,7 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   const now = Date.UTC(2026, 10, 27);
   const healthy = {
     access: { chatgpt: 'allowed', claude: 'allowed', gemini: 'consent_required' }, recognition: { chatgpt: { recognised: true } },
-    kitSaved: true, protectionOfferedAt: now - 2 * 86_400_000, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
+    kitSaved: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
   };
   const rows = setupRows(healthy);
   assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
@@ -398,17 +409,13 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
   for (const row of troubled) assert.ok(row.fix === 'report-page' || setupFixSection[row.fix], row.fix);
-  // Design loop 4 P2-9: a brand-new bleib has nothing to fix. Its kit and first backup are suggestions until Protect is
-  // offered; a backup that went stale, a paused folder or Never stay real warnings.
-  const dayOne = setupRows({ ...healthy, kitSaved: false, backupAt: undefined, protectionOfferedAt: undefined });
-  assert.deepEqual(dayOne.filter(row => row.state !== 'ok').map(row => [row.id, row.state]),
-    [['recovery-kit', 'suggest'], ['backup-recent', 'suggest']]);
-  // Loop 5 journey P2-2: on the day Protect was offered they are still suggestions; the day after, real warnings.
-  assert.deepEqual(setupRows({ ...healthy, kitSaved: false, backupAt: undefined, protectionOfferedAt: now - 3_600_000 })
-    .filter(row => row.state !== 'ok').map(row => row.state), ['suggest', 'suggest']);
-  assert.equal(setupRows({ ...healthy, protectionOfferedAt: undefined, backupAt: now - 8 * 86_400_000 }).find(row => row.id === 'backup-recent').state, 'warn');
-  assert.equal(setupRows({ ...healthy, protectionOfferedAt: undefined, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent').state, 'warn');
-  assert.equal(setupRows({ ...healthy, kitSaved: false }).find(row => row.id === 'recovery-kit').state, 'warn', 'after Protect was offered');
+  const missing = { ...healthy, kitSaved: false, backupAt: undefined };
+  assert.deepEqual(setupRows(missing).filter(row => row.state === 'warn').map(row => row.id), ['recovery-kit', 'backup-recent']);
+  for (const backupAt of [undefined, now - 8 * 86_400_000]) {
+    const withSync = setupRows({ ...missing, syncEnabled: true, backupAt, folder: { issue: 'permission' } });
+    assert.equal(withSync.some(row => row.id === 'backup-recent'), false);
+    assert.deepEqual(withSync.filter(row => row.state === 'warn').map(row => row.id), ['recovery-kit']);
+  }
   // Journey loop 4 P0-1: a disconnected AI is never "Allowed"; its row is the Reconnect.
   const away = setupRows({ ...healthy, disconnected: ['claude'] });
   assert.deepEqual(away.slice(0, 2).map(row => [row.id, row.state, row.fix]), [['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'warn', 'reconnect-ai']]);
@@ -425,7 +432,7 @@ test('L7: a fix from the popup opens its place in the owner window and refuses u
   // Journey loop 4 P2-17: the page report is copied in Setup Check, never a GitHub page.
   assert.deepEqual(await runSetupFix('report-page', open), { state: 'opened' });
   assert.deepEqual(await runSetupFix('https://example.org', open), { state: 'invalid' });
-  assert.deepEqual(opened, ['protect', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
+  assert.deepEqual(opened, ['settings/backup', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
 });
 
 test('P2-17, loop 5: a page report names the AI host, the step, the check, bleib, the browser and the system, and nothing from the page or the person', async () => {

@@ -6,8 +6,7 @@ import { lockIsSafe, type LockSettings } from './lock-settings';
 // fixes it, so a warn row links straight to its fix.
 type SetupFix = 'allow-ai' | 'resume-ai' | 'reconnect-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
 type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
-// warn needs the person; suggest is a calm recommendation that no badge counts.
-export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn' | 'suggest'; fix: SetupFix; site?: Site; sites?: Site[]; lock?: LockSettings & { deviceSignal: boolean } };
+export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn'; fix: SetupFix; site?: Site; sites?: Site[]; lock?: LockSettings & { deviceSignal: boolean } };
 
 export type SetupInput = {
   // providerTextAccess per AI: 'allowed', 'quiet' (paused by the person) or 'consent_required'.
@@ -17,9 +16,7 @@ export type SetupInput = {
   // The last time bleib looked at each AI's chat page, whether it found the composer.
   recognition: Partial<Record<Site, { recognised: boolean }>>;
   kitSaved: boolean;
-  // When bleib first offered Protect. Until a day after that, a new bleib's missing kit and backup are suggestions, not
-  // problems: System Settings badges only what needs action, and day one never ends on "2 to fix".
-  protectionOfferedAt?: number;
+  syncEnabled?: boolean;
   backupAt?: number;
   folder?: { issue?: string };
   // The person's Lock Automatically choice, and whether the browser reports the device locking at all.
@@ -29,7 +26,7 @@ export type SetupInput = {
 };
 
 const day = 24 * 60 * 60_000;
-// A week, like Time Machine's "no backup for N days" warning, matched to the weekly protection reminder.
+// A week, like Time Machine's warning, when this device holds the only copy.
 const backupFreshFor = 7 * day;
 
 export function setupRows(input: SetupInput): SetupRow[] {
@@ -43,14 +40,14 @@ export function setupRows(input: SetupInput): SetupRow[] {
     : [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }];
   const changed = chosen.filter(site => input.recognition[site]?.recognised === false);
   const backupFresh = input.backupAt !== undefined && input.now - input.backupAt < backupFreshFor;
-  const missing = input.protectionOfferedAt !== undefined && input.now - input.protectionOfferedAt >= 86_400_000 ? 'warn' : 'suggest';
   // A check that depends on another shows once its parent passes: pages are recognised only in an AI you allowed.
   return [
     ...ais,
     ...chosen.length ? [{ id: 'page-recognised', state: changed.length ? 'warn' : 'ok', fix: 'report-page', ...(changed.length && { sites: changed }) } as const] : [],
-    { id: 'recovery-kit', state: input.kitSaved ? 'ok' : missing, fix: 'save-recovery-kit' },
-    input.folder?.issue ? { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' }
-      : { id: 'backup-recent', state: backupFresh ? 'ok' : input.backupAt === undefined ? missing : 'warn', fix: 'back-up-now' },
+    { id: 'recovery-kit', state: input.kitSaved ? 'ok' : 'warn', fix: 'save-recovery-kit' },
+    ...input.syncEnabled === true ? [] : [input.folder?.issue
+      ? { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' } as const
+      : { id: 'backup-recent', state: backupFresh ? 'ok' : 'warn', fix: 'back-up-now' } as const],
     { id: 'lock-timer', state: lockIsSafe(input.lock, input.deviceSignal) ? 'ok' : 'warn', fix: 'lock-settings',
       lock: { ...input.lock, deviceSignal: input.deviceSignal } },
   ];
@@ -58,8 +55,8 @@ export function setupRows(input: SetupInput): SetupRow[] {
 
 // Where each fix lives in the owner window. The report is copied in Setup Check, which the popup opens for it.
 export const setupFixSection: Record<SetupFix, string> = {
-  'allow-ai': 'settings/chatAccess', 'resume-ai': 'settings/chatAccess', 'reconnect-ai': 'settings/ais', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
-  'fix-backup-folder': 'protect', 'lock-settings': 'settings/unlockMethods', 'report-page': 'settings/setupCheck',
+  'allow-ai': 'settings/chatAccess', 'resume-ai': 'settings/chatAccess', 'reconnect-ai': 'settings/ais', 'save-recovery-kit': 'protect', 'back-up-now': 'settings/backup',
+  'fix-backup-folder': 'settings/backup', 'lock-settings': 'settings/unlockMethods', 'report-page': 'settings/setupCheck',
 };
 
 const fixes: readonly string[] = ['allow-ai', 'resume-ai', 'reconnect-ai', 'report-page', 'save-recovery-kit', 'back-up-now', 'fix-backup-folder', 'lock-settings'];

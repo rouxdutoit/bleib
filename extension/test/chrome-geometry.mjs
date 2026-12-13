@@ -198,28 +198,23 @@ async function importConflict(page, color) {
   await reveal.waitFor({ state: 'detached' });
 }
 
-// Protect your bleib: the kit, then Time Machine's folder step (the chosen folder in the row, one action), then the moment.
+// Saving the kit leads to one backup action while sync is off, then the sheet closes itself.
 async function protect(page, color) {
   await page.evaluate(() => { location.hash = 'protect'; });
   const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
   await sheet.getByLabel('Passphrase', { exact: true }).fill('offline geometry fixture passphrase');
   await measure(page, 'protect-kit', color);
   const [kit] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
-  const choose = sheet.getByRole('button', { name: 'Choose…', exact: true });
-  await choose.waitFor();
-  if (await sheet.getByRole('switch').count()) (found[`${color} protect-folder`] ??= []).push('the folder step shows a switch');
+  const automatic = sheet.getByRole('button', { name: 'Back Up Automatically', exact: true });
+  await automatic.waitFor();
+  assert.equal(await sheet.locator('input, [role=switch]').count(), 0);
+  assert.deepEqual(await sheet.locator('.sheet-actions button').allTextContents(), ['Cancel', 'Back Up Automatically']);
+  await sheet.locator('.sheet-body').getByRole('button', { name: 'Back Up to File', exact: true }).waitFor();
   await measure(page, 'protect-folder', color);
-  await choose.click();
-  await sheet.getByRole('button', { name: 'Choose Again…', exact: true }).waitFor();
-  await sheet.locator('.owner-cell').getByText('Backups', { exact: true }).waitFor();
-  const footer = await sheet.locator('.sheet-actions button').evaluateAll(nodes => nodes.map(node => (node.querySelector('.action-label') ?? node).textContent));
-  if (footer.join('|') !== 'Not Now|Back Up Automatically') (found[`${color} protect-folder`] ??= []).push('the footer reads ' + footer.join(', '));
-  await measure(page, 'protect-folder-chosen', color);
-  await sheet.getByRole('button', { name: 'Back Up Automatically', exact: true }).click();
-  await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
-  await measure(page, 'protect-done', color);
-  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  await automatic.click();
   await sheet.waitFor({ state: 'detached' });
+  await page.locator('.status-banner').getByText(/Backed up\./u).waitFor();
+  await measure(page, 'protect-complete', color);
   return kit.path();
 }
 
@@ -243,8 +238,10 @@ async function restoreHere(page, color, kitPath, backupPath) {
   await sheetFooter(sheet, color, 'restore-review');
   if (await page.locator('dialog[open]').count() !== 1) (found[`${color} restore-review`] ??= []).push('the restore opens a second sheet');
   await sheet.getByRole('button', { name: 'Add Memories', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
+  await page.locator('.status-banner').getByText('Added one memory.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Undo Restore', exact: true }).waitFor();
+  await measure(page, 'restore-complete', color);
   const back = await owner({ action: 'memory-index', offset: 0 }, page);
   if (!back.items.some(item => item.title === 'I work as an editor.')) (found[`${color} restore-review`] ??= []).push('the restore did not bring the memory back');
 }
@@ -511,7 +508,6 @@ async function switchesIn(page, scope, where, key) {
       if (moved.length) problems.push(`${label} moves ${moved.slice(0, 3).join('; ')}`);
     }
     if (before.text !== after.text) problems.push(`${label} changes the text: ${JSON.stringify(after.text.slice(0, 160))}`);
-    // A switch that asks for more first (Automatic Backups' folder) opens its sheet; it is cancelled here.
     if (await page.locator('dialog[open]').count() && scope !== 'dialog[open]') {
       await page.keyboard.press('Escape');
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
@@ -580,7 +576,7 @@ async function windowLocale(color, locale) {
       return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.chatgpt.chat, url.origin)).replace('</main>', marker + '</main>') });
     });
     await browser.context.addInitScript(() => {
-      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true });
+      window.showDirectoryPicker = async () => { throw new DOMException('Fixture cancelled', 'AbortError'); };
     });
     const id = await browser.install(path);
     const base = `chrome-extension://${id}`;
@@ -645,7 +641,7 @@ async function windowLocale(color, locale) {
       await page.locator(`[data-settings-pane="${pane}"] input[role=switch]`).first().waitFor();
       await delay(400);
       switches += await switchesIn(page, `[data-settings-pane="${pane}"]`, pane, key);
-      // Escape from Automatic Backups' sheet rightly leaves its switch ringed; the capture is of the pane at rest.
+      // Capture the pane at rest after the keyboard checks.
       await page.evaluate(() => document.activeElement?.blur());
       await measure(page, `switches-${pane}-${locale}`, color);
       // Loop 4 design P1-2: every row command and pop-up in a pane is one secondary push button: the secondary fill, edgeless
@@ -845,14 +841,13 @@ async function run(color) {
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
       await measure(page, 'settings-' + pane, color);
       if (pane === 'backup') {
-        // Back Up Now asks for proof in a sheet: the field, then Cancel and the default trailing.
-        await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
-        const backup = page.locator('dialog.sheet[open]');
-        await backup.getByLabel('Passphrase', { exact: true }).waitFor();
-        await measure(page, 'backup-sheet', color);
-        await sheetFooter(backup, color, 'backup-sheet');
+        await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
+        const exportSheet = page.locator('dialog.sheet[open]');
+        await exportSheet.getByLabel('Passphrase', { exact: true }).waitFor();
+        await measure(page, 'readable-export', color);
+        await sheetFooter(exportSheet, color, 'readable-export');
         await page.keyboard.press('Escape');
-        await backup.waitFor({ state: 'detached' });
+        await exportSheet.waitFor({ state: 'detached' });
       }
       if (pane === 'ais') {
         await page.locator('.workspace').evaluate(pane => pane.scrollTo(0, pane.scrollHeight));
