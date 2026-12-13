@@ -154,7 +154,10 @@ try {
         page.getByText('Couldn’t copy the command.', { exact: true }).waitFor().then(() => 'failed')]);
       assert.equal(outcome, 'copied');
       assert.equal(await page.locator('.copy-announce').textContent(), 'Copied');
-      assert.equal(await copied.evaluate(node => getComputedStyle(node.querySelector('.copy-tick')).opacity), '1');
+      await page.waitForFunction(() => {
+        const tick = document.querySelector('.copy-command.done .copy-tick');
+        return tick && getComputedStyle(tick).opacity === '1';
+      });
       await copied.waitFor({ state: 'detached', timeout: 3000 });
       assert.equal(await page.locator('.copy-announce').textContent(), '');
       // The sidebar's disclosure chevron shows while the pointer is over its section: a 24 px accessory, measured as such.

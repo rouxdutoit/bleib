@@ -226,4 +226,5 @@ export interface MemoryChange {
   action: 'saved' | 'superseded' | 'undo';
   entry: { id: string; version: number };
   previous?: { id: string; version: number };
+  review?: true;
 }

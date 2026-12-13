@@ -774,17 +774,14 @@ async function run(color) {
     await giveChatAccess(page);
     await page.reload();
     await page.locator('.memory-choice').first().waitFor();
-    // The identical copies merge on load and say so in a tell, which the measure checks against the heading and controls.
-    const merged = page.locator('.status-banner .notification').filter({ hasText: 'Identical copies merged.' });
+    // Identical copies merge on load. Undo is in the toolbar at both sizes.
+    const merged = page.locator('[data-owner-undo]');
     await merged.waitFor();
-    // The pointer rests on it, which holds it as on a macOS banner, so it is still there for each measure.
-    await merged.hover();
+    assert.equal(await page.locator('.status-banner .pill-remove').count(), 0);
     await measure(page, 'library', color);
     await page.setViewportSize({ width: 360, height: 800 });
-    await merged.hover();
+    await merged.waitFor();
     await measure(page, 'library-360', color);
-    if (!await merged.isVisible()) (found[`${color} library-360`] ??= []).push('the tell left before it was measured at 360 px');
-    await page.mouse.move(0, 400);
     // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
     // The selected memory fills a 360 px window, so Back leads to the list first.
     const backToList = page.locator('.split-back:visible');
@@ -1046,7 +1043,7 @@ async function run(color) {
       (found[`${color} popup`] ??= []).push('popup menu rows or search: ' + JSON.stringify(menuRows));
     }
     // No dead ends: another surface opens the exact place it names, in one click, in the one bleib window.
-    for (const [place, hash, ready] of [['defaults', '#settings/defaults', '[data-settings-pane="defaults"] .grouped-list'],
+    for (const [place, hash, ready] of [['defaults', '#settings/ais', '[data-settings-pane="ais"] .grouped-list'],
       ['unlockMethods', '#settings/unlockMethods', '[data-settings-pane="unlockMethods"] .grouped-list'],
       ['setupCheck', '#settings/setupCheck', '[data-settings-pane="setupCheck"] .grouped-list'],
       ['whatsNew', '#settings/whatsNew', '[data-settings-pane="whatsNew"] .grouped-list'],

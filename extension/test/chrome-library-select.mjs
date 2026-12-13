@@ -2,9 +2,8 @@
 // - Finding 27: "Search Your bleib…" in the composer's menu searches in place, in a sheet at the key: no tab opens, the
 //   AI's page never sees the typing, results and the empty state show, a Private match is named by its category, and a
 //   chosen row is offered to the draft as a pick is.
-// - Finding 31: Your bleib selects many memories (Select, click, Shift-click, ⌘A/Ctrl+A), deletes them after one alert
-//   and brings back exactly those with one Undo; one AI's whole import goes from its source in one step; a selection
-//   that changed meanwhile deletes nothing and says so in the alert.
+// - Finding 31: Your bleib selects many memories (Select, click, Shift-click, ⌘A/Ctrl+A), deletes them directly
+//   and brings back exactly those with one Undo. The same action is available on an import's source.
 // node test/chrome-library-select.mjs [unpacked-dir] [search|select] (chrome.mjs runs it in the gate on dist/chrome).
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -16,7 +15,7 @@ import { checkDesktopDesign } from './design-check.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { invokeAddDetails } from './chrome-session.mjs';
 
-const shots = process.env.BLEIB_SBS_DIR;
+const shots = process.env.BLEIB_SBS_DIR ?? process.env.BLEIB_ARTIFACTS;
 
 async function waitFor(read, message, timeout = 15_000) {
   const expires = performance.now() + timeout;
@@ -186,22 +185,16 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await owner.keyboard.press('ControlOrMeta+A');
     assert.equal(await footer.locator('.memory-select-count').innerText(), t(`${total} selected`, `${total} ausgewählt`));
 
-    // An error answers in the alert, where it happened, and deletes nothing (storage full, as the wallet reports it).
+    // A failed Delete reports in the window and leaves the selection intact.
     await owner.evaluate(() => {
       const original = chrome.runtime.sendMessage.bind(chrome.runtime);
       chrome.runtime.sendMessage = (message, callback) => message?.command?.action === 'delete-many' && !window.failedOnce
         ? (window.failedOnce = true, callback({ state: 'storage_full' })) : original(message, callback);
     });
     await erase.click();
-    const alert = owner.getByRole('alertdialog');
-    await alert.getByRole('heading', { name: t(`Delete ${total} memories?`, `${total} Erinnerungen löschen?`) }).waitFor();
-    await picture(owner, `${locale}-library-delete-alert`);
-    await checkDesktopDesign(owner, `${locale} library delete alert`);
-    await alert.getByRole('button', { name: t('Delete', 'Löschen'), exact: true }).click();
-    await alert.getByRole('alert').filter({ hasText: /\S/u }).waitFor();
-    await picture(owner, `${locale}-library-delete-error`);
+    await owner.getByRole('alert').filter({ hasText: /full|voll/i }).first().waitFor();
+    assert.equal(await owner.getByRole('alertdialog').count(), 0);
     assert.equal(await liveCount(s), total, 'a failed Delete deleted something');
-    await alert.getByRole('button', { name: t('Cancel', 'Abbrechen'), exact: true }).click();
     // A memory edited elsewhere while selected goes as it is now.
     const first = (await s.call({ action: 'memory-index', offset: 0 })).value.items[0];
     assert.equal((await s.call({ action: 'edit', id: first.id, version: first.version, title: first.title, body: first.title, kind: first.kind,
@@ -209,17 +202,13 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
 
     // The whole selection goes in one step, and one ⌘Z/Ctrl+Z brings back exactly those.
     await erase.click();
-    await alert.getByRole('button', { name: t('Delete', 'Löschen'), exact: true }).click();
-    await alert.waitFor({ state: 'detached' });
     await waitFor(async () => await liveCount(s) === 0, 'finding 31: one Delete did not take out the selection');
-    const banner = owner.locator('.status-banner');
-    const countLabel = banner.locator('.pill .pill-preview-label');
-    await countLabel.waitFor();
-    assert.equal(await countLabel.innerText(), t(`${total} memories`, `${total} Erinnerungen`));
-    // The tell stays while the pointer rests on it, as a macOS banner does; a slow run would otherwise outlast it.
-    await banner.hover();
+    assert.equal(await owner.getByRole('alertdialog').count(), 0);
+    const undo = owner.locator('[data-owner-undo]');
+    await undo.waitFor();
+    assert.equal(await owner.locator('.status-banner .pill-remove').count(), 0);
     await picture(owner, `${locale}-library-deleted-undo`);
-    // The keyboard stays in the library (on Add a Memory, now that it is empty), so ⌘Z reaches the tell's Undo.
+    // The keyboard stays in the library (on Add a Memory, now that it is empty), so ⌘Z reaches the toolbar’s Undo.
     await waitFor(() => owner.evaluate(() => document.activeElement?.matches('.memory-list-body .empty-state button')), 'the keyboard left the library after Delete');
     // 0.9.11 P2: an empty bleib leads with Bring Your Memories as its primary, Add a Memory beside it.
     assert.deepEqual(await owner.locator('.memory-list-body .empty-state > .actions > button').evaluateAll(nodes => nodes.map(node => [node.textContent, node.classList.contains('primary')])),
@@ -234,26 +223,22 @@ export async function checkLibrarySelect(build, locale = 'en-US') {
     await rows.filter({ hasText: 'I read before bed' }).click();
     await owner.locator('.memory-detail-toolbar').getByRole('button', { name: t('Edit', 'Bearbeiten'), exact: true }).click();
     const editSheet = owner.locator('dialog.memory-edit-sheet');
-    const removeAll = editSheet.getByRole('button', { name: t('Remove Everything from ChatGPT’s Import…', 'Alles aus dem Import von ChatGPT entfernen …'), exact: true });
+    const removeAll = editSheet.getByRole('button', { name: t('Remove Everything from ChatGPT’s Import', 'Alles aus dem Import von ChatGPT entfernen'), exact: true });
     await removeAll.waitFor();
     await picture(owner, `${locale}-library-import-source`);
     await removeAll.click();
-    await alert.getByRole('heading', { name: t('Remove everything from ChatGPT’s import?', 'Alles aus dem Import von ChatGPT entfernen?') }).waitFor();
-    await picture(owner, `${locale}-library-import-alert`);
-    await alert.getByRole('button', { name: t('Remove', 'Entfernen'), exact: true }).click();
     await waitFor(async () => await liveCount(s) === ownFacts.length, 'the source did not remove its whole import');
     await editSheet.waitFor({ state: 'detached' });
-    const undoImport = banner.getByRole('button', { name: t(`Undo: ${imported} memories`, `Rückgängig: ${imported} Erinnerungen`) });
-    await undoImport.waitFor();
-    await banner.hover();
-    await undoImport.click();
+    assert.equal(await owner.getByRole('alertdialog').count(), 0);
+    await picture(owner, `${locale}-library-import-removed`);
+    await undo.click();
     await waitFor(async () => await liveCount(s) === total, 'Undo did not bring the import back');
 
     // The same from an imported memory's context menu.
     await waitFor(async () => await rows.count() === total, 'the restored import is not listed');
     // Undo opens the first memory it restored; the context menu waits for that to settle.
     await owner.locator('.split-detail .memory-detail-title').waitFor();
-    const fromImport = owner.getByRole('menuitem', { name: t('Remove Everything from ChatGPT’s Import…', 'Alles aus dem Import von ChatGPT entfernen …'), exact: true });
+    const fromImport = owner.getByRole('menuitem', { name: t('Remove Everything from ChatGPT’s Import', 'Alles aus dem Import von ChatGPT entfernen'), exact: true });
     await waitFor(async () => {
       if (!await fromImport.isVisible()) await rows.filter({ hasText: 'I cycle on weekends' }).click({ button: 'right' });
       return fromImport.isVisible();

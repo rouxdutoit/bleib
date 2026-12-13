@@ -209,10 +209,25 @@ function chooseOnboardingFeedback(mode, locale) {
 }
 
 async function checkFeedbackSetting(owner, words, mode) {
-  const { dialog } = await openFeedbackPreview(owner, words);
-  await checkFeedbackPreview(dialog, words, mode);
-  await byName(dialog, words.cancel).click();
-  await dialog.waitFor({ state: 'hidden' });
+  const section = owner.locator('.chat-feedback-setting');
+  const menu = section.locator('.menu-trigger');
+  await menu.getByText(words[mode], { exact: true }).waitFor();
+  const summary = section.locator('summary');
+  const stage = section.locator(`[data-feedback-preview][data-mode="${mode}"]`);
+  if (!await stage.isVisible()) await summary.click();
+  await stage.waitFor();
+  assert.equal(await owner.getByRole('dialog').count(), 0);
+  assert.match(await stage.innerText(), new RegExp(words.context, 'u'));
+  assert.equal(await stage.locator('.automatic-add-notice').count(), mode === 'quiet' ? 0 : 1);
+  return section;
+}
+
+async function setFeedbackSetting(owner, mode, words) {
+  const section = owner.locator('.chat-feedback-setting');
+  await section.locator('.menu-trigger').click();
+  await owner.getByRole('menuitemradio', { name: words[mode], exact: true }).click();
+  await waitFor(async () => await savedFeedback(owner) === mode, `Appearance did not save ${mode}`);
+  await checkFeedbackSetting(owner, words, mode);
 }
 
 async function openFeedbackSettings({ owner, base }, words, mode) {
@@ -225,21 +240,15 @@ async function checkFeedbackChoice(session, mode, words) {
   const { owner } = session;
   await owner.getByRole('button', { name: /^(?:Back to Settings|Zurück zu den Einstellungen)$/u }).click();
   await owner.locator('[data-settings-pane="overview"] [data-settings-link="appearance"]').click();
-  const { dialog } = await openFeedbackPreview(owner, words);
-  await checkFeedbackPreview(dialog, words, mode);
-  await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
-  await checkFeedbackPreview(dialog, words, 'quiet');
-  await byName(dialog, words.cancel).click();
-  await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await savedFeedback(owner), mode === 'logo' ? undefined : mode, 'Cancel saved a new choice in Appearance');
-  await owner.reload();
   await checkFeedbackSetting(owner, words, mode);
-  results.push(`Onboarding ${mode}: the selection persists after Back to Settings, reopening Appearance, and reload`);
+  await setFeedbackSetting(owner, 'quiet', words);
+  await owner.reload();
+  await checkFeedbackSetting(owner, words, 'quiet');
+  results.push(`Appearance applies the ${mode} choice followed by Quiet directly and keeps it after reload`);
 }
 
 async function checkFeedbackMotion({ owner, base }) {
   const words = feedbackWords.en;
-  await owner.goto(base + '/owner.html#settings/appearance');
   await owner.emulateMedia({ reducedMotion: 'no-preference' });
   const { dialog } = await openFeedbackPreview(owner, words);
   await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
@@ -289,6 +298,8 @@ async function checkFeedbackMotion({ owner, base }) {
   assert.equal(await savedFeedback(owner), undefined, 'previewing and canceling motion saved a choice');
 
   await owner.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+  await skipFirstImport(owner);
+  await owner.goto(base + '/owner.html#settings/appearance');
   await checkFeedbackSetting(owner, words, 'logo');
   results.push('Notification preview: the selector is above a borderless sample, motion replays in sequence, and reduced motion shows the complete draft immediately');
 }
@@ -298,13 +309,7 @@ async function checkChatFeedback(session) {
   const editorFor = page => page.getByRole('textbox', { name: 'Message', exact: true });
   const words = feedbackWords.en;
   await openFeedbackSettings(session, words, 'logo');
-  const setFeedback = async mode => {
-    const { dialog } = await openFeedbackPreview(owner, words);
-    await dialog.getByRole('radio', { name: words[mode], exact: true }).check();
-    await byName(dialog, words.done).click();
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await savedFeedback(owner), mode, `Appearance did not save ${mode}`);
-  };
+  const setFeedback = mode => setFeedbackSetting(owner, mode, words);
   await setFeedback('quiet');
   await owner.reload();
   await checkFeedbackSetting(owner, words, 'quiet');
@@ -1066,7 +1071,7 @@ async function c14({ owner, context }) {
 }
 
 // C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules
-// and asks; once added, Remove Pack… takes out every rule it brought, and the tell's × brings them back.
+// and asks; once added, Remove Pack takes out every rule it brought, and Undo brings them back.
 async function c16({ owner, base }) {
   const pack = { format: 'bleib-rules', version: 1, name: 'Team style', publisher: 'Verlag Nord', revision: 1,
     rules: [{ text: 'Design: Follow the team style.' }, { text: 'Copy: Use simple words.' }] };
@@ -1090,9 +1095,8 @@ async function c16({ owner, base }) {
   await shot(owner, 'c16-review');
   assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: the rules import sheet mixes title and sentence case');
   await importer.getByRole('button', { name: /^Save to bleib$/iu }).click();
-  await byName(importer, 'Done').click();
   await importer.waitFor({ state: 'detached' });
-  // The pack's rule shows its source and Remove Pack…; one alert removes both rules.
+  // The pack's rule shows its source and Remove Pack removes both rules directly.
   await owner.goto(base + '/owner.html#your/working-rules');
   await rows(owner).filter({ hasText: 'Copy: Use simple words.' }).click();
   const detail = owner.locator('.memory-detail-content');
@@ -1100,21 +1104,17 @@ async function c16({ owner, base }) {
   await shot(owner, 'c16-detail');
   assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: a working rule’s detail mixes title and sentence case (“All Tools” / “All Projects”)');
   await detail.getByText('All Projects', { exact: true }).waitFor();
-  await detail.getByRole('button', { name: 'Remove Pack…', exact: true }).click();
-  await shot(owner, 'c16-alert');
-  const alert = owner.getByRole('alertdialog');
-  await alert.getByText('Every rule from Verlag Nord in this pack leaves your bleib.', { exact: true }).waitFor();
-  await byName(alert, 'Remove Pack').click();
-  await alert.waitFor({ state: 'detached' });
-  await owner.locator('.status-banner').getByText('2 rules removed.', { exact: true }).waitFor();
+  await detail.getByRole('button', { name: 'Remove Pack', exact: true }).click();
   await waitFor(async () => await rows(owner).filter({ hasText: /Design: Follow the team style\.|Copy: Use simple words\./u }).count() === 0,
     'C P1-16: the pack’s rules are still in the library');
-  await owner.locator('.status-banner .pill-remove').click();
-  await owner.locator('.status-banner').getByText('Restored', { exact: true }).waitFor();
+  assert.equal(await owner.getByRole('alertdialog').count(), 0);
+  assert.equal(await owner.locator('.status-banner .pill-remove').count(), 0);
+  await shot(owner, 'c16-pack-removed');
+  await owner.locator('[data-owner-undo]').click();
   await owner.goto(base + '/owner.html#your/working-rules');
   await waitFor(async () => await rows(owner).filter({ hasText: /Design: Follow the team style\.|Copy: Use simple words\./u }).count() === 2,
     'C P1-16: Undo did not bring the pack’s rules back');
-  results.push('C P1-16 an unsigned pack is named and flagged before it is added; Remove Pack… takes all its rules out, and Undo brings them back');
+  results.push('C P1-16 an unsigned pack is named and flagged before it is added; Remove Pack takes all its rules out, and Undo brings them back');
 }
 
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
@@ -1267,15 +1267,6 @@ async function a8({ context, base, call }) {
     await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
     return ai;
   };
-  const popupLine = async () => {
-    const popup = await context.newPage();
-    await popup.goto(base + '/popup.html');
-    const line = popup.locator('.popup-status');
-    await waitFor(async () => (await line.textContent())?.trim(), 'the popup shows no weekly line');
-    const text = (await line.textContent()).trim();
-    await popup.close();
-    return text;
-  };
   const sent = await add('chatgpt', 'What should I cook tonight?');
   assert.equal(await byName(sent, 'View Receipt').count(),0,'Added still exposes a receipt action');
   assert.equal(receiptList(await call({action:'receipts'}))[0]?.insertion,'unsent');
@@ -1283,6 +1274,8 @@ async function a8({ context, base, call }) {
   await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'sent', 'P1-8: Send is never recorded');
   await sent.close();
   const unsent = await add('claude', 'What should I cook tonight?');
+  await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'unsent',
+    'P1-8: the unsent draft is never confirmed');
   await unsent.close();
   const undone = await add('gemini', 'What should I cook tonight?');
   await undone.locator('.chat-tells .pill-remove').first().click();
@@ -1292,14 +1285,18 @@ async function a8({ context, base, call }) {
   await undone.locator('#provider-send').click();
   await delay(800);
   await undone.close();
-  assert.match(await popupLine(), /^1 AI saw 1 detail\. Nothing sensitive\./u, 'P1-8: the popup counts an add whose message was never sent');
+  const popup = await context.newPage();
+  await popup.goto(base + '/popup.html');
+  await popup.locator('.popup-main').waitFor();
+  assert.equal(await popup.locator('.popup-status, .guidance-tip').count(), 0);
+  await popup.close();
   const items = receiptList(await call({ action: 'receipts' }));
   assert.deepEqual(items.map(item => item.insertion), ['unsent', 'unsent', 'sent'], 'P1-8: receipts by sent state');
   const owner = await context.newPage();
   await owner.goto(base + '/owner.html#receipts');
   await owner.getByText('Not sent', { exact: false }).first().waitFor();
   await owner.close();
-  results.push('Loop 1 P1-8 the popup counts only adds whose message was sent; an unsent or undone add reads not sent');
+  results.push('Loop 1 P1-8 Activity preserves sent state after the popup drops the weekly summary');
 }
 
 // FR-D1: missing recovery is a Setup Check warning and one popup line.
@@ -1488,7 +1485,105 @@ async function memoryDraftHistory({ context, owner, base, call }, de = false) {
   } finally { await page.close(); }
 }
 
+async function ownerFriction({ owner, base, call, context }, locale) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const capture = name => shot(owner, `fr-d2-${locale}-${name}`);
+  const result = command => call(command).then(reply => {
+    assert.equal(reply.state, 'owner_ok', command.action);
+    return reply.value;
+  });
+
+  await owner.goto(base + '/owner.html#settings/appearance');
+  const words = de ? feedbackWords.de : feedbackWords.en;
+  await setFeedbackSetting(owner, 'quiet', words);
+  await capture('feedback-preview');
+  await owner.setViewportSize({ width: 360, height: 800 });
+  await owner.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  await checkFeedbackSetting(owner, words, 'quiet');
+  const audit = await new AxeBuilder({ page: owner }).include('.chat-feedback-setting').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  assert.deepEqual(audit.violations.map(item => item.id), []);
+  await capture('feedback-360-forced-colors');
+  await owner.emulateMedia({ forcedColors: 'none' });
+  await owner.setViewportSize({ width: 1440, height: 900 });
+
+  await owner.goto(base + '/owner.html#settings/defaults');
+  await owner.locator('[data-settings-pane="ais"]').waitFor();
+  await byName(owner, t('More Sharing Settings', 'Weitere Einstellungen zum Teilen')).click();
+  const advanced = owner.getByRole('dialog');
+  const setting = advanced.getByRole('switch', { name: t('Preferences', 'Vorlieben'), exact: true });
+  const previously = (await result({ action: 'private-kinds' })).includes('preferences');
+  await setting.setChecked(!previously);
+  await waitFor(async () => (await result({ action: 'private-kinds' })).includes('preferences') !== previously,
+    'Private switch did not apply');
+  assert.equal(await advanced.getByRole('checkbox').count(), 0);
+  await setting.setChecked(previously);
+  await byName(advanced, t('Save', 'Speichern')).click();
+  await waitFor(async () => (await result({ action: 'rules' })).length > 0, 'rule was not saved directly');
+  assert.equal(await owner.getByRole('dialog').count(), 1);
+  await capture('advanced');
+  await owner.keyboard.press('Escape');
+
+  await owner.goto(base + '/owner.html#your');
+  await owner.locator('.memory-add').click();
+  const composer = owner.locator('dialog.memory-composer');
+  const draft = composer.locator('textarea');
+  const wordsToKeep = t('I enjoy reading poetry.', 'Ich lese gern Gedichte.');
+  await draft.fill(wordsToKeep);
+  await owner.keyboard.press('Escape');
+  await composer.waitFor({ state: 'hidden' });
+  assert.equal(await owner.getByRole('alertdialog').count(), 0);
+  assert.equal((await result({ action: 'memory-index' })).items.some(item => item.title === wordsToKeep), false);
+  await owner.reload();
+  await owner.locator('.memory-add').click();
+  await owner.waitForFunction(value => document.querySelector('dialog.memory-composer[open] textarea')?.value === value, wordsToKeep);
+  await capture('draft-restored');
+  await draft.fill('');
+  await owner.keyboard.press('Escape');
+  await composer.waitFor({ state: 'hidden' });
+
+  const previous = await result({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: false });
+  await delay(50);
+  const recent = await result({ action: 'new-memory', body: 'I eat fish now.', kind: 'preferences', category: 'food', sensitive: false });
+  await owner.goto(base + '/owner.html#review');
+  await owner.locator('[data-owner-undo]').waitFor();
+  assert.equal((await result({ action: 'memory-index' })).items.some(entry => entry.id === previous.id), false);
+  assert.equal((await result({ action: 'memory-index' })).items.some(entry => entry.id === recent.id), true);
+  assert.equal(await owner.locator('.review-split .tidy-suggestion, .status-banner .pill-remove, .guidance-tip').count(), 0);
+  await capture('review-after-conflict');
+  if (de) await owner.locator('[data-owner-undo]').click();
+  else {
+    await owner.goto(base + '/owner.html#receipts');
+    await byName(owner, 'More').click();
+    await owner.getByRole('menuitem', { name: 'Changes to your memories…', exact: true }).click();
+    const history = owner.getByRole('dialog');
+    await history.getByText(/I am vegetarian.*I eat fish now/u).waitFor();
+    await capture('contradiction-history');
+    await byName(history, 'Restore').click();
+    await history.getByText('Restored', { exact: true }).waitFor();
+    await owner.keyboard.press('Escape');
+  }
+  await waitFor(async () => (await result({ action: 'memory-index' })).items.some(entry => entry.id === previous.id),
+    'Undo did not restore the superseded memory');
+
+  await owner.goto(base + '/owner.html#receipts');
+  await owner.locator('.activity-inspector').waitFor();
+  assert.equal(await owner.locator('.guidance-tip').count(), 0);
+  await capture('activity');
+  const popup = await context.newPage();
+  try {
+    await popup.setViewportSize({ width: 344, height: 600 });
+    await popup.goto(base + '/popup.html');
+    await popup.locator('.popup-main').waitFor();
+    assert.equal(await popup.locator('.guidance-tip, .popup-status').count(), 0);
+    await shot(popup, `fr-d2-${locale}-popup`);
+  } finally { await popup.close(); }
+  results.push(`${locale}: immediate settings, draft restoration, contradiction history and the quiet owner surfaces passed`);
+}
+
 const checks = {
+  'fr-d2-en': { setup: () => ({}), run: session => ownerFriction(session, 'en-US') },
+  'fr-d2-de': { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => ownerFriction(session, 'de-DE') },
   'draft-history-en': { setup: draftHistorySetup('en-US', 'light'), run: memoryDraftHistory },
   'draft-history-de': { setup: draftHistorySetup('de-DE', 'dark'), run: session => memoryDraftHistory(session, true) },
   'claude-receipts': { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food'],
@@ -1500,7 +1595,7 @@ const checks = {
     run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
   'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
     run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
-  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('default', 'en-US') }), run: checkFeedbackMotion },
+  'feedback-motion': { setup: () => ({ skip: false, beforeImport: chooseOnboardingFeedback('default', 'en-US') }), run: checkFeedbackMotion },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },

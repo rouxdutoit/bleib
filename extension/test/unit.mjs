@@ -2160,21 +2160,15 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['imported-claude'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude')), undefined, 'importing that AI retires its nudge');
 
-  assert.ok(!tipRules.some(rule => ['chat-access', 'popup-chat-access'].includes(rule.id)));
-
-  // A developer gets Connect an app in the wallet and popup, once.
-  const anAI = {};
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, undefined);
-  state.events['chat-code'] = 3;
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, 'connect-app');
-  state.events['app-connected'] = 1;
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI), undefined);
+  for (const id of ['chat-access', 'popup-chat-access', 'protect', 'answers', 'try-chat', 'shortcut', 'connect-app', 'first-visit-review', 'first-visit-activity']) {
+    assert.equal(tipRules.some(rule => rule.id === id), false, id);
+  }
 
   assert.deepEqual(Object.keys(onlyTips()).sort(), chatTipIds.sort());
   for (const language of ['en', 'de']) {
-    const contents = tipContents(language, { 'connect-app': () => {}, 'import-claude': () => {} });
+    const contents = tipContents(language, { 'import-claude': () => {} });
     for (const { id } of tipRules) assert.ok(contents[id]?.title && contents[id]?.message, `${language} copy for ${id}`);
-    assert.ok(contents['connect-app'].action && contents['import-claude'].action);
+    assert.ok(contents['import-claude'].action);
   }
   const [en, de] = ['en', 'de'].map(language => tipContents(language));
   for (const { id } of tipRules) assert.notEqual(en[id].message, de[id].message, id);
@@ -2204,7 +2198,7 @@ test('tips and status lines that name a place open it in one click', async () =>
     const contents = tipContents(language, { 'working-rules': () => {} });
     assert.ok(contents['working-rule'].action, 'the working rule tip opens its place');
   }
-  assert.equal(placeRoute('defaults'), 'settings/defaults');
+  assert.equal(placeRoute('defaults'), 'settings/ais');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
   assert.equal(placeRoute('working-rules'), 'your/working-rules');
   assert.equal(placeRoute('settings'), 'settings');

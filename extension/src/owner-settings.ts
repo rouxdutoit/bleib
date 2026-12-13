@@ -2,7 +2,6 @@ import { resetTips } from './ui/tips';
 import { automaticBackupControl, backupSaved, onBackupSaved } from './folder-backup-view';
 import { needsProtection, protectWallet } from './owner-protection';
 import { protectionTitle } from './tip-catalog';
-import { sharingDefaults } from './memory-review';
 import { words } from './memory-library-copy';
 import { unlockMethods } from './owner-unlock-settings';
 import { lockGroup } from './lock-settings-view';
@@ -17,13 +16,10 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { broughtFrom, emptyMemoryKey } from './import-checklist';
 import { possessive } from './import-reveal-copy';
-import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
-import { menuButton } from './ui/menu';
-import type { SharingChoice } from '../../wallet/src/memory-assistance';
-import { sharingLabel } from './memory-library-copy';
+import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { alert, fieldError, input, select, switchField } from './ui/forms';
 import { accents, accentValue, saveAccent, type Accent } from './ui/appearance';
-import { formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { formGroup, listRows, navigationRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
@@ -44,7 +40,7 @@ export type { SettingsPane };
 type Navigation = { pane?: SettingsPane; open(pane: SettingsPane): void | Promise<void> };
 
 export function settingsPane(value: string | undefined): SettingsPane | undefined {
-  return settingsPanes.find(pane => pane === value);
+  return value === 'defaults' ? 'ais' : settingsPanes.find(pane => pane === value);
 }
 
 function labels(view: OwnerView) {
@@ -52,7 +48,7 @@ function labels(view: OwnerView) {
   return {
     suggestions: copy.learning, backup: copy.backupLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
-    chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
+    chatAccess: copy.chatAccess, defaults: copy.ais,
     ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'), whatsNew: words(language, 'What’s New', 'Neuigkeiten'),
     keyboard: words(language, 'Keyboard Shortcuts', 'Tastaturkurzbefehle'),
     appearance: words(language, 'Appearance', 'Erscheinungsbild'),
@@ -210,36 +206,6 @@ async function chatAccess(view: OwnerView) {
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
 }
 
-type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
-
-// One row per AI account and category, each with the macOS pop-up button, as Safari's Websites settings list a pop-up
-// per website. A choice applies at once and holds from the next draft; Suggest switches the category off there,
-// including each of its memories' own Always Add.
-function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
-  const { language } = view;
-  const active = defaults.filter(item => item.active);
-  if (!active.length) return placeholderGroup(title, words(language, 'No sharing defaults yet.', 'Du hast noch keine Voreinstellungen zum Teilen.'));
-  const output = alert();
-  const group = formGroup(title, active.map(item => {
-    const name = `${item.name} · ${kindLabel(view, item.kind)}`;
-    const holder = element('div');
-    const render = (current: SharingChoice) => holder.replaceChildren(menuButton(sharingLabel(language, current),
-      (['always', 'ask'] as const).map(choice => ({
-        label: sharingLabel(language, choice), checked: choice === current, disabled: choice === 'always' && !item.allowed,
-        run: async () => {
-          if (choice === current || !view.report(await ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice }), output)) return;
-          render(choice);
-          holder.querySelector('button')?.focus();
-        },
-      })), name + ', ' + sharingLabel(language, current), 'popup').root);
-    render(item.active!);
-    return [textPair(name), holder];
-  }));
-  group.append(groupFooter(words(language, 'Choose Suggest and bleib stops adding that category by itself in that AI.',
-    'Wähle „Vorschlagen“, und bleib fügt diese Kategorie in dieser KI nicht mehr von selbst hinzu.')), output);
-  return group;
-}
-
 function smarterSuggestionsRow(view: OwnerView) {
   const { language } = view;
   const label = words(language, 'Smarter suggestions', 'Passendere Vorschläge');
@@ -325,7 +291,6 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
     case 'unlockMethods': return vault ? [unlockMethods(view, vault), ...desktop ? [] : [await lockGroup(view)]] : [];
     case 'chatAccess': return chatAccess(view);
     // System Settings never repeats the pane's title as a group heading.
-    case 'defaults': return [defaultsForm(view, await sharingDefaults(view), '')];
     case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
     case 'whatsNew': return whatsNewPane(view, route => openRoute(navigation, route));
     case 'keyboard': return desktop ? [] : keyboardShortcuts(view);
@@ -348,7 +313,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
     }
     return;
   }
-  const [defaults, checks] = await Promise.all([sharingDefaults(view), desktop ? undefined : readSetupCheck()]);
+  const checks = desktop ? undefined : await readSetupCheck();
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
   // Setup Check's glyph says what its value says: a warning only while something needs the person (System Settings'
@@ -366,7 +331,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
   erase.classList.add('destructive');
   erase.setAttribute('aria-haspopup', 'dialog');
-  privacy.append(row('chatAccess'), row('providerMemory'), ...(defaults.some(item => item.active) ? [row('defaults')] : []));
+  privacy.append(row('chatAccess'), row('providerMemory'));
   const eraseGroup = element('div', '', 'group-rows');
   eraseGroup.append(erase);
   // About, as System Settings → General → About: what changed in each version.

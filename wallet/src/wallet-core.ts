@@ -11,7 +11,7 @@ import { packKey, projectWorkingRules, putWorkingRule, workingConflict, workingR
 import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
-import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
+import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, MemoryChange, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
 import { validKept, validRemoved, type BackupContents } from './backup-records.js';
@@ -172,7 +172,7 @@ export class WalletCore {
   #workingImports = new Map<string, { name: string; rows: RuleRow[]; expires: number; agent?: AppSource }>();
   #ruleOffers = new Map<string, { text: string; scope: string; expires: number; explicit: boolean; agent?: AppSource }>();
   #ruleUndo = new Map<string, { id: string; scope: string; expires: number }>();
-  #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; reviewedAt: number; expires: number }>();
+  #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; superseded: Map<string, string>; reviewedAt: number; expires: number }>();
   #deletionUndo = new Map<string, { entries: Entry[]; expires: number }>();
   #queue = Promise.resolve();
   #deadline = 0;
@@ -681,7 +681,7 @@ export class WalletCore {
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' };
       const request = mcpSession ? sha256(canonical([mcpSession, requestKey(ask)])) : requestKey(ask);
       const fingerprint = previewKey(projection);
-      const consent = this.consent(store, agent, ask, projection, now, request);
+      const consent = this.consent(store, agent, ask, projection, now, request, false, Boolean(agent.mcpKey));
       if (!consent) return { state: 'denied' };
       const { grants, needed } = consent;
       if (needed.length) {
@@ -1457,7 +1457,30 @@ export class WalletCore {
   memoryChanges(authorize?: OwnerGuard) {
     return this.owner(store => [...store.memoryChanges.values()].reverse().map(event => ({ ...event,
       title: store.entries.get(event.entry.id)?.title ?? event.entry.id,
-      previousTitle: event.previous && store.entries.get(event.previous.id)?.title })), authorize);
+      previousTitle: event.previous && store.entries.get(event.previous.id)?.title,
+      ...(event.review && { canRestore: Boolean(this.reviewHistoryEntries(store, event)) }),
+    })), authorize);
+  }
+
+  private reviewHistoryEntries(store: Store, event?: MemoryChange) {
+    if (!event?.review || event.action !== 'superseded' || !event.previous) return;
+    const former = store.entries.get(event.previous.id);
+    const current = store.entries.get(event.entry.id);
+    if (!former || former.version !== event.previous.version || former.supersededBy !== event.entry.id ||
+        !current || current.version !== event.entry.version || current.supersededBy) return;
+    return { former, current };
+  }
+
+  restoreReviewedMemory(id: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const pair = this.reviewHistoryEntries(store, store.memoryChanges.get(id));
+      if (!pair) throw new UserError('This memory changed after review.');
+      const { former, current } = pair;
+      await store.commit({
+        entries: [{ ...former, supersededBy: undefined, reviewedAt: now }, { ...current, reviewedAt: now }],
+        memoryChanges: [{ id: randomUUID(), time: new Date(now).toISOString(), action: 'undo', entry: { id: former.id, version: former.version } }],
+      });
+    }, authorize);
   }
 
   // A confirmed save ("Save to bleib?", or something told to bleib that it can't place) is Private: it is offered when
@@ -1778,6 +1801,15 @@ export class WalletCore {
 
   markPrivateKinds(values: unknown[], authorize?: OwnerGuard) {
     return this.owner(store => store.commit({ privateKinds: [...new Set(values.map(value => kindSchema.parse(value)))] }), authorize);
+  }
+
+  setPrivateKind(kind: Kind, enabled: boolean, authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const values = new Set(store.privateKinds);
+      if (enabled) values.add(kind);
+      else values.delete(kind);
+      await store.commit({ privateKinds: [...values] });
+    }, authorize);
   }
 
   rules(authorize?: OwnerGuard) {
@@ -2465,10 +2497,11 @@ export class WalletCore {
   tidyMemory(keys: string[], batch: boolean, choice: 'keep' | 'merge' | 'newest' | 'discard' | 'selected',
     authorize?: OwnerGuard, selectedId?: string) {
     return this.owner(async (store, now) => {
-      const suggestions = (await this.findTidyMemories(store, now)).filter(item => keys.includes(item.key) && (!batch || item.safe));
+      const suggestions = (await this.findTidyMemories(store, now)).filter(item => keys.includes(item.key));
       if (Boolean(selectedId) !== (choice === 'selected') || suggestions.length !== keys.length || !batch && keys.length !== 1 ||
-          batch && choice !== 'merge' || suggestions.some(item =>
-        choice === 'merge' && !item.safe || choice === 'newest' && item.type === 'stale' ||
+          batch && (!keys.length || suggestions.some(item => !item.safe || item.type !== (choice === 'newest' ? 'conflict' : 'duplicate')) ||
+            choice !== 'merge' && choice !== 'newest') || suggestions.some(item =>
+        choice === 'merge' && (!item.safe || item.type !== 'duplicate') || choice === 'newest' && item.type === 'stale' ||
         choice === 'discard' && item.type !== 'stale' || choice === 'selected' &&
           (item.type !== 'conflict' || !item.entries.some(({ entry }) => entry.id === selectedId)))) {
         throw new UserError('These memories changed. Review them again.');
@@ -2476,35 +2509,52 @@ export class WalletCore {
       if (this.#tidyUndo.size >= 32) throw new UserError('Wait for earlier review changes to finish before making more.');
       const rows: Entry[] = [];
       const deleted = new Set<string>();
+      const superseded = new Map<string, string>();
+      const memoryChanges: MemoryChange[] = [];
+      const time = new Date(now).toISOString();
       for (const item of suggestions) {
-        for (const [index, { entry }] of item.entries.entries()) {
+        const kept = item.entries.find(({ entry }, index) => selectedId ? entry.id === selectedId : index === 0)!.entry;
+        for (const { entry } of item.entries) {
           rows.push(entry);
-          if (choice === 'discard' || (choice === 'selected' ? entry.id !== selectedId : index && choice !== 'keep')) deleted.add(entry.id);
+          if (choice === 'discard') deleted.add(entry.id);
+          else if (choice !== 'keep' && entry.id !== kept.id) {
+            if (item.type === 'conflict') {
+              superseded.set(entry.id, kept.id);
+              memoryChanges.push({ id: randomUUID(), time, action: 'superseded', review: true,
+                entry: { id: kept.id, version: kept.version }, previous: { id: entry.id, version: entry.version } });
+            } else deleted.add(entry.id);
+          }
         }
       }
       const expires = now + tenMinutes;
-      await store.commit({ entries: rows.filter(row => !deleted.has(row.id)).map(entry => ({ ...entry, reviewedAt: now })),
-        deletions: [...deleted].map(id => ({ id, expires })) });
+      await store.commit({ entries: rows.filter(row => !deleted.has(row.id)).map(entry => ({
+        ...entry, reviewedAt: now, ...(superseded.has(entry.id) && { supersededBy: superseded.get(entry.id) }),
+      })), deletions: [...deleted].map(id => ({ id, expires })), memoryChanges });
       const token = secret();
-      this.#tidyUndo.set(token, { rows, deleted, reviewedAt: now, expires });
+      this.#tidyUndo.set(token, { rows, deleted, superseded, reviewedAt: now, expires });
       this.scheduleDeletion();
       return { token };
     }, authorize);
   }
 
-  undoTidy(token: string, authorize?: OwnerGuard) {
+  undoTidy(token: string, authorize?: OwnerGuard, remember = false) {
     return this.owner(async (store, now) => {
       const record = this.#tidyUndo.get(token);
       if (!record || record.expires <= now || record.rows.some(entry => {
         const current = store.entries.get(entry.id);
-        return record.deleted.has(entry.id) ? current : !current || current.reviewedAt !== record.reviewedAt || current.version !== entry.version;
+        return record.deleted.has(entry.id) ? current : !current || current.reviewedAt !== record.reviewedAt ||
+          current.version !== entry.version || current.supersededBy !== record.superseded.get(entry.id);
       })) throw new UserError('These changes can no longer be undone.');
       const restored = [];
+      const memoryChanges: MemoryChange[] = [];
+      const time = new Date(now).toISOString();
       for (const entry of record.rows) {
-        if (record.deleted.has(entry.id)) restored.push(await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry)));
-        else restored.push({ ...store.entries.get(entry.id)!, reviewedAt: entry.reviewedAt });
+        const reviewedAt = remember ? now : entry.reviewedAt;
+        if (record.deleted.has(entry.id)) restored.push(await store.putEntry({ ...entry, reviewedAt, version: entry.version + 1 }, await store.readEntry(entry)));
+        else restored.push({ ...store.entries.get(entry.id)!, reviewedAt, supersededBy: entry.supersededBy });
+        if (record.superseded.has(entry.id)) memoryChanges.push({ id: randomUUID(), time, action: 'undo', entry: { id: entry.id, version: entry.version } });
       }
-      await store.commit({ entries: restored });
+      await store.commit({ entries: restored, memoryChanges });
       this.#tidyUndo.delete(token);
       this.scheduleDeletion();
     }, authorize);
@@ -2554,13 +2604,10 @@ export class WalletCore {
       const members = [...store.entries.values()].filter(item => item.kind === workingRulesKind && same(item.workingRule?.pack));
       const expires = now + tenMinutes;
       await store.commit({ deletions: members.map(item => ({ id: item.id, expires })) });
-      const tokens = members.map(item => {
-        const token = secret();
-        this.#deletionUndo.set(token, { entries: [item], expires });
-        return token;
-      });
+      const token = secret();
+      this.#deletionUndo.set(token, { entries: members, expires });
       this.scheduleDeletion();
-      return { tokens, count: members.filter(item => !item.supersededBy).length };
+      return { tokens: [token], count: members.filter(item => !item.supersededBy).length };
     }, authorize);
   }
 
@@ -2659,7 +2706,7 @@ export class WalletCore {
       // A disconnected browser AI keeps its row, as "Disconnected" with Reconnect.
       const agents = [...store.agents.values()].filter(agent => !agent.revoked || disconnected.has(agent)).map(agent => ({
         id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite, mcp: Boolean(agent.mcpKey),
-        disconnected: agent.revoked,
+        disconnected: agent.revoked, categoryDefaults: agent.memoryDefaults,
         mcpRuleHook: Boolean(agent.mcpRuleHook), mcpFileSync: Boolean(agent.mcpFileSync),
         automatic: agent.browserSite && this.options.browserAutomaticDefault ? this.browserAutomaticChoice(store, agent) !== false
           : this.isAutomatic(store, agent, now) || grants.some(grant =>

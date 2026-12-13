@@ -13,8 +13,6 @@ import { askQuestions } from './onboarding-questions-view';
 import { importPicker } from './owner-import-tour';
 import { approvalCard } from './owner-sharing';
 import { menuButton } from './ui/menu';
-import { recordTipEvent, showTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
 import { reviewQueue, type QueueItem } from './ui/review-queue';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 import { revealImport } from './import-review-reveal';
@@ -90,8 +88,6 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   stage.append(queue.root, pending, assistance);
   const result = await ownerCall({ action: 'review-seen' });
   if (!stage.isConnected || !view.report(result)) return;
-  // The tip teaches the Review list itself, so it leads that list inline instead of covering the detail.
-  void recordTipEvent('visit-review').then(() => showTip(tipRules, 'review', tipContents(language), { mount: node => queue.tip.replaceChildren(node) }));
   const [approvals, proposals, ruleImports] = await Promise.all([
     ownerCall({ action: 'approvals', offset: 0 }), ownerCall({ action: 'proposals', offset: 0 }),
     ownerCall({ action: 'working-rules-pending' }),

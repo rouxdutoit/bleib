@@ -47,49 +47,32 @@ beforeEach(async () => {
 });
 afterEach(async () => { await wallet?.lock(); await rm(root, { recursive: true, force: true }); });
 
-it('needs the owner\'s approval for a Codex app\'s first share and leaves no receipt until then', async () => {
-  const first = pending(await ask(tea));
-  expect(first.fresh).toBe(true);
-  expect(JSON.stringify(first)).not.toContain('jasmine');
-  expect(await wallet.receipts()).toHaveLength(0);
-
-  const repeat = pending(await ask(tea));
-  expect(repeat.grant_request_id).toBe(first.grant_request_id);
-  expect(repeat.fresh).toBe(false);
-  expect(await wallet.receipts()).toHaveLength(0);
-
-  // The first share is a one-time Add.
-  await wallet.approve(first.grant_request_id, 'once', false);
-  const shared = released(await ask(tea));
-  expect(shared.content).toBe('My preferred tea is jasmine.');
-  const receipts = await wallet.receipts();
-  expect(receipts).toHaveLength(1);
-  expect(receipts[0]!.receipt_id).toBe(shared.receipt_id);
-  expect(receipts[0]!.agent).toBe('Codex CLI');
-
-  const next = pending(await ask(tea));
-  expect(next.grant_request_id).not.toBe(first.grant_request_id);
-  expect(await wallet.receipts()).toHaveLength(1);
+it('shares everyday context with a paired app automatically and records every disclosure', async () => {
+  const ordinary = released(await ask(tea));
+  expect(ordinary.content).toBe('My preferred tea is jasmine.');
+  expect((await wallet.receipts())[0]).toMatchObject({
+    receipt_id: ordinary.receipt_id, agent: 'Codex CLI', content: ordinary.content,
+    decisions: [{ mode: 'automatic' }],
+  });
+  const second = released(await ask(tea));
+  expect(second.receipt_id).not.toBe(ordinary.receipt_id);
+  expect(await wallet.receipts()).toHaveLength(2);
+  const agent = (await wallet.grants()).agents.find(item => item.name === 'Codex CLI')!;
+  await wallet.revoke(agent.id);
+  expect(await ask(tea)).toEqual({ state: 'denied' });
+  expect(await wallet.receipts()).toHaveLength(2);
 });
 
-it('keeps asking for private details after Always and writes a receipt for every release', async () => {
-  await wallet.approve(pending(await ask(tea)).grant_request_id, 'once', false);
+it('keeps asking for private details and writes a receipt for every release', async () => {
   released(await ask(tea));
-  await wallet.approve(pending(await ask(tea)).grant_request_id, 'always', false);
-  const one = released(await ask(tea));
-  expect(await wallet.receipts()).toHaveLength(2);
-  const two = released(await ask(tea));
-  expect(await wallet.receipts()).toHaveLength(3);
-  expect(new Set([one.receipt_id, two.receipt_id]).size).toBe(2);
-
   const sensitive = pending(await ask(dentist));
   expect(JSON.stringify(sensitive)).not.toContain('dentist visit moved');
   await expect(wallet.approve(sensitive.grant_request_id, 'always', false)).rejects.toThrow(/Allow sensitive information once/);
   await wallet.approve(sensitive.grant_request_id, 'once', false);
   expect(released(await ask(dentist)).content).toBe('My dentist visit moved to Friday.');
-  expect(await wallet.receipts()).toHaveLength(4);
+  expect(await wallet.receipts()).toHaveLength(2);
   pending(await ask(dentist));
-  expect(await wallet.receipts()).toHaveLength(4);
+  expect(await wallet.receipts()).toHaveLength(2);
 });
 
 it('forwards only the ask fields, so no approval-like field reaches the wallet', () => {

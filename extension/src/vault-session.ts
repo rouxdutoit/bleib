@@ -1,5 +1,5 @@
 import { erasePending } from './erase-state';
-import { identityToRecipient, parseRecoveryKit, recoveryText } from '../../wallet/src/age';
+import { identityToRecipient, parseRecoveryKit, recoveryText, seal, unseal } from '../../wallet/src/age';
 import { closeModels } from './model-client';
 import { canonical, UserError } from '../../wallet/src/domain';
 import { LocalPicker } from '../../wallet/src/picker';
@@ -202,6 +202,24 @@ export class BrowserVault {
 
   unlockDeadline() {
     return this.active?.expires ?? 0;
+  }
+
+  // Draft edits have a vault-bound record so typing does not grow the memory journal.
+  async composerDraft(text?: string) {
+    if (!await this.ready() || !this.active) throw new UserError('owner_locked');
+    const session = this.active;
+    const slot = 'composer-draft';
+    if (text !== undefined) {
+      const sealed = text ? await seal(session.recipient, canonical([session.id, text])) : null;
+      if (this.active?.generation !== session.generation || !this.activeNow()) throw new UserError('owner_locked');
+      return writePolicy(slot, sealed === null ? null : { id: session.id, sealed });
+    }
+    const saved = await readPolicy<{ id: string; sealed: Uint8Array }>(slot);
+    if (saved?.id !== session.id) return '';
+    const [id, draft] = JSON.parse(await unseal(session.identity, saved.sealed)) as unknown[];
+    if (this.active?.generation !== session.generation || !this.activeNow()) throw new UserError('owner_locked');
+    if (id !== session.id || typeof draft !== 'string' || draft.length > 2400) throw new UserError('unavailable');
+    return draft;
   }
 
   async ready() {

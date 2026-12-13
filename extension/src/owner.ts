@@ -20,6 +20,7 @@ import { alert, field, progress } from './ui/forms';
 import { showAlert } from './ui/dialog';
 import { pageReport, reportCopy } from './page-report';
 import { review, startOverHere } from './owner-memories';
+import { clearDesktopDraft } from './memory-composer';
 import { memories } from './owner-library';
 import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
@@ -27,6 +28,7 @@ import { settings, settingsPane, settingsTitle, type SettingsPane } from './owne
 import { menuButton } from './ui/menu';
 import { sidebarKeys, sidebarRow, sidebarSection } from './ui/sidebar';
 import { categoryHref, categoryItems, categoryKey, indexEntries, type Category } from './owner-categories';
+import { clearOwnerUndo, ownerUndoControl, ownerUndoShortcut } from './owner-undo';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerToolbar, successTell } from './ui/layout';
@@ -37,7 +39,6 @@ import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
 import { duration } from './ui/position';
-import { showWhatsNew } from './owner-whats-new';
 import { commandKey, isPageLockKey, lockTooltip, pageLockKey, type KeyEquivalent } from './lock-keys';
 import { desktopBuild } from './desktop-build';
 import { watchAccent } from './ui/appearance';
@@ -86,6 +87,7 @@ document.addEventListener('keydown', event => {
 app.addEventListener('keydown', event => {
   if (unlocked && flash?.isConnected && !app.querySelector('dialog[open]') &&
       (current === 'your' || current === 'review') && undoFromKeyboard(event, flash)) return;
+  if (unlocked && !app.querySelector('dialog[open]')) ownerUndoShortcut(event);
   if (unlocked && !event.defaultPrevented && (event.metaKey || event.ctrlKey) && event.key === ',' &&
       !(event.target instanceof Element && event.target.closest('dialog'))) {
     event.preventDefault();
@@ -329,10 +331,16 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
       await render();
       if (message && revision === version + 1 && unlocked) showBanner(message, ...extra);
     },
+    async reloadWithBanner(message) {
+      if (revision !== version) return;
+      await render();
+      if (unlocked && revision === version + 1) showBanner(message);
+    },
     async locked(message) {
       await hideMemories();
       if (message) showBanner(message);
     },
+    clearStatus() { if (revision === version) info.replaceChildren(); },
     report(reply, output) {
       if (reply.state === 'owner_ok') return true;
       if (revision !== version || reply.state === 'cancelled') return false;
@@ -437,6 +445,8 @@ async function render() {
     return;
   }
   if (!unlocked) {
+    clearOwnerUndo();
+    clearDesktopDraft();
     if (vault?.phase === 'erasing') {
       app.classList.add('lock-screen');
       const retry = button(copy.eraseRetry, () => eraseAndStartOver(view), true);
@@ -521,7 +531,7 @@ async function render() {
     refreshAppAsk = ask.refresh;
     void ask.refresh();
   }
-  toolbar.append(lock);
+  toolbar.append(ownerUndoControl(view), lock);
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
@@ -531,7 +541,6 @@ async function render() {
     sessionStorage.setItem(newPassphraseOffered, '1');
     offerNewPassphrase(view, vault);
   }
-  let welcomed: Promise<void> | undefined;
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
     if (route === 'protect' && vault) {
@@ -543,8 +552,7 @@ async function render() {
       sessionStorage.removeItem(welcomeKey);
       // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success.
       // It is the window's tell (the one success primitive), so it never sits over the empty state.
-      // The library's first tip waits for it, so one card shows at a time (TipKit).
-      if (!document.hidden) welcomed = showBanner(...successTell(vaultCopy(view.language).created));
+      if (!document.hidden) void showBanner(...successTell(vaultCopy(view.language).created));
     }
     const exportSite = /^(?:export|download)-(.+)$/u.exec(route)?.[1] as Site | undefined;
     if (exportSite && sites.includes(exportSite)) {
@@ -586,7 +594,6 @@ async function render() {
           },
           listen(choose) { categoryChoose = choose; },
         },
-        tipsAfter: welcomed,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }
@@ -669,7 +676,6 @@ async function start() {
       card => live.say(cardSentence(card)));
     document.body.append(tells.region);
     window.addEventListener('pagehide', tells.clear);
-    if (unlocked) void showWhatsNew(language(), tells.show, route => { location.hash = '#' + route; });
     chrome.storage.onChanged.addListener((changes, area) => {
       const update = changes[ruleUpdatesKey]?.newValue as { names?: string[] } | undefined;
       if (area !== 'session' || !unlocked || !update?.names?.length) return;

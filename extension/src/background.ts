@@ -34,7 +34,7 @@ import { forgetTab, pushStatuses, recordPage, statusFor, paintTabBadge } from '.
 import { setupCheck } from './setup-check-service';
 import { skillReply } from './skill-service';
 import { runSetupFix } from './setup-check';
-import { recordInstall, whatsNewReply } from './whats-new';
+import { whatsNewList } from './whats-new';
 import { BrowserVault, memoryStorage, renewProviderScope } from './vault-session';
 import { lockAlarm, scheduleLock } from './lock-alarm';
 import { placeRoute } from './bleib-places';
@@ -560,8 +560,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'ask-exclude':
       if (await providerTextAccess(site) !== 'allowed' || !await activeChat(target, 'chat-check')) return reply('denied');
       return askExclusionFromChat(site, message.change);
-    case 'whats-new':
-    case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
       void paintTabBadge(target.tab, href, vault.activeNow());
@@ -890,10 +888,15 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
   if ((ownerTab || panel) && message.action === 'disconnected-sites') return { state: 'ready', value: await (await vault.ready())?.disconnectedSites() ?? [] };
   if (ownerTab && ['skill-zip-preview', 'skill-zip-export', 'skill-instructions'].includes(String(message.action))) return skillReply(message);
-  if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
-    return whatsNewReply(message, chrome.runtime.getManifest().version);
+  if (ownerTab && message.action === 'whats-new-list') {
+    return { state: 'ready', value: whatsNewList(chrome.runtime.getManifest().version) };
   }
   if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section));
+  if (ownerTab && message.action === 'owner-composer-draft') {
+    const { text } = message;
+    if (text !== undefined && (typeof text !== 'string' || text.length > 2400)) return reply('invalid');
+    return { state: 'owner_ok', value: await vault.composerDraft(text) };
+  }
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
     const result = await mcp.pair(message.code, message.learn === true, message.sync === true);
@@ -927,7 +930,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
         ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
     if (result.state === 'owner_ok' && message.action === 'owner' && ['revoke', 'reconnect'].includes(command?.action ?? '')) await pushStatuses(true);
     if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
-      'delete', 'delete-many', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
+      'delete', 'delete-many', 'undo-delete', 'undo-import', 'mark-private', 'set-private-kind', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
       await mcp.syncRules().catch(() => {});
     }
     return result;
@@ -1121,10 +1124,9 @@ async function openFirstSetup(reason: string) {
   await storage.set({ firstSetupOpened: true });
 }
 
-chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
   void showLockMenu();
   void startBackupAlarm().catch(() => {});
-  void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   // After an update, open AI tabs get the new version instead of going silent.
   void restoreProviderScripts().then(() => injectAfterUpdate())

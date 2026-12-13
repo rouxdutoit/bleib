@@ -179,8 +179,9 @@ export function tidySuggestions(rows: ReviewMemory[], kinds: ReadonlySet<Kind>, 
     if (entries.some(row => used.has(row.entry.id)) ||
       entries.every(row => (row.reviewedAt ?? -1) >= Math.max(...entries.map(other => other.activityAt)))) return;
     for (const row of entries) used.add(row.entry.id);
-    const safe = type === 'duplicate' && entries.every(({ entry }) =>
-      !privateMemory(entry, kinds) && !entry.alwaysAdd && !Object.keys(entry.sharing ?? {}).length && entry.kind === entries[0]?.entry.kind);
+    const safe = type !== 'stale' && entries.every(({ entry }) =>
+      !privateMemory(entry, kinds) && !entry.ownerOnly && !entry.alwaysAdd && !Object.keys(entry.sharing ?? {}).length &&
+      entry.kind === entries[0]?.entry.kind);
     suggestions.push({ type, entries: [...entries].sort((a, b) => (b.updatedAt ?? b.activityAt) - (a.updatedAt ?? a.activityAt)), safe });
   }
   for (const entries of groups.values()) if (entries.length > 1) offer('duplicate', entries);

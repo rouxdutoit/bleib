@@ -32,7 +32,6 @@ export function memorySelection(view: OwnerView, host: SelectionHost) {
   const all = button('', () => (everything() ? clear() : selectAll()));
   const count = element('span', '', 'memory-select-count');
   const erase = button(copy.delete, removeChosen);
-  erase.classList.add('destructive');
   const done = button(t('Done', 'Fertig'), leave, true);
   // As iOS Photos selects: Select All and Done at the top, the count and Delete in a bar under the list.
   const bar = actions(all, done);

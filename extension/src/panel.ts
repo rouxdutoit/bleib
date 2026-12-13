@@ -14,8 +14,6 @@ import { field, inlineProgress, input, searchField, symbolPill } from './ui/form
 import { brandLockup } from './ui/brand';
 import { notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
-import { showTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton, setLines } from './ui/elements';
@@ -283,18 +281,6 @@ async function lockedPopup(module: HTMLElement) {
   focusLockDefault(module);
 }
 
-async function addDraftUndo(main: HTMLElement, recent: HTMLElement, output: HTMLElement) {
-  if ((await send({ action: 'draft-undo-status' })).state !== 'undone' || !main.isConnected) return;
-  const undo = button(language === 'de' ? 'Angaben entfernen' : 'Remove added details', async () => {
-    const result = await send({ action: 'draft-undo' });
-    report(output, result.state, result.state === 'undone' ? copy.draftRemoved : copy.notRemoved);
-    undo.remove();
-    output.tabIndex = -1;
-    output.focus();
-  });
-  recent.after(undo);
-}
-
 async function popup(initialized: boolean, unlocked: boolean) {
   refreshAppRequest = undefined;
   const de = language === 'de';
@@ -341,12 +327,10 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const main = element('div', '', 'popup-main');
   const requests = element('div');
   requests.hidden = true;
-  const summary = element('p', '', 'popup-status');
   const recent = element('div');
-  main.append(requests, recent, search.root, summary, output, list);
+  main.append(requests, recent, search.root, output, list);
   module.append(main);
   void showRecentSaves(recent, language);
-  void addDraftUndo(main, recent, output);
   refreshAppRequest = async () => {
     const request = await appRequestCard(language);
     if (!requests.isConnected) return;
@@ -355,18 +339,9 @@ async function popup(initialized: boolean, unlocked: boolean) {
   };
   void refreshAppRequest();
   void tabStatusRow(main, output);
-  void whatsNewTell(main);
   search.focusForSearch();
   performance.mark('bleib-popup-interactive');
-  const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
-  const site = waiting && (sites.find(site => waiting[site]?.arrived) ?? sites.find(site => waiting[site]));
-  if (site) {
-    const name = providers[site].name;
-    const label = waiting[site]?.arrived ? (de ? `Dein Export von ${name} ist da.` : `Your ${name} export is here.`) :
-      (de ? `Dein Export von ${name} steht noch aus` : `Waiting for your ${name} export`);
-    const notice = notification(label, actions(action('tour-open-export', de ? 'Export auswählen …' : 'Choose Export…', output, { site })));
-    main.append(notice);
-  }
+  // One line while the recovery kit is missing (founder decision 12): the only reminder bleib keeps.
   const protection = await send({ action: 'needs-protection' });
   if (protection.state === 'tip' && main.isConnected) {
     const reminder = element('p', '', 'popup-protection');
@@ -374,26 +349,6 @@ async function popup(initialized: boolean, unlocked: boolean) {
       action('owner-backup', de ? 'Einrichten …' : 'Set Up…', output));
     list.after(reminder);
   }
-  if (!site && module.isConnected) {
-    await showTip(tipRules, 'popup', tipContents(language, {
-      'connect-app': async () => { await send({ action: 'access' }); },
-    }), { mount: node => main.append(node) }, {});
-  }
-  const result = await send({ action: 'review-status' });
-  if (!module.isConnected) return;
-  if (result.count) weeklyLine(summary, 'review_waiting', copy.weekly(result.count));
-  else if (result.week?.agents) weeklyLine(summary, 'week_shared', copy.week(result.week.agents, result.week.facts, result.week.privacy));
-  else summary.textContent = result.week ? copy.week(0, 0, 'ordinary') : '';
-}
-
-// The weekly line ends in the quiet button for the place it is about: Review, or the receipts in Activity.
-function weeklyLine(summary: HTMLElement, state: string, text: string) {
-  const place = statusPlace(state)!;
-  const open = button(place.label, async () => {
-    if ((await send({ action: place.action, ...place.values })).state === 'opened') window.close();
-  });
-  open.classList.add('plain');
-  summary.replaceChildren(element('span', text), open);
 }
 
 // L3: the active AI tab's status, first under the title like a Control Center module's status line, ending in the
@@ -438,19 +393,6 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
   const row = rowContent(element('div', '', 'popup-tab-status'), markIcon(), textPair(text), control);
   row.dataset.tabStatus = String(found.value);
   main.prepend(row);
-}
-
-// L10: a new default or automatic behaviour is told once, here or in the bleib window, whichever opens first.
-async function whatsNewTell(main: HTMLElement) {
-  const found = await send({ action: 'whats-new' });
-  const entry = found.state === 'ready' ? found.value as { id: string; text: Record<'en' | 'de', string>; settings?: string } : undefined;
-  if (!entry || !main.isConnected) return;
-  void send({ action: 'whats-new-dismiss', id: entry.id });
-  const place = entry.settings?.split('/')[1];
-  const settings = place ? [actions(button(language === 'de' ? 'Einstellungen' : 'Settings', async () => {
-    if ((await send({ action: 'open-place', place })).state === 'opened') window.close();
-  }))] : [];
-  main.prepend(notification(entry.text[language], ...settings));
 }
 
 // Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry;
