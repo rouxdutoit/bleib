@@ -465,7 +465,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
           mark();
           const result = await sendTour('status');
           current = !suspended && result.state === 'owner_ok' ? result.value as Tour : undefined;
-          if (!current) clearNotice();
+          if (!current) controls.querySelector(':scope > .import-ask')?.remove();
         }
       }
       await paintStage(route.site);
