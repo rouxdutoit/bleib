@@ -1323,7 +1323,9 @@ async function p4({ owner, context, base }) {
       await chrome.storage.local.set({ vaultRecovery: { ...vaultRecovery, ready: true } });
     });
     await popup.reload();
-    await popup.locator('.popup-status').filter({ hasText: /\S/u }).waitFor();
+    // FR-D2 dropped the popup's weekly status line, so wait for the popup itself, then for the kit check to settle.
+    await popup.waitForFunction(() => performance.getEntriesByName('bleib-popup-interactive').length > 0);
+    await popup.waitForTimeout(1000);
     assert.equal(await line.count(), 0);
   } finally { await popup.close(); }
   results.push('FR-D1 Setup Check warns for a missing kit, the popup shows one line, and the library stays quiet');
