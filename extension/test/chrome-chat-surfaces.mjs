@@ -52,14 +52,17 @@ for (const locale of ['en-US', 'de-DE']) {
         }
       } finally { await page.close(); }
     };
+    // Access to all three AIs comes with the install (FR-B); an AI the person switched off draws nothing on its page.
+    if (!before) await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'provider-remove', site: 'chatgpt' }));
     if (!before) for (const mode of ['quiet', 'logo', 'full']) {
       await s.owner.evaluate(mode => chrome.storage.local.set({ chatFeedback: mode }), mode);
       const page = await s.context.newPage();
       await page.goto('https://chatgpt.com/?j39=unselected');
       await page.getByRole('textbox').first().pressSequentially('Plan a hike this weekend.');
-      assert.equal(await page.locator('html > div[popover]').count(), 0, 'Unselected AI has a page overlay');
+      assert.equal(await page.locator('html > div[popover]').count(), 0, 'A switched-off AI has a page overlay');
       await page.close();
     }
+    if (!before) await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'provider-resume', site: 'chatgpt' }));
     await giveChatAccess(s.owner);
     if (!before) {
       const { page, editor, find, click } = await chatPage(s.context, 'https://chatgpt.com/?j39=empty');
