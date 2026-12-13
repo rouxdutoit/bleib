@@ -23,7 +23,7 @@ const idleKey = 'vaultIdle';
 type IdleDeadline = { generation: string; expires: number };
 const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
-// bleib locks after the chosen idle time (ten minutes unless the person chose otherwise), when the device locks, and
+// bleib locks after an optional idle time, when the device locks, and
 // when the browser quits; "Never" alone survives a restart (lock-store.ts).
 export function recoveryIdentity(kit: unknown) {
   const identity = typeof kit === 'string' ? parseRecoveryKit(kit) : undefined;

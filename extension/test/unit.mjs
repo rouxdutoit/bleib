@@ -1932,10 +1932,11 @@ test('the idle lock screen says it once, in its card (loop 4 journey P2-13)', as
   assert.doesNotMatch(hide, /owner_locked/u, 'a locked reply writes “Unlock your bleib to continue.” above the lock card');
 });
 
-test('Lock Automatically: ten minutes by default, each span idle-based, and only Never or no device lock warns', async () => {
+test('Lock Automatically: browser quit and device lock by default, each span idle-based, and only Never or no device lock warns', async () => {
   const { defaultLock, lockSettings, lockDeadline, idleLimit, lockIsSafe, lockChoices, noTimer } = await ts('lock-settings');
-  // Installs that never chose, and stored values bleib does not know, follow the default: the old fifteen minutes is now ten.
-  assert.deepEqual(defaultLock, { after: '10', withDevice: true });
+  // Installs that never chose, and stored values bleib does not know, follow the default.
+  assert.deepEqual(defaultLock, { after: 'quit', withDevice: true });
+  assert.deepEqual(lockSettings({ after: '10', withDevice: false }), { after: '10', withDevice: false });
   assert.deepEqual(lockSettings(undefined), defaultLock);
   assert.deepEqual(lockSettings({ after: '15', withDevice: 'yes' }), defaultLock);
   assert.deepEqual(lockSettings({ after: 'never', withDevice: false }), { after: 'never', withDevice: false });

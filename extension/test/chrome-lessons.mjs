@@ -785,7 +785,7 @@ async function skillsViews({ owner, id, call }) {
   results.push('Skills: a skill zip imports through Review, and the rules export as a skill zip and sized instructions');
 }
 
-// Lock: each Lock Automatically span moves the idle deadline, Never asks first and seals the key so bleib opens after a
+// Lock: each Lock Automatically span moves the idle deadline, Never immediately seals the key so bleib opens after a
 // restart, and every way to lock works: the toolbar, the popup, the browser key and the toolbar icon's menu.
 // Headless Chrome delivers neither browser keys nor the icon's menu, so those go through the fixture build's handlers.
 async function lockViews(bleib, browser) {
@@ -808,8 +808,10 @@ async function lockViews(bleib, browser) {
   };
   await owner.goto(ownerUrl(id) + '#settings/unlockMethods');
   await owner.locator('[data-lock-settings]').waitFor();
-  assert.deepEqual(await settings(), { after: '10', withDevice: true }, 'ten minutes and the device lock by default');
-  assert.equal(await trigger().getAttribute('aria-label'), 'Lock automatically, After 10 Minutes');
+  assert.deepEqual(await settings(), { after: 'quit', withDevice: true }, 'browser quit and device lock by default');
+  assert.equal(await trigger().getAttribute('aria-label'), 'Lock automatically, When the Browser Quits');
+  assert.equal(await deadline(), Number.MAX_SAFE_INTEGER);
+  assert.equal(await owner.evaluate(async () => Boolean(await chrome.alarms.get('vault-lock'))), false);
   assert.equal(await owner.getByRole('switch', { name: 'Lock when your computer locks' }).isChecked(), true);
   await trigger().click();
   assert.deepEqual(await owner.getByRole('menuitemradio').allInnerTexts().then(items => items.map(text => text.replace('✓', '').trim())),
@@ -829,18 +831,8 @@ async function lockViews(bleib, browser) {
   await choose('When the Browser Quits');
   await waitFor(async () => (await settings()).after === 'quit', 'quit');
   assert.equal(await deadline(), Number.MAX_SAFE_INTEGER, 'only quitting the browser locks');
-  // Never: the alert keeps Keep Locked as the default; Escape leaves the choice as it was.
   await choose('Never');
-  const alert = owner.getByRole('alertdialog', { name: 'Keep bleib unlocked?' });
-  await alert.getByText('Anyone who uses this browser could read your memories, the same way an AI company can read the memories it keeps for you. Locked, they’re yours alone.', { exact: true }).waitFor();
-  assert.equal(await owner.evaluate(() => document.activeElement?.textContent), 'Keep Locked');
-  assert.equal(await alert.getByRole('button', { name: 'Keep Unlocked' }).evaluate(node => node.classList.contains('destructive')), true);
-  await titleCase(owner, 'Keep bleib unlocked? alert');
-  await owner.keyboard.press('Escape');
-  await alert.waitFor({ state: 'detached' });
-  assert.equal((await settings()).after, 'quit');
-  await choose('Never');
-  await alert.getByRole('button', { name: 'Keep Unlocked' }).click();
+  assert.equal(await owner.getByRole('alertdialog').count(), 0);
   await waitFor(async () => (await settings()).after === 'never', 'never');
   await owner.getByText('Always unlocked. Anyone using this browser can read your bleib.', { exact: false }).waitFor();
   // The note's inline link goes back to the pop-up and opens it.
@@ -862,7 +854,7 @@ async function lockViews(bleib, browser) {
       fields: Object.keys(record).sort(), local: JSON.stringify(await chrome.storage.local.get()).includes('AGE-SECRET-KEY') };
   });
   assert.deepEqual(kept, { extractable: false, algorithm: 'AES-GCM', exported: 'InvalidAccessError', plain: false,
-    fields: ['id', 'iv', 'key', 'sealed', 'viaRecovery'], local: false });
+    fields: ['id', 'iv', 'key', 'sealed', 'version', 'viaRecovery'], local: false });
   await owner.goto(ownerUrl(id) + '#settings/setupCheck');
   const row = owner.locator('[data-check-id="lock-timer"]');
   // Loop 2 P2-9: the row names the check; what locks bleib and what that leaves open is its secondary line.
@@ -923,7 +915,7 @@ async function lockViews(bleib, browser) {
   await worker.evaluate(() => self.bleibBrowserEvents.menu({ menuItemId: 'lock' }));
   await page.locator('.lock-card').waitFor();
   assert.equal(await unlocked(page), false, 'the icon menu locks');
-  results.push('Lock: each span and Never with its alert and sealed key, a restart, and the toolbar, popup, key and icon menu');
+  results.push('Lock: each span and Never with its footer and sealed key, a restart, and the toolbar, popup, key and icon menu');
 }
 
 // Types realistic drafts with word pauses long enough for bleib's checks to run between keys, alternating
