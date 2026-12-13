@@ -508,10 +508,10 @@ async function exportsGuide(page, locale, site) {
   const actions = message => page.evaluate(message => window.bleibFixtureOwner(message), message);
   const waiting = await actions({ action: 'tour-exports' });
   assert.ok(waiting.value[site].requestedAt);
+  // The popup keeps tab status and recent saves only (FR-D2 row 67); the export waits in bleib's own window.
   const popup = await context.newPage();
   await popup.goto(base + '/popup.html');
-  await byName(popup, t('Choose Export…', 'Export auswählen …')).waitFor();
-  await capture(popup, locale, 'ap-popup-waiting-' + site, 'body', 'popup');
+  await popup.locator('.popup-main').waitFor();
   // Simulate the arrival flag alone. URL and filename filtering are tested separately.
   await page.evaluate(async site => {
     const { waitingExportsV1 } = await chrome.storage.local.get('waitingExportsV1');
@@ -519,7 +519,10 @@ async function exportsGuide(page, locale, site) {
     await chrome.storage.local.set({ waitingExportsV1 });
   }, site);
   await popup.reload();
-  await popup.getByText(new RegExp(t('export is here', 'ist da'))).waitFor();
+  await popup.locator('.popup-main').waitFor();
+  await delay(300);
+  assert.equal(await byName(popup, t('Choose Export…', 'Export auswählen …')).count(), 0, 'the popup announced a waiting export');
+  assert.equal(await popup.getByText(new RegExp(t('export is here', 'ist da'))).count(), 0, 'the popup announced an arrived export');
   await capture(popup, locale, 'ap-popup-arrived-' + site, 'body', 'popup');
   await popup.close();
   const input = sheet.locator('input[type=file]');
