@@ -122,8 +122,10 @@ async function checkDraft(chat, address, t, shot) {
   assert.equal(new URL(frame.url()).protocol, 'chrome-extension:');
   const privateWords = frame.locator('.private-pill .private-words');
   await privateWords.waitFor();
-  assert.equal(await privateWords.textContent(), asthma);
-  await frame.locator('.pill:not(.private-pill)').filter({ hasText: /10k run/iu }).waitFor();
+  assert.equal(await privateWords.textContent(), 'Mild asthma');
+  // The compact pill has a short label. Its tooltip carries the exact disclosure.
+  assert.ok((await frame.locator('.private-pill .pill-detail').getAttribute('aria-label')).includes(asthma));
+  await frame.locator('.context-pill .pill-detail[aria-label*="10k run"]').waitFor({ state: 'attached' });
   await button(frame, t('Share', 'Teilen')).waitFor();
   assert.equal(await editor.innerText(), draft);
   assert.equal(await chat.evaluate(text => document.body.innerText.includes(text), asthma), false);

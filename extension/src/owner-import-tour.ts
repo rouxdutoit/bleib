@@ -558,7 +558,7 @@ export async function importDone(view: OwnerView) {
   const checklist = readChecklist();
   const lines = run.steps?.map(step => {
     const count = checklist?.done[step.site] ?? step.saved ?? 0;
-    const message = step.signedOut ? t('Not signed in', 'Nicht angemeldet') : step.skipped ? t('Skipped', 'Übersprungen')
+    const message = step.signedOut ? t('not signed in', 'nicht angemeldet') : step.skipped ? t('skipped', 'übersprungen')
       : t(`${count} saved`, `${count} gespeichert`);
     return providers[step.site].name + ' · ' + message;
   });

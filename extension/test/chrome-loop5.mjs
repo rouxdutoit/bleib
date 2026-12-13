@@ -1062,7 +1062,7 @@ export async function checkSignedOutAndHidden(build) {
     await proceed.click();
     const ai = await opened;
     await waitFor(() => ai.isClosed(), 'a signed-out AI did not close automatically', 15_000);
-    await out.owner.getByText(/ChatGPT · Not signed in/u).first().waitFor();
+    await out.owner.getByText(/ChatGPT · not signed in/u).first().waitFor();
     assert.equal((await out.titles()).length, 0);
   } finally { await out.close(); }
   const s = await session(build);

@@ -619,12 +619,12 @@ async function e2({ owner, context, call }) {
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, 'a skipped reply saved memories');
   await open();
   await owner.locator('dialog[open]').getByRole('checkbox', { name: 'ChatGPT', exact: true }).waitFor({ timeout: 5000 });
-  assert.equal(await run(), undefined, 'Done left the previous run active');
+  assert.equal(await run(), undefined, 'Returning to the wallet left the previous run active');
   for (const name of ['ChatGPT', 'Claude', 'Gemini']) await owner.locator('dialog[open]').getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
   await byName(owner.locator('dialog[open]'), 'Continue').click();
   await waitFor(async () => (await run())?.stage === 'sent', 'the person could not start another import');
   assert.equal((await call({ action: 'memory-index' })).value.items.length, 0);
-  results.push('Close preserves an unanswered run; Skip ignores late replies, and Done allows a fresh import');
+  results.push('Close preserves an unanswered run. Skip ignores late replies and allows a fresh import.');
 }
 
 // The deadline itself emits no storage event: the owner clock must retire the last Reading frame and offer a retry.

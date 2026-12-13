@@ -1,4 +1,4 @@
-// Chat Access consent, each AI's pause and the ask's exclusions are decided by the extension's own copy in its
+// Each AI's pause and the ask's exclusions are decided by the extension's own copy in its
 // IndexedDB (src/policy-mirror.ts); storage.local only mirrors them for open AI tabs, and the worker puts back any
 // mirror that disagrees. A check that sets them directly writes both, from an extension page, as the worker does.
 // `undefined` removes a setting.

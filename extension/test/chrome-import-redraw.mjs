@@ -17,7 +17,6 @@ const port = Number(process.env.BLEIB_REDRAW_PORT ?? Number(process.env.BLEIB_PO
 const origin = `http://127.0.0.1:${port}`;
 const suite = 'chrome-' + (port.toString(16) + '0000000000').slice(0, 12);
 const sites = ['chatgpt', 'claude', 'gemini'];
-const names = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
 
 // Each AI's chat, and its memory settings with switches that move when clicked; Claude's memory is already off.
 const server = createServer((request, response) => {
@@ -97,14 +96,19 @@ try {
       }, { once: true }));
     }
     await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: site, language: 'en', ...answers[site] }, null, 2));
-    if (site !== 'claude') await ai.locator('aside .chat-card', { hasText: `${names[site]}’s answer is in bleib.` }).waitFor();
+    if (site !== 'claude') {
+      await owner.waitForFunction(async site => (await chrome.storage.session.get('importTourV1')).importTourV1?.steps
+        .some(step => step.site === site && step.saved > 0), site);
+      assert.equal(await ai.locator('aside .chat-card:visible').count(), 0, 'No page tell after an import');
+    }
   }
-  // The last AI is read: the first reveal is in the bleib window, with ChatGPT's whole answer.
+  // The combined review includes both the first large answer and the last answer.
   const first = owner.locator('dialog.import-reveal');
   await first.waitFor({ timeout: 15_000 }).catch(async () => {
     throw new Error(`no reveal after the run: ${owner.url()}, ${await owner.locator('dialog[open]').count()} sheets open`);
   });
   assert.ok(await first.locator('.import-reveal-row').count() >= 309);
+  for (const more of await first.locator('.reveal-more button').all()) await more.click();
   await first.getByText('I play the cello.', { exact: true }).waitFor();
   // A reload while the reveal waits shows the same reveal again, never the paste step.
   await owner.reload();
@@ -112,7 +116,7 @@ try {
     throw new Error(`no reveal after a reload: ${(await owner.locator('dialog[open]').allInnerTexts()).join(' | ').slice(0, 200)}`);
   });
   assert.equal(await owner.locator('textarea.paste-field:visible').count(), 0, 'a reload fell back to the paste step');
-  // lf7 gate, failure B: a button always has a name. From here to the summary, every DOM change is looked at as it
+  // lf7 gate, failure B: a button always has a name. From here to the wallet, every DOM change is looked at as it
   // happens (a MutationObserver runs before the page's next task), so a sheet's primary that is nameless for one moment,
   // as the summary's was while it read the run, is caught every time, not only when axe happens to scan then. Each
   // name a sheet's primary shows is kept too, so the pending Switch Off is seen with its own.

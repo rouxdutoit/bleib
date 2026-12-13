@@ -336,9 +336,7 @@ async function checkTourCard(ai, site) {
 
 const scriptSends = ai => ai.evaluate(() => window.events.filter(event => event.type === 'script-send').length);
 
-// The run (LOOPFIX 6, findings 1–6, 9–11, 24): Continue asks every AI, bleib sends each prompt itself and reads each
-// answer, and only then the reveals follow in the bleib window, each Switch Off confirmed there, then the summary that
-// waits, then practice in the last AI. The person's own Claude tab is used and given back; no second tab is left.
+// Each provider saves before the next reply. One review and one Switch Off precede the return to the wallet.
 async function importRun(page, locale) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
