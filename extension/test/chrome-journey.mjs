@@ -248,13 +248,20 @@ async function checkFeedbackChoice(session, mode, words) {
 }
 
 async function checkFeedbackMotion({ owner, base }) {
+  // The first picker no longer opens a preview (FR-B) and Appearance applies the menu directly with an inline sample
+  // (FR-D2), so the motion is checked on that sample.
   const words = feedbackWords.en;
   await owner.emulateMedia({ reducedMotion: 'no-preference' });
-  const { dialog } = await openFeedbackPreview(owner, words);
-  await dialog.getByRole('radio', { name: words.quiet, exact: true }).check();
-  const stage = dialog.locator('[data-feedback-preview]');
+  await owner.goto(base + '/owner.html#settings/appearance');
+  const section = await checkFeedbackSetting(owner, words, 'logo');
+  const choose = async mode => {
+    await section.locator('.menu-trigger').click();
+    await owner.getByRole('menuitemradio', { name: words[mode], exact: true }).click();
+  };
+  const stage = section.locator('[data-feedback-preview]');
   const draft = stage.locator('[data-feedback-draft]');
   const context = draft.locator('[data-feedback-context]');
+  await choose('quiet');
   await context.waitFor();
   const bounds = await draft.boundingBox();
   const checkAnimation = async mode => {
@@ -284,24 +291,19 @@ async function checkFeedbackMotion({ owner, base }) {
   const contextVisible = () => context.evaluate(node => Number(getComputedStyle(node).opacity) === 1);
   await checkAnimation('quiet');
   await waitFor(contextVisible, 'the context did not finish appearing in Quiet');
-  await dialog.getByRole('radio', { name: words.quiet, exact: true }).focus();
-  await owner.keyboard.press('ArrowRight');
+  await choose('logo');
   await checkAnimation('logo');
   const leaving = await context.elementHandle();
-  await owner.keyboard.press('ArrowRight');
+  await choose('full');
   assert.equal(await leaving.evaluate(node => node.isConnected), false, 'a previous animation can still affect the draft');
   await checkAnimation('full');
   await waitFor(contextVisible, 'the latest context did not finish appearing after a rapid switch');
-  await checkFeedbackPreview(dialog, words, 'full');
-  await byName(dialog, words.cancel).click();
-  await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await savedFeedback(owner), undefined, 'previewing and canceling motion saved a choice');
+  await waitFor(async () => await savedFeedback(owner) === 'full', 'Appearance did not apply the last choice');
 
   await owner.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
-  await skipFirstImport(owner);
-  await owner.goto(base + '/owner.html#settings/appearance');
-  await checkFeedbackSetting(owner, words, 'logo');
-  results.push('Notification preview: the selector is above a borderless sample, motion replays in sequence, and reduced motion shows the complete draft immediately');
+  await owner.reload();
+  await checkFeedbackSetting(owner, words, 'full');
+  results.push('Notification preview: the inline sample replays its motion in sequence, a rapid switch leaves no stale animation, and reduced motion shows the complete draft');
 }
 
 async function checkChatFeedback(session) {
@@ -1595,7 +1597,7 @@ const checks = {
     run: session => checkFeedbackChoice(session, 'logo', feedbackWords.en) },
   'feedback-full': { setup: () => ({ locale: 'de-DE', color: 'dark', beforeImport: chooseOnboardingFeedback('full', 'de-DE') }),
     run: session => checkFeedbackChoice(session, 'full', feedbackWords.de) },
-  'feedback-motion': { setup: () => ({ skip: false, beforeImport: chooseOnboardingFeedback('default', 'en-US') }), run: checkFeedbackMotion },
+  'feedback-motion': { setup: () => ({ beforeImport: chooseOnboardingFeedback('default', 'en-US') }), run: checkFeedbackMotion },
   f16: { setup: () => ({ memories: [['I like spicy food.', 'preferences', 'food'], ['I prefer aisle seats.', 'preferences', 'travel', true]] }), run: f16 },
   p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
     ['I prefer short answers.', 'preferences']] }), run: p4 },
