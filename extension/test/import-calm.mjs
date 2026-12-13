@@ -151,10 +151,12 @@ export async function storyboard({ owner, context, base }, de = false) {
   const take = (page, name) => capture(page, name, de, page !== owner);
   await owner.locator('.status-banner .notification').waitFor({ state: 'detached' });
   await take(owner, 'bring');
-  await owner.evaluate(() => { document.documentElement.style.zoom = '2'; });
+  await owner.evaluate(async () => chrome.tabs.setZoom((await chrome.tabs.getCurrent()).id, 2));
+  await owner.waitForFunction(() => innerWidth <= 650);
   assert.ok(await owner.locator('.import-card').evaluate(node => [...node.querySelectorAll('button')].every(item =>
     item.getBoundingClientRect().right <= innerWidth && item.scrollWidth <= item.clientWidth + 1)), 'owner at 200% zoom');
-  await owner.evaluate(() => { document.documentElement.style.zoom = ''; });
+  await owner.evaluate(async () => chrome.tabs.setZoom((await chrome.tabs.getCurrent()).id, 1));
+  await owner.waitForFunction(() => innerWidth >= 1200);
   await owner.locator('.import-privacy-link').click();
   await take(owner, 'data');
   await owner.keyboard.press('Escape');
