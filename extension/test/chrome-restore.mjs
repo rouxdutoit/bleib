@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
@@ -173,19 +173,22 @@ async function fill(browser, owner, command) {
   const policy = await command({ action: 'preview-rule', text: 'never share finances' });
   await command({ action: 'save-rule', text: policy.text, fingerprint: policy.fingerprint });
 
-  await shareTravelMemory(browser, owner, command, async (chat, editor, waitShadow) => {
-    // Quiet save after Send.
-    await editor.focus();
-    await chat.keyboard.press('ControlOrMeta+a');
-    await chat.keyboard.press('Backspace');
-    await editor.pressSequentially('I prefer window seats.');
+  await shareTravelMemory(browser, owner, command, async (chat, editor) => {
+    // A fresh composer keeps this capture independent of the draft used for the sent receipt.
+    await chat.goto(chatgpt + '?quiet-save');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    const note = 'I prefer cold tea';
+    await editor.pressSequentially(note, { delay: 15 });
     await chat.locator('#provider-send').click();
-    await waitShadow('.chat-tells .chat-saved');
+    // The setup data already fills the first page of entries.
+    await waitFor(async () => (await snapshot(command)).entries.some(entry =>
+      entry.automaticCapture && entry.captureAgentId !== 'owner' && entry.title === note), 'The sent preference was not saved');
   });
 }
 
 export async function shareTravelMemory(browser, owner, command, afterSend) {
   await giveChatAccess(owner);
+  await chooseManualAdding(owner);
   const chat = await browser.context.newPage();
   await chat.setViewportSize({ width: 1280, height: 800 });
   const cdp = await browser.context.newCDPSession(chat);
@@ -194,9 +197,10 @@ export async function shareTravelMemory(browser, owner, command, afterSend) {
   await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially('Plan a weekend in Lisbon');
-  await waitShadow('.chat-ask.chat-add');
-  await clickShadow('.chat-add .share-confirm');
-  await waitShadow('.chat-tells > .bleib-card');
+  const add = '.chat-ask.chat-add .share-confirm:not([aria-disabled])';
+  await waitShadow(add);
+  await clickShadow(add);
+  await waitFor(async () => (await editor.innerText()).includes('I prefer aisle seats'), 'Add did not update the draft');
   await chat.locator('#provider-send').click();
   await waitFor(async () => (await command({ action: 'receipts', offset: 0 })).items[0]?.insertion === 'sent', 'The shared message was not recorded as sent');
   await afterSend?.(chat, editor, waitShadow);

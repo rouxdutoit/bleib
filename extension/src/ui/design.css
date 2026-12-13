@@ -2189,9 +2189,6 @@ dialog > .card > .sheet-actions { flex: none; }
 .setup-actions > .primary:last-child { margin-inline-start: auto; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
-  /* Leave room for the destructive reset label when the wallet is missing. */
-  .setup-flow .restore-form .setup-actions { flex-wrap: wrap; }
-  .setup-flow .restore-form .setup-actions > .primary { min-inline-size: auto; }
 }
 /* At phone width a setup page grows with its content and the window scrolls, with no small scroller inside the panel. */
 @media (max-width: 400px) {

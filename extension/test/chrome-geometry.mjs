@@ -709,7 +709,7 @@ async function run(color) {
     // A previous installation marker without its database must never trap the owner in Restore.
     await page.evaluate(() => chrome.storage.local.set({ vaultRecovery: { id: 'offline-lost', ready: true } }));
     await page.reload();
-    const resetLost = page.getByRole('button', { name: 'Erase bleib and Start Over', exact: true });
+    const resetLost = page.getByRole('button', { name: 'Erase and Start Over', exact: true });
     await resetLost.waitFor();
     await measure(page, 'storage-lost', color);
     await resetLost.click();

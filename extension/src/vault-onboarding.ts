@@ -96,7 +96,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   const copy = vaultCopy(view.language);
   const panel = setupPanel();
   if (lost) {
-    const restore = restoreForm(view, passkeyOffered, button(copy.eraseButton, erase));
+    const restore = restoreForm(view, passkeyOffered, button(view.language === 'de' ? 'Zurücksetzen …' : copy.eraseUnsupported, erase));
     setupStep(panel, view.copy.your, [element('p', copy.lost), ...restore.body], restore.footer, restore.form);
     return panel;
   }
