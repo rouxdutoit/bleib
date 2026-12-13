@@ -2114,33 +2114,15 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['imported-claude'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude')), undefined, 'importing that AI retires its nudge');
 
-  // While no AI is allowed the popup teaches Use bleib with an AI with a tip, not by moving its row (loop 2 P2-6), on up
-  // to three days; Protect outranks it when due.
-  const noAI = { protect: false, 'popup-chat-access': true };
-  assert.equal(nextTip(tipRules, state, 'popup', now, { ...noAI, protect: true })?.id, 'protect');
-  assert.equal(nextTip(tipRules, state, 'popup', now, noAI)?.id, 'popup-chat-access');
-  const popupState = structuredClone(state);
-  for (const [index, at] of [now, now + day, now + 2 * day].entries()) {
-    assert.equal(nextTip(tipRules, popupState, 'popup', at, noAI)?.id, 'popup-chat-access', `day ${index + 1}`);
-    popupState.displays['popup-chat-access'] = index + 1;
-    popupState.lastShown.popup = at;
-    assert.notEqual(nextTip(tipRules, popupState, 'popup', at + 1, noAI)?.id, 'popup-chat-access', 'once a day');
+  for (const id of ['answers', 'try-chat', 'shortcut', 'connect-app', 'first-visit-review', 'first-visit-activity']) {
+    assert.equal(tipRules.some(rule => rule.id === id), false, id);
   }
-  assert.notEqual(nextTip(tipRules, popupState, 'popup', now + 4 * day, noAI)?.id, 'popup-chat-access', 'three days at most');
-
-  // A developer gets Connect an app in the wallet and popup, once.
-  const anAI = { protect: false, 'popup-chat-access': false };
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, undefined);
-  state.events['chat-code'] = 3;
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, 'connect-app');
-  state.events['app-connected'] = 1;
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI), undefined);
 
   assert.deepEqual(Object.keys(onlyTips()).sort(), chatTipIds.sort());
   for (const language of ['en', 'de']) {
-    const contents = tipContents(language, { 'connect-app': () => {}, 'import-claude': () => {} });
+    const contents = tipContents(language, { 'import-claude': () => {} });
     for (const { id } of tipRules) assert.ok(contents[id]?.title && contents[id]?.message, `${language} copy for ${id}`);
-    assert.ok(contents['connect-app'].action && contents['import-claude'].action);
+    assert.ok(contents['import-claude'].action);
   }
   const [en, de] = ['en', 'de'].map(language => tipContents(language));
   for (const { id } of tipRules) assert.notEqual(en[id].message, de[id].message, id);
@@ -2170,7 +2152,7 @@ test('tips and status lines that name a place open it in one click', async () =>
     const contents = tipContents(language, { 'working-rules': () => {} });
     assert.ok(contents['working-rule'].action, 'the working rule tip opens its place');
   }
-  assert.equal(placeRoute('defaults'), 'settings/defaults');
+  assert.equal(placeRoute('defaults'), 'settings/ais');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
   assert.equal(placeRoute('working-rules'), 'your/working-rules');
   assert.equal(placeRoute('settings'), 'settings');

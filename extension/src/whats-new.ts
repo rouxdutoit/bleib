@@ -1,9 +1,4 @@
-import { reply, type Reply } from './messages';
-
-// L10: when an update changes a default or adds automatic behaviour, bleib tells the person once ("New: …" or
-// "Changed: …"), and Settings keeps the full list under What's New. An entry with a setting opens it (rule 9), so the
-// text never gives directions.
-
+// Release notes for Settings. An entry that names a pane opens it directly.
 export type WhatsNewEntry = {
   id: string;
   // The release that introduces the change.
@@ -176,10 +171,6 @@ export const whatsNew: readonly WhatsNewEntry[] = [
   } },
 ];
 
-const whatsNewKey = 'whatsNewV1';
-export type WhatsNewState = { queue: string[]; seen: string[] };
-type Area = Pick<chrome.storage.StorageArea, 'get' | 'set'>;
-
 export function compareVersions(a: string, b: string) {
   const left = a.split('.').map(Number);
   const right = b.split('.').map(Number);
@@ -190,53 +181,6 @@ export function compareVersions(a: string, b: string) {
   return 0;
 }
 
-export function readWhatsNew(value: unknown, registry = whatsNew): WhatsNewState {
-  const known = new Set(registry.map(entry => entry.id));
-  const ids = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter(id => known.has(id)))] as string[] : [];
-  const stored = value && typeof value === 'object' ? value as Partial<Record<keyof WhatsNewState, unknown>> : {};
-  const seen = ids(stored.seen);
-  return { queue: ids(stored.queue).filter(id => !seen.includes(id)), seen };
-}
-
-// A fresh install starts with today's defaults, so it has nothing to be told; an update queues each change
-// newer than the version it came from, once.
-export function afterInstall(state: WhatsNewState, reason: string, previous: string | undefined, current: string,
-  registry = whatsNew): WhatsNewState {
-  const released = registry.filter(entry => compareVersions(entry.version, current) <= 0);
-  if (reason === 'install') return { queue: [], seen: [...new Set([...state.seen, ...released.map(entry => entry.id)])] };
-  if (reason !== 'update' || !previous) return state;
-  const fresh = released.filter(entry => compareVersions(entry.version, previous) > 0 &&
-    !state.seen.includes(entry.id) && !state.queue.includes(entry.id));
-  return { ...state, queue: [...state.queue, ...fresh.map(entry => entry.id)] };
-}
-
-export const nextTell = (state: WhatsNewState, registry = whatsNew) => registry.find(entry => entry.id === state.queue[0]);
-
-export function dismissTell(state: WhatsNewState, id: string): WhatsNewState {
-  return { queue: state.queue.filter(item => item !== id), seen: [...new Set([...state.seen, id])] };
-}
-
 // What's New in Settings: every change up to this version, newest first.
 export const whatsNewList = (current: string, registry = whatsNew) =>
   registry.filter(entry => compareVersions(entry.version, current) <= 0).sort((a, b) => compareVersions(b.version, a.version));
-
-export async function recordInstall(reason: string, previous: string | undefined, current: string, area: Area = chrome.storage.local) {
-  const state = readWhatsNew((await area.get(whatsNewKey))[whatsNewKey]);
-  await area.set({ [whatsNewKey]: afterInstall(state, reason, previous, current) });
-}
-
-export async function whatsNewReply(message: Record<string, unknown>, current: string, area: Area = chrome.storage.local): Promise<Reply> {
-  const state = readWhatsNew((await area.get(whatsNewKey))[whatsNewKey]);
-  switch (message.action) {
-    case 'whats-new': {
-      const entry = nextTell(state);
-      return entry ? { state: 'ready', value: entry } : reply('quiet');
-    }
-    case 'whats-new-dismiss':
-      if (typeof message.id !== 'string' || !whatsNew.some(entry => entry.id === message.id)) return reply('invalid');
-      await area.set({ [whatsNewKey]: dismissTell(state, message.id) });
-      return reply('updated');
-    case 'whats-new-list': return { state: 'ready', value: whatsNewList(current) };
-    default: return reply('denied');
-  }
-}

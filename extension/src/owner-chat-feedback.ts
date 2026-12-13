@@ -7,8 +7,9 @@ import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { requestDialogClose } from './ui/dialog';
 import { button, element } from './ui/elements';
 import { fieldError, radioGroup, symbolPill } from './ui/forms';
+import { menuButton } from './ui/menu';
 import { mark, sendArrow } from './ui/icons';
-import { formGroup, textPair } from './ui/layout';
+import { disclosure, formGroup, groupFooter, textPair } from './ui/layout';
 
 export function feedbackPreviewLabel(language: Language) {
   return words(language, 'Preview Chat Notifications', 'Hinweise im Chat ansehen');
@@ -139,15 +140,39 @@ export async function openFeedbackPreview(view: OwnerView, onSave?: (mode: ChatF
 
 export function feedbackSettings(view: OwnerView) {
   const copy = feedbackCopy(view.language);
-  const label = textPair(copy.title);
-  const current = element('span', copy.names.logo, 'secondary');
-  const update = (mode: ChatFeedback) => { current.textContent = copy.names[mode]; };
-  label.append(current);
-  const preview = button(copy.preview, () => openFeedbackPreview(view, update));
-  preview.setAttribute('aria-label', feedbackPreviewLabel(view.language));
-  preview.setAttribute('aria-haspopup', 'dialog');
-  const row = formGroup('', [[label, preview]]);
+  const holder = element('div');
+  const error = element('p', '', 'secondary');
+  error.setAttribute('role', 'status');
+  const example = notificationExample(view.language, copy);
+  const caption = groupFooter('');
+  const preview = element('div', '', 'stack');
+  preview.append(example.stage, caption, groupFooter(copy.private));
+  const details = disclosure(words(view.language, 'Preview chat notifications', 'Vorschau der Chat-Hinweise'), preview);
+  let saving = false;
+
+  function render(mode: ChatFeedback) {
+    example.paint(mode);
+    caption.textContent = copy.captions[mode];
+    const menu = menuButton(copy.names[mode], chatFeedbackModes.map(choice => ({
+      label: copy.names[choice], checked: choice === mode,
+      run: async () => {
+        if (saving || mode === choice) return;
+        saving = true;
+        error.textContent = '';
+        try {
+          await saveChatFeedback(choice);
+          render(choice);
+          holder.querySelector('button')?.focus();
+        } catch { error.textContent = copy.saveError; }
+        finally { saving = false; }
+      },
+    })), copy.title, 'popup');
+    holder.replaceChildren(menu.root);
+  }
+
+  const row = formGroup('', [[textPair(copy.title), holder]]);
   row.classList.add('chat-feedback-setting');
-  void (async () => { update(await readChatFeedback()); })();
+  row.append(error, details);
+  void readChatFeedback().then(render);
   return row;
 }

@@ -2,20 +2,22 @@ import { isSkillZip } from './owner-skills';
 import { pill } from './cards';
 import { shortLabel } from './short-label';
 import { tellNotes, toldGroup, toldGroups, toldTitle, type TellOutcome, type Told } from './tell-bleib';
-import { ownerCall } from './owner-transport';
+import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import type { OwnerView } from './owner-controls';
 import { button, element, setLines } from './ui/elements';
 import { alert, symbolPill } from './ui/forms';
 import { chatPanel } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { chatComposer } from './ui/chat-composer';
-import { confirmDiscard, showChatSheet } from './ui/dialog';
+import { showChatSheet } from './ui/dialog';
 import { acceptFileDrop } from './ui/file-picker';
 import { importRuleTitle, importWorkingRulesView, workingRuleForm } from './working-rule-view';
 import { menuButton } from './ui/menu';
 import { isRuleFile } from '../../wallet/src/working-rules';
 
 type Turn = { replies: HTMLElement; saved: { outcome: Told; note: string }[] };
+let desktopDraft = '';
+export function clearDesktopDraft() { desktopDraft = ''; }
 
 export function memoryComposer(view: OwnerView, updated: (id?: string) => Promise<void>, closed: () => void) {
   const { copy, stage } = view;
@@ -27,7 +29,9 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   let busy = false;
   let changed = false;
   let selected: string | undefined;
-  let confirmation: HTMLDialogElement | undefined;
+  let savingDraft: Promise<boolean> | undefined;
+  let storedDraft = desktop ? desktopDraft : '';
+  let draftLoaded = desktop;
   let leaveRule: (() => void) | undefined;
   // Working rules live behind the composer's + (Messages' apps button), not in a second row under it. One
   // sheet at a time (HIG Sheets, journey C P1-18): Add replaces the conversation in place; Import closes Tell bleib first.
@@ -38,6 +42,41 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const composer = chatComposer(t('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
     t('Send', 'Senden'), submit, undefined, more.root);
 
+  function setDraft(text: string) {
+    composer.draft.value = text;
+    composer.draft.dispatchEvent(new Event('input'));
+  }
+
+  function saveDraft(text: string) {
+    if (desktop) { desktopDraft = text; return Promise.resolve(true); }
+    const previous = savingDraft;
+    const saved = (async () => {
+      await previous;
+      if (text === storedDraft) return true;
+      const reply = await ownerMessage({ action: 'owner-composer-draft', text });
+      if (!view.report(reply, output)) return false;
+      storedDraft = text;
+      return true;
+    })();
+    savingDraft = saved;
+    return saved;
+  }
+
+  if (desktop) setDraft(storedDraft);
+  else {
+    composer.draft.readOnly = true;
+    void ownerMessage({ action: 'owner-composer-draft' }).then(reply => {
+      if (!view.report(reply, output) || !sheet.open) return;
+      storedDraft = typeof reply.value === 'string' ? reply.value : '';
+      draftLoaded = true;
+      composer.draft.readOnly = false;
+      setDraft(storedDraft);
+    });
+    composer.draft.addEventListener('input', event => {
+      if (event.isTrusted && draftLoaded) void saveDraft(composer.draft.value);
+    });
+  }
+
   // Each reply shows the memory itself with its category's symbol, as the site's card does.
   const memoryPill = (note: string, kind?: string) => {
     const memory = pill('', kind, shortLabel(note, kind, view.language));
@@ -47,7 +86,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
 
   async function capture(turn: Turn, note: string) {
     const result = await ownerCall({ action: 'capture-memory', note });
-    if (!view.report(result, output)) return;
+    if (!view.report(result, output)) return false;
     const outcome = result.value as TellOutcome;
     if (outcome.state === 'saved') {
       changed = true;
@@ -58,7 +97,9 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       turn.replies.append(element('p', t('Already in your bleib.', 'Schon in deinem bleib.'), 'secondary'));
     } else {
       setLines(output, t('That memory could not be saved.', 'Diese Erinnerung konnte nicht gespeichert werden.'));
+      return false;
     }
+    return true;
   }
 
   // One card each for what was saved as everyday, as Private and as a rule, each pill's × its Undo.
@@ -157,12 +198,8 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     log.scrollTop = log.scrollHeight;
   }
 
-  // Importing is its own sheet, so Tell bleib closes first (what it saved stays saved), then the import opens.
-  function importAfter(file: File | undefined) {
-    if (busy || composer.draft.value.trim()) {
-      setLines(output, t('Send or clear your draft first.', 'Sende oder leere zuerst deinen Entwurf.'));
-      return;
-    }
+  async function importAfter(file: File | undefined) {
+    if (busy || !await closeDraft()) return;
     sheet.addEventListener('close', () => importWorkingRulesView(view, file), { once: true });
     sheet.close();
   }
@@ -179,13 +216,17 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     const turn: Turn = { replies: element('div', '', 'chat-replies'), saved: [] };
     log.append(bubble, turn.replies);
     output.textContent = '';
-    composer.clear();
+    const unsaved = [...notes];
     busy = true;
     try {
+      if (!await saveDraft(composer.draft.value)) return;
       for (const note of notes) {
         if (!stage.isConnected) break;
-        await capture(turn, note);
+        if (await capture(turn, note)) unsaved.splice(unsaved.indexOf(note), 1);
       }
+      const remaining = unsaved.join('\n');
+      setDraft(remaining);
+      await saveDraft(remaining);
     } finally {
       busy = false;
       composer.draft.focus();
@@ -193,7 +234,15 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     }
   }
 
-  const sheet = showChatSheet(stage, t('Tell bleib', 'Erzähl bleib'), t('Done', 'Fertig'),
+  let closing = false;
+  async function closeDraft() {
+    if (closing) return false;
+    closing = true;
+    try { return !draftLoaded || await saveDraft(composer.draft.value); }
+    finally { closing = false; }
+  }
+
+  const sheet = showChatSheet(stage, t('Tell bleib', 'Erzähl bleib'), copy.close,
     [log, output, composer.form], async () => {
       closed();
       if (!changed || !stage.isConnected) return;
@@ -206,20 +255,13 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       setLines(output, t('Choose a supported rules file or skill zip.', 'Wähle eine passende Regeldatei oder Skill-ZIP.'));
       return;
     }
-    importAfter(file);
+    void importAfter(file);
   }, () => !busy && !leaveRule);
-  sheet.addEventListener('cancel', event => {
+  sheet.addEventListener('cancel', async event => {
     event.preventDefault();
-    if (busy || confirmation?.open) return;
-    // Escape in the rule form goes Back to the conversation.
+    if (busy) return;
     if (leaveRule) { leaveRule(); return; }
-    if (!composer.draft.value.trim()) { sheet.close(); return; }
-    confirmation = confirmDiscard(sheet, {
-      title: t('Discard this draft?', 'Diesen Entwurf verwerfen?'),
-      detail: t('Anything still waiting to be saved will be discarded.', 'Alles, was noch nicht gespeichert ist, wird verworfen.'),
-      keep: t('Keep Writing', 'Weiterschreiben'),
-      discard: t('Discard', 'Verwerfen'),
-    }, () => sheet.close());
+    if (await closeDraft()) sheet.close();
   });
   return sheet;
 }

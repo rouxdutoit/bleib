@@ -2836,7 +2836,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   font: var(--type-button); letter-spacing: var(--track-button);
 }
 .review-split .split-back { margin-block-end: var(--space-2); }
-.review-conflict-choice { min-inline-size: 0; border: 0; padding: 0; }
 .memory-comparison {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--comparison-column)), 1fr));
   gap: var(--rule); background: var(--line); border-radius: var(--radius-group); overflow: hidden;
@@ -2941,13 +2940,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     padding-inline: var(--window-gutter);
     margin-block-end: calc(var(--panel-inset) - var(--section-gap));
   }
-  /* Your bleib's column toolbars make the window's band, so its own toolbar keeps only Lock, floating at the band's trailing end. */
+  /* Lock shares the column toolbar until the window has another action to show. */
   .owner-window > .split-workspace { position: relative; }
-  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) {
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]), [data-owner-undo]:not([hidden]))) {
     position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: calc(var(--z-toolbar) + 1);
     margin: 0; padding-inline: 0 var(--window-gutter); background: transparent; border: 0;
   }
-  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) > .detail-heading { display: none; }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]), [data-owner-undo]:not([hidden]))) > .detail-heading { display: none; }
   /* The band's own trailing slot keeps Lock's room, one toolbar item and the action gap wide. */
   .owner-window > .split-workspace:has(> .compact-owner-toolbar) :is(.memory-detail-toolbar, .split-view[data-empty] .memory-column-toolbar)::after {
     content: ''; flex: none; inline-size: var(--memory-toolbar-icon-target);
@@ -3166,7 +3165,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* A quiet action normally gives its text's inset back with negative margins. In this full-width flex row that put
    Suggest One 4 px beyond the sheet's padded scroll edge. Keep its whole button and focus ring inside the row. */
 .passphrase-hint > button { flex: none; margin-inline: 0; }
-.automatic-setting { display: grid; gap: var(--space-1); }
 .automatic-footnote { margin: 0; }
 
 /* The example reuses the actual automatic notice above its own small draft. */

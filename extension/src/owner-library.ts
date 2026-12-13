@@ -6,9 +6,8 @@ import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { searchField } from './ui/forms';
 import { categoryItems, type Category } from './owner-categories';
-import { recordTipEvent, showTip, tipActionPerformed, visibleTip } from './ui/tips';
-import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
-import { askQuestions } from './onboarding-questions-view';
+import { showTip, visibleTip } from './ui/tips';
+import { tipContents, tipRules } from './tip-catalog';
 import { plusGlyph } from './ui/icons';
 import { backControl, emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
@@ -75,17 +74,18 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (!restored && keyboard && selected) updateSelection(selected);
     };
   };
+  let deletingSelection = false;
   const selection = memorySelection(view, {
     shown: () => filtered().map(({ id, version }) => ({ id, version })),
     rows: () => [...list.querySelectorAll<HTMLButtonElement>('.memory-choice')],
     current: () => selected,
     changed: selectionChanged,
-    // One memory goes as Delete takes one, with no alert; more ask once. The index is read again at Delete, so the
-    // selection goes as it is now even if something changed elsewhere meanwhile.
-    remove: count => {
-      const only = count === 1 ? entries.find(entry => entry.id === selection.items()[0]?.id) : undefined;
-      if (only) void removeMemory(view, only, afterSelection);
-      else removeMemories(view, count, async () => { await refreshBehind(); return selection.items(); }, afterSelection);
+    remove: () => {
+      if (deletingSelection) return;
+      const chosen = new Set(selection.items().map(item => item.id));
+      deletingSelection = true;
+      void refreshBehind().then(() => removeMemories(view, entries.filter(item => chosen.has(item.id))
+        .map(({ id, version }) => ({ id, version })), afterSelection)).finally(() => { deletingSelection = false; });
     },
   });
   // A Delete from Select ends Select and keeps the keyboard in the list, so ⌘Z is one key away; its Undo selects the
@@ -312,8 +312,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, afterDelete(entry.id)) };
     const imported = value.origin === 'import' ? value.source : undefined;
     const displaySource = imported && clientDisplayName(imported);
-    const removeSource = imported ? [{ label: t(`Remove Everything from ${displaySource}’s Import…`, `Alles aus dem Import von ${displaySource} entfernen …`),
-      destructive: true, run: () => removeImport(view, imported, afterSelection) }] : [];
+    const removeSource = imported ? [{ label: t(`Remove Everything from ${displaySource}’s Import`, `Alles aus dem Import von ${displaySource} entfernen`),
+      run: () => removeImport(view, imported, afterSelection) }] : [];
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
       ...(rule.pack ? [] : [edit]), copyValue, {
@@ -407,17 +407,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     await options.tipsAfter;
     if (!stage.isConnected) return;
     const contents = tipContents(language, {
-      'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
-      'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
-      'connect-app': () => { location.hash = 'ais'; },
-    }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
-    const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
-      // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
+      'chat-access': access?.action, protect: options.protect,
+    }, { passphrase: protection === 'passphrase' });
+    const shown = await showTip(tipRules, 'library', contents, { mount: node => tips.replaceChildren(node) }, {
       'chat-access': Boolean(access), protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
-      answers: !band && entries.length > 0,
-      // Try it in a chat retires once bleib has added something in a chat.
-      'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
-      'connect-app': !band,
     });
     // The offer counts as made only once its tip is on screen; until then it waits for the next library visit.
     if (shown && visibleTip() === 'protect') {
@@ -438,7 +431,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   function added(id?: string) {
-    void recordTipEvent('manual-add');
     search.control.value = '';
     search.control.dispatchEvent(new Event('input', { bubbles: true }));
     category = 'all';
@@ -471,7 +463,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       selection.selectAll();
     } else if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
-      void tipActionPerformed('shortcut-used');
       compose();
     }
   });
@@ -528,9 +519,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
 function localNudge(view: OwnerView, item?: LibraryOptions['nudge']) {
   const area = element('div', '', 'memory-nudge');
-  if (!item || sessionStorage.getItem('bleib-dismissed-' + item.key)) return area;
+  if (!item || localStorage.getItem('bleib-dismissed-' + item.key)) return area;
   const dismiss = button(words(view.language, 'Dismiss', 'Ausblenden'), () => {
-    sessionStorage.setItem('bleib-dismissed-' + item.key, '1');
+    localStorage.setItem('bleib-dismissed-' + item.key, '1');
     area.replaceChildren();
   });
   dismiss.classList.add('plain');

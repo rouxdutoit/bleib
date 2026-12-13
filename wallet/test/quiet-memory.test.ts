@@ -604,20 +604,41 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   expect(await wallet.captureOwner('I read the news every morning.')).toMatchObject({ state: 'duplicate' });
 });
 
-it('only keeps the selected entry from the verified conflict', async () => {
+it('keeps the newest ordinary contradiction and records the older entry in history', async () => {
   const { wallet } = daemon;
   const earlier = await wallet.newMemory('I am vegetarian.', 'preferences', false, 'food');
   now += 1000;
   const recent = await wallet.newMemory('I eat fish now.', 'preferences', false, 'food');
   const preview = (await wallet.tidyMemories()).find(item => item.type === 'conflict')!;
+  expect(preview.safe).toBe(true);
   expect(preview.entries.map(item => item.entry.id)).toEqual([recent.id, earlier.id]);
-  await expect(wallet.tidyMemory([preview.key], false, 'selected', undefined, crypto.randomUUID())).rejects.toThrow('changed');
-  await expect(wallet.tidyMemory([preview.key], true, 'selected', undefined, earlier.id)).rejects.toThrow('changed');
+  await expect(wallet.tidyMemory([preview.key], true, 'merge')).rejects.toThrow('changed');
+  const { token } = await wallet.tidyMemory([preview.key], true, 'newest');
+  expect((await wallet.entries()).map(entry => entry.id)).toEqual([recent.id]);
+  expect((await wallet.memoryChanges())[0]).toMatchObject({
+    action: 'superseded', entry: { id: recent.id }, previous: { id: earlier.id }, previousTitle: 'I am vegetarian.',
+  });
+  await wallet.undoTidy(token, undefined, true);
   expect(await wallet.entries()).toHaveLength(2);
-  const { token } = await wallet.tidyMemory([preview.key], false, 'selected', undefined, earlier.id);
-  expect((await wallet.entries()).map(entry => entry.id)).toEqual([earlier.id]);
-  await wallet.undoTidy(token);
+  expect(await wallet.tidyMemories()).toEqual([]);
+  now += 1_000;
+  await wallet.edit(recent.id, 1, { title: 'I eat fish for dinner now.', body: 'I eat fish for dinner now.', kind: 'preferences', sensitive: false, category: 'food' });
+  const updated = (await wallet.tidyMemories()).find(item => item.type === 'conflict')!;
+  const second = await wallet.tidyMemory([updated.key], true, 'newest');
+  now += 11 * 60_000;
+  await expect(wallet.undoTidy(second.token)).rejects.toThrow('can no longer be undone');
+  const [history] = await wallet.memoryChanges();
+  expect(history?.canRestore).toBe(true);
+  await wallet.restoreReviewedMemory(history!.id);
   expect(await wallet.entries()).toHaveLength(2);
+  expect(await wallet.tidyMemories()).toEqual([]);
+  await wallet.setPrivateKind('preferences', true);
+  const seat = await wallet.newMemory('I prefer aisle seats.', 'preferences', false, 'travel');
+  now += 1000;
+  await wallet.newMemory('I prefer window seats.', 'preferences', false, 'travel');
+  const privateConflict = (await wallet.tidyMemories()).find(item => item.entries.some(row => row.entry.id === seat.id))!;
+  expect(privateConflict.safe).toBe(false);
+  await expect(wallet.tidyMemory([privateConflict.key], true, 'newest')).rejects.toThrow('changed');
 });
 
 it('treats travel habits and favourite places as everyday, and keeps precise places private', () => {

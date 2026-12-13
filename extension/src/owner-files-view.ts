@@ -1,6 +1,4 @@
 import { showRecentSaves } from './recent-saves-view';
-import { recordTipEvent, showTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { type VaultStatus } from './vault-onboarding';
 import { downloadFile, type FileAction } from './vault-files';
@@ -127,18 +125,30 @@ function changeHistory(view: OwnerView) {
     const rows = listRows();
     rows.classList.add('text-rows');
     const next = element('div');
-    void paginate<Change>(view, next, offset => ({ action: 'memory-changes', offset }), items => {
+    const output = alert();
+    const refresh = () => paginate<Change>(view, next, offset => ({ action: 'memory-changes', offset }), items => {
       if (!items.length && !rows.childElementCount) rows.append(placeholderRow(language === 'de' ? 'Noch keine Änderungen.' : 'No changes yet.'));
       for (const item of items) {
         const row = element('li');
+        const date = formatDateTime(item.time, language);
+        const description = item.previousTitle ? [item.previousTitle, item.title, date].join(' · ') : undefined;
+        const restore = item.canRestore ? button(language === 'de' ? 'Wiederherstellen' : 'Restore', async () => {
+          if (!view.report(await ownerCall({ action: 'restore-reviewed-memory', id: item.id }), output)) return;
+          rows.replaceChildren();
+          next.replaceChildren();
+          await refresh();
+          document.dispatchEvent(new Event('bleib-memories-changed'));
+        }) : element('span', description ? '' : date, 'secondary');
+        restore.classList.add('plain');
         row.append(rowContent(element('div'), null, textPair(item.action === 'saved' ? copy.changeSaved :
-          item.action === 'superseded' ? copy.changeSuperseded : copy.changeUndo), element('span', formatDateTime(item.time, language), 'secondary')));
+          item.action === 'superseded' ? copy.changeSuperseded : copy.changeUndo, description), restore));
         rows.append(row);
       }
     });
+    void refresh();
     const group = element('section', '', 'grouped-list');
     group.append(rows);
-    return [group, next];
+    return [group, next, output];
   }, language === 'de' ? 'Fertig' : 'Done');
 }
 
@@ -163,8 +173,6 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
   // Nothing to filter before the first receipt (decision 11: one empty state, no controls without data).
   filters.hidden = !(sources.value as unknown[]).length;
   stage.append(filters, queue.root);
-  // The tip teaches the receipts list, so it leads that list inline and covers nothing (TipKit's inline TipView).
-  void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { mount: node => queue.tip.replaceChildren(node) }));
   let agent: string | undefined;
   let kind: Kind | undefined;
   let memory = initialMemory;

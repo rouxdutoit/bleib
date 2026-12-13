@@ -1175,14 +1175,14 @@ async function automaticAndShortcut(t, locale) {
   await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'full' }));
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
-  const geminiRow = settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' })
-    .filter({ has: settings.getByText(t.automatic, { exact: true }) });
-  await geminiRow.press('Enter');
-  const row = settings.getByRole('dialog', { name: 'Gemini' });
-  const toggle = row.getByRole('switch', { name: locale === 'en-US' ? 'Always add everyday details' : 'Alltägliche Angaben immer hinzufügen' });
+  const toggle = settings.getByRole('switch').and(settings.locator(`[aria-describedby="automatic-why-${gemini.id}"]`));
+  assert.equal(await toggle.isChecked(), true);
   await toggle.uncheck();
-  await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
-    locale === 'en-US' ? 'Suggest' : 'Vorschlagen', { exact: true }).first().waitFor();
+  await settings.waitForFunction(async id => {
+    const { value } = await chrome.runtime.sendMessage({ action: 'owner', command: { action: 'grants' } });
+    return value?.agents.find(agent => agent.id === id)?.automatic === false;
+  }, gemini.id);
+  assert.equal(await settings.getByRole('dialog').count(), 0);
   await settings.evaluate(() => chrome.runtime.sendMessage({ action: 'ask-preference-change',
     change: { type: 'ask-before-adding', enabled: true } }));
   await settings.close();
@@ -1943,7 +1943,7 @@ async function ownerScreens(t, locale, options) {
   await compose.fill(teaDraft);
   await compose.press('Enter');
   await create.locator('.chat-saved').waitFor();
-  await create.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await create.getByRole('button', { name: de ? 'Schließen' : 'Close', exact: true }).click();
   await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
   await sized(page, 360, 'light');
   if (await page.locator('.split-list').isVisible()) await page.locator('.memory-row').filter({ hasText: teaDraft }).click();
@@ -1996,7 +1996,6 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await nav(t.owner.review).click();
   const row = (title, german) => page.locator('.review-split .memory-choice').filter({ hasText: de ? german : title }).first();
   const duplicate = page.locator('.review-split .split-detail .tidy-suggestion');
-  const offer = page.locator('.review-split .split-detail .learned-default-offer');
   // Review lists duplicates as Photos does: the memory itself and how many copies, under the Duplicates group.
   const chocolate = () => row('I like dark chocolate', 'I like dark chocolate').filter({ hasText: de ? '2 Kopien' : '2 copies' });
   await chocolate().click();
@@ -2013,17 +2012,12 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? '2 Objekte zusammenführen' : 'Merge 2 Items', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
-  await page.locator('.status-banner .pill-remove').press('Enter');
-  await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.locator('.status-banner .pill-remove').count(), 0);
+  await page.locator('[data-owner-undo]').press('Enter');
   await chocolate().waitFor();
-  await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').click();
-  await offer.waitFor().catch(async error => {
-    throw new Error(await page.locator('.review-split').innerText(), { cause: error });
-  });
-  await photo('learned-default');
-  await offer.getByRole('button', { name: de ? 'Vorschlagen' : 'Suggest', exact: true }).click();
-  await offer.waitFor({ state: 'detached' });
-  assert.equal((await owner({ action: 'sharing-defaults' })).some(item => item.id === ai.id && item.active === 'ask'), true);
+  assert.equal(await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').count(), 0);
+
 }
 
 async function ownerReceipts(page, t, photo, nav, de) {
@@ -2137,12 +2131,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
       getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(36, 138, 61)', 'rgb(255, 255, 255)']);
   }
-  await aiRow.press('Enter');
-  const aiDetails = page.getByRole('dialog', { name: 'Claude' });
-  await aiDetails.getByRole('button', { name: t.owner.disconnect }).waitFor();
-  assert.equal(await aiDetails.getByRole('switch').count(), 1);
-  await axe(page, 'owner AI details', 360, 'light');
-  await page.keyboard.press('Escape');
+  const automatic = aiRow.getByRole('switch');
+  await automatic.waitFor();
+  await automatic.uncheck();
+  await automatic.check();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await axe(page, 'owner inline AI settings', 360, 'light');
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 

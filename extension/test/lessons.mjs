@@ -457,56 +457,22 @@ test('loop 5: a Cloudflare, Turnstile or Google check page is a challenge, never
   assert.equal(challengePage(page('ChatGPT')), false);
 });
 
-test('L10: an update queues each new default once, a fresh install queues nothing, and dismissing retires it', async () => {
-  const news = await bundle('whats-new');
-  const registry = [
-    { id: 'old', version: '0.9.3', kind: 'new', text: { en: 'New: old.', de: 'Neu: alt.' } },
-    { id: 'tab', version: '0.9.5', kind: 'new', text: { en: 'New: Tab.', de: 'Neu: Tab.' }, settings: 'settings' },
-    { id: 'default', version: '0.10.0', kind: 'default-changed', text: { en: 'Changed.', de: 'Geändert.' } },
-    { id: 'future', version: '0.11.0', kind: 'new', text: { en: 'Later.', de: 'Später.' } },
-  ];
-  assert.equal(news.compareVersions('0.10.0', '0.9.5'), 1);
-  assert.equal(news.compareVersions('0.9.5', '0.9.5.0'), 0);
-  const empty = { queue: [], seen: [] };
-  const fresh = news.afterInstall(empty, 'install', undefined, '0.10.0', registry);
-  assert.deepEqual(fresh, { queue: [], seen: ['old', 'tab', 'default'] });
-  assert.equal(news.nextTell(fresh, registry), undefined);
-  let state = news.afterInstall(empty, 'update', '0.9.4', '0.10.0', registry);
-  assert.deepEqual(state.queue, ['tab', 'default']);
-  assert.equal(news.afterInstall(state, 'update', '0.9.4', '0.10.0', registry).queue.length, 2, 'queued once');
-  assert.equal(news.nextTell(state, registry).id, 'tab');
-  state = news.dismissTell(state, 'tab');
-  assert.equal(news.nextTell(state, registry).id, 'default');
-  state = news.afterInstall(news.dismissTell(state, 'default'), 'update', '0.9.4', '0.11.0', registry);
-  assert.deepEqual(state, { queue: ['future'], seen: ['tab', 'default'] }, 'a seen tell never returns');
-  assert.deepEqual(news.afterInstall(empty, 'chrome_update', '0.9.4', '0.10.0', registry), empty);
-  assert.deepEqual(news.whatsNewList('0.10.0', registry).map(entry => entry.id), ['default', 'tab', 'old']);
-  assert.deepEqual(news.readWhatsNew({ queue: ['tab', 'evil', 'tab'], seen: 'x' }, registry), { queue: ['tab'], seen: [] });
-});
-
 test('L10: the shipped registry names a version and both languages, and a setting is a link, never directions', async () => {
-  const { whatsNew, whatsNewReply, recordInstall, compareVersions } = await bundle('whats-new');
+  const { whatsNew, whatsNewList, compareVersions } = await bundle('whats-new');
   const { placeRoute } = await bundle('bleib-places');
   for (const entry of whatsNew) {
     assert.match(entry.version, /^\d+\.\d+\.\d+$/u);
     assert.match(entry.text.en, entry.kind === 'new' ? /^New: .+\.$/u : /^Changed: .+\.$/u);
     assert.match(entry.text.de, entry.kind === 'new' ? /^Neu: .+\.$/u : /^Geändert: .+\.$/u);
     assert.doesNotMatch(entry.text.en + entry.text.de, /Change in Settings|Einstellungen/u, entry.id);
-    if (entry.settings) assert.equal(placeRoute(entry.settings.split('/')[1]), entry.settings, entry.id);
+    if (entry.settings) assert.equal(placeRoute(entry.settings.split('/')[1]),
+      entry.settings === 'settings/defaults' ? 'settings/ais' : entry.settings, entry.id);
   }
-  const ids = whatsNew.map(entry => entry.id);
-  const area = memoryArea();
-  await recordInstall('update', '0.9.4', '0.9.5', area);
-  const tell = await whatsNewReply({ action: 'whats-new' }, '0.9.5', area);
-  assert.equal(tell.value.id, ids[0]);
-  assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'nope' }, '0.9.5', area), { state: 'invalid' });
-  for (const id of ids) assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id }, '0.9.5', area), { state: 'updated' });
-  assert.deepEqual(await whatsNewReply({ action: 'whats-new' }, '0.9.5', area), { state: 'quiet' });
-  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id),
+  assert.deepEqual(whatsNewList('0.9.5').map(entry => entry.id),
     whatsNew.filter(entry => entry.version === '0.9.5').map(entry => entry.id));
   // Loop 2 P2-10: every version Settings names has its lines, newest first.
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  const listed = (await whatsNewReply({ action: 'whats-new-list' }, version, area)).value;
+  const listed = whatsNewList(version);
   assert.ok(listed.some(entry => entry.version === '0.9.8'), 'What’s New has no 0.9.8 lines');
   assert.ok(listed.some(entry => entry.version === '0.9.9'), 'What’s New has no 0.9.9 lines');
   assert.deepEqual(listed.map(entry => entry.id), [...whatsNew].filter(entry => compareVersions(entry.version, version) <= 0)

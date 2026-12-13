@@ -7,5 +7,6 @@ const windowPlaces = { 'working-rules': 'your/working-rules', review: 'review', 
 
 export function placeRoute(place: unknown): string | undefined {
   if (typeof place === 'string' && Object.hasOwn(windowPlaces, place)) return windowPlaces[place as keyof typeof windowPlaces];
+  if (place === 'defaults') return 'settings/ais';
   return settingsPanes.find(pane => pane === place) ? 'settings/' + String(place) : undefined;
 }

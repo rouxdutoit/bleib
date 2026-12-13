@@ -1,13 +1,12 @@
 import { isRuleFile, ruleFileLimit, type RuleFields, type RuleMeta, type RuleRow } from '../../wallet/src/working-rules';
-import { dialog, doneAction, type OwnerView } from './owner-controls';
+import { dialog, type OwnerView } from './owner-controls';
 import type { MemoryDetail } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element, setLines } from './ui/elements';
 import { alert, field, input, select, switchField, symbolPill } from './ui/forms';
 import { filePicker } from './ui/file-picker';
-import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, groupFooter, listRows, notification, ownerIcon, rowContent, rowList, textPair } from './ui/layout';
-import { showAlert } from './ui/dialog';
+import { formGroup, groupFooter, listRows, ownerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { offerOwnerUndo } from './owner-undo';
 import { isSkillZip, skillsLeftOut, skillZipRules } from './owner-skills';
 
 const wording = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
@@ -98,8 +97,7 @@ export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated
     enabled.disabled = false;
   });
   const pack = rule.pack;
-  const removeControl = pack ? button(t('Remove Pack…', 'Paket entfernen …'), () => removePack(view, entry, updated)) : undefined;
-  removeControl?.classList.add('destructive');
+  const removeControl = pack ? button(t('Remove Pack', 'Paket entfernen'), () => removePack(view, entry, updated)) : undefined;
   const library = formGroup(workingRuleTitle(view), [
     [textPair(t('Enabled', 'Aktiv')), switchField(t('Enabled', 'Aktiv'), enabled, false)],
     // A pack's rules are not edited one by one; the pack is named with who made it and is removed as a whole.
@@ -144,31 +142,16 @@ function packGroup(view: OwnerView, pack: Pack, rules: number) {
   return group;
 }
 
-// Remove Pack… takes out every rule the pack brought, in one step with an alert, and the tell's × brings them back.
-export function removePack(view: OwnerView, entry: Pick<MemoryDetail, 'id' | 'version' | 'workingRule'>, update: (id?: string) => void | Promise<void>) {
-  const pack = entry.workingRule?.pack;
-  if (!pack) return;
-  const t = wording(view);
-  showAlert(view.stage, t(`Remove “${pack.name}”?`, `„${pack.name}“ entfernen?`), dialog => {
-    const output = alert();
-    const remove = button(t('Remove Pack', 'Paket entfernen'), async () => {
-      const reply = await ownerCall({ action: 'remove-working-pack', id: entry.id, version: entry.version });
-      if (!view.report(reply, output)) return;
-      dialog.close();
-      await update();
-      const { tokens, count } = reply.value as { tokens: string[]; count: number };
-      const summary = symbolPill(pack.name);
-      pillRemove(summary, view.copy.undo + ': ' + pack.name, async () => {
-        for (const token of tokens) if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
-        await update(entry.id);
-        view.banner(view.copy.restored);
-      });
-      view.banner(t(count === 1 ? '1 rule removed.' : `${count} rules removed.`, count === 1 ? '1 Regel entfernt.' : `${count} Regeln entfernt.`), cardPills(summary));
-    });
-    remove.classList.add('destructive');
-    return { message: t(`Every rule from ${pack.publisher} in this pack leaves your bleib.`, `Alle Regeln von ${pack.publisher} aus diesem Paket verlassen dein bleib.`),
-      body: [output], cancel: button(view.copy.cancel, () => dialog.close()), actions: [remove] };
+export async function removePack(view: OwnerView, entry: Pick<MemoryDetail, 'id' | 'version'>, update: (id?: string) => void | Promise<void>) {
+  const reply = await ownerCall({ action: 'remove-working-pack', id: entry.id, version: entry.version });
+  if (!view.report(reply)) return;
+  const { tokens: [token] } = reply.value as { tokens: [string] };
+  offerOwnerUndo(view, async current => {
+    if (!current.report(await ownerCall({ action: 'undo-delete', token }))) return false;
+    await update(entry.id);
+    return true;
   });
+  await update();
 }
 
 // `from` is the connected app that staged the file; its rules start unticked and only reach that app.
@@ -177,28 +160,24 @@ export type WorkingImportReview = { name: string; token: string; rows: RuleRow[]
 export const ruleImportSource = (view: OwnerView, plan: WorkingImportReview) =>
   plan.from ? wording(view)(`${plan.from} sent ${plan.name}`, `${plan.from} hat ${plan.name} geschickt`) : plan.name;
 
-function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElement, footer: HTMLElement, shell: HTMLDialogElement, changed: () => void) {
+function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElement, footer: HTMLElement, shell: HTMLDialogElement, changed: (message?: string) => void) {
   const t = wording(view);
   const selected = new Set<number>();
   const list = listRows();
   list.classList.add('text-rows');
   const output = alert();
-  const keep = doneAction(view, plan.from ? t(`Add to ${plan.from}`, `Zu ${plan.from} hinzufügen`) : t('Save to bleib', 'In bleib speichern'), view.copy.saved, async () =>
-    ownerCall({ action: 'working-rules-import', token: plan.token, selected: [...selected] }), output, result => {
-    const { count, id, canUndo } = result.value as { count: number; id: string; canUndo: boolean };
-    changed();
-    const summary = symbolPill(t(count === 1 ? '1 working rule' : `${count} working rules`, count === 1 ? '1 Arbeitsregel' : `${count} Arbeitsregeln`));
-    if (canUndo) pillRemove(summary, view.copy.undoImport, async () => {
-      if (!view.report(await ownerCall({ action: 'undo-import', id }), output)) return;
-      host.replaceChildren(notification(view.copy.importUndone), output);
+  const keep = button(plan.from ? t(`Add to ${plan.from}`, `Zu ${plan.from} hinzufügen`) : t('Save to bleib', 'In bleib speichern'), async () => {
+    const result = await ownerCall({ action: 'working-rules-import', token: plan.token, selected: [...selected] });
+    if (!view.report(result, output)) return;
+    const { id, canUndo } = result.value as { id: string; canUndo: boolean };
+    if (canUndo) offerOwnerUndo(view, async current => {
+      if (!current.report(await ownerCall({ action: 'undo-import', id }))) return false;
       changed();
+      return true;
     });
-    const card = notification(view.copy.saved, cardPills(summary));
-    card.tabIndex = -1;
-    host.replaceChildren(card, output);
-    footer.replaceChildren(button(t('Done', 'Fertig'), () => shell.close(), true));
-    card.focus();
-  });
+    shell.close();
+    changed(view.copy.saved);
+  }, true);
   for (const [index, rule] of plan.rows.entries()) {
     const check = input('', 'checkbox');
     check.disabled = rule.flag === 'secret' || rule.flag === 'project';
@@ -232,15 +211,16 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
   footer.replaceChildren(cancel, keep);
 }
 
-export function importWorkingRulesView(view: OwnerView, supplied?: File | WorkingImportReview, changed = () => { void view.reload(); }) {
+export function importWorkingRulesView(view: OwnerView, supplied?: File | WorkingImportReview) {
   const t = wording(view);
   const title = supplied && !(supplied instanceof File) && supplied.from ? ruleImportSource(view, supplied) : t('Import Working Rules', 'Arbeitsregeln importieren');
   dialog(view, title, shell => {
     const host = element('div', '', 'stack');
     const footer = element('div');
-    shell.addEventListener('close', () => { if (changedAfterReview) changed(); }, { once: true });
-    let changedAfterReview = false;
-    const review = (plan: WorkingImportReview) => ruleReview(view, plan, host, footer, shell, () => { changedAfterReview = true; });
+    const review = (plan: WorkingImportReview) => ruleReview(view, plan, host, footer, shell, message => {
+      if (message) void view.reloadWithBanner(message);
+      else document.dispatchEvent(new Event('bleib-library-changed'));
+    });
     if (supplied && !(supplied instanceof File)) {
       review(supplied);
     } else {
