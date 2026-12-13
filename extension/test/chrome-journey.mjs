@@ -1302,64 +1302,32 @@ async function a8({ context, base, call }) {
   results.push('Loop 1 P1-8 the popup counts only adds whose message was sent; an unsent or undone add reads not sent');
 }
 
-// Loop 2 P1-4 (founder item 19): Protect your bleib is offered where it is taught. With three memories the library
-// shows its Protect tip by day 2 at the latest, exactly once, and the offer is recorded only when the tip was on
-// screen: asking whether it is due never uses it up while another tip holds the band.
+// FR-D1: missing recovery is a Setup Check warning and one popup line.
 async function p4({ owner, context, base }) {
-  const read = () => owner.evaluate(async () => {
-    const { bleibTipsV1: tips, vaultRecovery: recovery } = await chrome.storage.local.get(['bleibTipsV1', 'vaultRecovery']);
-    return { protect: tips?.displays?.protect ?? 0, offered: Boolean(recovery?.protectionContextShown),
-      showing: document.querySelector('.library-tip [data-tip]')?.dataset.tip ?? 'none' };
-  });
-  const visit = async () => {
-    await owner.reload();
-    await owner.locator('.memory-row').first().waitFor();
-    // The library settles its one band once the welcome is gone; then the record is read.
-    await delay(1500);
-    return read();
-  };
-  const day1 = await visit();
-  assert.equal(day1.offered, day1.protect > 0, `P1-4: day 1 recorded the offer ${day1.offered ? 'without' : 'with'} its tip on screen (${day1.showing})`);
-  // A day later: the tips' clock and the offer's mark move back, a new generation so no open tab merges them back.
-  await owner.evaluate(async () => {
-    const { bleibTipsV1: tips, vaultRecovery: recovery } = await chrome.storage.local.get(['bleibTipsV1', 'vaultRecovery']);
-    for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
-    for (const key of ['protectionNotice', 'protectionPopup']) if (recovery[key]) recovery[key] -= 2 * 864e5;
-    await chrome.storage.local.set({ bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 }, vaultRecovery: recovery });
-  });
-  const day2 = await visit();
-  if (!day1.protect) assert.equal(day2.showing, 'protect', `P1-4: day 2 shows ${day2.showing}, not Protect your bleib`);
-  assert.equal(day2.protect, 1, `P1-4: Protect showed ${day2.protect} times by day 2`);
-  assert.equal(day2.offered, true, 'P1-4: Protect showed but the offer was not recorded');
-  const day3 = await visit();
-  assert.equal(day3.protect, 1, 'P1-4: Protect showed again after it was offered');
-  assert.notEqual(day3.showing, 'protect', 'P1-4: Protect is still in the library after its offer');
-  // The popup too: the offer is due again, but the popup can't show its tip (here its tip was closed, as when the popup
-  // shuts before the tip mounts). Asking must not use the offer up; only a Protect tip on the popup's screen does.
-  await owner.evaluate(async () => {
-    const { vaultRecovery: recovery } = await chrome.storage.local.get('vaultRecovery');
-    for (const key of ['protectionNotice', 'protectionContextShown', 'protectionPopup']) delete recovery[key];
-    const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
-    tips.closed = [...new Set([...tips.closed, 'protect'])];
-    await chrome.storage.local.set({ vaultRecovery: recovery, bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
-  });
+  const index = owner.locator('.memory-row');
+  await owner.reload();
+  await index.first().waitFor();
+  assert.equal(await owner.locator('.library-tip [data-tip="protect"]').count(), 0);
+  await owner.goto(base + '/owner.html#settings/setupCheck');
+  const kit = owner.locator('[data-check-id="recovery-kit"]');
+  await kit.getByText('Not saved yet', { exact: true }).waitFor();
+  await kit.getByRole('button', { name: 'Fix…', exact: true }).waitFor();
   const popup = await context.newPage();
-  await popup.goto(base + '/popup.html');
-  // The popup has asked and settled its tip once its weekly line is written, the last thing it does.
-  await waitFor(async () => (await popup.locator('.popup-status').textContent())?.trim(), 'the popup never settled');
-  await delay(500);
-  const popupState = await popup.evaluate(async () => {
-    const tip = document.querySelector('[data-tip]')?.dataset.tip ?? 'none';
-    const { vaultRecovery: recovery } = await chrome.storage.local.get('vaultRecovery');
-    const asked = await chrome.runtime.sendMessage({ action: 'needs-protection' });
-    return { tip, recorded: Boolean(recovery?.protectionNotice), due: asked?.state === 'tip' };
-  });
-  await popup.close();
-  assert.ok(popupState.due || popupState.recorded, 'P1-4: the popup check needs the Protect offer due');
-  assert.equal(popupState.tip, 'none', `P1-4: the popup showed ${popupState.tip} although its Protect tip was closed`);
-  assert.equal(popupState.recorded, popupState.tip === 'protect',
-    `P1-4: the popup ${popupState.recorded ? 'used up' : 'kept'} the offer while showing ${popupState.tip}`);
-  results.push(`Loop 2 P1-4 Protect your bleib shows once by day 2 (day 1: ${day1.showing}), recorded only when on screen, in the popup too (${popupState.tip})`);
+  try {
+    await popup.goto(base + '/popup.html');
+    const line = popup.locator('.popup-protection');
+    await line.getByText('Your recovery kit is missing.', { exact: true }).waitFor();
+    assert.equal(await line.count(), 1);
+    assert.equal(await popup.locator('[data-tip="protect"]').count(), 0);
+    await owner.evaluate(async () => {
+      const { vaultRecovery } = await chrome.storage.local.get('vaultRecovery');
+      await chrome.storage.local.set({ vaultRecovery: { ...vaultRecovery, ready: true } });
+    });
+    await popup.reload();
+    await popup.locator('.popup-status').filter({ hasText: /\S/u }).waitFor();
+    assert.equal(await line.count(), 0);
+  } finally { await popup.close(); }
+  results.push('FR-D1 Setup Check warns for a missing kit, the popup shows one line, and the library stays quiet');
 }
 
 // LOOPFIX 6 P1-3 (real-site finding 16): the Add tap is the consent for an everyday detail. On a page whose account

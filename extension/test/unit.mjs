@@ -2073,7 +2073,7 @@ test('a receipt shows each purpose task once, as a pill, and leaves the details 
   assert.deepEqual(purposeTasks(undefined), []);
 });
 
-test('one chat session shows one teaching tip; the first ask, the secret warning and protection still come at once', async () => {
+test('one chat session shows one teaching tip; the first ask and secret warning stay immediate', async () => {
   const { tipRules, onlyTips, chatSessionTips, countsTowardSessionCap } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   const { nextTip, emptyTipState, day } = await bundle('ui/tips');
   const now = 30 * day;
@@ -2091,7 +2091,6 @@ test('one chat session shows one teaching tip; the first ask, the secret warning
     assert.equal(countsTowardSessionCap(id), false);
     assert.equal(fresh(id, true), id, `${id} stays immediate`);
   }
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true, ...chatSessionTips(true) })?.id, 'protect');
   assert.deepEqual(chatSessionTips(false), {});
 });
 
@@ -2126,12 +2125,9 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   // The Added card already carries the pill's ×, so no tip repeats it (design loop 4 P2-8).
   assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: true }).id, 'protect',
-    'protection rides on a save only when the background says it is due');
-  state.displays.protect = 5;
+  assert.equal(chat('first-saved'), 'first-saved');
+  assert.equal(tipRules.some(rule => rule.id === 'protect'), false, 'no surface offers a Protect tip');
   state.lastShown.chat = now;
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true }).id, 'protect', 'the background paces protection');
   state.events['draft-warning'] = 1;
   assert.equal(chat('first-warning'), 'first-warning');
   state.events['draft-replaced'] = 1;
@@ -2167,7 +2163,7 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   assert.ok(!tipRules.some(rule => ['chat-access', 'popup-chat-access'].includes(rule.id)));
 
   // A developer gets Connect an app in the wallet and popup, once.
-  const anAI = { protect: false };
+  const anAI = {};
   assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, undefined);
   state.events['chat-code'] = 3;
   assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, 'connect-app');
@@ -3071,7 +3067,7 @@ test('Recently Saved keeps five references for ten minutes in the current sessio
   assert.match(session, /async lock\(\) \{[^]*?memoryStorage\.remove\(recentChatSavesKey\)[^]*?\n  \}/u, 'lock() clears the list');
   assert.match(session, /private async closeSession\(\) \{[^]*?memoryStorage\.remove\(\[sessionKey, idleKey\]\)/u, 'a resume keeps the list');
   const owner = await readFile(new URL('../src/vault-owner.ts', import.meta.url), 'utf8');
-  assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey\]\)/gu)?.length, 2,
+  assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, recentChatSavesKey\]\)/gu)?.length, 2,
     'Delete Everything clears the list');
 });
 

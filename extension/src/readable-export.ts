@@ -1,3 +1,4 @@
+import { writeSkillZip } from '../../wallet/src/skill-zip';
 import type { ImportMetadata } from '../../wallet/src/import-metadata';
 import { shortImportDate } from './ui/import-metadata';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
@@ -6,7 +7,7 @@ import { aboutFacts } from '../../wallet/src/about-line';
 import { kindLabels } from './owner-copy';
 import { reply, type Reply } from './messages';
 
-// L1, the readable export: the person's memories and receipts as plain Markdown and JSON they can open anywhere.
+// L1, the readable export: the person's memories and receipts as plain Markdown or JSON, or both in one file.
 // It is unencrypted by design, so it needs fresh proof (passkey or passphrase) and says so before it is saved.
 
 type ReadableMemory = {
@@ -14,10 +15,10 @@ type ReadableMemory = {
   source: { origin: string; app?: string; at?: string }; created?: string; updated?: string; importDetails?: ImportMetadata;
 };
 type ReadableExport = { memories: ReadableMemory[]; receipts: ActivityReceipt[] };
-export type ReadableFormat = 'markdown' | 'json';
+export type ReadableFormat = 'both' | 'markdown' | 'json';
 // What each receipt records, as Activity shows it: a chat add counts as sent only once its message went.
 type ReceiptState = 'sent' | 'sent_automatically' | 'not_sent' | 'removed' | 'not_confirmed' | 'shared' | 'nothing_shared';
-export type ReadableFile = { name: string; type: string; blob: Blob };
+type ReadableFile = { name: string; blob: Blob };
 type Language = 'en' | 'de';
 
 export const readableExportNote = {
@@ -157,23 +158,27 @@ export function readableJson(value: readonly ReadableMemory[] | ReadableExport, 
   }, null, 2) + '\n';
 }
 
-export function readableFiles(value: readonly ReadableMemory[] | ReadableExport, formats: readonly ReadableFormat[], language: Language,
-  exportedAt = new Date()): ReadableFile[] {
-  const day = exportedAt.toISOString().slice(0, 10);
-  return formats.map(format => format === 'markdown'
-    ? { name: `bleib-${day}.md`, type: 'text/markdown', blob: new Blob([readableMarkdown(value, language, exportedAt)], { type: 'text/markdown' }) }
-    : { name: `bleib-${day}.json`, type: 'application/json', blob: new Blob([readableJson(value, exportedAt, language)], { type: 'application/json' }) });
+function readableFile(value: readonly ReadableMemory[] | ReadableExport, format: ReadableFormat, language: Language,
+  exportedAt: Date): ReadableFile {
+  const name = `bleib-${exportedAt.toISOString().slice(0, 10)}`;
+  if (format === 'markdown') return { name: name + '.md', blob: new Blob([readableMarkdown(value, language, exportedAt)], { type: 'text/markdown' }) };
+  if (format === 'json') return { name: name + '.json', blob: new Blob([readableJson(value, exportedAt, language)], { type: 'application/json' }) };
+  const zip = writeSkillZip([
+    { path: name + '.md', text: readableMarkdown(value, language, exportedAt) },
+    { path: name + '.json', text: readableJson(value, exportedAt, language) },
+  ], exportedAt);
+  return { name: name + '.zip', blob: new Blob([zip], { type: 'application/zip' }) };
 }
 
 // The UI passes its owner proof runner (passkey or passphrase), so each export asks for fresh confirmation.
 export async function requestReadableExport(verify: (message: Record<string, unknown>) => Promise<Reply>, language: Language,
-  formats: readonly ReadableFormat[] = ['markdown', 'json']): Promise<Reply & { files?: ReadableFile[] }> {
+  format: ReadableFormat = 'both'): Promise<Reply & { file?: ReadableFile }> {
   const result = await verify({ action: 'owner-file', file: 'export-readable', language });
   if (result.state !== 'owner_ok') return result;
   try {
     const exported = JSON.parse((result.value as { data: string }).data) as ReadableMemory[] | ReadableExport;
     if (!Array.isArray(exported) && !Array.isArray(exported?.memories)) return reply('request_failed');
-    return { ...reply('owner_ok'), files: readableFiles(exported, formats, language) };
+    return { ...reply('owner_ok'), file: readableFile(exported, format, language, new Date()) };
   } catch {
     return reply('request_failed');
   }

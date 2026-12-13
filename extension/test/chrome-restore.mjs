@@ -203,7 +203,7 @@ export async function shareTravelMemory(browser, owner, command, afterSend) {
   await waitFor(async () => (await editor.innerText()).includes('I prefer aisle seats'), 'Add did not update the draft');
   await chat.locator('#provider-send').click();
   await waitFor(async () => (await command({ action: 'receipts', offset: 0 })).items[0]?.insertion === 'sent', 'The shared message was not recorded as sent');
-  await afterSend?.(chat, editor, waitShadow);
+  await afterSend?.(chat, editor);
   await chat.close();
 }
 
@@ -234,25 +234,18 @@ export async function downloadRecoveryFiles(owner, method, folder, passphrase = 
   let pane = await settingsBackup(owner);
   // Save Recovery Kit…
   await pane.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
-  let proof = await confirmSheet(owner, method, 'Save…', passphrase);
+  const proof = await confirmSheet(owner, method, 'Save…', passphrase);
   const [kit] = await Promise.all([owner.waitForEvent('download'), proof.button.click()]);
   await kit.saveAs(join(folder, 'kit.txt'));
   // 0.9.11 P2: saved, the sheet closes by itself and the row says so.
   await proof.sheet.waitFor({ state: 'detached', timeout: 10_000 });
   await pane.getByText('Recovery kit saved', { exact: true }).waitFor();
-  // Back Up Now, with no folder chosen, saves the encrypted backup and says it is verified only once it restores. It is
-  // one step (loop 5 journey P2-9): a passkey is asked at once, a passphrase in a sheet, and success closes everything.
+  // Back Up Now downloads a verified copy directly for both unlock methods.
   pane = await settingsBackup(owner);
   const saved = owner.waitForEvent('download', { timeout: 20_000 });
   saved.catch(() => {});
   await pane.getByRole('button', { name: 'Back Up Now', exact: true }).click();
-  let backupSheet;
-  if (method === 'passphrase') {
-    proof = await confirmSheet(owner, method, 'Save…', passphrase);
-    backupSheet = proof.sheet;
-    await proof.button.click();
-  } else assert.equal(await owner.locator('dialog[open]').count(), 0, 'Back Up Now with a passkey opened a sheet');
-  // A backup that would not restore is never saved: bleib says so instead of offering the Save panel.
+  assert.equal(await owner.locator('dialog[open]').count(), 0, 'Back Up Now opened a proof sheet');
   const problem = owner.locator('[role=alert]').filter({ hasText: /\S/u });
   const outcome = await Promise.race([saved.then(file => ({ file })),
     problem.first().waitFor({ timeout: 20_000 }).then(async () => ({ problem: await problem.first().textContent() }), () => new Promise(() => {}))]);
@@ -260,7 +253,6 @@ export async function downloadRecoveryFiles(owner, method, folder, passphrase = 
   const backup = outcome.file;
   await backup.saveAs(join(folder, 'backup.age'));
   await owner.locator('.status-banner').getByText('Backup verified', { exact: true }).waitFor({ timeout: 20_000 });
-  if (backupSheet) await backupSheet.waitFor({ state: 'detached' });
   await pane.getByText(/^Last verified /u).waitFor();
   // 0.9.11 P2: the automatic backups row agrees at once; it never says "No backup yet" beside "Last verified".
   await pane.getByRole('status').filter({ hasText: /^Last backup today at /u }).waitFor({ timeout: 5000 });
@@ -273,9 +265,9 @@ async function saveFiles(owner, method, folder) {
   // The automatic folder backup writes its own verified copy.
   const pane = await settingsBackup(owner);
   await pane.getByRole('button', { name: 'Choose…', exact: true }).click();
-  const proof = await confirmSheet(owner, method, 'Back Up Automatically');
-  await proof.button.click();
-  await proof.sheet.locator('.complete-action.done .done-label').filter({ hasText: 'Backed up' }).waitFor();
+  await pane.getByRole('switch', { name: 'Automatic backups', exact: true }).waitFor();
+  await owner.waitForFunction(() => document.querySelector('[data-settings-pane="backup"] input[role="switch"]')?.checked);
+  assert.equal(await owner.locator('dialog[open]').count(), 0, 'Folder pick opened a proof sheet');
   const bytes = await owner.evaluate(async name => {
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
     const files = [];
@@ -370,9 +362,10 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     await add.waitFor({ timeout: 15_000 });
     assert.deepEqual((await sheet.locator('ul > li').allTextContents()).sort(), [...current].sort());
     await add.click();
-    await sheet.getByRole('button', { name: 'Done', exact: true }).click();
     await sheet.waitFor({ state: 'detached' });
+    await owner.locator('.status-banner').getByText(/^Added .* memor/u).waitFor();
     const index = (await command({ action: 'memory-index', offset: 0 })).items;
+    await owner.waitForFunction(count => document.querySelector('.owner-nav [data-key=all] .nav-count')?.textContent === String(count), index.length);
     for (const fact of current) assert.ok(index.some(item => item.title === fact), `${label}: ${fact} comes back`);
     for (const fact of kept) assert.equal(index.find(item => item.title === fact)?.privateEntry, true, `${label}: ${fact} stays Private`);
     // The folder copy opens too, and has nothing left to add.
@@ -380,7 +373,13 @@ async function restoreIntoOpenBleib(path, files, before, label) {
     const again = owner.getByRole('dialog', { name: 'Restore a Backup' });
     await chooseFiles(owner, again, files.folder, files.kit);
     await again.getByRole('button', { name: 'Open Backup', exact: true }).click();
-    await again.getByText('This backup has no memories to add.', { exact: true }).waitFor();
+    await again.waitFor({ state: 'detached' });
+    await owner.locator('.status-banner').getByText('This backup has no memories to add.', { exact: true }).waitFor();
+    await pane.getByRole('button', { name: 'Undo Restore', exact: true }).click();
+    await owner.locator('.status-banner').getByText('Restore undone.', { exact: true }).waitFor();
+    const undone = (await command({ action: 'memory-index', offset: 0 })).items;
+    for (const fact of current) assert.equal(undone.some(item => item.title === fact), false, fact + ' was removed by Undo Restore');
+
   } finally { await browser.close(); }
 }
 
@@ -417,6 +416,56 @@ export async function checkRestoreRoundTrip(dist) {
   } finally { await rm(work, { recursive: true, force: true }); }
 }
 
+async function checkSyncedProtection(path) {
+  const { browser, owner } = await profile(path);
+  try {
+    await createVault(browser, owner, 'passphrase');
+    // Simulate the vault status the sync release will provide. Both file actions still reach the real worker.
+    await owner.evaluate(() => {
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = (message, respond) => {
+        if (message.action !== 'vault-status' || typeof respond !== 'function') return send(message, ...(respond ? [respond] : []));
+        return send(message, result => respond({ ...result, value: { ...result.value, syncEnabled: true } }));
+      };
+      const download = chrome.downloads.download.bind(chrome.downloads);
+      window.backupDownloads = [];
+      chrome.downloads.download = options => {
+        window.backupDownloads.push({ filename: options.filename, saveAs: Object.hasOwn(options, 'saveAs') });
+        return download(options);
+      };
+      location.hash = 'protect';
+    });
+    const sheet = owner.getByRole('dialog', { name: 'Protect your bleib', exact: true });
+    const save = sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
+    await Promise.all([owner.waitForEvent('download'), save.click()]);
+    await sheet.waitFor({ state: 'detached' });
+    await owner.locator('.status-banner').getByText('Recovery kit saved.', { exact: true }).waitFor();
+    assert.deepEqual(await owner.evaluate(() => window.backupDownloads), [{ filename: 'bleib-recovery.txt', saveAs: false }]);
+    const status = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
+    assert.equal(status.value.kitSaved, true);
+    assert.equal(status.value.backupAt, undefined);
+    const pane = await settingsBackup(owner);
+    await pane.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
+    const exportSheet = owner.getByRole('dialog', { name: 'Export a readable copy', exact: true });
+    const exportCopy = exportSheet.getByRole('button', { name: 'Export…', exact: true });
+    assert.equal(await exportCopy.isDisabled(), true);
+    await exportSheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
+    const [archive] = await Promise.all([owner.waitForEvent('download'), exportCopy.click()]);
+    await exportSheet.waitFor({ state: 'detached' });
+    const files = await owner.evaluate(() => window.backupDownloads);
+    assert.equal(files.length, 2, 'The kit and the complete readable copy each use one download');
+    const zip = files[1];
+    assert.match(zip.filename, /^bleib-\d{4}-\d{2}-\d{2}\.zip$/u);
+    assert.equal(zip.saveAs, false);
+    const entries = execFileSync('unzip', ['-Z1', await archive.path()], { encoding: 'utf8' }).trim().split('\n');
+    const exportName = zip.filename.slice(0, -4);
+    assert.deepEqual(entries, [exportName + '.md', exportName + '.json']);
+
+  } finally { await browser.close(); }
+}
+
 async function checkEraseRetry(path) {
   const { browser, owner, command } = await profile(path);
   try {
@@ -442,5 +491,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
   const build = resolve(dir, 'dist/chrome');
   if (process.argv[2] === 'erase') { await checkEraseRetry(build); console.log('Start Over: blocked storage reported and verified retry passed'); }
-  else await checkRestoreRoundTrip(build);
+  else {
+    await checkSyncedProtection(build);
+    console.log('Sync enabled in vault status: Protect saved only the kit and closed');
+    console.log('The readable export required proof and downloaded one ZIP with Markdown and JSON');
+    await checkRestoreRoundTrip(build);
+  }
 }

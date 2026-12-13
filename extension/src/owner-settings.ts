@@ -1,6 +1,6 @@
 import { resetTips } from './ui/tips';
 import { automaticBackupControl, backupSaved, onBackupSaved } from './folder-backup-view';
-import { protectWallet } from './owner-protection';
+import { needsProtection, protectWallet } from './owner-protection';
 import { protectionTitle } from './tip-catalog';
 import { sharingDefaults } from './memory-review';
 import { words } from './memory-library-copy';
@@ -8,8 +8,8 @@ import { unlockMethods } from './owner-unlock-settings';
 import { lockGroup } from './lock-settings-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { exportButton } from './owner-files-view';
-import { restoreRow } from './owner-restore';
-import { backupReminder, type VaultStatus } from './vault-onboarding';
+import { restoreGroup } from './owner-restore';
+import type { VaultStatus } from './vault-onboarding';
 import { ownerSymbol } from './ui/owner-symbols';
 import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit } from './vault-files';
@@ -28,7 +28,6 @@ import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
-import type { Reply } from './messages';
 import { providers, sites } from './providers';
 import { chatAccessPane } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
@@ -87,14 +86,14 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
       });
       proof.watch(action);
       return { body: [...proof.controls, output], primary: action, subtitle: t(
-        'Confirm it’s you to save the recovery kit file, then keep it with your encrypted backup away from this device.',
-        'Bestätige, dass du es bist, und bewahre die Datei zusammen mit deiner verschlüsselten Sicherung außerhalb dieses Geräts auf.') };
+        'Confirm it’s you to save the recovery kit. Keep it somewhere safe.',
+        'Bestätige, dass du es bist, um dein Wiederherstellungspaket zu speichern. Bewahre es sicher auf.') };
     });
   });
 }
 
 // Back Up Now, as Time Machine's: with a folder chosen it writes the next encrypted copy there at once and the row
-// shows the new time; without one it asks for proof, then a Save panel.
+// shows the new time. Otherwise the browser downloads the verified copy.
 function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLElement) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
@@ -107,9 +106,16 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
     line.textContent = t('Last verified ' + formatDateTime(last, language), 'Zuletzt geprüft ' + formatDateTime(last, language));
   };
   onBackupSaved(row, showLast);
-  const manual = desktop || !vault ? exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
+  const manual = desktop ? exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
     why: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') }, vault)
-    : backUpToFile(view, vault, label, backupSaved);
+    : button(label, async () => {
+      manual.disabled = true;
+      try {
+        if (!view.report(await downloadFile('backup', language))) return;
+        backupSaved(Date.now());
+        view.banner(copy.backupDone);
+      } finally { manual.disabled = false; }
+    });
   if (desktop || !vault) return manual;
   void ownerMessage({ action: 'vault-folder-status' }).then(answer => {
     const folder = answer.state === 'owner_ok' ? answer.value as { active?: boolean; issue?: string } | undefined : undefined;
@@ -128,53 +134,17 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
   return manual;
 }
 
-// Without a folder, Back Up Now is one step, as Time Machine's is: with a passkey it asks for it at
-// once and then the Save panel; with a passphrase a sheet asks for it first. Success closes everything, says "Backup
-// verified" and shows the time in the row; nothing is left to dismiss.
-function backUpToFile(view: OwnerView, vault: VaultStatus, label: string, showLast: (last: number) => void) {
-  const { copy, language } = view;
-  const t = (en: string, de: string) => words(language, en, de);
-  const finished = (reply: Reply) => {
-    if (reply.state !== 'owner_ok') return false;
-    showLast(Date.now());
-    view.banner(copy.backupDone);
-    return true;
-  };
-  const control = button(label, async () => {
-    const direct = ownerVerification(view, vault);
-    if (direct.usesPasskey()) {
-      control.disabled = true;
-      try {
-        const reply = await downloadFile('backup', language, direct.run);
-        if (reply.state !== 'cancelled' && !finished(reply)) view.report(reply);
-      } finally { control.disabled = false; }
-      return;
-    }
-    dialog(view, copy.backup, shell => {
-      const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
-      const output = alert();
-      const save = button(t('Save…', 'Sichern …'), async () => {
-        const reply = await downloadFile('backup', language, proof.run);
-        if (finished(reply)) shell.close();
-        else if (reply.state !== 'cancelled') view.report(reply, output);
-      }, true);
-      proof.watch(save);
-      return { body: [...proof.controls, output], primary: save,
-        subtitle: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') };
-    });
-  });
-  return control;
-}
-
 function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const kit = copy.recovery;
   // The desktop app restores in its own Restore; in the browser the row starts the restore here.
-  const restore = desktopBuild && desktop ? [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
-    button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => {
-      dialog(view, copy.restore, () => [element('p', copy.restoreExplain)], words(language, 'Done', 'Fertig'));
-    })] as const : restoreRow(view);
+  const restore = desktopBuild && desktop ? formGroup(t('Restore', 'Wiederherstellen'), [
+    [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
+      button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => {
+        dialog(view, copy.restore, () => [element('p', copy.restoreExplain)], words(language, 'Done', 'Fertig'));
+      })],
+  ]) : restoreGroup(view);
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;
   const encrypted = textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined);
@@ -188,18 +158,14 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
       ? doneAction(view, kit, vaultCopy(language).kitSaved, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
   ]);
-  if (vault && !automatic.length) files.append(groupFooter(backupReminder(view, vault.backupAt)));
   // Read top to bottom like Time Machine: what still needs doing, where backups go, the files, then restore.
   return [
-    ...(vault && (!vault.kitSaved || !vault.backupAt)
-      ? [formGroup('', [[textPair(protectionTitle(language), t('Save a recovery kit and an encrypted backup.',
-        'Speichere ein Wiederherstellungspaket und eine verschlüsselte Sicherung.')),
+    ...(vault && needsProtection(vault)
+      ? [formGroup('', [[textPair(protectionTitle(language)),
       button(t('Set Up Protection', 'Schutz einrichten'), () => protectWallet(view, vault))]])] : []),
     ...automatic,
     files,
-    formGroup(t('Restore', 'Wiederherstellen'), [
-      restore,
-    ]),
+    restore,
   ];
 }
 

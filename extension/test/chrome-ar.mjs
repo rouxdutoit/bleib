@@ -77,26 +77,13 @@ export async function automaticFolder(page, worker, german, picture) {
   const [download] = await Promise.all([page.waitForEvent('download'), kit.click()]);
   assert.match(await readFile(await download.path(), 'utf8'), t(/^bleib recovery kit/u, /^Wiederherstellungspaket für bleib/u));
   await protection.getByText(t('Recovery kit saved', 'Wiederherstellungspaket gespeichert'), { exact: true }).waitFor();
-  // Time Machine's Choose Disk: no switch, the chosen folder is the Folder row's value with Choose Again… beside it.
-  assert.equal(await protection.getByRole('switch').count(), 0);
-  await protection.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
-  await protection.getByRole('button', { name: t('Choose Again…', 'Erneut auswählen …'), exact: true }).waitFor();
-  await protection.locator('.owner-cell').getByText('ar-test', { exact: true }).waitFor();
-  assert.deepEqual(await footer.locator('button .action-label, button:not(:has(.action-label))').allTextContents(),
-    [t('Not Now', 'Später'), t('Back Up Automatically', 'Automatisch sichern')]);
-  await picture('backup-folder-confirm');
-  // The kit's passkey proof covers the folder backup, so backing up needs no second ceremony.
+  assert.equal(await protection.locator('input').count(), 0);
+  assert.equal(await protection.locator('.sheet-body').getByRole('button', { name: t('Back Up to File', 'In Datei sichern'), exact: true }).count(), 1);
+  await picture('backup-folder-choice');
   await footer.getByRole('button', { name: t('Back Up Automatically', 'Automatisch sichern'), exact: true }).click();
-  const label = t('Back Up Automatically', 'Automatisch sichern');
-  // A finished sheet is the founder's success moment with one Done (decision 4).
-  await protection.getByRole('heading', { name: t('Backed up.', 'Gesichert.'), exact: true }).waitFor();
-  assert.deepEqual(await protection.locator('.sheet-actions button').allTextContents(), [t('Done', 'Fertig')]);
+  await protection.waitFor({ state: 'detached' });
+  await page.locator('.status-banner').getByRole('heading', { name: t('Backed up.', 'Gesichert.'), exact: true }).waitFor();
   await picture('protection-completed');
-  const protectionAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-  assert.deepEqual(protectionAudit.violations.map(item => item.id), []);
-  await page.keyboard.press('Escape');
-  await protection.waitFor({ state: 'hidden' });
-  const sheet = page.getByRole('dialog', { name: label });
   const files = await page.evaluate(async () => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('ar-test');
     const files = [];
@@ -115,10 +102,6 @@ export async function automaticFolder(page, worker, german, picture) {
   await timestamp.waitFor();
   assert.equal(await toggle.isChecked(), true);
   await picture('backup-folder-active');
-  await backup.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
-  await sheet.waitFor();
-  await page.keyboard.press('Escape');
-  await sheet.waitFor({ state: 'hidden' });
   assert.equal(await toggle.isChecked(), true);
   const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(audit.violations.map(item => item.id), []);

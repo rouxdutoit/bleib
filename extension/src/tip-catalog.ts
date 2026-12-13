@@ -5,8 +5,6 @@ import { addKeyLabel } from './lock-keys';
 // Every tip bleib shows, in priority order per surface. Events are counted locally.
 export const tipRules: TipRule[] = [
   // Library: the person's own memories. Chat access comes first: without it bleib does nothing in the AIs.
-  // The background decides when protection is due (decision 12), so this rule only adds the one-at-a-time lock.
-  { id: 'protect', surface: 'library', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'answers', surface: 'library' },
   { id: 'try-chat', surface: 'library' },
   { id: 'shortcut', surface: 'library', after: { 'manual-add': 3 }, invalidatedBy: ['shortcut-used'] },
@@ -14,12 +12,10 @@ export const tipRules: TipRule[] = [
   { id: 'connect-app', surface: 'library', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   { id: 'first-visit-review', surface: 'review', after: { 'visit-review': 1 } },
   { id: 'first-visit-activity', surface: 'activity', after: { 'visit-activity': 1 } },
-  { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'connect-app', surface: 'popup', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   // Chat: taught the first time each moment happens there, at bleib's own control. Protection is paced by the
   // background (decision 12: at most one automatic offer a day), so it outranks the moment it rides on. Using one kind
   // of ask retires only that ask's tip (`add-ask-used`, `warning-used`, …), as TipKit invalidates one tip per action.
-  { id: 'protect', surface: 'chat', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'first-warning', surface: 'chat', after: { 'draft-warning': 1 }, invalidatedBy: ['draft-replaced', 'warning-used'], cooldown: 0 },
   // The first ask's tip goes on first use of the ask: Add, a pill's × or Escape.
   { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },
@@ -46,9 +42,8 @@ export function recordImported(name: string) {
 export const chatTipIds = [...new Set(tipRules.filter(rule => rule.surface === 'chat').map(rule => rule.id))];
 
 // A first session would otherwise carry a tip on almost every moment. TipKit caps how often tips
-// show, so one chat session presents at most one teaching tip. The first ask's tip, the secret warning's tip and
-// protection (paced by the background, decision 12) are exempt: they explain something before it matters.
-const sessionExempt = new Set(['first-card', 'first-warning', 'protect']);
+// show, so one chat session presents at most one teaching tip. The first ask and secret warning are exempt.
+const sessionExempt = new Set(['first-card', 'first-warning']);
 export const countsTowardSessionCap = (id: string) => chatTipIds.includes(id) && !sessionExempt.has(id);
 
 // Parameters that hold back every capped chat tip once one has shown in this chat session.
@@ -64,17 +59,12 @@ export function onlyTips(...ids: string[]) {
 type Language = 'en' | 'de';
 type Actions = Partial<Record<string, () => void | Promise<void>>>;
 
-export function tipContents(language: Language, actions: Actions = {}, options: { passphrase?: boolean; shortcut?: string; fillShortcut?: string } = {}) {
+export function tipContents(language: Language, actions: Actions = {}, options: { shortcut?: string; fillShortcut?: string } = {}) {
   const de = language === 'de';
   const t = (en: string, german: string) => de ? german : en;
   const close = t('Close tip', 'Tipp schließen');
   const action = (id: string, label: string) => actions[id] ? { label, run: actions[id]! } : undefined;
   const contents: Record<string, Omit<TipContent, 'close'>> = {
-    protect: { title: t('Protect your bleib', 'Dein bleib schützen'),
-      message: options.passphrase
-        ? t('The recovery kit gets you back in if you forget your passphrase.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deine Passphrase vergisst.')
-        : t('The recovery kit gets you back in if you lose your passkey.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deinen Passkey verlierst.'),
-      action: action('protect', t('Set Up Protection', 'Schutz einrichten')) },
     answers: { title: t('How do you like answers?', 'Wie magst du Antworten?'),
       message: t('Tell bleib once, and every AI gets it right.', 'Sag es bleib einmal, und jede KI macht es richtig.'),
       action: action('answers', t('Choose', 'Auswählen')) },

@@ -20,7 +20,7 @@ import { alert, field, progress } from './ui/forms';
 import { showAlert } from './ui/dialog';
 import { pageReport, reportCopy } from './page-report';
 import { review, startOverHere } from './owner-memories';
-import { memories, type LibraryOptions } from './owner-library';
+import { memories } from './owner-library';
 import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
@@ -324,7 +324,11 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
   const copy = lang === 'de' ? deutsch : english;
   return {
     copy, language: lang, stage,
-    async reload() { if (revision === version) await render(); },
+    async reload(message, ...extra) {
+      if (revision !== version) return;
+      await render();
+      if (message && revision === version + 1 && unlocked) showBanner(message, ...extra);
+    },
     async locked(message) {
       await hideMemories();
       if (message) showBanner(message);
@@ -570,14 +574,7 @@ async function render() {
   }
   switch (current) {
     case 'your': {
-      let nudge: LibraryOptions['nudge'];
-      if (vault) {
-        if (vault.backupAt && Date.now() - vault.backupAt >= 30 * 86_400_000) {
-          nudge = { key: 'backup-' + vault.backupAt, text: view.language === 'de' ?
-            'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
-        }
-      }
-      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
+      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id),
         categories: {
           selected: category,
           show(items, key) {
@@ -589,7 +586,7 @@ async function render() {
           },
           listen(choose) { categoryChoose = choose; },
         },
-        protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined, tipsAfter: welcomed,
+        tipsAfter: welcomed,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }

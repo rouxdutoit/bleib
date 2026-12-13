@@ -14,7 +14,7 @@ import { field, inlineProgress, input, searchField, symbolPill } from './ui/form
 import { brandLockup } from './ui/brand';
 import { notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
-import { showTip, visibleTip } from './ui/tips';
+import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
@@ -367,15 +367,17 @@ async function popup(initialized: boolean, unlocked: boolean) {
     const notice = notification(label, actions(action('tour-open-export', de ? 'Export auswählen …' : 'Choose Export…', output, { site })));
     main.append(notice);
   }
-  const protection = site ? undefined : await send({ action: 'needs-protection' });
+  const protection = await send({ action: 'needs-protection' });
+  if (protection.state === 'tip' && main.isConnected) {
+    const reminder = element('p', '', 'popup-protection');
+    reminder.append(element('span', de ? 'Dein Wiederherstellungspaket fehlt.' : 'Your recovery kit is missing.'),
+      action('owner-backup', de ? 'Einrichten …' : 'Set Up…', output));
+    list.after(reminder);
+  }
   if (!site && module.isConnected) {
-    const shown = await showTip(tipRules, 'popup', tipContents(language, {
-      protect: async () => { await send({ action: 'owner-backup' }); },
+    await showTip(tipRules, 'popup', tipContents(language, {
       'connect-app': async () => { await send({ action: 'access' }); },
-    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
-    { protect: protection?.state === 'tip' });
-    // The offer counts as made only once its tip is on screen, as in the window.
-    if (shown && visibleTip() === 'protect') await send({ action: 'protection-shown' });
+    }), { mount: node => main.append(node) }, {});
   }
   const result = await send({ action: 'review-status' });
   if (!module.isConnected) return;

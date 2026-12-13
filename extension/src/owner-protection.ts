@@ -1,86 +1,88 @@
-import { protectFolderStep } from './folder-backup-view';
+import { chooseBackupFolder, folderBackupAvailable } from './folder-backup-view';
 import { words } from './memory-library-copy';
-import { dialog, doneAction, type OwnerView } from './owner-controls';
+import { dialog, type OwnerView } from './owner-controls';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
-import { describeDialog, requestDialogClose } from './ui/dialog';
-import { button, element } from './ui/elements';
+import { describeDialog } from './ui/dialog';
+import { actions, button, element } from './ui/elements';
 import { alert } from './ui/forms';
-import { drawTick } from './ui/icons';
-import { founderLine, successMoment } from './ui/layout';
+import { successTell } from './ui/layout';
 import { protectionTitle } from './tip-catalog';
 import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit } from './vault-files';
-import { ownerMessage } from './owner-transport';
+import type { Reply } from './messages';
 import type { VaultStatus } from './vault-onboarding';
 
+export function needsProtection(vault: VaultStatus) {
+  return !vault.kitSaved || (vault.syncEnabled !== true && !vault.backupAt);
+}
+
 export function protectWallet(view: OwnerView, initial: VaultStatus) {
+  if (!needsProtection(initial)) return;
   const t = (en: string, de: string) => words(view.language, en, de);
   const copy = vaultCopy(view.language);
+  const folder = folderBackupAvailable();
+  const backupHelp = t('Keep your backup and recovery kit where you can reach them from another device.',
+    'Bewahre deine Sicherung und dein Wiederherstellungspaket so auf, dass du von einem anderen Gerät darauf zugreifen kannst.');
   dialog(view, protectionTitle(view.language), sheet => {
-    const signal = dialogSignal(sheet);
-    const steps = element('div', '', 'stack');
-    const close = button(t('Not Now', 'Später'), async () => {
-      await ownerMessage({ action: 'protection-defer' });
-      requestDialogClose(sheet);
-    });
+    const output = alert();
+    const step = element('div', '', 'stack');
+    const cancel = button(view.copy.cancel, () => sheet.close());
+    cancel.classList.add('plain');
     const footer = element('div');
-    const actions = (primary?: HTMLButtonElement) => footer.replaceChildren(close, ...(primary ? [primary] : []));
-    const proofMethod = initial.viaRecovery ? 'recovery' : undefined;
-    let { kitSaved, backupAt } = initial;
-    // The kit's proof returns a one-time ticket, so the backup step needs no second verification.
-    let protectTicket: string | undefined;
-    const takeTicket = () => { const ticket = protectTicket; protectTicket = undefined; return ticket; };
-    const completed = (title: string) => {
-      const line = element('p', '', 'setup-success done');
-      line.append(drawTick(), element('span', title));
-      return line;
+    let pending = false;
+    let changed = false;
+    let notice: string | undefined;
+    const complete = (message: string) => {
+      changed = true;
+      notice = message;
+      sheet.close();
     };
-    function refresh() {
-      steps.replaceChildren();
-      actions();
-      if (kitSaved) steps.append(completed(copy.kitSaved));
-      if (backupAt) steps.append(completed(view.copy.backupDone));
-      if (kitSaved && backupAt) {
-        // Finished: one success moment and one Done, nothing to cancel and nothing left to describe.
-        describeDialog(sheet, '');
-        steps.replaceChildren(successMoment(...founderLine(view.copy.backedUp)));
-        const done = button(t('Done', 'Fertig'), () => sheet.close(), true);
-        footer.replaceChildren(done);
-        done.focus();
-        return;
+    const run = async (action: () => Promise<Reply>, onSaved: () => void) => {
+      if (pending) return;
+      pending = true;
+      const controls = [...step.querySelectorAll('button'), ...footer.querySelectorAll('button')];
+      const disabled = controls.map(control => control.disabled);
+      controls.forEach(control => { control.disabled = true; });
+      output.textContent = '';
+      try {
+        if (view.report(await action(), output) && sheet.open) onSaved();
+      } finally {
+        pending = false;
+        controls.forEach((control, index) => { control.disabled = disabled[index]!; });
       }
-      if (kitSaved) {
-        const folder = protectFolderStep(view, initial, { sheet, primary: actions, ticket: takeTicket, describe: text => describeDialog(sheet, text),
-          done: () => { backupAt = Date.now(); refresh(); } });
-        if (folder.length) { steps.append(...folder); return; }
-      }
-      const output = alert();
-      const proof = ownerVerification(view, initial, proofMethod, signal, output);
-      const ticket = kitSaved ? takeTicket() : undefined;
-      const label = kitSaved ? view.copy.backup : copy.saveRecovery;
-      const done = kitSaved ? view.copy.backupDone : copy.kitSaved;
-      const action = doneAction(view, label, done, async () => {
-        if (kitSaved) return downloadFile('backup', view.language, ticket ? message => ownerMessage({ ...message, protectTicket: ticket }) : proof.run);
-        const result = await proof.run({ action: 'vault-recovery-kit', protect: true, language: view.language });
-        if (result.state !== 'owner_ok') return result;
-        protectTicket = (result.value as { protectTicket?: string }).protectTicket;
-        return saveKit(result.value as { kit: string; ticket: string });
-      }, output, () => {
-        if (!sheet.open) return;
-        if (kitSaved) backupAt = Date.now();
-        else kitSaved = true;
-        refresh();
-        (steps.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? close).focus();
-      });
-      if (!ticket) proof.watch(action);
-      steps.append(...(ticket ? [] : proof.controls), output);
-      actions(action);
+    };
+    function backupStep() {
+      const file = button(t('Back Up to File', 'In Datei sichern'),
+        () => run(() => downloadFile('backup', view.language), () => complete(view.copy.backedUp)), !folder);
+      const automatic = folder ? button(t('Back Up Automatically', 'Automatisch sichern'),
+        () => run(chooseBackupFolder, () => complete(view.copy.backedUp)), true) : undefined;
+      footer.replaceChildren(cancel, automatic ?? file);
+      step.replaceChildren(element('p', copy.kitSaved, 'secondary'), ...(automatic ? [actions(file)] : []), output);
+      describeDialog(sheet, backupHelp);
+      if (sheet.open) (automatic ?? file).focus();
     }
-    refresh();
+    function kitStep() {
+      const proof = ownerVerification(view, initial, initial.viaRecovery ? 'recovery' : undefined, dialogSignal(sheet), output);
+      const save = button(copy.saveRecovery, () => run(async () => {
+        const result = await proof.run({ action: 'vault-recovery-kit', language: view.language });
+        return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
+      }, () => {
+        changed = true;
+        if (initial.syncEnabled === true || initial.backupAt) complete(t('Recovery kit saved.', 'Wiederherstellungspaket gespeichert.'));
+        else backupStep();
+      }), true);
+      proof.watch(save);
+      footer.replaceChildren(cancel, save);
+      step.replaceChildren(...proof.controls, output);
+    }
+    if (initial.kitSaved) backupStep();
+    else kitStep();
+    sheet.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
     sheet.addEventListener('close', () => {
-      if (kitSaved !== initial.kitSaved || backupAt !== initial.backupAt) void view.reload();
+      if (notice) void view.reload(...successTell(notice));
+      else if (changed) void view.reload();
     }, { once: true });
-    return { body: [steps], subtitle: t('Save your recovery kit file and an encrypted copy of your memories.',
-      'Speichere die Datei mit deinem Wiederherstellungspaket und eine verschlüsselte Kopie deiner Erinnerungen.'), footer, initialFocus: 'title' };
-  }, view.copy.close);
+    return { body: [step], subtitle: initial.kitSaved ? backupHelp : t('Keep your recovery kit somewhere safe.',
+      'Bewahre dein Wiederherstellungspaket sicher auf.'), footer, initialFocus: 'title' };
+  });
 }

@@ -18,7 +18,7 @@ export { setupActions, setupPanel, setupStep };
 
 export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost' | 'erasing'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
-  kitSaved?: boolean; backupAt?: number; passphrase?: boolean; preferPassphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
+  kitSaved?: boolean; backupAt?: number; syncEnabled?: boolean; passphrase?: boolean; preferPassphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
 function phraseForm(title: string, run: (passphrase: string) => Promise<void>, canSubmit?: () => boolean) {
   const passphrase = newPassphrase();
@@ -241,7 +241,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
       }
       return { state: 'cancelled' };
     } finally { alternatives.trigger.disabled = false; }
-  }, output, view.reload);
+  }, output, () => view.reload());
   const open = () => {
     output.textContent = '';
     if (passkeyOffered) setupStep(panel, copy.setupPasskey, [element('p', copy.passkeyHelp), output], setupActions(passkey, alternatives.root), undefined, true);
@@ -249,11 +249,4 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   };
   open();
   return panel;
-}
-
-export function backupReminder(view: OwnerView, at: number | undefined) {
-  const copy = vaultCopy(view.language);
-  if (!at) return copy.noBackup;
-  const days = Math.max(0, Math.floor((Date.now() - at) / 86_400_000));
-  return copy.backupAgo(days) + (days >= 7 ? '. ' + copy.backupDue : '');
 }

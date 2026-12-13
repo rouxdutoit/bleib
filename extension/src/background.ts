@@ -827,18 +827,9 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
       : reply('erase_pending');
   }
   if (optionsEntry) return message.action === 'open-place' && message.place === 'settings' ? openPlace('settings') : reply('denied');
-  if (ownerTab && message.action === 'protection-defer') {
-    await vault.deferProtection();
-    return reply('owner_ok');
-  }
-  // The window asks whether Protect is due without using it up, and says when its tip actually showed.
-  if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
-    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
-    return value ? { state: 'tip', value } : reply('quiet');
-  }
-  // The window and the popup each use up the offer only once its tip is on screen.
-  if (message.action === 'protection-shown' && (ownerTab || panel && !options)) {
-    return await vault.protectionNotice(ownerTab ? 'owner' : 'popup') ? reply('updated') : reply('quiet');
+  if (panel && !options && message.action === 'needs-protection') {
+    const status = await vault.status();
+    return reply(status.unlocked && !status.kitSaved ? 'tip' : 'quiet');
   }
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&

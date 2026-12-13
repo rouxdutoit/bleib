@@ -18,7 +18,6 @@ const personalThread = '/claude/chat/own-message';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const text = (page, value) => page.getByText(value, { exact: true });
 const send = (page, message) => page.evaluate(message => window.bleibFixtureOwner(message), message);
-const command = (page, fields) => send(page, { action: 'owner', command: fields });
 const tags = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 const sent = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('j33-sent') ?? '[]'));
 
@@ -87,6 +86,8 @@ async function protection(owner, t, context) {
   await emptyImport(owner, t, context);
   assert.equal(await owner.getByRole('dialog').count(), 0, 'no Protect, Pin or Done after an empty import');
   assert.equal((await command(owner, { action: 'memory-index' })).value.items.length, 0);
+  assert.equal((await send(owner, { action: 'vault-status' })).value.kitSaved, false);
+  assert.equal(await owner.locator('[data-tip="protect"]').count(), 0);
 }
 
 async function restoredImport(owner, t, context) {
