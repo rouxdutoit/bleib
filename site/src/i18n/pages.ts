@@ -620,11 +620,11 @@ const en: Docs = {
       {
         h: 'What the extension reads',
         blocks: [
-          { p: 'bleib reads your drafts only on the AI sites you allow. It asks for chatgpt.com, claude.ai and gemini.google.com one at a time, and you can take access back at any time. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
+          { p: 'bleib works on chatgpt.com, claude.ai and gemini.google.com from the moment you install it, so it can read your drafts there. You can switch it off for any of them in Settings → Chat Access, and bleib pauses on that site. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
           { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and spots likely secrets, such as passwords or card numbers, before you send. This check runs on your device and doesn’t store what it finds. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
-          { p: 'During an import you start, bleib reads only the finished memory list in the answer to its import question. You can also choose an export file or paste an answer yourself. Importing uses no clipboard permission. Everything is processed on your device, and nothing is uploaded.' },
+          { p: 'When you press Ask ChatGPT… (or Claude, Gemini) in bleib, bleib writes its import question in that AI’s chat and presses Send once for you. The question and the answer stay in your chat with that AI, like any message there. bleib reads only the finished memory list in the answer to that question. Private or uncertain memories wait in Review, and you can stop at any time. You can also choose an export file or paste an answer yourself. Importing uses no clipboard permission. Everything is processed on your device, and nothing is uploaded.' },
           { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this.' },
-          { p: 'bleib has access to bleib.dev from install, so your passkey works. It reads nothing there. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. No memory or wallet data goes to bleib.dev. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
+          { p: 'bleib has access to bleib.dev from install, so your passkey works. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. Every passkey setup, unlock and confirmation opens a small page on bleib.dev, so password managers such as Proton Pass and 1Password can handle it. Like any page of this site, bleib’s host sees your IP address and the time of that page load (see [Website privacy](/privacy/)). No memories and no passkey secret are stored on or sent to a server: the secret stays in the page and goes straight to bleib on your device. If bleib.dev can’t be reached, bleib uses your browser’s own passkey prompt. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
         ],
       },
       {
@@ -671,7 +671,7 @@ const en: Docs = {
       },
       {
         h: 'Contact',
-        blocks: [{ p: 'For questions about bleib and your data, write to privacy@bleib.dev. Last updated 27 November 2026.' }],
+        blocks: [{ p: 'For questions about bleib and your data, write to privacy@bleib.dev. Last updated 13 December 2026.' }],
       },
     ],
   },
@@ -1235,11 +1235,11 @@ const de: Docs = {
       {
         h: 'Was die Erweiterung liest',
         blocks: [
-          { p: 'bleib liest deine Entwürfe nur auf den KI-Seiten, die du erlaubst. Es fragt für chatgpt.com, claude.ai und gemini.google.com einzeln, und du kannst den Zugriff jederzeit zurücknehmen. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
+          { p: 'bleib ist ab der Installation auf chatgpt.com, claude.ai und gemini.google.com aktiv und kann dort deine Entwürfe lesen. Unter Einstellungen → Chat-Zugriff kannst du es für jede dieser Seiten ausschalten, dann pausiert bleib dort. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
           { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und bemerkt vor dem Senden mögliche Geheimnisse wie Passwörter oder Kartennummern. Diese Prüfung läuft auf deinem Gerät und speichert nicht, was sie findet. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
-          { p: 'Bei einem Import, den du startest, liest bleib nur die fertige Erinnerungsliste in der Antwort auf seine Importfrage. Du kannst auch selbst eine Exportdatei auswählen oder eine Antwort einfügen. Der Import braucht keinen Zugriff auf die Zwischenablage. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
+          { p: 'Tippst du in bleib auf „ChatGPT fragen …“ (oder Claude, Gemini), schreibt bleib seine Importfrage in den Chat dieser KI und tippt einmal für dich auf Senden. Frage und Antwort bleiben in deinem Chat mit dieser KI, wie jede andere Nachricht dort. bleib liest nur die fertige Erinnerungsliste in der Antwort auf diese Frage. Private oder unsichere Erinnerungen warten unter „Überprüfen“, und du kannst jederzeit stoppen. Du kannst auch selbst eine Exportdatei auswählen oder eine Antwort einfügen. Der Import braucht keinen Zugriff auf die Zwischenablage. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
           { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
-          { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Dort liest es nichts. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Keine Daten aus deinem Gedächtnis oder Wallet gehen an bleib.dev. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
+          { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Jedes Einrichten, Entsperren und Bestätigen mit Passkey öffnet eine kleine Seite auf bleib.dev, damit Passwortmanager wie Proton Pass und 1Password den Passkey übernehmen können. Wie bei jeder Seite dieser Website sieht der Server von bleib dabei deine IP-Adresse und die Uhrzeit des Aufrufs (siehe [Datenschutz der Website](/de/datenschutz/)). Keine Erinnerungen und kein Passkey-Geheimnis werden auf einem Server gespeichert oder an einen Server gesendet: Das Geheimnis bleibt in der Seite und geht direkt an bleib auf deinem Gerät. Ist bleib.dev nicht erreichbar, nutzt bleib die eigene Passkey-Abfrage deines Browsers. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
         ],
       },
       {
@@ -1286,7 +1286,7 @@ const de: Docs = {
       },
       {
         h: 'Kontakt',
-        blocks: [{ p: 'Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. Stand 27. November 2026.' }],
+        blocks: [{ p: 'Schreib bei Fragen zu bleib und deinen Daten an privacy@bleib.dev. Stand 13. Dezember 2026.' }],
       },
     ],
   },
