@@ -10,7 +10,7 @@ import { plusGlyph } from './ui/icons';
 import { backControl, emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
-import { emptyImport, exportReminder } from './owner-import-tour';
+import { importCard, exportReminder } from './owner-import-tour';
 import { kindChoiceLabel, kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
@@ -32,6 +32,7 @@ export type LibraryOptions = { review(): void; receipts(id?: string): Promise<vo
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
   const t = (en: string, de: string) => words(language, en, de);
+  let bringing = !desktop && location.hash === '#bring';
   const split = splitView(t('Memory list', 'Erinnerungsliste'), t('Memory details', 'Details zur Erinnerung'));
   const header = element('div', '', 'memory-list-header');
   const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'), t('Search', 'Suchen'));
@@ -174,7 +175,12 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
     // An empty bleib is one sentence and one way to add (founder item 16): no rail, no selection pane.
-    split.root.toggleAttribute('data-empty', !entries.length);
+    const showImport = bringing || !entries.length && !desktop && !everyAIImported(localStorage, sites);
+    split.root.toggleAttribute('data-empty', !entries.length && !showImport);
+    if (!selected && !selection.isActive() && showImport && !split.detail.querySelector('.import-card')) {
+      split.detail.replaceChildren(element('div', '', 'memory-column-toolbar memory-detail-toolbar'), importCard(view, entries));
+      split.showDetail(true);
+    }
     picker.hidden = !entries.length;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
@@ -207,12 +213,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         search.control.dispatchEvent(new Event('input', { bubbles: true }));
         search.control.focus();
       }));
-      // An empty bleib leads with bringing what the AIs already know (one tap does the most), then adding one by hand;
-      // once every AI is in, Add a Memory is the one thing left.
-      else if (!entries.length && !desktop && !everyAIImported(localStorage, sites)) {
-        const add = button(t('Add a Memory', 'Erinnerung hinzufügen'), compose);
-        emptyImport(view, placeholder, add);
-      } else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
+      else if (!entries.length && showImport) placeholder.replaceChildren(element('p',
+        t('Your memories will appear here.', 'Hier erscheinen deine Erinnerungen.')));
+      else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
       else placeholder.append(button(t('Clear Filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
       listBody.append(placeholder);
       if (!entries.length) listBody.append(...remind);
@@ -247,6 +250,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
   async function back() {
     if (detail && !await detail.canLeave()) return;
+    leaveImport();
     const id = selected;
     clearDetail();
     updateSelection(id);
@@ -266,8 +270,14 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     return reply.value as MemoryDetail;
   }
 
+  function leaveImport() {
+    if (bringing) history.replaceState(null, '', 'owner.html');
+    bringing = false;
+  }
+
   async function select(id: string, focusDetail: boolean, focusRow = false) {
     if (id !== selected && detail && !await detail.canLeave()) return;
+    leaveImport();
     const version = ++detailVersion;
     selected = id;
     sessionStorage.setItem('bleib-selected-memory', id);
@@ -356,7 +366,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (id && !entries.some(entry => entry.id === id)) id = undefined;
     if (!id) {
       clearDetail();
-      if (!split.isCompact()) id = filtered()[0]?.id;
+      if (!bringing && !split.isCompact()) id = filtered()[0]?.id;
     }
     rerender();
     if (id) await select(id, reveal);
@@ -439,7 +449,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     indexed = true;
     rerender();
     const first = filtered()[0]?.id;
-    if (!selected && first && !split.isCompact() && !selection.isActive()) await select(first, false);
+    if (!bringing && !selected && first && !split.isCompact() && !selection.isActive()) await select(first, false);
   }
   const behind = () => {
     if (!stage.isConnected) {
@@ -452,7 +462,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const returned = () => { if (!document.hidden && document.querySelector('dialog[open]')) behind(); };
   document.addEventListener('bleib-library-changed', behind);
   document.addEventListener('visibilitychange', returned);
-  const savedSelection = sessionStorage.getItem('bleib-selected-memory');
+  const savedSelection = bringing ? null : sessionStorage.getItem('bleib-selected-memory');
   await refresh(savedSelection ?? undefined, !split.isCompact());
   if (FIXTURE_ORIGIN && /^http:\/\/localhost:\d+$/u.test(FIXTURE_ORIGIN)) Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {
     const entry = entries[0];

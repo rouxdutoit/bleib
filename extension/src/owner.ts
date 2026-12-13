@@ -35,7 +35,7 @@ import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerToolbar, successTell } from './ui/layout';
 import { importDialog } from './owner-import';
 import { providers, sites, type Site } from './providers';
-import { importAnswer, importDone, importPaused, importPicker } from './owner-import-tour';
+import { addAnswer } from './owner-import-tour';
 import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
@@ -560,17 +560,12 @@ async function render() {
       importDialog(view, exportSite, true, route.startsWith('download-'));
       history.replaceState(null, '', 'owner.html');
     }
-    if (route === 'import-done') {
+    if (route === 'import-done') history.replaceState(null, '', '#bring');
+    const manual = route.startsWith('add-answer/') && sites.find(site => route === 'add-answer/' + site);
+    if (manual) {
       history.replaceState(null, '', 'owner.html');
-      void importDone(view);
+      addAnswer(view, manual);
     }
-    if (['import-reply', 'bring', 'next-ai', 'import-paused', 'import-run'].includes(route)) {
-      const leave = () => { history.replaceState(null, '', 'owner.html'); };
-      leave();
-      if (route === 'import-reply') void importAnswer(view, leave);
-      else if (route === 'import-paused') importPaused(view);
-      else importPicker(view, route === 'next-ai');
-    } else if (unlocked && !exportSite && route !== 'import-done') void importAnswer(view, () => {}, true);
   }
   // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
   // last, so Tab then Space never locks by surprise; the window toolbar still draws first. The

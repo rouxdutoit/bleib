@@ -80,7 +80,7 @@ function attach(surface: HTMLElement, bounds?: DOMRect, composer?: HTMLElement, 
     return;
   }
   const contentWidth = surface.matches('.chat-tells') ||
-    Boolean(surface.querySelector(':scope > :is(.chat-suggestion:not(.tour-card), .private-ask)'));
+    Boolean(surface.querySelector(':scope > :is(.chat-suggestion:not(.tour-card), .import-ask, .private-ask)'));
   surface.toggleAttribute('data-content-width', contentWidth);
   // Apply the composer's direction and cap before testing the candidate bands.
   const rtl = getComputedStyle(composer).direction === 'rtl';

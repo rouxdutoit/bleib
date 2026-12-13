@@ -161,8 +161,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--action-gap` | `var(--space-2)` |
 | `--import-privacy-before` | `var(--space-4)` |
 | `--import-privacy-after` | `var(--space-5)` |
-| `--import-tile-logo` | `2rem` |
-| `--import-tile-badge` | `1.25rem` |
+| `--import-stop-fill` | `#626262` |
+| `--import-stop-ink` | `#ffffff` |
 | `--section-gap` | `var(--space-4)` |
 | `--panel-inset` | `var(--space-6)` |
 | `--menu-inset` | `.375rem` |

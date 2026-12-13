@@ -1,13 +1,12 @@
 import { canHandOffContext } from '../../wallet/src/draft-secrets';
 import { importPrompt } from '../../wallet/src/provider-reply';
-import { answerBaseline, answerWatcher, emptyBaseline, extendBaseline, findImportExchange, importAnswerText, newReply, recoverableReply, stillWriting, type AnswerBaseline } from './import-answer';
-import { draft, emptyDraft, insertDraft } from './insert';
-import { activeSwitch, memoryState, settledMemoryState, switchMemoryOff, type SwitchOutcome } from './memory-guide';
+import { answerBody, importSend, answerBaseline, answerWatcher, emptyBaseline, extendBaseline, findImportExchange, importAnswerText, recoverableReply, stillWriting, type AnswerBaseline } from './import-answer';
+import { draft, emptyDraft, insertDraft, replaceDraftRange } from './insert';
 import { send } from './messages';
 import { autoReadReply, destination, providers, signedIn, surface, visible, type Site } from './providers';
-import { sendSelector } from './draft-check-view';
-import { tabPrompt } from './ui/chat-ask';
-import { composerFrame, placeGuideOutline, placePopover } from './ui/position';
+import { menuButton } from './ui/menu';
+import { askButton, tabPrompt } from './ui/chat-ask';
+import { placeGuideOutline, placePopover } from './ui/position';
 
 // A temporary chat, as each AI marks it today: ChatGPT's button (its data-testid is gone, real-site run 30 Nov 2026,
 // finding 30) flagged by data-state or aria-pressed, Gemini's button label that offers to turn it off, Claude's incognito.
@@ -18,20 +17,10 @@ const temporaryChat = [
 const humanPause = 1200;
 // How long bleib looks for the AI's Send button before it asks the person to press it.
 const sendWait = 5000;
-type Tour = { stage: string; language: 'en' | 'de'; example?: string; promptId?: string; expires?: number };
+type Tour = { stage: string; conversation?: string; language: 'en' | 'de'; example?: string; promptId?: string; expires?: number };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 // The built-in practice task, used only when nothing the person brought in fits a better one.
 const fallbackExample = ['Plan a weekend in Lisbon.', 'Plane ein Wochenende in Lissabon.'] as const;
-
-// The AI's own Send button for this composer: in its form, or beside it, as each AI draws it.
-function sendButton(editor: HTMLElement) {
-  let scope: HTMLElement | null = composerFrame(editor, sendSelector);
-  for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
-    const found = [...scope.querySelectorAll<HTMLButtonElement>(sendSelector)].find(node => visible(node) && !node.disabled && node.getAttribute('aria-disabled') !== 'true');
-    if (found) return found;
-  }
-  return undefined;
-}
 
 export function importTourContent(controls: HTMLElement, outline: HTMLElement, signal: AbortSignal,
   stageDraft: (editor: HTMLElement, text: string) => boolean,
@@ -46,6 +35,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let stagedDraft: { editor: HTMLElement; text: string; href: string } | undefined;
   let promptId: string | undefined;
   let conversation: string | undefined;
+  let restored = false;
   let sendAttempt: { editor: HTMLElement; at: string; until: number } | undefined;
   let reading = false;
   let suspended = false;
@@ -58,8 +48,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   // bleib reads its own answer block once the AI has finished writing it, so nobody copies it, and
   // only from the reply the AI wrote after the prompt left: the page as it was when the prompt was
   // written, and again at Send, is the baseline nothing in which is ever read.
-  let settingsSince = performance.now();
-  let settingsTimer: ReturnType<typeof setTimeout> | undefined;
+  let sentAt = 0;
+  let retrying = false;
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
   let watchAnswer = answerWatcher();
   let watchReply = answerWatcher(3000);
@@ -71,44 +61,54 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   const nameOf = (site: Site) => providers[site].name;
 
   async function readAnswer(site: Site) {
-    if (!autoReadReply[site] || reading || answerSent || signal.aborted || suspended || current?.stage !== 'sent' || !promptSent || !baseline) return;
+    if (!autoReadReply[site] || answerTimer || reading || answerSent || signal.aborted || suspended || current?.stage !== 'sent' && !retrying || !promptSent || !baseline) return;
     reading = true;
     try {
-      if ((await sendTour('read-access', { promptId })).state !== 'owner_ok' || suspended || signal.aborted) return;
+      if ((await sendTour('read-access', { promptId })).state !== 'owner_ok' || suspended || signal.aborted || !current) return;
       const at = destination(location.href);
       if (at && at.path !== providers[site].chat && conversation !== location.href && original && findImportExchange(site, original)) {
         conversation = location.href;
         void sendTour('conversation', { promptId, href: conversation });
       }
-      const reply = newReply(site, baseline);
-      const writing = reply ? stillWriting(site, reply) : false;
-      const found = reply && !writing ? importAnswerText(site, reply, baseline) : undefined;
-      const settled = watchAnswer(found);
-      // A finished reply without a clean import block goes to the existing paste step.
-      const finished = reply && !writing ? watchReply(reply.textContent?.trim() || undefined) : watchReply(undefined);
+      if (conversation && conversation !== location.href) return;
+      const reply = original && (restored ? findImportExchange(site, original)?.reply :
+        recoverableReply(site, baseline, original, promptSent));
+      const body = reply && !stillWriting(site, reply) ? answerBody(reply) : undefined;
+      const found = reply && body ? importAnswerText(site, reply, baseline) : undefined;
+      const settled = watchAnswer(found && body);
+      const finished = watchReply(body);
       clearTimeout(answerTimer);
       if (!settled && !(finished && !found)) {
-        if (reply) answerTimer = setTimeout(() => { answerTimer = undefined; void readAnswer(site); }, 400);
+        if (!document.hidden && Date.now() - sentAt > 15000) askingCard(site, true);
+        answerTimer = setTimeout(() => { answerTimer = undefined; void readAnswer(site); }, 500);
         return;
       }
       answerSent = true;
-      const result = settled ? await sendTour('answer', { text: settled, promptId }) : await sendTour('unreadable', { promptId });
+      const page = surface(destination(location.href));
+      const keepTab = page.state !== 'chat' || !emptyDraft(page.editor);
+      const result = settled ? await sendTour('answer', { text: found, promptId, keepTab }) : await sendTour('unreadable', { promptId });
       watchAnswer(undefined);
       watchReply(undefined);
-      if (result.state !== 'opened') { answerSent = false; return; }
-      if (suspended || signal.aborted) return;
-      if (current) current.stage = settled ? 'read' : 'unread';
+      retrying = false;
+      if (suspended || signal.aborted || !current) return;
+      if (result.state === 'opened') { current = undefined; clearNotice(); return; }
+      answerSent = false;
+      current.stage = 'unread';
       previousState = undefined;
-      clearNotice();
+      unreadCard(site);
     } finally { reading = false; }
   }
 
   function trackPrompt(site: Site, tour: Tour, text: string) {
+    clearTimeout(answerTimer);
+    answerTimer = undefined;
+    restored = false;
     original = text;
     promptId = tour.promptId;
     conversation = undefined;
     baseline = autoReadReply[site] ? answerBaseline() : undefined;
     sendAttempt = undefined;
+    retrying = false;
     promptSent = false;
     answerSent = false;
   }
@@ -150,30 +150,31 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     current.expires = result.value as number;
     if (!autoReadReply[site]) {
       current.stage = 'unread';
-      clearNotice();
+      unreadCard(site);
       return;
     }
     current.stage = 'sent';
-    previousState = 'sent';
-    clearNotice();
+    sentAt = Date.now();
+    previousState = undefined;
+    askingCard(site);
     void readAnswer(site);
   }
 
-  // Continue in the owner already authorised this attempt. If the provider declines an automated press, the waiting
+  // Ask in the owner already authorised this attempt. If the provider declines an automated press, the waiting
   // instruction remains until the person's Send actually leaves the composer.
   function sendPrompt(site: Site, editor: HTMLElement, since = performance.now()) {
     clearTimeout(sendTimer);
     sendTimer = setTimeout(async () => {
       sendTimer = undefined;
-      const ready = () => !signal.aborted && !suspended && !promptSent && !sendAttempt && current?.stage === 'waiting' &&
+      const ready = () => !document.hidden && !signal.aborted && !suspended && !promptSent && !sendAttempt && current?.stage === 'waiting' &&
           Date.now() < (current.expires ?? 0) && editor.isConnected && stagedDraft?.editor === editor &&
           stagedDraft.href === location.href && draft(editor) === original && !document.querySelector(temporaryChat) && !location.search;
       if (!ready() || (await sendTour('send-access', { promptId })).state !== 'owner_ok' || !ready()) {
         if (!signal.aborted && !suspended) void paint();
         return;
       }
-      const control = sendButton(editor);
-      if (control) {
+      const control = importSend(site, editor);
+      if (control && !control.disabled && control.getAttribute('aria-disabled') !== 'true') {
         sending(editor);
         control.click();
         if (sentOnPage()) void paint();
@@ -189,8 +190,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     clearTimeout(answerTimer);
     clearTimeout(sendTimer);
     clearTimeout(draftTimer);
-    clearTimeout(settingsTimer);
-    checking = false;
+    answerTimer = sendTimer = draftTimer = undefined;
     watchAnswer(undefined);
     watchReply(undefined);
     if (current) {
@@ -208,12 +208,13 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const prompt = originalDocument || importPrompt(route.site, language);
     const sent = Boolean(originalDocument && (promptSent || sentOnPage()));
     if (!originalDocument && href !== at) return;
-    const savedBaseline = originalDocument && baseline;
+    const savedBaseline = !restored && originalDocument && baseline;
     const inScope = () => !signal.aborted && location.href === at && Date.now() < until && (!originalDocument || id === promptId);
     const findReply = () => savedBaseline
       ? recoverableReply(route.site, savedBaseline, prompt, sent)
       : findImportExchange(route.site, prompt)?.reply;
     const reply = findReply();
+    if (originalDocument && sent && (!reply || stillWriting(route.site, reply))) return { working: true };
     if (!reply) {
       const page = surface(route);
       return originalDocument && !sent && page.state === 'chat' && draft(page.editor) === prompt ? { waiting: true } : undefined;
@@ -228,8 +229,15 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
 
   async function skipStep() {
-    if ((await sendTour('skip', { next: true })).state !== 'opened') return;
+    clearTimeout(sendTimer);
+    const staged = stagedDraft;
+    if (current?.stage === 'waiting' && staged && staged.href === location.href && draft(staged.editor) === staged.text) {
+      replaceDraftRange(staged.editor, staged.text, 0, staged.text.length, '');
+    }
+    if ((await sendTour('skip', { next: true, promptId: current?.promptId })).state !== 'opened') return;
     current = undefined;
+    clearTimeout(answerTimer);
+    clearTimeout(sendTimer);
     mark();
     reset();
   }
@@ -238,9 +246,63 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (!mayPrompt()) return;
     controls.replaceChildren(tabPrompt(title, line, action));
   }
+  function promptCard(title: string, line: string) {
+    if (!mayPrompt()) return;
+    const node = tabPrompt(title, line);
+    node.classList.add('import-ask');
+    controls.replaceChildren(node);
+    return node.querySelector<HTMLElement>('.chat-ask-actions')!;
+  }
+
+  function askingCard(site: Site, long = false) {
+    const name = nameOf(site);
+    const state = long ? 'working' : current?.stage;
+    if (previousState === state && controls.querySelector('.import-ask')) return;
+    previousState = state;
+    const line = long
+      ? t(`${name} is still working on it. bleib adds your memories when it’s done.`, `${name} arbeitet noch daran. bleib fügt deine Erinnerungen hinzu, sobald es fertig ist.`)
+      : current?.stage === 'waiting'
+        ? t('bleib writes and sends the message for you.', 'bleib schreibt und sendet die Nachricht für dich.')
+        : t(`It sent this message for you and adds ${name}’s answer to your bleib when it’s done.`,
+          `bleib hat diese Nachricht für dich gesendet und fügt die Antwort deinem bleib hinzu, sobald sie fertig ist.`);
+    const actions = promptCard(t(`bleib is asking ${name} for your memories…`, `bleib fragt ${name} nach deinen Erinnerungen …`), line);
+    actions?.append(askButton(t('Stop', 'Stoppen'), skipStep));
+  }
+
   function pressSend(site: Site) {
-    card(t(`Press Send in ${nameOf(site)}`, `Sende in ${nameOf(site)}`),
-      t('bleib takes it from there.', 'Danach übernimmt bleib.'));
+    if (previousState === 'manual' && controls.querySelector('.import-ask')) return;
+    previousState = 'manual';
+    const actions = promptCard(t(`Press Send to ask ${nameOf(site)}`, `Drück auf Senden, um ${nameOf(site)} zu fragen`),
+      t('bleib wrote this message for you and adds the answer to your bleib.', 'bleib hat diese Nachricht für dich geschrieben und fügt die Antwort deinem bleib hinzu.'));
+    actions?.append(askButton(t('Stop', 'Stoppen'), skipStep));
+  }
+
+  function unreadCard(site: Site) {
+    if (previousState === 'unread' && controls.querySelector('.import-ask')) return;
+    previousState = 'unread';
+    const paste = async () => { await sendTour('open-answer', { promptId }); };
+    const label = t('Paste the Answer in bleib…', 'Antwort in bleib einfügen …');
+    if (!autoReadReply[site]) {
+      promptCard(t('Copy the answer', 'Antwort kopieren'), nameOf(site))?.append(askButton(label, paste, true));
+      return;
+    }
+    const actions = promptCard(t('bleib couldn’t read this answer.', 'bleib konnte diese Antwort nicht lesen.'),
+      t('Add This Answer reads the last answer on this page again.', 'bleib kann es mit der Antwort oben noch einmal versuchen.'));
+    if (!actions) return;
+    const more = t('More', 'Mehr');
+    const menu = menuButton(more, [
+      { label: t('Copy Message', 'Nachricht kopieren'), run: () => navigator.clipboard.writeText(importPrompt(site, current!.language)) },
+      { label, run: paste },
+    ], more, 'more');
+    actions.append(menu.root, askButton(t('Add This Answer', 'Diese Antwort hinzufügen'), () => {
+      if (!baseline || !promptSent || retrying) return;
+      retrying = true;
+      answerSent = false;
+      previousState = undefined;
+      sentAt = Date.now();
+      askingCard(site, true);
+      void readAnswer(site);
+    }, true));
   }
   function mark(node?: HTMLElement) {
     marked = node;
@@ -263,65 +325,6 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       t('Choose Export Data.', 'Wähle „Daten exportieren“.'));
   }
 
-  // The quiet check after an empty answer: the switch's state, read with no click, then the next AI (founder).
-  let checking = false;
-  async function checkEmpty(site: Site) {
-    if (checking) return;
-    checking = true;
-    clearNotice();
-    const state = await settledMemoryState(site);
-    if (!signal.aborted) await sendTour('memory-checked', { state });
-  }
-
-  // Switch Off was the person's tap in the reveal (founder, 30 Nov: visible, one tap). The background brought this tab to
-  // the front; here bleib highlights the AI's own switch, flips it at a person's pace with a one-line card, answers
-  // Claude's question with Pause memory, and reads it back. Verified off, the card says so for a moment before the bleib
-  // window comes back. Anything else, a changed page or a switch that won't move, is never guessed at: the card points at
-  // the switch for the person's own tap, and bleib carries on once it reads off.
-  let switchTried = false;
-  let switchOutcome: SwitchOutcome | 'unknown' | undefined;
-  function trySwitch(site: Site) {
-    switchTried = true;
-    clearNotice();
-    void switchMemoryOff(site, document, control => mark(control)).then(async outcome => {
-      switchOutcome = outcome;
-      previousState = undefined;
-      if (signal.aborted) return;
-      renderSettings(site);
-      if (!signal.aborted) await sendTour('switched', { outcome });
-    });
-  }
-  function renderSettings(site: Site) {
-    if (!switchTried && memoryState(site) !== 'unknown') { trySwitch(site); return; }
-    if (!switchTried && performance.now() - settingsSince < 6000) {
-      if (!settingsTimer) settingsTimer = setTimeout(() => { settingsTimer = undefined; if (!signal.aborted) renderSettings(site); }, 300);
-      return;
-    }
-    if (!switchTried) {
-      switchTried = true;
-      switchOutcome = 'unknown';
-      void sendTour('switched', { outcome: 'unknown' });
-    }
-    if (!switchOutcome) return;
-    mark(switchOutcome === 'off' ? undefined : activeSwitch(site));
-    const shown = switchOutcome === 'off' ? 'off' : memoryState(site);
-    if (previousState === shown) return;
-    previousState = shown;
-    if (shown === 'off') {
-      clearNotice();
-      // The person switched it off where bleib couldn't: bleib sees it and carries the run on after a moment.
-      if (switchOutcome !== 'off') setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off') void sendTour('continue', { off: true }); }, 1500);
-      return;
-    }
-    if (marked) card(t(`Memory in ${nameOf(site)}`, `Gedächtnis in ${nameOf(site)}`),
-      t('Switch it off here.', 'Schalte es hier aus.'));
-    // bleib can't see the switch on this page, so it can't tell when it is off: the person switches it off and says Done,
-    // which bleib believes (import-checklist.ts), and the run goes on. bleib's window says it couldn't switch it off.
-    else card(t(`Memory in ${nameOf(site)}`, `Gedächtnis in ${nameOf(site)}`),
-      t('Switch it off here, then choose Done.', 'Schalte es hier aus und wähle dann Fertig.'),
-      { label: t('Done', 'Fertig'), run: async () => { await sendTour('continue', { off: memoryState(site) === 'off' }); } });
-  }
-
   // Wait for the composer to load. A sign-in page or a temporary chat ends this step.
   function readyChat(site: Site, page: ReturnType<typeof surface>, route: NonNullable<ReturnType<typeof destination>>) {
     const accountMissing = page.state === 'chat' && !signedIn(site);
@@ -336,14 +339,14 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       previousState = next;
       clearNotice();
       if (signIn) void sendTour('signed-out', { promptId: current?.promptId });
-      else if (expired) void sendTour('skip');
+      else if (expired) void sendTour('skip', { promptId: current?.promptId });
       return false;
     }
     const exampleElsewhere = current?.stage === 'example' && (route.path !== providers[site].chat || location.search);
     if (exampleElsewhere || !providers[site].route.test(route.path) || route.hash || document.querySelector(temporaryChat)) {
       if (previousState === 'normal') return false;
       previousState = 'normal';
-      void sendTour('skip');
+      void sendTour('skip', { promptId: current?.promptId });
       return false;
     }
     return true;
@@ -402,41 +405,42 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const route = destination(location.href);
     if (!route || !current || signal.aborted || suspended) return;
     if ((current.expires ?? Infinity) <= Date.now()) { suspend(); return; }
+    // Reloading loses the DOM baseline. Only the recorded conversation with the exact last request qualifies.
+    if (['sent', 'unread'].includes(current.stage) && current.promptId !== promptId && current.conversation === location.href) {
+      trackPrompt(site, current, importPrompt(site, current.language));
+      baseline = emptyBaseline();
+      conversation = location.href;
+      restored = promptSent = true;
+      sentAt = Date.now();
+    }
     if (current.stage === 'waiting' && sentOnPage()) { await observeSend(site); return; }
-    // A reply finishes in a background tab too (spike, 29 Nov 2026): bleib reads it while the tab is hidden. Nothing else
-    // happens there; Switch Off waits until its page is in front.
+    // A reply can finish in a background tab. Never stage a new prompt there.
     if (document.hidden) {
       if (current.stage === 'sent' && promptSent) void readAnswer(site);
       return;
     }
     controls.lang = current.language;
-    if (current.stage === 'unread' && !autoReadReply[site]) {
-      card(t(`Copy the answer in ${nameOf(site)}`, `Antwort in ${nameOf(site)} kopieren`),
-        t('Then return to bleib.', 'Geh dann zurück zu bleib.'));
-      return;
-    }
-    if (['read', 'empty', 'unread'].includes(current.stage)) { clearNotice(); return; }
+    if (current.stage === 'unread') { if (!retrying) unreadCard(site); return; }
     if (current.stage === 'export') { renderExport(site); return; }
-    if (current.stage === 'settings') { renderSettings(site); return; }
-    if (current.stage === 'checking') { void checkEmpty(site); return; }
     const page = surface(route);
     if (current.stage === 'waiting' && page.state === 'chat') trackRestoredPrompt(site, current, page.editor);
-    if (previousState === current.stage && current.stage !== 'occupied' && controls.querySelector('.chat-card')) {
+    if (previousState === current.stage && current.stage !== 'occupied' && current.stage !== 'waiting' && controls.querySelector('.chat-card')) {
       if (current.stage === 'sent') void readAnswer(site);
       return;
     }
     if (['draft', 'occupied', 'example'].includes(current.stage)) {
       if (!readyChat(site, page, route) || page.state !== 'chat' || !await writeDraft(site, page.editor, route.path)) return;
     }
-    previousState = current.stage;
     if (current.stage === 'waiting') {
       // Give the unchanged request its authorised Send attempt before asking the person.
       if (page.state === 'chat' && original && draft(page.editor) === original && !sendTimer) pressSend(site);
+      else if (sendTimer) askingCard(site);
       else clearNotice();
     } else if (current.stage === 'sent') {
-      clearNotice();
+      askingCard(site, Date.now() - sentAt > 15000);
       void readAnswer(site);
     } else if (current.stage === 'practice' && !completedPractice && page.state === 'chat') {
+      previousState = current.stage;
       clearNotice();
       void offer(page.editor, draft(page.editor));
     }
@@ -454,10 +458,6 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         lastRoute = location.href;
         watchAnswer = answerWatcher();
         watchReply = answerWatcher(3000);
-        settingsSince = performance.now();
-        switchTried = false;
-        switchOutcome = undefined;
-        checking = false;
         draftDeadline = performance.now() + 15_000;
         // ChatGPT gives a new chat its own address once the prompt is sent: the run's place in this tab carries over.
         if (refresh || !sendAttempt && (!promptSent || answerSent)) {
@@ -465,17 +465,21 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
           mark();
           const result = await sendTour('status');
           current = !suspended && result.state === 'owner_ok' ? result.value as Tour : undefined;
+          if (!current) controls.querySelector(':scope > .import-ask')?.remove();
         }
       }
       await paintStage(route.site);
     } finally { pending = false; if (refreshNeeded && !suspended) void paint(); }
   }
-  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(settingsTimer); clearTimeout(sendTimer); clearTimeout(practiceTimer); mark(); }, { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(sendTimer); clearTimeout(practiceTimer); mark(); }, { once: true });
   return {
     paint, sending, suspend, recoverAnswer,
     edited: (editor: HTMLElement) => {
       ownSendPrompt = undefined;
-      if (stagedDraft?.editor === editor) stagedDraft = undefined;
+      if (stagedDraft?.editor === editor) {
+        stagedDraft = undefined;
+        if (!emptyDraft(editor)) sendAttempt = undefined;
+      }
     },
     refresh: () => { suspended = false; refreshNeeded = true; void paint(); }, continued: (advance = true) => {
       // Undo keeps practice open. The next step is in the owner window, with the rest of the import.
@@ -491,7 +495,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     },
     ready: () => !pending && !refreshNeeded,
     practice: () => current?.stage === 'practice',
-    blocking: () => current && !['practice', 'review', 'read', 'empty', 'unread'].includes(current.stage),
+    blocking: () => current && current.stage !== 'practice',
   };
 }
 

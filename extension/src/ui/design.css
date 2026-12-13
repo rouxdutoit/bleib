@@ -190,8 +190,8 @@
   /* Bring your memories (founder): Apple spaces the privacy note from the list and the buttons, never a rule. */
   --import-privacy-before: var(--space-4);
   --import-privacy-after: var(--space-5);
-  --import-tile-logo: 2rem;
-  --import-tile-badge: 1.25rem;
+  --import-stop-fill: #626262;
+  --import-stop-ink: #ffffff;
   --section-gap: var(--space-4);
   --panel-inset: var(--space-6);
   --menu-inset: .375rem;
@@ -807,17 +807,17 @@ html:has(> body.popup) { overflow: hidden; }
   anchor-name: --bleib-composer;
   pointer-events: none;
 }
-.surface.chat-tells, .surface:has(> .tour-card), .receipt-popover .popover-panel.chat-receipt-tell {
+.surface.chat-tells, .surface:has(> .tour-card:not(.import-ask)), .receipt-popover .popover-panel.chat-receipt-tell {
   inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) 0 auto;
   margin-inline: auto;
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
   max-block-size: calc(100dvh - 2 * var(--chat-tell-inset));
 }
-.surface:has(> .tour-card) {
+.surface:has(> .tour-card:not(.import-ask)) {
   inset-block-start: max(var(--tour-card-inset), env(safe-area-inset-top));
   max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
-.surface[data-composer-attached]:where(:not(:has(> .tour-card))) {
+.surface[data-composer-attached]:where(:not(:has(> .tour-card:not(.import-ask)))) {
   inset: auto auto calc(var(--composer-bottom) + var(--ask-height));
   inset-inline-start: var(--composer-inline);
   inline-size: var(--composer-width);
@@ -825,7 +825,7 @@ html:has(> body.popup) { overflow: hidden; }
   max-block-size: calc(100dvh - var(--composer-bottom) - var(--ask-height) - var(--chat-anchor-gap));
 }
 @supports (bottom: anchor(top)) {
-  .surface[data-composer-attached]:not([data-dock="below"], :has(> .tour-card)) {
+  .surface[data-composer-attached]:not([data-dock="below"], :has(> .tour-card:not(.import-ask))) {
     position-anchor: --bleib-composer;
     bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap) + var(--ask-height));
   }
@@ -2093,31 +2093,23 @@ dialog > .card > .sheet-actions { flex: none; }
   min-inline-size: min(var(--setup-footer-primary), 100%);
   block-size: var(--button-height); white-space: nowrap;
 }
-/* Migration Assistant's list: checkbox (or the finished tick), the source's symbol, its name; rules start at the name. */
+/* One row per AI, with a fixed place for progress and the committed result. */
+.import-card > p { margin: 0; text-wrap: pretty; }
+.import-card .import-checklist-state > progress { inline-size: 100%; block-size: 100%; }
 .import-checklist { display: grid; }
-.import-checklist-row { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
-.import-checklist-row > .checkbox { flex: 1; min-block-size: var(--row-height-single); }
-@media (forced-colors: none) {
-  .import-checklist-row > .checkbox > input[type=checkbox] {
-    appearance: none; display: grid; place-items: center; padding: 0;
-    border: var(--rule) solid var(--muted); border-radius: var(--space-1); cursor: pointer;
-  }
-  .import-checklist-row > .checkbox > input:checked { background: var(--btn); color: var(--btn-ink); }
-  .import-checklist-row > .checkbox > input:checked::before {
-    content: ""; inline-size: var(--space-2); block-size: calc(var(--space-2) * .75);
-    background: currentColor;
-    clip-path: var(--checkbox-tick-shape);
-  }
+.owner .import-checklist-row.owner-cell { gap: var(--action-gap); padding-inline: 0; }
+.import-checklist-row > button { flex: none; }
+.owner .import-card .import-privacy { margin-block: 0; }
+.import-ask :is(.chat-title-text, .chat-ask-sub) { white-space: normal; text-wrap: pretty; overflow-wrap: anywhere; }
+.import-ask .chat-ask-head .chat-title-text { white-space: normal; }
+.import-ask .chat-ask-button:not(.primary) { background: var(--import-stop-fill); color: var(--import-stop-ink); }
+.import-card button, .import-ask button, .import-ask .primary:not(.done) { border: 0; box-shadow: none; }
+/* The frosted card remains light in both themes. Its primary action uses ink for contrast. */
+.import-ask .chat-ask-button.primary { background: var(--notice-ink); color: var(--import-stop-ink); }
+@media (max-width: 35em) {
+  .import-ask:has(.primary) .chat-ask-actions { grid-column: 2 / 4; grid-row: 3; justify-self: end; }
+  .import-ask:has(.primary) .chat-title { grid-column: 2 / 4; }
 }
-/* A started checklist: the AI's name and its count or state, then one trailing action (Import, Turn Off Memory…). */
-.import-checklist-row > .cell-copy { flex: 1; min-inline-size: 0; }
-.import-checklist-row > :is(button, .action) { flex: none; }
-/* Bring your memories, as Internet Accounts lists accounts: a row unticked is not used and dims; its account state
-   trails ("Signed In" or a small Sign In… button). The privacy line sits above the buttons, as Setup Assistant's. */
-.import-checklist-row.unchosen > :not(.checkbox), .import-checklist-row.unchosen > .checkbox > :not(input) { opacity: var(--dimmed-opacity); }
-.import-checklist-row > :is(.import-account, .import-checklist-trailing) { flex: none; }
-.import-checklist-trailing { display: flex; align-items: center; gap: var(--action-gap); }
-.import-checklist-trailing:empty { display: none; }
 .owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block: var(--import-privacy-before) var(--import-privacy-after); }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
 .owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
@@ -2132,38 +2124,10 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .setup-flow .setup-footer-stack { padding-block-start: 0; }
 .owner .setup-flow .import-privacy { flex-direction: column; align-items: center; gap: var(--space-1); text-align: center; }
 .owner .setup-flow .import-privacy-text, .owner .setup-flow .import-privacy-link { justify-items: center; justify-self: center; }
-/* Screen 1's AIs as selectable tiles side by side (Setup Assistant's choices): the mark, the name and the account line,
-   a check badge while chosen; a tap anywhere on the tile toggles it. At narrow widths they stack. */
-.import-checklist.import-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
-@media (max-width: 400px) { .import-checklist.import-tiles { grid-template-columns: minmax(0, 1fr); } }
-.owner .import-checklist.import-tiles > * + *::before { content: none; }
-.import-checklist-row.import-tile {
-  position: relative; display: grid; justify-items: center; align-content: center; gap: var(--space-1);
-  padding: var(--space-2); border: var(--rule) solid var(--owner-border); border-radius: var(--radius-control);
-  background: var(--cell); text-align: center;
-}
-.import-checklist-row.import-tile:has(.import-tile-box:checked) { border-color: var(--label); }
-.import-checklist-row.import-tile:has(.import-tile-box:focus-visible) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
-.import-tile-choice { display: grid; justify-items: center; gap: var(--space-1); }
-.import-tile .import-tile-box { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.import-tile-logo { inline-size: var(--import-tile-logo); block-size: var(--import-tile-logo); }
-.import-tile-badge {
-  position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2);
-  inline-size: var(--import-tile-badge); block-size: var(--import-tile-badge); border-radius: var(--radius-round);
-  display: grid; place-items: center; color: var(--accent-on-emphasis); background: var(--accent-emphasis);
-}
-.import-tile-badge > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); }
-.import-tile:not(:has(.import-tile-box:checked)) .import-tile-badge { visibility: hidden; }
-.import-tile > .import-account { position: relative; z-index: 1; min-block-size: var(--button-height); display: grid; place-items: center; }
-/* With no account line the tile is its mark and name, centred: no empty line's height. */
-.import-tile > .import-account:empty { display: none; }
-/* The AI's name on its tile, as a list row names its item. */
-.import-tile-name { font: var(--type-callout); letter-spacing: var(--track-callout); font-weight: var(--weight-semibold); }
-.import-checklist-row.import-tile.unchosen > :is(.import-tile-choice, .import-account) { opacity: var(--dimmed-opacity); }
 .owner .data-plain { display: grid; gap: var(--space-2); margin: 0; }
 .owner .data-plain > dt { font-weight: var(--weight-semibold); }
 .owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }
-.import-checklist-state { display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
+.import-checklist-state { order: -1; display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
 .import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--success-ink); background: var(--success-fill); }
 .owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }
 .dialog-initial-title:focus { outline: none; }
@@ -2966,7 +2930,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner-window .activity-overview > :is(.recent-saves-container, .weekly-summary-container) { padding-inline: var(--space-4); }
   .owner-window .compact-owner-menu { display: block; }
   .owner-window .workspace:has(.split-view.split-has-selection) .memory-toolbar-back { display: inline-flex; }
-  .owner-window .memory-detail-toolbar .split-back { display: none; }
+  .owner-window .memory-detail-toolbar .split-back, .owner-window .memory-detail-toolbar:has(+ .import-card) { display: none; }
 }
 
 .memory-list-header { padding: 0 0 var(--space-2); }

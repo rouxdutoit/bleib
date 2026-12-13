@@ -182,3 +182,23 @@ it('keeps unplaced guided imports private independently of their default categor
     expect(undo.entries.map(({ sensitive, ownerOnly }) => [sensitive, ownerOnly])).toEqual([[true, undefined], [false, undefined]]);
   });
 });
+
+it('commits guided arrivals with private review and never counts a repeated Claude reply as a save', async () => {
+  await withStore(async store => {
+    const facts = ['I prefer aisle seats.', 'I have asthma.'];
+    const classify = (text: string) => memorySlot(text);
+    const first = await planGuidedImport(store, facts);
+    const { summary } = await applyGuidedImport(store, 'Claude', facts, [{ index: 0 }, { index: 1, review: true }],
+      first.revision, now, classify);
+    expect(summary).toMatchObject({ kept: 1, sensitive: 1 });
+    expect([...store.entries.values()].map(item => item.title)).toEqual([facts[0]]);
+    expect([...store.proposals.values()]).toMatchObject([{ agent: 'Claude', importId: summary.id, content: facts[1] }]);
+    const second = await planGuidedImport(store, facts);
+    const duplicate = await applyGuidedImport(store, 'Claude', facts, [{ index: 1, review: true }], second.revision, now, classify);
+    expect(duplicate.summary).toMatchObject({ kept: 0, sensitive: 0 });
+    expect(store.proposals.size).toBe(1);
+    const kept = await settleImport(store, summary.id, 'keep', now, classify);
+    expect(kept).toMatchObject([{ sensitive: true, title: facts[1] }]);
+    expect(store.proposals.size).toBe(0);
+  });
+});
