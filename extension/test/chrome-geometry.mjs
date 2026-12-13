@@ -1017,7 +1017,9 @@ async function run(color) {
       (found[`${color} unlock-window`] ??= []).push('the chat’s unlock panel did not ask for the passkey at once');
     else if (!page.url().endsWith('#your')) (found[`${color} unlock-window`] ??= []).push('after unlocking in a tab the page stays on ' + page.url());
 
-    assert.deepEqual(manager.calls.map(call => call.operation), ['create', 'get', 'get']);
+    // Setting up asks once more for the key when the manager gives none at creation; each unlock then asks exactly once:
+    // the lock card, then the chat's unlock window, which starts the remembered passkey at once (FR-A).
+    assert.deepEqual(manager.calls.map(call => call.operation), ['create', 'get', 'get', 'get']);
     const popup = await browser.context.newPage();
     await popup.setViewportSize({ width: 344, height: 600 });
     await popup.goto(base + '/popup.html');
