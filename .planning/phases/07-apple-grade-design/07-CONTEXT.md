@@ -31,3 +31,8 @@ Run AZ keeps Granite in the optional Chrome package behind Smarter suggestions. 
 The signed-in Gemini check on the unscoped `/app` route remained manual-only: account observation was ineligible at document startup and the route lacked the account hint required for corroboration. Manual Add worked; live Always Add enrollment remains unverified. Investigate provider-native scoped routes and the account-observation lifecycle while preserving stable-identity checks and the manual fallback. Late content reinjection is not identity proof.
 
 ChatGPT's live clickthrough was blocked by a human-verification screen before any message. Its cause is unconfirmed; qualify that native route after normal owner verification, without bypasses or repeated automated retries. The clickthrough report records the screen, build/profile, preceding actions, attempted sends and coverage limits. [Report and evidence](../../../../bleib-codex-next/spike/clickthrough-2026-12-01-report.md).
+
+## 13 December friction audit
+
+- Row 21 retains manual Add when bleib cannot verify an account or workspace. Two different accounts can both lack markers. Revisit automatic adding on those routes when the provider supplies an independently verifiable recipient signal. Evaluate live marker coverage in the separately scheduled provider watcher.
+- Row 26 retains Firefox’s extension-owned Private Share and Save window. Revisit in-page approval when Firefox can prove full visibility of the extension-owned control and the frame pairing can be qualified.

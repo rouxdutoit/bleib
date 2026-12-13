@@ -16,7 +16,7 @@ export const privateAskPage = 'private-ask.html';
 export const privateSettle = 400;
 
 export type FramePill = { index: number; kind: string; text: string; slot?: string; private?: true; category?: string };
-export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true; rtl?: boolean };
+export type FrameView = { state: 'ask' | 'done'; provider: string; pills: FramePill[]; save?: true; reconnect?: true; rtl?: boolean };
 export type ButtonBox = { x: number; y: number; width: number; height: number };
 
 // What the frame tells the worker, and what the worker tells it.
@@ -39,11 +39,12 @@ export type Notice = { root: HTMLElement; share: HTMLButtonElement; removes: Map
 // the content script's unseen stand-in that sizes the frame.
 export function privateNotice(view: FrameView, replica = false): Notice {
   const done = view.state === 'done';
-  const title = view.save ? copy.saveTitle : done ? copy.added : copy.privateAsk.title(view.provider);
+  const title = view.reconnect ? copy.offFor(view.provider) : view.save ? copy.saveTitle : done ? copy.added : copy.privateAsk.title(view.provider);
   const root = node('section', 'private-notice');
   root.dataset.ui = 'private-notice';
   root.dataset.state = view.state;
   root.toggleAttribute('data-save', Boolean(view.save));
+  root.toggleAttribute('data-reconnect', Boolean(view.reconnect));
   if (!replica) {
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', title);
@@ -59,9 +60,9 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     share.classList.add('done');
     share.disabled = true;
     share.setAttribute('aria-hidden', 'true');
-  } else share.textContent = view.save ? copy.save : copy.privateAsk.share;
-  head.append(tile, node('h2', 'private-title', title), share,
-    node('p', 'private-sub', done ? copy.privateAsk.once : copy.privateAsk.needsOk));
+  } else share.textContent = view.reconnect ? copy.turnOn : view.save ? copy.save : copy.privateAsk.share;
+  head.append(tile, node('h2', 'private-title', title), share);
+  if (!view.reconnect) head.append(node('p', 'private-sub', done ? copy.privateAsk.once : copy.privateAsk.needsOk));
   const pills = node('ul', 'private-pills');
   const removes = new Map<number, HTMLButtonElement>();
   // Show the lock first even if only the first chips fit at narrow widths.
@@ -88,8 +89,11 @@ export function privateNotice(view: FrameView, replica = false): Notice {
     row.append(pill);
     pills.append(row);
   }
-  root.append(head, pills);
-  compactPills(pills, count => language === 'de' ? `${count} weitere Angaben` : `${count} more details`, { refreshAfterFonts: !replica });
+  root.append(head);
+  if (!view.reconnect) {
+    root.append(pills);
+    compactPills(pills, count => language === 'de' ? `${count} weitere Angaben` : `${count} more details`, { refreshAfterFonts: !replica });
+  }
   if (replica) {
     root.setAttribute('aria-hidden', 'true');
     root.inert = true;

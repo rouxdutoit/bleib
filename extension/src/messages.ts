@@ -31,10 +31,7 @@ export type Reply = {
   site?: Site;
   muted?: boolean;
   suggestProtection?: true;
-  // The everyday memory a new one would update, word for word: "I live in Berlin."
-  replaces?: string;
-  // Save to bleib? for an everyday like, which is saved as everyday, never Private.
-  everyday?: true;
+
 };
 export const reply = (state: string): Reply => ({ state });
 

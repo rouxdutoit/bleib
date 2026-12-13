@@ -222,8 +222,9 @@ describe('December 12 automatic Add split', () => {
       expect(templateSlot(sentence)).toBe(slot);
       expect(sensitive).toBe(false);
       expect(asksEveryTime(kind, slot, sentence)).toBe(false);
-      expect(automaticSafe({ kind, slot }, sentence)).toBe(true);
-      expect(automaticSafe({ kind, slot: 'unclassified' }, sentence)).toBe(true);
+      const automatic = !slot.startsWith('people.');
+      expect(automaticSafe({ kind, slot }, sentence)).toBe(automatic);
+      expect(automaticSafe({ kind, slot: 'unclassified' }, sentence)).toBe(automatic);
       expect(automaticSafe({ kind, slot: 'food.drink' }, sentence)).toBe(false);
       const store = { privateKinds: new Set<typeof kind>() };
       expect(browserFactSensitive(store, { kind, sensitive, slot }, sentence)).toBeFalsy();

@@ -77,16 +77,18 @@ it('adds an everyday detail on the Add tap with no approval, the first time and 
   expect((await wallet.receipts()).map(receipt => receipt.content)).toEqual(Array(4).fill('About me: I prefer aisle seats.'));
 });
 
-it('keeps the approval window for a Private detail every time, on known and unknown accounts', async () => {
+it('requires sealed Share for a Private detail every time, on known and unknown accounts', async () => {
   await privateHealth();
   for (const [credential, site] of [[await unknownAccount(), 'chatgpt'], [await knownAccount(), 'claude']] as const) {
     const first = await add(credential, site, 'Plan a run for my asthma');
     expect(first.shown.pills).toEqual([{ index: 0, privateDetail: true }]);
-    if (first.picked.state !== 'approval_required') throw new Error(`Expected a private approval, received ${first.picked.state}`);
-    await wallet.approve(first.picked.grant_request_id, 'once', false);
-    await expect(wallet.pickBrowser({ action: 'pick', site, credential, ticket: first.shown.ticket, include: [0], mode: 'once' }))
+    expect(first.picked).toEqual({ state: 'private_required' });
+    expect(await wallet.approvals()).toEqual([]);
+    const exact = await wallet.askWordsBrowser({ action: 'ask-words', site, credential, ticket: first.shown.ticket });
+    expect(exact).toMatchObject({ state: 'words', words: [{ index: 0, text: health + '.', private: true }] });
+    await expect(wallet.pickBrowser({ action: 'pick', site, credential, ticket: first.shown.ticket, include: [0], mode: 'private' }))
       .resolves.toMatchObject({ state: 'released' });
-    await expect(add(credential, site, 'Plan a run for my asthma')).resolves.toMatchObject({ picked: { state: 'approval_required' } });
+    await expect(add(credential, site, 'Plan a run for my asthma')).resolves.toMatchObject({ picked: { state: 'private_required' } });
   }
 });
 

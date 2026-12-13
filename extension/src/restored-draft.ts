@@ -25,13 +25,6 @@ export async function dismissRestoredDraft(target: Scope, draft: string, kinds: 
   await chrome.storage.session.set({ [restoredDraftKey(target.tab)]: { salt: saved.salt, entries: entries.slice(-limit) } });
 }
 
-export async function clearRestoredDraft(target: Scope) {
-  const saved = await read(target);
-  if (!saved) return;
-  const entries = saved.entries.filter(entry => entry.scope !== scopeOf(target));
-  if (entries.length !== saved.entries.length) await chrome.storage.session.set({ [restoredDraftKey(target.tab)]: { ...saved, entries } });
-}
-
 export async function restoredOffer(target: Scope, draft: string, result: Reply) {
   if (result.state !== 'suggested' || !result.pills) return result;
   const saved = await read(target);

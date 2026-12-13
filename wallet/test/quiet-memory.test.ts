@@ -139,15 +139,10 @@ it('keeps sensitive captures private and limits review reminders to once a week'
   expect((await daemon.wallet.memoryChanges())[0]!.action).toBe('superseded');
 });
 
-// Real-site finding 32: one rule for everyday likes said in a chat. bleib asks once (an everyday Save to bleib?, no lock)
-// and saves the like as everyday; after that it keeps the next like by itself, with Undo. Private things still ask.
-it('asks once about an everyday like, saves it as everyday, then keeps the next one quietly', async () => {
+it('saves everyday likes quietly from the first sent chat, with Undo and a separate Private ask', async () => {
   const offer = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' });
   const aisle = 'I prefer aisle seats on trains.';
-  const asked = await offer(aisle);
-  expect(asked).toMatchObject({ state: 'confirm_save', kind: 'preferences', everyday: true });
-  expect(await daemon.wallet.entries()).toHaveLength(0);
-  const saved = await ipc({ action: 'propose', credential, site: 'chatgpt', note: aisle, capture: 'offer', ticket: asked.ticket });
+  const saved = await offer(aisle);
   expect(saved).toMatchObject({ state: 'saved', kind: 'preferences' });
   expect(saved).not.toHaveProperty('private');
   expect((await daemon.wallet.entries())[0]).toMatchObject({ kind: 'preferences', automaticCapture: true });
@@ -160,10 +155,26 @@ it('asks once about an everyday like, saves it as everyday, then keeps the next 
   expect(health).not.toHaveProperty('everyday');
 });
 
+it('saves and supersedes public home cities quietly, keeping history and Undo', async () => {
+  const offer = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' });
+  const berlin = await offer('Ich wohne in Berlin.');
+  expect(berlin).toMatchObject({ state: 'saved', kind: 'location' });
+  const hamburg = await offer('Ich bin gerade nach Hamburg gezogen.');
+  expect(hamburg).toMatchObject({ state: 'saved', kind: 'location' });
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: hamburg.id, title: 'Ich wohne in Hamburg.' }]);
+  expect((await daemon.wallet.memoryChanges())[0]).toMatchObject({ action: 'superseded', previous: { id: berlin.id } });
+
+  expect(await offer('Ich wohne in der Beispielstraße 12.')).toMatchObject({ state: 'confirm_save' });
+  await daemon.wallet.markPrivateKinds(['location']);
+  expect(await offer('Ich wohne in München.')).toMatchObject({ state: 'confirm_save' });
+  expect(await ipc({ action: 'undo-save', credential, site: 'chatgpt', id: hamburg.id })).toEqual({ state: 'undone' });
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: berlin.id, title: 'Ich wohne in Berlin.' }]);
+});
+
 it('asks before saving a plain family fact when People is Private', async () => {
   const parent = { action: 'propose', credential, site: 'chatgpt', note: 'My parents live in Porto.', capture: 'offer' };
   const pending = await ipc(parent);
-  expect(pending).toMatchObject({ state: 'confirm_save', kind: 'preferences', everyday: true });
+  expect(pending).toMatchObject({ state: 'confirm_save', kind: 'preferences' });
 
   await daemon.wallet.markPrivateKinds(['relationships']);
   const confirmed = await ipc({ ...parent, ticket: pending.ticket });

@@ -45,14 +45,14 @@ function frameAddress(address: string | undefined, nonce: string) {
   return url.href;
 }
 
-export function privateAskFrame(provider: string, address: string | undefined, nonce: string, gone: () => void, save?: true) {
+export function privateAskFrame(provider: string, address: string | undefined, nonce: string, gone: () => void, purpose?: 'save' | 'reconnect') {
   const card = document.createElement('div');
   // An ask at the composer like any other (positioning, Tab, Escape), drawn by bleib's frame.
   card.className = 'private-ask chat-card chat-add';
   card.dataset.ui = 'private-ask';
-  const slots = Array.from({ length: save ? 1 : askPillLimit }, (_, index) =>
+  const slots = Array.from({ length: purpose === 'reconnect' ? 0 : purpose === 'save' ? 1 : askPillLimit }, (_, index) =>
     ({ index, kind: 'private', text: '', private: true as const }));
-  const replica = (state: FrameView['state']) => privateNotice({ state, provider, save, pills: slots }, true).root;
+  const replica = (state: FrameView['state']) => privateNotice({ state, provider, save: purpose === 'save' ? true : undefined, reconnect: purpose === 'reconnect' ? true : undefined, pills: slots }, true).root;
   let stand = replica('ask');
   const frame = document.createElement('iframe');
   frame.className = 'private-ask-frame';

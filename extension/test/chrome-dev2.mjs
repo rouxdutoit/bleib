@@ -1,43 +1,38 @@
 import assert from 'node:assert/strict';
-import { expectComposerAsk } from './ay-chat.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fixturePaths } from './fixtures.mjs';
 
-export async function checkLearnedRule({ context, origin, locale, capture }) {
+export async function checkLearnedRule({ context, origin, locale, owner }) {
   const de = locale === 'de-DE';
-  const t = (en, german) => de ? german : en;
   const page = await context.newPage();
   const composer = page.getByRole('textbox', { name: 'Message' });
-  const selector = '.working-rule-ask';
-  const ask = page.locator(selector);
-  async function type(site, value) {
+  const first = de ? 'Mach es wie Apple' : 'Do it how Apple would';
+  const second = de ? 'Gestalte es im Stil von Apple' : 'Make it look like Apple would';
+  const rules = async () => {
+    const reply = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'owner', command: { action: 'memory-index' } }));
+    assert.equal(reply.state, 'owner_ok');
+    return reply.value.items.filter(item => item.kind === 'working-rules').map(item => item.title);
+  };
+  async function send(site, value) {
     await page.goto(origin + fixturePaths[site].chat + '?memoryOff=1');
     await page.bringToFront();
     await page.locator('html > div[popover]').waitFor({ state: 'attached' });
     await composer.pressSequentially(value);
+    await delay(800);
+    assert.equal(await page.locator('.working-rule-ask').count(), 0, 'typing opened a working rule ask');
+    assert.ok(!(await rules()).includes(value + '.'), 'typing saved a working rule before Send');
+    await page.locator('#provider-send').click();
+    assert.equal((await composer.innerText()).trim(), '');
   }
   try {
-    await type('chatgpt', t('Do it how Apple would', 'Mach es wie Apple'));
-    await page.waitForTimeout(800);
-    assert.equal(await ask.count(), 0);
-    await type('claude', t('Make it look like Apple would', 'Gestalte es im Stil von Apple'));
-    await ask.getByRole('heading', { name: t('You often say this. Make it a rule for all your AIs?', 'Das sagst du öfter. Soll das für alle deine KIs gelten?') }).waitFor();
-    assert.ok(await composer.evaluate(node => node === document.activeElement));
-    await expectComposerAsk(page, selector);
-    await capture(page, locale, 'dev2-working-rule', selector, 'moments');
-    await composer.press('Escape');
-    await ask.waitFor({ state: 'detached' });
-    await type('gemini', t('Always make it look like Apple would', 'Ab jetzt mach es wie Apple'));
-    await page.waitForTimeout(800);
-    assert.equal(await ask.count(), 0);
-    await type('gemini', t('From now on use human language', 'Ab jetzt schreib in menschlicher Sprache'));
-    const editing = ask.getByRole('textbox', { name: t('Suggested rule', 'Vorgeschlagene Regel') });
-    const replacement = t('Use plain words.', 'Schreib verständliche Worte.');
-    await editing.fill(replacement);
-    if (de) await editing.press('Enter');
-    else await ask.getByRole('button', { name: 'Save Rule', exact: true }).click();
-    const confirmation = page.locator('.chat-tells').filter({ hasText: replacement });
-    await confirmation.waitFor();
-    await confirmation.getByRole('button', { name: t('Undo saved rule', 'Regel rückgängig machen') }).click();
-    await confirmation.waitFor({ state: 'hidden' });
+    await send('chatgpt', first);
+    assert.ok(!(await rules()).includes(first + '.'), 'a single ordinary instruction saved a rule');
+    await send('claude', second);
+    const deadline = performance.now() + 10_000;
+    while (!(await rules()).includes(second + '.')) {
+      assert.ok(performance.now() < deadline, 'the second sent instruction did not save a rule');
+      await delay(100);
+    }
+    assert.equal(await page.locator('.working-rule-ask, .chat-tells .working-rule-ask').count(), 0);
   } finally { await page.close(); }
 }

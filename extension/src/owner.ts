@@ -21,7 +21,7 @@ import { showAlert } from './ui/dialog';
 import { pageReport, reportCopy } from './page-report';
 import { review, startOverHere } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
-import { approvalWindow, approvals, reconnectWindow } from './owner-sharing';
+import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
@@ -187,18 +187,6 @@ async function backToSettings() {
 
 function focusSettingsRow(pane: SettingsPane) {
   app.querySelector<HTMLElement>(`[data-settings-link="${pane}"]`)?.focus();
-}
-
-// Opened from a chat's Add on a Private detail, the window is only that approval.
-function approveFor() {
-  const [page, target] = location.hash.slice(1).split('/');
-  return !desktop && page === 'approve' && /^[a-f0-9-]{36}$/u.test(target ?? '') ? target : undefined;
-}
-
-// Opened from Turn On in a chat whose AI was disconnected, the window is only that confirmation.
-function reconnectFor() {
-  const [page, target] = location.hash.slice(1).split('/');
-  return !desktop && page === 'reconnect' && sites.includes(target as Site) ? target as Site : undefined;
 }
 
 // Opened from Report a Page Change (a chat, the popup or Setup Check), the window is only the report.
@@ -428,7 +416,7 @@ async function render() {
     : lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
-  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor() || reconnectFor() || reportFor()));
+  app.classList.toggle('unlock-window', Boolean(unlockFor() || reportFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
   // Report a Page Change works locked or not: it holds nothing from the vault (founder).
@@ -464,24 +452,7 @@ async function render() {
     if (result && result.state !== 'owner_ok' && !unsupported) view.report(result);
     return;
   }
-  const reconnecting = reconnectFor();
-  if (reconnecting) {
-    const panel = element('div', '', 'stack');
-    app.classList.add('lock-screen');
-    app.replaceChildren(info, flash, panel);
-    reconnectWindow(view, panel, reconnecting);
-    panel.replaceWith(...panel.childNodes);
-    return;
-  }
-  const approving = approveFor();
-  if (approving) {
-    const panel = element('div', '', 'stack');
-    app.classList.add('lock-screen');
-    app.replaceChildren(info, flash, panel);
-    await approvalWindow(view, panel, approving, vault);
-    panel.replaceWith(...panel.childNodes);
-    return;
-  }
+
   // Right after creation, Setup Assistant's last page brings memories in before the wallet opens (founder decision 10).
   if (!desktop && vault && sessionStorage.getItem(firstImportKey)) {
     const panel = setupPanel();

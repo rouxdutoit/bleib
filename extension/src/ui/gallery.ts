@@ -647,14 +647,14 @@ function tellState() {
   return spec(tells.region, measure(() => card, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')));
 }
 
-function privateAskState(save?: true) {
+function privateAskState(purpose?: 'save' | 'reconnect') {
   const health = { index: 0, kind: 'health', category: 'health', private: true as const,
     text: text('My dentist visit moved to Friday.', 'Mein Zahnarzttermin wurde verschoben.') };
   const privateDetail = { index: 1, kind: 'private', private: true as const,
     text: text('My appointment starts at nine.', 'Mein Termin beginnt um neun.') };
   const food = { index: 2, kind: 'preferences', text: text('I like spicy food.', 'Ich esse gern scharf.') };
-  const { root, removes, share } = privateNotice({ state: 'ask', provider: 'Claude', save,
-    pills: save ? [health] : [health, privateDetail, food] });
+  const { root, removes, share } = privateNotice({ state: 'ask', provider: 'Claude', save: purpose === 'save' ? true : undefined, reconnect: purpose === 'reconnect' ? true : undefined,
+    pills: purpose === 'reconnect' ? [] : purpose === 'save' ? [health] : [health, privateDetail, food] });
   root.classList.add('chat-card-sample');
   for (const [index, remove] of removes) remove.addEventListener('click', () => {
     remove.closest('li')?.remove();
@@ -839,7 +839,7 @@ group('settings-lists', text('Exceptions, checks and lock', 'Ausnahmen, Prüfung
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
-group('tells', text('Tells', 'Hinweise'), tellState(), privateAskState(), privateAskState(true));
+group('tells', text('Tells', 'Hinweise'), tellState(), privateAskState(), privateAskState('save'), privateAskState('reconnect'));
 group('setup', text('Setup assistant', 'Einrichtungsassistent'), setupState());
 group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 group('states', text('States', 'Zustände'), stateGrid()).classList.add('gallery-wide');

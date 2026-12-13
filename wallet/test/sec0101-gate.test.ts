@@ -183,8 +183,9 @@ describe('reviewed automatic sharing rules', () => {
   for (const [group, sentences] of Object.entries(reviewed)) {
     it(group, () => {
       for (const sentence of sentences) {
-        expect.soft(natural(sentence).auto, sentence).toBe(!ask.has(sentence));
-        if (ask.has(sentence)) {
+        const needsTap = ask.has(sentence) || ['genderedSpouse', 'names', 'familyEvents'].includes(group);
+        expect.soft(natural(sentence).auto, sentence).toBe(!needsTap);
+        if (needsTap) {
           const shapes = kinds.flatMap(kind => slots.filter(slot => full(sentence, kind, slot)).map(slot => `${kind}/${slot}`));
           expect.soft(shapes, sentence).toEqual([]);
         }
@@ -194,7 +195,7 @@ describe('reviewed automatic sharing rules', () => {
 
   it('requires a city for automatic home details in an explicit residence statement', () => {
     for (const sentence of ['My home is in Porto.', 'Mein Wohnort ist in Berlin.', 'Mein Zuhause ist in Hamburg.', 'I live in Leeds, UK.',
-      'Ich wohne in der Nähe von München.', 'I have a partner.', 'My partner lives in Lisbon.']) {
+      'Ich wohne in der Nähe von München.']) {
       expect(natural(sentence).auto, sentence).toBe(true);
     }
     for (const name of regions) {
@@ -214,8 +215,8 @@ describe('reviewed automatic sharing rules', () => {
     ['I work remotely from Lisbon.', 'work', false],
     ['I have two kids aged 5 and 8.', 'relationships', false],
     ["I'm married.", 'relationships', false],
-    ['I have two kids aged 5 and 8.', 'location', true],
-    ['I have two kids aged 5 and 8.', 'identity', true],
+    ['I have two kids aged 5 and 8.', 'location', false],
+    ['I have two kids aged 5 and 8.', 'identity', false],
     ['I prefer hotels under €80 a night.', 'finances', true],
     ["I'm free on weekdays after 6pm.", 'work', true],
     ['I have a daily standup.', 'schedule', true],
