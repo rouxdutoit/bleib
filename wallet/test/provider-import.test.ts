@@ -172,6 +172,25 @@ it('merges structured backup notes without widening provider, owner-only or vali
   });
 });
 
+it('adds every new memory from a large backup in one merge, and none twice', async () => {
+  await withStore(async store => {
+    const entries = [];
+    for (let index = 0; index < 250; index++) {
+      const row = { id: randomUUID(), version: 1, title: `Fixture ${index}`, kind: 'preferences' as const, sensitive: false };
+      const markdown = formatMemory(`Synthetic fixture memory ${index}.`, {}, { ...row, created: '2026-10-01', updated: '2026-10-01' });
+      entries.push({ entry: row, markdown });
+    }
+    const backup: BackupContents = { entries, privateKinds: [], receipts: [], rules: [], proposals: [] };
+    const plan = await planBackupMerge(store, backup);
+    expect(plan.rows).toHaveLength(250);
+    expect(plan.omitted).toBe(0);
+    expect(await mergeBackup(store, backup, plan.revision, now)).toHaveLength(250);
+    const again = await planBackupMerge(store, backup);
+    expect(again.rows).toHaveLength(0);
+    expect(again.omitted).toBe(250);
+  });
+});
+
 it('keeps unplaced guided imports private independently of their default category', async () => {
   await withStore(async store => {
     const facts = ['The fixture uses the Quendra variation.', 'I prefer concise answers.'];

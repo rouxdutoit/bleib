@@ -2779,7 +2779,8 @@ export class WalletCore {
   previewBackupMerge(contents: BackupContents) {
     return this.owner(async store => {
       const { rows, revision, omitted } = await planBackupMerge(store, contents);
-      return { revision, omitted, titles: rows.map(({ entry }) => entry.title) };
+      // The sheet lists the first 200 titles; every new memory is added.
+      return { revision, omitted, count: rows.length, titles: rows.slice(0, 200).map(({ entry }) => entry.title) };
     });
   }
 

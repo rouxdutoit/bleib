@@ -40,11 +40,13 @@ function restoreSheet(view: OwnerView) {
       const reply = backup && text ? await ownerMessage({ action: 'vault-backup-read', backup, kit: text }) : { state: text ? 'backup_format' : 'recovery_kit_format' };
       open.disabled = false;
       if (!shell.open || !view.report(reply, output)) return;
-      const { titles, omitted, revision } = reply.value as { titles: string[]; omitted: number; revision: string };
+      const { titles, omitted, revision, count = titles.length } = reply.value as { titles: string[]; omitted: number; revision: string; count?: number };
       const footer = shell.querySelector('.sheet-actions');
       const cancel = footer?.querySelector('button');
-      const skipped = omitted ? element('p', t(`${omitted} backup entries will be skipped.`,
-        `${omitted} Einträge aus der Sicherung werden übersprungen.`)) : undefined;
+      // Entries already in this bleib, and older versions of a memory, aren't added twice.
+      const skipped = omitted ? element('p', omitted === 1
+        ? t('One entry is already in your bleib.', 'Ein Eintrag ist schon in deinem bleib.')
+        : t(`${omitted} entries are already in your bleib.`, `${omitted} Einträge sind schon in deinem bleib.`)) : undefined;
       if (!titles.length) {
         shell.close();
         view.banner(t('This backup has no memories to add.', 'Diese Sicherung enthält keine Erinnerungen zum Hinzufügen.'),
@@ -53,6 +55,7 @@ function restoreSheet(view: OwnerView) {
       }
       const list = element('ul', '');
       for (const title of titles) list.append(element('li', title));
+      if (count > titles.length) list.append(element('li', t(`and ${count - titles.length} more`, `und ${count - titles.length} weitere`), 'secondary'));
       let saving = false;
       shell.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
       const save = button(t('Add Memories', 'Erinnerungen hinzufügen'), async () => {
