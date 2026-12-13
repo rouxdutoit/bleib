@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; }
+body { margin: 0; display: grid; place-items: center; min-height: 100dvh; }
+svg { padding: 18px; border-radius: 14px; background: white; color: black; }
+@media (prefers-color-scheme: dark) {
+  svg { background: #191919; color: white; }
+}
