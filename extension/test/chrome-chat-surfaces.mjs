@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chatPage, session } from './chrome-loop5.mjs';
+import { invokeAddDetails } from './chrome-session.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { askFrame, pressFrameButton } from './private-ask-helpers.mjs';
 
@@ -18,9 +19,6 @@ for (const locale of ['en-US', 'de-DE']) {
   const de = locale.startsWith('de');
   const s = await session(build, { locale });
   try {
-    await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', sensitive: false });
-    await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false });
-    await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true });
     const check = async (mode, task, name, privateAsk = false) => {
       await s.owner.evaluate(mode => chrome.storage.local.set({ chatFeedback: mode }), mode);
       const { page, editor, find, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=' + name);
@@ -63,6 +61,26 @@ for (const locale of ['en-US', 'de-DE']) {
       await page.close();
     }
     await giveChatAccess(s.owner);
+    if (!before) {
+      const { page, editor, find, click } = await chatPage(s.context, 'https://chatgpt.com/?j39=empty');
+      try {
+        await editor.focus();
+        const tabs = s.context.pages().length;
+        await invokeAddDetails(s.owner, page);
+        const search = de ? 'In deinem bleib suchen …' : 'Search Your bleib…';
+        await page.waitForTimeout(300);
+        assert.equal(s.context.pages().length, tabs, 'an empty picker opened a Fill tab');
+        assert.ok(await find('StaticText', de ? 'Nichts passt' : 'Nothing fits'), 'the empty menu has no status');
+        assert.ok(await find('menuitem', search), 'the empty menu has no Search');
+        if (output) await page.screenshot({ path: resolve(output, `empty-menu-${locale}.png`) });
+        await click('menuitem', search);
+        await page.waitForTimeout(200);
+        assert.ok(await find('dialog', de ? 'In deinem bleib suchen' : 'Search Your bleib'));
+      } finally { await page.close(); }
+    }
+    await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', sensitive: false });
+    await s.call({ action: 'new-memory', body: 'I am training for a 10k run.', kind: 'activities', sensitive: false });
+    await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true });
     for (const mode of ['quiet', 'logo', 'full']) {
       await check(mode, 'What should I cook tonight?', 'add-' + mode);
       await check(mode, 'Plan a hike for this weekend.', 'private-' + mode, true);
@@ -106,33 +124,17 @@ for (const locale of ['en-US', 'de-DE']) {
       };
       const restarted = async () => assert.equal(await background().evaluate(() => globalThis.bleibIdleProbe), undefined,
         `${locale} the worker that held the Undo ticket did not stop`);
-      // bleib's card is in a closed shadow root: the approval line is read through the protocol, as the geometry checks do.
-      const approvalLines = async cdp => {
-        const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
-        const roots = [];
-        const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
-        walk(root);
-        const lines = [];
-        for (const shadow of roots) {
-          const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
-          const { result } = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true,
-            functionDeclaration: 'function () { return [...this.querySelectorAll(".chat-ask-sub")].filter(node => node.checkVisibility())' +
-              '.map(node => { const range = document.createRange(); range.selectNodeContents(node); const text = range.getBoundingClientRect();' +
-              ' const actions = node.closest(".chat-ask-head")?.querySelector(".chat-ask-actions")?.getBoundingClientRect();' +
-              ' const clear = !actions || !actions.width || text.right <= actions.left || text.left >= actions.right || text.bottom <= actions.top || text.top >= actions.bottom;' +
-              ' return { text: node.textContent, fits: node.scrollWidth <= node.clientWidth + 0.5, clear }; }); }' });
-          lines.push(...result.value ?? []);
+      const quietShot = async (page, name, check) => {
+        if (!output && !check) return;
+        for (const width of [360, 1280, 1440]) {
+          await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
+          for (const colorScheme of ['light', 'dark']) {
+            await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            if (check) await check(width);
+            if (output) await page.screenshot({ path: resolve(output, `${name}-${locale}-${colorScheme}-${width}.png`) });
+          }
         }
-        return lines;
-      };
-      // The consent words sit in the ask's visible approval line, whole at 360 px in either language (J39 review).
-      const expectApproval = async (page, cdp, text, label) => {
-        await page.setViewportSize({ width: 360, height: 800 });
-        const lines = await until(() => approvalLines(cdp), found => found.some(line => line.text === text), `${label} approval line`);
-        assert.ok(lines.find(line => line.text === text).fits, `${locale} ${label}: “${text}” is cut off at 360 px`);
-        assert.ok(lines.find(line => line.text === text).clear, `${locale} ${label}: “${text}” runs under the ask’s buttons at 360 px`);
-        if (output) await page.screenshot({ path: resolve(output, `approval-${label}-${locale}-360.png`) });
-        await page.setViewportSize({ width: 1280, height: 800 });
       };
       const popupUndo = async (text, restart) => {
         if (restart) await stopWorker();
@@ -163,6 +165,7 @@ for (const locale of ['en-US', 'de-DE']) {
             await frame.locator('.private-notice').waitFor({ state: 'detached' }).catch(() => undefined);
           }
           await until(() => s.titles(), titles => titles.includes(note), `${note} did not save`);
+          if (!sensitive) await quietShot(page, 'ordinary-preference-saved');
           assert.ok(!(await nodes()).some(node => node.role?.value === 'heading' &&
             /Saved\. It’s yours now|Gespeichert\. Jetzt gehört es dir/u.test(node.name?.value ?? '')));
         } finally { await page.close(); }
@@ -170,36 +173,74 @@ for (const locale of ['en-US', 'de-DE']) {
         await popupUndo(note, true);
         assert.ok(!(await s.titles()).includes(note));
       };
-      await exerciseSave(say('I prefer green tea.', 'Ich mag grünen Tee.'), false);
+      await exerciseSave(say('I love anchovies.', 'Ich liebe Kapern.'), false);
       await exerciseSave(say('I have diabetes.', 'Ich habe Diabetes.'), true);
 
-      // A working rule said in the chat: its approval line says where it applies, and the popup's Undo takes it back
-      // after the worker restarted.
+      // A rule is learnt only from a confirmed Send. Its scoped Undo survives a worker restart.
       {
-        const { page, editor, click, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=rule');
-        // English "plain language" reads as a fact to detect.ts (candidateFact), which waits for Send instead.
+        const { page, editor, nodes } = await chatPage(s.context, 'https://chatgpt.com/?j39=rule');
         const rule = say('Always keep answers short', 'Immer in einfacher Sprache antworten');
         try {
           await editor.pressSequentially(rule);
-          await expectApproval(page, cdp, say('For all your AIs and tools', 'Für alle deine KIs und Programme'), 'working-rule');
-          await click('button', say('Save', 'Speichern'));
-          await until(() => s.titles(), titles => titles.includes(rule + '.'), 'the working rule did not save');
+          await delay(800);
+          assert.ok(!(await s.titles()).includes(rule + '.'), 'typing alone saved a rule');
+          assert.ok(!(await nodes()).some(node => /Keep a working rule|Arbeitsregel merken/u.test(node.name?.value ?? '')));
+          await quietShot(page, 'working-rule-draft');
+          await page.getByRole('button', { name: 'Send', exact: true }).click();
+          await until(() => s.titles(), titles => titles.includes(rule + '.'), 'the sent working rule did not save');
         } finally { await page.close(); }
         await popupUndo(rule + '.', true);
         assert.ok(!(await s.titles()).includes(rule + '.'), `${locale} the undone working rule is still kept`);
       }
 
-      // Update names the memory it replaces in the approval line.
+      // A sent move quietly supersedes the old public home and Undo in bleib brings it back.
       {
         const home = say('I live in Berlin.', 'Ich wohne in Berlin.');
+        const replacement = say('I live in Hamburg.', 'Ich wohne in Hamburg.');
         await s.call({ action: 'new-memory', body: home, sensitive: false });
-        const { page, editor, find, click, cdp } = await chatPage(s.context, 'https://chatgpt.com/?j39=update');
+        const { page, editor, find } = await chatPage(s.context, 'https://chatgpt.com/?j39=update');
         try {
           await editor.pressSequentially(say('I just moved to Hamburg.', 'Ich bin gerade nach Hamburg gezogen.'));
           await page.getByRole('button', { name: 'Send', exact: true }).click();
-          await until(() => find('button', say('Update', 'Aktualisieren')), Boolean, 'Update ask');
-          await expectApproval(page, cdp, say('Replaces Berlin', 'Ersetzt Berlin'), 'update');
-          await click('button', say('Not Now', 'Nicht jetzt'));
+          await until(() => s.titles(), titles => titles.includes(replacement) && !titles.includes(home), 'quiet home update');
+          assert.equal(await find('button', say('Update', 'Aktualisieren')), undefined);
+          await quietShot(page, 'city-saved');
+        } finally { await page.close(); }
+        await popupUndo(replacement, true);
+        assert.ok((await s.titles()).includes(home), 'Undo did not restore the old home');
+      }
+
+      // A script-restored draft stays quiet through focus and reload. The shortcut requests an everyday preview.
+      {
+        const { page, editor, find } = await chatPage(s.context, 'https://chatgpt.com/?j39=restored');
+        try {
+          const task = say('Plan a vegetarian dinner.', 'Plane ein vegetarisches Abendessen.');
+          await editor.evaluate((node, text) => { node.textContent = text; }, task);
+          await editor.focus();
+          await delay(850);
+          const add = say('Add', 'Hinzufügen');
+          assert.equal(await find('button', add), undefined);
+          assert.equal(await editor.innerText(), task);
+          await quietShot(page, 'restored-draft');
+          await invokeAddDetails(s.owner, page);
+          await until(() => find('button', add), Boolean, 'explicit shortcut did not show an everyday preview');
+          assert.equal(await editor.innerText(), task, 'shortcut without typed provenance inserted context');
+        } finally { await page.close(); }
+      }
+
+      // The guard ignores contact and bank details. It still intervenes for an API key in the same editor.
+      {
+        const { page, editor, find } = await chatPage(s.context, 'https://chatgpt.com/?j39=credentials');
+        try {
+          await editor.pressSequentially('fixture@demo.example.com, +1 202 555 0100, 123 Example Street, Boston, MA 02108, DE89370400440532013000');
+          await delay(800);
+          const replace = say('Replace with Placeholder', 'Durch Platzhalter ersetzen');
+          assert.equal(await find('button', replace), undefined);
+          await quietShot(page, 'ordinary-contact-draft');
+          await editor.press('End');
+          await editor.pressSequentially(' ghp_0123456789abcdefghijklmnopqrstuvwxyz');
+          await until(() => find('button', replace), Boolean, 'API key did not warn');
+          await quietShot(page, 'credential-warning');
         } finally { await page.close(); }
       }
 
@@ -248,6 +289,31 @@ for (const locale of ['en-US', 'de-DE']) {
           await page.close();
           await s.owner.evaluate(() => chrome.action.setBadgeText({ text: '' }));
         }
+      }
+
+      // The requested reconnect uses one trusted action in its own frame at every release size.
+      {
+        const { value: { agents } } = await s.call({ action: 'grants' });
+        const ai = agents.find(agent => agent.browserSite === 'chatgpt' && !agent.disconnected);
+        assert.ok(ai, 'the fixture has no ChatGPT account');
+        assert.equal((await s.call({ action: 'revoke', target: ai.id })).state, 'owner_ok');
+        const { page, editor } = await chatPage(s.context, 'https://chatgpt.com/?j39=turn-on');
+        try {
+          const tabs = s.context.pages().length;
+          await editor.focus();
+          await invokeAddDetails(s.owner, page);
+          const frame = await askFrame(page);
+          const turnOn = say('Turn On', 'Einschalten');
+          await frame.getByRole('button', { name: turnOn, exact: true }).waitFor();
+          const embedded = await frame.frameElement();
+          await quietShot(page, 'turn-on-frame', width =>
+            until(() => embedded.evaluate(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true })),
+              Boolean, 'Turn On frame fits at ' + width + ' px', 3000));
+          await pressFrameButton(page, turnOn, { settle: 800 });
+          await until(async () => s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'disconnected-sites' })),
+            result => !result.value.includes('chatgpt'), 'the sealed Turn On restores the account');
+          assert.equal(s.context.pages().length, tabs, 'the sealed Turn On opened another window');
+        } finally { await page.close(); }
       }
 
       // Locking ends the session Recently Saved's references belong to, so they go with it (J39 review).

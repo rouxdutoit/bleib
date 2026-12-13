@@ -5,7 +5,7 @@ import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
 import { appConnectionsKey } from './mcp-command';
 import { McpBridge } from './mcp-bridge';
-import { clearRestoredDraft, dismissRestoredDraft, restoredDraftKey, restoredOffer } from './restored-draft';
+import { dismissRestoredDraft, restoredDraftKey, restoredOffer } from './restored-draft';
 import { draftExceptions } from './draft-exceptions';
 import { learningDraftLimit } from '../../wallet/src/rule-learning';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
@@ -53,7 +53,7 @@ const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
 type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
-type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string[]; approval?: string; privateSave?: string; receipt?: true; defaultAutomatic?: true };
+type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string[]; privateSave?: string; receipt?: true; defaultAutomatic?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
 const composerReleases = new ComposerReleases();
@@ -198,45 +198,6 @@ async function returnAfterUnlock() {
   void chrome.tabs.sendMessage(tab.id, { action: 'vault-unlocked' }, { frameId: 0 }).catch(() => {});
 }
 
-// Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
-const approvalReturnKey = 'approvalReturn';
-type Waiting = { tab: number; id: string };
-// `queue`: requests from other chats that came while this window was open. They wait their turn instead of replacing it,
-// so no chat is left waiting with no window.
-type ApprovalReturn = Waiting & { window?: number; queue?: Waiting[] };
-// A Private detail is approved in place: Add opens a small window, centred on the chat, with the
-// exact text and the device's own verification (the passkey starts at once), and it closes back to the chat.
-const approveWindow = { width: 440, height: 460 };
-async function approveFromChat(target: Target, id: string) {
-  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
-  const open = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
-  if (open && open.id !== undefined && saved) {
-    if (saved.id !== id) {
-      const queue = [...(saved.queue ?? []).filter(item => item.id !== id), { tab: target.tab, id }];
-      await memoryStorage.set({ [approvalReturnKey]: { ...saved, queue } satisfies ApprovalReturn });
-    }
-    await chrome.windows.update(open.id, { focused: true });
-    return reply('opened');
-  }
-  await openApproval({ tab: target.tab, id }, saved?.queue?.filter(item => item.id !== id) ?? [], false);
-  return reply('opened');
-}
-
-// A window that opens after another was decided starts nothing by itself: the person sees whose request it is first.
-async function openApproval(next: Waiting, queue: Waiting[], waited: boolean) {
-  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#approve/${next.id}${waited ? '/next' : ''}`), type: 'popup',
-    ...await centredOnChat(next.tab, approveWindow) });
-  await memoryStorage.set({ [approvalReturnKey]: { ...next, window: created?.id, queue } satisfies ApprovalReturn });
-}
-
-// The next request still waiting, once the window before it is gone.
-async function nextApproval(queue: Waiting[]) {
-  const wallet = await vault.ready();
-  const pending = wallet ? new Set((await wallet.approvals()).map(item => item.id)) : new Set<string>();
-  const [next, ...rest] = queue.filter(item => pending.has(item.id));
-  if (next) await openApproval(next, rest, true);
-}
-
 // Report a Page Change opens bleib's own small window (founder): what happened, the details, Copy. It never
 // fails and sends nothing anywhere.
 const reportWindow = { width: 460, height: 560 };
@@ -264,68 +225,6 @@ async function switchOffFromOwner(site: Site, windowId?: number) {
     ...(previous?.document ? { previousDocument: previous.document } : {}) } });
   await chrome.tabs.update(tab, { url, active: true });
   return reply('opened');
-}
-
-async function returnAfterApproval(id: unknown, choice: unknown) {
-  if (typeof id !== 'string') return;
-  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
-  const returning = saved?.id === id ? saved.tab : undefined;
-  if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
-  if (returning !== undefined && saved?.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
-  // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
-  const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
-  if (returning !== undefined) waiting.add(returning);
-  for (const tabId of waiting) {
-    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-    if (!tab?.id) continue;
-    if (tab.id === returning) {
-      await chrome.tabs.update(tab.id, { active: true });
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    }
-    void chrome.tabs.sendMessage(tab.id, { action: 'approval-decided', id, allowed: choice !== 'no' }, { frameId: 0 }).catch(() => {});
-  }
-  if (returning !== undefined && saved?.queue?.length) await nextApproval(saved.queue);
-  else if (saved && returning === undefined && saved.queue?.some(item => item.id === id)) {
-    await memoryStorage.set({ [approvalReturnKey]: { ...saved, queue: saved.queue.filter(item => item.id !== id) } satisfies ApprovalReturn });
-  }
-}
-
-// Turn On in a chat is confirmed in bleib's own small window: the page can't undo a Disconnect
-// by itself, so the chat only asks, and the window (an extension page) reconnects this tab's own account.
-const reconnectReturnKey = 'reconnectReturn';
-type ReconnectReturn = { tab: number; site: Site; recipient?: string; container?: string; window?: number };
-const reconnectWindow = { width: 400, height: 300 };
-async function reconnectFromChat(target: Target) {
-  const saved = (await memoryStorage.get(reconnectReturnKey))[reconnectReturnKey] as ReconnectReturn | undefined;
-  const open = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
-  const next = { tab: target.tab, site: target.site, recipient: target.recipient, container: target.container };
-  if (open && open.id !== undefined && saved?.site === target.site) {
-    await memoryStorage.set({ [reconnectReturnKey]: { ...next, window: open.id } satisfies ReconnectReturn });
-    await chrome.windows.update(open.id, { focused: true });
-    return reply('opened');
-  }
-  if (open && open.id !== undefined) await chrome.windows.remove(open.id).catch(() => {});
-  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#reconnect/${target.site}`), type: 'popup',
-    ...await centredOnChat(target.tab, reconnectWindow) });
-  await memoryStorage.set({ [reconnectReturnKey]: { ...next, window: created?.id } satisfies ReconnectReturn });
-  return reply('opened');
-}
-
-async function confirmReconnect(site: unknown) {
-  const saved = (await memoryStorage.get(reconnectReturnKey))[reconnectReturnKey] as ReconnectReturn | undefined;
-  if (!saved || saved.site !== site) return reply('changed');
-  const result = await vault.reconnect(saved.site, saved.recipient, saved.container);
-  if (result.state === 'locked') return reply('locked');
-  await memoryStorage.remove(reconnectReturnKey);
-  await pushStatuses(true);
-  if (saved.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
-  const tab = await chrome.tabs.get(saved.tab).catch(() => undefined);
-  if (tab?.id !== undefined) {
-    await chrome.tabs.update(tab.id, { active: true });
-    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    void chrome.tabs.sendMessage(tab.id, { action: 'site-reconnected' }, { frameId: 0 }).catch(() => {});
-  }
-  return reply('updated');
 }
 
 async function lockNow() {
@@ -437,6 +336,16 @@ const privateAsk = privateAsks({
     const result = await walletRequest({ action: 'ask-words', ticket }, target as Target) as Reply & { words?: AskWords };
     return result.state === 'words' ? result.words : undefined;
   },
+  reconnect: target => serialize(async () => {
+    const { site, recipient, container, tab, href } = target as Target;
+    if (await providerTextAccess(site) !== 'allowed' || (await chrome.tabs.get(tab).catch(() => undefined))?.url !== href ||
+        quietOnSite(await loadAskPreferences(), site) || !await vault.disconnected(site, recipient, container)) {
+      return reply('changed');
+    }
+    const result = await vault.reconnect(site, recipient, container);
+    if (result.state === 'reconnected') void pushStatuses(true);
+    return result;
+  }),
   release: (target, ticket, include, draft) => serialize(() => choice({ ticket, include, mode: 'private', draft }, target as Target)),
   async tell(target, action, fields = {}) {
     const { href, document, recipient, documentId } = target;
@@ -463,7 +372,6 @@ async function choice(message: Record<string, unknown>, target: Target) {
       !matchesOfferedDraft(item, draft) || !await activeChat(target, 'chat-check', checkDraft))) return reply('changed');
   const generation = releaseGeneration;
   const result = await walletRequest({ action: 'pick', ticket: message.ticket, include, mode }, target);
-  if (result.grant_request_id) item.approval = result.grant_request_id;
   if (result.state !== 'released') return result;
   if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', checkDraft, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
   if (result.undo) remember(result.undo, target);
@@ -512,7 +420,7 @@ function resumeChatSaves() {
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it.
 const recentSaves = recentChatSaves(memoryStorage);
-const afterSend = new Set(['capture', 'undo-save', 'composer-sent', 'restored-draft-clear']);
+const afterSend = new Set(['capture', 'undo-save', 'composer-sent', 'working-rule-observe']);
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
   const target = scope(message, sender, url);
@@ -553,7 +461,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (result.ticket) {
         remember(result.ticket, target);
         const item = scopedTicket(result.ticket, target);
-        if (item && result.state === 'confirm_save' && !result.everyday && !result.replaces) item.privateSave = sha256(message.note);
+        if (item && result.state === 'confirm_save') item.privateSave = sha256(message.note);
       }
       if (result.id) remember(result.id, target);
       if (result.undo) remember(result.undo, target);
@@ -570,28 +478,27 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
           scopedTicket(ticket, { ...target, href: sentHref })?.privateSave !== sha256(note) ||
           await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('stale');
       return privateAsk.mount(target, ticket, '', providers[site].name,
-        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], message.rtl === true, message.nonce, true);
+        [{ index: 0, text: note, kind: typeof kind === 'string' ? kind : 'private', private: true }], message.rtl === true, message.nonce, 'save');
     }
     case 'working-rule-observe': {
-      if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
-      if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit ||
-          !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
+      if (!sent || await providerTextAccess(site) !== 'allowed' || quietOnSite(await loadAskPreferences(), site) ||
+          await accountOff(target)(site)) return reply('quiet');
+      if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit) return reply('changed');
       const { pathname } = new URL(href);
       const fresh = ['/', '/new', '/new/', '/app', '/app/'].includes(pathname);
       const session = JSON.stringify([site, target.container, target.recipient, pathname, fresh ? target.document : undefined]);
-      const value = await (await vault.ready())?.observeBrowserRule(message.draft, session, targetKey(target));
-      return value ? { state: 'suggested', value } : reply('quiet');
-    }
-    case 'working-rule-choice': {
-      if (!await activeChat(target, 'chat-check')) return reply('changed');
-      const result = await ruleChoice(message, targetKey(target));
+      const wallet = await vault.ready();
+      const scope = targetKey(target);
+      const offer = await wallet?.observeBrowserRule(message.draft, session, scope);
+      if (!offer) return reply('quiet');
+      const result = await ruleChoice({ ticket: offer.ticket, mode: 'save', text: offer.text }, scope);
       const id = (result.value as { id?: string } | undefined)?.id;
       const generation = vault.sessionGeneration();
-      if (result.state === 'saved' && id && generation && typeof message.ticket === 'string') {
-        await recentSaves.add(id, message.ticket, target, generation, targetKey(target)).catch(() => {});
+      if (result.state === 'saved' && id && generation) {
+        await recentSaves.add(id, offer.ticket, target, generation, scope).catch(() => {});
         void tellBadge(sender).catch(() => {});
       }
-      return result;
+      return reply(result.state);
     }
     case 'undo-save':
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
@@ -605,10 +512,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await dismissRestoredDraft(target, draft, kinds as string[]);
       return reply('updated');
     }
-    case 'restored-draft-clear':
-      if (await providerTextAccess(site) !== 'allowed' || !await vault.ready()) return reply('quiet');
-      await clearRestoredDraft(target);
-      return reply('updated');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
       const preferences = await loadAskPreferences();
@@ -616,6 +519,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
       if (!check) return reply('changed');
       const restored = message.restored === true;
+      if (restored && message.manual !== true) return reply('quiet');
       const defaultAutomatic = !preferences.askBeforeAdding && message.manual !== true;
       const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
         ...(defaultAutomatic && { defaultAutomatic: true }),
@@ -664,11 +568,12 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await recordSignIn(site, href, message.account === true, message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
-    // "bleib is off for ChatGPT · Turn On" asks bleib's window to reconnect this tab's own account;
-    // the chat itself never can.
+    // Only the paired extension surface can reconnect this tab's account. This request prepares that surface.
     case 'reconnect-site': {
       const status = (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status;
-      return status === 'disconnected' ? reconnectFromChat(target) : { state: 'ready', value: status };
+      return status === 'disconnected'
+        ? privateAsk.mount(target, '', '', providers[site].name, [], message.rtl === true, message.nonce, 'reconnect')
+        : reply('changed');
     }
     case 'page-report': return openReport([site], message.step, target.tab);
     case 'share-hint': {
@@ -719,12 +624,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (!id || !wallet) return reply('changed');
       await wallet.acknowledgeBrowserWrite(id, () => generation === releaseGeneration && vault.activeNow());
       return reply('ready');
-    }
-    case 'approval': {
-      if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
-        return reply('invalid');
-      }
-      return approveFromChat(target, message.id);
     }
     case 'wallet': return openWallet();
     case 'open-place': return openPlace(message.place);
@@ -947,7 +846,6 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return handleTour(message, sender, ownerTab, panel, vault);
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
-  if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
   if (ownerTab && message.action === 'memory-switch-off' && sites.includes(message.site as Site)) return switchOffFromOwner(message.site as Site, sender.tab?.windowId);
   if ((ownerTab || panel && !options) && message.action === 'open-report') return openReport(message.sites, 'chat');
   if ((panel || ownerTab) && message.action === 'provider-resume' && sites.includes(message.site as Site)) {
@@ -1037,9 +935,6 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     if (result.state === 'owner_ok' && message.action === 'owner' &&
         ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
     if (result.state === 'owner_ok' && message.action === 'owner' && ['revoke', 'reconnect'].includes(command?.action ?? '')) await pushStatuses(true);
-    if (result.state === 'owner_ok' && message.action === 'owner' && command?.action === 'approve') {
-      await returnAfterApproval(command.id, command.choice).catch(() => {});
-    }
     if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
       'delete', 'delete-many', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
       await mcp.syncRules().catch(() => {});
@@ -1346,13 +1241,7 @@ chrome.windows.onRemoved.addListener(id => {
   void memoryStorage.get(unlockReturnKey).then(async stored => {
     if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);
   }).catch(() => {});
-  // An approval window closed without a decision hands over to the next request waiting.
-  void serialize(async () => {
-    const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
-    if (saved?.window !== id) return;
-    await memoryStorage.remove(approvalReturnKey);
-    if (saved.queue?.length) await nextApproval(saved.queue);
-  }).catch(() => {});
+
 });
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });

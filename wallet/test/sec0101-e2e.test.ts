@@ -49,7 +49,7 @@ async function suggested(credential: string, site: 'chatgpt' | 'claude', request
   return result;
 }
 
-it('adds everyday details on first contact with a verified account', async () => {
+it('adds a public city on first contact and offers family details for a tap', async () => {
   await keep('I live in Porto.', 'I have two kids aged 5 and 8.', 'My parents live in Vienna.');
   const credential = await session('chatgpt', account);
   const weekend = await suggested(credential, 'chatgpt', 'Plan my weekend');
@@ -57,7 +57,9 @@ it('adds everyday details on first contact with a verified account', async () =>
   expect(weekend.automaticIndices).toEqual([0]);
   const gift = await suggested(credential, 'chatgpt', 'Gift ideas for my parents');
   expect(gift.pills).toMatchObject([{ detail: 'My parents live in Vienna' }]);
-  expect(gift.automaticIndices).toEqual([0]);
+  expect(gift.automaticIndices).toEqual([]);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'chatgpt', credential, ticket: gift.ticket,
+    include: [0], mode: 'once' })).resolves.toMatchObject({ state: 'released', content: 'About me: My parents live in Vienna.' });
   await expect(wallet.pickBrowser({ action: 'pick', site: 'chatgpt', credential, ticket: weekend.ticket,
     include: weekend.automaticIndices, mode: 'automatic' })).resolves.toMatchObject({ state: 'released', content: 'About me: I live in Porto.' });
 });
@@ -85,7 +87,7 @@ it('binds each suggestion to its recipient and keeps Private details behind Shar
   for (const [site, recipient] of [['chatgpt', otherAccount], ['claude', claude]] as const) {
     await expect(wallet.pickBrowser({ ...pick, site, credential: recipient })).resolves.toEqual({ state: 'stale' });
   }
-  for (const [mode, state] of [['automatic', 'stale'], ['once', 'approval_required'], ['add', 'approval_required']] as const) {
+  for (const [mode, state] of [['automatic', 'stale'], ['once', 'private_required'], ['add', 'private_required']] as const) {
     const offer = await suggested(credential, 'chatgpt', request);
     const detail = offer.pills.find(pill => 'privateDetail' in pill);
     expect(detail).toBeDefined();
@@ -105,10 +107,10 @@ it.each([
   expect(entry).toMatchObject({ slot, sensitive: false });
   const credential = await session('chatgpt', account);
   const before = await suggested(credential, 'chatgpt', request);
-  expect(before.automaticIndices).toEqual([0]);
+  expect(before.automaticIndices).toEqual(slot.startsWith('people.') ? [] : [0]);
   await wallet.markPrivateKinds([category], () => true);
   await expect(wallet.pickBrowser({ action: 'pick', site: 'chatgpt', credential, ticket: before.ticket,
-    include: before.automaticIndices, mode: 'automatic' })).resolves.toEqual({ state: 'stale' });
+    include: [0], mode: 'automatic' })).resolves.toEqual({ state: 'stale' });
   const after = await suggested(credential, 'chatgpt', request);
   expect(after.automaticIndices).toEqual([]);
   expect(after.pills).toEqual([{ index: 0, privateDetail: true }]);
@@ -122,7 +124,7 @@ it('honours the owner’s Private flag on a city', async () => {
   expect(shown.pills).toEqual([{ index: 0, privateDetail: true }]);
   expect(shown.automaticIndices).toEqual([]);
   await expect(wallet.pickBrowser({ action: 'pick', site: 'chatgpt', credential, ticket: shown.ticket,
-    include: [0], mode: 'once' })).resolves.toMatchObject({ state: 'approval_required' });
+    include: [0], mode: 'once' })).resolves.toMatchObject({ state: 'private_required' });
 });
 
 it('keeps an edited multiline memory outside the automatic path', async () => {

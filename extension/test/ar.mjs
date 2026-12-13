@@ -33,6 +33,18 @@ const corpus = [
     'Social insurance number 65320282T015', 'Sozialversicherungsnummer: 65 230182 T 019'],
 ];
 
+test('the chat warning checks credentials and high-risk IDs while other detectors still see contact and bank details', () => {
+  for (const [kind, en, de] of corpus) {
+    for (const text of [en, de]) {
+      const expected = ['iban', 'address', 'phone', 'email'].includes(kind) ? [] : [kind];
+      assert.deepEqual(inspectDraft(text, 'chat').map(item => item.kind), expected);
+    }
+  }
+  const contacts = 'Phone: +1 (202) 555-0100. '.repeat(24);
+  const recovery = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+  assert.deepEqual(inspectDraft(contacts + recovery, 'chat').map(item => item.kind), ['key']);
+});
+
 test('draft detector reports exact ranges and precision on an EN/DE corpus', () => {
   let positives = 0;
   let falsePositives = 0;

@@ -1511,6 +1511,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-share.done:disabled { opacity: 1; }
 .private-share.done > .private-share-label { visibility: hidden; }
 .private-share.done > .tick { position: absolute; inline-size: var(--notice-x); block-size: var(--notice-x); }
+.private-notice[data-reconnect] :is(.private-tile, .private-title, .private-share) { grid-row: 1; align-self: center; }
 .private-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
 .private-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 .private-notice .pill { white-space: nowrap; }

@@ -773,12 +773,9 @@ async function draftGuard(ai, editor, prefix) {
   await replace.click();
   const placeholder = t('[API key removed]', '[API-Schlüssel entfernt]');
   assert.equal(await editor.innerText(), placeholder);
-  await ai.getByRole('heading', { name: t('Replaced in this draft.', 'In diesem Entwurf ersetzt.'), exact: true }).waitFor();
+  assert.equal(await ai.locator('.chat-tells .draft-warning').count(), 0, 'replacement stayed quiet');
   await ai.screenshot({ path: join(output, 'guard', prefix + '-replaced.png') });
-  await byName(ai, t('Undo', 'Rückgängig')).click();
-  assert.equal(await editor.innerText(), token);
-  await editor.press('End');
-  await ai.locator('#provider-send').focus();
+  await input(token);
   await warning.waitFor();
   await more.press('Enter');
   const exception = menuItem(t('Not a Secret', 'Nicht geheim'));
@@ -793,9 +790,12 @@ async function draftGuard(ai, editor, prefix) {
   await warning.waitFor();
   await keep.click();
   assert.ok(!await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), 'Guard never sends');
+  await editor.press('Home');
+  await ai.keyboard.insertText('For this draft, ');
+  await ai.waitForTimeout(260);
+  assert.equal(await warning.count(), 0, 'Dismissal follows the same value after an edit');
   await input(token.slice(0, -1) + 'A');
-  await ai.waitForTimeout(160);
-  assert.equal(await warning.count(), 0, 'Dismissal applies to this kind in the same chat');
+  await warning.waitFor();
   if (prefix === 'en-US-light-chatgpt-1280') {
     const stored = await context.serviceWorkers()[0].evaluate(() => chrome.storage.session.get('draftExceptionsV1'));
     assert.ok(stored.draftExceptionsV1.digests.some(value => /^[a-f0-9]{64}$/u.test(value)));
@@ -1411,7 +1411,7 @@ try {
     const page = await openOwner(locale);
     if (stable && process.env.BLEIB_DEV2_ONLY === '1') {
       await prepareDailyFixture(page, locale);
-      await checkLearnedRule({ context, origin, locale, capture });
+      await checkLearnedRule({ context, origin, locale, owner: page });
       await branded.close();
       branded = context = undefined;
       flows++;
@@ -1445,7 +1445,7 @@ try {
     else if (stable && !axOwner) {
       await compactSharing(page, locale);
       await dailyMoments(page, locale);
-      await checkLearnedRule({ context, origin, locale, capture });
+      await checkLearnedRule({ context, origin, locale, owner: page });
     }
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {

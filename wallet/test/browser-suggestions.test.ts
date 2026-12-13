@@ -369,14 +369,11 @@ it('offers both languages someone learns for practice, in English and German (jo
 
 it.each([['I live in Berlin.', 'I just moved to Hamburg'], ['Ich wohne in Berlin.', 'Ich bin gerade nach Hamburg gezogen'],
   ['I live in Berlin.', 'I now live in Hamburg.'], ['Ich wohne in Berlin.', 'Ich wohne jetzt in Hamburg.']])(
-  'offers to update the home city %s when a chat says %s, and Undo brings it back (journey loop 4 P1-5)', async (home, moved) => {
+  'updates the public city %s quietly when a chat says %s, with Undo', async (home, moved) => {
   const preview = await wallet.guidedImportPreview([home]);
   await wallet.saveGuidedImport('ChatGPT', [home], [{ index: 0 }], preview.revision);
   const before = (await wallet.entries()).find(entry => entry.title === home)!;
-  const offered = await capture(moved);
-  expect(offered).toMatchObject({ state: 'confirm_save', kind: 'location', replaces: home });
-  if (offered.state !== 'confirm_save') throw new Error('Expected an offer.');
-  const saved = await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note: moved, capture: 'offer', ticket: offered.ticket });
+  const saved = await capture(moved);
   expect(saved).toMatchObject({ state: 'saved', kind: 'location' });
   if (saved.state !== 'saved') throw new Error('Expected a save.');
   const entries = await wallet.entries();
@@ -390,10 +387,10 @@ it.each([['I live in Berlin.', 'I just moved to Hamburg'], ['Ich wohne in Berlin
 });
 
 it('never names a Private home on the page', async () => {
-  const told = await capture('I live in Berlin.');
-  if (told.state !== 'confirm_save') throw new Error('Expected an offer.');
-  await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note: 'I live in Berlin.', capture: 'offer', ticket: told.ticket });
+  await wallet.newMemory('I live in Berlin.', 'location', true, undefined);
+  const before = await wallet.entries();
   const moved = await capture('I just moved to Hamburg');
+  expect(await wallet.entries()).toEqual(before);
   expect(moved).toMatchObject({ state: 'confirm_save' });
   expect(moved).not.toHaveProperty('replaces');
 });

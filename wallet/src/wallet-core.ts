@@ -1,3 +1,4 @@
+import { citySlot } from './automatic-templates.js';
 import { asksEveryTime, automaticSafe } from './browser-automatic.js';
 import { importMetadata, type ImportMetadata } from './import-metadata.js';
 import { canHandOffContext } from './draft-secrets.js';
@@ -26,7 +27,7 @@ import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserFactSensitive, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
-import { type LocalPicker, memorySlot, pickerAbstains, templateRulesVersion, templateSlot } from './picker.js';
+import { type LocalPicker, memorySlot, pickerAbstains, plainFamilySlot, templateRulesVersion, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
 
@@ -153,13 +154,9 @@ function schedule(callback: () => void, delay: number) {
 // A like or habit with nothing sensitive in its words: Preferences by its words, in no kind the person keeps Private.
 function everydayLike(store: Store, note: string, assessment: ReturnType<typeof assessBrowserCapture>) {
   const defaults = memoryDefaults(note);
-  return defaults.kind === 'preferences' && !browserFactSensitive(store, defaults, note) &&
+  return defaults.kind === 'preferences' && !plainFamilySlot(note) && !browserFactSensitive(store, defaults, note) &&
     (assessment.kind === 'private' || !sensitiveKind(assessment.kind) || automaticSafe({ kind: defaults.kind }, note));
 }
-
-// Whether bleib already keeps an everyday memory it heard in a chat, so the person has seen it do so.
-const keptFromChat = (store: Store) => [...store.entries.values()].some(entry =>
-  entry.automaticCapture && entry.captureAgentId !== undefined && entry.captureAgentId !== 'owner' && !entry.supersededBy);
 
 export class WalletCore {
   #state?: Store;
@@ -169,7 +166,7 @@ export class WalletCore {
   #browserOffers = new Map<string, BrowserOffer>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #scopedApprovals = new Set<string>();
-  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number; replaces?: { id: string; version: number } }>();
+  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
   #confirmedCaptureUndo = new Map<string, { agentId: string; id: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
   #workingImports = new Map<string, { name: string; rows: RuleRow[]; expires: number; agent?: AppSource }>();
@@ -1333,6 +1330,9 @@ export class WalletCore {
       if (offer.confirmedOnly && mode !== 'once' && mode !== 'private') return { state: 'stale' } as const;
       // Share on a Private detail is its own choice: it releases only an ask that holds one.
       if (mode === 'private' && !projection.sensitiveKinds.length) return { state: 'stale' } as const;
+      if (this.options.acknowledgeBrowserWrites && (mode === 'once' || mode === 'add') && projection.sensitiveKinds.length) {
+        return { state: 'private_required' } as const;
+      }
       const automatic = mode === 'automatic';
       const facts = browserFacts(projection);
       if (automatic && this.browserAutomaticPaused(store, agent, now)) return { state: 'ask_required' } as const;
@@ -1469,13 +1469,13 @@ export class WalletCore {
     return false;
   }
 
-  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false, replace?: Entry) {
+  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false, replace?: Entry | null) {
     const time = new Date(this.now()).toISOString();
     if (await this.holdsFact(store, content)) return { state: 'duplicate' as const, kind: assessment.kind };
     const id = randomUUID();
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
-    const previous = replace ?? (!confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
+    const previous = replace === null ? undefined : replace ?? (!confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
       replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture &&
       (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly));
     const replaced = captureBy === 'owner' && previous
@@ -1491,16 +1491,16 @@ export class WalletCore {
     return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }), ...(confirmedPrivate && { private: true as const }) };
   }
 
-  // The everyday home a new one from a chat would replace: "I just moved to Hamburg" offers to update "I live in Berlin."
-  // A Private home is never named on the page, so it is left as it is.
+  // Quiet updates may supersede a public city, and leave exact addresses and Private homes in their original state.
   private async everydayHome(store: Store, note: string) {
-    let home: { entry: Entry; text: string } | undefined;
+    let home: Entry | undefined;
     for (const entry of store.entries.values()) {
-      if (entry.supersededBy || entry.sensitive || entry.ownerOnly || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
+      if (entry.supersededBy || entry.kind !== 'location' && entry.kind !== 'preferences' &&
           replacementSlot(entry) !== 'residence' && entry.slot !== 'location.home') continue;
       const text = splitMarkdown(await store.readEntry(entry)).body.trim();
-      if (assessFact(text).slot !== 'residence' || cleanFact(text) === cleanFact(note)) continue;
-      if (!home || (entry.addedAt ?? 0) > (home.entry.addedAt ?? 0)) home = { entry, text };
+      if (citySlot(text) !== 'location.home' || cleanFact(text) === cleanFact(note)) continue;
+      if (entry.ownerOnly || browserFactSensitive(store, entry, text)) return null;
+      if (!home || (entry.addedAt ?? 0) > (home.addedAt ?? 0)) home = entry;
     }
     return home;
   }
@@ -1514,12 +1514,6 @@ export class WalletCore {
       const offer = this.#captureOffers.get(ticket);
       if (!offer || offer.agentId !== captureBy || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
       this.#captureOffers.delete(ticket);
-      const previous = offer.replaces && store.entries.get(offer.replaces.id);
-      if (previous && previous.version === offer.replaces!.version && !previous.supersededBy) {
-        // The person chose Update: the new home takes the old one's place and stays as everyday as it was.
-        return this.saveCaptured(store, captureBy, homeStatement(note), { ...assessment, kind: 'location' }, false, previous);
-      }
-      if (captureBy !== 'owner' && everydayLike(store, note, assessment)) return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
       return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }
     // A fact bleib already holds, told again in any chat, is never offered a second time (real-site run, 0.9.11).
@@ -1529,23 +1523,27 @@ export class WalletCore {
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
       return this.saveCaptured(store, captureBy, note, assessment);
     }
-    // One rule for everyday likes from a chat: bleib asks once, then keeps them as it keeps green
-    // tea, with Undo and never Private. A like it can't place by itself ("I prefer aisle seats on trains.") asks while
-    // bleib holds no everyday memory from a chat, and is saved as everyday when the person says Save.
-    const everyday = captureBy !== 'owner' && everydayLike(store, note, assessment);
-    if (everyday && keptFromChat(store)) return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
+    if (captureBy !== 'owner') {
+      if (citySlot(note) === 'location.home' && !browserFactSensitive(store, { kind: 'location', sensitive: false }, note)) {
+        const home = homeStatement(note);
+        const previous = await this.everydayHome(store, home);
+        if (previous !== null) {
+          return this.saveCaptured(store, captureBy, home, { ...assessment, kind: 'location', slot: 'residence' },
+            false, previous ?? null);
+        }
+      }
+      if (!protectedSlot && everydayLike(store, note, assessment)) {
+        return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'preferences' });
+      }
+    }
     // Telling bleib is saving: what the person tells bleib directly is saved at once, Private when its kind is, and
     // Tell bleib offers Undo instead of asking "Save to bleib?" a second time.
     if (captureBy === 'owner') return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
     const key = secret();
-    const home = captureBy !== 'owner' && assessment.slot === 'residence' ? await this.everydayHome(store, note) : undefined;
-    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes,
-      ...(home && { replaces: { id: home.entry.id, version: home.entry.version } }) });
-    // Tell bleib names the real category the memory will have, so a hobby shows Activities, not a lock.
-    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind, ...(home && { replaces: home.text }),
-      ...(everyday && { everyday: true as const }) } as const;
+    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes });
+    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind } as const;
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {

@@ -135,9 +135,64 @@ test('Private ask accepts only the registered frame once per registration', asyn
   assert.equal(connect('#' + fresh).port.closed, true);
 });
 
+test('a reconnect uses the paired surface, checks visibility, and returns no memory', async t => {
+  const { privateAsks } = await bundle('private-ask-service');
+  const original = globalThis.chrome;
+  t.after(() => { globalThis.chrome = original; });
+  globalThis.chrome = { runtime: { id: 'bleib', getURL: page => 'chrome-extension://dynamic/' + page } };
+  const target = { tab: 1, href: 'https://example.test/chat', document: 'content', site: 'chatgpt' };
+  const nonce = 'c'.repeat(32);
+  const views = [];
+  let receive;
+  let visible = false;
+  let reconnected = 0;
+  let released;
+  const service = privateAsks({
+    generation: () => 'fixture-generation',
+    reconnect: async scope => {
+      assert.deepEqual(scope, target);
+      reconnected++;
+      return { state: 'reconnected' };
+    },
+    release: async () => assert.fail('Turn On tried to release a memory'),
+    tell: async (_target, action, fields) => {
+      if (action === 'private-ask-check') return { ok: true, steady: true, clear: visible, drawn: true, draft: '' };
+      if (action === 'private-ask-released') { released = fields; return { ok: true }; }
+    },
+    firefox: false,
+  });
+  const result = service.mount(target, '', '', 'AI', [], false, nonce, 'reconnect');
+  assert.equal(result.state, 'ready');
+  assert.equal(reconnected, 0);
+  service.connect({
+    name: 'private-ask#' + nonce,
+    sender: { id: 'bleib', tab: { id: target.tab }, frameId: 2, url: 'chrome-extension://dynamic/private-ask.html#' + nonce },
+    onMessage: { addListener(listener) { receive = listener; } },
+    onDisconnect: { addListener() {} },
+    postMessage(message) { views.push(message); },
+    disconnect() {},
+  });
+  receive({ type: 'ready' });
+  assert.equal(views[0].view.reconnect, true);
+  assert.deepEqual(views[0].view.pills, []);
+  const press = async () => {
+    receive({ type: 'share', button: { x: 0, y: 0, width: 30, height: 20 } });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await press();
+  assert.equal(views.at(-1).type, 'reask');
+  assert.equal(reconnected, 0);
+  visible = true;
+  await press();
+  assert.equal(reconnected, 1);
+  assert.deepEqual(released.include, []);
+  assert.equal(service.has(target.tab), false);
+});
+
 test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
   assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');
   assert.equal(candidateFact('Ich wohne in Berlin'), 'Ich wohne in Berlin');
+  assert.equal(candidateFact('Ich liebe Kapern.'), 'Ich liebe Kapern.');
   for (const value of ['Can you help with an email?', '"I prefer aisle seats"', 'Translate I prefer aisle seats', 'Meine Mutter mag Tee']) {
     assert.equal(candidateFact(value), undefined);
   }

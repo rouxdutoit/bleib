@@ -9,16 +9,15 @@ import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
-import { complete } from './ui/button-state';
 import { focusQuietly } from './ui/focus';
 import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { showAlert } from './ui/dialog';
 import { chevron, disclosure, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
-import { desktop, ownerCall, ownerMessage } from './owner-transport';
+import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
-import { providers, sites, type Site } from './providers';
+import { sites, type Site } from './providers';
 
 type Grants = Awaited<ReturnType<Wallet['grants']>>;
 type Tool = Awaited<ReturnType<Wallet['installedClients']>>[number];
@@ -191,93 +190,6 @@ function disconnectedTell(view: OwnerView, ai: Agent, paused: boolean, row: HTML
   const pill = symbolPill(ai.name);
   pillRemove(pill, `${copy.undo}: ${ai.name}`, () => reconnectRow(view, ai, paused, row));
   view.banner(copy.offFor(ai.name), cardPills(pill));
-}
-
-// Add on a Private detail in a chat opens this small window and nothing else: what goes out, quoted
-// exactly, the chat it is for, and the device's own verification. With a passkey it starts at once, as AutoFill asks for
-// Touch ID, and verifying is the Allow; the passphrase is the fallback. Deciding closes the window back to the chat.
-export async function approvalWindow(view: OwnerView, root: HTMLElement, id: string, vault?: VaultStatus) {
-  const { copy } = view;
-  const result = await ownerCall({ action: 'approvals', id });
-  const item = result.state === 'owner_ok' ? (result.value as Page<Approval>).items[0] : undefined;
-  const panel = element('section', '', 'card lock-card approve-card');
-  root.replaceChildren(panel);
-  if (!item || item.mcp) {
-    panel.append(element('p', copy.approvalEmpty));
-    return;
-  }
-  const controller = new AbortController();
-  addEventListener('pagehide', () => controller.abort(), { once: true });
-  // The passkey first and, on a vault that also has a passphrase, Use a Passphrase as the fallback; either one is
-  // accepted.
-  const proof = item.sensitiveKinds.length ? ownerVerification(view, vault, vault?.passkey && !vault.passphrase ? 'passkey' : undefined, controller.signal) : undefined;
-  const output = alert();
-  const heading = element('h1', approvalTitle(view, item));
-  heading.id = `approve-${item.id}`;
-  panel.setAttribute('aria-labelledby', heading.id);
-  const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'secondary');
-  task.dir = 'auto';
-  const quote = element('blockquote', item.content || copy.nothingShared, 'shared-quote');
-  quote.dir = 'auto';
-  const run = (choice: 'once' | 'no') => {
-    const command = { action: 'approve', id: item.id, choice } as const;
-    return choice !== 'no' && proof ? proof.run({ action: 'owner', command }) : ownerCall(command);
-  };
-  // The worker closes this window once the decision is in and brings the chat forward, where the detail goes in by itself.
-  const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output);
-  const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output);
-  deny.classList.remove('primary');
-  deny.classList.add('plain');
-  if (proof) proof.watch(allow);
-  const head = approvalTile(item);
-  head.classList.add('approve-glyph');
-  const footer = actions(deny, allow);
-  footer.classList.add('setup-actions');
-  panel.append(head, heading, task, quote, ...(proof?.controls ?? []), output, footer);
-  document.title = approvalTitle(view, item);
-  // The passkey starts with the window; cancelling it leaves Allow Once to try again. The passphrase field takes focus
-  // once it is on screen and the window has focus, so typing goes straight in.
-  // A window that waited for another one starts nothing by itself: the person reads whose request
-  // it is, then Allow Once asks for the passkey.
-  const waited = location.hash.split('/')[2] === 'next';
-  if (proof?.usesPasskey() && !waited) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
-  else focusWhenShown(() => proof?.passphraseField() ?? allow, controller.signal);
-}
-
-// Turn On in a chat whose AI was disconnected: bleib's own small window asks once, and Turn On reconnects that chat's
-// account; the worker then closes the window and the chat says bleib is on.
-export function reconnectWindow(view: OwnerView, root: HTMLElement, site: Site) {
-  const { copy } = view;
-  const name = providers[site].name;
-  const panel = element('section', '', 'card lock-card approve-card');
-  root.replaceChildren(panel);
-  const heading = element('h1', copy.turnOnTitle(name));
-  heading.id = `reconnect-${site}`;
-  panel.setAttribute('aria-labelledby', heading.id);
-  const head = providerIcon(site);
-  head.classList.add('approve-glyph');
-  const output = alert();
-  const turnOn = doneAction(view, copy.turnOn, copy.reconnected, () => ownerMessage({ action: 'reconnect-confirm', site }), output);
-  const notNow = button(copy.notNow, () => window.close());
-  notNow.classList.add('plain');
-  const footer = actions(notNow, turnOn);
-  footer.classList.add('setup-actions');
-  panel.append(head, heading, element('p', copy.turnOnLine(name), 'secondary'), output, footer);
-  document.title = copy.turnOnTitle(name);
-  focusWhenShown(() => turnOn, new AbortController().signal);
-}
-
-// A new window gets keyboard focus a moment after its first paint, so focusing at once can land nowhere.
-// A button bleib focuses shows no ring until the keyboard is used, as the reveal's primary does.
-function focusWhenShown(target: () => HTMLElement | undefined, signal: AbortSignal) {
-  const place = () => {
-    const field = target();
-    if (!field || document.activeElement === field || document.activeElement && document.activeElement !== document.body) return;
-    if (field instanceof HTMLButtonElement) focusQuietly(field);
-    else field.focus();
-  };
-  requestAnimationFrame(place);
-  addEventListener('focus', place, { once: true, signal });
 }
 
 function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {

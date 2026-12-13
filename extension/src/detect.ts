@@ -19,7 +19,7 @@ export function candidateFact(value: string): string | undefined {
   const original = value.trim();
   const text = plainQuotes(original);
   return text.length <= 240 && !text.endsWith('?') && !/[\p{Cc}\p{Cf}]/u.test(text) && (replyStyleFact(text) || medicationFact(text) ||
-    (/^(?:I(?:['’]m| am| prefer| like| love| avoid| (?:just |recently |now |currently )?(?:live|moved)| (?:have )?(?:just |recently )moved|['’]ve (?:just |recently )?moved| work| use| cook for| usually cook for| have| always (?:book|choose|use)| (?:only |usually |mostly )?drink| take my)|My [\p{L} ]{1,40} is|Ich (?:bin|mag|bevorzuge|meide|wohne|arbeite|koche (?:meistens |normalerweise )?für|habe|esse|trinke|sitze (?:gern|gerne|lieber|am liebsten)|buche immer|wähle immer|heiße)|Mein(?:e|er)? [\p{L} ]{1,40} (?:ist|heißt))\s+\S/iu.test(text) ||
+    (/^(?:I(?:['’]m| am| prefer| like| love| avoid| (?:just |recently |now |currently )?(?:live|moved)| (?:have )?(?:just |recently )moved|['’]ve (?:just |recently )?moved| work| use| cook for| usually cook for| have| always (?:book|choose|use)| (?:only |usually |mostly )?drink| take my)|My [\p{L} ]{1,40} is|Ich (?:bin|mag|liebe|bevorzuge|meide|wohne|arbeite|koche (?:meistens |normalerweise )?für|habe|esse|trinke|sitze (?:gern|gerne|lieber|am liebsten)|buche immer|wähle immer|heiße)|Mein(?:e|er)? [\p{L} ]{1,40} (?:ist|heißt))\s+\S/iu.test(text) ||
       closedDiet.test(text) || germanLike.test(text) || /^(?:I|Ich|Am liebsten|Morgens|Abends)\s/iu.test(text) && everydayFact(text) !== undefined))
     ? original : undefined;
 }

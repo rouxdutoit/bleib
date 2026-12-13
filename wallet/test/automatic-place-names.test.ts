@@ -32,20 +32,20 @@ const dropped = [
   'Neustadt an der Weinstraße', 'Plzeň',
 ];
 
-function fullyAutomatic(sentence: string, slot: Slot) {
+function sharingTemplate(sentence: string, slot: Slot, automatic = true) {
   const defaults = memoryDefaults(sentence);
   expect(templateSlot(sentence)).toBe(slot);
   expect(defaults.sensitive).toBe(false);
-  expect(automaticSafe({ kind: defaults.kind, slot }, sentence)).toBe(true);
-  expect(automaticSafe({ kind: 'preferences', slot: 'unclassified' }, sentence)).toBe(true);
+  expect(automaticSafe({ kind: defaults.kind, slot }, sentence)).toBe(automatic);
+  expect(automaticSafe({ kind: 'preferences', slot: 'unclassified' }, sentence)).toBe(automatic);
   expect(asksEveryTime(defaults.kind, slot, sentence)).toBe(false);
   expect(browserFactSensitive({ privateKinds: new Set() }, { ...defaults, slot }, sentence)).toBe(false);
 }
 
 describe('the closed, vetted locality list', () => {
   it.each(newCities)('automatically shares the whole city %s in English and German', city => {
-    fullyAutomatic(`I live in ${city}.`, 'location.home');
-    fullyAutomatic(`Ich wohne in ${city}.`, 'location.home');
+    sharingTemplate(`I live in ${city}.`, 'location.home');
+    sharingTemplate(`Ich wohne in ${city}.`, 'location.home');
   });
 
   it.each([
@@ -62,19 +62,19 @@ describe('the closed, vetted locality list', () => {
   });
 
   it('accepts a city that is also the name of a region', () => {
-    fullyAutomatic('I live in Bremen.', 'location.home');
+    sharingTemplate('I live in Bremen.', 'location.home');
   });
 
   it('uses the same exact membership for qualifiers, work and family', () => {
-    fullyAutomatic('I live in Bremen, Germany.', 'location.home');
-    fullyAutomatic('I live in Nairobi, Kenya.', 'location.home');
-    fullyAutomatic('Ich wohne in Jakarta, Indonesien.', 'location.home');
-    fullyAutomatic('Ich arbeite in Magdeburg, Sachsen-Anhalt.', 'location.office');
-    fullyAutomatic('My parents live in Bradford.', 'people.parent');
-    fullyAutomatic('My grandparents live in Porto.', 'people.grandparent');
-    fullyAutomatic('Meine Großeltern wohnen in Graz.', 'people.grandparent');
-    fullyAutomatic('My in-laws live in Porto.', 'people.in_law');
-    fullyAutomatic('Meine Schwiegereltern leben in Bern.', 'people.in_law');
+    sharingTemplate('I live in Bremen, Germany.', 'location.home');
+    sharingTemplate('I live in Nairobi, Kenya.', 'location.home');
+    sharingTemplate('Ich wohne in Jakarta, Indonesien.', 'location.home');
+    sharingTemplate('Ich arbeite in Magdeburg, Sachsen-Anhalt.', 'location.office');
+    sharingTemplate('My parents live in Bradford.', 'people.parent', false);
+    sharingTemplate('My grandparents live in Porto.', 'people.grandparent', false);
+    sharingTemplate('Meine Großeltern wohnen in Graz.', 'people.grandparent', false);
+    sharingTemplate('My in-laws live in Porto.', 'people.in_law', false);
+    sharingTemplate('Meine Schwiegereltern leben in Bern.', 'people.in_law', false);
   });
 
   it('rechecks every shipped spelling against all sensitive-topic and health, identity and relationship lexicons', () => {
@@ -119,7 +119,8 @@ describe('additional closed everyday shapes', () => {
     ['people.child', 'We have two kids.'], ['people.child', 'I am married with two kids.'],
     ['people.child', 'Ich habe zwei Kinder im Alter von 5 und 8.'], ['people.sibling', 'Ich bin Einzelkind.'],
     ['people.child', 'Wir haben zwei Kinder.'], ['people.sibling', 'Ich habe einen Zwillingsbruder.'],
-  ])('automatically shares %s: %s', (slot, sentence) => fullyAutomatic(sentence, slot));
+  ])('keeps the task slot and sharing policy for %s: %s', (slot, sentence) =>
+    sharingTemplate(sentence, slot, slot === 'location.home'));
 
   it.each([
     "I'm from Lisbon.", 'My parents are from Porto.', 'Ich komme aus Bayern.', "I don't eat pork or beef.",

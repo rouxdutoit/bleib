@@ -102,7 +102,7 @@ window.bleibPreviewEnter = () => {
   }
   if (!/^\/(chatgpt|claude|gemini)\//u.test(location.pathname)) return;
   // The before-you-send warning only follows typing: type a key such as ghp_… into the composer.
-  if (['suggestion', 'save', 'private', 'focus', 'added', 'locked', 'rule'].includes(state.mode)) {
+  if (['suggestion', 'save', 'private', 'focus', 'added', 'locked'].includes(state.mode)) {
     setTimeout(() => window.bleibPreviewComposer?.(state.mode), 80);
   }
 };

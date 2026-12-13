@@ -412,20 +412,28 @@ async function checkChatFeedback(session) {
     if (mode === 'full') {
       await byName(privateChat, 'Not Now').click();
       await keyWarning.waitFor({ state: 'hidden' });
-      await privateDraft.press('Control+a');
-      await privateChat.keyboard.insertText('My other key is ghp_' + 'z1Y2x3W4v5U6t7S8r9Q0p1O2n3M4l5K6j7I8' + ' ordinary'.repeat(2500));
-      await keyWarning.waitFor();
-      await byName(privateChat, 'Not Now').click();
+      await privateDraft.press('Home');
+      await privateChat.keyboard.insertText('For this draft, ');
+      await delay(400);
+      assert.equal(await keyWarning.count(), 0, 'the same key came back after its offset changed');
+
       await privateDraft.press('End');
-      await privateChat.keyboard.type('!');
+      await privateChat.keyboard.insertText(' and ghp_' + 'z1Y2x3W4v5U6t7S8r9Q0p1O2n3M4l5K6j7I8' + ' ordinary'.repeat(2500));
       await keyWarning.waitFor();
       await byName(privateChat, 'Replace with Placeholder').click();
-      await privateChat.getByText('Replaced in this draft.', { exact: true }).waitFor();
+      await keyWarning.waitFor({ state: 'hidden' });
       assert.match(await privateDraft.innerText(), /\[API key removed\]/u);
       await privateDraft.press('End');
       await privateChat.keyboard.type('?');
-      await privateChat.getByRole('heading', { name: 'Only the start of this long draft was checked.', exact: true }).waitFor();
-      results.push('A second synthetic API key still warns after dismissal, including in the checked start of a long draft');
+      await delay(400);
+      assert.equal(await privateChat.locator('.draft-warning').count(), 0, 'Replace or the scan limit showed a tell');
+      await shot(privateChat, 'credential-replaced-long-draft');
+
+      const send = privateChat.getByRole('button', { name: 'Send', exact: true });
+      await send.click();
+      await privateDraft.pressSequentially('My key is ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');
+      await keyWarning.waitFor();
+      results.push('A dismissal follows the value through edits until Send. A different key warns, and replacement stays quiet.');
     }
     await privateChat.close();
     results.push(`${mode}: automatic sharing before and after trusted Enter, private cancellation, and API-key warning`);

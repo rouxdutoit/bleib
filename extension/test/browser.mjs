@@ -136,7 +136,7 @@ async function launch(locale, name = locale) {
 
 // bleib's chat layer is attached: its host element sits on the page while the content script runs. Type into a chat only
 // after this. bleib wires the composer in the same task that attaches the host, and text it did not see typed counts as
-// restored by the AI, not the person's: an ask at most, never an automatic add or a save ask (src/content.ts).
+// restored by the AI. It stays quiet until the person requests bleib with its shortcut.
 const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 'attached' });
 
 async function sized(page, width, color) {

@@ -57,8 +57,6 @@ export const english = {
   disconnectMessage: (name: string) => `bleib stops adding to ${name} in this account. You can reconnect any time.`,
   disconnectAppMessage: (name: string) => `${name} can’t use your bleib until you connect it again.`,
   offFor: (name: string) => `bleib is off for ${name}.`,
-  turnOnTitle: (name: string) => `Turn On bleib for ${name}?`, turnOn: 'Turn On',
-  turnOnLine: (name: string) => `bleib adds to ${name} again in this account, with the choices it had.`,
   automaticChoice: 'Always add everyday details', connectedAIs: 'AIs', noAIs: 'Connected AIs will appear here.',
   // Why the switch stays off, and what to do (LOOPFIX 8).
   automaticBlocked: (code: string, name: string, site?: string) => code === 'automatic_account'
@@ -164,8 +162,6 @@ export const deutsch: typeof english = {
   disconnectMessage: (name: string) => `bleib fügt in diesem Konto nichts mehr zu ${name} hinzu. Du kannst es jederzeit wieder verbinden.`,
   disconnectAppMessage: (name: string) => `${name} kann dein bleib erst wieder nutzen, wenn du es neu verbindest.`,
   offFor: (name: string) => `bleib ist für ${name} ausgeschaltet.`,
-  turnOnTitle: (name: string) => `bleib für ${name} einschalten?`, turnOn: 'Einschalten',
-  turnOnLine: (name: string) => `bleib ergänzt ${name} in diesem Konto wieder, mit den Einstellungen von vorher.`,
   automaticChoice: 'Alltägliche Angaben immer hinzufügen', connectedAIs: 'KIs', noAIs: 'Hier erscheinen deine verbundenen KIs.',
   automaticBlocked: (code: string, name: string, site?: string) => code === 'automatic_account'
     ? `bleib kann nicht erkennen, welches ${name}-Konto das ist, und fragt deshalb jedes Mal.` + (site === 'chatgpt' ? ` Füge in ${name} eine Angabe hinzu und antworte mit Privat oder Arbeit.` : '')

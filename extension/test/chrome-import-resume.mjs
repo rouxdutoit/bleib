@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { brandedChrome } from './chrome-session.mjs';
+import { invokeAddDetails, brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
@@ -210,13 +210,15 @@ async function restoredDraft(owner, t) {
   await owner.bringToFront();
   await unlock(owner, t);
   await chat.bringToFront();
-  await offer.waitFor().catch(async error => {
-    const visible = await chat.locator('aside.quiet').evaluateAll(nodes => nodes.map(node => ({ text: node.textContent, status: node.dataset.status })));
-    throw new Error(`Restored draft offer: ${JSON.stringify(visible)}`, { cause: error });
-  });
-  const label = offer.locator('.pill-preview-label').first();
+  await delay(650);
+  assert.equal(await offer.count(), 0, 'the restored draft stays quiet after unlock');
+  await invokeAddDetails(owner, chat);
+  await offer.waitFor();
   await chat.setViewportSize({ width: 1280, height: 800 });
-  assert.ok(await label.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'the restored suggestion fits at desktop width');
+  const label = offer.locator('.pill-preview-label').first();
+  assert.ok(await label.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'the short suggestion fits');
+  const previews = await offer.locator('.pill-detail').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
+  assert.ok(previews.some(value => /^I prefer aisle seats[.]?$/u.test(value ?? '')), 'the restored draft has its exact preview');
   assert.ok((await command(owner, { action: 'memory-index' })).value.items.some(item => item.title === memory),
     'the training memory survived Escape after resuming');
   await offer.evaluate(node => { node.dataset.originalOffer = 'yes'; });
@@ -233,7 +235,7 @@ async function restoredDraft(owner, t) {
   assert.equal(await offer.count(), 0, 'a declined restored occurrence stays declined after another reload');
   assert.equal(await editor.innerText(), task);
   await chat.close();
-  console.log('PASS restored draft once, opt-in and decline across reload, and quiet while locked');
+  console.log('PASS restored drafts stay quiet through lock, unlock, and reload until the shortcut requests a preview');
 }
 
 async function retryInterrupted(owner, t) {

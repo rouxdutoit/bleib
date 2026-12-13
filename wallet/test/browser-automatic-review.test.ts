@@ -79,12 +79,13 @@ it('offers every reviewed sentence as automatic, Add or Private on a real wallet
       const positive = controls.get(body);
       // Exercise the real slot and unclassified legacy values without forcing unrelated facts into travel.seat.
       const id = '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0');
-      const manualPlace = places.includes(body) && !positive;
       const slot = templateSlot(body) ?? missingSlot;
+      const manual = places.includes(body) && !positive || Boolean(positive && slot.startsWith('people.'));
+      const automatic = Boolean(positive) && !manual;
       if (positive) expect(slot, body).toBe(positive.slot);
       const entry = { id, kind: 'preferences', title: body, sensitive: false, slot, version: 1 } satisfies Partial<Entry>;
-      expect.soft(automaticSafe(entry, body), body).toBe(Boolean(positive));
-      expect.soft(automaticSafe({ kind: entry.kind, slot: missingSlot }, body), body).toBe(Boolean(positive));
+      expect.soft(automaticSafe(entry, body), body).toBe(automatic);
+      expect.soft(automaticSafe({ kind: entry.kind, slot: missingSlot }, body), body).toBe(automatic);
       const saved = await store.putEntry(entry, formatMemory(body, {}, { ...entry, updated: timestamp, created: timestamp }));
       await store.commit({ entries: [saved] });
       const test = {
@@ -92,7 +93,7 @@ it('offers every reviewed sentence as automatic, Add or Private on a real wallet
         request: positive?.request ?? (slot === 'location.home' ? 'Plan my weekend' : slot === 'food.diet' ? 'Plan dinner' : 'Plan a flight to Lisbon'),
       } as const;
       const offer = await wallet.quietBrowser(test);
-      if (positive || manualPlace) expect.soft(offer.state, body).toBe('suggested');
+      if (positive || manual) expect.soft(offer.state, body).toBe('suggested');
       if (offer.state !== 'suggested') {
         results.push([review, offer.state, body].join(' | '));
         store.entries.delete(id);
@@ -101,12 +102,12 @@ it('offers every reviewed sentence as automatic, Add or Private on a real wallet
       expect(offer.pills, body).toHaveLength(1);
       const [pill] = offer.pills;
       const result = actual(offer.automaticIndices, pill!);
-      if (positive) expect.soft(result, body).toBe('automatic');
+      if (automatic) expect.soft(result, body).toBe('automatic');
       else expect.soft(result, body).not.toBe('automatic');
-      if (manualPlace) expect.soft(result, body).toBe('pill');
+      if (manual) expect.soft(result, body).toBe('pill');
       if (review === 'PRIV' && !body.includes('condition for booking')) expect.soft(result, body).toBe('Private');
       const pick = { action: 'pick', credential, site, ticket: offer.ticket } as const;
-      if (manualPlace) {
+      if (manual) {
         expect(await wallet.pickBrowser({ ...pick, include: [0], mode: 'automatic' })).toMatchObject({ state: 'stale' });
         expect(await wallet.pickBrowser({ ...pick, include: [0], mode: 'once' })).toMatchObject({ state: 'released', content: expect.stringContaining(body) });
       } else {
