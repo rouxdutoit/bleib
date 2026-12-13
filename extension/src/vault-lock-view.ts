@@ -168,7 +168,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     const unlock = button(copy.withPasskey, () => { void start?.(); }, true);
     unlock.autofocus = true;
     start = async () => {
-      if (!passkey || ceremony) return;
+      if (!passkey || ceremony || !panel.contains(unlock)) return;
       const stop = ceremony = new AbortController();
       setLines(head.line, copy.waitingPasskey);
       panel.classList.add('lock-waiting');
@@ -230,8 +230,12 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
       ?.focus({ preventScroll: true });
   }
   render();
-  if (atOnce && method === 'key') void start?.();
-  return { recover: () => { if (vault) surface.recover?.(back); } };
+  const fromChat = () => {
+    if (method === 'key') void start?.();
+    else focusLockDefault(panel);
+  };
+  if (atOnce && method === 'key') fromChat();
+  return { fromChat, recover: () => { if (vault) surface.recover?.(back); } };
 }
 
 // Focus bleib moves on load stays quiet: the default button answers Return without a ring (founder item 6).

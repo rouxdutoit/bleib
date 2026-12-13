@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { attachPopup, brandedChrome } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
@@ -1446,23 +1446,29 @@ export async function checkChangePassphrase(build) {
 // 0.9.11 P2: Unlock in a chat, with the bleib window already open, uses that window instead of opening a second one;
 // once unlocked there, bleib returns to the chat and the ask shows, and the bleib window stays open.
 export async function checkUnlockReusesWindow(build) {
-  const s = await session(build);
-  try {
-    assert.equal((await s.call({ action: 'new-memory', body: 'I like spicy food.', kind: 'preferences', category: 'food', sensitive: false })).state, 'owner_ok');
-    await giveChatAccess(s.owner);
-    await s.owner.locator('.toolbar-lock').click();
-    const field = s.owner.locator('.lock-card').getByLabel('Passphrase', { exact: true });
-    await field.waitFor();
-    const chat = await chatPage(s.context, 'https://chatgpt.com/?unlock-reuse');
-    await chat.editor.pressSequentially('What should I cook tonight?');
-    const before = s.context.pages().length;
-    await chat.click('button', 'Unlock');
-    await waitFor(() => s.owner.evaluate(() => document.visibilityState === 'visible'), 'the open bleib window did not come forward');
-    await delay(800);
-    assert.equal(s.context.pages().length, before, 'Unlock in the chat opened a second bleib window');
-    await field.fill(phrase);
-    await s.owner.locator('.lock-card').getByRole('button', { name: 'Unlock', exact: true }).click();
-    await waitFor(() => chat.find('button', 'Add'), 'after unlocking, the chat did not get its ask');
-    assert.equal(s.owner.isClosed(), false, 'bleib closed its own window after unlocking');
-  } finally { await s.close(); }
+  for (const passkey of [false, true]) {
+    const s = await session(build, { passkey });
+    try {
+      assert.equal((await s.call({ action: 'new-memory', body: 'I like spicy food.', kind: 'preferences', category: 'food', sensitive: false })).state, 'owner_ok');
+      await giveChatAccess(s.owner);
+      await s.owner.locator('.toolbar-lock').click();
+      await s.owner.locator('.lock-card').waitFor();
+      const destination = s.owner.url();
+      const chat = await chatPage(s.context, 'https://chatgpt.com/?unlock-reuse');
+      await chat.editor.pressSequentially('What should I cook tonight?');
+      const before = s.context.pages().length;
+      await invokeAddDetails(s.owner, chat.page);
+      await chat.click('button', 'Unlock');
+      if (!passkey) {
+        const field = s.owner.locator('.lock-card').getByLabel('Passphrase', { exact: true });
+        await field.fill(phrase);
+        await field.press('Enter');
+      }
+      await s.owner.locator('.owner-nav').waitFor({ timeout: 8000 });
+      assert.equal(s.context.pages().length, before, 'Unlock in the chat opened a second bleib window');
+      assert.equal(s.owner.url(), destination);
+      await waitFor(() => chat.find('button', 'Add'), 'after unlocking, the chat did not get its ask');
+      assert.equal(s.owner.isClosed(), false, 'bleib closed its own window after unlocking');
+    } finally { await s.close(); }
+  }
 }

@@ -150,7 +150,7 @@ function openPlace(place: unknown) {
 
 // Unlock from chat opens a small unlock window, then returns to the chat so its ask runs again.
 const unlockReturnKey = 'unlockReturn';
-type UnlockReturn = { tab: number; window?: number };
+type UnlockReturn = { tab: number; window?: number; owner?: number; request?: string };
 
 async function unlockFromChat(target: Target) {
   if (await vault.ready()) return reply('ready');
@@ -167,7 +167,8 @@ async function unlockFromChat(target: Target) {
   if (open) {
     await chrome.tabs.update(open.tabId, { active: true });
     await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
-    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab } satisfies UnlockReturn });
+    // Wake just this lock card without changing its destination. A retry in the same chat needs a fresh event.
+    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, owner: open.tabId, request: crypto.randomUUID() } satisfies UnlockReturn });
     return reply('opened');
   }
   const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#unlock/${target.site}`), type: 'popup',

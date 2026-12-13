@@ -58,6 +58,7 @@ let categoryRows: ReturnType<typeof sidebarSection> | undefined;
 let categoryChoose: ((key: Category) => void) | undefined;
 const categoriesFolded = 'bleib-sidebar-categories-folded';
 let unlocked = false;
+let unlockFromChat: (() => void) | undefined;
 let revision = 0;
 let info: HTMLElement;
 let flash: HTMLElement;
@@ -284,6 +285,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus, unsupported = false) {
   const recover = (back: () => void) => showRecovery(view, panel, back, recovered);
   const controls = vaultUnlockControls({ language: view.language, report: view.report, unlocked: view.reload, recover,
     forgot: ways => forgotPassphrase(view, ways), compact: Boolean(site) }, panel, head, vault, Boolean(site));
+  unlockFromChat = controls.fromChat;
   // The toolbar popup's Open with Recovery Kit lands here, on the recovery panel (a file chooser would close the popup).
   if (location.hash === '#recover') {
     history.replaceState(history.state, '', '#your');
@@ -398,6 +400,7 @@ async function hideMemories(reply?: Reply) {
 }
 
 async function render() {
+  unlockFromChat = undefined;
   libraryShortcuts = undefined;
   lockShortcut = undefined;
   refreshAppAsk = undefined;
@@ -733,6 +736,14 @@ async function start() {
       showVaultChange(false);
     });
     window.addEventListener('focus', () => showVaultChange(true));
+    // The worker has focused an existing tab for the chat. Only that tab starts its own unlock.
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const owner = (changes.unlockReturn?.newValue as { owner?: unknown } | undefined)?.owner;
+      if (area !== 'session' || typeof owner !== 'number') return;
+      void chrome.tabs.getCurrent().then(tab => {
+        if (tab?.id === owner && tab.active && !document.querySelector('dialog[open]')) unlockFromChat?.();
+      });
+    });
     // Unlocked elsewhere (the small window a chat's Unlock opens), this window's lock screen opens too, as the
     // keychain unlocks every app that waits on it.
     chrome.storage.onChanged.addListener((changes, area) => {
