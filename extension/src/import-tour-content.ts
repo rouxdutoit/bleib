@@ -4,7 +4,7 @@ import { answerBaseline, answerWatcher, emptyBaseline, extendBaseline, findImpor
 import { draft, emptyDraft, insertDraft } from './insert';
 import { activeSwitch, memoryState, settledMemoryState, switchMemoryOff, type SwitchOutcome } from './memory-guide';
 import { send } from './messages';
-import { autoReadReply, destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
+import { autoReadReply, destination, providers, signedIn, surface, visible, type Site } from './providers';
 import { sendSelector } from './draft-check-view';
 import { tabPrompt } from './ui/chat-ask';
 import { composerFrame, placeGuideOutline, placePopover } from './ui/position';
@@ -18,9 +18,6 @@ const temporaryChat = [
 const humanPause = 1200;
 // How long bleib looks for the AI's Send button before it asks the person to press it.
 const sendWait = 5000;
-// How long the AI's page says its memory is off, with the switch in view, before the bleib window comes back.
-const offShown = 2000;
-
 type Tour = { stage: string; language: 'en' | 'de'; example?: string; promptId?: string; expires?: number };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 // The built-in practice task, used only when nothing the person brought in fits a better one.
@@ -291,7 +288,6 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       previousState = undefined;
       if (signal.aborted) return;
       renderSettings(site);
-      if (outcome === 'off') await new Promise(resolve => setTimeout(resolve, offShown));
       if (!signal.aborted) await sendTour('switched', { outcome });
     });
   }
@@ -326,33 +322,28 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       { label: t('Done', 'Fertig'), run: async () => { await sendTour('continue', { off: memoryState(site) === 'off' }); } });
   }
 
-  // The import's own chat: signed in, the composer there, a regular new chat with nothing else in it. Until then the card
-  // says what is happening, with one way forward.
+  // Wait for the composer to load. A sign-in page or a temporary chat ends this step.
   function readyChat(site: Site, page: ReturnType<typeof surface>, route: NonNullable<ReturnType<typeof destination>>) {
     const accountMissing = page.state === 'chat' && !signedIn(site);
     const waitedForAccount = performance.now() - (draftDeadline - 15_000) >= 4000;
     if (page.state !== 'chat' || accountMissing) {
-      const signIn = accountMissing ? waitedForAccount : /login|sign-in|auth/iu.test(route.path) || [...document.querySelectorAll<HTMLElement>('main a, main button, header a, header button')]
+      const signIn = accountMissing && waitedForAccount || /login|sign-in|auth/iu.test(route.path) || [...document.querySelectorAll<HTMLElement>('main a, main button, header a, header button')]
         .some(control => visible(control) && /^(?:sign in|log in|anmelden|einloggen)$/iu.test(control.textContent?.trim() ?? ''));
       const expired = performance.now() >= draftDeadline;
       if (!expired) watchDraft();
       const next = signIn ? 'sign-in' : expired ? 'slow' : 'loading';
       if (previousState === next) return false;
       previousState = next;
-      if (signIn) card(t(`Sign in to ${nameOf(site)}`, `Bei ${nameOf(site)} anmelden`),
-        t('bleib resumes after sign-in.', 'Danach macht bleib weiter.'),
-        { label: t('Log In', 'Anmelden'), run: () => { location.assign(loginUrl(site)); } });
-      else clearNotice();
+      clearNotice();
+      if (signIn) void sendTour('signed-out', { promptId: current?.promptId });
+      else if (expired) void sendTour('skip');
       return false;
     }
     const exampleElsewhere = current?.stage === 'example' && (route.path !== providers[site].chat || location.search);
     if (exampleElsewhere || !providers[site].route.test(route.path) || route.hash || document.querySelector(temporaryChat)) {
       if (previousState === 'normal') return false;
       previousState = 'normal';
-      // One click opens the regular new chat the import needs; bleib never asks in a temporary chat.
-      card(t('A regular chat is needed', 'Ein normaler Chat ist nötig'),
-        t('Open one for the import.', 'Öffne ihn für den Import.'),
-        { label: t('New Chat', 'Neuer Chat'), run: () => { location.assign(providers[site].origin + providers[site].chat); } });
+      void sendTour('skip');
       return false;
     }
     return true;
@@ -360,18 +351,6 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
 
   function watchDraft() {
     if (!draftTimer) draftTimer = setTimeout(() => { draftTimer = undefined; void paint(); }, 200);
-  }
-
-  async function waitForDraft(site: Site, tour: Tour) {
-    if (tour.stage === 'draft') {
-      if ((await sendTour('occupied', { promptId: tour.promptId })).state !== 'owner_ok' || suspended || signal.aborted) return;
-      tour.stage = 'occupied';
-    }
-    watchDraft();
-    if (previousState === 'occupied' && controls.querySelector('.tour-card')) return;
-    previousState = 'occupied';
-    card(t(`Unsent message in ${nameOf(site)}`, `Ungesendete Nachricht in ${nameOf(site)}`),
-      t('Send or clear it, then bleib asks.', 'Sende oder lösche sie, dann fragt bleib.'));
   }
 
   async function openEmptyChat(editor: HTMLElement, tour: Tour) {
@@ -392,7 +371,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const unchanged = draft(editor) === text &&
       (example || stagedDraft?.editor === editor && stagedDraft.href === href && stagedDraft.text === text);
     if (!unchanged) {
-      if (!emptyDraft(editor)) { await waitForDraft(site, tour); return false; }
+      if (!emptyDraft(editor)) { await sendTour('occupied', { promptId: tour.promptId }); current = undefined; return false; }
       // The provider can empty the composer before it gives the person's Send a conversation address.
       if (!example && ownSendPrompt !== undefined && ownSendPrompt === tour.promptId && path === providers[site].chat) {
         watchDraft();

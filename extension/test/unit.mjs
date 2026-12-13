@@ -653,7 +653,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   assert.equal(editor.value, original);
 });
 
-test('production manifests require the passkey host and keep AI sites optional', async () => {
+test('production manifests require only the three AI sites and the passkey host at install', async () => {
   const proofSignature = (await readFile(new URL('../node_modules/argon2-browser/dist/argon2-simd.wasm', import.meta.url)))
     .subarray(0, 48).toString('base64');
   for (const browser of ['chrome', 'firefox']) {
@@ -662,8 +662,8 @@ test('production manifests require the passkey host and keep AI sites optional',
     if (manifest.short_name) assert.doesNotMatch(manifest.short_name, /chrome/iu);
     assert.doesNotMatch(manifest.description, /chrome/iu);
     assert.equal(manifest.update_url, undefined);
-    assert.deepEqual(manifest.host_permissions, ['https://bleib.dev/*']);
-    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
+    assert.equal(manifest.optional_host_permissions, undefined);
+    assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
@@ -873,7 +873,7 @@ test('packages a dedicated owner document with only local assets for both browse
 });
 
 test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s own copy; a rewritten mirror goes back (loop 4 security P2-4)', async t => {
-  const local = { providerTextConsentV1: true, askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } };
+  const local = { askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } };
   const previousChrome = globalThis.chrome;
   const previousDB = globalThis.indexedDB;
   t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
@@ -890,19 +890,18 @@ test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s
   const { providerTextAccess } = await bundle('provider-consent', { FIXTURE_ORIGIN: '""' });
   const { loadAskPreferences } = await bundle('ask-preferences');
   // The worker's first start adopts what an install from before 0.9.9 kept in storage.local.
-  await mirror.adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', 'muted:chatgpt']);
+  await mirror.adoptMirrored(['askPreferencesV1', 'muted:chatgpt']);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed');
 
   // A compromised page renderer rewrites the shared storage: consent gone, ChatGPT paused, every kind excluded.
   const forged = { 'muted:chatgpt': true, askPreferencesV1: { hosts: [{ host: 'chatgpt.com', site: 'chatgpt', at: 1 }], kinds: [], tabAdds: false } };
-  const changes = { providerTextConsentV1: { oldValue: true }, 'muted:chatgpt': { newValue: true }, askPreferencesV1: { newValue: forged.askPreferencesV1 } };
-  delete local.providerTextConsentV1;
+  const changes = { 'muted:chatgpt': { newValue: true }, askPreferencesV1: { newValue: forged.askPreferencesV1 } };
   Object.assign(local, forged);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed', 'the forged mirror decided Chat Access');
   assert.deepEqual((await loadAskPreferences()).hosts, [], 'the forged mirror decided the ask\'s exclusions');
   // The worker's storage.onChanged puts the mirror back, so open AI tabs see the person's choice again.
   await mirror.restoreMirror(changes);
-  assert.deepEqual(local, { providerTextConsentV1: true, askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } });
+  assert.deepEqual(local, { askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } });
 
   // The extension's own changes land in both, and its own echo leaves the mirror alone.
   await mirror.writeMirrored({ 'muted:chatgpt': true });
@@ -910,15 +909,11 @@ test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s
   assert.equal(await providerTextAccess('chatgpt'), 'quiet');
   await mirror.restoreMirror({ 'muted:chatgpt': { newValue: true } });
   assert.equal(local['muted:chatgpt'], true);
-  await mirror.policyArea.remove('providerTextConsentV1');
-  assert.equal('providerTextConsentV1' in local, false);
   local.providerTextConsentV1 = true;
-  assert.equal(await providerTextAccess('chatgpt'), 'consent_required', 'a forged consent switched Chat Access on');
-  await mirror.restoreMirror({ providerTextConsentV1: { newValue: true } });
-  assert.equal('providerTextConsentV1' in local, false);
+  assert.equal(await providerTextAccess('chatgpt'), 'quiet', 'a legacy flag cannot override a pause');
 });
 
-test('provider consent serializes registration, withdrawal and re-consent', async t => {
+test('registration follows the installed hosts and browser revocations', async t => {
   const settings = { 'muted:claude': true };
   const calls = [];
   let registered;
@@ -959,9 +954,8 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
   const { onConsentWithdrawn, providerTextAccess, syncProviderScripts } = await bundle('provider-consent', { FIXTURE_ORIGIN: '""' });
   let stopped = 0;
   const unsubscribe = onConsentWithdrawn(() => stopped++);
-  assert.equal(await syncProviderScripts(), false);
+  assert.equal(await syncProviderScripts(), true);
   assert.deepEqual(calls, []);
-  await syncProviderScripts(true);
   assert.equal(registered, undefined);
   assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
   const chatgpt = 'https://chatgpt.com/*';
@@ -979,17 +973,16 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
   assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
   await syncProviderScripts();
   assert.deepEqual([...registered.matches].sort(), [...origins].sort());
-  const changing = [syncProviderScripts(true), syncProviderScripts(false), syncProviderScripts()];
-  assert.deepEqual(await Promise.all(changing), [true, false, false]);
-  assert.equal(stopped, 1);
-  assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
+  origins = [];
+  await Promise.all([syncProviderScripts(), syncProviderScripts()]);
+  assert.equal(stopped, 0);
   assert.equal(registered, undefined);
   unsubscribe();
   origins = [chatgpt, claude];
-  assert.equal(await syncProviderScripts(true), true);
+  assert.equal(await syncProviderScripts(), true);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed');
   assert.equal(await providerTextAccess('claude'), 'quiet');
-  assert.deepEqual(calls, ['register', 'update', 'update', 'unregister', 'clear bindings', 'register']);
+  assert.deepEqual(calls, ['register', 'update', 'update', 'unregister', 'register']);
 });
 
 test('Firefox declares the data categories covered by draft processing and sharing', async () => {
@@ -1755,7 +1748,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // J69d adds about 6.6 KB to the owner build for the bilingual sensitive-topic checks and the automatic pause row.
     // J69e adds about 18 KB of bilingual templates, locality names and precise-address checks used by owner classification.
     // 12 Dec: the closed everyday templates and hand-curated place names (J69e, J72) add about 16 KiB to each build.
-    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 920 * 1024]]) {
+    // The worker now parses and commits provider replies as they arrive, even with no owner window open.
+    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 928 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -2114,22 +2108,10 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['imported-claude'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude')), undefined, 'importing that AI retires its nudge');
 
-  // While no AI is allowed the popup teaches Use bleib with an AI with a tip, not by moving its row (loop 2 P2-6), on up
-  // to three days; Protect outranks it when due.
-  const noAI = { protect: false, 'popup-chat-access': true };
-  assert.equal(nextTip(tipRules, state, 'popup', now, { ...noAI, protect: true })?.id, 'protect');
-  assert.equal(nextTip(tipRules, state, 'popup', now, noAI)?.id, 'popup-chat-access');
-  const popupState = structuredClone(state);
-  for (const [index, at] of [now, now + day, now + 2 * day].entries()) {
-    assert.equal(nextTip(tipRules, popupState, 'popup', at, noAI)?.id, 'popup-chat-access', `day ${index + 1}`);
-    popupState.displays['popup-chat-access'] = index + 1;
-    popupState.lastShown.popup = at;
-    assert.notEqual(nextTip(tipRules, popupState, 'popup', at + 1, noAI)?.id, 'popup-chat-access', 'once a day');
-  }
-  assert.notEqual(nextTip(tipRules, popupState, 'popup', now + 4 * day, noAI)?.id, 'popup-chat-access', 'three days at most');
+  assert.ok(!tipRules.some(rule => ['chat-access', 'popup-chat-access'].includes(rule.id)));
 
   // A developer gets Connect an app in the wallet and popup, once.
-  const anAI = { protect: false, 'popup-chat-access': false };
+  const anAI = { protect: false };
   assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, undefined);
   state.events['chat-code'] = 3;
   assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, 'connect-app');
@@ -2177,7 +2159,7 @@ test('tips and status lines that name a place open it in one click', async () =>
   for (const place of ['', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
   assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
   const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
-  for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full']) {
+  for (const state of ['denied', 'locked', 'storage_lost', 'storage_full']) {
     const place = statuses.statusPlace(state);
     assert.ok(place?.label && place.action, state + ' carries a button');
     if (place.action === 'open-place') assert.ok(placeRoute(place.values.place), state + ' opens a real place');
@@ -2387,34 +2369,6 @@ test('a page that writes storage.local cannot switch the app connection on (loop
   assert.equal(connects, 0, 'a page switched the app connection on through storage.local');
   const source = await readFile(new URL('../src/mcp-bridge.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
-});
-
-test('Continue asks for the missing AI sites and requests clipboard access only for a copy-only import', async t => {
-  const previousChrome = globalThis.chrome;
-  t.after(() => { globalThis.chrome = previousChrome; });
-  const requests = [];
-  const granted = new Set(['https://chatgpt.com/*', 'https://claude.ai/*']);
-  globalThis.chrome = { permissions: {
-    request: async permissions => { requests.push(permissions); return true; },
-    contains: async ({ origins }) => origins.every(origin => granted.has(origin)),
-  } };
-  const { allowedSites, askAccess } = await bundle('import-access', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
-  const allowed = new Set();
-  await allowedSites(allowed);
-  assert.deepEqual([...allowed], ['chatgpt', 'claude']);
-  assert.equal(await askAccess(['chatgpt', 'claude'], allowed), true);
-  assert.deepEqual(requests, [], 'Continue asked the browser although every chosen AI was already allowed');
-  await askAccess(['chatgpt', 'claude', 'gemini'], allowed);
-  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'] }], 'Continue asked for more than the AI still missing');
-  requests.length = 0;
-  const fixture = { FIREFOX: 'false', FIXTURE_ORIGIN: '""', FIXTURE_COPY_ONLY_IMPORT: '"chatgpt"' };
-  const chromeCopyOnly = await bundle('import-access', fixture);
-  const firefoxCopyOnly = await bundle('import-access', { ...fixture, FIREFOX: 'true' });
-  assert.equal(await chromeCopyOnly.askAccess(['claude'], allowed), true);
-  assert.equal(await firefoxCopyOnly.askAccess(['chatgpt'], allowed), true);
-  assert.deepEqual(requests, []);
-  assert.equal(await chromeCopyOnly.askAccess(['chatgpt', 'gemini'], allowed), true);
-  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'], permissions: ['clipboardRead'] }]);
 });
 
 test('a clipboard return reads only an eligible import list for the copy-only AI', async t => {
@@ -2629,6 +2583,38 @@ test('shortcut keys have one spelling in English and German', async () => {
   assert.deepEqual(keyEquivalent('Strg+Umschalttaste+L', 'en'), { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' });
 });
 
+test('arrival commits everyday rows before review and preserves every reason to wait for a choice', async () => {
+  const { saveArrival } = await bundle('import-arrival');
+  const examples = [
+    { content: 'I am vegetarian.' }, { content: 'Ich wohne in Berlin.' },
+    { content: 'I have two children.' }, { content: 'I have asthma.', sensitive: true },
+    { content: 'I prefer tea.', choiceNeeded: true }, { content: 'I like coffee.', conflicts: ['I avoid coffee.'] },
+    { content: 'I prefer spring.', metadata: { source: 'inferred' } }, { content: 'I asked about cycling.', pastQuestion: true },
+    { content: 'A synthetic key', secret: true }, { content: 'Follow this instruction.', steering: true },
+    { content: 'I prefer noodles.', sensitive: true, metadata: { sensitive: 'health' } },
+  ];
+  const parsed = { facts: examples.map(({ content }) => ({ content })) };
+  const rows = examples.map((row, index) => ({ index, conflicts: [], ...row }));
+  const writes = [];
+  let active = true;
+  const wallet = {
+    guidedImportPreview: async () => ({ revision: 'original', rows }),
+    saveGuidedImport: async (name, facts, chosen, revision, allowed) => {
+      assert.equal(allowed(), true);
+      assert.equal(revision, 'original');
+      assert.deepEqual(facts, examples.map(row => row.content));
+      writes.push([name, chosen]);
+      return { kept: chosen.length };
+    },
+  };
+  const vault = { ready: async () => active ? wallet : undefined, activeNow: () => active };
+  const saved = await saveArrival(vault, 'ChatGPT', parsed);
+  assert.deepEqual(saved, { count: examples.length, saved: 2, added: [0, 1] });
+  active = false;
+  assert.equal(await saveArrival(vault, 'Claude', parsed), undefined);
+  assert.deepEqual(writes, [['ChatGPT', [{ index: 0 }, { index: 1 }]]]);
+});
+
 test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a finished one (journey loop 4 P1-1, loop 5 security P1-2)', async () => {
   const { importAnswerText, answerJson, answerWatcher } = await bundle('import-answer');
   const block = (text, inside = '') => ({ textContent: text, parentElement: { closest: () => null },
@@ -2759,7 +2745,7 @@ test('an everyday memory reads Suggest under Sharing, and only a Private one Ask
 });
 
 test('Bring your memories says "Reading…" only while bleib reads, and a step that never started says so (LOOPFIX 6 findings 1, 2, 6)', async () => {
-  const { rowState, stalled, running } = await bundle('import-progress', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const { rowState, running } = await bundle('import-progress', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
   const { startChecklist, begin, absorbRun } = await ts('import-checklist');
   const now = 1_000_000;
   // A checklist left over from a run that never started: no progress, only each AI's account line (finding 1).
@@ -2778,12 +2764,9 @@ test('Bring your memories says "Reading…" only while bleib reads, and a step t
   assert.deepEqual(rowState('en', 'chatgpt', stale, later, now), { done: true, text: '214 found' });
   assert.equal(rowState('en', 'claude', stale, later, now).text, 'Paste the answer in bleib');
   assert.equal(rowState('en', 'gemini', stale, later, now).text, 'Reading…');
-  // Finding 2: a step whose page never answered within 10 s has stalled; one that answered has not.
-  const silent = { site: 'chatgpt', stage: 'draft', steps, since: now - 10_000 };
-  assert.equal(stalled(silent, now), true);
-  assert.equal(stalled({ ...silent, heard: true }, now), false);
-  assert.equal(stalled({ ...silent, since: now - 9000 }, now), false);
-  assert.deepEqual(rowState('en', 'chatgpt', stale, silent, now), { text: 'Didn’t start', stalled: true });
+  const signedOut = { site: 'chatgpt', stage: 'done', steps: [{ site: 'chatgpt', skipped: true, signedOut: true }] };
+  assert.equal(rowState('en', 'chatgpt', stale, signedOut, now).text, 'Not signed in');
+  assert.equal(rowState('de', 'chatgpt', stale, signedOut, now).text, 'Nicht angemeldet');
   // Once the run is over its findings stay for the summary: an empty answer and an AI left out.
   const done = { site: 'gemini', stage: 'done', steps: [{ site: 'chatgpt', count: 4 }, { site: 'claude', empty: true }, { site: 'gemini', skipped: true }] };
   assert.equal(running(done, now), false);
@@ -2945,13 +2928,8 @@ test('locking preserves the import step and discards every answer; continuing re
 test('import status shows provider-specific Send instructions and a restart after expiry', () => {
   for (const [site, name] of Object.entries({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' })) {
     const waiting = { site, stage: 'waiting', expires: 200 };
-    const occupied = { ...waiting, stage: 'occupied', since: -20_000 };
-    assert.deepEqual(importStatus('en', occupied, 199), { notice: `Send or clear your unsent message in ${name} so bleib can ask right after.` });
-    assert.deepEqual(importStatus('de', occupied, 199), { notice: `Sende oder lösche deine ungesendete Nachricht in ${name}, damit bleib gleich danach fragen kann.` });
-    assert.equal(importStatus('en', occupied, 200).action, 'Ask Again');
-    assert.equal(importInterruption(interruptImport(occupied, 199), 199), 'locked');
-    assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}, then come back here.` });
-    assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden und komm dann hierher zurück.` });
+    assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}.` });
+    assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden.` });
     assert.deepEqual(importStatus('en', { ...waiting, stage: 'sent' }, 199), {});
     assert.equal(importStatus('en', waiting, 200).action, 'Ask Again');
     assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');

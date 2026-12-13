@@ -26,26 +26,25 @@ export type ImportReveal = {
   facts: string[];
   groups: ImportGroup[];
   unread: ReplyUnread;
-  // Leading Not Now, then the one primary; both wait for `settle` before they act.
+  // Both footer actions wait for pending saves.
   footer(settle: () => Promise<boolean>): [HTMLButtonElement, HTMLElement];
   // What is in bleib now from this import, after each change (the checklist's count).
   saved(count: number): void;
 };
 
-// The reveal is the review: it opens with bleib's ticks and saves nothing until the person decides.
-// Its forward actions save the ticked rows; dismissing the review without choosing saves nothing.
-// A line that looks like a password or key, or reads like an instruction to an AI, waits
-// unticked with its reason.
+// Tour arrivals are already in the wallet. Only additions and explicit conflict choices need saving here.
 // A row without its own tick keeps its words on the ticked rows' text edge.
 function pastTick(content: string) {
   return element('span', content, 'cell-copy past-tick');
 }
 
-export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal): Promise<HTMLElement | false> {
+type Source = Omit<ImportReveal, 'footer'> & { arrived?: boolean; added?: number[] };
+
+async function prepare(view: OwnerView, output: () => HTMLElement, options: Source, refresh: () => void) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   const metadata = options.unread.importMetadata?.slice();
   const preview = await ownerCall({ action: 'guided-import-preview', facts: options.facts, metadata });
-  if (!view.report(preview, report)) return false;
+  if (!view.report(preview, output())) return false;
   const { rows } = preview.value as Plan;
   const known = (preview.value as Plan).already ?? [];
   const groupOf = (index: number, content: string, category: MemoryCategory): ImportGroup =>
@@ -65,7 +64,6 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
   // A past question also starts unticked.
   const leftByBleib = (row: ReviewRow) => heldBack(row) || Boolean(row.pastQuestion) || row.metadata?.source === 'inferred';
   const decisions = new Map<number, HTMLSelectElement>();
-  let live: RevealLive | undefined;
   const unread = unreadLines(view, options.unread, options.facts.length, () => changed());
   const selection = (): GuidedSelection[] => rows.flatMap(row => {
     const decision = decisions.get(row.index)?.value as Decision | undefined;
@@ -83,6 +81,7 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
         changed();
       }));
     }
+    if (options.arrived && row.sensitive) notes.push(secondaryLine(t('Select to save as Private.', 'Zum privaten Speichern auswählen.')));
     if (row.conflicts.length) {
       const existing = [...new Set(row.conflicts)];
       const both = row.conflictSites.every(site => site && site !== options.site) && group === 'preferences';
@@ -93,13 +92,11 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
       decisions.set(row.index, choice);
       const extra = element('div', '', 'import-review-extra');
       extra.append(...notes, ...existing.map(content => secondaryLine(t(`Already in your bleib: ${content}`, `Schon in deinem bleib: ${content}`))), choice);
-      return { ...item, extra, control: pastTick(row.content) };
+      return { ...item, extra, control: pastTick(row.content), counted: options.arrived ? () => choice.value !== 'keep' : undefined };
     }
     const check = input('', 'checkbox');
-    // Everything comes over, as Safari's import does; sensitive kinds are kept Private. Only a contradiction inside the
-    // answer, a line that looks like a password or key or one that steers an AI (loop 5 security
-    // P1-1) waits for the person.
-    check.checked = !row.choiceNeeded && !leftByBleib(row);
+    // The automatic run already saved eligible rows. Every remaining row needs an explicit choice.
+    check.checked = !options.arrived && !row.choiceNeeded && !leftByBleib(row);
     check.addEventListener('change', () => changed());
     ticks.set(row.index, check);
     // The review's own row: the tick and the statement as one label, its hit target, in the copy column.
@@ -113,9 +110,9 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     notes.push(...origin(row.content), ...(why ? [secondaryLine(why)] : []));
     const extra = notes.length ? element('div', '', 'import-review-extra') : undefined;
     extra?.append(...notes);
-    return { ...item, control: label, extra, counted: leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
+    return { ...item, control: label, extra, counted: options.arrived || leftByBleib(row) ? () => check.checked : undefined, asked: row.pastQuestion };
   });
-  for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: true,
+  for (const item of known) items.push({ content: item.content, ...placed(item.content, item.kind, item.index), sensitive: item.sensitive, already: !options.added?.includes(item.index),
     control: pastTick(item.content) });
 
   let saved: { key: string; id?: string } = { key: '' };
@@ -128,35 +125,90 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
     const details = metadata?.slice();
     const key = JSON.stringify([chosen, added, details]);
     if (key === saved.key) return true;
-    if (saved.id && !view.report(await ownerCall({ action: 'undo-import', id: saved.id }), report)) return false;
+    if (saved.id && !view.report(await ownerCall({ action: 'undo-import', id: saved.id }), output())) return false;
     saved = { key: '' };
     chosen.push(...added.map((_, index) => ({ index: options.facts.length + index })));
+    let count = 0;
     if (chosen.length) {
       const all = [...options.facts, ...added];
       const plan = await ownerCall({ action: 'guided-import-preview', facts: all, metadata: details });
-      if (!view.report(plan, report)) return false;
-      const planned = new Set((plan.value as Plan).rows.map(row => row.index));
+      if (!view.report(plan, output())) return false;
+      const current = (plan.value as Plan).rows;
+      const planned = new Set(current.map(row => row.index));
+      for (const { index } of chosen) {
+        const row = current.find(item => item.index === index);
+        const before = rows.find(item => item.index === index);
+        if (row && JSON.stringify(row.conflicts) !== JSON.stringify(before?.conflicts ?? [])) {
+          output().textContent = t('Your memories changed. Review them again.', 'Deine Erinnerungen haben sich geändert. Prüfe sie erneut.');
+          return false;
+        }
+      }
+      const selection = chosen.filter(item => planned.has(item.index));
+      if (!selection.length) { options.saved(0); saved = { key }; return true; }
       const result = await ownerCall({ action: 'guided-import-save', provider: options.name, facts: all, metadata: details,
-        revision: (plan.value as Plan).revision, selection: chosen.filter(item => planned.has(item.index)) });
-      if (!view.report(result, report)) return false;
+        revision: (plan.value as Plan).revision, selection });
+      if (!view.report(result, output())) return false;
+      count = (result.value as Saved).kept;
       saved = { key, id: (result.value as Saved).canUndo ? (result.value as Saved).id : undefined };
       if (!recorded) { recorded = true; void recordImported(options.name); }
     } else saved = { key };
     libraryChanged();
-    options.saved(chosen.length);
+    options.saved(count);
     return true;
   }
   const settle = () => queue = queue.then(apply, apply);
-  // The figure and lines follow each tick at once; nothing is saved until a forward action calls `settle`.
-  function changed() { live?.refresh(); }
+  function changed() { refresh(); }
   const held = () => {
     const out = rows.filter(row => heldBack(row) && !ticks.get(row.index)?.checked);
     return { secrets: out.filter(row => row.secret).length, instructions: out.filter(row => !row.secret).length,
       first: out.length ? ticks.get(out[0]!.index) : undefined };
   };
-  // From here on, what the footer's actions say (a save that failed, a memory being switched off) shows in the reveal.
-  report = showReveal(view, shell, { name: options.name, site: options.site, items, unread: options.unread, staged: true, held,
-    unreadSection: unread.section, fixed: () => unread.added().map(content => ({ content, sensitive: false,
-      ...placed(content, 'preferences', options.facts.length) })), footer: options.footer(settle), bind: value => { live = value; } });
+  return { items, held, settle, unreadSection: unread.section,
+    fixed: () => unread.added().map(content => ({ content, sensitive: false, ...placed(content, 'preferences', options.facts.length) })) };
+}
+
+export async function revealImport(view: OwnerView, shell: HTMLDialogElement, report: HTMLElement, options: ImportReveal, sources?: Source[]): Promise<HTMLElement | false> {
+  const inputs = sources ?? [options];
+  let live: RevealLive | undefined;
+  const parts: Exclude<Awaited<ReturnType<typeof prepare>>, false>[] = [];
+  for (const source of inputs) {
+    const part = await prepare(view, () => report, source, () => live?.refresh());
+    if (!part || !shell.open || !shell.isConnected) return false;
+    parts.push(part);
+  }
+  const held = () => parts.map(part => part.held()).reduce((all, next) => ({
+    secrets: all.secrets + next.secrets, instructions: all.instructions + next.instructions, first: all.first ?? next.first,
+  }));
+  const settle = async () => {
+    for (const part of parts) if (!await part.settle()) return false;
+    return true;
+  };
+  // Show matching saved facts once. A pending decision belongs to its own provider and keeps its source.
+  const items: RevealItem[] = [];
+  const saved = new Map<string, RevealItem>();
+  for (const [index, part] of parts.entries()) {
+    for (const item of part.items) {
+      if (inputs.length > 1 && item.counted) {
+        const extra = item.extra ??= element('div', '', 'import-review-extra');
+        extra.prepend(secondaryLine(inputs[index]!.name));
+      }
+      if (!item.counted && inputs.length > 1) {
+        const previous = saved.get(item.content);
+        if (previous) {
+          if (!item.already) previous.already = false;
+          continue;
+        }
+        saved.set(item.content, item);
+      }
+      items.push(item);
+    }
+  }
+  const unread = inputs.flatMap(input => input.unread);
+  const unreadSection = unread.length ? element('div', '', 'stack') : undefined;
+  for (const part of parts) if (part.unreadSection) unreadSection?.append(part.unreadSection);
+  const name = new Intl.ListFormat(view.language).format(inputs.map(input => input.name));
+  report = showReveal(view, shell, { name, site: inputs.length === 1 ? options.site : undefined, items,
+    unread, staged: !sources, combined: inputs.length > 1, held, unreadSection, fixed: () => parts.flatMap(part => part.fixed()),
+    footer: options.footer(settle), bind: value => { live = value; } });
   return report;
 }

@@ -63,37 +63,6 @@ async function checkSurface(page, selector) {
   assert.deepEqual(result.violations.map(item => item.id), []);
 }
 
-async function capture(owner, ai, locale, line) {
-  for (const width of [360, 1280, 1440]) for (const color of ['light', 'dark']) {
-    for (const [page, surface] of [[owner, 'owner'], [ai, 'page']]) {
-      await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
-      await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
-      const expected = surface === 'page' ? (locale === 'de-DE' ? 'Sende oder lösche sie, dann fragt bleib.' : 'Send or clear it, then bleib asks.') : line;
-      await text(page, expected).waitFor();
-      if (surface === 'page') {
-        const card = page.locator('.tour-card');
-        assert.equal(await card.locator('.chat-ask-sub').evaluate(node => getComputedStyle(node).whiteSpace), 'nowrap');
-        assert.ok((await card.boundingBox()).height <= 64);
-      }
-      await checkSurface(page, surface === 'owner' ? 'dialog.import-checklist-dialog' : 'html');
-      if (width !== 1440) await page.screenshot({ path: join(out, `F9-${surface}-${locale}-${color}-${width}.png`), animations: 'disabled' });
-    }
-  }
-  for (const page of [owner, ai]) {
-    await page.setViewportSize({ width: 360, height: 800 });
-    await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-    const expected = page === ai ? (locale === 'de-DE' ? 'Sende oder lösche sie, dann fragt bleib.' : 'Send or clear it, then bleib asks.') : line;
-    await text(page, expected).waitFor();
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
-    const area = await text(page, expected).boundingBox();
-    assert.ok(area.x >= -1 && area.x + area.width <= 1281);
-    await page.evaluate(() => { document.documentElement.style.removeProperty('zoom'); });
-    await page.emulateMedia({ colorScheme: 'light', forcedColors: 'none', reducedMotion: 'reduce' });
-    await page.setViewportSize({ width: 1280, height: 800 });
-  }
-}
-
 async function openPicker(owner, t) {
   await owner.goto(new URL('#bring', owner.url()).href);
   const sheet = owner.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen') });
@@ -110,27 +79,14 @@ async function emptyImport(owner, t, context) {
   await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
   await ai.evaluate(() => window.fixtureReply(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
     about: [], memories: [], preferences: [] })));
-  await button(sheet, t('Done', 'Fertig')).click();
+  await owner.waitForFunction(async () => !(await chrome.storage.session.get('importTourV1')).importTourV1);
   await sheet.waitFor({ state: 'detached' });
 }
 
 async function protection(owner, t, context) {
-  // The actual empty-import finish path offered protection on every run before the session deferral.
-  await owner.evaluate(() => localStorage.setItem('pinCoachSeenV1', 'yes'));
-  const protect = owner.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
   await emptyImport(owner, t, context);
-  await protect.waitFor();
-  await button(protect, t('Not Now', 'Später')).click();
-  await protect.waitFor({ state: 'detached' });
-  assert.equal((await send(owner, { action: 'protection-after-import' })).state, 'quiet');
-  await emptyImport(owner, t, context);
-  await owner.waitForFunction(() => !document.querySelector('dialog.import-checklist-dialog[open]'));
-  assert.equal(await protect.count(), 0);
-  assert.equal((await command(owner, { action: 'new-memory', sensitive: false, body: 'I am vegetarian.' })).state, 'owner_ok');
-  assert.equal((await send(owner, { action: 'protection-after-import' })).state, 'tip');
-  await emptyImport(owner, t, context);
-  await protect.waitFor();
-  await button(protect, t('Not Now', 'Später')).click();
+  assert.equal(await owner.getByRole('dialog').count(), 0, 'no Protect, Pin or Done after an empty import');
+  assert.equal((await command(owner, { action: 'memory-index' })).value.items.length, 0);
 }
 
 async function restoredImport(owner, t, context) {
@@ -157,7 +113,7 @@ async function restoredImport(owner, t, context) {
     format: 'bleib-import', version: 2, source: 'claude', language: 'en', about: ['I am vegetarian.'], memories: [], preferences: [],
   })));
   const review = owner.locator('dialog.import-review-sheet[open]');
-  await review.getByRole('checkbox', { name: 'I am vegetarian.' }).waitFor({ timeout: 5000 });
+  await text(review, 'I am vegetarian.').waitFor({ timeout: 10000 });
   await button(review, t('Leave Claude’s Memory On', 'Gedächtnis von Claude anlassen')).click();
   await owner.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } })).value.items.length === 1);
   assert.deepEqual(await sent(ai), [{ trusted: true, text: question }]);
@@ -182,39 +138,28 @@ async function scenario(locale, method) {
     await ai.goto(chatUrl);
     const editor = ai.getByRole('textbox', { name: 'Message' });
     await editor.fill(ownDraft);
-    const before = context.pages().length;
-    const sheet = await openPicker(owner, t);
-    const line = t('Send or clear your unsent message in Claude so bleib can ask right after.',
-      'Sende oder lösche deine ungesendete Nachricht in Claude, damit bleib gleich danach fragen kann.');
-    await text(ai, t('Unsent message in Claude', 'Ungesendete Nachricht in Claude')).waitFor();
-    await text(sheet, line).waitFor();
+    const opening = context.waitForEvent('page');
+    await openPicker(owner, t);
+    const fresh = await opening;
+    await fresh.waitForURL(chatUrl);
+    await fresh.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
+    await checkSurface(owner, 'dialog.import-checklist-dialog');
     assert.equal(await editor.innerText(), ownDraft);
-    assert.equal(context.pages().length, before);
     assert.deepEqual(await sent(ai), []);
-    assert.equal(await sheet.getByText(/Opening|Wird geöffnet/u).count(), 0);
-    if (method === 'clear') await capture(owner, ai, locale, line);
-    await ai.bringToFront();
-    if (method === 'clear') {
-      await editor.press('Control+a');
-      await editor.press('Backspace');
-    } else {
-      await button(ai, 'Send').click();
-      assert.equal(await editor.innerText(), ownDraft, 'the provider has not cleared the composer yet');
-      assert.deepEqual(await sent(ai), [{ trusted: true, text: ownDraft }]);
-    }
-    await ai.waitForFunction(() => window.events.some(event => event.type === 'script-send'));
-    const messages = await sent(ai);
-    if (method === 'send') assert.deepEqual(messages.shift(), { trusted: true, text: ownDraft });
+    const messages = await sent(fresh);
     assert.equal(messages.length, 1);
     assert.equal(messages[0].trusted, false);
     assert.match(messages[0].text, /bleib-import/u);
-    assert.equal(ai.url(), chatUrl, 'the import question went to a fresh chat');
-    await ai.evaluate(() => window.fixtureReply(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
+    if (process.env.BLEIB_ARTIFACTS) await ai.screenshot({ path: join(out, 'occupied-' + locale + '.png') });
+    await fresh.evaluate(() => window.fixtureReply(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
       about: ['I am vegetarian.'], memories: [], preferences: [] })));
-    const review = owner.locator('dialog.import-review-sheet[open]');
-    await review.getByRole('checkbox', { name: 'I am vegetarian.' }).waitFor();
-    await button(review, t('Leave Claude’s Memory On', 'Gedächtnis von Claude anlassen')).click();
-    await owner.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } })).value.items.length === 1);
+    const review = owner.locator('dialog.import-reveal[open]');
+    await text(review, 'I am vegetarian.').waitFor();
+    assert.equal((await command(owner, { action: 'memory-index' })).value.items.length, 1);
+    await owner.keyboard.press('Escape');
+    await review.waitFor({ state: 'detached' });
+    assert.equal(await editor.innerText(), ownDraft);
+    assert.deepEqual(await sent(ai), []);
   } finally { await close(); }
 }
 
@@ -223,7 +168,7 @@ try {
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit', env: { ...process.env,
     BLEIB_FIXTURE_ORIGIN: local, BLEIB_FIXTURE_SUITE: 'fixture' } });
   let failures = 0;
-  const runs = [['en-US', 'clear'], ['de-DE', 'clear'], ['en-US', 'send'], ['en-US', 'protection'], ['en-US', 'reload'], ['de-DE', 'reload']];
+  const runs = [['en-US', 'occupied'], ['de-DE', 'occupied'], ['en-US', 'protection'], ['en-US', 'reload'], ['de-DE', 'reload']];
   for (const [locale, method] of runs) {
     try { await scenario(locale, method); console.log(`PASS ${locale} ${method}`); }
     catch (error) { failures++; console.error(`FAIL ${locale} ${method}`, error); }

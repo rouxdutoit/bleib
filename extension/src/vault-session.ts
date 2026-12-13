@@ -370,13 +370,6 @@ export class BrowserVault {
     return typeof count === 'number' && (await wallet.entries()).length <= count;
   }
 
-  async protectionAfterImport() {
-    const marker = await this.recovery();
-    if (!marker || marker.ready && marker.backupAt) return false;
-    const wallet = await this.ready();
-    return Boolean(wallet && !await this.protectionDeferred(wallet));
-  }
-
   // Whether the Protect offer is due on this surface. `record` marks it offered; the window asks without it and records
   // only once its tip is actually on screen, so an offer the person never saw is never used up.
   async protectionNotice(surface: 'owner' | 'popup' | 'chat', record = true) {
@@ -420,13 +413,6 @@ export class BrowserVault {
     const root = await readRoot();
     if (root) await this.saveRecovery({ id: root.id, ready: false });
     await this.lock();
-  }
-
-  async renewConsent() {
-    const marker = await this.recovery();
-    if (marker) await this.saveRecovery({ ...marker, consentScope: crypto.randomUUID() });
-    const wallet = await this.ready();
-    if (wallet) await wallet.withdrawBrowserConsent(() => {});
   }
 
   private async siteCredential(site: Site, recipient?: string, container?: string) {

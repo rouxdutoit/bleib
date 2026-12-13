@@ -38,9 +38,6 @@ export async function checkStableAutomatic(dist, output, waitFor) {
   let cases = 0;
   try {
     await cp(dist, path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     browser = await brandedChrome();
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
@@ -266,9 +263,6 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
   let browser;
   try {
     await cp(dist, path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     browser = await brandedChrome();
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());

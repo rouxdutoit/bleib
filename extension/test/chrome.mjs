@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
-import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
+import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkAlwaysAddScope, checkStableAutomatic } from './chrome-fin4.mjs';
@@ -478,11 +478,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(health.value.kitSaved, false);
     assert.equal(health.value.backupAt, undefined);
-    const scope = await owner.evaluate(async () => ({
-      origins: (await chrome.permissions.getAll()).origins ?? [],
-      scripts: await chrome.scripting.getRegisteredContentScripts(),
-    }));
-    assert.deepEqual(scope, { origins: ['https://bleib.dev/*'], scripts: [] });
+    await checkFreshGrants(owner);
     await checkStoredPasskey(browser, output, prefix);
     await owner.bringToFront();
     await ownerPictures(owner, prefix, 'setup-complete');
@@ -490,16 +486,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const skip = owner.getByRole('button', { name: i ? 'Nicht jetzt' : 'Not Now', exact: true });
     await skip.waitFor();
     await ownerPictures(owner, prefix, 'ready');
-    await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
-    // The browser-owned site prompt has no driver on a headless display. Stand in for
-    // a person who declines it once, which exercises the "Allow chat access" fallback.
-    await owner.evaluate(() => {
-      const request = chrome.permissions.request;
-      chrome.permissions.request = async () => { chrome.permissions.request = request; return false; };
-    });
-    await owner.getByRole('button', { name: i ? 'Weiter' : 'Continue', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow Chat Access', exact: true }).waitFor();
-    await ownerPictures(owner, prefix, 'site-permission');
+    await owner.getByRole('dialog').getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
     await skip.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     await ownerPictures(owner, prefix, 'owner');
@@ -508,12 +495,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await settingsPanes(owner, locale, prefix);
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
-    const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to Read Drafts', exact: true }).first();
-    await consent.or(panel.getByRole('searchbox')).waitFor();
-    if (await consent.isVisible()) {
-      await consent.click();
-      await panel.getByRole('searchbox').waitFor();
-    }
+    await panel.getByRole('searchbox').waitFor();
     await panel.close();
     await owner.bringToFront();
     const active = await nativePopup(browser, worker, base, prefix + '-popup-ready');
@@ -564,23 +546,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sitePanel.setViewportSize({ width: 344, height: 600 });
     const sites = sitePanel.getByRole('button', { name: i ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true });
     assert.equal(await sitePanel.locator('details, summary').count(), 0);
-    // The site-access subview replaces the main rows with Back in the header (Passwords menu bar), and Escape returns.
-    const back = sitePanel.getByRole('button', { name: i ? 'Zurück' : 'Back', exact: true });
-    await sites.press('Enter');
-    await back.waitFor();
-    assert.equal(await sites.isVisible(), false);
-    await sitePanel.keyboard.press('Escape');
-    await sites.waitFor();
-    assert.ok(await sites.evaluate(node => node === document.activeElement));
-    await sites.click();
-    await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
-    await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow Access', exact: true }).waitFor();
-    assert.equal(await sitePanel.locator('.popup-provider-rows [aria-pressed=true]').innerText(), 'ChatGPT');
-    await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).press('ArrowDown');
-    assert.equal(await sitePanel.locator('.popup-provider-rows :focus').innerText(), 'Claude');
+    await sitePanel.getByRole('searchbox').waitFor();
+    assert.equal(await sites.count(), 0);
     checkPopup(await sitePanel.evaluate(popupMetrics));
     assert.deepEqual(await sitePanel.locator('body').evaluate(componentBounds), []);
-    await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-site-permission.png') });
+    await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-main.png') });
     await sitePanel.close();
     await libraryRepairs(owner, locale, prefix);
     await checkChatSheet(owner, locale, state => ownerPictures(owner, prefix, state));
@@ -594,7 +564,6 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
 
 await checkPermissionUpgrade(resolve(dir, 'dist/chrome'), output, waitFor);
 await checkWebRPEvaluation(resolve(dir, 'dist/chrome'), output);
-await checkNativeSitePrompts(resolve(dir, 'dist/chrome'), output, waitFor, process.env.BLEIB_NATIVE_PERMISSION_DRIVER);
 if (process.env.BLEIB_CHROME_PERMISSIONS_ONLY === '1') process.exit(0);
 
 // Measured spacing and centring of every key row, toolbar, menu, button and pill, light and dark.

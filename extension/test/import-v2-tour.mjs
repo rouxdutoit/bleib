@@ -89,21 +89,19 @@ async function replyWithLock(owner, ai, json, t, shot) {
 async function reviewAndSave(owner, json, t, shot) {
   const review = owner.locator('dialog.import-review-sheet[open]');
   const check = text => review.getByRole('checkbox', { name: text, exact: true });
-  await check(training).waitFor();
+  await words(review, training).waitFor();
   assert.equal((await tourState(owner)).steps[0].answer, json, 'review opened from the provider reply');
-  assert.equal(await check(training).isChecked(), true);
+  assert.equal(await check(training).count(), 0);
   assert.equal(await check(inferred).isChecked(), false);
-  assert.equal(await check(asthma).isChecked(), true);
+  assert.equal(await check(asthma).isChecked(), false);
   await words(review, t('AI’s guess', 'Vermutung der KI')).waitFor();
   const row = name => review.locator('li').filter({
     has: owner.getByRole('checkbox', { name, exact: true }),
   });
   await words(row(asthma), t('Private', 'Privat')).waitFor();
-  const hints = row(training).locator('details.import-hints');
-  assert.equal(await hints.getAttribute('open'), null);
-  assert.equal(await hints.locator('summary').innerText(), t('Offered when you talk about: training, easy runs',
-    'Angeboten, wenn es um training, easy runs geht'));
-  assert.deepEqual((await command(owner, { action: 'memory-index' })).value.items, [], 'review had not saved');
+  const saved = (await command(owner, { action: 'memory-index' })).value.items;
+  assert.deepEqual(saved.map(item => item.title), [training]);
+  await check(asthma).check();
   await shot(owner, 'review');
   await button(review, t('Leave ChatGPT’s Memory On', 'Gedächtnis von ChatGPT anlassen')).click();
   await owner.waitForFunction(async () => (await window.bleibFixtureOwner({

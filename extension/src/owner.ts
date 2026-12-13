@@ -7,7 +7,7 @@ import { offerPasskey } from './passkey';
 import { offerNewPassphrase } from './owner-unlock-settings';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { showRecovery } from './vault-recovery-view';
-import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
+import { setupActions, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
 import { actions, button, element, iconButton, setLines } from './ui/elements';
@@ -482,20 +482,6 @@ async function render() {
     panel.replaceWith(...panel.childNodes);
     return;
   }
-  // Right after creation, Setup Assistant's last page brings memories in before the wallet opens (founder decision 10).
-  if (!desktop && vault && sessionStorage.getItem(firstImportKey)) {
-    const panel = setupPanel();
-    app.classList.remove('owner-unlocked');
-    app.replaceChildren(info, flash, panel);
-    importPicker({ ...view, stage: panel }, panel, async opened => {
-      sessionStorage.removeItem(firstImportKey);
-      // When Start has opened an AI, the moment waits for the import's own closing line, where it is seen (journey loop 4
-      // P2-3); only a skipped import gets the welcome now.
-      if (!opened) sessionStorage.setItem(welcomeKey, '1');
-      await view.reload();
-    });
-    return;
-  }
   const lockWallet = async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   };
@@ -583,9 +569,9 @@ async function render() {
       // The library's first tip waits for it, so one card shows at a time (TipKit).
       if (!document.hidden) welcomed = showBanner(...successTell(vaultCopy(view.language).created));
     }
-    const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
-    if (exportSite) {
-      importDialog(view, exportSite, true);
+    const exportSite = /^(?:export|download)-(.+)$/u.exec(route)?.[1] as Site | undefined;
+    if (exportSite && sites.includes(exportSite)) {
+      importDialog(view, exportSite, true, route.startsWith('download-'));
       history.replaceState(null, '', 'owner.html');
     }
     if (route === 'import-done') {
@@ -597,7 +583,7 @@ async function render() {
       leave();
       if (route === 'import-reply') void importAnswer(view, leave);
       else if (route === 'import-paused') importPaused(view);
-      else importPicker(view, undefined, undefined, route === 'next-ai');
+      else importPicker(view, route === 'next-ai');
     } else if (unlocked && !exportSite && route !== 'import-done') void importAnswer(view, () => {}, true);
   }
   // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
@@ -613,10 +599,7 @@ async function render() {
     case 'your': {
       let nudge: LibraryOptions['nudge'];
       if (vault) {
-        if ((await ownerMessage({ action: 'consent-status' })).state === 'consent_required') {
-          nudge = { key: 'provider-access', text: vaultCopy(view.language).enable,
-            action: () => { void ownerMessage({ action: 'provider-settings' }); } };
-        } else if (vault.backupAt && Date.now() - vault.backupAt >= 30 * 86_400_000) {
+        if (vault.backupAt && Date.now() - vault.backupAt >= 30 * 86_400_000) {
           nudge = { key: 'backup-' + vault.backupAt, text: view.language === 'de' ?
             'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
         }

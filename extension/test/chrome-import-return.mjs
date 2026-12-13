@@ -107,47 +107,36 @@ async function scenario(locale) {
     await ai.goto(origin + fresh);
     const editor = ai.getByRole('textbox', { name: 'Message' });
     await editor.fill(ownDraft);
-    await button(sheet, t('Continue', 'Weiter')).click();
-    const occupied = t('Send or clear your unsent message in Claude so bleib can ask right after.',
-      'Sende oder lösche deine ungesendete Nachricht in Claude, damit bleib gleich danach fragen kann.');
-    await ai.getByText(t('Unsent message in Claude', 'Ungesendete Nachricht in Claude'), { exact: true }).waitFor();
-    await sheet.getByText(occupied, { exact: true }).waitFor();
-    assert.equal(await editor.innerText(), ownDraft);
-    assert.deepEqual(await posts(ai), []);
-
-    const worker = context.serviceWorkers().find(worker => worker.url().startsWith(`chrome-extension://${id}/`));
+    const worker = context.serviceWorkers().find(worker => worker.url().startsWith(address.split('/owner.html')[0]));
     await holdWaitingWrite(worker);
-    await ai.bringToFront();
-    await editor.press('Enter');
-    assert.deepEqual(await posts(ai), [{ trusted: true, text: ownDraft, path: fresh }]);
-    // Keep /new through the old 1200 ms Send grace period. On the base, wait until the competing
-    // write has captured its restore value, then finish the provider's navigation with the write held.
-    const waiting = Promise.race([
+    const opening = context.waitForEvent('page');
+    await button(sheet, t('Continue', 'Weiter')).click();
+    const other = await opening;
+    const proposed = await Promise.race([
       worker.evaluate(() => globalThis.waitingWrite.entered),
       delay(10_000, undefined, { ref: false }).then(() => assert.fail('The worker never started the waiting write')),
     ]);
-    const early = await Promise.race([waiting, delay(2500)]);
+    assert.equal(proposed.restore, undefined, 'the new tab never owns the person’s return address');
+    assert.equal(await editor.innerText(), ownDraft);
+    assert.deepEqual(await posts(ai), []);
+    await ai.bringToFront();
+    await editor.press('Enter');
     await ai.evaluate(() => window.finishOwnSend());
     await ai.waitForURL(origin + personal);
-    const proposed = await waiting;
+    await other.bringToFront();
     await worker.evaluate(() => globalThis.waitingWrite.release());
-    console.log(`${locale} waiting write ${early ? 'before' : 'after'} the person’s route change at ${new URL(proposed.url).pathname}, restore ${new URL(proposed.restore).pathname}`);
-
-    await ai.waitForURL(origin + imported);
-    await ai.evaluate(language => window.fixtureReply(JSON.stringify({
-      format: 'bleib-import', version: 2, source: 'claude', language, about: [], memories: [], preferences: [],
-    })), t('en', 'de'));
-    await button(sheet, t('Done', 'Fertig')).click();
-    await sheet.waitFor({ state: 'detached' });
-    await ai.waitForURL(origin + personal, { timeout: 3000 }).catch(() => {});
-    assert.equal(ai.url(), origin + personal, 'Done returns the original tab to the person’s conversation');
-    assert.equal(early, undefined, 'the waiting write must start after the person’s navigation');
-    const [trusted, automatic, ...extra] = await posts(ai);
-    assert.deepEqual(trusted, { trusted: true, text: ownDraft, path: fresh });
+    await other.waitForURL(origin + imported);
+    const [automatic, ...extra] = await posts(other);
     assert.equal(automatic.trusted, false);
     assert.match(automatic.text, /bleib-import/u);
-    assert.equal(automatic.path, fresh, 'bleib sends its request in a fresh chat');
+    assert.equal(automatic.path, fresh);
     assert.deepEqual(extra, []);
+    await other.evaluate(language => window.fixtureReply(JSON.stringify({
+      format: 'bleib-import', version: 2, source: 'claude', language, about: [], memories: [], preferences: [],
+    })), t('en', 'de'));
+    await sheet.waitFor({ state: 'detached' });
+    assert.equal(ai.url(), origin + personal);
+    assert.deepEqual(await posts(ai), [{ trusted: true, text: ownDraft, path: fresh }]);
   } finally { await close(); }
 }
 

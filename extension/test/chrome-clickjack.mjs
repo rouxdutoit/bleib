@@ -6,7 +6,7 @@
 //   decoy leaves the draft untouched;
 // - once the cover is gone, the same click on Add adds, so the guard never blocks a person who can see the ask;
 // - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing, and neither does
-//   rewriting Chat Access consent, a pause or the ask's exclusions there: the worker decides from its own copy and puts
+//   rewriting a pause or the ask's exclusions there: the worker decides from its own copy and puts
 //   the mirror back;
 // - the same guard covers what a press starts beyond the draft: Add on a Private detail, which shares it on that press
 //   alone (founder, 30 Nov), and so also refuses a press made as the ask appears or just after the page moved it, and
@@ -92,9 +92,6 @@ export async function checkClickjacking(dist, manual = true) {
   let browser;
   try {
     await cp(dist, path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     browser = await brandedChrome();
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
@@ -270,23 +267,18 @@ export async function checkClickjacking(dist, manual = true) {
     await editor.pressSequentially('Plan a weekend trip to Porto');
     await waitFor(() => control('button', 'Add'), 'a rewritten credential scope silenced the next ask');
 
-    // P2-4, the rest: Chat Access consent, ChatGPT's pause and the ask's exclusions, rewritten in storage.local as a
+    // P2-4, the rest: ChatGPT's pause and the ask's exclusions, rewritten in storage.local as a
     // compromised renderer could, decide nothing, and the worker puts the mirror back for the open tabs.
     const forged = { 'muted:chatgpt': true, askPreferencesV1: { hosts: [{ host: 'chatgpt.com', site: 'chatgpt', at: Date.now() }], kinds: [], tabAdds: false } };
-    await owner.evaluate(async values => {
-      await chrome.storage.local.remove('providerTextConsentV1');
-      await chrome.storage.local.set(values);
-    }, forged);
-    assert.equal((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-status' })))?.state !== 'consent_required', true,
-      'a removed consent in storage.local switched Chat Access off');
+    await owner.evaluate(values => chrome.storage.local.set(values), forged);
     await waitFor(() => owner.evaluate(async () => {
-      const mirror = await chrome.storage.local.get(['providerTextConsentV1', 'muted:chatgpt', 'askPreferencesV1']);
-      return mirror.providerTextConsentV1 === true && !mirror['muted:chatgpt'] && !mirror.askPreferencesV1?.hosts?.length;
-    }), 'the worker left the rewritten consent, pause and exclusions in storage.local');
+      const mirror = await chrome.storage.local.get(['muted:chatgpt', 'askPreferencesV1']);
+      return !mirror['muted:chatgpt'] && !mirror.askPreferencesV1?.hosts?.length;
+    }), 'the worker left the rewritten pause and exclusions in storage.local');
     await chat.goto('https://chatgpt.com/?forged');
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     await editor.pressSequentially('Plan a weekend trip to Madrid');
-    await waitFor(() => control('button', 'Add'), 'a rewritten consent, pause or exclusion silenced the next ask');
+    await waitFor(() => control('button', 'Add'), 'a rewritten pause or exclusion silenced the next ask');
 
     const reconnectWindows = () => browser.context.pages().filter(page => page.url().includes('#reconnect/'));
 

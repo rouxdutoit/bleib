@@ -16,9 +16,6 @@ import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export { setupActions, setupPanel, setupStep };
 
-// Set when a new bleib is created, so the first unlocked view goes straight to bringing memories in.
-export const firstImportKey = 'bleib-first-import';
-
 export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost' | 'erasing'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
@@ -124,7 +121,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
       await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase: value });
       if (!view.report(reply, output)) return false;
-      sessionStorage.setItem(firstImportKey, '1');
+      sessionStorage.setItem('bleib-welcome', '1');
       await view.reload();
       return true;
     };
@@ -229,7 +226,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
         return ownerMessage(message);
       });
       if (result.state === 'owner_ok') {
-        sessionStorage.setItem(firstImportKey, '1');
+        sessionStorage.setItem('bleib-welcome', '1');
         return result;
       }
       // A lost reply can follow a committed setup. Resume it before offering the passphrase.

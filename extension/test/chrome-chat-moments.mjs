@@ -153,9 +153,6 @@ export async function chatMoments({ color, locale, output, found }) {
   let captures = 0;
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
       const site = providerByHost[url.host];
@@ -906,9 +903,6 @@ export async function siteDemo({ locale, found }) {
   const problems = found[`light ${locale} site-demo`] ??= [];
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
       const site = providerByHost[url.host];

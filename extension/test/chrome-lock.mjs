@@ -7,7 +7,7 @@
 //   request (its promise rejects with AbortError) and returns to the resting card; a failed request offers Try Again;
 // - the chat's unlock window opens waiting, its card centred top to bottom in 400 × 340, titled at Title 2;
 // - the locked popup unlocks in place, with the passkey and with the passphrase;
-// - the popup's command rows are text-led and keep one order on day 1 and day 2, Use bleib with an AI taught by a tip.
+// - the popup's command rows are text-led and keep one order on day 1 and day 2.
 // node test/chrome-lock.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -23,13 +23,13 @@ const words = {
   en: { create: 'Continue with Passkey', passkey: 'Unlock with Passkey', other: 'Other Ways to Unlock', unlock: 'Unlock', retry: 'Try Again',
     waiting: 'Waiting for your passkey…', resting: 'Unlock your bleib to see your memories.', title: 'bleib is locked', passphrase: 'Passphrase',
     failed: 'bleib couldn’t confirm your passkey.', window: 'Unlock to add to ChatGPT', settings: 'Settings', add: 'Add a Passphrase',
-    newPhrase: 'New passphrase', confirm: 'Confirm', added: 'Passphrase added', search: 'Search memories', access: 'Use bleib with an AI',
-    tip: 'Use bleib in your AIs', rows: ['Open bleib', 'Bring Your Memories', 'Settings', 'Use bleib with an AI'] },
+    newPhrase: 'New passphrase', confirm: 'Confirm', added: 'Passphrase added', search: 'Search memories',
+    rows: ['Open bleib', 'Bring Your Memories', 'Settings'] },
   de: { create: 'Mit Passkey fortfahren', passkey: 'Mit Passkey entsperren', other: 'Anders entsperren', unlock: 'Entsperren', retry: 'Erneut versuchen',
     waiting: 'Warten auf deinen Passkey …', resting: 'Entsperre dein bleib, um deine Erinnerungen zu sehen.', title: 'bleib ist gesperrt', passphrase: 'Passphrase',
     failed: 'bleib konnte deinen Passkey nicht bestätigen.', window: 'Entsperren, um zu ChatGPT hinzuzufügen', settings: 'Einstellungen', add: 'Passphrase hinzufügen',
-    newPhrase: 'Neue Passphrase', confirm: 'Bestätigen', added: 'Passphrase hinzugefügt', search: 'Erinnerungen suchen', access: 'bleib mit einer KI nutzen',
-    tip: 'Nutze bleib in deinen KIs', rows: ['Dein bleib öffnen', 'Erinnerungen mitnehmen', 'Einstellungen', 'bleib mit einer KI nutzen'] },
+    newPhrase: 'Neue Passphrase', confirm: 'Bestätigen', added: 'Passphrase hinzugefügt', search: 'Erinnerungen suchen',
+    rows: ['Dein bleib öffnen', 'Erinnerungen mitnehmen', 'Einstellungen'] },
 };
 
 async function waitFor(read, message, timeout = 8000) {
@@ -266,7 +266,7 @@ async function run(path, output, locale, color) {
     await shot('popup-locked');
     await unlock.click();
     await page.getByRole('searchbox', { name: t.search }).waitFor();
-    // Text-led rows in one order; while no AI is allowed a tip teaches Use bleib with an AI instead of moving its row.
+    // The popup has the same commands with all sites paused.
     const rows = () => page.evaluate(() => ({
       labels: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
       symbols: document.querySelectorAll('.popup-main > .module-list .row-symbol').length,
@@ -275,9 +275,9 @@ async function run(path, output, locale, color) {
       drill: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].filter(row => row.querySelector('.chevron'))
         .map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
     }));
-    await page.locator('[data-tip="popup-chat-access"]').waitFor();
+    assert.equal(await page.locator('[data-tip="popup-chat-access"]').count(), 0);
     const day1 = await rows();
-    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0, drill: [t.access] }, `${prefix}: popup rows on day 1`);
+    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0, drill: [] }, `${prefix}: popup rows on day 1`);
     await shot('popup-day1');
     // …and with the passphrase.
     await page.locator('.toolbar-lock').click();
@@ -319,18 +319,11 @@ async function run(path, output, locale, color) {
     await told.locator('.pill-remove').click();
     await told.waitFor({ state: 'detached' });
 
-    // Day 2: the same rows in the same order; the tip may teach once more (TipKit's display count), the row never moves.
-    await page.evaluate(async () => {
-      const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
-      for (const key of Object.keys(tips.firstAt ?? {})) tips.firstAt[key] -= 864e5;
-      for (const key of Object.keys(tips.lastShown ?? {})) tips.lastShown[key] -= 864e5;
-      tips.generation = (tips.generation ?? 0) + 1;
-      await chrome.storage.local.set({ bleibTipsV1: tips });
-    });
+    // A later visit keeps the same commands.
     await page.reload();
     await page.getByRole('searchbox', { name: t.search }).waitFor();
     const tip = page.locator('[data-tip="popup-chat-access"]');
-    await tip.waitFor();
+    assert.equal(await tip.count(), 0);
     assert.deepEqual(await rows(), day1, `${prefix}: popup rows on day 2 keep day 1's order`);
     await shot('popup-day2');
     // Once every AI is in, Bring Your Memories leaves the popup (journey loop 4 P2-10); Review → Import keeps it.
@@ -340,11 +333,6 @@ async function run(path, output, locale, color) {
     await page.getByRole('searchbox', { name: t.search }).waitFor();
     assert.deepEqual((await rows()).labels, t.rows.filter(row => row !== t.rows[1]), `${prefix}: Bring Your Memories stays after every AI is in`);
     await page.evaluate(sites => { for (const site of sites) localStorage.removeItem('importedProvidersV1:' + site); }, sites);
-    // Loop 3 P2-4: the tip points at the row and has no button of its own; the row opens the site-access subview.
-    assert.equal(await tip.locator('.tip-action').count(), 0, `${prefix}: the popup offers Use bleib with an AI twice`);
-    await page.getByRole('button', { name: lang === 'de' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).click();
-    await page.getByRole('button', { name: 'ChatGPT', exact: true }).waitFor();
-
     // The real toolbar popup, locked: the same card.
     await page.goto(base + '/owner.html');
     await page.setViewportSize({ width: 1280, height: 800 });

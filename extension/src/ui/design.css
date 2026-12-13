@@ -722,7 +722,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 html:has(> body.popup) { overflow: hidden; }
 .popup main { padding: 0; }
 .popup .card { overflow-wrap: normal; word-break: normal; }
-.popup .popup-module > *, .popup :is(.popup-main, .popup-subview) > * { min-inline-size: 0; max-inline-size: 100%; }
+.popup .popup-module > *, .popup .popup-main > * { min-inline-size: 0; max-inline-size: 100%; }
 .popup .popup-module {
   max-block-size: var(--popup-max-height); overflow: hidden auto; overscroll-behavior: contain;
   padding: var(--space-4); gap: var(--space-3); background: var(--cell); border-radius: var(--radius-group);
@@ -739,20 +739,13 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .module-list { display: grid; gap: var(--button-gap); }
 .module-list > button { justify-content: start; text-align: start; }
-.popup-provider-options { display: grid; gap: var(--action-gap); }
-.popup :is(.module-list, .popup-provider-rows) > .owner-cell {
+.popup .module-list > .owner-cell {
   display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single); padding: var(--space-1) var(--space-2);
   gap: var(--row-gap); border-radius: var(--radius-control); background: transparent; backdrop-filter: none;
   color: var(--ink); font: var(--type-headline); letter-spacing: var(--track-headline); text-align: start;
 }
 .popup .owner-cell strong { font: inherit; letter-spacing: inherit; }
-.popup .popup-provider-rows { display: grid; gap: var(--menu-inset); }
-.popup .popup-provider-rows button[aria-pressed=true] { background: var(--selection-fill); color: var(--selection-ink); }
-.popup .popup-provider-rows .provider-allowed { margin-inline-start: auto; }
-.popup .popup-provider-rows .provider-allowed path { stroke-dashoffset: 0; }
-.popup .popup-provider-options .actions { justify-content: end; }
-.popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
-.popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.popup .popup-main { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
 .popup .popup-header .brand-mark { inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
 .popup .search-field input { min-block-size: var(--target-capsule); }
@@ -1787,8 +1780,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 :is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
 }
-/* One button size in the popover: a sub-view's decision (Allow Access) is the small push button the
-   lock row uses, 32 px tall. */
+/* The popover footer uses the small controls from the lock row. */
 .popup .footer-actions > :is(button, .action) {
   min-block-size: var(--control-height); padding-block: 0; padding-inline: var(--control-small-inset);
   font: var(--type-control-small); letter-spacing: var(--track-footnote);
@@ -2091,7 +2083,6 @@ dialog > .card > .sheet-actions { flex: none; }
   margin: calc(-2 * var(--focus-width)); padding: calc(2 * var(--focus-width));
 }
 .setup-body > * { flex: none; }
-.setup-body > .setup-notification-preview { align-self: center; margin-inline: 0; }
 /* Restore's two files sit as one group, each chosen name beside its button, so the page fits the panel. */
 .restore-files { display: grid; gap: var(--space-2); }
 .restore-files > .file-picker { display: flex; flex-wrap: wrap; align-items: center; }
@@ -2996,6 +2987,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
 .owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
+.memory-list-body .empty-state[role=region] {
+  inline-size: min(100%, var(--proof-width)); justify-self: center; justify-items: stretch;
+}
+.memory-list-body .empty-state[role=region] > h2 { color: var(--label); }
+.memory-list-body .empty-state[role=region] > .actions { justify-content: end; }
 .memory-list-body .empty-state > button { justify-self: center; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }
 .memory-detail-heading { display: flex; align-items: baseline; gap: var(--row-gap); }
@@ -3135,13 +3131,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @media (forced-colors: active) {
   :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item { color: CanvasText; }
   :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"],
-  .owner .memory-choice[aria-pressed="true"],
-  .popup .popup-provider-rows button[aria-pressed=true] {
+  .owner .memory-choice[aria-pressed="true"] {
     background: Highlight !important; color: HighlightText !important; forced-color-adjust: none;
   }
   :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] :is(.owner-icon, .secondary, .nav-count),
-  .owner .memory-choice[aria-pressed="true"] :is(.secondary, .owner-icon, .row-symbol),
-  .popup .popup-provider-rows button[aria-pressed=true] * { color: HighlightText !important; }
+  .owner .memory-choice[aria-pressed="true"] :is(.secondary, .owner-icon, .row-symbol) { color: HighlightText !important; }
   :is(button, .action):not(.plain, .owner-cell, .nav-item, .menu-item, .category-pill, .switch-control *),
   .menu-trigger, .search-field input { border: var(--rule) solid ButtonBorder; }
   /* The approved neutral-card pill has no border; in forced colours it needs one to be seen at all. */

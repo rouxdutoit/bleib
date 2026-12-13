@@ -22,9 +22,9 @@ const thread = '/chatgpt/c/j28-thread';
 const answer = { format: 'bleib-import', about: [memory], preferences: ['I prefer short answers.'], memories: [] };
 const labels = {
   'en-US': { bring: 'Bring your memories', go: 'Continue', unlock: 'Unlock', paused: 'Your import paused when bleib locked.',
-    resume: 'Continue Import', retry: 'Ask Again', wait: name => `Press Send in ${name}, then come back here.`, reading: 'Reading…' },
+    resume: 'Continue Import', retry: 'Ask Again', wait: name => `Press Send in ${name}.`, reading: 'Reading…' },
   'de-DE': { bring: 'Erinnerungen mitnehmen', go: 'Weiter', unlock: 'Entsperren', paused: 'Dein Import wurde pausiert, als bleib gesperrt wurde.',
-    resume: 'Import fortsetzen', retry: 'Noch einmal fragen', wait: name => `Drück in ${name} auf Senden und komm dann hierher zurück.`, reading: 'Wird gelesen …' },
+    resume: 'Import fortsetzen', retry: 'Noch einmal fragen', wait: name => `Drück in ${name} auf Senden.`, reading: 'Wird gelesen …' },
 };
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');

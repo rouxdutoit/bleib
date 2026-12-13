@@ -31,6 +31,7 @@ type Reveal = {
   complete?: boolean;
   // Previewed rows are saved only by an explicit footer action.
   staged?: boolean;
+  combined?: boolean;
   // Lines bleib itself left out for safety (a secret, an instruction to an AI), still unticked, and the first one's tick.
   held?: () => { secrets: number; instructions: number; first?: HTMLElement };
   // An editable list of the unread lines (the review's own), shown in place of the read-only one.
@@ -64,10 +65,11 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   };
   const countText = () => revealCount(view.language, ...counts()) || t(view, '0 memories', '0 Erinnerungen');
   const captionText = () => revealCaption(view.language, ...counts());
-  const title = revealTitle(view.language, reveal.name);
+  const title = reveal.combined ? t(view, 'Memories from ' + reveal.name, 'Erinnerungen von ' + reveal.name) : revealTitle(view.language, reveal.name);
   const count = countText();
   const unread = reveal.unread ?? [];
   const line = reveal.staged ? t(view, 'Either button saves your selection.', 'Beide Schaltflächen speichern deine Auswahl.')
+    : reveal.held ? t(view, 'Saved memories are in your bleib.', 'Deine gespeicherten Erinnerungen sind in deinem bleib.')
     : revealLine(view.language, reveal.complete !== false && !unread.length, !counted().length);
   const output = alert();
   const spoken = announcer();

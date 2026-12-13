@@ -411,7 +411,6 @@ export async function checkPrivateFirstSession(build) {
     const reveal = s.owner.locator('dialog.import-reveal[open]');
     await reveal.getByRole('button', { name: 'Leave ChatGPT’s Memory On', exact: true }).click();
     await reveal.waitFor({ state: 'detached', timeout: 15_000 });
-    assert.equal((await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-accept' }))).state, 'consent_granted');
     const { page, editor } = await chat(s, '?first-session');
     await editor.pressSequentially('Make me a running plan for a half marathon.');
     const frame = await askFrame(page);

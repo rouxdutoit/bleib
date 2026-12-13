@@ -222,6 +222,8 @@ async function checkRestoreAtZoom(page, notice) {
 async function checkRestoreFiles(page, locale, checkFormats = false) {
   const t = labels[locale];
   await openSetupOption(page, t, t.restore);
+  const phraseOption = page.getByRole('button', { name: t.fallback, exact: true });
+  if (await phraseOption.isVisible()) await phraseOption.click();
   await picture(page, locale, 'restore');
   const pickers = page.locator('.restore-form .file-picker');
   const chooseBackup = page.getByRole('button', { name: t.chooseBackup, exact: true });
@@ -303,7 +305,6 @@ async function finishBackup(page, locale, name, rejectFake = false) {
 }
 
 async function consent(options) {
-  await options.getByRole('button', { name: 'Allow bleib to Read Drafts' }).click();
   await options.getByText('Your bleib is ready.').waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   assert.equal(await options.evaluate(() => new Promise(resolve => {
@@ -1154,6 +1155,8 @@ async function settingsRecoveryKit(page, identity) {
 async function restore(page, kit, backup, locale = 'de-DE', entries = 2) {
   const t = labels[locale];
   await openSetupOption(page, t, t.restore);
+  const phraseOption = page.getByRole('button', { name: t.fallback, exact: true });
+  if (await phraseOption.isVisible()) await phraseOption.click();
   await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), backup);
   await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await page.locator('.restore-form').getByLabel('Passphrase', { exact: true }).fill(phrase);

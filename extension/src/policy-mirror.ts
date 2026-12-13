@@ -1,11 +1,11 @@
 import { readPolicy, writePolicy } from './lock-store';
 
-// Chat Access consent, each AI's pause and the ask's exclusions decide where bleib joins a page and what it offers
+// Each AI's pause and the ask's exclusions decide where bleib joins a page and what it offers
 // there. Content scripts share chrome.storage.local, so the deciding copy lives in the extension's own IndexedDB
 // (lock-store), which no AI page can open, and only the extension reads it. storage.local keeps a mirror that open AI
 // tabs listen to for live changes; the worker puts the mirror back whenever anything else rewrites it (loop 4
 // security P2-4).
-const mirroredKey = (key: string) => key === 'providerTextConsentV1' || key === 'askPreferencesV1' || key.startsWith('muted:');
+const mirroredKey = (key: string) => key === 'askPreferencesV1' || key.startsWith('muted:');
 
 type Owned = { value: unknown };
 const policyName = (key: string) => `mirror:${key}`;

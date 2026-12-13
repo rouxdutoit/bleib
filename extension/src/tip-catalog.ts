@@ -5,7 +5,6 @@ import { addKeyLabel } from './lock-keys';
 // Every tip bleib shows, in priority order per surface. Events are counted locally.
 export const tipRules: TipRule[] = [
   // Library: the person's own memories. Chat access comes first: without it bleib does nothing in the AIs.
-  { id: 'chat-access', surface: 'library', cooldown: 0 },
   // The background decides when protection is due (decision 12), so this rule only adds the one-at-a-time lock.
   { id: 'protect', surface: 'library', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'answers', surface: 'library' },
@@ -16,8 +15,6 @@ export const tipRules: TipRule[] = [
   { id: 'first-visit-review', surface: 'review', after: { 'visit-review': 1 } },
   { id: 'first-visit-activity', surface: 'activity', after: { 'visit-activity': 1 } },
   { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0, reminder: true },
-  // Until an AI is allowed, the popup teaches Use bleib with an AI with a tip; the row keeps its place.
-  { id: 'popup-chat-access', surface: 'popup', maxDisplays: 3 },
   { id: 'connect-app', surface: 'popup', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   // Chat: taught the first time each moment happens there, at bleib's own control. Protection is paced by the
   // background (decision 12: at most one automatic offer a day), so it outranks the moment it rides on. Using one kind
@@ -73,14 +70,6 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
   const close = t('Close tip', 'Tipp schließen');
   const action = (id: string, label: string) => actions[id] ? { label, run: actions[id]! } : undefined;
   const contents: Record<string, Omit<TipContent, 'close'>> = {
-    'chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
-      message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
-      action: action('chat-access', t('Choose AIs', 'KIs auswählen')) },
-    // The popup's row Use bleib with an AI is the way in, so this tip points at it and carries no button of its own: one
-    // action is never offered twice.
-    'popup-chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
-      message: t('Choose Use bleib with an AI to pick the AIs where bleib can check your drafts.',
-        'Wähl „bleib mit einer KI nutzen“, um die KIs festzulegen, in denen bleib deine Entwürfe prüfen darf.') },
     protect: { title: t('Protect your bleib', 'Dein bleib schützen'),
       message: options.passphrase
         ? t('The recovery kit gets you back in if you forget your passphrase.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deine Passphrase vergisst.')
