@@ -10,7 +10,7 @@ import { recordImported } from './tip-catalog';
 import { actions, button, element, link } from './ui/elements';
 import { alert, field, fieldError, progress, select } from './ui/forms';
 import { confirmDiscard } from './ui/dialog';
-import { notification, ownerIcon, providerIcon, listRows, rowList, textPair } from './ui/layout';
+import { notification, ownerIcon, providerIcon, listRows, rowContent, rowList, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { lastAddition, summary, type Arrival, type LiveRun } from './import-progress';
 
@@ -79,7 +79,8 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
         : run?.site === site && run.stage === 'unread' ? t('Couldn’t read this answer', 'Antwort nicht lesbar') : cell.text;
       if (active) marker.append(progress(status));
       else if (added) marker.append(drawTick());
-      row.append(marker, providerIcon(site), textPair(name, status));
+      rowContent(row, providerIcon(site), textPair(name, status));
+      row.append(marker);
       if (active) return row;
       const action = paused === 'locked' ? 'resume' : signedOut ? 'sign-in' : paused ? 'retry' : 'start';
       const label = action === 'resume' ? t('Continue Import', 'Import fortsetzen') : signedOut ? t('Sign In…', 'Anmelden …')
