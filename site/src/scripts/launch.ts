@@ -46,6 +46,7 @@ export async function initLaunch(): Promise<void> {
   const primaries = [...document.querySelectorAll<HTMLAnchorElement>('[data-l-primary]'), ...(header ? [header] : [])];
   if (!store?.url) {
     primaries.forEach((a) => { a.hidden = true; });
+    document.querySelectorAll<HTMLElement>('[data-l-fallback]').forEach((a) => { a.hidden = false; });
     return;
   }
   if (header) header.hidden = false;
