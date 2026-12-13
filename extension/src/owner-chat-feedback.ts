@@ -1,19 +1,14 @@
 import { chatFeedbackModes, readChatFeedback, saveChatFeedback, type ChatFeedback } from './chat-feedback';
 import { providerCopy } from './copy';
 import { words } from './memory-library-copy';
-import { dialog, type Language, type OwnerView } from './owner-controls';
+import type { Language, OwnerView } from './owner-controls';
 import { automaticAddNotice } from './ui/automatic-add-notice';
 import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
-import { requestDialogClose } from './ui/dialog';
-import { button, element } from './ui/elements';
-import { fieldError, radioGroup, symbolPill } from './ui/forms';
+import { element } from './ui/elements';
+import { symbolPill } from './ui/forms';
 import { menuButton } from './ui/menu';
 import { mark, sendArrow } from './ui/icons';
 import { disclosure, formGroup, groupFooter, textPair } from './ui/layout';
-
-export function feedbackPreviewLabel(language: Language) {
-  return words(language, 'Preview Chat Notifications', 'Hinweise im Chat ansehen');
-}
 
 function feedbackCopy(language: Language) {
   const t = (en: string, de: string) => words(language, en, de);
@@ -31,8 +26,6 @@ function feedbackCopy(language: Language) {
     fact: t('I usually cook for two.', 'Ich koche meistens für zwei.'),
     pill: t('Cooks for two', 'Kocht für zwei'),
     draft: t('Suggest a quick dinner.', 'Schlag ein schnelles Abendessen vor.'),
-    done: t('Done', 'Fertig'),
-    preview: t('Preview…', 'Ansehen …'),
     saveError: t('Couldn’t save your choice. Try again.', 'Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.'),
   };
 }
@@ -85,57 +78,6 @@ function notificationExample(language: Language, copy: ReturnType<typeof feedbac
       }
     },
   };
-}
-
-export async function openFeedbackPreview(view: OwnerView, onSave?: (mode: ChatFeedback) => void) {
-  const saved = await readChatFeedback();
-  if (!view.stage.isConnected || document.querySelector('dialog.chat-feedback-preview[open]')) return;
-  const copy = feedbackCopy(view.language);
-  dialog(view, copy.title, shell => {
-    shell.classList.add('chat-feedback-preview');
-    const example = notificationExample(view.language, copy);
-    const caption = element('p', '', 'feedback-preview-caption');
-    caption.setAttribute('role', 'status');
-    const group = radioGroup(copy.title, 'chatFeedback', chatFeedbackModes.map(mode => [mode, copy.names[mode]]), true);
-    const error = fieldError(group);
-    let mode = saved;
-    for (const [index, radio] of Array.from(group.querySelectorAll('input')).entries()) {
-      const choice = chatFeedbackModes[index]!;
-      radio.checked = choice === mode;
-      radio.autofocus = radio.checked;
-      radio.addEventListener('change', () => {
-        mode = choice;
-        error.clear();
-        example.paint(mode);
-        caption.textContent = copy.captions[mode];
-      });
-    }
-    example.paint(mode);
-    caption.textContent = copy.captions[mode];
-
-    let saving = false;
-    shell.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
-    const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
-    cancel.classList.add('plain');
-    const done = button(copy.done, async () => {
-      if (mode === saved) { shell.close(); return; }
-      saving = true;
-      group.disabled = true;
-      try {
-        await saveChatFeedback(mode);
-      } catch {
-        error.show(copy.saveError);
-        return;
-      } finally {
-        saving = false;
-        group.disabled = false;
-      }
-      onSave?.(mode);
-      shell.close();
-    }, true);
-    const note = element('p', copy.private, 'secondary feedback-preview-note');
-    return { body: [group, example.stage, caption, note, error.root], primary: done, cancel };
-  });
 }
 
 export function feedbackSettings(view: OwnerView) {

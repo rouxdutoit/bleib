@@ -3,17 +3,17 @@ import { words } from './memory-library-copy';
 import { dialog, type OwnerView } from './owner-controls';
 import { isBackup, isKit, readKit } from './owner-proof-view';
 import { ownerCall, ownerMessage } from './owner-transport';
+import { offerOwnerUndo } from './owner-undo';
 import { button, element, setLines } from './ui/elements';
 import { filePicker } from './ui/file-picker';
 import { alert } from './ui/forms';
-import { formGroup, rowContent, successTell, textPair } from './ui/layout';
+import { formGroup, successTell, textPair } from './ui/layout';
 import { vaultCopy } from './vault-copy';
 import { fileBase64 } from './vault-files';
 
 type RestoreMerge = { id: string; count: number };
-let lastMerge: { id: string; expires: number } | undefined;
 
-function restoreSheet(view: OwnerView, onMerge: () => void) {
+function restoreSheet(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const copy = vaultCopy(view.language);
   dialog(view, view.copy.restore, shell => {
@@ -62,13 +62,18 @@ function restoreSheet(view: OwnerView, onMerge: () => void) {
           const result = await ownerMessage({ action: 'vault-backup-merge', backup, kit: text, revision });
           if (!shell.open || !view.report(result, output)) return;
           const { id, count } = result.value as RestoreMerge;
-          lastMerge = { id, expires: Date.now() + 10 * 60_000 };
+          // One Undo: the window's own (⌘Z), for the merge token's ten minutes, like every other change.
+          offerOwnerUndo(view, async current => {
+            if (!current.report(await ownerCall({ action: 'undo-import', id }))) return false;
+            libraryChanged();
+            current.banner(...successTell(t('Restore undone.', 'Wiederherstellung rückgängig gemacht.')));
+            return true;
+          });
           shell.close();
           libraryChanged();
           const message = count === 1 ? t('Added one memory.', 'Eine Erinnerung hinzugefügt.')
             : t(`Added ${count} memories.`, `${count} Erinnerungen hinzugefügt.`);
           view.banner(...successTell(message));
-          onMerge();
         } finally {
           saving = false;
           if (cancel) cancel.disabled = false;
@@ -84,38 +89,12 @@ function restoreSheet(view: OwnerView, onMerge: () => void) {
   });
 }
 
-// Keep Undo in Restore settings for the lifetime of the wallet's merge token.
 export function restoreGroup(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
-  const start = button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => restoreSheet(view, update));
+  const start = button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => restoreSheet(view));
   start.setAttribute('aria-haspopup', 'dialog');
-  const group = formGroup(t('Restore', 'Wiederherstellen'), [[
+  return formGroup(t('Restore', 'Wiederherstellen'), [[
     textPair(t('Restore memories from a backup', 'Erinnerungen aus einer Sicherung wiederherstellen'),
       t('Adds what isn’t in your bleib yet.', 'Fügt hinzu, was noch nicht in deinem bleib ist.')), start,
   ]]);
-  const rows = group.querySelector('ul')!;
-  let previousUndo: HTMLLIElement | undefined;
-  function update() {
-    previousUndo?.remove();
-    const merge = lastMerge;
-    if (!merge || merge.expires <= Date.now()) return;
-    const undo = button(t('Undo Restore', 'Wiederherstellung rückgängig machen'), async () => {
-      if (!view.report(await ownerCall({ action: 'undo-import', id: merge.id }))) return;
-      if (lastMerge === merge) lastMerge = undefined;
-      libraryChanged();
-      view.banner(...successTell(t('Restore undone.', 'Wiederherstellung rückgängig gemacht.')));
-      update();
-      start.focus();
-    });
-    const row = element('li');
-    row.append(rowContent(element('div'), null, textPair(t('Last restore', 'Letzte Wiederherstellung')), undo));
-    previousUndo = row;
-    rows.append(row);
-    window.setTimeout(() => {
-      if (row.contains(document.activeElement)) start.focus();
-      row.remove();
-    }, Math.max(0, merge.expires - Date.now()));
-  }
-  update();
-  return group;
 }

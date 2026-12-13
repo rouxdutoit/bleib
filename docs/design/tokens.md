@@ -161,8 +161,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--action-gap` | `var(--space-2)` |
 | `--import-privacy-before` | `var(--space-4)` |
 | `--import-privacy-after` | `var(--space-5)` |
-| `--import-stop-fill` | `#626262` |
-| `--import-stop-ink` | `#ffffff` |
+| `--import-stop-fill` | `var(--notice-secondary-fill)` |
+| `--import-stop-ink` | `var(--notice-secondary-ink)` |
 | `--section-gap` | `var(--space-4)` |
 | `--panel-inset` | `var(--space-6)` |
 | `--menu-inset` | `.375rem` |
@@ -225,8 +225,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--feedback-preview-slide-curve` | `cubic-bezier(.45, 0, .25, 1)` |
 | `--feedback-preview-delay` | `150ms` |
 | `--feedback-preview-context-delay` | `510ms` |
-| `--feedback-preview-caption-height` | `2lh` |
-| `--feedback-preview-segment-fill` | `var(--cell)`, `color-mix(in srgb, var(--fill), var(--ink) 24%)` |
 | `--chat-ask-height` | `var(--space-10)` |
 | `--chat-ask-button-height` | `var(--target-accessory)` |
 | `--chat-ask-mark` | `var(--space-4)` |
@@ -276,7 +274,11 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--notice-x-target` | `28px` |
 | `--notice-primary-block` | `3px` |
 | `--notice-primary-inline` | `12px` |
-| `--notice-button-edge` | `var(--notice-secondary)` |
+| `--notice-primary-ink` | `#ffffff` |
+| `--notice-secondary-fill` | `#626262` |
+| `--notice-secondary-ink` | `#ffffff` |
+| `--notice-secondary-hover` | `#555555` |
+| `--notice-primary-hover-mix` | `18%` |
 | `--notice-action` | `var(--notice-ink)` |
 | `--notice-hairline` | `color-mix(in srgb, var(--notice-ink) 20%, transparent)` |
 | `--import-summary-base` | `var(--tell-fill)`, `#414141` |
@@ -333,7 +335,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--button-font-features` | `"ss01", "cv11"` |
 | `--button-icon-align` | `calc(.5ex + .04em - var(--button-icon-size) / 2)`, `calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2)` |
 | `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)`, `var(--notice-control)` |
-| `--button-primary-hover` | `#373430`, `#e2e2e2` |
+| `--button-primary-hover` | `#373430`, `#e2e2e2`, `color-mix(in srgb, var(--notice-ink), var(--notice-primary-ink) var(--notice-primary-hover-mix))` |
 | `--button-secondary-hover` | `color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%)` |
 | `--button-colour-time` | `200ms` |
 | `--button-opacity-time` | `100ms` |
@@ -376,7 +378,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--success-ink` | `#18492b`, `#c9efcf` |
 | `--system-green` | `#248a3d` |
 | `--caution` | `#c93400`, `#ff9f0a` |
-| `--btn` | `#191817`, `#ffffff`, `var(--window-btn)` |
+| `--btn` | `#191817`, `#ffffff`, `var(--window-btn)`, `var(--notice-ink)` |
 | `--btn-ink` | `#ffffff`, `#141414` |
 | `--btn2` | `rgb(var(--ink-rgb) / .06)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
 | `--btn2-ink` | `var(--ink)` |

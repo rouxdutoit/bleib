@@ -10,8 +10,8 @@ export function chatAccessPane(language: 'en' | 'de') {
   const rows = listRows();
   const perSite = rowList('', rows);
   perSite.dataset.chatAccessSites = '';
-  perSite.append(groupFooter(t('bleib checks your drafts on this device for the AIs you turn on.',
-    'bleib prüft deine Entwürfe für die eingeschalteten KIs auf diesem Gerät.')));
+  perSite.append(groupFooter(t('bleib checks your drafts on this device. Switch an AI off to pause bleib there; it still warns you before you send a password or key.',
+    'bleib prüft deine Entwürfe auf diesem Gerät. Schalte eine KI aus, um bleib dort zu pausieren; vor dem Senden eines Passworts oder Schlüssels warnt es dich trotzdem.')));
   // A disconnected AI reads off with "Disconnected" under its name; switching it on reconnects it.
   const siteRow = (site: Site, allowed: boolean, disconnected: boolean) => {
     const name = providers[site].name;

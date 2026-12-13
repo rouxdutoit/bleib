@@ -241,7 +241,9 @@ async function restoreHere(page, color, kitPath, backupPath) {
   await sheet.getByRole('button', { name: 'Add Memories', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
   await page.locator('.status-banner').getByText('Added one memory.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Undo Restore', exact: true }).waitFor();
+  // One Undo: the window's (⌘Z), never a second Undo Restore row beside it.
+  await page.locator('[data-owner-undo]:not([hidden])').waitFor();
+  if (await page.getByRole('button', { name: /Undo Restore/u }).count()) (found[`${color} restore-complete`] ??= []).push('a second Undo for the restore');
   await measure(page, 'restore-complete', color);
   const back = await owner({ action: 'memory-index', offset: 0 }, page);
   if (!back.items.some(item => item.title === 'I work as an editor.')) (found[`${color} restore-review`] ??= []).push('the restore did not bring the memory back');
@@ -282,8 +284,9 @@ function tellIssues() {
   for (const tell of tells) {
     const box = tell.getBoundingClientRect();
     if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) issues.push('a tell leaves the window');
+    // A Settings row's control too (FR-INT: the restore tell sat over the Automatic backups switch).
     for (const node of document.querySelectorAll('.split-detail h1, .memory-detail-title, .owner-toolbar button, ' +
-      '.memory-detail-toolbar button, .memory-list-header button')) {
+      '.memory-detail-toolbar button, .memory-list-header button, .settings-form .owner-cell :is(button, input, select)')) {
       if (node.checkVisibility() && extent(node).some(rect => rect.width && rect.left < box.right && rect.right > box.left &&
         rect.top < box.bottom && rect.bottom > box.top))
         issues.push('a tell covers ' + (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 30));
@@ -1017,7 +1020,8 @@ async function run(color) {
       (found[`${color} unlock-window`] ??= []).push('the chat’s unlock panel did not ask for the passkey at once');
     else if (!page.url().endsWith('#your')) (found[`${color} unlock-window`] ??= []).push('after unlocking in a tab the page stays on ' + page.url());
 
-    assert.deepEqual(manager.calls.map(call => call.operation), ['create', 'get', 'get']);
+    // Setup asks once more for the key where the manager gives none at registration (PRF fallback), then two unlocks.
+    assert.deepEqual(manager.calls.map(call => call.operation), ['create', 'get', 'get', 'get']);
     const popup = await browser.context.newPage();
     await popup.setViewportSize({ width: 344, height: 600 });
     await popup.goto(base + '/popup.html');

@@ -47,7 +47,7 @@ const markers = {
   gemini: '<a href="https://accounts.google.com/SignOutOptions?authuser=0" aria-label="Google Account: Test (a@example.test)">Profile</a>',
 };
 
-// The fixture pages, with each AI's Memory switch on its settings page, as import-tour.mjs serves them.
+// The fixture pages, with each AI’s Memory switch on its settings page.
 function serve() {
   const server = createServer((request, response) => {
     const url = new URL(request.url, origin);
@@ -132,68 +132,11 @@ async function chat(context, site = 'chatgpt', query = '') {
 }
 
 const feedbackWords = {
-  en: { opener: 'Preview Chat Notifications', dialog: 'Chat notifications', done: 'Done', cancel: 'Cancel',
-    quiet: 'Quiet', logo: 'Icon', full: 'Details', context: 'I usually cook for two.' },
-  de: { opener: 'Hinweise im Chat ansehen', dialog: 'Hinweise im Chat', done: 'Fertig', cancel: 'Abbrechen',
-    quiet: 'Leise', logo: 'Symbol', full: 'Details', context: 'Ich koche meistens für zwei.' },
+  en: { opener: 'Preview Chat Notifications', quiet: 'Quiet', logo: 'Icon', full: 'Details', context: 'I usually cook for two.' },
+  de: { opener: 'Hinweise im Chat ansehen', quiet: 'Leise', logo: 'Symbol', full: 'Details', context: 'Ich koche meistens für zwei.' },
 };
 
 const savedFeedback = owner => owner.evaluate(async () => (await chrome.storage.local.get('chatFeedback')).chatFeedback);
-
-async function openFeedbackPreview(page, words, scope = page) {
-  const opener = byName(scope, words.opener);
-  await opener.click();
-  const dialog = page.getByRole('dialog', { name: words.dialog, exact: true });
-  await dialog.waitFor();
-  return { opener, dialog };
-}
-
-async function checkFeedbackPreview(dialog, words, mode) {
-  const stage = dialog.locator(`[data-feedback-preview][data-mode="${mode}"]`);
-  await stage.waitFor();
-  const selector = dialog.getByRole('group', { name: words.dialog, exact: true });
-  assert.equal(await selector.getByRole('radio', { name: words[mode], exact: true }).isChecked(), true);
-  const [controls, sample] = await Promise.all([selector.boundingBox(), stage.boundingBox()]);
-  assert.ok(controls && sample && controls.y + controls.height <= sample.y, 'the selector is not above the sample');
-  assert.equal(await stage.evaluate(node => {
-    const style = getComputedStyle(node);
-    return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
-      .every(width => width === '0px');
-  }), true, 'the sample background still has an outline');
-  const draft = stage.locator('[data-feedback-draft]');
-  const notice = stage.locator('.automatic-add-notice');
-  await draft.waitFor();
-  const context = draft.locator('[data-feedback-context]');
-  assert.ok((await context.innerText()).includes(words.context), 'the preview is missing the added context');
-  const reduced = await context.evaluate(node => ({
-    active: matchMedia('(prefers-reduced-motion: reduce)').matches,
-    animations: node.getAnimations().length,
-    opacity: Number(getComputedStyle(node).opacity),
-  }));
-  if (reduced.active) {
-    assert.equal(reduced.animations, 0, 'the context animates with reduced motion');
-    assert.equal(reduced.opacity, 1, 'reduced motion does not show the context immediately');
-  }
-  if (mode === 'quiet') {
-    assert.equal(await notice.count(), 0, 'quiet preview contains a notification');
-  } else {
-    const expanded = mode === 'full';
-    await notice.waitFor();
-    if (reduced.active) {
-      const arrival = stage.locator('.feedback-preview-arrival');
-      assert.deepEqual(await arrival.evaluate(node => ({
-        opacity: Number(getComputedStyle(node).opacity), animations: node.getAnimations().length,
-      })), { opacity: 1, animations: 0 }, 'reduced motion does not show the notice immediately');
-    }
-    const toggle = notice.locator('.automatic-add-toggle');
-    const details = notice.locator('.automatic-add-details .bleib-card');
-    assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded));
-    assert.equal(await details.isVisible(), expanded, 'the preview disagrees with its expanded state');
-    const [above, below] = await Promise.all([(expanded ? details : toggle).boundingBox(), draft.boundingBox()]);
-    assert.ok(above && below && above.y + above.height <= below.y, 'the notification preview is not above the draft');
-  }
-  return { text: await draft.innerText(), bounds: await draft.boundingBox() };
-}
 
 function chooseOnboardingFeedback(mode, locale) {
   return async owner => {
@@ -842,7 +785,7 @@ async function c13({ owner, base }) {
   assert.equal(await pane.getByRole('button').count(), 0, 'C P1-13: the pane still has push buttons');
   assert.equal(await pane.getByRole('switch').count(), 3, 'one switch per AI');
   assert.equal(await pane.locator('.group-heading').count(), 0, 'C P1-13: the pane repeats headings');
-  await pane.getByText('bleib checks your drafts on this device for the AIs you turn on.', { exact: true }).waitFor();
+  await pane.getByText('bleib checks your drafts on this device. Switch an AI off to pause bleib there; it still warns you before you send a password or key.', { exact: true }).waitFor();
   await shot(owner, 'chat-access');
   for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await site(name).isChecked(), true, `C P1-13: ${name} starts off`);
   const access = () => owner.evaluate(async () => {
