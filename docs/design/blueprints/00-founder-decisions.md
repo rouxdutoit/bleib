@@ -14,7 +14,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
    - **First Added:** "{AI} knows just enough. Nothing more."
    - **Backup:** "Backed up. Lose the laptop, keep the memories."
    - **Passkey:** "Just your face or fingerprint from now on."
-   - **Before-you-send:** "Replaced in this draft."
+   - **Before-you-send:** Replace edits the draft and shows no tell (changed 13 Dec 2026).
    - **Saved from Tell bleib or a chat:** "Saved. It's yours now." with the detail pills and Undo.
    - **Deleted:** "Gone from your bleib." with Undo.
 
@@ -22,10 +22,10 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 5. **Already decided, so keep:**
    - **Navigation:** four sidebar items (Your bleib, Review, Activity, Settings). Lock is the window toolbar's trailing button (lock symbol), a Lock command in the navigation menu, and automatic locking. Never at the foot of the sidebar (HIG Sidebars: avoid critical actions at the bottom; corrected 27 Nov against macOS 27). Place, key and timer: decision 14.
    - **Brand components from bleib.dev:** buttons, pills, the toggle, the composer and the window.
-   - **Import:** Continue on Bring your memories authorizes bleib’s own described import prompt, one AI at a time. bleib reads only that prompt’s new answer block; a refusal or unreadable answer offers the explicit paste route. This never authorizes sending an ordinary chat message.
+   - **Import:** Continue on Bring your memories authorizes bleib’s own described import prompt, one AI at a time. bleib reads only that prompt’s new answer block; a refusal or unreadable answer offers the explicit paste route. This never authorizes sending an ordinary chat message. Changed 13 Dec 2026 (Roux): the picker sits in the empty library, with no separate setup step. Everyday details save as each answer arrives. Details that need a choice wait in one review for all the AIs. There is no summary, Done, pin prompt or Protect sheet at the end. A downloaded provider file is read as soon as the person picks it.
    - **Provider settings:** one explicit Switch Off choice in bleib authorizes the visible provider-memory round trip. A changed or unresponsive provider control uses the guided fallback and never claims success.
    - **Consent.** Changed 11 Dec 2026 (Roux): everyday details are added automatically by default; Private always asks; manual in Settings. In manual mode the Add tap is the consent for an everyday detail, including the first time. Sensitive kinds always ask. In chat, one tap on Share in bleib’s sealed Private frame is the consent. Elsewhere, use the existing approval window.
-   - **Permissions:** each AI's site access is requested when it's needed.
+   - **Permissions:** changed 13 Dec 2026 (Roux): bleib gets access to chatgpt.com, claude.ai and gemini.google.com at install. All three are on by default. Turn each one off in Settings → Chat Access.
    - **Firefox:** passphrase first.
 
 ## Added 26 Nov, after the founder saw run AV (verbatim, angry)
@@ -52,18 +52,19 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 
 11. **RED app icon and activity.** Use the approved monochrome app tile and transparent-cutout bleib mark: white with black ink in light appearance, `#191919` with white ink in dark appearance. Inside the app, symbols remain untiled. Keep the sidebar free of a repeating title. Activity uses a single filter row and one empty state. Only describe sharing or privacy when there is a receipt to support the message.
 
-12. **PASS: get in, then protect what you save.** Creation with a passkey or passphrase opens the wallet in one step. This replaces the required recovery step in decision 10. Offer one Protect your bleib sheet after the first import, third saved memory or first private memory, whichever comes first. Settings → Backup and recovery always offers it. The popup can remind you once a week, with at most one automatic offer per day across surfaces. The sheet saves a recovery kit and a verified encrypted backup, using a folder where the browser supports it and Save As elsewhere. Until you back up, memories live only on this device. If you lose your passkey or forget your passphrase before saving the kit, you may have to start over.
+12. **PASS: get in, then save the kit once.** Changed 13 Dec 2026 (Roux). Creation with a passkey or passphrase opens the wallet in one step. This replaces the required recovery step in decision 10. Protect your bleib saves the recovery kit once. Without sync it also makes one verified backup. There are no tips, offers or reminder clocks, including decision 10's Backup tip. The one reminder is a line in the popup while the kit is missing, plus the Setup Check badge. Settings → Backup and Recovery always has the kit, backups and restore. Until you back up, memories live only on this device. If you lose your passkey or forget your passphrase before saving the kit, you may have to start over.
 
-13. **PASS: save new passkeys under bleib.dev.** `https://bleib.dev/*` is a required host permission granted at install (founder, 27 Nov), so passkey creation never shows a permission prompt; the three AI sites stay optional. Keep passphrase setup available. Offer an authenticated move after unlocking with a pilot passkey. Keep the previous passkey usable until its replacement has opened the wallet successfully.
+13. **PASS: save new passkeys under bleib.dev.** `https://bleib.dev/*` is a required host permission granted at install (founder, 27 Nov), so passkey creation never shows a permission prompt. The three AI sites are also granted at install (decision 5). Keep passphrase setup available. Offer an authenticated move after unlocking with a pilot passkey. Keep the previous passkey usable until its replacement has opened the wallet successfully.
 
 ## Added 28 Nov: the lock (founder: "The lock is weird no? The location? Maybe also a shortcut to lock? … should the user be able to set it? Like bitwarden? They can even always have it open (not recommended).")
 
 14. **Lock where people look, one key, and a choice of timer.**
    - **Place:** the window toolbar's trailing item (as Passwords and Safari end their toolbars), the popup header's trailing item, and **Lock bleib** in the toolbar icon's own menu (right-click). The band over the sidebar carries nothing.
    - **Key:** one browser command, Alt+Shift+L (⌥⇧L on a Mac, the same on a German keyboard), so it works from any tab. Every tooltip, menu and Settings → Suggestions → Keyboard shows the key the browser actually has. The in-window ⌃⌘L retired.
-   - **Timer:** Settings → Passkey & Passphrase → Lock → **Lock Automatically**: After 1, 5, **10** (default), 30 Minutes, After 1 or 4 Hours, When the Browser Quits, Never; idle-based. **Lock When Your Computer Locks**, on by default.
-   - **Never:** allowed, not recommended. An NSAlert asks first ("Keep bleib unlocked?") and teaches the core idea: unlocked, anyone using this browser could read your memories, the way an AI company reads the memories it keeps for you; Keep Locked is the default. The group then says "Always unlocked. Anyone using this browser can read your bleib." with an inline Lock Automatically link back to the pop-up, and the Setup Check warns. It survives a restart through a sealed key whose limits `docs/fin-security.md` states plainly.
-   - **Unlock stays one tap:** with a passkey set up, the lock screen leads with it, so short timers never hurt (Passwords).
+   - **Timer:** changed 13 Dec 2026 (Roux). Settings → Passkey & Passphrase → Lock → **Lock Automatically**: After 1, 5, 10 or 30 Minutes, After 1 or 4 Hours, **When the Browser Quits** (default), Never. **Lock When Your Computer Locks** stays on by default. So bleib locks with the computer or when the browser quits.
+   - **Saves while locked:** a fact sent in a chat while bleib is locked is sealed on the device and saved at the next unlock. Anything that needs a choice waits in Review. The page shows nothing.
+   - **Never:** allowed, not recommended. Changed 13 Dec 2026 (Roux): it applies at once, with no alert. The group says "Always unlocked. Anyone using this browser can read your bleib." with an inline Lock Automatically link back to the pop-up, and the Setup Check warns. It survives a restart through a sealed key whose limits `docs/fin-security.md` states plainly.
+   - **Unlock stays one tap:** the lock screen opens on the method that last worked, so short timers never hurt (Passwords).
 
 ## Approved 2 December · Neutral glass on the current product
 
@@ -75,7 +76,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 
 17. **bleib is invisible on AI pages until it's needed.** The founder: "we want to be invisible for the user, working in the background, only pinging when necessary. Like BitWarden. There when you need it." Onboarding asks whether bleib should appear on each AI at all. In Quiet feedback, an AI’s page shows only:
    - a **permission ask**, when Add, Share or Save needs the person's consent, including every Private share;
-   - a **short prompt the person must act on in that tab**: Send, when the page ignores bleib's import request; an export, sign-in or Memory-switch step only they can take; Copy for a copy-only provider; an unsent draft that holds up an import; or the before-you-send credential check, with its short Undo after Replace.
+   - a **short prompt the person must act on in that tab**: Send, when the page ignores bleib's import request; an export, sign-in or Memory-switch step only they can take; Copy for a copy-only provider; an unsent draft that holds up an import; or the before-you-send credential check. Replace shows no tell after it (13 Dec 2026).
 
    Everything else stays silent or moves to bleib's window, Activity or the toolbar badge: import progress and results, saves, receipts, tips and routine state. This replaces the page tells in decisions 6 and 8 ("Added from bleib", "Saved to bleib", receipts and background events), the chat half of decision 4's "Saved" confirmation and the notification actions in decision 16. A save shows no card on the page; its Undo is in Activity and the toolbar popup. With no access to an AI, bleib renders nothing on its page.
 
