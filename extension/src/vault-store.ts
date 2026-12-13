@@ -17,7 +17,14 @@ export const passkeyAccess = (passkey: RegisteredPasskey, prf: Uint8Array<ArrayB
 
 // The window whose request is being handled, so it can tell its own writes from saves made elsewhere.
 let writer: string | undefined;
-export function vaultWriter(client?: string) { writer = client; }
+let claim = 0;
+// Marks whose write this is and answers the release. A task the queue's watchdog let go may still finish later; its
+// release then leaves the tag of the task running now alone.
+export function vaultWriter(client?: string) {
+  writer = client;
+  const mine = ++claim;
+  return () => { if (claim === mine) writer = undefined; };
+}
 
 export class BrowserStore extends JournalStore {
   private files = new Map<string, Uint8Array>();
