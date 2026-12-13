@@ -279,7 +279,7 @@ async function lockedPopup(module: HTMLElement) {
     unlocked: async () => { if (module.isConnected) await popup(true, true); },
     // A file chooser would close the popup, so the recovery kit opens in the bleib window.
     recover: () => { void send({ action: 'unlock-recovery' }).then(result => { if (result.state === 'opened') window.close(); }); },
-  }, module, head, found.state === 'owner_ok' ? found.value as VaultStatus : undefined);
+  }, module, head, found.state === 'owner_ok' ? found.value as VaultStatus : undefined, location.hash === '#local-passkey');
   focusLockDefault(module);
 }
 

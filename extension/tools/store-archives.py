@@ -48,7 +48,7 @@ TOUR_FILES = tuple(f'extension/test/{name}' for name in (
 
 
 def browser_files(browser):
-    return FILES | ({'site-installation-marker.js'} if browser == 'firefox' else set())
+    return FILES | {'site-installation-marker.js'}
 
 
 def archive_path(label, suffix):
@@ -226,7 +226,8 @@ def check_archives():
                 assert manifest['key'] == public_key
             if browser == 'chrome':
                 assert manifest['externally_connectable'] == {'matches': ['https://bleib.dev/*']}
-                assert 'content_scripts' not in manifest
+                assert manifest['content_scripts'] == [{'matches': ['https://bleib.dev/key/*'],
+                                                        'js': ['site-installation-marker.js'], 'run_at': 'document_start'}]
             if browser == 'firefox':
                 assert 'content_scripts' not in manifest
                 assert 'externally_connectable' not in manifest

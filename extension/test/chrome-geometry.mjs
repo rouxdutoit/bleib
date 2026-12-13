@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertReceiptGeometry, receiptGeometry } from './receipt-geometry.mjs';
+import { virtualManager } from './passkey-site.mjs';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
@@ -931,10 +932,7 @@ async function run(color) {
     await page.goBack();
     await restoreHere(page, color, kitPath, backupPath);
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
-    const webauthn = await browser.context.newCDPSession(page);
-    await webauthn.send('WebAuthn.enable');
-    await webauthn.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'usb',
-      hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasHmacSecret: true, automaticPresenceSimulation: true } });
+    const manager = await virtualManager(browser.context, { prfAtCreate: false });
     await nav.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.locator('[data-settings-link="unlockMethods"]').click();
     await page.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
@@ -1003,6 +1001,7 @@ async function run(color) {
       (found[`${color} unlock-window`] ??= []).push('the chat’s unlock panel did not ask for the passkey at once');
     else if (!page.url().endsWith('#your')) (found[`${color} unlock-window`] ??= []).push('after unlocking in a tab the page stays on ' + page.url());
 
+    assert.deepEqual(manager.calls.map(call => call.operation), ['create', 'get', 'get']);
     const popup = await browser.context.newPage();
     await popup.setViewportSize({ width: 344, height: 600 });
     await popup.goto(base + '/popup.html');

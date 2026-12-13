@@ -1,6 +1,7 @@
 import { sha256 } from '../../wallet/src/primitives';
 
 export const passkeyDomain = 'bleib.dev';
+export const ceremonyOrigin = `https://${passkeyDomain}`;
 export const passkeyOriginPermission = `https://${passkeyDomain}/*`;
 
 export function passkeyOrigin() {
