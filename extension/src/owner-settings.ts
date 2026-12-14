@@ -27,7 +27,7 @@ import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providers, sites } from './providers';
 import { chatAccessPane } from './site-access-view';
-import { setSmarterSuggestions, smarterSuggestions } from './model-host';
+import { modelPreference, smarterSuggestions } from './model-messages';
 import { settingsPanes, type SettingsPane } from './bleib-places';
 import { keyboardShortcuts, suggestionPreferences } from './owner-suggestions';
 import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-check';
@@ -207,7 +207,7 @@ async function chatAccess(view: OwnerView) {
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
 }
 
-function smarterSuggestionsRow(view: OwnerView) {
+async function smarterSuggestionsRow(view: OwnerView) {
   const { language } = view;
   const label = words(language, 'Smarter suggestions', 'Passendere Vorschläge');
   const explanation = words(language,
@@ -218,10 +218,12 @@ function smarterSuggestionsRow(view: OwnerView) {
   const detail = description.querySelector('.secondary')!;
   detail.id = 'smarter-suggestions-explanation';
   toggle.setAttribute('aria-describedby', detail.id);
-  toggle.checked = smarterSuggestions();
-  toggle.addEventListener('change', () => {
-    try { setSmarterSuggestions(toggle.checked); }
+  toggle.checked = await smarterSuggestions();
+  toggle.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try { await chrome.storage.local.set({ [modelPreference]: toggle.checked }); }
     catch { toggle.checked = !toggle.checked; view.report({ state: 'unavailable' }); }
+    finally { toggle.disabled = false; }
   });
   return [description, switchField(label, toggle, false, 'regular')] as const;
 }
@@ -284,7 +286,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
       const preferences = desktop ? [] : await suggestionPreferences(view);
       return GRANITE_ENABLED
-        ? [formGroup('', [smarterSuggestionsRow(view)]), ...preferences, learning]
+        ? [formGroup('', [await smarterSuggestionsRow(view)]), ...preferences, learning]
         : [...preferences, learning];
     }
     case 'backup': return backupForm(view, vault);

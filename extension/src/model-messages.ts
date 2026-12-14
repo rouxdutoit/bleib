@@ -6,9 +6,14 @@ declare global {
   const GRANITE_FLOORS: RankFloors;
 }
 
+export const modelPreference = 'bleib-smarter-suggestions-v2';
+export async function smarterSuggestions() {
+  return (await chrome.storage.local.get(modelPreference))[modelPreference] !== false;
+}
+
 export const modelChannel = 'bleib-local-picker';
 export type ModelMode = 'request' | 'save';
-export type ModelRequest = { task: 'warm' } | { task: 'close' } | { task: 'score'; id: number; text: string; mode: ModelMode };
+export type ModelRequest = { task: 'warm' } | { task: 'score'; id: number; text: string; mode: ModelMode };
 export type ModelReply = { ready: boolean } | { id: number; scores?: SlotScore[] };
 
 export function modelScores(input: unknown) {

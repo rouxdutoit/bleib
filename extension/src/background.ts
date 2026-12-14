@@ -1,4 +1,6 @@
 import '../../wallet/src/zod-jitless';
+import { warmModels } from './model-client';
+import { modelPreference } from './model-messages';
 import { erasePending, erasePendingKey } from './erase-state';
 import { secretLine } from '../../wallet/src/draft-secrets';
 import { vaultWriter } from './vault-store';
@@ -53,6 +55,23 @@ const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
 const vault = new BrowserVault(() => invalidateReleases(), pauseImportTour, resumeChatSaves);
 const owner = new VaultOwner(vault);
+
+async function warmActiveChat() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const route = tab?.url && !tab.incognito ? destination(tab.url) : undefined;
+  if (route && providers[route.site].route.test(route.path) &&
+      await providerTextAccess(route.site) === 'allowed' && vault.activeNow()) warmModels();
+}
+
+if (GRANITE_ENABLED) {
+  const warm = () => { void warmActiveChat().catch(() => {}); };
+  chrome.tabs.onActivated.addListener(warm);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes.vaultUnlock?.newValue ||
+        area === 'local' && changes[modelPreference]?.newValue === true) warm();
+  });
+}
+
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
 type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
@@ -438,6 +457,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
     const access = await providerTextAccess(site);
     if (access !== 'allowed' && access !== 'quiet') return reply(access);
+    if (GRANITE_ENABLED && message.action === 'account-document' && access === 'allowed' &&
+        sender.tab?.active && providers[site].route.test(destination(href)!.path) && vault.activeNow()) warmModels();
     return trackTabAccount(target, message);
   }
   // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).

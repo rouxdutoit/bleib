@@ -36,6 +36,7 @@ ARCHIVES = (
     ('chrome', 'chrome-web-store', '.zip'),
     ('chrome', 'edge-addons', '.zip'),
     ('chrome', 'chrome-pilot', '.zip'),
+    ('chrome', 'chrome-granite', '.zip'),
     ('firefox', 'firefox-amo', '.xpi'),
 )
 TOUR_FILES = tuple(f'extension/test/{name}' for name in (
@@ -49,7 +50,16 @@ TOUR_FILES = tuple(f'extension/test/{name}' for name in (
 
 
 def browser_files(browser):
-    return FILES | {'site-installation-marker.js'}
+    files = FILES | {'site-installation-marker.js'}
+    if browser == 'chrome':
+        files |= {'picker-worker.js', 'model-host.js', 'model-host.html'}
+        files |= {f'picker/granite/{name}' for name in (
+            'model-config.json', 'profile.json', 'operating.json', 'tokenizer.json', 'tokenizer_config.json',
+            'onnx/model_dynamic.onnx', 'request-int8.onnx', 'save-int8.onnx', 'UPSTREAM-LICENSE.txt',
+            'THIRD-PARTY.md', 'LICENSE-ONNXRUNTIME', 'LICENSE-TOKENIZERS',
+            'ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs',
+        )}
+    return files
 
 
 def archive_path(label, suffix):
@@ -149,7 +159,7 @@ DESKTOP_ONLY = re.compile(rb'desktop[ -]app|Touch ID|bleib-App', re.I)
 def check_promises(browser, archive, manifest):
     chrome = browser == 'chrome'
     assert manifest['options_ui'] == {'page': 'options.html', 'open_in_tab': True}
-    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']
+    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms'] + (['offscreen'] if chrome else [])
     modes = json.loads(Path('src/import-reply-modes.json').read_text(encoding='utf-8'))
     optional = ['nativeMessaging']
     if chrome and False in modes.values():
@@ -168,7 +178,13 @@ def check_promises(browser, archive, manifest):
     assert manifest['web_accessible_resources'] == [{'resources': ['private-ask.html'], 'matches': sites,
                                                      **({'use_dynamic_url': True} if chrome else {})}], manifest['web_accessible_resources']
     assert policy.endswith('; frame-ancestors https://chatgpt.com https://claude.ai https://gemini.google.com'), policy
-    assert not any(name.startswith('picker/granite/') or name.endswith('.onnx') for name in archive.namelist()), 'Store builds ship no model'
+    if chrome:
+        assert json.loads(archive.read('picker/granite/operating.json'))['operating']['floors'] == [0.82, 0.94]
+        for suffix, digest in [('mjs', '30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3'),
+                               ('wasm', '4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d')]:
+            assert sha256(archive.read('picker/granite/ort-wasm-simd-threaded.' + suffix)).hexdigest() == digest
+    else:
+        assert not any(name.startswith('picker/granite/') or name.endswith('.onnx') for name in archive.namelist()), 'Firefox ships no model'
     if not chrome:
         assert 'gecko_android' not in manifest['browser_specific_settings']
     for name in archive.namelist():
@@ -178,6 +194,11 @@ def check_promises(browser, archive, manifest):
         if name.endswith('.js'):
             code = archive.read(name)
             assert not NETWORK.search(code), f'{name} can reach the network or load remote code'
+            # The packaged ONNX runtime uses URL-based fetch in a worker without Chrome APIs.
+            # Pin the complete worker, including those calls, in addition to the extension-only CSP.
+            if name == 'picker-worker.js':
+                assert sha256(code).hexdigest() == 'f27c95756a4eaa69344b651a6a376054fc61672a7139a818e7562451343ff37e'
+                continue
             assert code.count(b'fetch(') == code.count(b'fetch(chrome.runtime.getURL('), f'{name} fetches something outside the package'
     if chrome:
         optional_hosts = manifest.get('optional_host_permissions', [])
@@ -223,8 +244,8 @@ def check_archives():
             assert manifest['host_permissions'] == [
                 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*',
             ]
-            assert ('key' in manifest) == (label == 'chrome-pilot')
-            if label == 'chrome-pilot':
+            assert ('key' in manifest) == (label in ('chrome-pilot', 'chrome-granite'))
+            if label in ('chrome-pilot', 'chrome-granite'):
                 public_key = Path('assets/chrome-pilot-key.txt').read_text().strip()
                 assert manifest['key'] == public_key
             if browser == 'chrome':

@@ -18,7 +18,7 @@ const assets = [
     text: '../wallet/docs/LICENSE-BIP39.txt' },
 ];
 
-// Credited in every package: the optional Smarter suggestions build ships this model, and the site names it.
+// Credited in every package: Chrome ships this model, and the site names it.
 const granite = { name: 'IBM Granite Embedding 97M Multilingual R2', license: 'Apache-2.0',
   source: 'https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2/tree/835ad14087e140460703cf0fae09f97d469d65c2',
   text: '../LICENSE-APACHE' };
@@ -36,7 +36,7 @@ export async function thirdPartyNotices(packages, { model = false } = {}) {
   const credit = 'Copyright International Business Machines Corporation. Its tokenizer vocabulary derives from OpenAI GPT-OSS (Apache-2.0).';
   const graniteUse = credit + '\n' + (model
     ? 'The Smarter suggestions encoder in picker/granite/, converted to ONNX. See picker/granite/THIRD-PARTY.md.'
-    : 'Not included in this package. Only the optional Smarter suggestions build (BLEIB_MODEL=granite) ships it.');
+    : 'Not included in this package. The Chrome package includes the model for Smarter suggestions.');
   const parts = [
     'bleib bundles the third-party software below. bleib itself is licensed under AGPL-3.0-or-later (see LICENSE).',
     ...await Promise.all(packages.map(item => section({ ...item, text: licenceFiles[item.name] }, 'Bundled into the extension code.'))),

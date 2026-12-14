@@ -720,7 +720,7 @@ test('production manifests require only the three AI sites and the passkey host 
     assert.equal(manifest.optional_host_permissions, undefined);
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms', ...(browser === 'chrome' ? ['offscreen'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     const modes = JSON.parse(await readFile(new URL('../src/import-reply-modes.json', import.meta.url)));
     const copyOnly = browser === 'chrome' && Object.values(modes).includes(false);
