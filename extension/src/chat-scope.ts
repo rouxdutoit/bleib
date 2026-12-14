@@ -290,6 +290,7 @@ export function observeAccount(signal: AbortSignal, onChanged: () => void, onSet
 function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | undefined, signal: AbortSignal, onChanged: () => void) {
   const selector = initial.corroboration === 'fixture' ? fixtureProfile : site === 'gemini' ? googleControls
     : site === 'chatgpt' ? `${profileSelectors.chatgpt}, ${workspaceSwitcher}, ${chatGptProfileMenu}, ${chatGptBootstrap}` : profileSelectors[site];
+  let suspended = false;
   let changed = false;
   function stop() { changed = true; observer.disconnect(); }
   function accountChanged() {
@@ -342,7 +343,7 @@ function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | u
     attributeFilter: [...visibilityAttributes, ...identityAttributes] });
   function stable(recipient = currentEvidence()?.recipient) {
     inspect(observer.takeRecords());
-    if (changed) return false;
+    if (changed || suspended) return false;
     if (!sameObservation()) {
       accountChanged();
       return false;
@@ -350,7 +351,18 @@ function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | u
     return recipient !== undefined && recipient === currentEvidence()?.recipient;
   }
   navigation?.addEventListener('currententrychange', () => stable(), { signal });
-  window.addEventListener('pagehide', stop, { signal, once: true });
+  // A cached document can return. Keep observing the original evidence so a changed account
+  // cannot qualify as a fresh first account when the page is restored.
+  window.addEventListener('pagehide', event => {
+    if (!event.isTrusted) return;
+    if (event.persisted) suspended = true;
+    else stop();
+  }, { signal });
+  window.addEventListener('pageshow', event => {
+    if (!event.isTrusted || !event.persisted || !suspended) return;
+    suspended = false;
+    stable();
+  }, { signal });
   signal.addEventListener('abort', stop, { once: true });
   return stable;
 }

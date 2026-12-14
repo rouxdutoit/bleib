@@ -1629,6 +1629,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask.
     if (emptyDraft(page.editor)) {
       startOver();
+      // A held row has already given up its ticket and cleared awaitingDraft.
+      if (controls.querySelector(':scope > .chat-add')) resting();
     }
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
@@ -2177,6 +2179,14 @@ async function startControls() {
       reload: eligible && navigation?.type === 'reload' });
     accountState = changed ? 'ask_account' : account.state;
     snapshotSent = true;
+    window.addEventListener('pageshow', async event => {
+      if (!event.isTrusted || !event.persisted || changed) return;
+      accountState = 'ask_account';
+      // Another chat may have occupied the tab. Check both the original watch and the tab record.
+      if (!watch.stable()) return;
+      const restored = await accountMessage('account-document', { eligible: true });
+      if (!changed && watch.stable()) accountState = restored.state;
+    }, { signal: active.signal });
     if (changed && !active.signal.aborted) void accountMessage('account-changed');
     else if (settled) void accountSettled();
     // bleib's Language setting, not the browser's, from the first card on (read since the script started, so the

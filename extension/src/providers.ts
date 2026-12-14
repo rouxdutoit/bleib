@@ -14,7 +14,7 @@ export const providers = {
     route: /^(?:\/|\/new\/?|\/chat\/[\w-]+\/?)$/ },
   gemini: { name: 'Gemini', origin: 'https://gemini.google.com', chat: '/app',
     // Observed 1 December: the signed-in page also uses a labelled editable div inside main's form, with no rich-textarea.
-    composer: ['rich-textarea [role="textbox"][contenteditable="true"]', 'rich-textarea .ql-editor[contenteditable="true"]',
+    composer: ['[data-test-id="prompt-input"][contenteditable="true"]', 'rich-textarea [role="textbox"][contenteditable="true"]', 'rich-textarea .ql-editor[contenteditable="true"]',
       'main form [role="textbox"][contenteditable="true"][aria-label="Ask Gemini"]'],
     route: /^\/app(?:\/[\w-]+)?\/?$/ },
 } as const;
