@@ -439,7 +439,7 @@ it('resets the account after each send and caps ten kept automatic sends per sit
     const result = await choose(offer);
     if (result.state !== 'released') throw new Error(result.state);
     await wallet.acknowledgeBrowserWrite(result.receipt_id, () => true);
-    if (index % 2) {
+    if (index >= 8) {
       expect(await wallet.acknowledgeBrowserRemoval(result.receipt_id, [0], false, () => true)).toBe(true);
       // A late send acknowledgment cannot turn a removed detail into a kept one.
       expect(await wallet.acknowledgeBrowserSend(result.receipt_id, undefined, () => true)).toBe(true);
@@ -477,6 +477,27 @@ it('resets the account after each send and caps ten kept automatic sends per sit
   now += 1;
   await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
+});
+
+it('charges partial sends only for automatic details both kept and still present', async () => {
+  await wallet.newMemory('I am vegetarian.', 'preferences', false, 'food', () => true);
+  const credential = await session(account);
+  const ask = { action: 'quiet', credential, site: 'claude', request: 'Plan a weekend in Lisbon',
+    language: 'en', defaultAutomatic: true } as const;
+  // The first acknowledgement lists only a removed detail. The next ten keep the other detail.
+  for (let index = 0; index <= 10; index++) {
+    const offer = await wallet.quietBrowser(ask);
+    expect(offer).toMatchObject({ automaticIndices: [0, 1] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    const release = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential,
+      ticket: offer.ticket, include: [0, 1], mode: 'automatic' });
+    if (release.state !== 'released') throw new Error(release.state);
+    const id = release.receipt_id;
+    await wallet.acknowledgeBrowserWrite(id, () => true);
+    expect(await wallet.acknowledgeBrowserRemoval(id, [0], false, () => true)).toBe(true);
+    expect(await wallet.acknowledgeBrowserSend(id, [index ? 1 : 0], () => true)).toBe(true);
+  }
+  expect(await wallet.quietBrowser(ask)).toMatchObject({ automaticIndices: [] });
 });
 
 it('uses only high Granite scores for an eligible automatic addition and rechecks permission at release', async () => {
