@@ -1,32 +1,44 @@
 const root = document.documentElement;
 const media = window.matchMedia('(prefers-color-scheme: dark)');
+const storageKey = 'bleib-theme';
 
 function sync(): void {
   const preference = root.dataset.themePreference;
   const theme = preference ?? (media.matches ? 'dark' : 'light');
   root.dataset.theme = theme;
-  if (preference) {
-    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
-      meta.media = meta.dataset.colorScheme === preference ? 'all' : 'not all';
-    });
-  }
   document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
     btn.setAttribute('aria-label', (theme === 'dark' ? btn.dataset.labelLight : btn.dataset.labelDark) ?? '');
   });
 }
 
+function applyPreference(preference: string | null): void {
+  if (preference === 'dark' || preference === 'light') root.dataset.themePreference = preference;
+  else delete root.dataset.themePreference;
+  sync();
+}
+
 document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.themePreference = next;
     try {
-      localStorage.setItem('bleib-theme', next);
+      localStorage.setItem(storageKey, next);
     } catch {
       /* storage unavailable: the choice lasts for this page only */
     }
-    sync();
+    applyPreference(next);
   });
 });
 
 media.addEventListener('change', sync);
+window.addEventListener('storage', ({ key, newValue }) => {
+  if (key === storageKey || key === null) applyPreference(newValue);
+});
+window.addEventListener('pageshow', ({ persisted }) => {
+  if (!persisted) return;
+  try {
+    applyPreference(localStorage.getItem(storageKey));
+  } catch {
+    sync();
+  }
+});
 sync();

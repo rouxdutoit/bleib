@@ -1,0 +1,135 @@
+---
+import ProviderLogo from './ProviderLogo.astro';
+import { getHeroMemories } from '../i18n/hero-memories';
+import type { Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const label = lang === 'de' ? 'Fiktive Erinnerungen' : 'Fictional memories';
+const memories = getHeroMemories(lang);
+const sources = [
+  'ChatGPT', 'ChatGPT', 'Claude', 'Gemini', 'ChatGPT', 'Gemini', 'Gemini',
+  'Claude', 'Claude', 'ChatGPT', 'Gemini', 'Claude', 'ChatGPT', 'ChatGPT', 'Gemini',
+  'Claude', 'Claude', 'Claude', 'ChatGPT', 'Gemini', 'Gemini', 'Claude',
+  'ChatGPT', 'Gemini', 'ChatGPT', 'Claude',
+];
+---
+
+<div class="memory-stream" data-memory-stream>
+  <ul class="memory-stream-track" role="list" aria-label={label}>
+    {memories.map((memory, index) => {
+      // Preserve the original provider pairing after removing the seventh example.
+      const sourceIndex = index < 6 ? index : index + 1;
+      const source = sources[sourceIndex % sources.length];
+      return (
+        <li class="memory-stream-text">
+          <span class="memory-stream-icon" role="img" aria-label={source}>
+            <ProviderLogo name={source} {lang} size={16} />
+          </span>
+          <span class="memory-stream-copy">{memory}</span>
+        </li>
+      );
+    })}
+  </ul>
+</div>
+
+<script>
+  import '../scripts/hero-memories';
+</script>
+
+<style>
+  .memory-stream {
+    --memory-fade-top: 1.75rem;
+    --memory-fade-bottom: 3.75rem;
+    --memory-bubble-padding-block: .5rem;
+    position: relative;
+    box-sizing: border-box;
+    inline-size: min(100%, 26rem);
+    min-inline-size: 0;
+    block-size: clamp(17rem, 55svh, 31rem);
+    justify-self: end;
+    overflow: hidden;
+    overflow: clip;
+  }
+
+  .memory-stream::before,
+  .memory-stream::after {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    pointer-events: none;
+    content: '';
+  }
+
+  .memory-stream::before {
+    inset-block-start: 0;
+    block-size: var(--memory-fade-top);
+    background: linear-gradient(var(--page), transparent);
+  }
+
+  .memory-stream::after {
+    inset-block-end: 0;
+    block-size: var(--memory-fade-bottom);
+    background: linear-gradient(to top, var(--page), transparent);
+  }
+
+  .memory-stream-track {
+    isolation: isolate;
+    margin: 0;
+    padding: calc(var(--memory-fade-top) / 2) 0 var(--memory-fade-bottom);
+    list-style: none;
+    font-size: clamp(1rem, .875rem + .37vw, 1.1875rem);
+    font-weight: var(--type-weight-regular);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .memory-stream-text {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding-block: .3125rem;
+  }
+
+  .memory-stream-icon {
+    --label: var(--ink);
+    display: flex;
+    flex: none;
+    margin-block-start: calc((1lh - 1rem) / 2 + var(--memory-bubble-padding-block));
+  }
+
+  .memory-stream-copy {
+    position: relative;
+    min-inline-size: 0;
+    padding: var(--memory-bubble-padding-block) 1rem;
+    text-wrap: pretty;
+  }
+
+  .memory-stream-copy::before {
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: min(100%, var(--memory-bubble-width, 100%));
+    border-radius: 1.375rem;
+    background: var(--restart-panel);
+    pointer-events: none;
+    content: '';
+  }
+
+  @media (width >= 54rem) {
+    .memory-stream { inline-size: min(100%, 28.5rem); }
+  }
+
+  @media (width < 54rem) {
+    .memory-stream {
+      --memory-fade-top: 2.75rem;
+      --memory-fade-bottom: clamp(3.75rem, 9svh, 5.5rem);
+      contain: size;
+      align-self: end;
+      justify-self: start;
+      block-size: 100%;
+      max-block-size: 18rem;
+    }
+  }
+</style>

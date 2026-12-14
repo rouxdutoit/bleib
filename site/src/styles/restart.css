@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+:root:has(.bleib-restart) { background: #f6f6f6; }
+:root[data-theme='dark']:has(.bleib-restart, .bleib-docs) { background: #000; }
+:root:not([data-theme='dark']):has(.restart-hero-with-answer, .bleib-docs) { background: var(--site-card); }
+
+body.bleib-site:is(.bleib-restart, .bleib-docs) {
+  --page: #f6f6f6;
+  --ink: #1b1b1b;
+  --muted: #606060;
+  --focus: #505050;
+  --restart-display-body-gap: .8125rem;
+  --restart-display-action-gap: clamp(1.25rem, 2vw, 1.5rem);
+  --restart-action-radius: var(--capsule);
+  /* Rounded-rectangle tabs, as in Safari's tab bar. */
+  --restart-tab-radius: .5rem;
+  --restart-panel: #e7e7e7;
+  --restart-line: #d5d5d5;
+  --restart-input: #fcfcfc;
+  --restart-attachment: #ececec;
+  --restart-attachment-edge: #d5d5d5;
+  background: var(--page);
+  color: var(--ink);
+}
+
+:root:not([data-theme='dark']) body.bleib-site:is(.bleib-restart:has(.restart-hero-with-answer), .bleib-docs) {
+  --page: var(--site-card);
+  --ink: var(--site-ink);
+}
+
+:root[data-theme='dark'] body.bleib-site:is(.bleib-restart, .bleib-docs) {
+  --page: #000;
+  --ink: #f5f5f5;
+  --muted: #aaa;
+  --focus: #ebebeb;
+  --restart-panel: #171717;
+  --restart-line: #353535;
+  --restart-input: #242424;
+  --restart-attachment: #353535;
+  --restart-attachment-edge: #515151;
+}
+
+body.bleib-site.bleib-docs {
+  --rail: var(--restart-line);
+  --card: var(--restart-panel);
+  --card-border: 0;
+  --on-card: var(--ink);
+  --on-card-muted: var(--muted);
+  --label: var(--ink);
+  --label-2: var(--muted);
+  --fill: var(--restart-attachment);
+  --cell: var(--restart-input);
+  --hairline: var(--restart-line);
+  --btn2: color-mix(in srgb, var(--ink) 14%, transparent);
+  --btn2-ink: var(--ink);
+}
+
+.restart-frame {
+  inline-size: var(--flow-page-width);
+  margin-inline: auto;
+}
+
+.restart-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  /* At least the full screen with toolbars retracted, so on iOS Safari the next
+     section stays hidden behind the floating toolbar until the person scrolls.
+     On phones the hero's content keeps to the visible 100svh (see below). */
+  min-block-size: 100vh;
+  min-block-size: 100lvh;
+}
+
+.restart-hero-main {
+  display: grid;
+  align-content: center;
+}
+
+.restart-hero-with-answer {
+  background: var(--page);
+  color: var(--ink);
+}
+
+.restart-hero-with-answer .restart-hero-main {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  column-gap: clamp(2.5rem, 6vw, 6rem);
+  padding-block: 5rem;
+}
+
+@media (width > 90rem) {
+  .restart-hero-with-answer .restart-hero-main {
+    inline-size: calc(var(--flow-page-width) + min(16rem, (100vw - 90rem) / 5));
+    margin-inline-start: calc((100% - var(--flow-page-width)) / 2);
+  }
+}
+
+.restart-hero-product {
+  display: grid;
+  justify-items: start;
+}
+
+.restart-hero-with-answer .restart-hero-product {
+  gap: var(--restart-display-action-gap);
+  margin-block-start: var(--restart-display-body-gap);
+}
+
+.restart-hero-product p {
+  margin: 0;
+}
+
+.restart-hero-with-answer .restart-hero-product p {
+  color: inherit;
+  font-size: var(--type-body-size);
+  font-weight: var(--type-weight-medium);
+  line-height: var(--type-body-leading);
+}
+
+.restart-hero-with-answer .restart-hero-product .restart-hero-wallet {
+  color: var(--muted);
+  font-weight: var(--type-weight-regular);
+}
+
+.restart-hero-with-answer h1,
+.restart-closing h2 {
+  margin: 0;
+  font-size: var(--type-display-size);
+  font-weight: var(--type-weight-medium);
+  letter-spacing: var(--type-display-tracking);
+  line-height: var(--type-display-leading);
+  text-wrap: balance;
+}
+
+.restart-hero h1:lang(de) { overflow-wrap: anywhere; }
+.bleib-restart main [tabindex='-1'] { scroll-margin-block-start: 5.25rem; }
+.bleib-restart main #hero { scroll-margin-block-start: 0; }
+
+.restart-detail-panel {
+  inline-size: min(100%, 20rem);
+  min-inline-size: 0;
+  margin: 0;
+  padding: .875rem clamp(.75rem, 3.5vw, 1rem);
+  border-radius: .875rem;
+  background: var(--restart-input);
+  color: var(--ink);
+  font-size: var(--type-compact-size);
+  line-height: 1.4;
+  text-align: start;
+}
+
+.restart-detail-heading {
+  --site-mark-tile: transparent;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  font-weight: var(--type-weight-semibold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.restart-features, .doc-visual) [data-example-waiting] { --example-play-state: paused; }
+}
+
+.restart-closing {
+  padding-block: clamp(9rem, 22svh, 15rem);
+  text-align: center;
+}
+
+.restart-closing-note {
+  margin: var(--restart-display-body-gap) 0 0;
+  color: var(--muted);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-leading);
+}
+.restart-closing :is(.launch, .restart-closing-action) { margin-block-start: var(--restart-display-action-gap); }
+.restart-closing-works, .restart-closing-works ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem .75rem;
+}
+.restart-closing-works {
+  margin-block-start: 1rem;
+  color: var(--muted);
+  font-size: var(--type-label-size);
+}
+.restart-closing-works ul { margin: 0; padding: 0; list-style: none; }
+.restart-closing-works li {
+  --label: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--ink);
+}
+
+@media (width < 54rem) {
+  /* iOS 26 Safari also draws the page in the strip below its floating
+     toolbar, under 100lvh. Extra room keeps the next section out of it.
+     The content stays in the visible 100svh below. */
+  .restart-hero {
+    min-block-size: calc(100vh + 4rem);
+    min-block-size: calc(100lvh + 4rem);
+  }
+
+  .restart-hero-with-answer .restart-hero-main {
+    /* Keep the first screen fixed as the browser toolbar expands or retracts. */
+    block-size: 100vh;
+    block-size: 100svh;
+    min-block-size: min-content;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(min-content, 1fr) minmax(8rem, 18rem);
+    align-items: stretch;
+    align-content: stretch;
+    row-gap: clamp(1.25rem, 4svh, 2.25rem);
+    padding-block: clamp(6.75rem, 17svh, 10rem) 0;
+  }
+
+  .restart-hero-with-answer .restart-hero-copy {
+    align-self: center;
+    padding-block-end: clamp(0px, (100svh - 40rem) / 4, 1.5rem);
+  }
+}
+
+/* On taller phones, the text occupies the space above the unchanged stream. */
+@media (width < 54rem) and (min-height: 40rem) and (orientation: portrait) {
+  .restart-hero-with-answer .restart-hero-main { row-gap: 0; padding-block-start: 0; }
+  .restart-hero-with-answer .restart-hero-copy { padding-block-end: 0; }
+}
+
+@media (width < 54rem) and (orientation: landscape) {
+  .restart-hero {
+    min-block-size: 100vh;
+    min-block-size: 100lvh;
+  }
+
+  .restart-hero-with-answer .restart-hero-main {
+    block-size: auto;
+    grid-template-rows: auto minmax(8rem, 1fr);
+  }
+}

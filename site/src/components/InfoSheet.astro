@@ -1,0 +1,100 @@
+---
+/**
+ * A short explainer in a modal <dialog>: a bottom sheet on narrow screens, a centred panel on wide ones.
+ * Open and close motion (a morph from and back into the link) lives in scripts/info-sheet.ts.
+ * Opened only by links marked `data-sheet` (scripts/info-sheet.ts); without JavaScript those links go to `more.href`.
+ * The body (the default slot) shows the product screen the sheet explains, built in InfoSheetContent.astro.
+ */
+import CloseButton from './CloseButton.astro';
+import CtaButton from './CtaButton.astro';
+import type { Lang } from '../i18n/strings';
+
+interface Props {
+  lang: Lang;
+  id: string;
+  title: string;
+  intro?: string;
+  note?: string;
+  more: { label: string; href: string };
+}
+const { lang, id, title, intro, note, more } = Astro.props;
+const close = lang === 'de' ? 'Schließen' : 'Close';
+---
+
+<dialog class="info-sheet" id={`sheet-${id}`} aria-labelledby={`sheet-${id}-title`} data-info-sheet>
+  <div class="sheet-body">
+    <div class="sheet-grab" data-sheet-grab aria-hidden="true"><span></span></div>
+    <header class="sheet-head">
+      <h2 class="sheet-title" id={`sheet-${id}-title`} tabindex="-1" autofocus>{title}</h2>
+      <CloseButton size="sheet" label={close} data-sheet-close />
+    </header>
+    {intro && <p class="sheet-intro">{intro}</p>}
+    <slot />
+    {note && <p class="sheet-note">{note}</p>}
+    <footer class="sheet-foot"><CtaButton href={more.href}>{more.label}</CtaButton></footer>
+  </div>
+</dialog>
+
+<style>
+  .info-sheet {
+    inline-size: min(26rem, 100% - 2rem);
+    max-inline-size: none;
+    max-block-size: min(40rem, 100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 1.25rem;
+    background: var(--restart-input);
+    color: var(--ink);
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / .18);
+    overscroll-behavior: contain;
+  }
+  /* --sheet-dim lightens the backdrop while the sheet is dragged down (scripts/info-sheet.ts). */
+  .info-sheet::backdrop { background: rgb(0 0 0 / .32); opacity: var(--sheet-dim, 1); }
+
+  .sheet-body {
+    display: grid;
+    gap: 1rem;
+    max-block-size: inherit;
+    padding: 1.25rem 1.25rem 1.5rem;
+    overflow-y: auto;
+  }
+  .sheet-grab { display: none; }
+
+  .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  /* The heading takes focus when the sheet opens, so no ring shows on the close button after a tap. */
+  .sheet-title:focus { outline: none; }
+  .sheet-title { margin: 0; font-size: 1.1875rem; font-weight: var(--type-weight-semibold); line-height: 1.3; letter-spacing: -.01em; }
+  .sheet-intro, .sheet-note { margin: 0; color: var(--muted); font-size: var(--type-compact-size); line-height: 1.45; }
+
+  .sheet-foot { display: flex; justify-content: center; padding-block-start: .25rem; }
+  .sheet-foot :global(.cta-button) { min-block-size: 2.5rem; font-size: var(--type-compact-size); }
+
+  @media (width < 40rem) {
+    /* Attached to the bottom edge, full width, top corners rounded. A floating sheet would leave a band in the strip
+       that iOS Safari tints behind its toolbar. The bottom padding clears the home indicator. */
+    .info-sheet {
+      inline-size: 100%;
+      max-block-size: calc(100dvh - 2.5rem);
+      margin: auto 0 0;
+      border-radius: 2rem 2rem 0 0;
+    }
+    .sheet-body { padding: .375rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); }
+    /* Content taller than the screen: edge-to-edge, top corners only, content scrolls. */
+    .info-sheet[data-sheet-tall] {
+      inline-size: 100%;
+      max-block-size: calc(100dvh - 2.5rem);
+      margin: auto 0 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+    .info-sheet[data-sheet-tall] .sheet-body { padding-block-end: calc(1.25rem + env(safe-area-inset-bottom)); }
+    .sheet-grab { display: grid; place-items: center; block-size: 1.25rem; margin-block-end: -.5rem; cursor: grab; touch-action: none; }
+    .sheet-grab span { inline-size: 2.25rem; block-size: .3125rem; border-radius: 1rem; background: var(--restart-line); }
+    .sheet-head { touch-action: none; }
+  }
+
+  @media (forced-colors: active) {
+    .info-sheet { border: 1px solid CanvasText; }
+  }
+</style>
