@@ -20,7 +20,9 @@ const dir = fileURLToPath(new URL('..', import.meta.url));
 const unpacked = resolve(dir, 'dist/model-chrome');
 const phrase = 'synthetic offline model test passphrase';
 const qualifiedDraft = 'Plan a weekend in Lisbon for me.';
-const fallbackDraft = 'Can you plan a weekend in Lisbon for me?';
+// The static head ranks travel.seat above its offer floor. There is no trip-planning
+// intent or shared content word with the stored sentence to supply the answer.
+const fallbackDraft = 'Where should I sit on the plane?';
 const label = 'Smarter suggestions';
 
 async function fixtureServer() {
@@ -61,6 +63,26 @@ async function draft(chat, origin, text) {
   await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
   await chat.getByRole('textbox', { name: 'Message' }).pressSequentially(text);
   await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
+  assert.equal((await chat.getByRole('textbox', { name: 'Message' }).innerText()).trim(), text);
+}
+
+const memories = {
+  'Aisle seat': 'I prefer aisle seats',
+  Vegetarian: 'I am vegetarian',
+  'Cooks for two': 'I usually cook for two',
+};
+
+async function expectPill(chat, name) {
+  // On provider pages the text node is deliberately hidden. The button draws its
+  // short label with ::before and links to the full memory via aria-controls.
+  const button = chat.locator('.chat-add').getByRole('button', { name, exact: true });
+  await button.waitFor({ state: 'visible' });
+  assert.deepEqual(await button.evaluate(node => {
+    const label = node.querySelector('.pill-preview-label');
+    const preview = node.getRootNode().getElementById(node.getAttribute('aria-controls'));
+    return [label.checkVisibility({ visibilityProperty: true }), getComputedStyle(label, '::before').content,
+      preview.getAttribute('aria-label')];
+  }), [true, JSON.stringify(name), memories[name]]);
 }
 
 async function layout(page) {
@@ -201,7 +223,7 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     assert.equal(await toggle.isChecked(), false);
     await chat.bringToFront();
     await draft(chat, origin, fallbackDraft);
-    await chat.getByText('Aisle seat', { exact: true }).waitFor();
+    await expectPill(chat, 'Aisle seat');
     assert.deepEqual(await modelEvents(owner), []);
   });
   await t.test('turn on, warm, use Granite after a pause and release on leaving the last chat', async () => {
@@ -213,15 +235,15 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     console.log(JSON.stringify(metrics));
     assert.equal(await toggle.isChecked(), true);
     await draft(chat, origin, qualifiedDraft);
-    await chat.getByText('Aisle seat', { exact: true }).waitFor();
-    await chat.getByText('Vegetarian', { exact: true }).waitFor();
+    await expectPill(chat, 'Aisle seat');
+    await expectPill(chat, 'Vegetarian');
     const request = await modelEvent(owner, 'score', metrics.readyAt);
     assert.equal(request.mode, 'request');
     assert.equal((await modelEvent(owner, 'scored', request.at)).count, 51);
     for (const dinner of ['What should I cook tonight?', 'Was soll ich heute Abend kochen?']) {
       await draft(chat, origin, dinner);
-      await chat.getByText('Vegetarian', { exact: true }).waitFor();
-      await chat.getByText('Cooks for two', { exact: true }).waitFor();
+      await expectPill(chat, 'Vegetarian');
+      await expectPill(chat, 'Cooks for two');
     }
     assert.equal((await command(owner, { action: 'verify-receipts' })).count, 0);
     await command(owner, { action: 'new-memory', body: 'I draw transit maps for a living.', kind: 'work', sensitive: true });
@@ -235,7 +257,7 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
   });
   await t.test('first draft on returning falls back and lock releases the restarted worker', async () => {
     await draft(chat, origin, fallbackDraft);
-    await chat.getByText('Aisle seat', { exact: true }).waitFor();
+    await expectPill(chat, 'Aisle seat');
     const start = await modelEvent(owner, 'start', metrics.readyAt);
     await modelEvent(owner, 'ready', start.at);
     await owner.bringToFront();
@@ -260,7 +282,7 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
         assert.ok(stop.at - start.at >= 3_950 && stop.at - start.at < 4_500);
       }
       await draft(chat, origin, fallbackDraft);
-      await chat.getByText('Aisle seat', { exact: true }).waitFor();
+      await expectPill(chat, 'Aisle seat');
       assert.ok(!(await modelEvents(owner)).some(event => event.at > before && event.kind === 'score'));
       await toggle.press('Space');
     }
@@ -272,7 +294,7 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     });
     await toggle.press('Space');
     await draft(chat, origin, fallbackDraft);
-    await chat.getByText('Aisle seat', { exact: true }).waitFor();
+    await expectPill(chat, 'Aisle seat');
     assert.ok(!(await modelEvents(owner)).some(event => event.at > before && event.kind === 'start'));
     await toggle.press('Space');
   });
