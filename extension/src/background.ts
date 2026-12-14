@@ -656,7 +656,12 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     // The import nudge for an AI not yet imported opens the import picker.
     case 'import-start': return await activeChat(target, 'chat-check') ? openWallet('bring') : reply('denied');
     case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
-    case 'vault-activity': return reply(await vault.touch() ? 'ready' : 'locked');
+    case 'vault-activity': {
+      if (!await vault.touch()) return reply('locked');
+      // The first trusted keystroke can arrive well after the idle worker went away.
+      if (GRANITE_ENABLED && sender.tab?.active && await providerTextAccess(site) === 'allowed') warmModels();
+      return reply('ready');
+    }
     case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');
     case 'activity': return openWallet('receipts');
     case 'suggestions': return openWallet('review');

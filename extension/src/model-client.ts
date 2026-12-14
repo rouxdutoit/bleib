@@ -6,6 +6,8 @@ const documentPath = 'model-host.html';
 let host: chrome.runtime.Port | undefined;
 let ready = false;
 let wanted = false;
+let unavailable = false;
+let generation = 0;
 let lifecycle = Promise.resolve();
 let request = 0;
 let pending: { id: number; resolve: (value?: SlotScore[]) => void } | undefined;
@@ -19,23 +21,26 @@ async function hasHost() {
 // Chrome allows one offscreen document. Serialize creation and teardown across tabs,
 // including a lock or opt-out while createDocument is still in flight.
 export function warmModels() {
-  if (!GRANITE_ENABLED || wanted || !chrome.offscreen) return;
+  if (!GRANITE_ENABLED || wanted || unavailable || !chrome.offscreen) return;
+  const session = ++generation;
   wanted = true;
   lifecycle = lifecycle.then(async () => {
-    if (!wanted || !await smarterSuggestions()) { wanted = false; return; }
-    if (!wanted) return;
+    const enabled = await smarterSuggestions();
+    if (session !== generation) return;
+    if (!enabled) { wanted = false; return; }
     // A previous service worker may have gone away without closing its host.
     if (await hasHost()) await chrome.offscreen.closeDocument();
-    if (!wanted) return;
+    if (session !== generation) return;
     await chrome.offscreen.createDocument({
       url: documentPath, reasons: [chrome.offscreen.Reason.WORKERS],
       justification: 'Match drafts to memories on this device while a chat is open.',
     });
-  }).catch(() => { wanted = false; });
+  }).catch(() => { if (session === generation) closeModels(); });
 }
 
 export function closeModels() {
   if (!GRANITE_ENABLED || !chrome.offscreen) return;
+  generation++;
   wanted = ready = false;
   pending?.resolve();
   host?.disconnect();
@@ -47,7 +52,9 @@ export function closeModels() {
 
 if (GRANITE_ENABLED && typeof window === 'undefined') {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[modelPreference]?.newValue === false) closeModels();
+    if (area !== 'local' || !changes[modelPreference]) return;
+    unavailable = false;
+    if (changes[modelPreference].newValue === false) closeModels();
   });
   chrome.runtime.onConnect.addListener(port => {
     if (port.name !== modelChannel) return;
@@ -65,7 +72,11 @@ if (GRANITE_ENABLED && typeof window === 'undefined') {
       if (host !== port) return;
       if ('ready' in message) {
         if (message.ready === true) ready = true;
-        else closeModels();
+        else {
+          // A device that failed the memory or startup budget stays on rules. Idle is retryable.
+          unavailable = !ready;
+          closeModels();
+        }
       } else if (pending && pending.id === message.id) pending.resolve(modelScores(message.scores));
     });
     try { port.postMessage({ task: 'warm' } satisfies ModelRequest); }
