@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 13 December 2026 for version `0.10.2`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 14 December 2026 for version `0.10.3`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -61,7 +61,7 @@ With existing draft access, the extension can offer to save a repeated everyday 
 
 ## Files to upload
 
-- **Package** Use `dist/store/bleib-0.10.2-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
+- **Package** Use `dist/store/bleib-0.10.3-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). The white mark sits on a rounded charcoal tile.
 - **Screenshots and promo artwork** Use the [real Chrome captures](store/art/). Upload the four numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
@@ -70,6 +70,7 @@ Follow the [release checklist](../docs/release-checklist.md) for signing, review
 
 ## Release history
 
+- **0.10.3 · 14 December 2026** Bring your memories says up front that bleib adds what fits to your chats, and names the AI it is asking.
 - **0.10.2 · 13 December 2026** Calmer import that waits for your AI. Passkeys work with password managers like Proton Pass and 1Password. Fixed a freeze in Firefox. Fewer interruptions.
 
 - **0.10.1 · 12 December 2026** Adds eligible everyday details from the first relevant draft in a verified account and workspace. Private details need Share. Settings → Suggestions restores manual Add.
