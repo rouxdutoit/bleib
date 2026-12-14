@@ -21,6 +21,7 @@ const automaticSafeSlots: ReadonlySet<Slot> = new Set([
   'food.servings',
   'location.home',
   'location.office',
+  'travel.departure',
   'travel.transport',
   'travel.room',
   'travel.sights',

@@ -15,10 +15,11 @@ export interface Picker {
 }
 
 // Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
-export const templateRulesVersion = 6;
+export const templateRulesVersion = 7;
 
 const rules: [Slot, RegExp][] = [
-  ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],
+  ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:(?:aisle|window) seats?(?: on (?:flights|planes)| when i fly)?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],
+  ['travel.departure', /^(?:i (?:like|prefer) (?:early morning|morning|afternoon|evening|overnight) flights|ich (?:mag|bevorzuge) (?:flüge (?:am (?:morgen|vormittag|nachmittag|abend)|über nacht)|morgenflüge|abendflüge|nachtflüge))$/iu],
   ['work.role', /^(?:i (?:am|work as) an? |i['’]m an? |ich (?:bin|arbeite als) )(?:product designer|software (?:developer|engineer)|teacher|nurse|accountant|projektmanager(?:in)?|produktdesigner(?:in)?|softwareentwickler(?:in)?|lehrer(?:in)?|pflegefachkraft|buchhalter(?:in)?)$/iu],
   // The field someone works in is their role for a cover letter too: "Ich arbeite im Produktdesign." (site testing, 0.9.7).
   ['work.role', /^(?:i work in (?:product design|design|ux design|marketing|sales|hr|healthcare|journalism|software development|tech|it|finance|retail|education)|ich arbeite (?:im|in der) (?:produktdesign|design|ux-design|marketing|vertrieb|personalwesen|gesundheitswesen|journalismus|softwareentwicklung|it|finanzbranche|einzelhandel|bildung))$/iu],
@@ -41,7 +42,7 @@ const rules: [Slot, RegExp][] = [
   ['format.layout', /^(?:i prefer (?:bullet points|numbered lists|plain text) in (?:replies|answers)|i prefer (?:replies|answers) (?:with bullet points|in (?:a numbered list|plain text))|ich bevorzuge (?:stichpunkte|nummerierte listen|klartext) in antworten)$/iu],
   ['format.units', /^(?:i prefer (?:metric|imperial) units|ich bevorzuge (?:metrische|imperiale) einheiten)$/iu],
   ['format.language', /^(?:i prefer (?:english|german) (?:replies|answers)|ich bevorzuge (?:englische|deutsche) antworten)$/iu],
-  ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
+  ['format.length', /^(?:i prefer (?:short|long)(?:,? and direct|, direct)? answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
   // A health condition or a medicine the person states, so a training plan or a hike can ask about it (it stays private).
   ['health.condition', /^(?:i have|i['’]ve got|i live with|ich habe|ich lebe mit) (?:mild |severe |chronic |leichtes |leichte |chronisches |chronische )?(?:asthma|diabetes|type [12] diabetes|typ[- ][12][- ]diabetes|epilepsy|epilepsie|migraines?|migräne|a heart condition|eine herzerkrankung|high blood pressure|bluthochdruck|arthritis|arthrose|copd|hay fever|heuschnupfen|coeliac disease|celiac disease|zöliakie)$/iu],
   ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
@@ -120,7 +121,7 @@ function everydaySingle(text: string): Slot | undefined {
   }
   const everyday = everydayFact(statement)?.slot;
   if (everyday === 'travel.transport' || everyday === 'travel.luggage' || everyday === 'food.equipment') return everyday;
-  return rules.find(([slot, pattern]) => (slot === 'food.servings' || slot === 'education.course') && pattern.test(statement))?.[0];
+  return rules.find(([slot, pattern]) => (slot === 'food.servings' || slot === 'education.course' || slot === 'travel.departure') && pattern.test(statement))?.[0];
 }
 
 export function templateSlot(text: string): Slot | undefined {

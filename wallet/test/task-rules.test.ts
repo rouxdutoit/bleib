@@ -255,3 +255,19 @@ const reviewDrafts: [Language, string, Slot[]][] = [
 it.each(reviewDrafts)('matches the review draft (%s) %s', (language, draft, expected) => {
   expect(taskNeeds(draft, language).map(pick => pick.slot).sort()).toEqual([...expected].sort());
 });
+
+it('matches flight and measurement preferences without accepting a free-text suffix', () => {
+  for (const ending of ['on flights', 'on planes', 'when I fly']) {
+    expect(templateSlot('I prefer window seats ' + ending + '.')).toBe('travel.seat');
+  }
+  for (const join of [', ', ' and ', ', and ']) {
+    expect(templateSlot('I prefer short' + join + 'direct answers.')).toBe('format.length');
+  }
+  expect(templateSlot('I prefer aisle seats on flights because of my injury.')).toBe('health.injury');
+  expect(templateSlot('I like morning flights.')).toBe('travel.departure');
+  expect(templateSlot('Ich mag Abendflüge.')).toBe('travel.departure');
+  for (const text of ['How far is the trail?', 'Wie weit ist es?', 'Convert 12 miles', 'What does it weigh?']) {
+    expect(taskNeeds(text, 'en').map(item => item.slot)).toEqual(['format.units']);
+  }
+  expect(taskNeeds('Plan a day trip from where I live', 'en').map(item => item.slot)).toContain('location.home');
+});

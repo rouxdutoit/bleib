@@ -31,6 +31,7 @@ const families = [
     when: [
       [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|getaway|city break|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenende(?: \p{L}+){0,3} (?:in|nach))\b/u }, 'travel.seat'],
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*|essen|restaurant)\b/u }, 'food.diet'],
+      [{ en: /\b(?:flights?|fligths?|flying|fly)\b/u, de: /\b(?:fl[uü]ge?|flieg\p{L}*)\b/u }, 'travel.departure', 'food.diet'],
       // How the person likes to travel decides how they get there.
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|itinerary)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*)\b/u }, 'travel.transport'],
       // What goes in the bag decides what to pack and which fares fit.
@@ -39,7 +40,7 @@ const families = [
       [{ en: /\b(?:hotel rooms?|room features?)\b/u, de: /\b(?:hotelzimmer\p{L}*|zimmerausstattung)\b/u }, 'travel.room'],
       [{ en: /\b(?:itinerary|sightseeing|things to see)\b/u, de: /\b(?:reiseplan\p{L}*|reiseroute\p{L}*|sehenswürdigkeiten)\b/u }, 'travel.sights', 'travel.pace'],
       [{ en: /\b(?:loyalty|rewards?|miles|points|frequent flyer)\b/u, de: /\b(?:bonusprogramm\p{L}*|meilen|vielfliegerprogramm\p{L}*|punkte)\b/u }, 'travel.loyalty'],
-      [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
+      [{ en: /\b(?:from home|from where i live|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
     ],
   }, {
     label: { en: 'Getting there', de: 'Anreise' },
@@ -228,6 +229,16 @@ const families = [
       de: /\bhilf mir,? (?:mein\p{L}* )?\p{L}+ zu (?:üben|verbessern|trainieren)|\b(?:üb|trainier)\p{L}* (?:mit mir )?mein\p{L}* \p{L}+|\bmein\p{L}* \p{L}+ (?:zu )?(?:üben|auffrischen|verbessern)\b|\blass uns \p{L}+ (?:üben|sprechen)/u,
     },
     slots: ['education.course'],
+    when: [
+      [{ en: /\bordering (?:food|a meal|dinner|lunch)|\bat a restaurant|\bin a restaurant/u, de: /\b(?:essen bestellen|im restaurant)\b/u }, 'food.diet'],
+    ],
+  }, {
+    label: { en: 'Measurements', de: 'Maßeinheiten' },
+    intent: {
+      en: /\b(?:how far|distance|km|kilomet(?:er|re)s?|miles?|weighs?|temperature|convert \d+)\b/u,
+      de: /\b(?:wie weit|entfernung|distanz|kilometer|meilen|wie (?:schwer|viel wiegt)|temperatur|rechne \d+)\b/u,
+    },
+    slots: ['format.units'],
   }, {
     label: { en: 'Health question', de: 'Gesundheitsfrage' },
     intent: {

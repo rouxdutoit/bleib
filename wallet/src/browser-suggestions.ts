@@ -78,6 +78,9 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
     const note = await activeMemoryNote(store, entry, now);
     const body = note?.body.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
+    // A seat explicitly limited to flights doesn't belong on a generic trip or a train.
+    if (entry.slot === 'travel.seat' && /(?: on (?:flights|planes)| when i fly)[.!]?$/iu.test(body) &&
+        !/\b(?:flights?|fligths?|fly|flying|planes?|airline|fl[uü]g\p{L}*|flieg\p{L}*)\b/iu.test(question)) continue;
     const hints = importMetadata(note?.imported.details, now)?.hints;
     pool.push({ entry, body, hints });
     if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot)) continue;
