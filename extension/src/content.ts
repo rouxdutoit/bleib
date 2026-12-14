@@ -1908,6 +1908,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   chrome.runtime.onMessage.addListener(onMessage);
 
   const observer = new MutationObserver(records => {
+    // New chat can replace the composer at the same URL. Retire the old ask
+    // and bind the new editor before its first frame or keystroke.
+    if (page.state === 'chat' && !page.editor.isConnected && controls.querySelector(':scope > .chat-add')) {
+      clearTimeout(repaint);
+      repaint = undefined;
+      paint();
+      return;
+    }
     if (records.every(record => record.type === 'characterData' &&
       (page.state !== 'chat' || !page.editor.contains(record.target)))) return;
     repaint ??= setTimeout(() => { repaint = undefined; paint(); }, 200);
@@ -2041,9 +2049,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       privacy.beforeInput(page.editor, event, text);
       typed.beforeInput(event.inputType, inputPayload(event), text);
       if (keyed) { pendingKey = { key, before: event }; return; }
-      // Gemini's Lexical editor applies the first character itself, without input. A native input cancels this fallback;
-      // otherwise the trusted announcement must explain the entire change, so page-added text never becomes typed.
-      if (event.inputType === 'insertText' && !event.isComposing) {
+      // Some editors apply a trusted edit themselves without input. A native
+      // input cancels the fallback. Only an empty box needs a deletion replay.
+      const erasing = event.inputType.startsWith('delete') || event.inputType === 'historyUndo';
+      if ((erasing || event.inputType === 'insertText') && !event.isComposing) {
         const editor = page.editor;
         const at = href;
         pendingInput = event;
@@ -2051,6 +2060,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (pendingInput !== event || signal.aborted || muted || editing || privacy.mutating() || href !== at ||
               href !== location.href || page.state !== 'chat' || page.editor !== editor || !editor.isConnected) return;
           pendingInput = undefined;
+          if (erasing) {
+            if (emptyDraft(editor)) onInput(event);
+            return;
+          }
+          // The trusted insertion must explain the entire change, including Lexical's first character.
           privacy.input(editor, event);
           if (typed.settleBeforeInput(draft(editor), Date.now())) onInput(event, true);
         });

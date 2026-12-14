@@ -15,6 +15,7 @@ import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { build } from 'esbuild';
 import { geminiModelScript } from './gemini-model-fixture.mjs';
 import { checkKeyedInput } from './keyed-input-journey.mjs';
+import { checkStaleCard } from './stale-card-journey.mjs';
 import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
@@ -1680,6 +1681,10 @@ async function accountSignals({ context, owner, call }, site) {
 }
 
 const checks = {
+  ...Object.fromEntries([['chatgpt', 'delete'], ['chatgpt', 'swap'], ['chatgpt', 'undo'],
+    ['gemini', 'lexical'], ['gemini', 'delete'], ['gemini', 'swap']].map(([site, action]) => [`stale-${site}-${action}`, {
+    setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }),
+    run: session => checkStaleCard(session, chat, site, action) }])),
   storyboard: { setup: () => ({}), run: storyboard },
   storyboardDe: { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => storyboard(session, true) },
   resultKinds: { setup: () => ({}), run: resultKinds },
