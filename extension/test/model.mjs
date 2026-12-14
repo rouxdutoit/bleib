@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -12,13 +11,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { buildGraniteWorker, graniteBundle } from '../granite-build.mjs';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture } from './fixtures.mjs';
-import { instrumentOwner, measureWarmup, modelEvent, modelEvents } from './model-lifecycle.mjs';
-import { skipFirstImport } from './first-import.mjs';
+import { instrumentHost, measureWarmup, modelEvent, modelEvents } from './model-lifecycle.mjs';
+import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const unpacked = resolve(dir, 'dist/model-chrome');
-const temporary = join(homedir(), '.cache/bleib-codex-tmp/granite');
 const phrase = 'synthetic offline model test passphrase';
 const qualifiedDraft = 'Plan a weekend in Lisbon for me.';
 const fallbackDraft = 'Can you plan a weekend in Lisbon for me?';
@@ -145,7 +143,7 @@ async function probe(page, verification) {
   assert.deepEqual(taskPicks, tasks.map(({ expected }) => expected));
 }
 
-test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_000 }, async t => {
+test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, async t => {
   const server = await fixtureServer();
   let browser;
   t.after(async () => {
@@ -162,8 +160,7 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
   const verification = JSON.parse(await readFile(join(bundle.source, 'encoder-verification.json'), 'utf8'));
   await buildGraniteWorker('test/granite-probe.ts', unpacked, bundle);
   await writeFile(resolve(unpacked, 'model-noop.js'), 'export {};\n');
-  await mkdir(temporary, { recursive: true });
-  process.env.TMPDIR = temporary;
+  await instrumentHost(resolve(unpacked, 'model-host.js'));
   browser = await brandedChrome();
   const context = browser.context;
   const external = [];
@@ -175,9 +172,8 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
   t.after(() => assert.deepEqual(external, []));
   const id = await browser.install(unpacked);
   const base = 'chrome-extension://' + id;
-  const owner = await context.newPage();
+  let owner = await context.newPage();
   owner.setDefaultTimeout(8000);
-  await instrumentOwner(owner);
   await owner.goto(base + '/owner.html');
   for (const page of context.pages()) if (page !== owner) await page.close();
   const chat = await context.newPage();
@@ -186,6 +182,8 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
   let metrics;
   await t.test('fresh setup and Settings UI in both languages', async () => {
     await setup(owner);
+    await chooseManualAdding(owner);
+    await owner.evaluate(() => localStorage.setItem('bleib-smarter-suggestions', 'off'));
     const options = await context.newPage();
     await options.goto(base + '/fixture-options.html');
     await options.getByText('Your bleib is ready.').waitFor();
@@ -193,18 +191,24 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
     await owner.goto(base + '/owner.html#settings/suggestions');
     toggle = owner.getByRole('switch', { name: label, exact: true });
     await toggle.waitFor();
-    assert.equal(await toggle.isChecked(), false);
+    assert.equal(await toggle.isChecked(), true);
     assert.equal(await owner.evaluate(() => navigator.deviceMemory >= 8), true);
     console.log(JSON.stringify({ settingsAxeScans: await layout(owner), chrome: context.browser().version() }));
   });
   await t.test('off uses the hashed picker without a worker', async () => {
+    await toggle.press('Space');
+    assert.equal(await toggle.isChecked(), false);
+    await chat.bringToFront();
     await draft(chat, origin, fallbackDraft);
     await chat.getByText('Aisle seat', { exact: true }).waitFor();
     assert.deepEqual(await modelEvents(owner), []);
   });
   await t.test('turn on, warm, use Granite in a chat, and release on idle', async () => {
     await owner.bringToFront();
-    metrics = await measureWarmup(browser, owner, toggle);
+    metrics = await measureWarmup(browser, owner, async () => {
+      await toggle.press('Space');
+      await chat.bringToFront();
+    });
     console.log(JSON.stringify(metrics));
     assert.equal(await toggle.isChecked(), true);
     await draft(chat, origin, qualifiedDraft);
@@ -236,14 +240,15 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
     assert.equal((await command(owner, { action: 'owner-status' })).unlocked, false);
   });
   await t.test('unavailable and over-budget workers fall back to the hashed picker', async () => {
-    await owner.evaluate(() => localStorage.removeItem('bleib-smarter-suggestions'));
+    await owner.evaluate(() => chrome.storage.local.set({ 'bleib-smarter-suggestions-v2': false }));
     await command(owner, { action: 'unlock', passphrase: phrase });
     await owner.reload();
     await toggle.waitFor();
     for (const mode of ['missing', 'slow']) {
-      const before = await owner.evaluate(mode => { window.modelTestMode = mode; return performance.now(); }, mode);
+      const before = await owner.evaluate(mode => { localStorage.setItem('modelTestMode', mode); return performance.timeOrigin + performance.now(); }, mode);
       await owner.bringToFront();
       await toggle.press('Space');
+      await chat.bringToFront();
       if (mode === 'missing') await modelEvent(owner, 'unavailable', before);
       else {
         const start = await modelEvent(owner, 'start', before);
@@ -258,15 +263,56 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
   });
   await t.test('low-memory capability check keeps the worker unloaded', async () => {
     const before = await owner.evaluate(() => {
-      Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 4 });
-      window.modelTestMode = '';
-      return performance.now();
+      localStorage.setItem('modelTestMode', 'small');
+      return performance.timeOrigin + performance.now();
     });
     await toggle.press('Space');
     await draft(chat, origin, fallbackDraft);
     await chat.getByText('Aisle seat', { exact: true }).waitFor();
     assert.ok(!(await modelEvents(owner)).some(event => event.at > before && event.kind === 'start'));
     await toggle.press('Space');
+  });
+  await t.test('automatic addition and receipt with no owner tab', async () => {
+    await owner.evaluate(() => localStorage.removeItem('modelTestMode'));
+    await chooseManualAdding(owner, false);
+    await owner.bringToFront();
+    const worker = context.serviceWorkers().find(item => item.url().startsWith(base));
+    assert.ok(worker);
+    await worker.evaluate(() => {
+      const events = new BroadcastChannel('model-fixture');
+      globalThis.modelReady = new Promise(resolve => {
+        events.onmessage = event => {
+          if (event.data === 'ready') { events.close(); resolve(true); }
+        };
+      });
+    });
+    await toggle.press('Space');
+    assert.equal(await toggle.isChecked(), true);
+    const before = await owner.evaluate(() => performance.timeOrigin + performance.now());
+    await owner.close();
+    await chat.bringToFront();
+    await chat.goto(origin + '/claude/new');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    assert.equal(await worker.evaluate(() => Promise.race([
+      globalThis.modelReady, new Promise(resolve => setTimeout(() => resolve(false), 4000)),
+    ])), true);
+    assert.equal(await worker.evaluate(async () =>
+      (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length), 1);
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('What should I cook tonight?');
+    const start = performance.now();
+    await chat.waitForFunction(() => document.querySelector('[contenteditable=true]').innerText.includes('I am vegetarian.'));
+    const firstAddMs = performance.now() - start;
+    owner = await context.newPage();
+    owner.setDefaultTimeout(8000);
+    await owner.goto(base + '/owner.html');
+    await owner.locator('.owner-nav').waitFor();
+    assert.equal((await command(owner, { action: 'verify-receipts' })).count, 1);
+    const ready = await modelEvent(owner, 'ready', before);
+    const request = await modelEvent(owner, 'score', ready.at);
+    assert.equal(request.mode, 'request');
+    assert.equal((await modelEvent(owner, 'scored', request.at)).count, 51);
+    console.log(JSON.stringify({ firstAddMs, readyAt: ready.at }));
   });
   await t.test('reference probes, six website demos, and guarded task cases', async () => {
     await probe(owner, verification);

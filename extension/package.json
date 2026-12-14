@@ -21,6 +21,7 @@
     "test:pills": "node test/pill-preview.mjs",
     "test:mcp": "node test/mcp-chrome.mjs",
     "test:owner": "node test/vault.mjs",
+    "test:decisions": "node test/granite-decisions.mjs",
     "test:model": "BLEIB_MODEL=granite node --test test/model.mjs",
     "design:icons": "node preview/generate-icons.mjs",
     "design:tokens": "node test/design-tokens.mjs",

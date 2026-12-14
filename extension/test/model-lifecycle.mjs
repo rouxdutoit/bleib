@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export async function waitFor(read, label, timeout = 10_000) {
@@ -12,16 +12,22 @@ export async function waitFor(read, label, timeout = 10_000) {
   throw new Error(label);
 }
 
-export async function instrumentOwner(page) {
-  await page.addInitScript(() => {
-    window.modelEvents = [];
-    const record = (kind, fields = {}) => window.modelEvents.push({ kind, at: performance.now(), ...fields });
-    window.modelTestMode = '';
+// The fixture offscreen page and the fixture owner share only lifecycle events, never text or scores.
+export async function instrumentHost(path) {
+  function observe() {
+    const channel = new BroadcastChannel('model-fixture');
+    const record = (kind, fields = {}) => {
+      channel.postMessage(kind);
+      const events = JSON.parse(localStorage.getItem('modelEvents') ?? '[]');
+      events.push({ kind, at: performance.timeOrigin + performance.now(), ...fields });
+      localStorage.setItem('modelEvents', JSON.stringify(events));
+    };
+    const mode = localStorage.getItem('modelTestMode');
+    if (mode === 'small') Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 4 });
     const RealWorker = Worker;
     window.Worker = class extends RealWorker {
       constructor(url, options) {
         const target = String(url).endsWith('/picker-worker.js');
-        const mode = target ? window.modelTestMode : '';
         if (mode === 'missing') { record('unavailable'); throw new DOMException('Fixture asset unavailable', 'NetworkError'); }
         // A slow worker still starts and stays silent until the production deadline terminates it.
         const script = mode === 'slow' ? chrome.runtime.getURL('model-noop.js') : url;
@@ -43,11 +49,12 @@ export async function instrumentOwner(page) {
         return super.terminate();
       }
     };
-  });
+  }
+  await writeFile(path, '(' + observe.toString() + ')();\n' + await readFile(path, 'utf8'));
 }
 
 export function modelEvents(page) {
-  return page.evaluate(() => window.modelEvents);
+  return page.evaluate(() => JSON.parse(localStorage.getItem('modelEvents') ?? '[]'));
 }
 
 export async function modelEvent(page, kind, after = 0) {
@@ -68,7 +75,7 @@ async function pss(protocol) {
   return samples.reduce((total, value) => total + value, 0) / 1024;
 }
 
-export async function measureWarmup(browser, page, toggle) {
+export async function measureWarmup(browser, page, activate) {
   const before = [];
   const samples = [];
   if (process.platform === 'linux') for (let index = 0; index < 3; index++) before.push(await pss(browser.protocol));
@@ -82,7 +89,7 @@ export async function measureWarmup(browser, page, toggle) {
   };
   const sampling = sample();
   try {
-    await toggle.press('Space');
+    await activate();
     const start = await modelEvent(page, 'start');
     const ready = await modelEvent(page, 'ready', start.at);
     const warmMilliseconds = ready.at - start.at;
