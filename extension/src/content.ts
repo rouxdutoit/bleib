@@ -1093,7 +1093,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     askUsed(offer.card, 'add-ask-used');
     if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;
-      await addByKey();
+      // The browser's own shortcut asked for this detail; a page can't press it. The card still has to be clear of
+      // every page layer, but not wait out the settle time a pointer press needs.
+      await addByKey(true);
     }
 
     // The ask's words reach bleib's frame or window from the worker. Share there is the person's consent.
