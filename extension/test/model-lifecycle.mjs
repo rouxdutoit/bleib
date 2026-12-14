@@ -23,6 +23,24 @@ export async function instrumentHost(path) {
       localStorage.setItem('modelEvents', JSON.stringify(events));
     };
     const mode = localStorage.getItem('modelTestMode');
+    // Gate only the ready notification after the real worker met its startup budget.
+    // The test can now type, clear or send a cold draft deterministically.
+    if (mode === 'hold-ready') {
+      const connect = chrome.runtime.connect.bind(chrome.runtime);
+      chrome.runtime.connect = options => {
+        const port = connect(options);
+        return { onMessage: port.onMessage, onDisconnect: port.onDisconnect, postMessage(data) {
+          if (!data.ready) return port.postMessage(data);
+          channel.onmessage = event => {
+            if (event.data !== 'resume') return;
+            channel.onmessage = null;
+            port.postMessage(data);
+            record('resumed');
+          };
+          record('held');
+        } };
+      };
+    }
     if (mode === 'small') Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 4 });
     const RealWorker = Worker;
     window.Worker = class extends RealWorker {

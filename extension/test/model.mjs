@@ -318,6 +318,54 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     assert.equal((await modelEvent(owner, 'scored', request.at)).count, 51);
     console.log(JSON.stringify({ firstAddMs, readyAt: ready.at }));
   });
+  await t.test('cold drafts are rechecked only while still typed and unfilled', async () => {
+    await command(owner, { action: 'new-memory', body: 'I use metric units.', kind: 'preferences', sensitive: false });
+    const initial = (await command(owner, { action: 'verify-receipts' })).count;
+    await owner.evaluate(() => {
+      globalThis.waitingDrafts = 0;
+      chrome.runtime.onMessage.addListener(message => {
+        if (message.action === 'model-ready') globalThis.waitingDrafts++;
+      });
+    });
+    for (const action of ['clear', 'send', 'keep']) {
+      await owner.evaluate(() => chrome.storage.local.set({ 'bleib-smarter-suggestions-v2': false }));
+      await owner.waitForFunction(async () => !(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length);
+      await chat.bringToFront();
+      await chat.goto(origin + '/claude/new');
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      const before = await owner.evaluate(async () => {
+        localStorage.setItem('modelTestMode', 'hold-ready');
+        const at = performance.timeOrigin + performance.now();
+        await chrome.storage.local.set({ 'bleib-smarter-suggestions-v2': true });
+        return { at, waiting: globalThis.waitingDrafts };
+      });
+      await modelEvent(owner, 'held', before.at);
+      const editor = chat.getByRole('textbox', { name: 'Message' });
+      const text = 'Which units should I use for these measurements?';
+      await editor.pressSequentially(text);
+      await owner.waitForFunction(n => globalThis.waitingDrafts > n, before.waiting);
+      assert.equal((await editor.innerText()).trim(), text);
+      if (action === 'clear') { await editor.press('Control+a'); await editor.press('Backspace'); }
+      if (action === 'send') await chat.locator('#provider-send').click();
+      if (action !== 'keep') await chat.waitForFunction(() => !document.querySelector('[contenteditable=true]').innerText.trim());
+      await owner.evaluate(() => {
+        const channel = new BroadcastChannel('model-fixture');
+        channel.postMessage('resume');
+        channel.close();
+      });
+      await modelEvent(owner, 'resumed', before.at);
+      if (action === 'keep') {
+        await chat.waitForFunction(() => document.querySelector('[contenteditable=true]').innerText.includes('I use metric units.'));
+        assert.equal((await editor.innerText()).split('I use metric units.').length, 2);
+      } else {
+        await delay(500);
+        assert.equal((await editor.innerText()).trim(), '');
+        assert.ok(!(await modelEvents(owner)).some(event => event.at > before.at && event.kind === 'score' && event.mode === 'request'));
+      }
+      assert.equal((await command(owner, { action: 'verify-receipts' })).count, initial + Number(action === 'keep'));
+    }
+    await owner.evaluate(() => localStorage.removeItem('modelTestMode'));
+  });
   await t.test('reference probes, six website demos, and guarded task cases', async () => {
     await probe(owner, verification);
   });
