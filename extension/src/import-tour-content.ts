@@ -451,6 +451,15 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
   }
 
+  // ChatGPT keeps a draft unless a person's own press sends it, so bleib's question can come back in the next new chat
+  // (real-site run, 14 Dec 2026). With no import running, bleib's own question never stays in the box.
+  function clearLeftover() {
+    const page = surface(destination(location.href));
+    if (page.state !== 'chat') return;
+    const text = draft(page.editor);
+    if (ownImportQuestion(text)) replaceDraftRange(page.editor, text, 0, text.length, '');
+  }
+
   async function paint() {
     if (pending || signal.aborted || suspended && !refreshNeeded) return;
     const route = destination(location.href);
@@ -474,6 +483,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         }
       }
       await paintStage(route.site);
+      if (!current && !suspended && !document.hidden) clearLeftover();
     } finally { pending = false; if (refreshNeeded && !suspended) void paint(); }
   }
   signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(sendTimer); clearTimeout(practiceTimer); mark(); }, { once: true });
