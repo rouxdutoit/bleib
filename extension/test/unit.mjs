@@ -3227,3 +3227,43 @@ test('the locked-save queue stops at its limit and keeps the saves it has', asyn
     assert.deepEqual(records.get(1), new Uint8Array([0]), 'the first save was replaced');
   } finally { Object.assign(globalThis, previous); }
 });
+
+test('the offscreen worker survives a presentation pause and expires five minutes after the last request', async t => {
+  const original = { chrome: globalThis.chrome, Worker: globalThis.Worker };
+  const memory = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory');
+  t.after(() => {
+    Object.assign(globalThis, original);
+    if (memory) Object.defineProperty(navigator, 'deviceMemory', memory);
+    else delete navigator.deviceMemory;
+  });
+  const messages = [];
+  let receive, worker;
+  let stops = 0;
+  Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 8 });
+  globalThis.Worker = class {
+    constructor() { worker = this; }
+    addEventListener() {}
+    postMessage({ id }) { this.onmessage({ data: { id, scores: [] } }); }
+    terminate() { stops++; }
+  };
+  globalThis.chrome = { runtime: { getURL: name => name, connect: () => ({
+    postMessage: data => messages.push(data), onMessage: { addListener: fn => { receive = fn; } },
+    onDisconnect: { addListener() {} },
+  }) } };
+  await bundle('model-host');
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  receive({ task: 'warm' });
+  worker.onmessage({ data: { ready: true } });
+  t.mock.timers.tick(25_000);
+  assert.deepEqual(messages, [{ ready: true }, { alive: true }]);
+  receive({ task: 'score', mode: 'request', text: 'Example draft', id: 1 });
+  assert.equal(messages.at(-1).id, 1);
+  t.mock.timers.tick(299_999);
+  assert.equal(stops, 0);
+  t.mock.timers.tick(1);
+  assert.equal(stops, 1);
+  assert.deepEqual(messages.at(-1), { ready: false });
+  const count = messages.length;
+  t.mock.timers.tick(60_000);
+  assert.equal(messages.length, count);
+});

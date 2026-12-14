@@ -17,6 +17,9 @@ export async function runtime() {
   const events = [];
   const record = (kind, fields) => events.push({ kind, at: performance.now(), ...fields });
   const changed = signal();
+  const removed = signal();
+  const updated = signal();
+  let chats = [{ url: 'https://claude.ai/new' }];
   const connect = signal();
   const preference = 'bleib-smarter-suggestions-v2';
   const settings = { 'bleib-smarter-suggestions': false };
@@ -53,6 +56,7 @@ export async function runtime() {
     terminate() { record('stop'); void this.worker?.terminate(); }
   };
   globalThis.chrome = {
+    tabs: { query: async () => chats, onRemoved: removed, onUpdated: updated },
     storage: { local: { get: async () => settings }, onChanged: changed },
     offscreen: {
       Reason: { WORKERS: 'WORKERS' },
@@ -74,7 +78,10 @@ export async function runtime() {
         const toHost = signal();
         const toClient = signal();
         const disconnected = signal();
-        const send = event => data => queueMicrotask(() => event.emit(data));
+        const send = event => data => {
+          if (data.alive) record('heartbeat');
+          queueMicrotask(() => event.emit(data));
+        };
         queueMicrotask(() => connect.emit({ name, sender: { id: 'offline', url: url('model-host.html') },
           onMessage: toClient, postMessage: send(toHost), disconnect: () => disconnected.emit(), onDisconnect: signal() }));
         return { onMessage: toHost, postMessage: send(toClient), onDisconnect: disconnected };
@@ -82,11 +89,17 @@ export async function runtime() {
     },
   };
   const { operating } = JSON.parse(await readFile(new URL('picker/granite/operating.json', root)));
-  const result = await build({ stdin: { contents: "export * from './src/browser-picker'; export * from './src/model-client';", resolveDir: process.cwd() },
-    define: { GRANITE_ENABLED: 'true', GRANITE_FLOORS: JSON.stringify(operating.floors) },
+  const result = await build({ stdin: { contents: "export * from './src/model-tabs'; export * from './src/browser-picker'; export * from './src/model-client';", resolveDir: process.cwd() },
+    define: { FIXTURE_ORIGIN: '""', FIXTURE_COPY_ONLY_IMPORT: '""', GRANITE_ENABLED: 'true', GRANITE_FLOORS: JSON.stringify(operating.floors) },
     bundle: true, format: 'esm', write: false });
   const api = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'));
-  return { ...api, events, wait, open: () => open, attempts: () => modeCalls,
+  api.watchModelTabs(['https://claude.ai/*']);
+  return { ...api, events,
+    tabs(urls, closed = false) {
+      chats = urls.map(url => ({ url }));
+      if (closed) removed.emit(1);
+      else updated.emit(1, { status: 'complete' });
+    }, wait, open: () => open, attempts: () => modeCalls,
     simulate(value) {
       mode = value;
       Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: mode === 'small' ? 4 : 8 });

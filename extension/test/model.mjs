@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { buildGraniteWorker, graniteBundle } from '../granite-build.mjs';
 import { brandedChrome } from './chrome-session.mjs';
@@ -203,7 +204,7 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     await chat.getByText('Aisle seat', { exact: true }).waitFor();
     assert.deepEqual(await modelEvents(owner), []);
   });
-  await t.test('turn on, warm, use Granite in a chat, and release on idle', async () => {
+  await t.test('turn on, warm, use Granite after a pause and release on leaving the last chat', async () => {
     await owner.bringToFront();
     metrics = await measureWarmup(browser, owner, async () => {
       await toggle.press('Space');
@@ -227,9 +228,12 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     const save = (await modelEvents(owner)).find(event => event.kind === 'score' && event.mode === 'save');
     assert.ok(save);
     assert.equal((await modelEvent(owner, 'scored', save.at)).count, 51);
+    await delay(8500);
+    assert.ok(!(await modelEvents(owner)).some(event => event.kind === 'stop' && event.at > save.at));
+    await chat.goto('about:blank');
     assert.ok((await modelEvent(owner, 'stop', save.at)).at - save.at >= 7_950);
   });
-  await t.test('first draft after idle falls back and lock releases the restarted worker', async () => {
+  await t.test('first draft on returning falls back and lock releases the restarted worker', async () => {
     await draft(chat, origin, fallbackDraft);
     await chat.getByText('Aisle seat', { exact: true }).waitFor();
     const start = await modelEvent(owner, 'start', metrics.readyAt);

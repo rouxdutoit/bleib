@@ -49,7 +49,7 @@ The Firefox listing declares the kinds of information in drafts and approved det
 
 Every Chrome build includes IBM Granite Embedding Multilingual R2 97M A (12 layers, int8, 96 tokens). In 0.10.4 **Smarter suggestions** starts on, including after an upgrade. Turn it off under **Settings → Suggestions** to use just the built-in picker and task rules. Firefox uses the built-in picker and rules.
 
-With the wallet unlocked and a supported chat active, Chrome starts a worker in an offscreen extension document on devices reporting at least 8 GB of memory. It runs locally even with the bleib window closed. Locking, switching off Smarter suggestions or eight seconds of inactivity release the worker. The built-in picker serves drafts during loading and takes over if the worker is unavailable, startup plus first inference exceeds four seconds, or a reply takes over 150 ms.
+With the wallet unlocked and a supported chat active, Chrome starts a worker in an offscreen extension document on devices reporting at least 8 GB of memory. It runs locally even with the bleib window closed. Locking, switching off Smarter suggestions, leaving the last supported chat or five minutes without a model request release the worker. The built-in picker serves drafts during loading and takes over if the worker is unavailable, startup plus first inference exceeds four seconds, or a reply takes over 150 ms.
 
 Fetch the pinned bundle into a cache outside the repository. These commands download the three LFS objects directly.
 

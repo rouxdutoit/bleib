@@ -168,13 +168,21 @@ test('Granite matches synthetic drafts through the real wallet and commits every
       assert.deepEqual(results[i].actual, [...expected].sort(), request);
     }
     const lastScore = api.events.at(-1);
-    await api.wait(() => !api.open(), 10_000);
-    const idleMs = api.events.at(-1).at - lastScore.at;
+    api.tabs(['https://claude.ai/new'], true);
+    await delay(21_000);
+    assert.ok(api.events.some(event => event.kind === 'heartbeat' && event.at > lastScore.at));
+    assert.ok(api.open());
+    const resumed = await decide(session, 'Which units should I use for these measurements?');
+    assert.deepEqual(resumed.actual, ['units']);
+    assert.equal(api.events.filter(item => item.kind === 'start').length, 1);
+    console.log(JSON.stringify({ pauseMs: api.events.at(-1).at - lastScore.at, resumedMs: resumed.ms,
+      residentDeltaMiB: (process.memoryUsage.rss() - before) / 2 ** 20 }));
+    api.tabs(['https://claude.ai/settings']);
+    await api.wait(() => !api.open());
     assert.equal(api.events.at(-1).kind, 'stop');
-    // Idle starts when the request goes out, before the final inference completes.
-    assert.ok(idleMs >= 8000 - 150);
     await delay(500);
-    console.log(JSON.stringify({ idleMs, afterIdleDeltaMiB: (process.memoryUsage.rss() - before) / 2 ** 20 }));
+    console.log(JSON.stringify({ afterCloseDeltaMiB: (process.memoryUsage.rss() - before) / 2 ** 20 }));
+    api.tabs(['https://claude.ai/new']);
     api.enable(false);
     api.warmModels();
     assert.deepEqual((await decide(session, 'Which units should I use for these measurements?')).actual, []);

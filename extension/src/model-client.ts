@@ -14,6 +14,8 @@ let lifecycle = Promise.resolve();
 let request = 0;
 let pending: { id: number; resolve: (value?: SlotScore[]) => void } | undefined;
 
+export function modelsActive() { return wanted; }
+
 async function hasHost() {
   const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
     documentUrls: [chrome.runtime.getURL(documentPath)] });
@@ -82,8 +84,8 @@ if (GRANITE_ENABLED && typeof window === 'undefined') {
     port.onDisconnect.addListener(() => {
       if (host === port) closeModels();
     });
-    port.onMessage.addListener((message: ModelReply) => {
-      if (host !== port) return;
+    port.onMessage.addListener((message: ModelReply | { alive: true }) => {
+      if (host !== port || 'alive' in message) return;
       if ('ready' in message) {
         if (message.ready === true) ready = true;
         else {

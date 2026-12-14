@@ -1,5 +1,6 @@
 import '../../wallet/src/zod-jitless';
 import { warmModels } from './model-client';
+import { watchModelTabs } from './model-tabs';
 import { modelPreference } from './model-messages';
 import { erasePending, erasePendingKey } from './erase-state';
 import { secretLine } from '../../wallet/src/draft-secrets';
@@ -65,6 +66,7 @@ async function warmActiveChat() {
 
 if (GRANITE_ENABLED) {
   const warm = () => { void warmActiveChat().catch(() => {}); };
+  watchModelTabs(sites.map(sitePattern));
   chrome.tabs.onActivated.addListener(warm);
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'session' && changes.vaultUnlock?.newValue ||

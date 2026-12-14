@@ -1,17 +1,18 @@
 import { modelChannel, type ModelReply, type ModelRequest } from './model-messages';
 
 const warmBudget = 4_000;
-const idleBudget = 8_000;
+const idleBudget = 5 * 60_000;
 
 class DeviceModel {
   private worker?: Worker;
   private timer?: ReturnType<typeof setTimeout>;
+  private heartbeat?: ReturnType<typeof setInterval>;
   private ready = false;
   private busy = false;
 
   constructor(private readonly port: chrome.runtime.Port) {}
 
-  private send(reply: ModelReply) {
+  private send(reply: ModelReply | { alive: true }) {
     try { this.port.postMessage(reply); } catch { this.close(); }
   }
 
@@ -22,6 +23,7 @@ class DeviceModel {
 
   close() {
     clearTimeout(this.timer);
+    clearInterval(this.heartbeat);
     this.worker?.terminate();
     this.worker = undefined;
     this.ready = this.busy = false;
@@ -47,6 +49,9 @@ class DeviceModel {
       if (this.worker !== worker) return;
       if ('ready' in data) {
         if (!data.ready || performance.now() - started > warmBudget) { this.fail(); return; }
+        // An open port alone does not keep an MV3 service worker alive across a pause.
+        // This carries no draft and renews neither the model timer nor the wallet unlock.
+        this.heartbeat = setInterval(() => this.send({ alive: true }), 20_000);
         this.ready = true;
         this.touch();
       } else this.busy = false;
