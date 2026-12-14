@@ -50,10 +50,10 @@ const en = {
     themeToLight: 'Switch to light mode',
   },
   hero: {
-    eyebrow: 'Browser extension in review',
+    eyebrow: 'Free browser extension for Chrome, Edge and Firefox',
     /** On launch day (config/install.ts `launched`). */
     eyebrowLaunch: 'Free · Open source · Private',
-    status: 'In review',
+    status: 'Available',
     title: ['Own your', 'AI memory.'],
     sub: ['Your memory wallet.'],
     addTo: 'Add to {browser}',
@@ -213,11 +213,11 @@ const de: Strings = {
     themeToLight: 'Helles Design einschalten',
   },
   hero: {
-    eyebrow: 'Browser-Erweiterung in Prüfung',
+    eyebrow: 'Kostenlose Browser-Erweiterung für Chrome, Edge und Firefox',
     eyebrowLaunch: 'Kostenlos · Open Source · Privat',
-    status: 'In Prüfung',
+    status: 'Verfügbar',
     title: ['Dein', 'KI-Gedächtnis', 'gehört dir.'],
-    sub: ['Entscheide, was du behältst.', 'Teile nur, was nötig ist.'],
+    sub: ['Dein Wallet für Erinnerungen.'],
     addTo: 'Zu {browser} hinzufügen',
     leaveOut: '{detail} weglassen',
   },
