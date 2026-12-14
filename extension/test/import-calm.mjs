@@ -16,8 +16,25 @@ async function ask({ owner, context }, site) {
 export async function slowReply(session, site) {
   const { owner, call } = session;
   const ai = await ask(session, site);
+  // The asking card keeps one place for the whole answer (founder review, 14 Dec 2026): Thinking, or the AI hiding
+  // and redrawing its composer, never moves it.
+  const card = ai.locator('.import-ask').filter({ hasText: 'sent this message' });
+  await card.waitFor();
+  await delay(300);
+  const placed = await card.boundingBox();
+  const same = async moment => {
+    const now = await card.boundingBox();
+    assert.ok(now && Math.abs(now.x - placed.x) < 1 && Math.abs(now.y - placed.y) < 1, `${site} card moved ${moment}: ` + JSON.stringify({ placed, now }));
+  };
   await ai.evaluate(() => window.fixtureThinking());
-  await delay(4100);
+  await delay(400);
+  await same('while thinking');
+  await ai.evaluate(() => { document.querySelector('.composer-dock').style.display = 'none'; });
+  await delay(600);
+  await same('while the composer was gone');
+  await ai.evaluate(() => { document.querySelector('.composer-dock').style.display = ''; });
+  await delay(3100);
+  await same('after the composer came back');
   assert.equal((await run(owner))?.stage, 'sent', site + ' treated a thinking step as the answer');
   assert.equal(await owner.locator('dialog[open]').count(), 0);
   // Advance both pages through six minutes of tool and subagent steps.

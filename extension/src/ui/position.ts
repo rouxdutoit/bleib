@@ -56,6 +56,9 @@ export function composerAnchor(surface: HTMLElement, ...tells: HTMLElement[]) {
     }
     const rect = frame?.getBoundingClientRect();
     const bounds = rect?.width && rect.height ? rect : undefined;
+    // While bleib asks an AI, its status card keeps one place: an AI hiding or redrawing its composer mid-answer
+    // (ChatGPT while Thinking) never drops the card to a corner (0.10.3, founder review).
+    if (!bounds && surface.hasAttribute('data-composer-attached') && surface.querySelector(':scope > .import-ask')) return;
     proxy.hidden = !bounds;
     if (bounds) setPoint(proxy, bounds.top, bounds.left);
     const dock = attach(surface, bounds, frame);

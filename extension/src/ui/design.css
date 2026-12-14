@@ -2106,7 +2106,8 @@ dialog > .card > .sheet-actions { flex: none; }
 .import-card > p { margin: 0; text-wrap: pretty; }
 .import-card .import-checklist-state > progress { inline-size: 100%; block-size: 100%; }
 .import-checklist { display: grid; }
-.owner .import-checklist-row.owner-cell { gap: var(--action-gap); padding-inline: 0; }
+/* Rows keep the grouped list's inset on both sides, so the status mark and buttons never touch the panel's edge. */
+.owner .import-checklist-row.owner-cell { gap: var(--action-gap); }
 .import-checklist-row > button { flex: none; }
 .owner .import-card .import-privacy { margin-block: 0; }
 .import-ask :is(.chat-title-text, .chat-ask-sub) { white-space: normal; text-wrap: pretty; overflow-wrap: anywhere; }
@@ -2138,7 +2139,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }
 .import-checklist-state { order: -1; display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
 .import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--success-ink); background: var(--success-fill); }
-.owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }
+.owner .import-checklist > * + *::before { inset-inline: calc(var(--row-inset) + var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }
 .dialog-initial-title:focus { outline: none; }
 .library-tip:empty { display: none; }
 .setup-success { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
