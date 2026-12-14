@@ -274,7 +274,9 @@ async function createBinding(target: Target, editor: string) {
   if (Object.keys(current).filter(key => key.startsWith('fill:')).length - old.length >= 40) return reply('unavailable');
   const key = crypto.randomUUID();
   await memoryStorage.set({ [`fill:${key}`]: { ...target, target: editor, expires: Date.now() + life } satisfies Binding });
-  await chrome.tabs.create({ url: chrome.runtime.getURL(`fill.html#${key}`), openerTabId: target.tab });
+  // Opened beside its chat, whichever window was focused last: a tab can't open in a popup-type window.
+  const { windowId } = await chrome.tabs.get(target.tab);
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`fill.html#${key}`), openerTabId: target.tab, windowId });
   return reply('opened');
 }
 
