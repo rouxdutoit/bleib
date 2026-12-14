@@ -1164,11 +1164,12 @@ export class WalletCore {
       ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
-  // The account budget resets after its own confirmed send. The site budget spans accounts and sends.
+  // Only observed sends spend the budget. An abandoned draft keeps its receipt without using a slot.
   private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoints: ReadonlySet<string>) {
     for (const receipt of Array.from(store.receipts.values()).reverse()) {
       const expires = Date.parse(receipt.time) + tenMinutes;
       if (checkpoints.has(receipt.hash) || expires <= now) break;
+      if (receipt.browser_write && !store.sentBrowserReceipts.has(receipt.receipt_id)) continue;
       if (matches(receipt) && (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
           receipt.decisions?.some(decision => decision.mode === 'automatic')) && --limit === 0) return expires;
     }
@@ -2822,16 +2823,9 @@ export class WalletCore {
       const receipt = store?.receipts.get(id);
       if (!store || !receipt?.browser_write || !store.insertedBrowserReceipts.has(id) || store.sentBrowserReceipts.has(id) ||
           kept && !validKept(kept, receipt.entries.length) || !this.live() || !current()) return false;
-      const agent = store.agents.get(receipt.agent_id);
-      const completed = agent && !agent.revoked && agent.destination.value === receipt.destination && this.browserSendCheckpoint(store, agent);
-      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }], ...(completed ? { agents: [completed] } : {}) });
+      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }] });
       return true;
     });
-  }
-
-  private browserSendCheckpoint(store: Store, agent: Agent) {
-    if (agent.browserRecipientUnknown || !store.lastReceipt || agent.browserSendCheckpoint === store.lastReceipt) return;
-    return { ...agent, browserSendCheckpoint: store.lastReceipt };
   }
 
   acknowledgeBrowserRemoval(id: string, indices: number[], learn: boolean, current: () => boolean) {
