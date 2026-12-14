@@ -1,7 +1,8 @@
 // The journey reviews' P0 steps replayed in real Chrome on the offline provider fixtures (reviews/journey a, b, c).
 // Each check reproduces the step a person took and fails on the behaviour the review found.
 // node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 65430; harness ports stay in 65000–65535).
-import { slowReply, pausedReply, claudeArrival, calmPicker, manualAnswer, storyboard, resultKinds } from './import-calm.mjs';
+import { slowReply, pausedReply, claudeArrival, calmPicker, manualAnswer, storyboard, resultKinds, decemberReply, leftoverQuestion,
+  unsentMessage } from './import-calm.mjs';
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
@@ -57,6 +58,9 @@ function serve() {
       response.writeHead(404).end();
       return;
     }
+    // bleib opens each AI's chat address without a query, so a journey picks the page layout with a cookie.
+    const layout = /(?:^|;\s*)fixtureLayout=([\w-]+)/u.exec(request.headers.cookie ?? '')?.[1];
+    if (layout) url.searchParams.set('layout', layout);
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(fixture(url).replace('</main>', `${markers[site] ?? ''}<script>
   const refresh = () => {
@@ -1507,6 +1511,9 @@ const checks = {
   storyboardDe: { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => storyboard(session, true) },
   resultKinds: { setup: () => ({}), run: resultKinds },
   ...Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['slow-' + site, { setup: () => ({}), run: session => slowReply(session, site) }])),
+  ...Object.fromEntries(['chatgpt', 'gemini'].map(site => ['december-' + site, { setup: () => ({}), run: session => decemberReply(session, site, origin) }])),
+  'december-leftover': { setup: () => ({}), run: session => leftoverQuestion(session, origin) },
+  'december-occupied': { setup: () => ({}), run: session => unsentMessage(session, origin) },
   pausedReply: { setup: () => ({}), run: session => pausedReply(session, phrase) },
   claudeArrival: { setup: () => ({}), run: claudeArrival },
   calmPicker: { setup: () => ({}), run: calmPicker },

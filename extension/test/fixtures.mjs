@@ -17,6 +17,15 @@ const chat = {
 <div class="tiptap ProseMirror" contenteditable="true" translate="no" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
   gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask Gemini"><p><br></p></div>${send('button', true)}</rich-textarea>`,
 };
+// The December 2026 pages (real-site run, 14 Dec 2026), served for ?layout=2026-12. Neither keeps Send while the box is
+// empty: ChatGPT shows Start Voice in its place, and Gemini's Lexical box takes Send out of the page, leaving Dictate.
+const decemberChat = {
+  chatgpt: `<form data-type="unified-composer" data-layout="2026-12">
+<div class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-composer-markdown="" data-placeholder="Ask anything"><p><br></p></div>${send('submit')}<button id="provider-voice" type="button" aria-label="Start Voice" data-composer-voice-start="true">◖</button><button type="button" data-testid="stop-button" aria-label="Stop streaming" class="stop-idle"></button></form>`,
+  gemini: `<form data-layout="2026-12">
+<div contenteditable="true" role="textbox" aria-label="Ask Gemini" data-test-id="prompt-input" data-lexical-editor="true" data-placeholder="Ask Gemini"><p><br></p></div><button id="provider-dictate" type="button" aria-label="Dictate">◖</button>${
+  send('submit', true).replace('aria-label="Send" disabled', 'aria-label="Send message" data-test-id="send-button"')}</form>`,
+};
 const keyedInput = hasMetadata => `
 {
   const editor = document.querySelector('[contenteditable]');
@@ -114,13 +123,23 @@ const turns = {
   claude: { user: ['<div class="turn" data-testid="user-message">', '</div>'], ai: ['<div class="turn" data-testid="assistant-message" data-is-streaming="false">', '</div>'] },
   gemini: { user: ['<user-query class="turn">', '</user-query>'], ai: ['<model-response class="turn">', '</model-response>'] },
 };
+// December 2026: ChatGPT's person turn is a bubble beside a hidden "You said:" heading that carries
+// data-conversation-role, and Gemini's turns are sections marked with data-test-id, its question turn holding the names of
+// its icons as text and its reply's data-turn-status reading "settled" once it is done.
+const decemberTurns = {
+  chatgpt: { user: ['<div class="turn"><h4 class="sr-only" data-conversation-role="user">You said:</h4><div data-user-message-bubble><div class="whitespace-pre-wrap">',
+    '</div></div></div>'], ai: turns.chatgpt.ai },
+  gemini: { user: ['<section class="turn" aria-label="You" data-test-id="user-query"><button type="button" aria-label="Expand">keyboard_arrow_down</button><div class="query-content">',
+    '</div><button type="button" aria-label="Copy prompt">content_copy</button><button type="button" aria-label="Edit">edit</button></section>'],
+  ai: ['<section class="turn" aria-label="Gemini" data-test-id="model-response" data-turn-status="settled">', '</section>'] },
+};
 const replyActions = {
   chatgpt: [['Copy', '▢'], ['Good response', '♡'], ['Read aloud', '◖'], ['Share', '↥'], ['More', '⋯']],
   claude: [['Copy', '▢', 'action-bar-copy'], ['Read aloud', '◖', 'action-bar-read-aloud'], ['Retry', '↻', 'action-bar-retry']],
   gemini: [['Copy', '▢'], ['Good response', '♡'], ['More', '⋯']],
 };
-const conversation = (site, ongoing) => exchanges.map(([question, answer], index) => {
-  const turn = turns[site] ?? { user: ['', ''], ai: ['', ''] };
+const conversation = (site, ongoing, siteTurns = turns[site]) => exchanges.map(([question, answer], index) => {
+  const turn = siteTurns ?? { user: ['', ''], ai: ['', ''] };
   const actions = ongoing && index === exchanges.length - 1 ? `<div class="reply-actions">${replyActions[site].map(([label, icon, id]) =>
     `<button type="button" aria-label="${label}"${id ? ` data-testid="${id}"` : ''}>${icon}</button>`).join('')}</div>` : '';
   return `${turn.user[0]}<p class="user-message">${question}</p>${turn.user[1]}${turn.ai[0]}<p class="assistant-message">${answer}</p>${actions}${turn.ai[1]}`;
@@ -172,7 +191,9 @@ export function fixture(url) {
     <h1 class="greeting">A new model is here</h1><p class="greeting-note">Explore what it can do.</p>
     <button type="button"${url.searchParams.has('promoCopy') ? ' style="visibility:hidden"' : ''}>Explore</button>
   </section>` : '';
-  let content = chat[site] ?? '';
+  const december = url.searchParams.get('layout') === '2026-12' && Object.hasOwn(decemberChat, site);
+  const siteTurns = (december ? decemberTurns : turns)[site];
+  let content = (december ? decemberChat : chat)[site] ?? '';
   if (ongoing && site === 'gemini') {
     // The continuing chat can show Stop in place of Send. The rounded field begins at the plus control,
     // 55px before the inset rich-textarea.
@@ -195,7 +216,7 @@ export function fixture(url) {
   const isChat = content !== memories[site] && !/settings|saved-info|login/.test(url.pathname) && !url.searchParams.has('memory');
   const name = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site] ?? 'Local fixture';
   const title = isChat ? '<h1>' + name + '</h1>' : '<h1>' + name + ' settings</h1>';
-  const historyPanel = greeting === null ? `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site, ongoing)}</section>` : '';
+  const historyPanel = greeting === null ? `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site, ongoing, siteTurns)}</section>` : '';
   const dock = `<div class="composer-dock${linkedGreeting || promo || ['centred', 'incognito'].includes(greeting) ? ' centred ' + greeting : ''}">${promo ? promoMarkup : greeting === 'centred'
     ? '<h2 class="greeting">Temporary Chat</h2><p class="greeting-note">This chat won’t appear in your history or be used to train models.</p>'
     : greeting === 'incognito' ? '<h2 class="greeting">You’re incognito</h2>'
@@ -270,6 +291,11 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 .gemini-field > button{justify-self:center}
 .composer-dock .gemini-field rich-textarea{display:block;border:0;padding:0;background:transparent}
 .composer-dock .gemini-field [contenteditable]{padding-inline:0}
+/* December 2026: the box, then each control in a column of its own; a hidden control takes no room. */
+.composer-dock form[data-layout]{grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto}
+.composer-dock form[data-layout] :is(#provider-send,#provider-voice)[hidden]{display:none}
+.history .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.composer-dock :is(#provider-voice,#provider-dictate){inline-size:var(--send-size,36px);block-size:var(--send-size,36px);border:0;border-radius:50%;padding:0;background:var(--bubble);color:inherit}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
   ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${layout}` : content}
@@ -285,6 +311,14 @@ document.addEventListener('click', event => {
 const historyPanel = document.querySelector('.conversation-scroll, .history');
 if (historyPanel) historyPanel.scrollTop = historyPanel.scrollHeight;
 const site = ${JSON.stringify(site)};
+const december = ${december};
+const draftKey = 'fixtureDraft:' + site;
+if (december && site === 'gemini') {
+  // Gemini keeps an unsent message and puts it back in the box of every chat it opens (real-site run, 14 Dec 2026).
+  const box = document.querySelector('.composer-dock [role="textbox"]');
+  const kept = localStorage.getItem(draftKey);
+  if (box && kept) box.replaceChildren(Object.assign(document.createElement('p'), { textContent: kept }));
+}
 const receiptJourney = new URLSearchParams(location.search).has('receiptJourney');
 if (site === 'claude') {
   // Claude reconciles insertLineBreak to a paragraph boundary in its editor model.
@@ -324,11 +358,22 @@ function submitDraft(editor, type) {
   else editor.replaceChildren();
   editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
   window.events.push(receiptJourney ? { type, value } : { type });
+  // The December pages show what was sent as the person's new turn. ChatGPT's bubble re-renders it, shorter than sent.
+  if (december) {
+    const holder = document.createElement('template');
+    holder.innerHTML = turns.user[0] + turns.user[1];
+    const turn = holder.content.firstElementChild;
+    const shown = site === 'chatgpt' && value.length > 160 ? value.slice(0, 160) + '…' : value;
+    (turn.querySelector('.whitespace-pre-wrap, .query-content') ?? turn)
+      .append(Object.assign(document.createElement('p'), { className: 'user-message', textContent: shown }));
+    document.querySelector('.history')?.append(turn);
+  }
 }
 // The AI's reply to what was sent, as its page writes it: a new reply turn whose code block streams in, marked as writing
 // until it is done. 'where' puts the block somewhere else instead, for the checks that it is never read there.
-const turns = ${JSON.stringify(turns[site] ?? null)};
-window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamMs = 600 } = {}) => {
+const turns = ${JSON.stringify(siteTurns ?? null)};
+// settleMs can leave the whole block on the page a while before the AI marks the turn done.
+window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamMs = 600, settleMs = streamMs } = {}) => {
   const pre = document.createElement('pre');
   const code = document.createElement('code');
   pre.append(code);
@@ -353,21 +398,25 @@ window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamM
     holder.innerHTML = turns.ai[0] + turns.ai[1];
     const turn = holder.content.firstElementChild;
     turn.append(body);
-    // While writing: ChatGPT shows its Stop button at size, Claude marks the turn streaming, Gemini marks it busy.
+    // While writing: ChatGPT shows its Stop button at size, Claude marks the turn streaming, Gemini marks it busy (since
+    // December 2026, its turn's status is no longer "settled").
     const stop = document.querySelector('[data-testid="stop-button"]');
     const writing = { chatgpt: () => stop?.classList.remove('stop-idle'), claude: () => turn.setAttribute('data-is-streaming', 'true'),
-      gemini: () => body.setAttribute('aria-busy', 'true') }[site];
+      gemini: () => december ? turn.setAttribute('data-turn-status', 'pending') : body.setAttribute('aria-busy', 'true') }[site];
     writing?.();
+    repaintComposers();
     history.append(turn);
     code.textContent = text.slice(0, Math.floor(text.length / 2));
+    setTimeout(() => { code.textContent = text; }, streamMs);
     setTimeout(() => {
-      code.textContent = text;
       // Done: ChatGPT's Stop button stays in the page at zero size and the turn gains Copy message.
       stop?.classList.add('stop-idle');
       if (site === 'chatgpt') turn.insertAdjacentHTML('beforeend', '<button type="button" aria-label="Copy message">Copy</button>');
       body.removeAttribute('aria-busy');
       if (site === 'claude') turn.setAttribute('data-is-streaming', 'false');
-    }, streamMs);
+      if (december && site === 'gemini') turn.setAttribute('data-turn-status', 'settled');
+      repaintComposers();
+    }, settleMs);
     return;
   }
   code.textContent = text;
@@ -393,18 +442,38 @@ window.fixtureThinking = () => {
     submit.setAttribute('aria-label', 'Send');
   };
 };
+const geminiSend = december && site === 'gemini' ? document.querySelector('#provider-send') : undefined;
 function paintSend(editor) {
   const value = editor.value ?? editor.innerText;
   const empty = !value.trim();
   editor.toggleAttribute('data-empty', empty);
-  const send = editor.parentElement.querySelector('#provider-send');
+  const frame = editor.parentElement;
+  // Gemini's December page removes Send from the page while the box is empty and puts it back once there is text.
+  if (geminiSend) {
+    if (empty) geminiSend.remove();
+    else if (!geminiSend.isConnected) frame.append(geminiSend);
+    return;
+  }
+  const send = frame.querySelector('#provider-send');
   if (send) send.disabled = empty;
+  if (december && site === 'chatgpt') {
+    // ChatGPT's December page hides Send while the box is empty, and shows Start Voice there once the reply is done.
+    const working = !frame.querySelector('[data-testid="stop-button"]').classList.contains('stop-idle');
+    send.hidden = empty;
+    frame.querySelector('#provider-voice').hidden = !empty || working;
+  }
 }
-document.querySelectorAll('.composer-dock [role="textbox"]').forEach(paintSend);
+function repaintComposers() { document.querySelectorAll('.composer-dock [role="textbox"]').forEach(paintSend); }
+repaintComposers();
 document.addEventListener('input', event => {
   if (!event.target.matches('[contenteditable], textarea')) return;
   paintSend(event.target);
-  window.events.push({ type: event.type, value: event.target.value ?? event.target.innerText });
+  const value = event.target.value ?? event.target.innerText;
+  window.events.push({ type: event.type, value });
+  if (december && site === 'gemini') {
+    if (value.trim()) localStorage.setItem(draftKey, value.trim());
+    else localStorage.removeItem(draftKey);
+  }
 });
 document.addEventListener('submit', event => { event.preventDefault(); window.events.push({ type: 'submit' }); });
 </script></main></body></html>`;

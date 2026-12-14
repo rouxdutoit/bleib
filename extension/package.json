@@ -15,7 +15,7 @@
     "test:browser": "node test/browser.mjs",
     "test:firefox": "node test/browser.mjs firefox",
     "test:firefox-passkey": "node test/passkey-firefox.mjs",
-    "test:tour": "node test/chrome-journey.mjs --only=calmPicker,storyboard,storyboardDe,resultKinds,slow-chatgpt,slow-claude,slow-gemini,pausedReply,claudeArrival,manualAnswer",
+    "test:tour": "node test/chrome-journey.mjs --only=calmPicker,storyboard,storyboardDe,resultKinds,slow-chatgpt,slow-claude,slow-gemini,december-chatgpt,december-gemini,december-leftover,december-occupied,pausedReply,claudeArrival,manualAnswer",
     "test:chrome": "node test/chrome.mjs",
     "test:providers": "node test/gemini-composer.mjs",
     "test:pills": "node test/pill-preview.mjs",

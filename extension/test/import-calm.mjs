@@ -35,6 +35,79 @@ export async function slowReply(session, site) {
   assert.equal(await owner.locator('dialog[open]').count(), 0);
 }
 
+// The December 2026 pages (real-site run, 14 Dec 2026): Send stays away once the box is empty, so ChatGPT's Start Voice
+// and Gemini's settled turn are what say the reply is done.
+const december = (context, origin) => context.addCookies([{ name: 'fixtureLayout', value: '2026-12', url: origin }]);
+const sentTurn = { chatgpt: '[data-user-message-bubble]', gemini: '[data-test-id="user-query"]' };
+// bleib's question as an earlier version wrote it, with its older example: what ChatGPT and Gemini kept as an unsent draft.
+const olderQuestion = 'List lasting details about me from the memories and personalization you can see (saved info and instructions). ' +
+  'Invent nothing. Return one JSON code block. ' + JSON.stringify({ format: 'bleib-import', version: 2, source: 'gemini', language: 'en',
+  about: [], preferences: [], memories: [{ text: 'I have asthma.', hints: ['breathing', 'Atmung'], source: 'told', since: '2024', sensitive: 'health' }] });
+
+export async function decemberReply(session, site, origin) {
+  const { owner, call, context } = session;
+  await december(context, origin);
+  const ai = await ask(session, site);
+  await ai.locator(sentTurn[site]).last().filter({ hasText: 'List lasting details about me' }).waitFor();
+  await ai.evaluate(text => window.fixtureReply(text, { streamMs: 200, settleMs: 2600 }), envelope(site, [{ text: 'I prefer tea.' }]));
+  await delay(2000);
+  assert.equal((await call({ action: 'memory-index' })).value.items.length, 0, site + ' read a reply it was still writing');
+  // Done, with the box empty: no Send anywhere, only the page's own done mark.
+  if (site === 'chatgpt') await ai.locator('[data-composer-voice-start]').waitFor();
+  else await ai.waitForFunction(() => [...document.querySelectorAll('[data-test-id="model-response"]')].at(-1).dataset.turnStatus === 'settled');
+  assert.equal(await ai.locator('#provider-send:visible').count(), 0);
+  await owner.locator('.memory-choice').filter({ hasText: 'I prefer tea.' }).waitFor({ timeout: 12000 });
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
+}
+
+// Gemini puts an unsent bleib question from an earlier try back in every new chat. bleib sends its current question in
+// its place, in the one tab it opened, instead of opening a second and stopping.
+export async function leftoverQuestion(session, origin) {
+  const { owner, context } = session;
+  await december(context, origin);
+  const earlier = await context.newPage();
+  await earlier.goto(origin + '/gemini/saved-info');
+  await earlier.evaluate(text => localStorage.setItem('fixtureDraft:gemini', text), olderQuestion);
+  await earlier.close();
+  const ai = await ask(session, 'gemini');
+  const sent = await ai.locator(sentTurn.gemini).last().locator('.query-content').innerText();
+  assert.match(sent, /^List lasting details about me /u);
+  assert.match(sent, /"format":"bleib-import"/u);
+  assert.doesNotMatch(sent, /I have asthma/u, 'the earlier question went instead of the current one');
+  assert.equal(context.pages().filter(page => page.url().endsWith('/gemini/app')).length, 1, 'bleib opened a second chat');
+  assert.equal(await ai.evaluate(() => localStorage.getItem('fixtureDraft:gemini')), null);
+  await ai.evaluate(text => window.fixtureReply(text), envelope('gemini', [{ text: 'I prefer tea.' }]));
+  await owner.locator('.memory-choice').filter({ hasText: 'I prefer tea.' }).waitFor({ timeout: 12000 });
+}
+
+// The person's own unsent message, which Gemini also puts in the fresh chat bleib opens: bleib changes neither box,
+// sends nothing, and the owner's Gemini row says why it stopped.
+export async function unsentMessage(session, origin) {
+  const { owner, context } = session;
+  await december(context, origin);
+  const own = 'Remind me to call Sam about Saturday';
+  const mine = await context.newPage();
+  await mine.goto(origin + '/gemini/app');
+  await mine.locator('html > div[popover]').waitFor({ state: 'attached' });
+  await mine.locator('[role="textbox"]').click();
+  await mine.keyboard.type(own);
+  const opened = context.waitForEvent('page');
+  const result = await owner.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'gemini', language: 'en' }));
+  assert.equal(result.state, 'opened');
+  const fresh = await opened;
+  const row = owner.locator('.import-checklist-row[data-site=gemini]');
+  await row.getByText('Has an unsent message. Send or clear it, then Ask Again.', { exact: true }).waitFor({ timeout: 12000 });
+  await row.getByRole('button', { name: 'Ask Again' }).waitFor();
+  await delay(1500);
+  for (const page of [mine, fresh]) {
+    assert.equal((await page.locator('[role="textbox"]').innerText()).trim(), own, 'bleib changed the person’s message');
+    assert.equal(await page.evaluate(() => window.events.filter(event => /send|submit/u.test(event.type)).length), 0, 'bleib sent something');
+    assert.equal(await page.locator(sentTurn.gemini).filter({ hasText: own }).count(), 0);
+  }
+  assert.equal(context.pages().filter(page => page.url().endsWith('/gemini/app')).length, 2, 'one fresh chat is the limit');
+  assert.equal((await run(owner)), undefined, 'the run ended');
+}
+
 export async function pausedReply(session, phrase) {
   const { owner, call } = session;
   const ai = await ask(session, 'chatgpt');
