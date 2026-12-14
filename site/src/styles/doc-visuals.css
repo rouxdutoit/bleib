@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.bleib-docs .doc .doc-visual {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: clamp(18.75rem, 38vw, 28rem);
+  margin: clamp(2.5rem, 5vw, 4.5rem) 0 0;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  border-radius: .75rem;
+  background: var(--restart-panel);
+  color: var(--ink);
+  overflow-wrap: normal;
+}
+
+.bleib-docs .doc .doc-inline-visual {
+  min-block-size: 15rem;
+  margin-block-start: .5rem;
+}
+
+.bleib-docs .doc .plan {
+  --hairline: var(--restart-line);
+  --on-card: var(--ink);
+  --on-card-muted: var(--muted);
+  border: 0;
+  border-radius: .875rem;
+  background: var(--restart-panel);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .bleib-docs .doc :is(.doc-visual, .plan) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

@@ -1,9 +1,10 @@
 export type Lang = 'en' | 'de';
 
-/**
- * The public repository doesn't exist yet. Until it does, "GitHub" links go to the
- * Developers page. Set this to the repository URL once it is public.
- */
+export const releaseUpdated = {
+  en: 'Last updated 14 December 2026.',
+  de: 'Stand 14. Dezember 2026.',
+} as const;
+
 export const GITHUB_URL: string = 'https://github.com/rouxdutoit/bleib';
 
 export const routes = {
@@ -13,6 +14,7 @@ export const routes = {
   developers: { en: '/developers/', de: '/de/entwickler/' },
   pricing: { en: '/pricing/', de: '/de/preise/' },
   privacy: { en: '/privacy/', de: '/de/datenschutz/' },
+  terms: { en: '/terms/', de: '/de/nutzungsbedingungen/' },
   impressum: { en: '/impressum/', de: '/de/impressum/' },
   appPrivacy: { en: '/privacy/app/', de: '/de/datenschutz/app/' },
   works: { en: '/works-with/', de: '/de/kompatibilitaet/' },
@@ -28,8 +30,7 @@ const en = {
   meta: {
     title: 'bleib: your AI memory wallet',
     description:
-      'Own your AI memory with bleib. Bring your saved memories, keep them encrypted and choose what to share. Free and open source for desktop browsers.',
-    shareDescription: 'Bring your saved memories and share only what’s needed. For Chrome, Edge and Firefox on your computer. Phone support is planned.',
+      'Your memory wallet. Encrypted on your device. You decide what to share with each AI.',
   },
   skip: 'Skip to content',
   nav: {
@@ -49,12 +50,12 @@ const en = {
     themeToLight: 'Switch to light mode',
   },
   hero: {
-    eyebrow: 'In development',
+    eyebrow: 'Browser extension in review',
     /** On launch day (config/install.ts `launched`). */
     eyebrowLaunch: 'Free · Open source · Private',
-    status: 'In development',
+    status: 'In review',
     title: ['Own your', 'AI memory.'],
-    sub: ['Your private memory wallet.', "Share only what's needed."],
+    sub: ['Your memory wallet.'],
     addTo: 'Add to {browser}',
     leaveOut: 'Leave out {detail}',
   },
@@ -87,7 +88,7 @@ const en = {
       },
       {
         h: ['Say it once.'],
-        p: "Told ChatGPT you're vegetarian? Now it’s available in Gemini too.",
+        p: 'From ChatGPT to Gemini.',
         more: { to: 'works', hash: '', label: 'Works with your AI' },
       },
       {
@@ -97,12 +98,12 @@ const en = {
       },
       {
         h: ['A receipt', 'for every use.'],
-        p: 'Check exactly what bleib shared and with who.',
+        p: 'See what was shared, where.',
         more: { to: 'receipts', hash: '', label: 'How receipts work' },
       },
       {
         h: ['Import your', 'AI memories.'],
-        p: 'Keep your own copy. Turn their memory off.',
+        p: 'Own your copy, turn their memory off.',
         more: { to: 'how', hash: '#off', label: 'How to import your memories' },
       },
     ],
@@ -131,15 +132,6 @@ const en = {
       confirmed: 'Health detail added to this draft only.',
       draft: 'Plan my running week.',
     },
-    receipt: {
-      title: 'Sharing receipts',
-      rows: [
-        { ai: 'Gemini', shared: 'Vegetarian', time: 'Just now' },
-        { ai: 'Claude', shared: 'British English', time: '20:15' },
-        { ai: 'ChatGPT', shared: 'Window seat', time: 'Yesterday' },
-      ],
-      footer: 'Private history',
-    },
     any: {
       /** Scene 3: choices about how any AI should answer, which you'd otherwise set again in every new one. */
       rows: [
@@ -157,7 +149,7 @@ const en = {
       added: 'Added from your bleib',
       /** One request per AI, in the providers' order (Claude, Gemini, ChatGPT); each gets the same bleib chip. */
     },
-    off: { yours: 'Your bleib', import: 'Import from 3 AIs', importing: 'Importing…', imported: '318 memories imported', source: 'From 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
+    off: { theirs: 'In each AI’s settings', setting: 'Memory' },
     propose: {
       app: 'Claude',
       said: 'I like short answers.',
@@ -175,7 +167,6 @@ const en = {
     dictionary: { language: 'German', pronounced: 'pronounced', meaning: 'stay; remain.' },
     cols: { product: 'Product', project: 'Project', legal: 'Legal' },
     fine: 'AGPL-3.0-or-later · Spec Apache-2.0 · No cookies or analytics',
-    email: 'Email',
     label: 'Footer navigation',
     links: {
       why: 'Why bleib',
@@ -189,6 +180,7 @@ const en = {
       pricing: 'Pricing',
       privacy: 'Privacy',
       appPrivacy: 'App privacy',
+      terms: 'Terms',
       impressum: 'Legal notice',
       github: 'GitHub',
     },
@@ -201,8 +193,7 @@ const de: Strings = {
   meta: {
     title: 'bleib: dein Wallet für dein KI-Gedächtnis',
     description:
-      'Dein KI-Gedächtnis gehört dir. Übernimm deine Erinnerungen, bewahre sie verschlüsselt auf und entscheide, was du teilst. Kostenlos und Open Source für Desktop-Browser.',
-    shareDescription: 'Übernimm deine Erinnerungen und teile nur das Nötige. Für Chrome, Edge und Firefox auf deinem Computer. Unterstützung fürs Handy ist geplant.',
+      'Dein Wallet für KI-Erinnerungen. Verschlüsselt auf deinem Gerät. Du entscheidest, was du mit welcher KI teilst.',
   },
   skip: 'Zum Inhalt springen',
   nav: {
@@ -222,9 +213,9 @@ const de: Strings = {
     themeToLight: 'Helles Design einschalten',
   },
   hero: {
-    eyebrow: 'In Entwicklung',
+    eyebrow: 'Browser-Erweiterung in Prüfung',
     eyebrowLaunch: 'Kostenlos · Open Source · Privat',
-    status: 'In Entwicklung',
+    status: 'In Prüfung',
     title: ['Dein', 'KI-Gedächtnis', 'gehört dir.'],
     sub: ['Entscheide, was du behältst.', 'Teile nur, was nötig ist.'],
     addTo: 'Zu {browser} hinzufügen',
@@ -303,15 +294,6 @@ const de: Strings = {
       confirmed: 'Gesundheitsangabe nur diesem Entwurf hinzugefügt.',
       draft: 'Plane meine Laufwoche.',
     },
-    receipt: {
-      title: 'Deine Belege',
-      rows: [
-        { ai: 'Gemini', shared: 'Vegetarisch', time: 'Jetzt' },
-        { ai: 'Claude', shared: 'Auf Deutsch', time: '20:15' },
-        { ai: 'ChatGPT', shared: 'Fensterplatz', time: 'Gestern' },
-      ],
-      footer: 'Privater Verlauf',
-    },
     any: {
       rows: [
         { k: 'Einheiten', v: 'Metrisch, °C', icon: 'straighten' },
@@ -327,7 +309,7 @@ const de: Strings = {
       caption: 'Andere KI. Dasselbe Gedächtnis.',
       added: 'Aus deinem bleib hinzugefügt',
     },
-    off: { yours: 'Dein bleib', import: 'Import aus 3 KIs', importing: 'Wird importiert …', imported: '318 Erinnerungen importiert', source: 'Aus 3 KIs', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
+    off: { theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
     propose: {
       app: 'Claude',
       said: 'Ich mag kurze Antworten.',
@@ -345,7 +327,6 @@ const de: Strings = {
     dictionary: { language: 'Deutsch', pronounced: 'Aussprache', meaning: 'dableiben; erhalten bleiben.' },
     cols: { product: 'Produkt', project: 'Projekt', legal: 'Rechtliches' },
     fine: 'AGPL-3.0-or-later · Spezifikation Apache-2.0 · Keine Cookies, keine Analyse',
-    email: 'E-Mail',
     label: 'Fußzeilennavigation',
     links: {
       why: 'Warum bleib',
@@ -359,6 +340,7 @@ const de: Strings = {
       pricing: 'Preise',
       privacy: 'Datenschutz',
       appPrivacy: 'Datenschutz in der App',
+      terms: 'Nutzungsbedingungen',
       impressum: 'Impressum',
       github: 'GitHub',
     },

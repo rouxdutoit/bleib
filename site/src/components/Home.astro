@@ -1,16 +1,137 @@
 ---
 import Base from '../layouts/Base.astro';
-import Hero from './Hero.astro';
-import Story from './Story.astro';
-import Finale from './Finale.astro';
-import type { Lang } from '../i18n/strings';
-import '../styles/home.css';
+import CtaButton from './CtaButton.astro';
+import HeroMemories from './HeroMemories.astro';
+import LaunchCta from './LaunchCta.astro';
+import Mark from './Mark.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import RestartFeatures from './RestartFeatures.astro';
+import wordmark from './bleib-wordmark-current.svg?raw';
+import { INSTALL } from '../config/install';
+import { releaseUpdated, routes, t, type Lang } from '../i18n/strings';
+
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const exampleLabel = lang === 'de' ? 'Beispiel ausprobieren' : 'Try an example';
+const startLabel = INSTALL.launched
+  ? (lang === 'de' ? 'Loslegen' : 'Get started')
+  : (lang === 'de' ? 'So funktioniert bleib' : 'See how it works');
+const startHref = INSTALL.launched ? routes.how[lang] : '#memory-import';
+const storeUrl = INSTALL.chromeStoreUrl || INSTALL.edgeStoreUrl || INSTALL.firefoxStoreUrl;
+const providers = ['ChatGPT', 'Claude', 'Gemini'];
+const copy = lang === 'de' ? {
+  openingLead: 'Wem gehört',
+  openingTail: 'dein KI-Gedächtnis?',
+  answerLead: 'Mit ',
+  answerTail: ' gehört es dir.',
+  wallet: 'Dein Wallet für Erinnerungen',
+  // Two lines on every width; the compound never breaks at its hyphen.
+  closingLead: 'Dein ',
+  closingKeep: 'KI-Gedächtnis',
+  closingTail: 'gehört dir.',
+  closingNote: 'Kostenlos und quelloffen.',
+  closingAction: 'Wo funktioniert bleib?',
+} : {
+  openingLead: 'Who owns',
+  openingTail: 'your AI memory?',
+  answerLead: 'With ',
+  answerTail: ', you do.',
+  wallet: 'Your memory wallet',
+  closingLead: 'Own your AI memory.',
+  closingKeep: '',
+  closingTail: '',
+  closingNote: 'Free and open source.',
+  closingAction: 'See where bleib works',
+};
 ---
-<Base lang={lang} page="home">
-  <Hero {lang} {exampleLabel} />
-  <Story lang={lang} />
-  <Finale {lang} {exampleLabel} />
+
+<Base {lang} page="home">
+  <section class="restart-hero restart-hero-with-answer" id="hero" tabindex="-1" aria-labelledby="hero-title">
+    <div class="restart-hero-main restart-frame">
+      <div class="restart-hero-copy">
+        <h1 id="hero-title" tabindex="-1">{copy.openingLead}{' '}<br />{copy.openingTail}</h1>
+        <div class="restart-hero-product">
+          <div class="restart-hero-answer">
+            <p>{copy.answerLead}<span class="ownership-brand on" data-fx role="img" aria-label="bleib"><Mark size={20} blink /><span class="ownership-wordmark" aria-hidden="true" set:html={wordmark} /></span>{copy.answerTail}</p>
+            <p class="restart-hero-wallet">{copy.wallet}</p>
+          </div>
+          {INSTALL.launched && storeUrl
+            ? <>
+              {/* The browser's own store, set by scripts/launch.ts; "Get started" only where no store fits (phones). */}
+              <CtaButton primary data-l-primary href={storeUrl} data-add={t(lang).hero.addTo} data-open={t(lang).launch.open}>{t(lang).hero.addTo.replace('{browser}', 'Chrome')}</CtaButton>
+              <CtaButton primary data-l-fallback hidden href={startHref}>{startLabel}</CtaButton>
+            </>
+            : <CtaButton primary href={startHref}>{startLabel}</CtaButton>}
+        </div>
+      </div>
+      <HeroMemories {lang} />
+    </div>
+  </section>
+
+  <RestartFeatures {lang} />
+
+  <section class="restart-closing" aria-labelledby="closing-title">
+    <div class="restart-frame">
+      <span class="closing-mark" data-fx data-closing-mark aria-hidden="true"><Mark size={56} blink /></span>
+      <h2 id="closing-title">{copy.closingLead}{copy.closingKeep && <span class="closing-keep">{copy.closingKeep}</span>}{copy.closingTail && <>{' '}<br />{copy.closingTail}</>}</h2>
+      <p class="restart-closing-note">{copy.closingNote}</p>
+      {INSTALL.launched
+        ? <LaunchCta {lang} />
+        : <>
+          <CtaButton primary class="restart-closing-action" href={routes.works[lang]}>{copy.closingAction}</CtaButton>
+          <div class="restart-closing-works">
+            <span id="closing-compatibility">{t(lang).hero.eyebrow}</span>
+            <ul role="list" aria-labelledby="closing-compatibility">
+              {providers.map((name) => <li><ProviderLogo {name} {lang} size={14} /> {name}</li>)}
+            </ul>
+          </div>
+        </>}
+      <p class="restart-closing-works">{releaseUpdated[lang]}</p>
+    </div>
+  </section>
 </Base>
+
+<script>
+  const mark = document.querySelector('[data-closing-mark]');
+  if (mark && 'IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < .8) return;
+      mark.classList.add('on');
+      observer.disconnect();
+    }, { rootMargin: '0px 0px -12% 0px', threshold: .8 });
+    observer.observe(mark);
+  }
+</script>
+
+<style>
+  /* The lockup inline: the blinking mark and the outlined wordmark at the lockup's proportions (docs/brand/wordmark.md:
+     22-unit mark, 8-unit gap, 25-unit height), so it reads as the logo, not the mark beside typed text. */
+  .ownership-brand {
+    --mark-blink-delay: 3s;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(1em * 8 / 22);
+    margin-inline-start: .12em;
+    vertical-align: calc(-1em * 25 / 22 * (25 - 20.14) / 25);
+    white-space: nowrap;
+  }
+
+  .ownership-brand > :global(svg) {
+    display: block;
+    inline-size: 1em;
+    block-size: calc(1em * 25 / 22);
+  }
+
+  .ownership-wordmark, .ownership-wordmark :global(svg) {
+    display: block;
+    block-size: calc(1em * 25 / 22);
+    inline-size: auto;
+  }
+
+  .closing-keep { white-space: nowrap; }
+  .closing-mark {
+    display: block;
+    inline-size: clamp(2.875rem, 4vw, 3.5rem);
+    margin: 0 auto clamp(1.5rem, 3vw, 2rem);
+  }
+  .closing-mark :global(svg) { inline-size: 100%; block-size: auto; }
+</style>

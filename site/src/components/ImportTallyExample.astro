@@ -1,0 +1,114 @@
+---
+import MarkTile from './MarkTile.astro';
+import ProviderLogo from './ProviderLogo.astro';
+import { t, type Lang } from '../i18n/strings';
+import '../styles/demo-cards.css';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const { cards: { wallet } } = t(lang);
+const sources = [
+  { name: 'ChatGPT', count: 197 },
+  { name: 'Gemini', count: 33 },
+  { name: 'Claude', count: 88 },
+] as const;
+const total = sources.reduce((sum, { count }) => sum + count, 0);
+const copy = lang === 'de' ? {
+  memories: 'Erinnerungen',
+  group: 'KI-Erinnerungen',
+  ready: 'Bereit zum Import',
+  importing: 'Wird aus {ai} importiert',
+  done: 'In bleib importiert',
+  imported: 'Importiert',
+  summary: `Beispiel: bleib kopiert ${sources[0].count} Erinnerungen aus ChatGPT, ${sources[1].count} aus Gemini und ${sources[2].count} aus Claude in dein verschlüsseltes Wallet. Insgesamt ${total} Erinnerungen an einem Ort. Die Originale bleiben bei den Anbietern.`,
+} : {
+  memories: 'Memories',
+  group: 'AI memories',
+  ready: 'Ready to import',
+  importing: 'Importing from {ai}',
+  done: 'Imported to bleib',
+  imported: 'Imported',
+  summary: `Example: bleib copies ${sources[0].count} memories from ChatGPT, ${sources[1].count} from Gemini and ${sources[2].count} from Claude into your encrypted wallet. All ${total} in one place. The originals stay with each provider.`,
+};
+---
+
+<figure class="settings-card import-tally" data-import-tally data-demo
+  data-ready={copy.ready} data-importing={copy.importing} data-done={copy.done} data-imported={copy.imported}>
+  <figcaption class="sr-only">{copy.summary}</figcaption>
+  <p class="settings-heading" aria-hidden="true">{wallet.title}</p>
+  <div class="settings-summary demo-row" aria-hidden="true">
+    <MarkTile size="row" />
+    <p class="row-text"><span class="row-title">{copy.memories}</span><span class="row-sub" data-import-status>{copy.done}</span></p>
+    <span class="row-end" data-import-wallet>{total}</span>
+  </div>
+  <p class="settings-caption" aria-hidden="true">{copy.group}</p>
+  <ul class="settings-list" role="list" aria-hidden="true">
+    {sources.map(({ name, count }) => (
+      <li class="demo-row">
+        <span class="row-tile"><ProviderLogo {name} {lang} size={18} /></span>
+        <p class="row-text"><span class="row-title">{name}</span><span class="row-sub">{copy.memories}</span></p>
+        <span class="row-end" data-import-source={count} data-name={name}>{copy.imported}</span>
+      </li>
+    ))}
+  </ul>
+</figure>
+
+<script>
+  import { playDemo } from '../scripts/demo-player';
+
+  const transfer = 930;
+  const interval = 980;
+
+  for (const example of document.querySelectorAll<HTMLElement>('[data-import-tally]')) {
+    const wallet = example.querySelector<HTMLElement>('[data-import-wallet]');
+    const status = example.querySelector<HTMLElement>('[data-import-status]');
+    const sources = [...example.querySelectorAll<HTMLElement>('[data-import-source]')];
+    if (!wallet || !status || !sources.length) continue;
+
+    const counts = sources.map((source) => Number(source.dataset.importSource));
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const importedLabel = example.dataset.imported ?? '';
+    const doneLabel = example.dataset.done ?? '';
+    const render = (element: HTMLElement, value: number | string) => {
+      const text = String(value);
+      if (element.textContent !== text) element.textContent = text;
+    };
+    const moved = (count: number, elapsed: number) => {
+      const progress = Math.min(1, Math.max(0, elapsed / transfer));
+      return Math.round(count * progress * progress * (3 - 2 * progress));
+    };
+    const duration = counts.length * interval;
+    const settle = () => {
+      render(wallet, total);
+      render(status, doneLabel);
+      sources.forEach((source) => render(source, importedLabel));
+    };
+
+    playDemo(example, {
+      reset() {
+        sources.forEach((source, index) => render(source, counts[index]));
+        render(wallet, 0);
+        render(status, example.dataset.ready ?? '');
+      },
+      settle,
+      steps: sources.map((source, index) => [index * interval, () =>
+        render(status, (example.dataset.importing ?? '').replace('{ai}', source.dataset.name ?? ''))] as const),
+      tick(elapsed) {
+        let imported = 0;
+        for (const [index, source] of sources.entries()) {
+          const count = counts[index];
+          const copied = moved(count, elapsed - index * interval);
+          imported += copied;
+          if (copied === count) render(source, importedLabel);
+        }
+        render(wallet, imported);
+        if (imported === total) render(status, doneLabel);
+      },
+      duration,
+    });
+  }
+</script>
+
+<style>
+  .import-tally .row-end { min-inline-size: 3ch; }
+</style>

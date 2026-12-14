@@ -5,16 +5,23 @@
  * Like a chat app, the send button lights up while there is text; with `sentAt` it is pressed at that step and dims
  * again once the box is empty. With `filled` the text is already there in the page as served (the hero, whose
  * finished state is what shows without JavaScript); the script clears it before it plays.
+ * With `placeholder` the box starts as a one-row pill with a plus at the left, and the placeholder gives way to the
+ * typed text in the same place. The `context` slot sits above the input row in a space that opens upward only
+ * (`data-open`), so the input row never moves.
  */
 import { icon } from './icons';
-interface Props { typed?: string; sentAt?: 2; filled?: boolean }
-const { typed = '', sentAt, filled = false } = Astro.props;
+interface Props { typed?: string; sentAt?: 2; filled?: boolean; placeholder?: string; open?: boolean }
+const { typed = '', sentAt, filled = false, placeholder, open = false } = Astro.props;
+const context = Astro.slots.has('context');
 ---
-<div class="composer" data-sent-at={sentAt}>
+<div class:list={['composer', { 'has-context': context }]} data-sent-at={sentAt} data-open={context && open ? '' : undefined}>
+  {context && <div class="composer-context"><div class="composer-context-clip"><slot name="context" /></div></div>}
   <slot />
   <p class="t-body input">
+    {placeholder && <span class="plus" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.5V13.5M2.5 8H13.5" /></svg></span>}
     <span class="field">
       {typed && <span class="field-size" aria-hidden="true">{typed}<span class="caret"></span></span>}
+      {placeholder && <span class="placeholder">{placeholder}</span>}
       <span><span class="typed" data-type={typed}>{filled && typed}</span><span class="caret"></span></span>
     </span>
     <span class:list={['send', sentAt && ['press', `at-${sentAt}`]]} set:html={icon('arrow_upward')} />
@@ -25,12 +32,34 @@ const { typed = '', sentAt, filled = false } = Astro.props;
   .composer { border-radius: 22px; box-shadow: inset 0 0 0 1px var(--hairline); }
   .input { margin: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 8px 8px 16px; }
   .field { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .field > span { grid-area: 1 / 1; min-inline-size: 0; }
+  .field > span { grid-area: 1 / 1; min-inline-size: 0; white-space: pre-wrap; }
   .field-size { visibility: hidden; }
-  .caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; vertical-align: -0.2em; border-radius: 1px; background: var(--label); opacity: 0; }
+  .placeholder { color: var(--label-2); }
+  .composer:has(.typed:not(:empty)) .placeholder { visibility: hidden; }
+  .plus { display: grid; flex: none; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; color: var(--label-2); }
+  .plus svg { display: block; inline-size: 1.125rem; block-size: 1.125rem; }
+  /* The context opens from zero height above the input row, whose own height never changes; the box grows upward
+     when it sits on its bottom edge. A script may set `--context-height` so the opening can be animated. */
+  .has-context { display: flex; flex-direction: column; }
+  .has-context > * { flex: none; }
+  .composer-context { overflow: hidden; }
+  .has-context[data-open] .composer-context { block-size: var(--context-height, auto); }
+  .has-context:not([data-open]) .composer-context { block-size: 0; visibility: hidden; }
+  .caret { position: relative; display: inline-block; inline-size: 0; block-size: 1.15em; vertical-align: -0.2em; opacity: 0; }
+  .caret::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 1px;
+    inline-size: 2px;
+    border-radius: 1px;
+    background: var(--label);
+    content: '';
+  }
   /* The caret shows only while the message is typed, so the finished box never looks like it is waiting for you. */
-  :global(.s1:not(.s2)) .field > :last-child > .caret { opacity: 1; animation: caret 1.06s steps(1, end) infinite; }
-  @keyframes caret { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.s1:not(.s2)) .field > :last-child > .caret { opacity: 1; animation: caret 1.06s steps(1, end) infinite; }
+    @keyframes caret { 50% { opacity: 0; } }
+  }
   :global(.s2) [data-sent-at='2'] .field { visibility: hidden; }
   .send { flex: none; width: 28px; height: 28px; margin-inline-start: auto; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--label-2); transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
   .composer:has(.typed:not(:empty)) .send { background: var(--label); color: var(--cell); }

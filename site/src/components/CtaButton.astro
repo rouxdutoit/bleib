@@ -1,0 +1,84 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+/** `primary`: the page's main call to action, in the near-black / warm-white fill. Others keep the neutral fill. */
+type Props = ((HTMLAttributes<'a'> & { href: string })
+  | (Omit<HTMLAttributes<'button'>, 'type'> & { href?: never })) & { primary?: boolean };
+
+const { href, class: className, primary = false, ...attrs } = Astro.props;
+---
+
+{href !== undefined
+  ? <a {...attrs} class:list={['cta-button', { 'cta-primary': primary }, className]} {href}><slot /></a>
+  : <button {...attrs} class:list={['cta-button', { 'cta-primary': primary }, className]} type="button"><slot /></button>}
+
+<style>
+  .cta-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-block-size: 2.75rem;
+    padding: .5rem 1rem;
+    border: 0;
+    border-radius: var(--restart-action-radius, .5rem);
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    color: inherit;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    font: inherit;
+    font-size: var(--type-control-size);
+    font-weight: var(--type-button, 500);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .cta-button:hover { background-color: color-mix(in srgb, currentColor 22%, transparent); }
+  .cta-button:active { background-color: color-mix(in srgb, currentColor 28%, transparent); }
+  .cta-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* In light mode the main calls to action take a slightly deeper neutral fill. Dark mode is unchanged. */
+  /* :where() keeps these at the base rules' weight, so reduced transparency and forced colours below still win. */
+  :global(:where(:root:not([data-theme='dark']))) .cta-button { background-color: color-mix(in srgb, currentColor 20%, transparent); }
+  :global(:where(:root:not([data-theme='dark']))) .cta-button:hover { background-color: color-mix(in srgb, currentColor 26%, transparent); }
+  :global(:where(:root:not([data-theme='dark']))) .cta-button:active { background-color: color-mix(in srgb, currentColor 32%, transparent); }
+
+  /* Forced colours keep the system button colours below, so the primary look applies only without them. */
+  @media (forced-colors: none) {
+    .cta-button.cta-primary,
+    .cta-button.cta-primary:is(:hover, :active) {
+      background-color: var(--cta-primary-fill);
+      color: var(--cta-primary-ink);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .cta-button.cta-primary:hover { background-color: color-mix(in srgb, var(--cta-primary-fill) 86%, var(--cta-primary-ink)); }
+    .cta-button.cta-primary:active { background-color: color-mix(in srgb, var(--cta-primary-fill) 76%, var(--cta-primary-ink)); }
+    .cta-button.cta-primary:focus-visible { outline-color: var(--cta-primary-fill); }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .cta-button {
+      background-color: color-mix(in srgb, currentColor 14%, var(--page, Canvas));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .cta-button:hover { background-color: color-mix(in srgb, currentColor 22%, var(--page, Canvas)); }
+    .cta-button:active { background-color: color-mix(in srgb, currentColor 28%, var(--page, Canvas)); }
+    :global(:where(:root:not([data-theme='dark']))) .cta-button { background-color: color-mix(in srgb, currentColor 20%, var(--page, Canvas)); }
+    :global(:where(:root:not([data-theme='dark']))) .cta-button:hover { background-color: color-mix(in srgb, currentColor 26%, var(--page, Canvas)); }
+    :global(:where(:root:not([data-theme='dark']))) .cta-button:active { background-color: color-mix(in srgb, currentColor 32%, var(--page, Canvas)); }
+  }
+
+  @media (forced-colors: active) {
+    .cta-button {
+      background: ButtonFace;
+      color: ButtonText;
+      border: 1px solid ButtonText;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .cta-button:is(:hover, :active) { background: Highlight; color: HighlightText; }
+    .cta-button:focus-visible { outline-color: Highlight; }
+  }
+</style>

@@ -1,0 +1,52 @@
+---
+import MemoryComposer from './MemoryComposer.astro';
+import { ownershipCopy } from '../i18n/ownership';
+import type { Lang } from '../i18n/strings';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const { hero } = ownershipCopy(lang);
+const memories = [
+  { label: hero.memory, symbol: 'airline_seat' },
+  { label: lang === 'de' ? 'Direktflüge' : 'Direct flights', symbol: 'ticket' },
+] as const;
+const summary = lang === 'de'
+  ? `Beispiel: Du tippst „${hero.prompt}“ bleib ergänzt zwei Erinnerungen: Gangplatz und Direktflüge. Du kannst jede einzeln entfernen.`
+  : `Example: you type “${hero.prompt}” bleib adds two memories: aisle seat and direct flights. You can remove each one.`;
+---
+
+<div class="autofill-example" data-autofill-example data-demo data-demo-focus tabindex="-1" aria-describedby="autofill-example-summary">
+  <p class="sr-only" id="autofill-example-summary">{summary}</p>
+  <MemoryComposer {lang} prompt={hero.prompt} {memories} />
+</div>
+
+<script>
+  import { memoryComposer } from '../scripts/memory-composer';
+  import { playDemo } from '../scripts/demo-player';
+
+  const typing = 1650;
+  const reveal = typing + 340;
+
+  for (const example of document.querySelectorAll<HTMLElement>('[data-autofill-example]')) {
+    const composer = memoryComposer(example);
+    if (!composer) continue;
+    playDemo(example, {
+      reset: () => { composer.rest(); example.dataset.phase = 'typing'; },
+      settle: () => { composer.settle(); delete example.dataset.phase; },
+      steps: [[reveal, () => { delete example.dataset.phase; composer.open(); }]],
+      tick: (elapsed) => { if (elapsed <= typing + 50) composer.type(elapsed / typing); },
+      duration: reveal + 700,
+    }, example.querySelector('.input') ?? example);
+  }
+</script>
+
+<style>
+  .autofill-example {
+    display: grid;
+    inline-size: min(100%, 28rem);
+    min-inline-size: 0;
+    color: var(--ink);
+  }
+  .autofill-example:focus { outline: none; }
+  .autofill-example:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: .375rem; border-radius: 1.5rem; }
+</style>
