@@ -536,7 +536,7 @@ const en: Docs = {
     title: 'Website privacy',
     description: 'How the bleib website handles your data.',
     intro: [
-      'This notice covers the website and early access. See [App privacy](/privacy/app/) for how bleib and its browser extension handle your memory.',
+      'This notice covers the bleib.dev website. See [App privacy](/privacy/app/) for how bleib and its browser extension handle your memory.',
     ],
     sections: [
       {
@@ -550,27 +550,10 @@ const en: Docs = {
           },
         ],
       },
-      {
-        h: 'Early access',
-        blocks: [
-          {
-            rows: [
-              { k: 'What we store', v: 'Your email address, your language and the time you signed up' },
-              { k: 'Why', v: 'To tell you when bleib is available' },
-              { k: 'Legal basis', v: 'Your consent, Article 6(1)(a) GDPR' },
-              { k: 'How long', v: 'Until bleib launches and we have written to you, or until you ask us to delete it' },
-              { k: 'Where', v: 'A private Bunny Storage zone in Frankfurt am Main, not replicated (see Hosting)' },
-            ],
-          },
-          { p: 'To stop automated sign-ups, we count attempts per IP address for one minute. The counter is kept only in the server’s memory, under a shortened one-way hash of the address, never the address itself. Each count is deleted within two minutes and is never written to disk or logged. The legal basis is Article 6(1)(f) GDPR, our legitimate interest in protecting the form.' },
-          { p: 'Giving us your address is optional. Without it we can’t send you the launch email.' },
-          { p: 'You can withdraw your consent at any time by writing to privacy@bleib.dev. We delete your entry and confirm by email. Withdrawing doesn’t affect what we did with your consent before.' },
-        ],
-      },
       { h: 'Local storage', blocks: [{ p: 'If you switch between light and dark mode, your browser remembers the choice in its local storage. It stays in your browser and is never sent to us. You can clear it in your browser settings.' }] },
       {
         h: 'Hosting',
-        blocks: [{ p: 'This site and the early-access list are hosted by BunnyWay d.o.o., Dunajska cesta 165, Ljubljana, Slovenia (bunny.net). The site’s files are stored in Frankfurt am Main, with a copy in Stockholm, and are delivered only from data centres in the European Union. Early-access sign-ups are stored only in Frankfurt. When you open a page, Bunny’s servers receive your IP address and technical request details, such as the requested address and browser information. They use this data to deliver the page and protect the site from attacks. Bunny shortens IP addresses in its logs and deletes the logs after three days. We have a data processing agreement with Bunny under Article 28 GDPR. The legal basis is Article 6(1)(f) GDPR, our legitimate interest in operating a secure and functional site.' },
+        blocks: [{ p: 'This site is hosted by BunnyWay d.o.o., Dunajska cesta 165, Ljubljana, Slovenia (bunny.net). The site’s files are stored in Frankfurt am Main, with a copy in Stockholm, and are delivered only from data centres in the European Union. When you open a page, Bunny’s servers receive your IP address and technical request details, such as the requested address and browser information. They use this data to deliver the page and protect the site from attacks. Bunny shortens IP addresses in its logs and deletes the logs after three days. We have a data processing agreement with Bunny under Article 28 GDPR. The legal basis is Article 6(1)(f) GDPR, our legitimate interest in operating a secure and functional site.' },
           { p: 'The name servers for bleib.dev are run by Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA. They only answer which server to ask for bleib.dev. The pages themselves never pass through Cloudflare. For these lookups Cloudflare usually sees the address of your internet provider’s DNS service, not your own. Transfers to the USA are covered by the EU-US Data Privacy Framework, under which Cloudflare is certified. The legal basis is Article 6(1)(f) GDPR, our legitimate interest in a reliable domain.' }],
       },
       {
@@ -583,7 +566,7 @@ const en: Docs = {
         h: 'Your rights',
         blocks: [{ p: 'Under the GDPR you can request access (Article 15), rectification (Article 16), erasure (Article 17), restriction of processing (Article 18) and data portability (Article 20). You can object to processing based on legitimate interest (Article 21) and withdraw consent at any time (Article 7(3)). You can lodge a complaint with a supervisory authority (Article 77), for example the Bayerisches Landesamt für Datenschutzaufsicht, Promenade 18, 91522 Ansbach, Germany.' }],
       },
-      { h: 'Changes', blocks: [{ p: 'We update this notice when what we do changes. Last updated: 27 November 2026.' }] },
+      { h: 'Changes', blocks: [{ p: 'We update this notice when what we do changes. Last updated: 14 December 2026.' }] },
     ],
   },
   appPrivacy: {
@@ -668,9 +651,9 @@ const en: Docs = {
   },
   terms: {
     title: 'Terms of use',
-    description: 'Terms for the bleib website and browser extension, and for the hosted wallet and ChatGPT plugin when they open.',
+    description: 'Terms for the bleib website and browser extension.',
     intro: [
-      'These terms cover bleib.dev and the free bleib browser extension, including its pilot versions. They also cover the upcoming hosted bleib wallet at my.bleib.dev and the upcoming bleib plugin in the ChatGPT directory. They apply to any test of these services before they open, too.',
+      'These terms cover bleib.dev and the free bleib browser extension, including its pilot versions. We’ll add terms for the hosted wallet and the ChatGPT and Claude apps before they open.',
       releaseUpdated.en,
     ],
     sections: [
@@ -681,16 +664,6 @@ const en: Docs = {
       {
         h: 'Using bleib',
         blocks: [{ p: 'The browser extension is free to use and works without a bleib account. It needs a compatible desktop browser. AI integrations also depend on the sites you enable. Providers can change their sites, so an integration may stop working.' }],
-      },
-      {
-        h: 'Using hosted bleib and the ChatGPT plugin',
-        blocks: [
-          { p: 'Hosted bleib and the ChatGPT plugin aren’t available yet. This section applies once they are, and to anyone who tests them before then.' },
-          { p: 'You sign in to the hosted bleib wallet with a passkey. The bleib plugin in the ChatGPT directory connects to your hosted wallet. It can use the supported writing and meal preferences you choose to share. You can see what was shared in Activity and end the connection from the AIs screen.' },
-          { p: 'When ChatGPT uses the plugin, OpenAI receives the shared preferences. OpenAI’s terms and your settings in ChatGPT apply to what it receives.' },
-          { refs: [{ name: 'Hosted privacy notice', href: 'https://my.bleib.dev/privacy', v: 'What bleib stores, why it is stored, and how to disconnect the plugin or delete your bleib account.' }] },
-          { p: 'You can export an encrypted backup from the hosted wallet under Settings. Keep your recovery kit somewhere you can access if you lose access to your passkey or passphrase.' },
-        ],
       },
       {
         h: 'Your content and AI services',
@@ -1162,7 +1135,7 @@ const de: Docs = {
     title: 'Datenschutz der Website',
     description: 'Wie die Website von bleib mit deinen Daten umgeht.',
     intro: [
-      'Hier erfährst du, welche Daten die Website verarbeitet, auch bei der Anmeldung für den frühen Zugang. Wie bleib und die Browser-Erweiterung mit deinem Gedächtnis umgehen, steht unter [Datenschutz in der App](/de/datenschutz/app/).',
+      'Hier erfährst du, welche Daten die Website bleib.dev verarbeitet. Wie bleib und die Browser-Erweiterung mit deinem Gedächtnis umgehen, steht unter [Datenschutz in der App](/de/datenschutz/app/).',
     ],
     sections: [
       {
@@ -1176,27 +1149,10 @@ const de: Docs = {
           },
         ],
       },
-      {
-        h: 'Früher Zugang',
-        blocks: [
-          {
-            rows: [
-              { k: 'Was wir speichern', v: 'Deine E-Mail-Adresse, deine Sprache und den Zeitpunkt der Anmeldung' },
-              { k: 'Wozu', v: 'Um dir Bescheid zu geben, sobald bleib verfügbar ist' },
-              { k: 'Rechtsgrundlage', v: 'Deine Einwilligung, Art. 6 Abs. 1 lit. a DSGVO' },
-              { k: 'Wie lange', v: 'Bis bleib startet und wir dir geschrieben haben, oder bis du die Löschung verlangst' },
-              { k: 'Wo', v: 'Ein privater Bunny-Storage-Bereich in Frankfurt am Main, ohne Kopien an anderen Orten (siehe Hosting)' },
-            ],
-          },
-          { p: 'Um automatisierte Anmeldungen zu verhindern, zählen wir Versuche pro IP-Adresse jeweils eine Minute lang. Der Zähler liegt nur im Arbeitsspeicher des Servers, unter einem gekürzten Einweg-Hash der Adresse, nie unter der Adresse selbst. Jeder Zählerstand wird innerhalb von zwei Minuten gelöscht und nie auf einen Datenträger geschrieben oder protokolliert. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse am Schutz des Formulars.' },
-          { p: 'Die Angabe deiner Adresse ist freiwillig. Ohne sie können wir dir zum Start nicht schreiben.' },
-          { p: 'Du kannst deine Einwilligung jederzeit per E-Mail an privacy@bleib.dev widerrufen. Wir löschen deinen Eintrag und bestätigen es per E-Mail. Der Widerruf berührt nicht die Rechtmäßigkeit der Verarbeitung bis dahin.' },
-        ],
-      },
       { h: 'Lokaler Speicher', blocks: [{ p: 'Wenn du zwischen hellem und dunklem Design wechselst, merkt sich dein Browser die Wahl im lokalen Speicher. Sie bleibt in deinem Browser und wird nie an uns gesendet. Du kannst sie in den Browsereinstellungen löschen.' }] },
       {
         h: 'Hosting',
-        blocks: [{ p: 'Diese Website und die Liste für frühen Zugang werden von der BunnyWay d.o.o., Dunajska cesta 165, Ljubljana, Slowenien (bunny.net), gehostet. Die Dateien der Website liegen in Frankfurt am Main, mit einer Kopie in Stockholm, und werden nur über Rechenzentren in der Europäischen Union ausgeliefert. Anmeldungen für frühen Zugang liegen nur in Frankfurt. Beim Aufruf einer Seite erhalten die Server von Bunny deine IP-Adresse und technische Angaben zur Anfrage, etwa die aufgerufene Adresse und Angaben zum Browser. Bunny benötigt diese Daten, um die Seite auszuliefern und die Website vor Angriffen zu schützen. In den Protokollen kürzt Bunny die IP-Adressen und löscht die Protokolle nach drei Tagen. Mit Bunny besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse am sicheren und funktionsfähigen Betrieb der Website.' },
+        blocks: [{ p: 'Diese Website wird von der BunnyWay d.o.o., Dunajska cesta 165, Ljubljana, Slowenien (bunny.net), gehostet. Die Dateien der Website liegen in Frankfurt am Main, mit einer Kopie in Stockholm, und werden nur über Rechenzentren in der Europäischen Union ausgeliefert. Beim Aufruf einer Seite erhalten die Server von Bunny deine IP-Adresse und technische Angaben zur Anfrage, etwa die aufgerufene Adresse und Angaben zum Browser. Bunny benötigt diese Daten, um die Seite auszuliefern und die Website vor Angriffen zu schützen. In den Protokollen kürzt Bunny die IP-Adressen und löscht die Protokolle nach drei Tagen. Mit Bunny besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse am sicheren und funktionsfähigen Betrieb der Website.' },
           { p: 'Die Nameserver für bleib.dev betreibt die Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA. Sie beantworten nur, welcher Server für bleib.dev zuständig ist. Die Seiten selbst laufen nie über Cloudflare. Bei diesen Abfragen sieht Cloudflare in der Regel die Adresse des DNS-Dienstes deines Internetanbieters, nicht deine eigene. Für die Übermittlung in die USA gilt das EU-US Data Privacy Framework, nach dem Cloudflare zertifiziert ist. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an einer zuverlässigen Domain.' }],
       },
       {
@@ -1209,7 +1165,7 @@ const de: Docs = {
         h: 'Deine Rechte',
         blocks: [{ p: 'Nach der DSGVO hast du das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20). Du kannst einer Verarbeitung auf Grundlage berechtigter Interessen widersprechen (Art. 21) und eine Einwilligung jederzeit widerrufen (Art. 7 Abs. 3). Du kannst dich bei einer Aufsichtsbehörde beschweren (Art. 77), zum Beispiel beim Bayerischen Landesamt für Datenschutzaufsicht, Promenade 18, 91522 Ansbach.' }],
       },
-      { h: 'Änderungen', blocks: [{ p: 'Wir passen diesen Hinweis an, wenn sich etwas ändert. Stand: 27. November 2026.' }] },
+      { h: 'Änderungen', blocks: [{ p: 'Wir passen diesen Hinweis an, wenn sich etwas ändert. Stand: 14. Dezember 2026.' }] },
     ],
   },
   appPrivacy: {
@@ -1294,9 +1250,9 @@ const de: Docs = {
   },
   terms: {
     title: 'Nutzungsbedingungen',
-    description: 'Bedingungen für die bleib-Website und die Browser-Erweiterung sowie für das Online-Wallet und das ChatGPT-Plugin, sobald es sie gibt.',
+    description: 'Bedingungen für die bleib-Website und die Browser-Erweiterung.',
     intro: [
-      'Diese Nutzungsbedingungen gelten für bleib.dev und die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen. Sie gelten auch für das geplante Online-Wallet unter my.bleib.dev und das geplante bleib-Plugin im ChatGPT-Verzeichnis. Für Tests dieser Dienste vor dem Start gelten sie ebenfalls.',
+      'Diese Nutzungsbedingungen gelten für bleib.dev und die kostenlose bleib-Browsererweiterung einschließlich ihrer Testversionen. Bedingungen für das Online-Wallet und die Apps in ChatGPT und Claude ergänzen wir, bevor es sie gibt.',
       releaseUpdated.de,
     ],
     sections: [
@@ -1307,16 +1263,6 @@ const de: Docs = {
       {
         h: 'bleib nutzen',
         blocks: [{ p: 'Die Browser-Erweiterung ist kostenlos und funktioniert ohne bleib-Konto. Du brauchst einen kompatiblen Browser auf deinem Computer. Die KI-Verbindungen hängen auch von den Websites ab, die du freigibst. Ändert ein Anbieter seine Website, kann die Verbindung ausfallen.' }],
-      },
-      {
-        h: 'Online-Wallet und ChatGPT-Plugin nutzen',
-        blocks: [
-          { p: 'Das Online-Wallet und das ChatGPT-Plugin sind noch nicht öffentlich verfügbar. Dieser Abschnitt gilt, sobald es sie gibt, und für alle, die sie vorher testen.' },
-          { p: 'Du meldest dich mit einem Passkey im Online-Wallet von bleib an. Das bleib-Plugin aus dem ChatGPT-Verzeichnis verbindet sich mit diesem Wallet. Es kann unterstützte Vorlieben fürs Schreiben und Essen verwenden, die du freigibst. Unter „Aktivität“ siehst du, was geteilt wurde. Unter „KIs“ kannst du die Verbindung trennen.' },
-          { p: 'Wenn ChatGPT das Plugin nutzt, erhält OpenAI die freigegebenen Vorlieben. Für diese Daten gelten die Bedingungen von OpenAI und deine Einstellungen in ChatGPT.' },
-          { refs: [{ name: 'Datenschutzhinweise für das Online-Wallet', href: 'https://my.bleib.dev/privacy', v: 'Was bleib speichert, wofür und wie du das Plugin trennst oder dein bleib-Konto löschst.' }] },
-          { p: 'Unter „Einstellungen“ kannst du ein verschlüsseltes Backup aus dem Online-Wallet exportieren. Bewahre dein Wiederherstellungspaket so auf, dass du es auch findest, wenn du keinen Zugriff mehr auf deinen Passkey oder deine Passphrase hast.' },
-        ],
       },
       {
         h: 'Deine Inhalte und KI-Dienste',
