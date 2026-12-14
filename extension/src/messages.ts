@@ -20,6 +20,7 @@ export type Reply = {
   pills?: SuggestedPill[];
   automatic?: boolean;
   automaticIndices?: number[];
+  modelWarmup?: number;
   // After the third Add of a category in this account: bleib may offer, once, to add that category by itself here.
   first?: boolean;
   undo?: string;

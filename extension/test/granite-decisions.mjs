@@ -78,9 +78,9 @@ async function setup(root, api) {
   return { wallet, store, site, credential };
 }
 
-async function decide({ wallet, store, site, credential }, request, language = 'en') {
+async function decide({ wallet, store, site, credential }, request, language = 'en', existingOffer) {
   const start = performance.now();
-  const offer = await wallet.quietBrowser({ action: 'quiet', credential, site, request, language, defaultAutomatic: true });
+  const offer = existingOffer ?? await wallet.quietBrowser({ action: 'quiet', credential, site, request, language, defaultAutomatic: true });
   assert.ok(['no_match', 'suggested'].includes(offer.state), offer.state);
   const actual = [];
   const asks = [];
@@ -107,6 +107,36 @@ async function decide({ wallet, store, site, credential }, request, language = '
     if (asks.length) await wallet.pickBrowser({ ...pick, mode: 'cancel', include: [] });
   }
   return { actual: actual.sort(), asks, ms: performance.now() - start };
+}
+
+async function coldRecheck(api, session) {
+  const { wallet, credential, site, store } = session;
+  const original = 'Which units should I use for these measurements?';
+  const ask = { action: 'quiet', credential, site, request: original, language: 'en', defaultAutomatic: true };
+  const receipts = store.receipts.size;
+  const warmup = api.modelWarmup();
+  assert.ok(warmup);
+  const fallback = await wallet.quietBrowser(ask);
+  assert.ok(!fallback.automaticIndices?.length);
+  assert.equal(api.modelReady(warmup), false);
+  const calls = [];
+  const request = async (action, fields) => {
+    calls.push(action);
+    assert.equal(fields.warmup, warmup);
+    if (action === 'model-ready') return { state: await api.waitForModel(warmup) ? 'ready' : 'changed' };
+    assert.equal(action, 'quiet-fill');
+    assert.ok(api.modelReady(warmup));
+    assert.equal(fields.request, original);
+    return wallet.quietBrowser(ask);
+  };
+  const rechecked = await api.recheckModelDraft({ ...fallback, modelWarmup: warmup }, original, 'en', request, () => true);
+  assert.deepEqual(calls, ['model-ready', 'quiet-fill']);
+  assert.ok(rechecked?.automaticIndices.length);
+  if (fallback.ticket) await wallet.pickBrowser({ action: 'pick', site, credential, ticket: fallback.ticket, mode: 'cancel', include: [] });
+  const result = await decide(session, original, 'en', rechecked);
+  assert.deepEqual(result.actual, ['units']);
+  assert.equal(store.receipts.size, receipts + 1);
+  console.log(JSON.stringify({ coldFallback: fallback.state, rechecked: result.actual, newReceipts: store.receipts.size - receipts }));
 }
 
 test('Granite matches synthetic drafts through the real wallet and commits every release', async () => {
@@ -207,7 +237,8 @@ test('Granite matches synthetic drafts through the real wallet and commits every
     api.enable(true);
     const attempts = api.attempts();
     for (let attempt = 1; attempt <= 2; attempt++) {
-      api.warmModels();
+      const model = api.modelWarmup();
+      assert.equal(await api.waitForModel(model), false);
       await api.wait(() => api.attempts() === attempts + attempt && !api.open());
     }
     api.warmModels();
@@ -216,8 +247,8 @@ test('Granite matches synthetic drafts through the real wallet and commits every
     api.enable(false);
     api.simulate('normal');
     api.enable(true);
-    api.warmModels();
-    await api.wait(() => api.events.filter(item => item.ready).length === 2);
+    await coldRecheck(api, session);
+    assert.equal(api.events.filter(item => item.ready).length, 2);
     const pending = api.deviceScores('What can I eat?', 'request');
     assert.ok(pending);
     api.closeModels();

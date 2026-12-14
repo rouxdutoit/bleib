@@ -14,6 +14,28 @@ let lifecycle = Promise.resolve();
 let request = 0;
 let pending: { id: number; resolve: (value?: SlotScore[]) => void } | undefined;
 
+const waiting = new Set<(ready: boolean) => void>();
+
+function finishWarmup(available: boolean) {
+  for (const resolve of waiting) resolve(available);
+  waiting.clear();
+}
+
+export function modelWarmup() {
+  warmModels();
+  return wanted && !ready ? generation : undefined;
+}
+
+export function modelReady(session: unknown) {
+  return ready && session === generation;
+}
+
+export async function waitForModel(session: unknown) {
+  if (!wanted || session !== generation) return false;
+  if (ready) return true;
+  return new Promise<boolean>(resolve => waiting.add(resolve));
+}
+
 export function modelsActive() { return wanted; }
 
 async function hasHost() {
@@ -31,7 +53,7 @@ export function warmModels() {
   lifecycle = lifecycle.then(async () => {
     const enabled = await smarterSuggestions();
     if (session !== generation) return;
-    if (!enabled) { wanted = false; return; }
+    if (!enabled) { wanted = false; finishWarmup(false); return; }
     // A previous service worker may have gone away without closing its host.
     if (await hasHost()) await chrome.offscreen.closeDocument();
     if (session !== generation) return;
@@ -56,6 +78,7 @@ export function closeModels() {
   clearTimeout(connectionTimer);
   generation++;
   wanted = ready = false;
+  finishWarmup(false);
   pending?.resolve();
   host?.disconnect();
   host = undefined;
@@ -87,8 +110,10 @@ if (GRANITE_ENABLED && typeof window === 'undefined') {
     port.onMessage.addListener((message: ModelReply | { alive: true }) => {
       if (host !== port || 'alive' in message) return;
       if ('ready' in message) {
-        if (message.ready === true) ready = true;
-        else {
+        if (message.ready === true) {
+          ready = true;
+          finishWarmup(true);
+        } else {
           // A device that failed the memory or startup budget stays on rules. Idle is retryable.
           unavailable = !ready;
           closeModels();

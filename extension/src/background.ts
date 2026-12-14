@@ -1,5 +1,5 @@
 import '../../wallet/src/zod-jitless';
-import { warmModels } from './model-client';
+import { modelReady, modelWarmup, waitForModel, warmModels } from './model-client';
 import { watchModelTabs } from './model-tabs';
 import { modelPreference } from './model-messages';
 import { erasePending, erasePendingKey } from './erase-state';
@@ -136,7 +136,10 @@ async function walletRequest(request: Record<string, unknown>, target: Pick<Targ
   const requestScope = typeof request.requestScope === 'string' ? sha256(generation + request.requestScope) : undefined;
   const parsed = browserCommand.safeParse({ ...request, ...(requestScope && { requestScope }), site: target.site, credential });
   if (!parsed.success || !('site' in parsed.data)) return reply('invalid');
-  return runBrowserCore(wallet, parsed.data);
+  const warmup = GRANITE_ENABLED && request.action === 'quiet' && request.defaultAutomatic &&
+    !request.confirmedOnly && request.offer ? modelWarmup() : undefined;
+  const answer = await runBrowserCore(wallet, parsed.data);
+  return warmup === undefined ? answer : { ...answer, modelWarmup: warmup };
 }
 
 async function walletSearch(query: string, target: Target): Promise<Reply> {
@@ -542,7 +545,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await dismissRestoredDraft(target, draft, kinds as string[]);
       return reply('updated');
     }
+    case 'model-ready':
+      if (!GRANITE_ENABLED || !vault.activeNow()) return reply('changed');
+      return outsideQueue(async () => reply(await waitForModel(message.warmup) ? 'ready' : 'changed'));
     case 'quiet-fill': {
+      if (message.warmup !== undefined && !modelReady(message.warmup)) return reply('changed');
       if (typeof message.request !== 'string') return reply('changed');
       const preferences = await loadAskPreferences();
       if (quietOnSite(preferences, site)) return reply('quiet');

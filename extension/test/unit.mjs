@@ -3267,3 +3267,38 @@ test('the offscreen worker survives a presentation pause and expires five minute
   t.mock.timers.tick(60_000);
   assert.equal(messages.length, count);
 });
+
+test('a Granite recheck skips an added line or Private ask and never replays a sent or cleared draft', async () => {
+  const { recheckModelDraft } = await ts('model-draft');
+  const draft = 'Which units should I use for these measurements?';
+  const fallback = { state: 'no_match', modelWarmup: 17 };
+  const automatic = { state: 'suggested', ticket: 'new', pills: [{ index: 0 }], automaticIndices: [0] };
+  const never = () => assert.fail('this draft cannot wait for Granite');
+  await recheckModelDraft({ ...fallback, ...automatic }, draft, 'en', never, () => true);
+  await recheckModelDraft({ ...fallback, state: 'suggested', pills: [{ privateDetail: true }] }, draft, 'en', never, () => true);
+  await recheckModelDraft({ state: 'no_match' }, draft, 'en', never, () => true);
+  for (const change of ['sent', 'cleared', 'retyped', 'locked', 'unchanged', 'changed during scoring']) {
+    let version = 1;
+    let text = draft;
+    const calls = [];
+    const result = await recheckModelDraft(fallback, draft, 'en', async (action, data) => {
+      calls.push(action);
+      if (action === 'model-ready') {
+        assert.deepEqual(data, { warmup: 17 });
+        if (change === 'cleared') text = '';
+        if (change === 'sent' || change === 'retyped') version++;
+        return { state: change === 'locked' ? 'changed' : 'ready' };
+      }
+      if (action === 'quiet-fill') {
+        assert.deepEqual(data, { request: draft, language: 'en', warmup: 17 });
+        if (change === 'changed during scoring') version++;
+        return automatic;
+      }
+      assert.deepEqual(data, { ticket: 'new', mode: 'cancel', include: [] });
+      return { state: 'cancelled' };
+    }, () => version === 1 && text === draft);
+    assert.deepEqual(calls, change === 'unchanged' ? ['model-ready', 'quiet-fill'] :
+      change === 'changed during scoring' ? ['model-ready', 'quiet-fill', 'quiet-choice'] : ['model-ready'], change);
+    assert.equal(result, change === 'unchanged' ? automatic : undefined);
+  }
+});

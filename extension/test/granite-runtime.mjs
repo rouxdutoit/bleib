@@ -89,7 +89,7 @@ export async function runtime() {
     },
   };
   const { operating } = JSON.parse(await readFile(new URL('picker/granite/operating.json', root)));
-  const result = await build({ stdin: { contents: "export * from './src/model-tabs'; export * from './src/browser-picker'; export * from './src/model-client';", resolveDir: process.cwd() },
+  const result = await build({ stdin: { contents: "export * from './src/model-draft'; export * from './src/model-tabs'; export * from './src/browser-picker'; export * from './src/model-client';", resolveDir: process.cwd() },
     define: { FIXTURE_ORIGIN: '""', FIXTURE_COPY_ONLY_IMPORT: '""', GRANITE_ENABLED: 'true', GRANITE_FLOORS: JSON.stringify(operating.floors) },
     bundle: true, format: 'esm', write: false });
   const api = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'));
