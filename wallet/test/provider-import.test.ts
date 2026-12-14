@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -178,7 +178,9 @@ it('adds every new memory from a large backup in one merge, and none twice', asy
     for (let index = 0; index < 250; index++) {
       const row = { id: randomUUID(), version: 1, title: `Fixture ${index}`, kind: 'preferences' as const, sensitive: false };
       const markdown = formatMemory(`Synthetic fixture memory ${index}.`, {}, { ...row, created: '2026-10-01', updated: '2026-10-01' });
-      entries.push({ entry: row, markdown });
+      const file = `${row.id}.1.${randomUUID()}.md.age`;
+      const digest = createHash('sha256').update(markdown).digest('hex');
+      entries.push({ entry: { ...row, file, digest }, markdown });
     }
     const backup: BackupContents = { entries, privateKinds: [], receipts: [], rules: [], proposals: [] };
     const plan = await planBackupMerge(store, backup);
