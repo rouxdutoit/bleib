@@ -529,7 +529,7 @@ const en: Docs = {
     description: 'bleib is free and open source.',
     intro: ['bleib is free and open source.'],
     sections: [
-      { h: 'What’s free', blocks: [{ p: 'The browser extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: 'Sync between your computers will be free too when it arrives, with no limit on devices.' }, { p: releaseUpdated.en }] },
+      { h: 'What’s free', blocks: [{ p: 'The browser extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: 'Sync between your computers will be free too when it arrives, with no limit on devices.' }, { p: 'In practice, one bleib can sync up to 100 devices at the same time. When you remove an old device, its place is free again.' }, { p: releaseUpdated.en }] },
     ],
   },
   privacy: {
@@ -1128,7 +1128,7 @@ const de: Docs = {
     description: 'bleib ist kostenlos und quelloffen.',
     intro: ['bleib ist kostenlos und quelloffen.'],
     sections: [
-      { h: 'Was kostenlos ist', blocks: [{ p: 'Die Browser-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: 'Auch der Abgleich zwischen deinen Computern wird kostenlos, wenn er kommt, für beliebig viele Geräte.' }, { p: releaseUpdated.de }] },
+      { h: 'Was kostenlos ist', blocks: [{ p: 'Die Browser-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: 'Auch der Abgleich zwischen deinen Computern wird kostenlos, wenn er kommt, für beliebig viele Geräte.' }, { p: 'Genau genommen gleicht ein bleib bis zu 100 Geräte gleichzeitig ab. Entfernst du ein altes Gerät, wird sein Platz wieder frei.' }, { p: releaseUpdated.de }] },
     ],
   },
   privacy: {
