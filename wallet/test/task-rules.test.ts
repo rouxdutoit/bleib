@@ -269,6 +269,9 @@ it('matches flight and measurement preferences without accepting a free-text suf
   for (const text of ['How far is the trail?', 'Wie weit ist es?', 'Convert 12 miles', 'What does it weigh?']) {
     expect(taskNeeds(text, 'en').map(item => item.slot)).toEqual(['format.units']);
   }
+  for (const text of ['How far back do written records go?', 'Convert 12 to binary', 'Rechne 42 mal 5']) {
+    expect(taskNeeds(text, 'en').map(item => item.slot)).not.toContain('format.units');
+  }
   expect(taskNeeds('Plan a day trip from where I live', 'en').map(item => item.slot)).toContain('location.home');
 });
 
@@ -282,4 +285,11 @@ it('respects explicit units and meals for other people even with high model scor
       { scores: [{ slot, score: 1 }], floors: [0.82, 0.94] });
     expect(projection.entries).toEqual([]);
   }
+});
+
+it('does not interpret the German verb for planning as an airplane', async () => {
+  const store = memoryStore([['I prefer aisle seats on planes.', 'preferences']]);
+  const { projection } = await suggestBrowser(store, { question: 'Plane eine Reise nach Wien', purpose: '', kinds: [...kinds] }, Date.now(),
+    { scores: [{ slot: 'travel.seat', score: 1 }], floors: [0.82, 0.94] });
+  expect(projection.entries).toEqual([]);
 });

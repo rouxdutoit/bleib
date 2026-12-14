@@ -29,7 +29,7 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
   return picked.slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
 }
 
-const flight = /\b(?:flights?|fligths?|fly|flying|planes?|airline|fl[uü]g\p{L}*|flieg\p{L}*)\b/iu;
+const flight = /\b(?:flights?|fligths?|fly|flying|planes|(?:a|the|by|on) plane|plane (?:travel|tickets?|seats?)|airline|fl[uü]g\p{L}*|flieg\p{L}*)\b/iu;
 const flightOnly = /(?: on (?:flights|planes)| when i fly)[.!]?$/iu;
 
 // Explicit constraints take precedence over a category match. A specified output unit

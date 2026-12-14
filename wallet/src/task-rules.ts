@@ -237,8 +237,8 @@ const families = [
   }, {
     label: { en: 'Measurements', de: 'Maßeinheiten' },
     intent: {
-      en: /\b(?:how far|distance|km|kilomet(?:er|re)s?|miles?|weighs?|temperature|convert \d+)\b/u,
-      de: /\b(?:wie weit|entfernung|distanz|kilometer|meilen|wie (?:schwer|viel wiegt)|temperatur|rechne \d+)\b/u,
+      en: /\b(?:how far (?:is|are|can|will|do|does|did|would|should)|distance|km|kilomet(?:er|re)s?|miles?|weighs?|temperature)\b/u,
+      de: /\b(?:wie weit|entfernung|distanz|kilometer|meilen|wie (?:schwer|viel wiegt)|temperatur)\b/u,
     },
     slots: ['format.units'],
   }, {
