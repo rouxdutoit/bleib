@@ -29,6 +29,23 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
   return picked.slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
 }
 
+const flight = /\b(?:flights?|fligths?|fly|flying|planes?|airline|fl[uü]g\p{L}*|flieg\p{L}*)\b/iu;
+const flightOnly = /(?: on (?:flights|planes)| when i fly)[.!]?$/iu;
+
+// Explicit constraints take precedence over a category match. A specified output unit
+// needs no preference, and a meal for somebody else doesn't need the owner's diet.
+function irrelevantSlots(question: string) {
+  const skip = new Set<string>();
+  if (/\b(?:in|to|into) (?:degrees? |grad )?(?:celsius|fahrenheit|km|mi|miles?|kilomet(?:er|re)s?|grams?|gramm|pounds?|kg|lbs?|meilen|metric|imperial)\b/iu.test(question)) {
+    skip.add('format.units');
+  }
+  if (/\b(?:for (?:my|our) (?:neighbou?rs?|friends?|co-?workers?|colleagues?|guests?|clients?)|für (?:meine|unsere)\p{L}* (?:nachbar|freund|kolleg|gast|gäste|kund)\p{L}*)\b/iu.test(question) &&
+      !/\b(?:and me|and (?:myself|us)|including me|und (?:mich|uns)|auch für mich)\b/iu.test(question)) {
+    skip.add('food.diet');
+  }
+  return skip;
+}
+
 type Candidate = { entry: Entry; body: string; hints?: string[] };
 export const alwaysAddLimit = 4;
 // The ask shows at most three details: what the task needs most, never a list to read.
@@ -62,6 +79,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const available = new Map<Slot, Candidate[]>();
   // Every memory this AI may see, slot or not, for the lexical tier.
   const pool: Candidate[] = [];
+  const outOfScope = irrelevantSlots(question);
   for (const entry of store.entries.values()) {
     if (keptFromAIs(entry) || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const scope = usePins && pins.length < alwaysAddLimit ? pinFor(entry) : undefined;
@@ -78,9 +96,8 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
     const note = await activeMemoryNote(store, entry, now);
     const body = note?.body.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
-    // A seat explicitly limited to flights doesn't belong on a generic trip or a train.
-    if (entry.slot === 'travel.seat' && /(?: on (?:flights|planes)| when i fly)[.!]?$/iu.test(body) &&
-        !/\b(?:flights?|fligths?|fly|flying|planes?|airline|fl[uü]g\p{L}*|flieg\p{L}*)\b/iu.test(question)) continue;
+    if (outOfScope.has(entry.slot ?? '') ||
+        entry.slot === 'travel.seat' && !flight.test(question) && flightOnly.test(body)) continue;
     const hints = importMetadata(note?.imported.details, now)?.hints;
     pool.push({ entry, body, hints });
     if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot)) continue;

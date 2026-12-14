@@ -271,3 +271,15 @@ it('matches flight and measurement preferences without accepting a free-text suf
   }
   expect(taskNeeds('Plan a day trip from where I live', 'en').map(item => item.slot)).toContain('location.home');
 });
+
+it('respects explicit units and meals for other people even with high model scores', async () => {
+  const store = memoryStore([['I use metric units.', 'preferences'], ['I am vegetarian.', 'preferences']]);
+  for (const [question, slot] of [
+    ['Convert 20 km to miles', 'format.units'], ['Rechne 32 Grad Fahrenheit in Celsius um', 'format.units'],
+    ['Plan dinner for my colleagues', 'food.diet'], ['Plane ein Abendessen für meine Freunde', 'food.diet'],
+  ] as const) {
+    const { projection } = await suggestBrowser(store, { question, purpose: '', kinds: [...kinds] }, Date.now(),
+      { scores: [{ slot, score: 1 }], floors: [0.82, 0.94] });
+    expect(projection.entries).toEqual([]);
+  }
+});
