@@ -195,6 +195,17 @@ test('Granite matches synthetic drafts through the real wallet and commits every
       assert.equal(api.attempts(), prior + 1);
       api.enable(false);
     }
+    api.simulate('disconnected');
+    api.enable(true);
+    const attempts = api.attempts();
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      api.warmModels();
+      await api.wait(() => api.attempts() === attempts + attempt && !api.open());
+    }
+    api.warmModels();
+    await delay(50);
+    assert.equal(api.attempts(), attempts + 2);
+    api.enable(false);
     api.simulate('normal');
     api.enable(true);
     api.warmModels();

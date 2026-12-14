@@ -8,6 +8,8 @@ let ready = false;
 let wanted = false;
 let unavailable = false;
 let generation = 0;
+let connectionTimer: ReturnType<typeof setTimeout> | undefined;
+let missedConnection = false;
 let lifecycle = Promise.resolve();
 let request = 0;
 let pending: { id: number; resolve: (value?: SlotScore[]) => void } | undefined;
@@ -35,11 +37,21 @@ export function warmModels() {
       url: documentPath, reasons: [chrome.offscreen.Reason.WORKERS],
       justification: 'Match drafts to memories on this device while a chat is open.',
     });
+    // The host connects synchronously on script load, before any model work. A lost
+    // handshake gets one fresh document on the next trigger, never a retry loop.
+    if (session !== generation || host) return;
+    connectionTimer = setTimeout(() => {
+      if (session !== generation || host) return;
+      unavailable = missedConnection;
+      missedConnection = true;
+      closeModels();
+    }, 2_000);
   }).catch(() => { if (session === generation) closeModels(); });
 }
 
 export function closeModels() {
   if (!GRANITE_ENABLED || !chrome.offscreen) return;
+  clearTimeout(connectionTimer);
   generation++;
   wanted = ready = false;
   pending?.resolve();
@@ -53,7 +65,7 @@ export function closeModels() {
 if (GRANITE_ENABLED && typeof window === 'undefined') {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[modelPreference]) return;
-    unavailable = false;
+    unavailable = missedConnection = false;
     if (changes[modelPreference].newValue === false) closeModels();
   });
   chrome.runtime.onConnect.addListener(port => {
@@ -64,6 +76,8 @@ if (GRANITE_ENABLED && typeof window === 'undefined') {
       port.disconnect();
       return;
     }
+    clearTimeout(connectionTimer);
+    missedConnection = false;
     host = port;
     port.onDisconnect.addListener(() => {
       if (host === port) closeModels();

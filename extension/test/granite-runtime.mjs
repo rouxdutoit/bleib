@@ -62,6 +62,7 @@ export async function runtime() {
         assert.equal(open, false);
         open = true;
         modeCalls++;
+        if (mode === 'disconnected') return;
         await import(url('model-host.js') + '?' + ++created);
       },
       async closeDocument() { open = false; },
