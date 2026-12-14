@@ -1164,14 +1164,23 @@ export class WalletCore {
       ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
-  // Only observed sends spend the budget. An abandoned draft keeps its receipt without using a slot.
+  // Count a release once if at least one of its automatic details survived to Send.
+  private sentAutomatic(store: Store, receipt: Receipt) {
+    const id = receipt.receipt_id;
+    if (receipt.browser_write && !store.sentBrowserReceipts.has(id)) return false;
+    const kept = store.sentBrowserReceipts.get(id);
+    const removed = store.removedBrowserReceipts.get(id);
+    return receipt.entries.some((_, index) => (!kept || kept.includes(index)) && !removed?.includes(index) &&
+      (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
+        receipt.decisions?.[index]?.mode === 'automatic'));
+  }
+
+  // A confirmed send resets its account checkpoint. The site brake spans sends and accounts.
   private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoints: ReadonlySet<string>) {
     for (const receipt of Array.from(store.receipts.values()).reverse()) {
       const expires = Date.parse(receipt.time) + tenMinutes;
       if (checkpoints.has(receipt.hash) || expires <= now) break;
-      if (receipt.browser_write && !store.sentBrowserReceipts.has(receipt.receipt_id)) continue;
-      if (matches(receipt) && (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
-          receipt.decisions?.some(decision => decision.mode === 'automatic')) && --limit === 0) return expires;
+      if (matches(receipt) && this.sentAutomatic(store, receipt) && --limit === 0) return expires;
     }
     return 0;
   }
@@ -2823,9 +2832,16 @@ export class WalletCore {
       const receipt = store?.receipts.get(id);
       if (!store || !receipt?.browser_write || !store.insertedBrowserReceipts.has(id) || store.sentBrowserReceipts.has(id) ||
           kept && !validKept(kept, receipt.entries.length) || !this.live() || !current()) return false;
-      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }] });
+      const agent = store.agents.get(receipt.agent_id);
+      const completed = agent && !agent.revoked && agent.destination.value === receipt.destination && this.browserSendCheckpoint(store, agent);
+      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }], ...(completed ? { agents: [completed] } : {}) });
       return true;
     });
+  }
+
+  private browserSendCheckpoint(store: Store, agent: Agent) {
+    if (agent.browserRecipientUnknown || !store.lastReceipt || agent.browserSendCheckpoint === store.lastReceipt) return;
+    return { ...agent, browserSendCheckpoint: store.lastReceipt };
   }
 
   acknowledgeBrowserRemoval(id: string, indices: number[], learn: boolean, current: () => boolean) {

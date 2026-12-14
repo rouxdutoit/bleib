@@ -409,7 +409,7 @@ it('does not re-create a revoked automatic grant in default mode', async () => {
   expect((await wallet.grants()).grants.some(item => item.id === grant)).toBe(false);
 });
 
-it('limits sent automatic additions within ten minutes per account and site', async () => {
+it('resets the account after each send and caps ten kept automatic sends per site in ten minutes', async () => {
   const credential = await session(account);
   const suggestDefault = (which = credential) => wallet.quietBrowser({
     action: 'quiet', credential: which, site: 'claude', request: draft, language: 'en', defaultAutomatic: true,
@@ -433,19 +433,28 @@ it('limits sent automatic additions within ten minutes per account and site', as
   const first = await choose(await suggestDefault());
   if (first.state !== 'released') throw new Error(first.state);
   const firstReceipt = first.receipt_id;
-  for (let index = 0; index < 12; index++) {
-    const result = await choose(await suggestDefault());
+  for (let index = 0; index < 16; index++) {
+    const offer = await suggestDefault();
+    expect(offer).toMatchObject({ automaticIndices: [0] });
+    const result = await choose(offer);
     if (result.state !== 'released') throw new Error(result.state);
     await wallet.acknowledgeBrowserWrite(result.receipt_id, () => true);
-    if (index % 2) expect(await wallet.acknowledgeBrowserRemoval(result.receipt_id, [0], false, () => true)).toBe(true);
+    if (index % 2) {
+      expect(await wallet.acknowledgeBrowserRemoval(result.receipt_id, [0], false, () => true)).toBe(true);
+      // A late send acknowledgment cannot turn a removed detail into a kept one.
+      expect(await wallet.acknowledgeBrowserSend(result.receipt_id, undefined, () => true)).toBe(true);
+    }
   }
-  for (let index = 0; index < 5; index++) await send();
+  for (let index = 0; index < 8; index++) await send();
+  const other = await session(otherWorkspace);
+  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [0] });
+  await send(other);
+  await send();
   await expect(choose(beforeCap)).resolves.toEqual({ state: 'ask_required' });
   const manual = await suggestDefault();
   expect(manual).toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ index: 0 }] });
   await expect(choose(manual, 'once')).resolves.toMatchObject({ state: 'released' });
-  const other = await session(otherWorkspace);
-  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [0] });
+  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [] });
   await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(false);
   await wallet.acknowledgeBrowserWrite(firstReceipt, () => true);
   await wallet.lock();
@@ -455,14 +464,14 @@ it('limits sent automatic additions within ten minutes per account and site', as
   expect(await suggestDefault()).toMatchObject({ automaticIndices: [] });
   await wallet.resumeBrowserAutomatic();
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
-  for (let index = 0; index < 4; index++) await send(other);
+  for (let index = 0; index < 10; index++) await send(other);
   const rotated = await session('c'.repeat(32));
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
   await expect(wallet.browserAutomaticPause()).resolves.toBe(now + 600_000);
   await wallet.resumeBrowserAutomatic();
   await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
-  for (let index = 0; index < 5; index++) await send(rotated);
+  for (let index = 0; index < 10; index++) await send(rotated);
   now += 599_999;
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [] });
   now += 1;

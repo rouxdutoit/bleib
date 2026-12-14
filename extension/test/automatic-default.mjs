@@ -265,8 +265,8 @@ async function capAndResume(s, locale) {
       assert.equal((await readReceipt(s, added.receipt_id)).insertion, 'unsent', index ? 'distant control' : 'transparent overlay');
     } finally { await page.close(); }
   }
-  // Neither the rejected controls nor the abandoned drafts above spend any of the five sends.
-  for (let index = 0; index < 5; index++) {
+  // A send resets the account checkpoint. Only ten kept sends exhaust the site budget.
+  for (let index = 0; index < 10; index++) {
     const { page, added } = await addedDraft(s, locale);
     try { await sendAndCheck(s, page, added); }
     finally { await page.close(); }
