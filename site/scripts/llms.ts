@@ -17,7 +17,7 @@ function availability(lang: Lang, site: URL) {
   const npm = link('@bleib/wallet', INSTALL.walletCli.url, site);
   const timeline = link(lang === 'de' ? 'Entwicklungsfahrplan' : 'Development timeline', routes.developers[lang] + '#roadmap', site);
   const status = lang === 'de'
-    ? `Die Browser-Erweiterung von bleib gibt es kostenlos im Chrome Web Store, bei Firefox Add-ons und bei Microsoft Edge Add-ons. Das Befehlszeilenprogramm ${npm} ist eine Vorschau auf npm. Es verbindet KI-Apps auf deinem Rechner mit der Browser-Erweiterung. Als Nächstes kommt der verschlüsselte Abgleich zwischen deinen Computern. Mehr im ${timeline}.`
+    ? `Die Browser-Erweiterung von bleib gibt es kostenlos im Chrome Web Store, bei Firefox Add-ons und bei Microsoft Edge Add-ons. Das Befehlszeilenprogramm ${npm} gibt es als Vorschau auf npm. Es verbindet KI-Apps auf deinem Rechner mit der Browser-Erweiterung. Als Nächstes kommt der verschlüsselte Abgleich zwischen deinen Computern. Mehr im ${timeline}.`
     : `The bleib browser extension is free on the Chrome Web Store, Firefox Add-ons and Microsoft Edge Add-ons. The ${npm} command-line tool is a preview on npm. It connects AI apps on your computer to the browser extension. Encrypted sync between your computers comes next. See the ${timeline}.`;
   return `${status} ${releaseUpdated[lang]}`;
 }

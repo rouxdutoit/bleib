@@ -46,14 +46,14 @@ const encryption = de ? {
 const permissions = de ? {
   categories: 'Bei diesen Kategorien immer fragen',
   rows: [
-    { symbol: 'person', title: 'Persönliche Angaben', text: 'Gesundheit, Geld, Überzeugungen, Namen von Angehörigen, Straßenadresse' },
+    { symbol: 'person', title: 'Persönliche Angaben', text: 'Gesundheit, Geld, Überzeugungen, Namen naher Menschen, Straßenadresse' },
     { symbol: 'badge', title: 'Identität und Zugang', text: 'Kontakte, Ausweis, Anmeldung' },
     { symbol: 'lock', title: 'Andere private Angaben', text: 'Als privat markiert oder unklar' },
   ] as Row[],
 } : {
   categories: 'Always ask for these categories',
   rows: [
-    { symbol: 'person', title: 'Personal information', text: 'Health, money, beliefs, family names, street address' },
+    { symbol: 'person', title: 'Personal information', text: 'Health, money, beliefs, names of people close to you, street address' },
     { symbol: 'badge', title: 'Identity and access', text: 'Contacts, ID, sign-in' },
     { symbol: 'lock', title: 'Other private details', text: 'Marked private or uncertain' },
   ] as Row[],

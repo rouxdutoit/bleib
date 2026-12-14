@@ -324,7 +324,7 @@ const en: Docs = {
         h: 'Your choices',
         blocks: [
           { p: 'bleib can add your preferred reply style and length, food preferences, and the city where you live or work. It can add simple family facts without names, including family members’ ages and cities and your marital status. It can also add travel preferences, work tools, when you’re free each week, courses and loyalty memberships without membership numbers.' },
-          { p: 'Turn on “Ask before adding everyday details” in Settings → Suggestions, and bleib shows you each detail first. Your tap on Add puts it in this draft.' },
+          { p: 'Turn on “Ask before adding everyday details” in Settings → Suggestions, and bleib shows you each detail first. Tap Add to put it in your draft.' },
           { p: 'The AI site can read a detail as soon as it enters the draft, before you press Send. Tap the bleib icon by the message box to see what was added and remove individual details. The site may already have read a detail you remove.' },
           { p: 'If you remove the same automatically added detail twice on the same AI, bleib stops adding it there. You can allow it again in Settings → Suggestions.' },
         ],
@@ -529,7 +529,7 @@ const en: Docs = {
     description: 'bleib is free and open source.',
     intro: ['bleib is free and open source.'],
     sections: [
-      { h: 'What’s free', blocks: [{ p: 'The browser extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: 'Sync between your computers will be free too when it arrives, with no limit on devices.' }, { p: 'In practice, one bleib can sync up to 100 devices at the same time. When you remove an old device, its place is free again.' }, { p: releaseUpdated.en }] },
+      { h: 'What’s free', blocks: [{ p: 'The browser extension and the command-line tool are free. See [Works with](/works-with/) for browser support and setup.' }, { p: 'Sync between your computers will be free too when it arrives, with no limit on devices.' }, { p: 'In practice, one bleib will sync up to 100 devices at the same time. When you remove an old device, its place is free again.' }, { p: releaseUpdated.en }] },
     ],
   },
   privacy: {
@@ -901,7 +901,7 @@ const de: Docs = {
         h: 'Jetzt verfügbar und als Nächstes',
         blocks: [
           { rows: AVAILABILITY.de },
-          { p: 'Bis der Abgleich kommt, liegt dein bleib in einem Browser. Um es umzuziehen, speichere deine verschlüsselte Sicherung und dein Wiederherstellungspaket und stelle beides im anderen Browser wieder her.' },
+          { p: 'Bis der Abgleich kommt, liegt dein bleib in einem Browser. Um es in einen anderen Browser mitzunehmen, speichere deine verschlüsselte Sicherung und dein Wiederherstellungspaket und stelle beides im anderen Browser wieder her.' },
         ],
       },
       {
@@ -976,7 +976,7 @@ const de: Docs = {
     sections: [
       {
         h: 'KI verbinden',
-        blocks: [{ p: 'KI-Apps auf deinem Rechner verbinden sich über das Model Context Protocol (MCP) mit deinem bleib im Browser. Das [Befehlszeilenprogramm von bleib](/de/entwickler/#cli) richtet das ein. Es ist eine Vorschau auf npm und braucht die Browser-Erweiterung.' }],
+        blocks: [{ p: 'KI-Apps auf deinem Rechner verbinden sich über das Model Context Protocol (MCP) mit deinem bleib im Browser. Das [Befehlszeilenprogramm von bleib](/de/entwickler/#cli) richtet das ein. Es steht als Vorschau auf npm bereit und braucht die Browser-Erweiterung.' }],
       },
       {
         h: 'Dein Gedächtnis speichern',
@@ -1128,7 +1128,7 @@ const de: Docs = {
     description: 'bleib ist kostenlos und quelloffen.',
     intro: ['bleib ist kostenlos und quelloffen.'],
     sections: [
-      { h: 'Was kostenlos ist', blocks: [{ p: 'Die Browser-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: 'Auch der Abgleich zwischen deinen Computern wird kostenlos, wenn er kommt, für beliebig viele Geräte.' }, { p: 'Genau genommen gleicht ein bleib bis zu 100 Geräte gleichzeitig ab. Entfernst du ein altes Gerät, wird sein Platz wieder frei.' }, { p: releaseUpdated.de }] },
+      { h: 'Was kostenlos ist', blocks: [{ p: 'Die Browser-Erweiterung und das Befehlszeilenprogramm sind kostenlos. Unter [Kompatibilität](/de/kompatibilitaet/) findest du Infos zu Browsern und zur Einrichtung.' }, { p: 'Auch der Abgleich zwischen deinen Computern wird kostenlos, wenn er kommt. Eine Grenze für Geräte gibt es nicht.' }, { p: 'Genau genommen wird ein bleib bis zu 100 Geräte gleichzeitig abgleichen. Entfernst du ein altes Gerät, wird sein Platz wieder frei.' }, { p: releaseUpdated.de }] },
     ],
   },
   privacy: {
