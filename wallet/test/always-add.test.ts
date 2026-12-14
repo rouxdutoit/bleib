@@ -496,3 +496,20 @@ it('uses only high Granite scores for an eligible automatic addition and recheck
     expect(await wallet.quietBrowser(ask)).toMatchObject({ automaticIndices: [] });
   } finally { delete model.suggestions; }
 });
+
+it('requires a fresh Private ask even at the maximum Granite score', async () => {
+  const credential = await session(account);
+  const seat = (await wallet.entries())[0]!;
+  await wallet.edit(seat.id, seat.version, { kind: 'preferences', title: 'I prefer aisle seats',
+    body: 'I prefer aisle seats', sensitive: true, ownerOnly: false });
+  model.suggestions = async () => ({ scores: [{ slot: 'travel.seat', score: 1 }], floors: [0.82, 0.94] });
+  try {
+    const offer = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude',
+      request: 'Which plane seat would suit me?', language: 'en', defaultAutomatic: true });
+    expect(offer).toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ privateDetail: true }] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    expect(await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: offer.ticket,
+      include: [0], mode: 'automatic' })).not.toMatchObject({ state: 'released' });
+    expect(await wallet.activityReceipts(undefined, () => true)).toEqual([]);
+  } finally { delete model.suggestions; }
+});
