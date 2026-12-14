@@ -83,7 +83,7 @@ export async function modelEvent(page, kind, after = 0) {
     'Model never reported ' + kind);
 }
 
-async function pss(protocol) {
+async function processMemory(protocol) {
   const { processInfo } = await protocol.send('SystemInfo.getProcessInfo');
   const samples = await Promise.all(processInfo.map(async ({ id }) => {
     const stats = await readFile(`/proc/${id}/smaps_rollup`, 'utf8').catch(error => {
@@ -93,7 +93,11 @@ async function pss(protocol) {
     return Number(/^Pss:\s+(\d+)/mu.exec(stats)?.[1] ?? 0);
   }));
   assert.ok(samples.some(value => value > 0));
-  return samples.reduce((total, value) => total + value, 0) / 1024;
+  return new Map(processInfo.map(({ id }, index) => [id, samples[index] / 1024]));
+}
+
+async function pss(protocol) {
+  return [...(await processMemory(protocol)).values()].reduce((total, mib) => total + mib, 0);
 }
 
 export async function measureWarmup(browser, page, activate) {
@@ -119,4 +123,55 @@ export async function measureWarmup(browser, page, activate) {
     const addedPeakPssMiB = peakPssMiB === null ? null : peakPssMiB - before.sort((a, b) => a - b)[1];
     return { warmMilliseconds, peakPssMiB, addedPeakPssMiB, readyAt: ready.at, samples: samples.length };
   } finally { running = false; await sampling; }
+}
+
+// Chrome may share the offscreen renderer with other extension contexts. Identify
+// the worker's process in the startup trace and report both its PSS and its growth.
+export async function workerMemory(protocol, coldAdd) {
+  if (process.platform !== 'linux') return { cold: await coldAdd() };
+  const baseline = await processMemory(protocol);
+  const samples = [];
+  let workerPid;
+  let running = true;
+  function collect({ value }) {
+    for (const { name, args, pid } of value) {
+      if (name === 'TracingSessionIdForWorker' && args?.data?.url?.endsWith('/picker-worker.js')) workerPid = pid;
+    }
+  }
+  protocol.on('Tracing.dataCollected', collect);
+  await protocol.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline' });
+  const sampling = (async () => {
+    while (running) {
+      samples.push(await processMemory(protocol));
+      await delay(30);
+    }
+  })();
+  let cold;
+  try {
+    cold = await coldAdd();
+  } finally {
+    running = false;
+    await sampling;
+    const complete = new Promise(resolve => protocol.once('Tracing.tracingComplete', resolve));
+    await protocol.send('Tracing.end');
+    await complete;
+    protocol.off('Tracing.dataCollected', collect);
+  }
+  assert.ok(workerPid, 'missing picker-worker.js startup in the Chrome trace');
+  const baselineMiB = baseline.get(workerPid) ?? 0;
+  const peakMiB = Math.max(...samples.map(sample => sample.get(workerPid) ?? 0));
+  assert.ok(peakMiB > baselineMiB, 'missing worker renderer samples');
+  const idle = async () => {
+    const readings = [];
+    for (let i = 0; i < 3; i++) {
+      const current = (await processMemory(protocol)).get(workerPid);
+      assert.ok(current > 0, 'the worker renderer must still be resident');
+      readings.push(current);
+      await delay(30);
+    }
+    const idleMiB = readings.sort((a, b) => a - b)[1];
+    return { source: 'worker trace', samples: samples.length, baselineMiB, peakMiB, peakDeltaMiB: peakMiB - baselineMiB,
+      idleMiB, idleDeltaMiB: idleMiB - baselineMiB };
+  };
+  return { cold, idle };
 }
