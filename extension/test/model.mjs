@@ -225,6 +225,8 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     await draft(chat, origin, fallbackDraft);
     await expectPill(chat, 'Aisle seat');
     assert.deepEqual(await modelEvents(owner), []);
+    assert.equal(await owner.evaluate(async () =>
+      (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length), 0);
   });
   await t.test('turn on, warm, use Granite after a pause and release on leaving the last chat', async () => {
     await owner.bringToFront();
@@ -252,14 +254,22 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
     assert.equal((await modelEvent(owner, 'scored', save.at)).count, 51);
     await delay(8500);
     assert.ok(!(await modelEvents(owner)).some(event => event.kind === 'stop' && event.at > save.at));
+    await draft(chat, origin, qualifiedDraft);
+    await expectPill(chat, 'Aisle seat');
+    const resumed = await modelEvent(owner, 'score', save.at);
+    assert.equal(resumed.mode, 'request');
+    assert.equal((await modelEvent(owner, 'scored', resumed.at)).count, 51);
+    assert.equal((await modelEvents(owner)).filter(event => event.kind === 'start').length, 1);
     await chat.goto('about:blank');
     assert.ok((await modelEvent(owner, 'stop', save.at)).at - save.at >= 7_950);
   });
   await t.test('first draft on returning falls back and lock releases the restarted worker', async () => {
     await draft(chat, origin, fallbackDraft);
     await expectPill(chat, 'Aisle seat');
+    const shown = await chat.evaluate(() => performance.timeOrigin + performance.now());
     const start = await modelEvent(owner, 'start', metrics.readyAt);
-    await modelEvent(owner, 'ready', start.at);
+    const ready = await modelEvent(owner, 'ready', start.at);
+    assert.ok(shown < ready.at, 'the first ask must be visible while Granite is still warming');
     await owner.bringToFront();
     await owner.getByRole('button', { name: 'Lock', exact: true }).click();
     await modelEvent(owner, 'stop', start.at);
@@ -293,9 +303,12 @@ test('Chrome runs the packaged Granite picker offline', { timeout: 180_000 }, as
       return performance.timeOrigin + performance.now();
     });
     await toggle.press('Space');
+    assert.equal(await toggle.isChecked(), true);
+    await chat.bringToFront();
     await draft(chat, origin, fallbackDraft);
     await expectPill(chat, 'Aisle seat');
-    assert.ok(!(await modelEvents(owner)).some(event => event.at > before && event.kind === 'start'));
+    await modelEvent(owner, 'small-device', before);
+    assert.ok(!(await modelEvents(owner)).some(event => event.at > before && ['start', 'score'].includes(event.kind)));
     await toggle.press('Space');
   });
   await t.test('automatic addition and receipt with no owner tab', async () => {

@@ -41,7 +41,10 @@ export async function instrumentHost(path) {
         } };
       };
     }
-    if (mode === 'small') Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 4 });
+    if (mode === 'small') {
+      Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 4 });
+      record('small-device');
+    }
     const RealWorker = Worker;
     window.Worker = class extends RealWorker {
       constructor(url, options) {
