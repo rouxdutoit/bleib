@@ -15,7 +15,7 @@ export interface Picker {
 }
 
 // Bump whenever the authored template rules or templateSlot change, including the rules it delegates to.
-export const templateRulesVersion = 5;
+export const templateRulesVersion = 6;
 
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangpl(?:atz|ätze)|fensterpl(?:atz|ätze))$/iu],
@@ -87,7 +87,28 @@ export function familyFactHasCity(text: string) {
   return Boolean(familyCitySlot(templateSentence(text)));
 }
 
+// Two facts in one line ("I’m vegetarian and I don’t eat mushrooms") are filed where both clauses would be filed on
+// their own. Clauses that would be filed apart, or not at all, leave the line unfiled, as before (real-site run,
+// 14 Dec 2026: such a line matched nothing, so a diet told in one sentence never reached a dinner question).
+const clauseBreak = /\s*(?:[.;]|,?\s+(?:and|und))\s+(?=(?:i|i[’']m|i[’']ve|i[’']d|my|ich|mein|meine)\b)/iu;
+const clauseVerb = /\s*,?\s+(and|und)\s+(?=(?:don[’']t|do not|never|also|can[’']t|cannot|prefer|like|love|avoid|eat|drink|use|speak|esse|trinke|mag|bevorzuge|vermeide|nutze|spreche)\b)/iu;
+function compoundSlot(text: string, single: (text: string) => Slot | undefined) {
+  const parts = plainQuotes(text).trim().split(clauseBreak).flatMap(part => {
+    const verb = clauseVerb.exec(part);
+    if (!verb) return [part];
+    const subject = verb[1]!.toLowerCase() === 'und' ? 'Ich ' : 'I ';
+    return [part.slice(0, verb.index), subject + part.slice(verb.index + verb[0].length)];
+  }).map(part => part.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 3) return;
+  const slots = parts.map(single);
+  return slots[0] && slots.every(slot => slot === slots[0]) ? slots[0] : undefined;
+}
+
 export function everydayTemplateSlot(text: string): Slot | undefined {
+  return everydaySingle(text) ?? compoundSlot(text, everydaySingle);
+}
+
+function everydaySingle(text: string): Slot | undefined {
   const statement = templateSentence(text);
   const slot = everydayAutomaticRules.find(([, pattern]) => pattern.test(statement))?.[0] ?? familySlot(statement);
   if (slot) return slot;
@@ -102,7 +123,11 @@ export function everydayTemplateSlot(text: string): Slot | undefined {
 }
 
 export function templateSlot(text: string): Slot | undefined {
-  const everydayTemplate = everydayTemplateSlot(text);
+  return templateSingle(text) ?? compoundSlot(text, templateSingle);
+}
+
+function templateSingle(text: string): Slot | undefined {
+  const everydayTemplate = everydaySingle(text);
   if (everydayTemplate) return everydayTemplate;
   const statement = templateSentence(text);
   const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
