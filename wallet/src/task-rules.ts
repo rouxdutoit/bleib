@@ -31,7 +31,9 @@ const families = [
     when: [
       [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|getaway|city break|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenende(?: \p{L}+){0,3} (?:in|nach))\b/u }, 'travel.seat'],
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*|essen|restaurant)\b/u }, 'food.diet'],
-      [{ en: /\b(?:flights?|fligths?|flying|fly)\b/u, de: /\b(?:fl[uü]ge?|flieg\p{L}*)\b/u }, 'travel.departure', 'food.diet'],
+      [{ en: /\b(?:flights?|fligths?|flying|fly)\b/u, de: /\b(?:fl[uü]ge?|flieg\p{L}*)\b/u }, 'travel.departure'],
+      // Include in-flight meals only for a booking the person says is for them.
+      [{ en: /\b(?:(?:me|us|my|our)\b.{0,35}\bflights?|flights?\b.{0,40}\bfor (?:me|us))\b/u, de: /\b(?:mir|uns|mein\p{L}*|unser\p{L}*)\b.{0,35}\bfl[uü]ge?\b/u }, 'food.diet'],
       // How the person likes to travel decides how they get there.
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|itinerary)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*)\b/u }, 'travel.transport'],
       // What goes in the bag decides what to pack and which fares fit.
