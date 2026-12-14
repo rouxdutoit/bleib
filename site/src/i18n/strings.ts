@@ -1,8 +1,8 @@
 export type Lang = 'en' | 'de';
 
 export const releaseUpdated = {
-  en: 'Last updated 11 December 2026.',
-  de: 'Stand 11. Dezember 2026.',
+  en: 'Last updated 14 December 2026.',
+  de: 'Stand 14. Dezember 2026.',
 } as const;
 
 export const GITHUB_URL: string = 'https://github.com/rouxdutoit/bleib';
