@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
+import { build } from 'esbuild';
+import { geminiModelScript } from './gemini-model-fixture.mjs';
 import { checkKeyedInput } from './keyed-input-journey.mjs';
 import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
@@ -99,12 +101,37 @@ function serve() {
   return server;
 }
 
-async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light', beforeImport } = {}) {
+// The production build on each AI's own address, for checks that read the AI's real account signals (chat-scope.ts)
+// rather than the fixture build's stand-in. The page is the December 2026 fixture, without the journey's markers.
+const realHosts = { 'chatgpt.com': 'chatgpt', 'claude.ai': 'claude', 'gemini.google.com': 'gemini' };
+function realPage(route) {
+  const url = new URL(route.request().url());
+  const site = realHosts[url.host];
+  if (!site || route.request().resourceType() !== 'document') return route.abort();
+  const page = new URL(fixturePaths[site].chat, origin);
+  for (const [key, value] of url.searchParams) page.searchParams.append(key, value);
+  if (site !== 'gemini') {
+    page.searchParams.set('layout', '2026-12');
+    return route.fulfill({ contentType: 'text/html', body: fixture(page) });
+  }
+  // Gemini's Lexical box takes bleib's text only as its model does (test/gemini-model-fixture.mjs, as gemini-composer.mjs
+  // draws it), so this page keeps that box and shows the December account labels.
+  page.searchParams.set('accounts', '2026-12');
+  return route.fulfill({ contentType: 'text/html', body: fixture(page)
+    .replace('<rich-textarea>', '<form>').replace('</rich-textarea>', '</form>')
+    .replace('aria-label="Message" data-placeholder="Ask Gemini"', 'id="current" data-lexical-editor="true" aria-label="Ask Gemini" data-placeholder="Ask Gemini"')
+    .replace('</body>', geminiModelScript() + '</body>') });
+}
+
+async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light', beforeImport, real = false } = {}) {
   const de = locale === 'de-DE';
   const browser = await brandedChrome(locale, color, true);
-  await browser.context.route(/^https?:\/\//u, route =>
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  const id = await browser.install(`${dir}/dist/fixture-chrome`);
+  await browser.context.route(/^https?:\/\//u, route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    return real && realHosts[url.host] ? realPage(route) : route.abort();
+  });
+  const id = await browser.install(`${dir}/dist/${real ? 'chrome' : 'fixture-chrome'}`);
   const base = `chrome-extension://${id}`;
   const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab', 15_000);
   await byName(owner, de ? 'Weitere Optionen' : 'Other Options').click();
@@ -117,7 +144,7 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   else await chooseChatFeedback(owner, 'full');
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring your memories' }).waitFor();
-  const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
+  const call = command => owner.evaluate(command => (window.bleibFixtureOwner ?? chrome.runtime.sendMessage)({ action: 'owner', command }), command);
   // Tell bleib sends the person's Private choice; everything else is bleib's default for the sentence.
   for (const [body, kind, category, sensitive = false] of memories) {
     assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive })).state, 'owner_ok');
@@ -1506,6 +1533,150 @@ async function ownerFriction({ owner, base, call, context }, locale) {
   results.push(`${locale}: immediate settings, draft restoration, contradiction history and the quiet owner surfaces passed`);
 }
 
+// December 2026 account signals on the production build (chat-scope.ts): with two agreeing signals an everyday diet
+// detail is added automatically from the first message; a disagreeing signal keeps bleib asking.
+const realChat = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app' };
+let scopeScript;
+async function readScope(context, site, query, tweak) {
+  scopeScript ??= (await build({ entryPoints: [`${dir}/src/chat-scope.ts`], bundle: true, write: false, format: 'iife',
+    globalName: 'bleibScope', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'false' } })).outputFiles[0].text;
+  const page = await context.newPage();
+  try {
+    await page.goto(realChat[site] + query);
+    if (/late/u.test(query)) await page.locator('[data-testid="user-menu-button"]').waitFor();
+    await page.addScriptTag({ content: scopeScript });
+    if (tweak) await page.evaluate(tweak);
+    return await page.evaluate(site => window.bleibScope.providerScope(site, new URL(location.href), document) ?? null, site);
+  } finally { await page.close(); }
+}
+
+async function accountSignals({ context, owner, call }, site) {
+  const variants = {
+    chatgpt: { agree: '?account=', other: '?account=workspace', ask: ['?account=mismatch'] },
+    claude: { agree: '?account=', other: '?account=late', ask: ['?account=mismatch', '?account=account-mismatch'] },
+    gemini: { agree: '?account=', ask: ['?account=mismatch', '?authuser=1'] },
+  }[site];
+  // The signals themselves: who the page names, and whether two of them agree.
+  const agree = await readScope(context, site, variants.agree);
+  assert.equal(agree?.corroborated, true, `${site}: agreeing signals were not corroborated`);
+  for (const query of variants.ask) {
+    const found = await readScope(context, site, query);
+    assert.notEqual(found?.corroborated, true, `${site}${query}: a disagreeing signal was corroborated`);
+  }
+  // A missing, doubled or contradicted signal on an otherwise agreeing page.
+  const tweaks = {
+    chatgpt: {
+      'signed out': () => document.querySelectorAll('[aria-label="Open profile menu"]').forEach(node => node.remove()),
+      'second bootstrap': () => document.body.append(document.getElementById('client-bootstrap').cloneNode(true)),
+      'other user in the sidebar': () => {
+        const script = document.getElementById('client-bootstrap');
+        const data = JSON.parse(script.textContent);
+        data.sidebarLayout.userId = 'user-SomeoneElse0000000000b2';
+        script.textContent = JSON.stringify(data);
+      },
+      'unreadable bootstrap': () => { document.getElementById('client-bootstrap').textContent = '{"session":'; },
+      'profile control naming another account': () => document.querySelector('.account-bar').insertAdjacentHTML('beforeend',
+        '<a data-testid="accounts-profile-button" data-account-id="account-b1" data-workspace-type="personal" href="/u/account-b1">B</a>'),
+    },
+    claude: {
+      'no user menu': () => document.querySelector('[data-testid="user-menu-button"]').remove(),
+      'no organisation cookie': () => { document.cookie = 'lastActiveOrg=; path=/; max-age=0'; },
+      'malformed account': () => {
+        localStorage.setItem('__qk_hint_account_uuid', 'not-an-account');
+        localStorage.setItem('rq-cache-confirmed-account', '"not-an-account"');
+      },
+    },
+    gemini: {
+      'Google bar only': () => document.querySelector('a[gem-open-account-menu]:not([hidden])').remove(),
+      'both labels in the Google bar': () => document.getElementById('gb').append(document.querySelector('a[gem-open-account-menu]:not([hidden])')),
+      'hidden copy shown': () => document.querySelector('a[gem-open-account-menu][hidden]').removeAttribute('hidden'),
+    },
+  }[site];
+  for (const [name, tweak] of Object.entries(tweaks)) {
+    const found = await readScope(context, site, variants.agree, tweak);
+    assert.notEqual(found?.corroborated, true, `${site}, ${name}: corroborated`);
+  }
+  if (site === 'gemini') {
+    // Gemini can keep the Google bar's label in the page but hidden (real site, 14 Dec 2026); it still pairs.
+    const hiddenBar = await readScope(context, site, variants.agree, () => document.querySelector('#gb [aria-label^="Google Account:"]').closest('#gb').setAttribute('hidden', ''));
+    assert.deepEqual(hiddenBar, agree, 'gemini, hidden Google bar label: not paired');
+  }
+  if (site === 'chatgpt') {
+    const workspace = await readScope(context, site, variants.other);
+    assert.equal(workspace?.corroborated, true);
+    assert.notEqual(workspace.recipient, agree.recipient, 'a ChatGPT workspace shared the personal recipient');
+  }
+  if (site === 'claude') assert.deepEqual(await readScope(context, site, variants.other), agree, 'a late user menu named another account');
+
+  // In the extension: automatic adding is the default; the diet detail goes in without an ask.
+  await chooseManualAdding(owner, false);
+  const receipts = async () => receiptList(await call({ action: 'receipts', offset: 0 }));
+  async function draft(query, change) {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(realChat[site] + query);
+    await page.locator('html > div[popover]').waitFor({ state: 'attached' });
+    if (/late/u.test(query)) await page.locator('[data-testid="user-menu-button"]').waitFor();
+    await delay(300);
+    if (change) {
+      await page.evaluate(change);
+      await delay(300);
+    }
+    const editor = page.getByRole('textbox', { name: site === 'gemini' ? 'Ask Gemini' : 'Message' });
+    await editor.pressSequentially('What should I cook tonight?', { delay: 15 });
+    // The production build closes its shadow root, so its controls are read from the accessibility tree.
+    const cdp = await context.newCDPSession(page);
+    const names = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored)
+      .map(node => `${node.role?.value}:${node.name?.value ?? ''}`);
+    return { page, names, added: async () => (await editor.innerText()).includes(draftMemory) };
+  }
+  const automatic = async (query, change) => {
+    const { page, names, added } = await draft(query, change);
+    try {
+      await waitFor(added, `${site}${query}: the diet detail was not added automatically`, 12_000);
+      const [receipt] = await receipts();
+      assert.equal(receipt.browser_share_mode, 'automatic', `${site}${query}: the add was not automatic`);
+      await delay(400);
+      const shown = await names();
+      assert.equal(shown.some(name => /Needs your OK/u.test(name)), false, `${site}${query}: bleib asked for an OK`);
+      assert.equal(shown.includes('button:Add'), false, `${site}${query}: bleib still asked`);
+      return receipt;
+    } finally { await page.close(); }
+  };
+  const first = await automatic(variants.agree);
+  // ChatGPT draws its profile button again as it starts (real site, 14 Dec 2026); a redraw is not another account.
+  if (site === 'chatgpt') await automatic(variants.agree, () => {
+    const control = document.querySelector('[aria-label="Open profile menu"]:not([hidden])');
+    control.replaceWith(control.cloneNode(true));
+  });
+  if (variants.other) {
+    const other = await automatic(variants.other);
+    if (site === 'chatgpt') assert.notEqual(other.browser_account_hint, first.browser_account_hint, 'workspace and personal share a hint');
+    else assert.equal(other.browser_account_hint, first.browser_account_hint);
+  }
+  // A signal that changes after load stops automatic adding on that page.
+  const changes = {
+    chatgpt: () => document.querySelectorAll('[aria-label="Open profile menu"]').forEach(control => control.remove()),
+    claude: () => {
+      document.cookie = 'lastActiveOrg=00000000-0000-4000-8000-0000000d0a02; path=/';
+      localStorage.setItem('shell:org', '"00000000-0000-4000-8000-0000000d0a02"');
+    },
+    gemini: () => document.querySelectorAll('[aria-label^="Google Account:"]').forEach(node =>
+      node.setAttribute('aria-label', 'Google Account: Test Person (someone@example.test)')),
+  };
+  for (const [query, change] of [...variants.ask.map(query => [query]), [variants.agree, changes[site]]]) {
+    const before = (await receipts()).length;
+    const { page, names, added } = await draft(query, change);
+    try {
+      await waitFor(async () => (await names()).includes('button:Add'), `${site}${query}: bleib did not ask`, 12_000);
+      await delay(800);
+      assert.equal(await added(), false, `${site}${query}: added without asking`);
+      assert.equal((await receipts()).length, before, `${site}${query}: a receipt was written without asking`);
+    } finally { await page.close(); }
+  }
+  results.push(`${site}: December account signals add the diet detail automatically; ${variants.ask.join(', ')} and a signal changed after load keep bleib asking`);
+}
+
 const checks = {
   storyboard: { setup: () => ({}), run: storyboard },
   storyboardDe: { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => storyboard(session, true) },
@@ -1514,6 +1685,8 @@ const checks = {
   ...Object.fromEntries(['chatgpt', 'gemini'].map(site => ['december-' + site, { setup: () => ({}), run: session => decemberReply(session, site, origin) }])),
   'december-leftover': { setup: () => ({}), run: session => leftoverQuestion(session, origin) },
   'december-occupied': { setup: () => ({}), run: session => unsentMessage(session, origin) },
+  ...Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['account-' + site, {
+    setup: () => ({ real: true, memories: [[draftMemory, 'preferences', 'food']] }), run: session => accountSignals(session, site) }])),
   pausedReply: { setup: () => ({}), run: session => pausedReply(session, phrase) },
   claudeArrival: { setup: () => ({}), run: claudeArrival },
   calmPicker: { setup: () => ({}), run: calmPicker },
@@ -1567,6 +1740,9 @@ origin = `http://127.0.0.1:${server.address().port}`;
 try {
   if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit',
     env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'fixture' } });
+  // The account checks run the production build.
+  if (process.env.BLEIB_SKIP_BUILD !== '1' && Object.entries(checks).some(([name, check]) => (!only || only.includes(name)) &&
+      check.setup().real)) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
   for (const [name, check] of Object.entries(checks)) {
     if (only && !only.includes(name)) continue;
     const session = await bleib(check.setup());

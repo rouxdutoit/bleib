@@ -101,6 +101,51 @@ const accountControls = {
   claude: '<button type="button" class="account" data-testid="user-menu-button">Account</button>',
   gemini: '<a class="account" href="#account" aria-label="Google Account: Test (a@example.test)">G</a>',
 };
+// The December 2026 account signals (real-site run, 14 Dec 2026), with synthetic ids, served for ?layout=2026-12.
+// ChatGPT's profile control carries no account; its bootstrap JSON names the user and account twice. Claude's user menu
+// carries none either; a cookie and storage name the organisation, two storage entries the account. Gemini shows the
+// Google bar's account label and its own account menu's, plus a hidden copy. ?account= picks a variant that disagrees
+// (or, for ChatGPT, a workspace, and for Claude, a user menu that arrives late).
+export const decemberIds = {
+  user: 'user-FixtureUser000000000a1',
+  personal: '00000000-0000-4000-8000-00000000a001',
+  workspace: '00000000-0000-4000-8000-00000000b002',
+  otherAccount: '00000000-0000-4000-8000-00000000c003',
+  org: '00000000-0000-4000-8000-0000000d0a01',
+  otherOrg: '00000000-0000-4000-8000-0000000d0a02',
+  member: '00000000-0000-4000-8000-0000000e0b01',
+  otherMember: '00000000-0000-4000-8000-0000000e0b02',
+  email: 'person@example.test',
+  otherEmail: 'someone@example.test',
+};
+const googleLabel = address => `Google Account: Test Person (${address})`;
+const decemberAccounts = {
+  chatgpt: variant => {
+    const ids = decemberIds;
+    const account = variant === 'workspace' ? ids.workspace : ids.personal;
+    const data = { flags: { sidebar: true }, session: { user: { id: ids.user, name: 'Test Person' },
+      account: { id: account, structure: variant === 'workspace' ? 'workspace' : 'personal', planType: 'plus' } },
+    sidebarLayout: { userId: ids.user, accountId: variant === 'mismatch' ? ids.otherAccount : account, pinned: [] } };
+    return `<script id="client-bootstrap" type="application/json">${JSON.stringify(data)}</script>` +
+      '<button type="button" class="account" aria-label="Open profile menu" hidden>P</button>' +
+      '<button type="button" class="account" aria-label="Open profile menu">P</button>';
+  },
+  claude: variant => {
+    const ids = decemberIds;
+    const menu = '<button type="button" class="account" data-testid="user-menu-button">Account</button>';
+    return `<script>
+document.cookie = 'lastActiveOrg=${ids.org}; path=/';
+// claude.ai stores the active organisation with a trailing "*" (real site, 14 Dec 2026).
+localStorage.setItem('shell:org', ${JSON.stringify((variant === 'mismatch' ? ids.otherOrg : ids.org) + '*')});
+localStorage.setItem('__qk_hint_account_uuid', ${JSON.stringify(ids.member)});
+localStorage.setItem('rq-cache-confirmed-account', ${JSON.stringify(JSON.stringify(variant === 'account-mismatch' ? ids.otherMember : ids.member))});
+${variant === 'late' ? `setTimeout(() => document.querySelector('.account-bar').insertAdjacentHTML('beforeend', ${JSON.stringify(menu)}), 900);` : ''}
+</script>${variant === 'late' ? '' : menu}`;
+  },
+  gemini: variant => `<div id="gb"><a class="account" href="https://accounts.google.com/SignOutOptions?hl=en&amp;continue=https://gemini.google.com/app" aria-label="${googleLabel(decemberIds.email)}">T</a></div>` +
+    `<a class="account" gem-open-account-menu href="#account-menu" aria-label="${googleLabel(variant === 'mismatch' ? decemberIds.otherEmail : decemberIds.email)}">T</a>` +
+    `<a class="account" gem-open-account-menu href="#account-menu" aria-label="${googleLabel(decemberIds.email)}" hidden>T</a>`,
+};
 const signInLink = '<a class="account" href="login">Sign in</a>';
 const signIn = site => `<section data-fixture-page="sign-in"><h2>Log in to ${{ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site] ?? site}</h2>
 <form><label>Email <input type="email" autocomplete="username"></label><button type="submit">Continue</button></form></section>`;
@@ -192,6 +237,9 @@ export function fixture(url) {
     <button type="button"${url.searchParams.has('promoCopy') ? ' style="visibility:hidden"' : ''}>Explore</button>
   </section>` : '';
   const december = url.searchParams.get('layout') === '2026-12' && Object.hasOwn(decemberChat, site);
+  // ?accounts=2026-12 draws the December account signals on the earlier chat layout.
+  const decemberAccount = [url.searchParams.get('layout'), url.searchParams.get('accounts')].includes('2026-12') && Object.hasOwn(decemberAccounts, site)
+    ? decemberAccounts[site](url.searchParams.get('account') ?? '') : undefined;
   const siteTurns = (december ? decemberTurns : turns)[site];
   let content = (december ? decemberChat : chat)[site] ?? '';
   if (ongoing && site === 'gemini') {
@@ -298,7 +346,7 @@ main:has([data-account-id]:not(.account-bar *)) .account-bar{display:none}
 .composer-dock :is(#provider-voice,#provider-dictate){inline-size:var(--send-size,36px);block-size:var(--send-size,36px);border:0;border-radius:50%;padding:0;background:var(--bubble);color:inherit}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
-  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header>${layout}` : content}
+  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : decemberAccount ?? accountControls[site] ?? ''}</header>${layout}` : content}
 <script>
 window.events = [];
 ${site === 'claude' ? claudeMemoryQuestion : ''}

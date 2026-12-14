@@ -95,7 +95,7 @@ async function trackTabAccount(target: Target, message: Record<string, unknown>)
   if (prior?.document === target.document) return reply(prior.pending ? 'pending_account' : prior.blocked ? 'ask_account' : 'stable_account');
   const same = marker !== undefined && marker === prior?.marker;
   const blocked = !marker || message.eligible !== true || Boolean(prior && (!same || prior.blocked && message.reload !== true));
-  const pending = !marker && message.watching === true && target.site === 'chatgpt' && !prior?.blocked;
+  const pending = !marker && message.watching === true && !prior?.blocked;
   await memoryStorage.set({ [key]: { document: target.document, marker, blocked,
     ...(pending && { pending, before: prior?.marker }) } satisfies TabAccount });
   return reply(pending ? 'pending_account' : blocked ? 'ask_account' : 'stable_account');
