@@ -104,8 +104,8 @@ export async function checkPrivateAskLook(build, locale = 'en-US') {
       assert.deepEqual(sub, { text: t('Needs your OK', 'Braucht dein OK'), color: 'rgb(54, 54, 54)' });
       assert.deepEqual(tile, { size: [36, 36], backgroundColor: dark ? 'rgb(25, 25, 25)' : 'rgb(255, 255, 255)',
         color: dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)', borderRadius: '9px' });
-      assert.deepEqual(share, { text: t('Share', 'Teilen'), backgroundColor: dark ? 'rgb(255, 255, 255)' : 'rgb(25, 24, 23)',
-        color: dark ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)', paddingInline: '10px' });
+      // Share is the Add notice's own main action (12 Dec 2026): the notice ink on its fixed grey, in both themes.
+      assert.deepEqual(share, { text: t('Share', 'Teilen'), backgroundColor: 'rgb(30, 30, 30)', color: 'rgb(255, 255, 255)', paddingInline: '10px' });
       const health = rendered.pills.find(item => item.private);
       const { symbol, exact, words } = health;
       assert.deepEqual({ symbol, exact, words }, {
