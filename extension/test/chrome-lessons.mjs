@@ -16,6 +16,7 @@ import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess } from './policy-keys.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askFrame, privateSettle } from './private-ask-helpers.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_LESSONS_PORT ?? 65440);
@@ -91,6 +92,9 @@ async function setUp(browser) {
     assert.equal((await call({ action: 'owner', command: { action: 'new-memory', body, kind, category, sensitive: false } })).state, 'owner_ok');
   }
   await giveChatAccess(owner);
+  // These lessons exercise the Add ask (update injection, Tab, keys, exclusions); everyday details are added
+  // automatically by default since 11 Dec (8bae5943), so select manual Add as the other ask fixtures do.
+  await chooseManualAdding(owner);
   const worker = browser.context.serviceWorkers().find(item => item.url().startsWith(`chrome-extension://${id}/`)) ??
     await browser.context.waitForEvent('serviceworker');
   return { id, owner, call, send, worker };
@@ -108,6 +112,9 @@ const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 
 const status = page => page.locator('aside.surface.quiet').getAttribute('data-status');
 const draft = page => page.getByRole('textbox', { name: 'Message' }).innerText();
 const askShowing = page => page.locator('aside .chat-ask.chat-add:not([data-refreshing])').isVisible();
+// Since 784a9c28 (11 Dec) a press on Add or Tab acts only once the ask has settled in view (400 ms); until then Add
+// carries aria-disabled. The browser shortcut's own next detail doesn't wait (a page can't press it). Wait for that before pressing anything the ask handles.
+const askSettled = page => page.locator('aside .chat-ask.chat-add:not([data-refreshing]) .share-confirm:not([aria-disabled])').isVisible();
 
 async function readableExport({ call }) {
   const result = await call({ action: 'owner-file', file: 'export-readable', passphrase: phrase });
@@ -145,12 +152,12 @@ async function statuses({ call, send }, context) {
   const changed = await chatPage(context, 'gemini', '?unknown=1');
   await bleibReady(changed);
   await waitFor(async () => await status(changed) === 'page-changed', 'page changed', 6000);
-  // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
-  const paused = changed.locator('aside .notification').filter({ hasText: 'bleib paused here: the page changed.' });
-  assert.equal(await paused.locator('a[href*="github"]').count(), 0);
+  // Since cfe11663 (4 Dec, founder decision 17) the AI page shows no paused notice; the status mark carries the state and
+  // Report… lives in the popup's status row, which sends open-report as below.
+  assert.equal(await changed.locator('aside .notification').filter({ hasText: 'bleib paused here: the page changed.' }).count(), 0, 'a routine paused notice on the AI page');
   // Report… opens bleib's own report window (founder, loop 5), whose details name the AI's host and nothing of the page.
   const reportWindow = context.waitForEvent('page');
-  await paused.getByRole('button', { name: 'Report…', exact: true }).click();
+  assert.equal((await send({ action: 'open-report', sites: ['gemini'] })).state, 'opened');
   const reportPage = await reportWindow;
   await reportPage.waitForURL(/#report\/gemini\/chat$/u);
   const report = await reportPage.getByLabel('Technical details', { exact: true }).inputValue();
@@ -171,7 +178,7 @@ async function updateInjection({ worker }, context) {
   assert.equal(await chat.locator('html > div[popover]').count(), 1, 'one set of bleib controls after the injection');
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'the ask after the injection');
+  await waitFor(() => askSettled(chat), 'the ask after the injection');
   assert.equal(await chat.locator('aside .chat-add').count(), 1);
   await chat.close();
   results.push('P2-16 an update injects into open AI tabs without doubling the controls; the ask keeps working');
@@ -202,7 +209,7 @@ async function keys({ send, worker }, context) {
   await chat.reload();
   await bleibReady(chat);
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask for the draft');
+  await waitFor(() => askSettled(chat), 'ask for the draft');
   const details = await chat.locator('aside .chat-add .pill-remove').count();
   await editor.press('Tab');
   const first = await waitFor(async () => { const text = await draft(chat); return text.startsWith('About me: ') && text; }, 'Tab added');
@@ -230,7 +237,7 @@ async function keys({ send, worker }, context) {
   await chat.reload();
   await bleibReady(chat);
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask before Escape');
+  await waitFor(() => askSettled(chat), 'ask before Escape');
   await editor.press('Escape');
   await waitFor(async () => !await chat.locator('aside .chat-add').count(), 'Escape dismissed the ask');
   assert.equal(await draft(chat), query);
@@ -239,7 +246,7 @@ async function keys({ send, worker }, context) {
   await chat.reload();
   await bleibReady(chat);
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask with Tab off');
+  await waitFor(() => askSettled(chat), 'ask with Tab off');
   await editor.press('Tab');
   await delay(500);
   assert.equal(await draft(chat), query, 'Tab off adds nothing');
@@ -258,7 +265,7 @@ async function askAccess({ send, worker }, context) {
   const focused = selector => chat.locator(selector).first().evaluate(node => node.getRootNode().activeElement === node);
   const inEditor = () => editor.evaluate(node => node.contains(document.activeElement));
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask for the draft');
+  await waitFor(() => askSettled(chat), 'ask for the draft');
   const described = await editor.evaluate(node => (node.getAttribute('aria-describedby') ?? '').split(' ')
     .map(id => document.getElementById(id)?.textContent ?? '').join(' '));
   assert.equal(described, 'bleib suggestion available. Tab adds it. Alt+Shift+Down Arrow for options.');
@@ -342,7 +349,7 @@ async function askAccess({ send, worker }, context) {
   await chat.reload();
   await bleibReady(chat);
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask again');
+  await waitFor(() => askSettled(chat), 'ask again');
   await editor.press('Alt+Shift+ArrowDown');
   await chat.keyboard.press('Enter');
   await waitFor(async () => (await draft(chat)).startsWith('About me: '), 'Enter on Add added');
@@ -362,7 +369,7 @@ async function exclusions({ send }, context) {
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await send({ action: 'ask-preference-change', change: { type: 'not-this-kind', kind: 'food' } });
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask without food');
+  await waitFor(() => askSettled(chat), 'ask without food');
   const names = await chat.locator('aside .chat-add .pill-remove').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
   assert.ok(!names.some(name => /vegetarian/iu.test(name)), names.join());
   await send({ action: 'ask-preference-change', change: { type: 'not-on-site', site: 'claude' } });
@@ -377,7 +384,7 @@ async function exclusions({ send }, context) {
   await chat.reload();
   await bleibReady(chat);
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask after undo');
+  await waitFor(() => askSettled(chat), 'ask after undo');
   await chat.close();
   results.push('L4 exclusions stick, are honoured by the ask, list in Settings and undo');
 }
@@ -386,12 +393,14 @@ async function setupAndNews({ send }) {
   const check = await send({ action: 'setup-check' });
   assert.equal(check.state, 'ready');
   const rows = Object.fromEntries(check.value.map(row => [row.id, row]));
-  for (const site of ['chatgpt', 'claude', 'gemini']) assert.equal(rows[`ai:${site}`].state, 'ok', site);
+  // Since c8336687 (13 Dec) an allowed AI gets a row only when it needs reconnecting; none does here.
+  for (const site of ['chatgpt', 'claude', 'gemini']) assert.equal(rows[`ai:${site}`], undefined, site);
   assert.deepEqual(rows['page-recognised'], { id: 'page-recognised', state: 'warn', fix: 'report-page', sites: ['gemini'] });
   assert.equal(rows['recovery-kit'].state, 'warn');
   assert.equal(rows['backup-recent'].state, 'warn');
   assert.equal(rows['lock-timer'].state, 'ok');
-  assert.deepEqual(await send({ action: 'whats-new' }), { state: 'quiet' }, 'a fresh install has nothing to be told');
+  // Since f1503d06 (13 Dec) there is no one-time What's New tell to ask for; the list lives in Settings (whatsNewView).
+  assert.deepEqual(await send({ action: 'whats-new' }), { state: 'denied' }, 'a What\'s New tell channel came back');
   results.push('L7 setup check rows and L10 What\'s New answer the owner window');
 }
 
@@ -493,22 +502,22 @@ async function suggestionsView({ owner, id, send }) {
 async function setupCheckView({ owner, id }) {
   await owner.goto(ownerUrl(id) + '#settings');
   const row = owner.locator('[data-settings-link="setupCheck"]');
-  // Design loop 4 P2-9: the count is only what needs the person, here the changed page, never the kit and backup.
-  assert.match(await row.innerText(), /\b1 to fix/u);
+  // Since 6aeaadd3 (13 Dec, one reminder) the kit and backup are ordinary warnings, no longer calm suggestions, so they
+  // count with the changed page.
+  assert.match(await row.innerText(), /\b3 to fix/u);
   // Loop 1 P2-11: the row's glyph agrees with its value: a warning while anything is left to fix.
   assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
   await row.click();
   await owner.locator('[data-check-id]').first().waitFor();
-  assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').getAttribute('data-check'), 'ok');
+  // Since c8336687 an allowed AI that needs nothing has no row.
+  assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').count(), 0);
   const kit = owner.locator('[data-check-id="recovery-kit"]');
-  // Design loop 4 P2-9: a suggestion is calm, an information glyph in secondary ink.
-  assert.equal(await kit.getAttribute('data-check'), 'suggest');
-  assert.equal(await kit.getByRole('img', { name: 'Suggested' }).count(), 1, 'the suggestion symbol is named');
-  assert.equal(await kit.locator('[data-symbol="info"]').count(), 1);
+  assert.equal(await kit.getAttribute('data-check'), 'warn');
+  assert.equal(await kit.getByRole('img', { name: 'Needs attention' }).count(), 1, 'the kit warning symbol is named');
+  assert.equal(await kit.locator('[data-symbol="warning"]').count(), 1);
   assert.equal(await owner.locator('[data-check-id="page-recognised"]').getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
   // Loop 2 P2-9: each title names the thing checked and its state is the secondary line, never a title that isn't true.
   const lines = async check => (await owner.locator(`[data-check-id="${check}"] .cell-copy`).innerText()).split('\n');
-  assert.deepEqual(await lines('ai:chatgpt'), ['ChatGPT', 'Allowed'], 'P2-9: the AI row');
   assert.deepEqual(await lines('recovery-kit'), ['Recovery kit', 'Not saved yet'], 'P2-9: the kit row');
   assert.deepEqual(await lines('backup-recent'), ['Backup', 'No backup yet'], 'P2-9: the backup row');
   assert.equal(await owner.getByText('Everything’s set up.', { exact: true }).count(), 0);
@@ -524,7 +533,7 @@ async function setupCheckView({ owner, id }) {
   await checkPage.waitForURL(/#report\/gemini\/chat$/u);
   assert.match(await checkPage.getByLabel('Technical details', { exact: true }).inputValue(), /^AI: Gemini \(gemini\.google\.com\)$/mu);
   await checkPage.close();
-  await kit.getByRole('button', { name: 'Set Up…' }).click();
+  await kit.getByRole('button', { name: 'Fix…' }).click();
   await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');
   await owner.getByRole('dialog').waitFor({ state: 'detached' });
@@ -538,7 +547,7 @@ async function disconnectJourney({ owner, id, send, call, worker }, context, own
   await bleibReady(chat);
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask before Disconnect');
+  await waitFor(() => askSettled(chat), 'ask before Disconnect');
   await owner.goto(ownerUrl(id) + '#ais');
   const row = owner.locator('.ai-settings-row').filter({ hasText: 'ChatGPT' }).first();
   const disconnect = button(row, 'Disconnect');
@@ -569,9 +578,11 @@ async function disconnectJourney({ owner, id, send, call, worker }, context, own
   await editor.click();
   const mark = chat.locator('aside .composer-status');
   assert.equal(await mark.count(), 0);
+  // Since 607fae3f (13 Dec) a disconnected AI's page stays quiet while the person types: no "bleib is off" notice and
+  // no ask. Turn On is a prompt the person asks for (Alt+Shift+U), in bleib's own frame, as chrome-clickjack covers.
   await editor.pressSequentially(query);
-  const notice = chat.locator('aside .notification').filter({ hasText: 'bleib is off for ChatGPT' });
-  await notice.waitFor();
+  await delay(1000);
+  assert.equal(await chat.locator('aside .notification').filter({ hasText: 'bleib is off for ChatGPT' }).count(), 0, 'a routine off notice on the AI page');
   assert.equal(await chat.locator('aside .chat-add').count(), 0, 'no ask while off');
   const checked = await send({ action: 'setup-check' });
   assert.deepEqual(checked.value.find(item => item.id === 'ai:chatgpt'), { id: 'ai:chatgpt', state: 'warn', fix: 'reconnect-ai', site: 'chatgpt' });
@@ -582,34 +593,20 @@ async function disconnectJourney({ owner, id, send, call, worker }, context, own
   const access = owner.locator('[data-chat-access-sites] li').filter({ hasText: 'ChatGPT' });
   await access.getByText('Disconnected', { exact: true }).waitFor();
   assert.equal(await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).isChecked(), false, 'Chat Access never reads On while off');
-  // Turn On only asks; bleib's own window reconnects with one click (loop 5 security P2-2).
-  const confirmIn = async press => {
-    const opened = context.waitForEvent('page');
-    await press();
-    const confirm = await opened;
-    await confirm.waitForURL(/#reconnect\/chatgpt$/u);
-    assert.equal(await status(chat), 'disconnected', 'Turn On in the chat reconnected before bleib’s window was confirmed');
-    const closed = confirm.waitForEvent('close');
-    await confirm.getByRole('button', { name: 'Turn On', exact: true }).click();
-    await closed;
-  };
-  await confirmIn(() => button(notice, 'Turn On').click());
-  await waitFor(async () => await status(chat) === 'active', 'Turn On reconnects');
-  await waitFor(() => askShowing(chat), 'the ask is back for the same task');
-  assert.equal((await send({ action: 'setup-check' })).value.find(item => item.id === 'ai:chatgpt').state, 'ok');
-
-  // From the on-demand composer menu, and then from Chat Access and the AIs row.
-  const agent = (await call({ action: 'owner', command: { action: 'grants' } })).value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
-  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
-  await waitFor(async () => await status(chat) === 'disconnected', 'disconnected again');
-  await chat.reload();
-  await bleibReady(chat);
+  // Turn On is one trusted press in bleib's frame on the page, once the frame has settled; no separate window.
+  const pageCount = context.pages().length;
+  await chat.bringToFront();
   await editor.click();
   await invokeAddDetails(worker, chat);
-  await mark.waitFor();
-  assert.equal(await mark.getAttribute('aria-label'), 'bleib is off for ChatGPT');
-  await confirmIn(() => chat.locator('aside [role=menuitem]', { hasText: 'Turn On' }).click());
-  await waitFor(async () => await status(chat) === 'active', 'the requested menu turns it on');
+  const frame = await askFrame(chat);
+  await delay(privateSettle + 300);
+  await frame.getByRole('button', { name: 'Turn On', exact: true }).click();
+  await waitFor(async () => await status(chat) === 'active', 'Turn On reconnects');
+  assert.equal(context.pages().length, pageCount, 'Turn On opened a separate window');
+  assert.equal((await send({ action: 'setup-check' })).value.find(item => item.id === 'ai:chatgpt'), undefined);
+
+  // Then from Chat Access and the AIs row.
+  const agent = (await call({ action: 'owner', command: { action: 'grants' } })).value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
   assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
   await owner.reload();
   await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).waitFor();
@@ -623,7 +620,7 @@ async function disconnectJourney({ owner, id, send, call, worker }, context, own
   await owner.locator('.ai-settings-row:not([data-disconnected])').filter({ hasText: 'ChatGPT' }).first().waitFor();
   await waitFor(async () => await status(chat) === 'active', 'Reconnect in the list reaches the chat');
   await chat.close();
-  results.push('Disconnect applies immediately, and Undo reconnects; the chat, Setup Check and Chat Access say Disconnected; Turn On, the requested menu, Chat Access and Reconnect bring it back');
+  results.push('Disconnect applies immediately, and Undo reconnects; the chat stays quiet, Setup Check and Chat Access say Disconnected; Turn On in bleib’s frame, Chat Access and Reconnect bring it back');
 }
 
 // L10: release notes are available in Settings and links open their panes directly.
@@ -681,7 +678,7 @@ async function readableExportView({ owner, id, call }, context) {
   await bleibReady(chat);
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(query);
-  await waitFor(() => askShowing(chat), 'ask for the draft');
+  await waitFor(() => askSettled(chat), 'ask for the draft');
   await editor.press('Tab');
   await waitFor(async () => (await draft(chat)).startsWith('About me: '), 'Tab added');
   await chat.locator('#provider-send').click();

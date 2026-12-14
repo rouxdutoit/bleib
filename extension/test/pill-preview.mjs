@@ -91,7 +91,8 @@ export async function checkPillPreviews(dist = resolve(dir, 'dist/chrome')) {
           xInside: remove.left >= box.left && remove.right <= box.right && remove.top >= box.top && remove.bottom <= box.bottom,
           separate: !node.querySelector('.pill-preview-trigger .pill-remove'), icon: node.querySelector('.symbol').getBoundingClientRect().width };
       });
-      assert.ok(anatomy.width <= 192.5 && anatomy.ellipsis === 'ellipsis' && anatomy.truncated && anatomy.xInside && anatomy.separate && anatomy.icon === 14, JSON.stringify(anatomy));
+      // Blueprint 10 (66817462): the pill never adds an ellipsis to its name; an overlong name is clipped inside the 12 rem bound.
+      assert.ok(anatomy.width <= 192.5 && anatomy.ellipsis === 'clip' && anatomy.truncated && anatomy.xInside && anatomy.separate && anatomy.icon === 14, JSON.stringify(anatomy));
       await trigger.hover();
       await tooltip.waitFor({ state: 'visible' });
       assert.equal(await tooltip.textContent(), long[language]);
@@ -200,7 +201,11 @@ export async function checkPillPreviews(dist = resolve(dir, 'dist/chrome')) {
       assert.equal(await editor.innerText(), task, 'previewing a fact added it');
       await page.screenshot({ path: resolve(output, `${locale}-actual-chat-detail.png`) });
       await page.keyboard.press('Escape');
-      const add = await wait(async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.find(node => !node.ignored && node.role?.value === 'button' && node.name?.value === (locale === 'de-DE' ? 'Hinzufügen' : 'Add')), 'preview Escape dismissed the whole ask');
+      // Since 11 Dec (784a9c28) Add accepts a press only once the card has settled in view (400 ms); closing the hint can
+      // move it. Let a frame sample the card, then wait until Add is no longer marked disabled.
+      await page.waitForTimeout(100);
+      const add = await wait(async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.find(node => !node.ignored && node.role?.value === 'button' && node.name?.value === (locale === 'de-DE' ? 'Hinzufügen' : 'Add') &&
+        !node.properties?.some(property => property.name === 'disabled' && property.value?.value === true)), 'preview Escape dismissed the whole ask');
       const box = (await cdp.send('DOM.getBoxModel', { backendNodeId: add.backendDOMNodeId })).model.border;
       await page.mouse.click((box[0] + box[4]) / 2, (box[1] + box[5]) / 2);
       await wait(async () => (await editor.innerText()).includes(exact), 'Add changed or lost the exact diet sentence');

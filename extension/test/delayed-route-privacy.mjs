@@ -10,7 +10,7 @@ export async function checkDraftOwnershipReset(context) {
     const editor=document.querySelector('[contenteditable]');
     const notice=document.querySelector('aside');
     const controller=new AbortController();
-    const guard=draftCheck(controller.signal,'en',node=>notice.replaceChildren(node),node=>node.remove(),()=>location.href,
+    const guard=draftCheck(controller.signal,'en',node=>notice.replaceChildren(node),node=>node.remove(),
       async()=>({state:'ready',value:{salt:'synthetic-salt',digests:[]}}));
     editor.addEventListener('beforeinput',event=>guard.beforeInput(editor,event,editor.innerText));
     editor.addEventListener('input',event=>guard.input(editor,event));

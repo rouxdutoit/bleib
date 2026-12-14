@@ -14,8 +14,9 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
+import { chooseChatFeedback, chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askPause } from '../src/typing-pause.ts';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'bleib-vault-test-'));
@@ -294,6 +295,10 @@ async function finishBackup(page, locale, name, rejectFake = false) {
   const identity = age.parseRecoveryKit(text);
   assert.ok(identity && age.isHybridIdentity(identity), 'The downloaded kit carries a canonical hybrid identity');
   await page.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'vault-status' })).value.kitSaved);
+  // Since 6aeaadd3 the sheet moves on to its backup step once the kit's save is confirmed, and ignores Escape until
+  // then. The vault reports kitSaved a moment before the sheet hears back, so wait for the step (or the sheet closing).
+  await page.waitForFunction(text => { const sheet = document.querySelector('dialog.sheet[open]'); return !sheet || sheet.innerText.includes(text); },
+    locale === 'de-DE' ? 'Wiederherstellungspaket gespeichert' : 'Recovery kit saved');
   await page.keyboard.press('Escape');
   await recovery.waitFor({ state: 'hidden' });
   const status = (await owner(page, { action: 'vault-status' })).value;
@@ -328,6 +333,8 @@ async function lowEndCard(browser, page, end) {
   await options.goto(new URL('fixture-options.html', page.url()).href);
   await consent(options);
   await chooseChatFeedback(page, 'full');
+  // This fixture times and exercises the manual Add ask; everyday details are added automatically by default since 11 Dec.
+  await chooseManualAdding(page);
   const chat = await browser.newPage();
   await throttle(browser, chat);
   await chat.addInitScript(() => {
@@ -349,11 +356,14 @@ async function lowEndCard(browser, page, end) {
   await adb.pressSequentially('Plan a weekend in Lisbon');
   await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
   const latency = await chat.evaluate(() => window.cardLatency);
-  assert.ok(Number.isFinite(latency) && latency < 300, `Card took ${latency} ms`);
+  // The ask waits for a typing pause by design (typing-pause.ts askPause, 250 ms since c2517044, after this 300 ms
+  // budget was set); the budget covers bleib's own work after that pause on the throttled low-end page.
+  assert.ok(Number.isFinite(latency) && latency < askPause + 300, `Card took ${latency} ms`);
   const draft = await adb.innerText();
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
   await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-  assert.match(await adb.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
+  // Claude's composer takes the detail as its own paragraph since ab6c27e3 (11 Dec), so innerText shows a blank line.
+  assert.match(await adb.innerText(), /^About me: .+\n\n?Plan a weekend in Lisbon$/u);
   const receipt = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   assert.match(receipt.purpose, /^Trip planning → /u);
   assert.equal(receipt.browser_site, 'claude');
@@ -626,8 +636,9 @@ async function passkeyFallback(browser, locale, cancel = false) {
   const method = page.getByRole('button', { name: t.passkey, exact: true });
   await method.click();
   if (cancel) {
+    // Since 8b77cbbd (13 Dec) a cancelled passkey says so and its button reads Try Again; the passphrase stays one option away.
     await page.waitForFunction(label => [...document.querySelectorAll('button')].some(control =>
-      control.textContent.includes(label) && !control.hasAttribute('aria-busy')), t.passkey);
+      control.textContent.includes(label) && !control.hasAttribute('aria-busy')), locale === 'de-DE' ? 'Erneut versuchen' : 'Try Again');
     assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
     assert.equal(await rawRoot(page), undefined);
     await picture(page, locale, 'passkey-cancelled');
@@ -639,7 +650,10 @@ async function passkeyFallback(browser, locale, cancel = false) {
     assert.equal(await rawRoot(page), undefined);
     await picture(page, locale, 'passkey-fallback');
   }
-  await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  // Since 99304c81 (29 Nov) the passphrase step suggests one first; this check types its own and confirms it, as onboard does.
+  await chooseOwnPassphrase(page);
+  await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   await skipFirstImport(page);
   assert.equal((await owner(page, { action: 'vault-status' })).value.kitSaved, false);
@@ -772,7 +786,8 @@ async function sensitivePasskeyApproval(page) {
   const exact = await panel.locator('pre').textContent();
   assert.match(exact, /^About me: I have asthma/u);
   await panel.getByRole('button', { name: 'Add', exact: true }).click();
-  await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
+  // Claude's composer takes the added detail as its own paragraph since ab6c27e3 (11 Dec): innerText shows a blank line.
+  await chat.waitForFunction(text => window.events.some(event => event.value?.replace(/\n\n/gu, '\n') === text), exact);
   const [receipt] = (await command(page, { action: 'receipts', offset: 0 })).items;
   assert.equal(receipt.content, exact.split('\n')[0]);
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 1);

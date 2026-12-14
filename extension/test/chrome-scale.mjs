@@ -60,14 +60,21 @@ try {
   assert.equal(kit.state, 'owner_ok', JSON.stringify(kit).slice(0, 200));
   await timed(`delete-many ${all.length}`, () => command({ action: 'delete-many', items: all.map(({ id, version }) => ({ id, version })) }));
   assert.equal((await index()).length, 0);
+  // Deleted memories stay in the vault for their 10-minute Undo. Since 2c24cf0a a Settings restore adds every new
+  // memory, not 200, so 5,000 kept deletions plus 5,000 restored ones exceed the vault's size. Locking writes the
+  // deletions out first, as the Undo window ending would.
+  await command({ action: 'lock' });
+  assert.equal((await send({ action: 'owner', command: { action: 'unlock', passphrase: phrase } })).state, 'owner_ok');
   await timed('restore (read and merge)', async () => {
     const read = await send({ action: 'vault-backup-read', backup, kit: kit.value.kit });
     assert.equal(read.state, 'owner_ok', JSON.stringify(read).slice(0, 200));
     const merged = await send({ action: 'vault-backup-merge', backup, kit: kit.value.kit, revision: read.value.revision });
     assert.equal(merged.state, 'owner_ok', JSON.stringify(merged).slice(0, 200));
   });
-  // Settings → Restore adds at most 200 missing memories per run (wallet backup-merge reviewLimit).
-  console.log(`after a Settings restore: ${(await index()).length}`);
+  // Settings → Restore adds every memory the bleib doesn't have (2c24cf0a).
+  const restored = (await index()).length;
+  console.log(`after a Settings restore: ${restored}`);
+  assert.equal(restored, all.length);
   await timed('erase (delete everything)', async () => {
     const erased = await send({ action: 'owner', command: { action: 'delete-all', confirmation: 'DELETE EVERYTHING', passphrase: phrase } });
     assert.equal(erased.state, 'owner_ok', JSON.stringify(erased).slice(0, 200));
