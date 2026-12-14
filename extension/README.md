@@ -18,11 +18,11 @@ The [pilot guide](../docs/pilot/mcp-en.md) shows how to connect local AI apps to
 
 ## Build and verify
 
-Run `npm ci` in `wallet/` and `extension/`. In `extension/`, `npm run build` produces `dist/chrome` and `dist/firefox`. These use only packaged code, local storage and scripting with access to the three supported chat sites. Chat processing starts after the person enables it.
+Run `npm ci` in `wallet/` and `extension/`. Prepare the [pinned Granite bundle](#chrome-model). In `extension/`, `npm run build` produces `dist/chrome` and `dist/firefox`. These use only packaged code, local storage and scripting with access to the three supported chat sites. Chat processing starts after the person enables it.
 
 With Python 3 installed, run `npm run package` in `extension/` to build the two desktop store uploads and a Chrome unpacked pilot ZIP in `dist/store/`. `npm run test:package` checks the archive contents. See the [changelog](CHANGELOG.md) for versioning.
 
-The Chrome unpacked build and pilot ZIP use the public key in `assets/chrome-pilot-key.txt`, which gives them the stable ID `nnipflgljfkimiemoooapbdcldpidiep`. Keep the key and use **Reload** on the existing install to keep its browser-profile storage. A native host used by a separate build can allow-list `chrome-extension://nnipflgljfkimiemoooapbdcldpidiep/`. The browser wallet works independently. Connecting an AI app uses the optional native messaging host. The Chrome Web Store ZIP uses the store’s signing identity. Keep a verified backup and recovery kit before moving between IDs, and check the assigned ID in the dashboard before testing signed installs. [Chrome extension key documentation](https://developer.chrome.com/docs/extensions/reference/manifest/key).
+The Chrome unpacked build, pilot ZIP and identical `bleib-<version>-chrome-granite.zip` use the public key in `assets/chrome-pilot-key.txt`, which gives them the stable ID `nnipflgljfkimiemoooapbdcldpidiep`. Keep the key and use **Reload** on the existing install to keep its browser-profile storage. A native host used by a separate build can allow-list `chrome-extension://nnipflgljfkimiemoooapbdcldpidiep/`. The browser wallet works independently. Connecting an AI app uses the optional native messaging host. The Chrome Web Store ZIP uses the store’s signing identity. Keep a verified backup and recovery kit before moving between IDs, and check the assigned ID in the dashboard before testing signed installs. [Chrome extension key documentation](https://developer.chrome.com/docs/extensions/reference/manifest/key).
 
 The fixture runners use disposable profiles and local pages. They use the installed Playwright Chromium and Firefox binaries. `PLAYWRIGHT_BROWSERS_PATH` can point to an existing installation.
 
@@ -45,9 +45,11 @@ Contact [support@bleib.dev](mailto:support@bleib.dev) for help, [privacy@bleib.d
 
 The Firefox listing declares the kinds of information in drafts and approved details. Drafts are processed by bleib on this device. Eligible everyday details may be added automatically; Private details require your approval. The AI site can read an added detail as soon as it enters the draft.
 
-### Optional Chrome model
+### Chrome model
 
-The default Chrome and Firefox packages use the built-in hashed picker and task rules. The optional Chrome build adds IBM Granite Embedding Multilingual R2 97M A (12 layers, int8, 96 tokens). It starts only after you turn on **Smarter suggestions** under **Settings → Suggestions**, while the owner tab and wallet are open. A dedicated worker runs locally on devices where Chrome reports at least 8 GB of memory. Lock, closing the owner tab or eight idle seconds release the worker. The built-in picker serves drafts during loading and takes over if the worker is unavailable, startup plus first inference exceeds four seconds, or a reply takes over 150 ms.
+Every Chrome build includes IBM Granite Embedding Multilingual R2 97M A (12 layers, int8, 96 tokens). In 0.10.4 **Smarter suggestions** starts on, including after an upgrade. Turn it off under **Settings → Suggestions** to use just the built-in picker and task rules. Firefox uses the built-in picker and rules.
+
+With the wallet unlocked and a supported chat active, Chrome starts a worker in an offscreen extension document on devices reporting at least 8 GB of memory. It runs locally even with the bleib window closed. Locking, switching off Smarter suggestions or eight seconds of inactivity release the worker. The built-in picker serves drafts during loading and takes over if the worker is unavailable, startup plus first inference exceeds four seconds, or a reply takes over 150 ms.
 
 Fetch the pinned bundle into a cache outside the repository. These commands download the three LFS objects directly.
 
@@ -68,12 +70,12 @@ git --git-dir="$cache/models.git" archive "$commit" "$bundle" | tar -x -C "$cach
   done
   sha256sum -c SHA256SUMS
 )
-BLEIB_MODEL=granite npm run build
+npm run build
 ```
 
-The optional build verifies the pinned checksum manifest and all 19 bundle files before packaging. Set `BLEIB_GRANITE_DIR` to use another cache location. Run `npm run test:model` with Chrome Stable installed to check the packaged worker offline. With Playwright Chromium installed, run `BLEIB_MODEL=granite npm run test:owner -- --budget-only` for the low-end checks with the switch off.
+The build verifies the pinned checksum manifest and all 19 bundle files before packaging. Set `BLEIB_GRANITE_DIR` to use another cache location. Run `npm run test:model` with Chrome Stable or set `BLEIB_CHROME` to Chrome for Testing. After building both packages, run `npm run test:decisions` in `extension/` for the offline wallet harness. It runs the packaged worker in Node with simulated Chrome messaging and uses the Run V negatives when the training commit is available locally.
 
-The optional package includes IBM attribution and the Apache-2.0 licence in `picker/granite/THIRD-PARTY.md` and `picker/granite/UPSTREAM-LICENSE.txt`, alongside the ONNX Runtime and Hugging Face Tokenizers licences. The Granite scores use sealed floors of 0.82 and 0.94 after the wallet filters eligible memories. These scores qualify for reviewed suggestions. Existing sharing permissions and receipt handling apply to every share.
+The Chrome package includes IBM attribution and the Apache-2.0 licence in `picker/granite/THIRD-PARTY.md` and `picker/granite/UPSTREAM-LICENSE.txt`, alongside the ONNX Runtime and Hugging Face Tokenizers licences. The wallet filters eligible memories before applying the sealed first and second rank floors of 0.82 and 0.94. A model-only match needs at least 0.94 and one unambiguous, eligible everyday memory to qualify for automatic adding. A lower qualifying match asks. The same account, permission, privacy and receipt checks apply to model and rule matches.
 
 ### Installation signal on bleib.dev
 

@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 14 December 2026 for version `0.10.3`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 14 December 2026 for version `0.10.4`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -62,7 +62,7 @@ With existing draft access, the extension can offer to save a repeated everyday 
 
 ## Files to upload
 
-- **Package** Use `dist/store/bleib-0.10.3-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
+- **Package** Use `dist/store/bleib-0.10.4-chrome-web-store.zip` from the release output. The `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). The white mark sits on a rounded charcoal tile.
 - **Screenshots and promo artwork** Use the [real Chrome captures](store/art/). Upload the four numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
@@ -71,6 +71,8 @@ Follow the [release checklist](../docs/release-checklist.md) for signing, review
 
 ## Release history
 
+- **0.10.4 · 14 December 2026** Granite matches everyday details on the device while a chat is active. Private details still require approval.
+
 - **0.10.3 · 14 December 2026** Bring your memories says up front that bleib adds what fits to your chats, and names the AI it is asking.
 - **0.10.2 · 13 December 2026** Calmer import that waits for your AI. Passkeys work with password managers like Proton Pass and 1Password. Fixed a freeze in Firefox. Fewer interruptions.
 
@@ -78,9 +80,9 @@ Follow the [release checklist](../docs/release-checklist.md) for signing, review
 
 - **0.10.0 · 4 December 2026** Includes the unreleased 0.9.14 changes. The guided import adds reviewable hints and resumes after an interruption. This release requires a new bleib if you used an older version.
 
-## Optional package review
+## Local model review
 
-The optional artifact packages IBM Granite Embedding Multilingual R2 97M A, the tokenizer, both int8 heads and the WASM runtime locally. The owner page starts a dedicated worker subject to the extension’s self-only script, worker and network policy. The package includes IBM attribution, the upstream Apache-2.0 licence, and the ONNX Runtime and Hugging Face Tokenizers licences. Use `BLEIB_MODEL=granite npm run build` for this artifact. [Bundle provenance](https://github.com/rouxdutoit/bleib/blob/aaaada9618297bc73f4b995011379138e0370cf9/granite-97m-a-int8-96/THIRD-PARTY.md) · [Chrome extension content security policy](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy)
+Every Chrome build packages IBM Granite Embedding Multilingual R2 97M A, the tokenizer, both int8 heads and the WASM runtime locally. An offscreen extension document starts a dedicated worker subject to the extension’s self-only script, worker and network policy. The package includes IBM attribution, the upstream Apache-2.0 licence, and the ONNX Runtime and Hugging Face Tokenizers licences. Smarter suggestions starts on and can be turned off in Settings → Suggestions. The model stays unloaded below 8 GB of reported memory. [Bundle provenance](https://github.com/rouxdutoit/bleib/blob/aaaada9618297bc73f4b995011379138e0370cf9/granite-97m-a-int8-96/THIRD-PARTY.md) · [Chrome extension content security policy](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy)
 
 ## Provider marks
 
