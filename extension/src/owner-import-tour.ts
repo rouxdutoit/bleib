@@ -68,10 +68,11 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
       cells.find(cell => !cell.asked && cell.allowed && !cell.signedOut);
     const name = next?.name ?? t('each AI', 'jede KI');
     // Say before the first chat that bleib adds to chats on its own, so the first “About me” line is no surprise.
-    intro.textContent = t(`bleib asks ${name} for everything it remembers about you and adds the answer here. ` +
-      'Then bleib adds what fits to your chats, and asks first for anything private.',
-      `bleib fragt ${name} nach allem, was es über dich weiß, und fügt die Antwort hier hinzu. ` +
-      'Danach ergänzt bleib in deinen Chats, was passt, und fragt bei Privatem vorher nach.');
+    // One sentence per line, so the second starts its own line.
+    intro.replaceChildren(t(`bleib asks ${name} for everything it remembers about you and adds the answer here.`,
+      `bleib fragt ${name} nach allem, was es über dich weiß, und fügt die Antwort hier hinzu.`), document.createElement('br'),
+    t('Then bleib adds what fits to your chats, and asks first for anything private.',
+      'Danach ergänzt bleib in deinen Chats, was passt, und fragt bei Privatem vorher nach.'));
     const focus = rows.contains(document.activeElement) ? document.activeElement?.closest('li')?.dataset.site : undefined;
     rows.replaceChildren(...cells.map(cell => {
       const { site, name, asked, added, signedOut, allowed } = cell;
