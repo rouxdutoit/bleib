@@ -22,8 +22,6 @@ const framedBy = origins => policy.replace("frame-ancestors 'none'", `frame-ance
 // Extension pages take their policy from the manifest; only the desktop owner, which has no manifest, carries a meta policy.
 const metaPolicy = policy.replace("; frame-ancestors 'none'", "");
 const ownerPage = meta => `<!doctype html><html lang="en"><head><meta charset="utf-8">${colorScheme}${meta ? `<meta http-equiv="Content-Security-Policy" content="${metaPolicy}">` : ''}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`;
-const granite = process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
-  process.env.BLEIB_FIXTURE_SUITE === 'firefox' ? undefined : await graniteBundle();
 const modelDefines = model => ({
   GRANITE_ENABLED: JSON.stringify(Boolean(model)),
   GRANITE_FLOORS: JSON.stringify(model?.floors ?? []),
@@ -40,6 +38,7 @@ async function writeNotices(outdir, folder, metafiles, model) {
 }
 
 async function browser(target, folder, fixtureOrigin = '') {
+  const model = target === 'chrome' ? await graniteBundle() : undefined;
   const copyOnly = fixtureOrigin ? process.env.BLEIB_FIXTURE_COPY_ONLY_IMPORT ?? '' : '';
   if (copyOnly && !Object.hasOwn(replyModes, copyOnly)) throw new Error('Unknown copy-only import fixture provider.');
   const clipboardImport = target === 'chrome' && (copyOnly || Object.values(replyModes).includes(false));
@@ -47,7 +46,6 @@ async function browser(target, folder, fixtureOrigin = '') {
   await rm(outdir, { recursive: true, force: true });
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
-  const model = target === 'chrome' ? granite : undefined;
   // The components sheet ships only in the developer gallery build and the local preview, never in a store build.
   const gallery = folder === 'ui-dev' || folder === 'preview';
   const siteMarker = folder !== 'preview';
@@ -126,7 +124,9 @@ async function browser(target, folder, fixtureOrigin = '') {
   ]);
 }
 
-if (release) {
+if (release && process.argv.includes('--firefox-only')) {
+  await browser('firefox', 'firefox');
+} else if (release) {
   await Promise.all([browser('chrome', 'chrome'), browser('firefox', 'firefox')]);
 } else if (process.env.BLEIB_DESKTOP_OWNER) {
   const owner = 'dist/desktop-owner';

@@ -39,6 +39,9 @@ ARCHIVES = (
     ('chrome', 'chrome-granite', '.zip'),
     ('firefox', 'firefox-amo', '.xpi'),
 )
+FIREFOX_ONLY = '--firefox-only' in sys.argv
+if FIREFOX_ONLY:
+    ARCHIVES = tuple(entry for entry in ARCHIVES if entry[0] == 'firefox')
 TOUR_FILES = tuple(f'extension/test/{name}' for name in (
     'chrome-journey.mjs', 'import-calm.mjs', 'composer-receipt-journey.mjs', 'keyed-input-journey.mjs', 'policy-keys.mjs',
     'fixtures.mjs', 'chrome-session.mjs',
@@ -77,7 +80,7 @@ def release_file(browser, label, name):
 
 def create_archives():
     (DIST / 'store').mkdir(exist_ok=True)
-    for browser in ('chrome', 'firefox'):
+    for browser in sorted({entry[0] for entry in ARCHIVES}):
         shutil.copyfile(BIP39, DIST / browser / 'LICENSE-BIP39.txt')
     for browser, label, suffix in ARCHIVES:
         path = archive_path(label, suffix)
@@ -258,7 +261,8 @@ def check_archives():
                 gecko = manifest['browser_specific_settings']['gecko']
                 assert (gecko['id'], gecko['strict_min_version']) == ('bleib@bleib.dev', '140.0')
         print(f'Checked release contents: {path}')
-    assert archive_path('edge-addons', '.zip').read_bytes() == archive_path('chrome-web-store', '.zip').read_bytes(), 'Edge and Chrome store archives differ'
+    if not FIREFOX_ONLY:
+        assert archive_path('edge-addons', '.zip').read_bytes() == archive_path('chrome-web-store', '.zip').read_bytes(), 'Edge and Chrome store archives differ'
     assert (DIST / 'store' / 'SHA256SUMS').read_text() == checksums(), 'Store SHA256SUMS does not match the release archives'
     check_source_archive()
 
