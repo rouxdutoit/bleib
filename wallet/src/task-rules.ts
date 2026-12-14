@@ -274,10 +274,15 @@ export function taskAbstains(draft: string) {
   return excluded(plainQuotes(draft).toLowerCase());
 }
 
+export function editOnlyRequest(draft: string) {
+  const text = plainQuotes(draft).trim().toLowerCase();
+  return editOnlyWords.en.test(text) || editOnlyWords.de.test(text);
+}
+
 export function taskNeeds(draft: string, language: Language, available?: ReadonlySet<Slot>): TaskPick[] {
   if (draft.length > 500) return [];
   const text = plainQuotes(draft).trim().toLowerCase();
-  if (excluded(text) || editOnlyWords.en.test(text) || editOnlyWords.de.test(text)) return [];
+  if (excluded(text) || editOnlyRequest(text)) return [];
   const picks = new Map<Slot, TaskPick>();
   for (const family of rules) {
     if (!family.intent.en.test(text) && !family.intent.de.test(text)) continue;

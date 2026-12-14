@@ -469,3 +469,30 @@ it('limits sent automatic additions within ten minutes per account and site', as
   await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
 });
+
+it('uses only high Granite scores for an eligible automatic addition and rechecks permission at release', async () => {
+  const credential = await session(account);
+  const request = 'Which plane seat would suit me?';
+  const ask = { action: 'quiet', credential, site: 'claude', request, language: 'en', defaultAutomatic: true } as const;
+  const pick = (ticket: string) => wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket, include: [0], mode: 'automatic' });
+  // The static picker also returns 0.99 for this slot. Its scores have no Granite calibration.
+  expect(await wallet.quietBrowser(ask)).toMatchObject({ state: 'suggested', automaticIndices: [] });
+  let score = 0.939;
+  model.suggestions = async () => ({ scores: [{ slot: 'travel.seat', score }], floors: [0.82, 0.94] });
+  try {
+    expect(await wallet.quietBrowser(ask)).toMatchObject({ state: 'suggested', automaticIndices: [] });
+    score = 0.94;
+    expect(await wallet.quietBrowser({ ...ask, confirmedOnly: true })).toMatchObject({ automaticIndices: [] });
+    expect(await wallet.quietBrowser({ ...ask, request: 'Translate this plane seat description.' })).toMatchObject({ automaticIndices: [] });
+    const offer = await wallet.quietBrowser(ask);
+    expect(offer).toMatchObject({ state: 'suggested', automaticIndices: [0] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    expect(await pick(offer.ticket)).toMatchObject({ state: 'released', facts: ['I prefer aisle seats.'] });
+    const again = await wallet.quietBrowser(ask);
+    if (again.state !== 'suggested') throw new Error(again.state);
+    const grant = (await wallet.grants()).grants.find(item => item.duration === 'automatic')!;
+    await wallet.revoke(grant.id);
+    expect(await pick(again.ticket)).toMatchObject({ state: 'stale' });
+    expect(await wallet.quietBrowser(ask)).toMatchObject({ automaticIndices: [] });
+  } finally { delete model.suggestions; }
+});

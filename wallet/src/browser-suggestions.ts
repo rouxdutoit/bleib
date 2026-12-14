@@ -8,7 +8,7 @@ import { aboutDetail, aboutLine } from './about-line.js';
 import { browserFacts, browserFactsFit, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
-import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
+import { editOnlyRequest, taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
 import { workingRulesFor } from './working-rule-store.js';
 import { asksAboutHome, lexicalAbstains, lexicalFloor, lexicalRelevance } from './lexical-relevance.js';
 import { pickWorkingRules, ruleFitsTask, workingRulesKind } from './working-rules.js';
@@ -145,6 +145,16 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const authored = matchedRules.flatMap(rule => available.get(rule.slot)!.map(({ entry }) => entry.id));
   const result = renderSuggestions(candidates, store, ask, pinned, tasks, open, new Set([...open, ...authored]));
   const released = new Set(result.projection.entries.map(ref => ref.id));
+  // Only the pinned local model supplies rank floors. Apply its high floor to both ranks,
+  // after rendering, so a score can never admit free text or bypass a fact's relevance check.
+  if (model && !editOnlyRequest(question)) {
+    for (const pick of modelPicks) {
+      if (!(pick.score >= Math.max(0.94, model.floors[1])) || needed.has(pick.slot)) continue;
+      const { entry, body } = available.get(pick.slot)![0]!;
+      if (!released.has(entry.id) || result.privateEntries.has(entry.id) || !automaticSafe(entry, body)) continue;
+      tasks.set(entry.id, { ...pick, label: ask.language === 'de' ? 'Passender Vorschlag' : 'Smarter suggestion' });
+    }
+  }
   for (const id of tasks.keys()) if (!released.has(id)) tasks.delete(id);
   return { ...addHints(result), pinned, tasks, scored: model ? [] : modelPicks.filter(({ slot }) => available.get(slot)!.some(({ entry }) => released.has(entry.id))) };
 }
