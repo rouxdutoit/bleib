@@ -13,17 +13,25 @@ import { importGroups, importLimit, type ReplySite } from '../../wallet/src/prov
 const replies: Record<ReplySite, string> = {
   chatgpt: '[data-markdown-text-style^="assistant-message"], [data-message-author-role="assistant"]',
   claude: '[data-testid="assistant-message"], [data-is-streaming], .font-claude-response',
-  gemini: 'model-response',
+  // Gemini's December 2026 page marks its turns with data-test-id (real-site run, 14 Dec 2026).
+  gemini: 'model-response, [data-test-id="model-response"]',
 };
 const userTurns: Record<ReplySite, string> = {
+  // ChatGPT's December 2026 bubble shows the question re-rendered, so it is never matched as the request; a sent
+  // question with no recognised request turn is read from the reply that follows (real-site run, 14 Dec 2026).
   chatgpt: '[data-message-author-role="user"], [data-turn="user"]',
   claude: '[data-testid="user-message"]',
+  // Gemini's December 2026 question turn also holds its icon names, so it is excluded from reading but never matched.
   gemini: 'user-query',
 };
 // Copy is available on intermediate steps too. Generation controls take precedence.
 const stopping = '[data-testid="stop-button"], [data-testid="stop-response"], button[aria-label^="Stop" i], ' +
   'button[aria-label*="anhalten" i], button[aria-label*="stoppen" i], button[aria-label="Abbrechen" i], .stop-icon';
-const streaming = '.result-streaming, [data-is-streaming="true"], [data-streaming="true"], [aria-busy="true"]';
+const streaming = '.result-streaming, [data-is-streaming="true"], [data-streaming="true"], [aria-busy="true"], ' +
+  '[data-test-id="model-response"][data-turn-status]:not([data-turn-status="settled"])';
+// Since December 2026 ChatGPT and Gemini hide Send while the message box is empty (real-site run, 14 Dec 2026). With no
+// Stop in sight, ChatGPT's voice button in its place, or Gemini's own settled mark on the reply, means the turn is done.
+const idleComposer = 'button[data-composer-voice-start]';
 const progress = '[role="status"], [role="progressbar"], [data-testid*="thinking" i], [data-testid*="reasoning" i], ' +
   '[data-testid*="tool-" i], [data-testid*="subagent" i], [data-message-author-role="tool"], model-thoughts, .thinking-block';
 const send = 'button[data-testid="send-button"]:not([aria-label]), button[aria-label="Send" i], button[aria-label="Send message" i], ' +
@@ -40,7 +48,7 @@ export function importSend(site: ReplySite, editor: HTMLElement) {
 }
 
 const outside = '[contenteditable], textarea, form, fieldset, rich-textarea, nav, aside, header, footer, [role="navigation"], ' +
-  '[data-message-author-role="user"], [data-testid="user-message"], user-query';
+  '[data-user-message-bubble], [data-message-author-role="user"], [data-testid="user-message"], user-query, [data-test-id="user-query"]';
 
 // What was on the page before Send: no reply turn or code block there then is ever the answer.
 export type AnswerBaseline = { turns: WeakSet<Element>; blocks: WeakSet<Element> };
@@ -97,9 +105,13 @@ export function stillWriting(site: ReplySite, reply: Element, root: Document = d
     const rect = node.getBoundingClientRect();
     return visible(node) && rect.width && rect.height;
   })) return true;
-  // Empty composers normally disable Send. It must be back in place, even when disabled.
+  // Empty composers normally disable Send. It must be back in place, even when disabled, or the page's own done mark.
   const editor = composer(site, root);
-  return !editor || Boolean(editor.closest(streaming)) || !importSend(site, editor);
+  if (!editor || editor.closest(streaming)) return true;
+  if (importSend(site, editor)) return false;
+  if (site === 'gemini') return !reply.matches('[data-test-id="model-response"][data-turn-status="settled"]');
+  const scope = editor.closest('form') ?? composerFrame(editor, send, site);
+  return ![...scope?.querySelectorAll<HTMLElement>(idleComposer) ?? []].some(visible);
 }
 
 export function answerBody(reply: HTMLElement) {

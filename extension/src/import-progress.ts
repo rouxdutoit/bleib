@@ -2,6 +2,9 @@ import type { Site } from './providers';
 import type { ImportInterruption } from './import-interruption';
 import { formatDate } from './memory-library-copy';
 
+// The AI whose message box held the person's own unsent message when bleib last asked it (session only).
+export const occupiedKey = 'importOccupiedV1';
+
 export type LiveRun = { site: Site; stage: string; expires?: number; interruption?: ImportInterruption };
 export type Arrival = { at: number; saved: number; review: number; empty: boolean; known: number; last?: { at: number; count: number } };
 

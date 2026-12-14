@@ -12,7 +12,7 @@ import { alert, field, fieldError, progress, select } from './ui/forms';
 import { confirmDiscard } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows, rowContent, rowList, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
-import { lastAddition, summary, type Arrival, type LiveRun } from './import-progress';
+import { lastAddition, occupiedKey, summary, type Arrival, type LiveRun } from './import-progress';
 
 const translate = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
 const tourMessage = (action: string, values: Record<string, unknown> = {}) => ownerMessage({ action: 'tour-' + action, ...values });
@@ -38,7 +38,7 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
   async function paint() {
     const ticket = ++generation;
     const [session, stored, access, pending, imports] = await Promise.all([
-      chrome.storage.session.get([tourKey, signedInKey]), chrome.storage.local.get(sites.map(arrivalKey)),
+      chrome.storage.session.get([tourKey, signedInKey, occupiedKey]), chrome.storage.local.get(sites.map(arrivalKey)),
       Promise.all(sites.map(providerTextAccess)), ownerCall({ action: 'pending-imports' }), sources,
     ]);
     if (ticket !== generation || !root.isConnected) return;
@@ -76,7 +76,9 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
       const active = site === live;
       const paused = run?.site === site && interruption;
       const status = active ? t(`Asking ${name}…`, `${name} wird gefragt …`) : !allowed ? t('Off', 'Aus')
-        : run?.site === site && run.stage === 'unread' ? t('Couldn’t read this answer', 'Antwort nicht lesbar') : cell.text;
+        : run?.site === site && run.stage === 'unread' ? t('Couldn’t read this answer', 'Antwort nicht lesbar')
+        : session[occupiedKey] === site ? t('Has an unsent message. Send or clear it, then Ask Again.',
+          'Hat eine ungesendete Nachricht. Sende oder lösche sie, dann erneut fragen.') : cell.text;
       if (active) marker.append(progress(status));
       else if (added) marker.append(drawTick());
       rowContent(row, providerIcon(site), textPair(name, status));
@@ -84,7 +86,7 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
       if (active) return row;
       const action = paused === 'locked' ? 'resume' : signedOut ? 'sign-in' : paused ? 'retry' : 'start';
       const label = action === 'resume' ? t('Continue Import', 'Import fortsetzen') : signedOut ? t('Sign In…', 'Anmelden …')
-        : asked || paused || run?.stage === 'unread' && run.site === site ? t('Ask Again', 'Erneut fragen') : t(`Ask ${name}…`, `${name} fragen …`);
+        : asked || paused || session[occupiedKey] === site || run?.stage === 'unread' && run.site === site ? t('Ask Again', 'Erneut fragen') : t(`Ask ${name}…`, `${name} fragen …`);
       const control = button(label, async () => {
         output.replaceChildren();
         const result = await tourMessage(action, { site, language: view.language });
@@ -107,7 +109,7 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
   }
   const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     if (!root.isConnected) { chrome.storage.onChanged.removeListener(changed); clearTimeout(timer); return; }
-    if (area === 'session' && (changes[tourKey] || changes[signedInKey]) ||
+    if (area === 'session' && (changes[tourKey] || changes[signedInKey] || changes[occupiedKey]) ||
         area === 'local' && sites.some(site => changes[arrivalKey(site)])) void paint();
   };
   chrome.storage.onChanged.addListener(changed);

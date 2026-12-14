@@ -13,6 +13,8 @@ import { arrivalKey, tourKey } from './import-checklist';
 import { continueImport, importInterruption, interruptImport, type ImportInterruption } from './import-interruption';
 import { tabMessage } from './serial-queue';
 
+import { occupiedKey } from './import-progress';
+
 const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const stepDuration = 5 * 60_000;
@@ -129,6 +131,8 @@ async function askInTab(tour: Tour) {
 // mirror the same draft across tabs, so one fresh tab is the limit.
 async function freshChat(tour: Tour, tab: chrome.tabs.Tab) {
   if (tour.steps?.find(step => step.site === tour.site)?.fresh) {
+    // The AI mirrors the person's unsent message into every new chat. bleib never clears it; the row says why it stopped.
+    await chrome.storage.session.set({ [occupiedKey]: tour.site });
     return skipRead({ ...tour, stage: 'occupied' });
   }
   const fresh = await chrome.tabs.create({ url: 'about:blank', windowId: tab.windowId, index: tab.index + 1 });
@@ -195,6 +199,7 @@ async function requestExport(site: Site, owner: number, language: Tour['language
 
 async function startRun(sender: chrome.runtime.MessageSender, site: Site, language: Tour['language']) {
   if (await providerTextAccess(site) !== 'allowed') return reply('unavailable');
+  await chrome.storage.session.remove(occupiedKey);
   const previous = await getTour();
   if (previous && asking.includes(previous.stage) && !importInterruption(previous, Date.now())) return reply('denied');
   const tabs = await stepTab({}, site, sender.tab, true);

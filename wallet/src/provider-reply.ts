@@ -34,9 +34,10 @@ const personalization: Record<ReplySite, [string, string]> = {
 
 export function importPrompt(site: ReplySite, language: ImportLanguage) {
   const de = language === 'de';
+  // The example appears in the person's own chat as part of their message: an everyday detail, never a sensitive one.
   const example = JSON.stringify({ format: 'bleib-import', version: 2, source: site, language,
-    about: [], preferences: [], memories: [{ text: de ? 'Ich habe Asthma.' : 'I have asthma.',
-      hints: ['breathing', 'Atmung'], source: 'told', since: '2024', sensitive: 'health' }] });
+    about: [], preferences: [], memories: [{ text: de ? 'Ich esse keine Pilze.' : 'I don’t eat mushrooms.',
+      hints: ['food', 'Essen'], source: 'told', since: '2024' }] });
   const kinds = Object.keys(importSensitiveKinds).join(', ');
   return de ? [
     `Liste dauerhafte Angaben über mich aus den Erinnerungen und der Personalisierung auf, die du sehen kannst (${personalization[site][1]}). Erfinde nichts. Lass einmalige Fragen, erledigte Aufgaben und Zugangsdaten weg.`,

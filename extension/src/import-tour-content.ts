@@ -1,5 +1,5 @@
 import { canHandOffContext } from '../../wallet/src/draft-secrets';
-import { importPrompt } from '../../wallet/src/provider-reply';
+import { bleibImportBlock, importPrompt } from '../../wallet/src/provider-reply';
 import { answerBody, importSend, answerBaseline, answerWatcher, emptyBaseline, extendBaseline, findImportExchange, importAnswerText, recoverableReply, stillWriting, type AnswerBaseline } from './import-answer';
 import { draft, emptyDraft, insertDraft, replaceDraftRange } from './insert';
 import { send } from './messages';
@@ -20,6 +20,8 @@ const sendWait = 5000;
 type Tour = { stage: string; conversation?: string; language: 'en' | 'de'; example?: string; promptId?: string; expires?: number };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 // The built-in practice task, used only when nothing the person brought in fits a better one.
+// A bleib import question in any version or language: its opening words and its bleib-import example block.
+const ownImportQuestion = (text: string) => /^(?:List lasting details about me|Liste dauerhafte Angaben über mich) /u.test(text) && bleibImportBlock(text);
 const fallbackExample = ['Plan a weekend in Lisbon.', 'Plane ein Wochenende in Lissabon.'] as const;
 
 export function importTourContent(controls: HTMLElement, outline: HTMLElement, signal: AbortSignal,
@@ -371,10 +373,13 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const example = tour.stage === 'example';
     const text = example ? tour.example ?? t(...fallbackExample) : importPrompt(site, tour.language);
     const href = location.href;
-    const unchanged = draft(editor) === text &&
-      (example || stagedDraft?.editor === editor && stagedDraft.href === href && stagedDraft.text === text);
+    // bleib's own question is never the person's words. ChatGPT and Gemini restore unsent drafts (real-site run, 14 Dec
+    // 2026), so a question left from an earlier try, even by an older bleib, is replaced and sent, not called occupied.
+    const present = draft(editor);
+    const unchanged = present === text;
+    const leftover = !example && !unchanged && ownImportQuestion(present);
     if (!unchanged) {
-      if (!emptyDraft(editor)) { await sendTour('occupied', { promptId: tour.promptId }); current = undefined; return false; }
+      if (!emptyDraft(editor) && !leftover) { await sendTour('occupied', { promptId: tour.promptId }); current = undefined; return false; }
       // The provider can empty the composer before it gives the person's Send a conversation address.
       if (!example && ownSendPrompt !== undefined && ownSendPrompt === tour.promptId && path === providers[site].chat) {
         watchDraft();
@@ -384,9 +389,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         await openEmptyChat(editor, tour);
         return false;
       }
-      if (!stageDraft(editor, text)) return false;
-      if (!example) stagedDraft = { editor, text, href };
+      if (leftover ? !replaceDraftRange(editor, present, 0, present.length, text) || draft(editor) !== text : !stageDraft(editor, text)) return false;
     }
+    if (!example) stagedDraft = { editor, text, href };
     ownSendPrompt = undefined;
     clearTimeout(draftTimer);
     draftTimer = undefined;
