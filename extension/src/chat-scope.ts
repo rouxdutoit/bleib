@@ -358,11 +358,12 @@ function watchAccount(initial: Evidence, site: Site, navigation: EventTarget | u
     if (event.persisted) suspended = true;
     else stop();
   }, { signal });
+  // A late profile can register this watch after the content listener. Resume it first.
   window.addEventListener('pageshow', event => {
     if (!event.isTrusted || !event.persisted || !suspended) return;
     suspended = false;
     stable();
-  }, { signal });
+  }, { signal, capture: true });
   signal.addEventListener('abort', stop, { once: true });
   return stable;
 }
