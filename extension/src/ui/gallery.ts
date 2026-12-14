@@ -305,25 +305,11 @@ function sheetStates() {
   const quiet = button(text('Default Button', 'Standardtaste'), () => {});
   const focusQuiet = button(text('Focus Quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
   const open = (selector: string) => () => document.querySelector(selector);
-  // Never lowers protection, so it asks first: the consequence only, Keep Locked the default, Keep Unlocked destructive.
-  const keepUnlocked = button(text('Keep Unlocked…', 'Entsperrt lassen …'), () => {
-    const shell = showAlert(content, text('Keep bleib unlocked?', 'bleib entsperrt lassen?'), dialog => {
-      const keep = button(text('Keep Unlocked', 'Entsperrt lassen'), () => { outcome.textContent = text('Always unlocked.', 'Immer entsperrt.'); dialog.close(); });
-      keep.classList.add('destructive');
-      return { message: text('Anyone who uses this browser could read your memories, the same way an AI company can read the memories it keeps for you. Locked, they’re yours alone.',
-        'Jeder, der diesen Browser nutzt, könnte deine Erinnerungen lesen – so wie ein KI-Unternehmen die Erinnerungen lesen kann, die es für dich speichert. Gesperrt gehören sie nur dir.'),
-      cancel: button(text('Keep Locked', 'Gesperrt lassen'), () => requestDialogClose(dialog), true), actions: [keep] };
-    });
-    const footer = shell.querySelector('.sheet-actions');
-    const keepLocked = footer?.querySelector('.primary');
-    if (footer && keepLocked) { footer.append(keepLocked); footer.classList.add('alert-stacked'); }
-    shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
-  });
   // The one success primitive is the window's tell: the founder's line in the bleib card (decisions 4 and 6).
   const success = notification(...successTell(text('That’s it. Your bleib is yours, and only yours.', 'Das war’s. Dein bleib gehört dir, nur dir.')));
   success.classList.add('gallery-success');
   const cues = importHintDisclosure(german ? ['abendessen', 'rezept'] : ['dinner', 'recipe'], german ? 'de' : 'en', () => {});
-  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll, nextStep), outcome, cues,
+  return [actions(sheet, destructive, chat, dirty, eraseAll, nextStep), outcome, cues,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),
@@ -647,14 +633,14 @@ function tellState() {
   return spec(tells.region, measure(() => card, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')));
 }
 
-function privateAskState(save?: true) {
+function privateAskState(purpose?: 'save' | 'reconnect') {
   const health = { index: 0, kind: 'health', category: 'health', private: true as const,
     text: text('My dentist visit moved to Friday.', 'Mein Zahnarzttermin wurde verschoben.') };
   const privateDetail = { index: 1, kind: 'private', private: true as const,
     text: text('My appointment starts at nine.', 'Mein Termin beginnt um neun.') };
   const food = { index: 2, kind: 'preferences', text: text('I like spicy food.', 'Ich esse gern scharf.') };
-  const { root, removes, share } = privateNotice({ state: 'ask', provider: 'Claude', save,
-    pills: save ? [health] : [health, privateDetail, food] });
+  const { root, removes, share } = privateNotice({ state: 'ask', provider: 'Claude', save: purpose === 'save' ? true : undefined, reconnect: purpose === 'reconnect' ? true : undefined,
+    pills: purpose === 'reconnect' ? [] : purpose === 'save' ? [health] : [health, privateDetail, food] });
   root.classList.add('chat-card-sample');
   for (const [index, remove] of removes) remove.addEventListener('click', () => {
     remove.closest('li')?.remove();
@@ -839,7 +825,7 @@ group('settings-lists', text('Exceptions, checks and lock', 'Ausnahmen, Prüfung
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
-group('tells', text('Tells', 'Hinweise'), tellState(), privateAskState(), privateAskState(true));
+group('tells', text('Tells', 'Hinweise'), tellState(), privateAskState(), privateAskState('save'), privateAskState('reconnect'));
 group('setup', text('Setup assistant', 'Einrichtungsassistent'), setupState());
 group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 group('states', text('States', 'Zustände'), stateGrid()).classList.add('gallery-wide');

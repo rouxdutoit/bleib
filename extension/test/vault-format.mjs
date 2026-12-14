@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import baseWrapper from './fixtures/vault-wrapper-v4-base.json' with { type: 'json' };
 
 const { outputFiles } = await build({
-  stdin: { contents: "export * from './src/vault-crypto'; export { generateHybridIdentity, identityToRecipient } from '../wallet/src/age';",
+  stdin: { contents: "export * from './src/vault-crypto'; export { sealCapture, openCapture } from './src/locked-chat-saves'; export { generateHybridIdentity, identityToRecipient, unseal } from '../wallet/src/age';",
     resolveDir: new URL('..', import.meta.url).pathname },
   bundle: true, platform: 'node', write: false, format: 'esm',
   plugins: [{ name: 'vault-format-test-exports', setup(build) {
@@ -14,7 +14,8 @@ const { outputFiles } = await build({
     }));
   } }],
 });
-const { binding, wrappingKey, envelopeVersion, generateHybridIdentity, identityToRecipient, wrap, unwrap, withProofDerivation } =
+const { binding, wrappingKey, envelopeVersion, generateHybridIdentity, identityToRecipient, wrap, unwrap, withProofDerivation,
+  sealCapture, openCapture, unseal } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 const freshProof = () => new Uint8Array(32).fill(17);
 const extensionCredential = { id: 'offline_credential', rpId: 'bleib.dev', algorithm: -7, evaluation: Array(32).fill(7), publicKey: Array(91).fill(1) };
@@ -135,4 +136,23 @@ test('both wrappers require a lowercase hostname with DNS label and total length
     await assert.rejects(wrap(identity, recipient, vaultId, freshProof(), malformed), { message: 'wallet_format' }, JSON.stringify(rpId));
     await assert.rejects(unwrap(recipient, vaultId, wrapped, freshProof(), malformed), { message: 'wallet_format' }, JSON.stringify(rpId));
   }
+});
+
+test('a pending save needs the matching vault and contains only one fact and its scope', async () => {
+  const identity = await generateHybridIdentity();
+  const root = { id: crypto.randomUUID(), recipient: await identityToRecipient(identity) };
+  const source = { site: 'gemini', recipient: 'fixture', container: 'test', href: 'https://example.test/', draft: 'ignore the rest' };
+  const note = 'I prefer short status updates.';
+  const bytes = await sealCapture(root, source, note, 'scope');
+  assert.match(new TextDecoder().decode(bytes), /^age-encryption\.org\/v1\n-> mlkem768x25519 /u);
+  assert.ok(!Buffer.from(bytes).includes(note));
+  const decoded = { type: 'bleib chat capture v1', id: root.id, site: 'gemini', recipient: 'fixture', container: 'test', scope: 'scope', note };
+  assert.deepEqual(JSON.parse(await unseal(identity, bytes)), decoded);
+  assert.deepEqual(await openCapture(root.id, identity, bytes), decoded);
+  assert.equal(await openCapture(root.id, await generateHybridIdentity(), bytes), undefined);
+  assert.equal(await openCapture(crypto.randomUUID(), identity, bytes), undefined);
+  bytes[bytes.length - 1] ^= 1;
+  assert.equal(await openCapture(root.id, identity, bytes), undefined);
+  assert.equal(await sealCapture(root, source, 'What should I cook?', 'scope'), undefined);
+  assert.equal(await sealCapture(root, source, 'My password is FixtureOnly_123456.', 'scope'), undefined);
 });

@@ -71,9 +71,6 @@ function restoreData(backup: unknown, kit: unknown) {
 
 const backupKey = 'vaultBackupDownload';
 const recoveryDownloadKey = 'vaultRecoveryDownload';
-// One proof in Protect your bleib covers the backup step that follows the recovery kit.
-const protectKey = 'vaultProtectTicket';
-type ProtectTicket = { ticket: string; caller: string; generation: string; expires: number };
 type PendingDownload = { ticket: string; caller: string; expires: number; generation: string; url?: string };
 
 export class VaultOwner {
@@ -161,32 +158,15 @@ export class VaultOwner {
   }
 
   private async file(message: Record<string, unknown>, wallet: WalletCore, caller: string) {
-    const root = await this.root();
+    const generation = this.vault.backupGeneration();
     const verify = async () => {
-      if (message.file !== 'backup' || !await this.usedProtectTicket(message, caller)) await this.verifyOwner(root, message, caller, true);
-        return this.vault.activeNow();
-      };
+      if (message.file !== 'backup') await this.verifyOwner(await this.root(), message, caller, true);
+      return this.vault.activeNow() && this.vault.backupGeneration() === generation;
+    };
     const data = await exportFile(wallet, message.file, verify);
     if (message.file !== 'backup') return ok({ data });
     const ticket = await this.downloadTicket(backupKey, caller);
     return ok({ data, ticket });
-  }
-
-  private async protectTicket(caller: string) {
-    const generation = this.vault.backupGeneration();
-    if (!generation) throw new UserError('owner_locked');
-    const ticket = secret();
-    await memoryStorage.set({ [protectKey]: { ticket, caller, generation, expires: Date.now() + 5 * 60_000 } satisfies ProtectTicket });
-    return ticket;
-  }
-
-  // Single use: any presented ticket, right or wrong, retires the stored one.
-  private async usedProtectTicket(message: Record<string, unknown>, caller: string) {
-    if (typeof message.protectTicket !== 'string') return false;
-    const saved = (await memoryStorage.get(protectKey))[protectKey] as ProtectTicket | undefined;
-    await memoryStorage.remove(protectKey);
-    return Boolean(saved && saved.ticket === message.protectTicket && saved.caller === caller && saved.expires > Date.now() &&
-      this.vault.activeNow() && this.vault.backupGeneration() === saved.generation);
   }
 
   private async downloadTicket(key: string, caller: string) {
@@ -238,8 +218,7 @@ export class VaultOwner {
         await stopFolderBackup();
         return ok();
       case 'vault-folder-configure': {
-        const root = await this.unlockedRoot();
-        if (!await this.usedProtectTicket(message, caller)) await this.verifyOwner(root, message, caller, true);
+        await this.unlockedRoot();
         return await configureFolder(this.vault, message.token) ? ok() : reply('folder_backup_failed');
       }
       case 'vault-status': return ok(await this.vault.status());
@@ -249,20 +228,24 @@ export class VaultOwner {
         await this.unlockedRoot();
         return ok(await this.vault.changeLockSettings(lockSettings(message.settings)));
       case 'vault-create':
-        await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey]);
         return ok(await this.vault.setup(passphraseAccess(newPhrase(message.passphrase))));
       case 'vault-passkey-create': {
         const { key, prf } = await registeredPasskey(message);
         try {
-          await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+          await memoryStorage.remove([backupKey, recoveryDownloadKey]);
           return ok(await this.vault.setup(passkeyAccess(key, prf)));
         } finally { prf.fill(0); }
       }
       case 'owner-restore': {
-        await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey]);
         const backup = restoreData(message.backup, message.kit);
         try {
-          await this.vault.setup(passphraseAccess(phrase(message.passphrase)), backup);
+          if (message.key) {
+            const { key, prf } = await registeredPasskey(message);
+            try { await this.vault.setup(passkeyAccess(key, prf), backup); }
+            finally { prf.fill(0); }
+          } else await this.vault.setup(passphraseAccess(phrase(message.passphrase)), backup);
         } catch (error) {
           if (error instanceof UserError && ['passphrase_length', 'passphrase_too_long', 'storage_full', 'vault_exists', 'wallet_format'].includes(error.message)) throw error;
           throw new UserError('restore_failed');
@@ -288,8 +271,7 @@ export class VaultOwner {
       case 'vault-recovery-kit': {
         const root = await this.unlockedRoot();
         const kit = await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, true), message.language === 'de' ? 'de' : 'en');
-        return ok({ kit, ticket: await this.downloadTicket(recoveryDownloadKey, caller),
-          ...(message.protect === true && { protectTicket: await this.protectTicket(caller) }) });
+        return ok({ kit, ticket: await this.downloadTicket(recoveryDownloadKey, caller) });
       }
       case 'vault-recovery-unlock':
         await this.vault.unlockRecovery(message.kit);
@@ -312,7 +294,7 @@ export class VaultOwner {
         }
         await this.vault.eraseWithPasskey(root, this.signedProof(root, message, caller));
         await stopFolderBackup();
-        await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey]);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey, recentChatSavesKey]);
         return ok();
       }
       case 'owner-file': {
@@ -337,7 +319,7 @@ export class VaultOwner {
       return ok();
     }
     if (cmd.action === 'lock') {
-      await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
+      await memoryStorage.remove([backupKey, recoveryDownloadKey]);
       await this.vault.lock();
       return ok();
     }
@@ -358,7 +340,7 @@ export class VaultOwner {
     }
     const value = await runOwnerCore(wallet, cmd, { paginate: true });
     if (cmd.action === 'delete-all') {
-      await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey]);
+      await memoryStorage.remove([backupKey, recoveryDownloadKey, recentChatSavesKey]);
       await stopFolderBackup();
       await this.vault.resetRecovery();
     }

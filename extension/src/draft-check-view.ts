@@ -1,25 +1,18 @@
 import { DraftProvenance, inputPayload, type Span } from './draft-provenance';
-import { inspectDraft, inspectionLimit, type SecretKind } from './draft-secrets';
+import { inspectDraft, inspectionLimit, type ChatCredentialKind } from './draft-secrets';
 import type { Reply } from './messages';
 import { draft, replaceDraftRange } from './insert';
 import { askButton, chatAsk, shortAskLabel } from './ui/chat-ask';
-import { chatPanel, notification } from './ui/layout';
-import { cardPills, pillRemove } from './ui/bleib-card';
-import { symbolPill } from './ui/forms';
 import { materialSymbol } from './ui/icons';
 import { menuButton } from './ui/menu';
 import { composerFrame } from './ui/position';
 import type { Site } from './providers';
 
-const words: Record<SecretKind, [string, string, string, string]> = {
+const words: Record<ChatCredentialKind, [string, string, string, string]> = {
   token: ['Possible API key', 'Möglicher API-Schlüssel', 'API key', 'API-Schlüssel'],
   password: ['Possible password', 'Mögliches Passwort', 'Password', 'Passwort'],
   key: ['Possible private key', 'Möglicher privater Schlüssel', 'Private key', 'Privater Schlüssel'],
-  iban: ['Possible IBAN', 'Mögliche IBAN', 'IBAN', 'IBAN'],
   card: ['Possible card number', 'Mögliche Kartennummer', 'Card number', 'Kartennummer'],
-  address: ['Possible address', 'Mögliche Adresse', 'Address', 'Adresse'],
-  phone: ['Possible phone number', 'Mögliche Telefonnummer', 'Phone number', 'Telefonnummer'],
-  email: ['Possible email address', 'Mögliche E-Mail-Adresse', 'Email address', 'E-Mail-Adresse'],
   tax: ['Possible tax ID', 'Mögliche Steuer-ID', 'Tax ID', 'Steuer-ID'],
   insurance: ['Possible social insurance number', 'Mögliche Sozialversicherungsnummer', 'Social insurance number', 'Sozialversicherungsnummer'],
 };
@@ -59,13 +52,11 @@ function draftSelection(editor: HTMLElement): Span | undefined {
 }
 
 export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
-  present: (node: HTMLElement, resolved?: boolean) => void, clear: (node: HTMLElement) => void,
+  present: (node: HTMLElement) => void, clear: (node: HTMLElement) => void,
   request: (action: string, values?: Record<string, unknown>) => Promise<Reply>) {
   const provenance = new DraftProvenance();
   const exceptions = new Set<string>();
-  const dismissed = new Set<number>();
-  let dismissedDraft: string | undefined;
-  let partialDismissed = false;
+  const dismissed = new Set<string>();
   let salt: string = crypto.randomUUID();
   const preferences = request('draft-guard-preferences').then(({ value }) => {
     const prefs = value as { salt: string; digests: string[] } | undefined;
@@ -76,7 +67,6 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   let before: { text: string; selection?: Span; type: string; payload: string | null } | undefined;
   let pasted: string | null = null;
   let eraseClipboard: ReturnType<typeof setTimeout>;
-  let expireUndo: ReturnType<typeof setTimeout>;
   let revision = 0;
   let mutating = false;
   let showing: HTMLElement | undefined;
@@ -96,13 +86,10 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   // Only an exact, already-proven typed draft may keep its owned spans across a carried route; transient UI always ends.
   function reset(keepOwned = false) {
     revision++;
-    dismissed.clear();
-    dismissedDraft = undefined;
-    partialDismissed = false;
+    if (!keepOwned) dismissed.clear();
     before = undefined;
     pasted = null;
     clearTimeout(eraseClipboard);
-    clearTimeout(expireUndo);
     if (keepOwned !== true) provenance.clear();
     discardNotice();
   }
@@ -115,8 +102,6 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
 
   function input(editor: HTMLElement, event: InputEvent, keyed = false) {
     revision++;
-    dismissed.clear();
-    dismissedDraft = undefined;
     if (showing?.isConnected) discardNotice();
     if (!(event.isTrusted || keyed) || !before || event.isComposing && event.inputType !== 'insertCompositionText' || event.inputType !== before.type) {
       provenance.clear();
@@ -131,74 +116,48 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   async function check(editor: HTMLElement, current: () => boolean) {
     const value = draft(editor);
     const observed = ++revision;
-    const findings = inspectDraft(value);
-    if (dismissedDraft !== value) dismissed.clear();
+    const findings = inspectDraft(value, 'chat');
     await preferences;
     if (signal.aborted || revision !== observed || !current() || draft(editor) !== value) return true;
     for (const item of findings) {
-      if (dismissed.has(item.start) || !provenance.owns(value, item)) continue;
+      if (!provenance.owns(value, item)) continue;
       const secret = value.slice(item.start, item.end);
-      const digest = exceptions.size ? await hash(secret) : undefined;
+      const digest = await hash(secret);
       if (signal.aborted || revision !== observed || !current() || draft(editor) !== value) return true;
-      if (digest && exceptions.has(digest)) continue;
+      if (dismissed.has(digest) || exceptions.has(digest)) continue;
       const [en, de, englishLabel, germanLabel] = words[item.kind];
       const placeholder = t(`[${englishLabel} removed]`, `[${germanLabel} entfernt]`);
       const title = t(en, de);
       const valid = () => !signal.aborted && current() && revision === observed && draft(editor) === value;
       dismissKind = () => {
         if (!valid()) return false;
-        dismissedDraft = value;
-        dismissed.add(item.start);
+        dismissed.add(digest);
         discardNotice();
         return true;
       };
       const leave = () => { if (dismissKind?.()) editor.focus({ preventScroll: true }); };
       const ignore = async () => {
-        const key = digest ?? await hash(secret);
         if (!valid()) return;
         if (exceptions.size >= 64) exceptions.delete(exceptions.values().next().value!);
-        exceptions.add(key);
-        await request('draft-guard-exception', { digest: key }).catch(() => {});
+        exceptions.add(digest);
+        await request('draft-guard-exception', { digest }).catch(() => {});
         if (valid()) {
           discardNotice();
           editor.focus({ preventScroll: true });
         }
       };
       const replace = askButton(t('Replace', 'Ersetzen'), () => {
-        if (!valid()) {
-          showing = notification(t('Your draft changed. Check it again.', 'Dein Entwurf hat sich geändert. Prüfe ihn noch einmal.'));
-          present(showing);
-          return;
-        }
+        if (!valid()) return;
         mutating = true;
-        const changed = replaceDraftRange(editor, value, item.start, item.end, placeholder);
-        mutating = false;
-        if (!changed) {
-          present(chatPanel(t('The draft changed.', 'Der Entwurf hat sich geändert.')));
-          return;
-        }
-        dismissKind = undefined;
-        const replaced = draft(editor);
-        provenance.replaceRange(value, replaced, item.start, item.end, placeholder, false);
-        let undoText: string | undefined = secret;
-        const memory = symbolPill(placeholder, 'lock');
-        const undo = pillRemove(memory, t('Undo', 'Rückgängig'), () => {
-          if (!undoText || !current() || signal.aborted || draft(editor) !== replaced) return;
-          mutating = true;
-          if (replaceDraftRange(editor, replaced, item.start, item.start + placeholder.length, undoText)) {
-            provenance.replaceRange(replaced, draft(editor), item.start, item.start + placeholder.length, undoText, true);
-          }
+        let changed = false;
+        try {
+          changed = replaceDraftRange(editor, value, item.start, item.end, placeholder);
+          if (changed) provenance.replaceRange(value, draft(editor), item.start, item.end, placeholder, false);
+        } finally {
           mutating = false;
-          undoText = undefined;
-          dismissKind = undefined;
           discardNotice();
-        });
-        clearTimeout(expireUndo);
-        expireUndo = setTimeout(() => { undoText = undefined; undo.remove(); }, 10_000);
-        dismissKind = () => { undoText = undefined; discardNotice(); return true; };
-        showing = notification(t('Replaced in this draft.', 'In diesem Entwurf ersetzt.'), cardPills(memory));
-        showing.classList.add('draft-warning');
-        present(showing, true);
+        }
+        if (changed) void check(editor, current);
       }, true);
       replace.setAttribute('aria-label', t('Replace with Placeholder', 'Durch Platzhalter ersetzen'));
       // The row keeps Replace and ×; the rarer answers wait in the … menu, led by a warning symbol.
@@ -215,16 +174,6 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
       present(showing);
       return true;
     }
-    if (value.length > inspectionLimit && !partialDismissed) {
-      dismissKind = () => { partialDismissed = true; discardNotice(); return true; };
-      const ask = chatAsk(t('Only the start of this long draft was checked.', 'Nur der Anfang dieses langen Entwurfs wurde geprüft.'),
-        t('Dismiss', 'Schließen'), () => { dismissKind?.(); editor.focus({ preventScroll: true }); }, true, materialSymbol('warning'));
-      showing = ask.row;
-      showing.classList.add('draft-warning');
-      present(showing);
-      return true;
-    }
-    if (value.length <= inspectionLimit) partialDismissed = false;
     return findings.length > 0;
   }
 

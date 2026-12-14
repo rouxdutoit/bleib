@@ -99,24 +99,17 @@ async function localWallet(locale, target) {
   await chooseManualAdding(ownerTab);
   if (!firefoxOnly && (!selected || ['owner', locale].includes(selected))) {
     await mkdir(join(artifacts, 'owner'), { recursive: true });
-    // An empty bleib has a single full-width empty library, not a visible detail pane.
-    await ownerTab.getByText(de ? 'Hier erscheinen deine Erinnerungen.' : 'Your memories will appear here.', { exact: true }).waitFor();
+    // The provider list sits beside the empty library, or uses its own column in compact windows.
+    await ownerTab.locator('.import-card .import-checklist').waitFor();
+    assert.equal(await ownerTab.locator('[data-tip="chat-access"]').count(), 0);
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
       await ownerTab.setViewportSize({ width, height });
       await axe(ownerTab, `owner empty ${locale}`, width, color);
-      await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-nudge-${width}.png`) });
-    }
-    await ownerTab.locator('.guidance-tip .tip-dismiss').click();
-    for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
-      await ownerTab.setViewportSize({ width, height });
-      await axe(ownerTab, `owner empty with nudge dismissed ${locale}`, width, color);
-      if (width === 360) assert.ok(await ownerTab.locator('.memory-list-body .empty-state > .actions').evaluate(actions => {
-        const bounds = actions.getBoundingClientRect();
-        const controls = [...actions.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect());
-        return Math.abs(bounds.left - 16) < 1 && Math.abs(innerWidth - bounds.right - 16) < 1 &&
-          controls.length === 2 && controls.every((box, index) => Math.abs(box.width - bounds.width) < 1 &&
-          (index === 0 || box.top >= controls[index - 1].bottom));
-      }), 'compact empty-library actions use the window gutter and are full width in reading order');
+      if (width === 360) assert.ok(await ownerTab.locator('.import-card').evaluate(card => {
+        const controls = [...card.querySelectorAll('.import-checklist button')].map(button => button.getBoundingClientRect());
+        return controls.length === 3 && controls.every((box, index) => box.left > 0 && box.right <= innerWidth &&
+          (index === 0 || box.top >= controls[index - 1].bottom && Math.abs(controls[0].right - box.right) < 1));
+      }), 'compact import actions fit the window and align in reading order');
       await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-empty-${width}.png`) });
     }
   }
@@ -141,7 +134,7 @@ async function launch(locale, name = locale) {
 
 // bleib's chat layer is attached: its host element sits on the page while the content script runs. Type into a chat only
 // after this. bleib wires the composer in the same task that attaches the host, and text it did not see typed counts as
-// restored by the AI, not the person's: an ask at most, never an automatic add or a save ask (src/content.ts).
+// restored by the AI. It stays quiet until the person requests bleib with its shortcut.
 const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 'attached' });
 
 async function sized(page, width, color) {
@@ -373,38 +366,17 @@ async function providerConsent(t) {
   const memory = await pageAt(url(fixturePaths.claude.memory));
   const settings = await pageAt(base + '/fixture-options.html');
   const popup = await pageAt(base + '/popup.html');
-  const read = message => settings.evaluate(message => chrome.runtime.sendMessage(message), message);
   const scripts = () => settings.evaluate(() => chrome.scripting.getRegisteredContentScripts());
-  const allow = settings.getByRole('button', { name: t.consent, exact: true });
-  await allow.waitFor();
-  await popup.getByRole('button', { name: t.consent, exact: true }).waitFor();
+  await popup.locator('.popup-main').waitFor();
   checkPopup(await popup.evaluate(popupMetrics));
-  for (const surface of [settings, popup]) await surface.getByText(t.consentFill, { exact: true }).waitFor();
-  assert.match(await settings.locator('main').innerText(), /chatgpt\.com, claude\.ai.*gemini\.google\.com/);
-  assert.ok((await settings.locator('main').innerText()).includes(t.local));
-  assert.deepEqual(await scripts(), []);
-  assert.equal((await read({ action: 'import-plan' })).state, 'consent_required');
+  for (const surface of [settings, popup]) assert.equal(await surface.getByRole('button', { name: t.consent }).count(), 0);
   await popup.close();
-  await allow.evaluate(button => button.click());
-  const entries = (await daemon.wallet.entries()).length;
-  const proposals = (await daemon.wallet.proposals()).length;
-  await chat.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
-  await axe(settings, 'provider consent', 360, 'light');
-  await setTimeout(1300);
-  assert.equal(await chat.locator('html > div').count(), 0);
-  assert.equal(await memory.locator('html > div').count(), 0);
-  assert.deepEqual(await scripts(), []);
-  assert.equal((await daemon.wallet.entries()).length, entries);
-  assert.equal((await daemon.wallet.proposals()).length, proposals);
-
   await settings.bringToFront();
-  await allow.click();
   await settings.getByRole('button', { name: t.open }).waitFor();
   // Registration finishes in the worker after the click answers; wait for it, then check it stays.
   for (let tries = 0; tries < 50 && !(await scripts()).some(script => script.id === 'bleib-providers'); tries++) await setTimeout(100);
   await setTimeout(300);
   assert.deepEqual((await scripts()).map(script => script.id), ['bleib-providers']);
-  assert.equal(await chat.locator('html > div').count(), 0);
   await chat.reload();
   await bleibReady(chat);
   await memory.reload();
@@ -501,13 +473,16 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
 
 // The fill window, as the popup's "Use from bleib in this chat" opens it. Search Your bleib in the key's menu searches in
 // place since finding 27 (test/chrome-library-select.mjs), so the menu no longer leads here.
+// FF-0101: the row asks the chat to fill while the chat asks the worker to open this window; both must answer.
 async function openSearch(page) {
-  await page.bringToFront();
-  const opened = await worker.evaluate(async href => {
-    const tab = (await chrome.tabs.query({ url: 'http://127.0.0.1/*' })).find(item => item.url === href);
-    return tab && chrome.tabs.sendMessage(tab.id, { action: 'manual-fill', href }, { frameId: 0 });
-  }, page.url());
-  assert.equal(opened?.ok, true, 'the fill window did not open');
+  await pressInPopup(page, 'Use from bleib in this chat|In diesem Chat aus bleib einfügen', async (read, find, open) => {
+    for (let waited = 0; waited < 8000; waited += 100) {
+      if (!await open()) return true;
+      await setTimeout(100);
+    }
+    assert.fail(`the popup stayed open after Use from bleib in this chat: ${await read(`document.querySelector('#app')?.innerText ?? ''`)} ` +
+      JSON.stringify(context.pages().map(item => item.url())));
+  });
 }
 
 async function fill(t, site, width, color, textarea = false, abandon = false) {
@@ -573,11 +548,16 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   flows++;
 }
 
-// The toolbar popup over the chat, as the person opens it: its Remove Added Details takes bleib's line out of the draft.
-async function removeAddedInPopup(chat) {
+// The toolbar popup over the chat, as the person opens it: presses the popup button named by `label` (a pattern), then
+// hands the popup's evaluator to `after`.
+async function pressInPopup(chat, label, after) {
   await chat.bringToFront();
-  await worker.evaluate(() => chrome.action.openPopup());
   const protocol = await context.browser().newBrowserCDPSession();
+  // A popup.html tab may be open beside the toolbar popup.
+  const popups = async () => (await protocol.send('Target.getTargets')).targetInfos
+    .filter(target => target.url === base + '/popup.html').map(target => target.targetId);
+  const tabs = new Set(await popups());
+  await worker.evaluate(() => chrome.action.openPopup());
   try {
     let command;
     for (let waited = 0; !command && waited < 8000; waited += 100) {
@@ -586,22 +566,59 @@ async function removeAddedInPopup(chat) {
     }
     assert.ok(command, 'the toolbar popup did not open');
     const read = async expression => (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
-    const find = `[...document.querySelectorAll('button')].find(node => /^(?:Remove added details|Angaben entfernen)$/u.test(node.textContent))`;
+    const find = `[...document.querySelectorAll('button')].find(node => /^(?:${label})$/u.test(node.textContent))`;
+    // The popup's rows arrive one by one and move the button: press it once it has stayed put.
     let box;
-    for (let waited = 0; !box && waited < 8000; waited += 100) {
+    let previous;
+    let steady = 0;
+    for (let waited = 0; waited < 8000; waited += 150) {
       box = await read(`(() => { const node = ${find}; if (!node) return null; const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-      if (!box) await setTimeout(100);
+      steady = box && previous && box.x === previous.x && box.y === previous.y ? steady + 1 : 0;
+      if (steady === 2) break;
+      previous = box;
+      await setTimeout(150);
     }
-    assert.ok(box, 'the popup offers no Remove Added Details for the chat bleib just filled');
+    assert.ok(box, `the popup offers no ${label}`);
     for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    const open = async () => (await popups()).some(id => !tabs.has(id));
+    // A popup that closed itself has nothing left to answer.
+    if (!await after(read, find, open)) await read('window.close()').catch(() => {});
+  } finally { await protocol.detach().catch(() => {}); }
+}
+
+// Its Remove Added Details takes bleib's line out of the draft.
+async function removeAddedInPopup(chat) {
+  await pressInPopup(chat, 'Remove added details|Angaben entfernen', async (read, find) => {
     let said = '';
     for (let waited = 0; !said && waited < 8000; waited += 100) {
       said = await read(`document.querySelector('.popup-feedback')?.textContent ?? ''`);
       if (!said) await setTimeout(100);
     }
     assert.equal(await read(`Boolean(${find})`), false, 'Remove Added Details stayed after it was pressed');
-    await read('window.close()').catch(() => {});
-  } finally { await protocol.detach().catch(() => {}); }
+  });
+}
+
+// The popup draws its card and title before the worker answers, and offers Try Again while it doesn't (FF-0101: the
+// popup opened at zero size while the worker was stuck).
+async function stalledPopup(t) {
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+    let held = true;
+    chrome.runtime.sendMessage = (message, ...rest) => held && message?.action === 'setup-status' ? undefined : original(message, ...rest);
+    window.releaseWorker = () => { held = false; };
+  });
+  try {
+    await page.goto(base + '/popup.html');
+    await page.locator('.popup-module .module-title').waitFor({ timeout: 1000 });
+    const retry = page.getByRole('button', { name: /^(?:Try Again|Erneut versuchen)$/u });
+    await retry.waitFor({ timeout: 5000 });
+    assert.ok(await page.locator('.popup-module').evaluate(node => node.getBoundingClientRect().height > 40), 'the waiting popup has no size');
+    await page.evaluate(() => window.releaseWorker());
+    await retry.click();
+    await page.getByRole('button', { name: t.open }).waitFor();
+    assert.equal(await retry.count(), 0, 'Try Again stayed after the worker answered');
+  } finally { await page.close(); }
 }
 
 async function quietFill(t, site, width, color) {
@@ -1175,14 +1192,14 @@ async function automaticAndShortcut(t, locale) {
   await settings.evaluate(() => chrome.storage.local.set({ chatFeedback: 'full' }));
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
-  const geminiRow = settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' })
-    .filter({ has: settings.getByText(t.automatic, { exact: true }) });
-  await geminiRow.press('Enter');
-  const row = settings.getByRole('dialog', { name: 'Gemini' });
-  const toggle = row.getByRole('switch', { name: locale === 'en-US' ? 'Always add everyday details' : 'Alltägliche Angaben immer hinzufügen' });
+  const toggle = settings.getByRole('switch').and(settings.locator(`[aria-describedby="automatic-why-${gemini.id}"]`));
+  assert.equal(await toggle.isChecked(), true);
   await toggle.uncheck();
-  await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
-    locale === 'en-US' ? 'Suggest' : 'Vorschlagen', { exact: true }).first().waitFor();
+  await settings.waitForFunction(async id => {
+    const { value } = await chrome.runtime.sendMessage({ action: 'owner', command: { action: 'grants' } });
+    return value?.agents.find(agent => agent.id === id)?.automatic === false;
+  }, gemini.id);
+  assert.equal(await settings.getByRole('dialog').count(), 0);
   await settings.evaluate(() => chrome.runtime.sendMessage({ action: 'ask-preference-change',
     change: { type: 'ask-before-adding', enabled: true } }));
   await settings.close();
@@ -1252,7 +1269,20 @@ async function unlockInChat(t) {
   assert.ok((await editor.innerText()).endsWith(draft));
   assert.equal((await daemon.wallet.ownerStatus()).unlocked, true);
   await chat.close();
-  flows++;
+
+  // An unlock elsewhere retries a still-typed draft without a shortcut. Manual Add still waits for the person.
+  await daemon.wallet.lock();
+  const waiting = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  await bleibReady(waiting);
+  const field = waiting.getByRole('textbox', { name: 'Message' });
+  await field.pressSequentially(draft);
+  await setTimeout(450);
+  assert.equal(await waiting.locator('.chat-locked, .chat-add').count(), 0);
+  await daemon.wallet.unlock(passphrase);
+  await addAction(waiting, t).waitFor();
+  assert.equal(await field.innerText(), draft);
+  await waiting.close();
+  flows += 2;
 }
 
 async function failedReceipt(t) {
@@ -1365,7 +1395,14 @@ async function memoryGuideFlow(t, site, width, color, locale, authorize = author
   await page.waitForFunction(count => {
     const controls = [...document.querySelectorAll('[role="switch"]')];
     return controls.length === count && controls.every(control => control.getAttribute('aria-checked') === 'false');
-  }, memorySwitchLabels[site].length);
+  }, memorySwitchLabels[site].length, { timeout: 15_000 }).catch(async error => {
+    const state = await page.evaluate(() => ({
+      visibility: document.visibilityState,
+      attached: Boolean(document.querySelector('html > div[popover]')),
+      switches: [...document.querySelectorAll('[role="switch"]')].map(control => control.getAttribute('aria-checked')),
+    }));
+    throw new Error(`${site} switch at ${width}px in ${color}: ${JSON.stringify(state)}`, { cause: error });
+  });
   assert.deepEqual(await page.getByRole('switch').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked'))),
     memorySwitchLabels[site].map(() => 'false'), `bleib switched off every ${name} memory switch`);
   if (site === 'claude') {
@@ -1533,8 +1570,8 @@ async function withdrawDuringFill(t, options) {
     for (let count = 0; count < 50 && !await worker.evaluate(() => globalThis.releaseWaiting); count++) await setTimeout(50);
     assert.equal(await worker.evaluate(() => globalThis.releaseWaiting), true);
     await options.bringToFront();
-    await options.getByRole('button', { name: t.withdraw, exact: true }).click();
-    await options.waitForFunction(async () => !(await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1);
+    await options.getByRole('switch', { name: 'ChatGPT' }).uncheck();
+    await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true);
   } finally {
     await worker.evaluate(() => {
       chrome.tabs.sendMessage = globalThis.realTabsSend;
@@ -1568,21 +1605,11 @@ async function pauseAndWithdraw(t, options) {
   await chatgpt.check();
   await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === false);
   const inFlight = await withdrawDuringFill(t, options);
-  const allow = options.getByRole('button', { name: t.consent, exact: true });
-  await allow.waitFor();
-  assert.deepEqual(await options.evaluate(() => chrome.scripting.getRegisteredContentScripts()), []);
-  assert.equal(await options.evaluate(async () => (await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1), undefined);
-  for (const page of [...open, memory]) await page.locator('html > div').waitFor({ state: 'detached' });
+  assert.equal(await options.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 1);
   await checkQuietPaused(t, open);
   assert.equal(await inFlight.getByRole('textbox', { name: 'Message' }).innerText(), 'Plan a flight');
-  await memory.reload();
-  assert.equal(await memory.locator('html > div').count(), 0);
   await options.bringToFront();
-  await allow.click();
-  await options.getByRole('button', { name: t.withdraw, exact: true }).waitFor();
-  await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts())
-    .some(script => script.id === 'bleib-providers'));
-  assert.equal(await open[0].locator('html > div').count(), 0);
+  await chatgpt.check();
   await memory.bringToFront();
   await memory.reload();
   await bleibReady(memory);
@@ -1625,10 +1652,9 @@ async function importExport(t, locale, site, width, color, opener) {
   await unlockOwner(page, t);
   if (opener) {
     // Bring Your Memories opens the import picker itself, not the Review queue.
-    const picker = page.getByRole('dialog', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories' });
+    const picker = page.getByRole('region', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories' });
     await picker.waitFor();
-    await page.keyboard.press('Escape');
-    await picker.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('dialog[open]').count(), 0);
     await page.evaluate(() => { location.hash = 'review'; });
     await unlockOwner(page, t);
   }
@@ -1943,7 +1969,7 @@ async function ownerScreens(t, locale, options) {
   await compose.fill(teaDraft);
   await compose.press('Enter');
   await create.locator('.chat-saved').waitFor();
-  await create.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await create.getByRole('button', { name: de ? 'Schließen' : 'Close', exact: true }).click();
   await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
   await sized(page, 360, 'light');
   if (await page.locator('.split-list').isVisible()) await page.locator('.memory-row').filter({ hasText: teaDraft }).click();
@@ -1996,7 +2022,6 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await nav(t.owner.review).click();
   const row = (title, german) => page.locator('.review-split .memory-choice').filter({ hasText: de ? german : title }).first();
   const duplicate = page.locator('.review-split .split-detail .tidy-suggestion');
-  const offer = page.locator('.review-split .split-detail .learned-default-offer');
   // Review lists duplicates as Photos does: the memory itself and how many copies, under the Duplicates group.
   const chocolate = () => row('I like dark chocolate', 'I like dark chocolate').filter({ hasText: de ? '2 Kopien' : '2 copies' });
   await chocolate().click();
@@ -2013,17 +2038,12 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? '2 Objekte zusammenführen' : 'Merge 2 Items', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
-  await page.locator('.status-banner .pill-remove').press('Enter');
-  await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.locator('.status-banner .pill-remove').count(), 0);
+  await page.locator('[data-owner-undo]').press('Enter');
   await chocolate().waitFor();
-  await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').click();
-  await offer.waitFor().catch(async error => {
-    throw new Error(await page.locator('.review-split').innerText(), { cause: error });
-  });
-  await photo('learned-default');
-  await offer.getByRole('button', { name: de ? 'Vorschlagen' : 'Suggest', exact: true }).click();
-  await offer.waitFor({ state: 'detached' });
-  assert.equal((await owner({ action: 'sharing-defaults' })).some(item => item.id === ai.id && item.active === 'ask'), true);
+  assert.equal(await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').count(), 0);
+
 }
 
 async function ownerReceipts(page, t, photo, nav, de) {
@@ -2137,12 +2157,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
       getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(36, 138, 61)', 'rgb(255, 255, 255)']);
   }
-  await aiRow.press('Enter');
-  const aiDetails = page.getByRole('dialog', { name: 'Claude' });
-  await aiDetails.getByRole('button', { name: t.owner.disconnect }).waitFor();
-  assert.equal(await aiDetails.getByRole('switch').count(), 1);
-  await axe(page, 'owner AI details', 360, 'light');
-  await page.keyboard.press('Escape');
+  const automatic = aiRow.getByRole('switch');
+  await automatic.waitFor();
+  await automatic.uncheck();
+  await automatic.check();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await axe(page, 'owner inline AI settings', 360, 'light');
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
@@ -2196,7 +2216,8 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await editor.getByRole('button', { name: t.owner.delete, exact: true }).click();
   await editedRow.waitFor({ state: 'detached' });
   assert.equal(await page.getByRole('alertdialog').count(), 0, 'Delete asks no question');
-  await page.locator('.status-banner .pill-remove').waitFor();
+  // Focus keeps the transient keyboard target available during the six accessibility captures.
+  await page.locator('.status-banner .pill-remove').focus();
   await photo('memory-delete');
   await sized(page, 1280, 'light');
   await page.locator('.status-banner .pill-remove').press('Enter');
@@ -2285,7 +2306,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('suggestions-reset');
   await back.press('Enter');
 
-  const access = de ? 'Chat-Zugriff' : 'Chat access';
+  const access = 'ChatGPT';
   await control(de ? 'Chat-Zugriff' : 'Chat Access').press('Enter');
   const chatPane = page.locator('[data-settings-pane="chatAccess"]');
   await chatPane.getByRole('switch', { name: access, exact: true }).waitFor();
@@ -2345,7 +2366,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await chatPane.getByRole('switch', { name: access, exact: true }).click();
   // The switch confirms itself (founder rule, 28 Nov): off is the switch's own state, with no line added under it.
   await chatPane.getByRole('switch', { name: access, exact: true, checked: false, disabled: false }).waitFor();
-  assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
+  assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 1);
   await photo('chat-access-off');
 }
 
@@ -2617,6 +2638,92 @@ async function firefoxAutomaticDefault(t, driver, owner) {
   } finally { await change('manual'); }
 }
 
+// FF-0101: Use from bleib in this chat with a chat in front and its composer empty. The worker asked the chat to fill and
+// waited inside its queue; the chat's own fill request queued behind it, and nothing answered again: the toolbar popup
+// opened at zero size and chats got nothing.
+async function firefoxPopupFill(t, driver, extension) {
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat + '?popupFill'));
+  await bleibReady(chat);
+  await chat.bringToFront();
+  const run = async script => {
+    const { value } = await driver.call('WebDriver:ExecuteAsyncScript', { scriptTimeout: 30_000, args: [chat.url()], script:
+      `const done = arguments[arguments.length - 1]; (async href => { ${script} })(arguments[0]).then(done, error => done({ error: String(error) }));` });
+    return value;
+  };
+  const { value: home } = await driver.call('WebDriver:GetWindowHandle');
+  const { handle } = await driver.call('WebDriver:NewWindow', { type: 'window' }).then(value => value.value ?? value);
+  await driver.call('WebDriver:SwitchToWindow', { handle, focus: false });
+  await driver.call('WebDriver:Navigate', { url: extension + '/popup.html' });
+  const result = await run(`
+    const ask = (action, limit) => Promise.race([new Promise(done => chrome.runtime.sendMessage({ action }, done)),
+      new Promise(done => setTimeout(() => done({ state: 'no answer in ' + limit + ' ms' }), limit))]);
+    const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+    await chrome.windows.update(tab.windowId, { focused: true });
+    await chrome.tabs.update(tab.id, { active: true });
+    // Marionette drops a connection that is silent for 8 s, so a stuck worker must show inside that.
+    const fill = await ask('popup-chat-fill', 5000);
+    const status = await ask('setup-status', 2000);
+    const fillTabs = (await chrome.tabs.query({})).filter(item => (item.url ?? '').includes('/fill.html#'));
+    await Promise.all(fillTabs.map(item => chrome.tabs.remove(item.id)));
+    return { fill: fill?.state, status: status?.state, fillTabs: fillTabs.length };`);
+  await driver.call('WebDriver:CloseWindow');
+  await driver.call('WebDriver:SwitchToWindow', { handle: home, focus: false });
+  assert.deepEqual(result, { fill: 'opened', status: 'ready', fillTabs: 1 }, 'Firefox Use from bleib in this chat left the worker stuck');
+  // The toolbar popup over the chat, pressed in the browser's own toolbar, has its full size.
+  await driver.call('Marionette:SetContext', { value: 'chrome' });
+  let sizes;
+  try {
+    const { value } = await driver.call('WebDriver:ExecuteAsyncScript', { scriptTimeout: 30_000, args: [], script: `
+      const done = arguments[arguments.length - 1];
+      (async () => {
+        const win = Services.wm.getMostRecentWindow('navigator:browser');
+        const id = 'bleib_bleib_dev-browser-action';
+        try { win.CustomizableUI.addWidgetToArea(id, win.CustomizableUI.AREA_NAVBAR); } catch {}
+        const node = win.CustomizableUI.getWidget(id)?.forWindow(win)?.node;
+        (node?.querySelector('.unified-extensions-item-action-button') ?? node)?.click();
+        const measure = () => [...win.document.querySelectorAll('browser[webextension-view-type="popup"]')].map(item => {
+          const box = item.getBoundingClientRect();
+          return { width: Math.round(box.width), height: Math.round(box.height) };
+        });
+        for (let waited = 0; waited < 5000 && !measure().some(box => box.height > 40); waited += 100) await new Promise(next => setTimeout(next, 100));
+        const sizes = measure();
+        for (const panel of win.document.querySelectorAll('panel')) if (panel.state === 'open') panel.hidePopup();
+        return sizes;
+      })().then(done, error => done([{ error: String(error) }]));` });
+    sizes = value;
+  } finally { await driver.call('Marionette:SetContext', { value: 'content' }); }
+  assert.ok(sizes.length === 1 && sizes[0].height > 40 && sizes[0].width > 200, 'Firefox toolbar popup size: ' + JSON.stringify(sizes));
+  await chat.close();
+  // Chats still get bleib afterwards: a request in a chat shows the Add card.
+  const later = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1&afterPopupFill'));
+  await bleibReady(later);
+  await later.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a flight');
+  await addAction(later, t).waitFor();
+  await later.close();
+  console.log('Firefox passed Use from bleib in this chat from the popup: the fill window opened, the worker kept answering, ' +
+    `the toolbar popup measured ${sizes[0].width}x${sizes[0].height}, and a later chat showed Add.`);
+}
+
+async function firefoxImport(driver, owner) {
+  const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+  const opened = context.waitForEvent('page');
+  await driver.call('WebDriver:Navigate', { url: new URL('?import-calm#bring', href).href });
+  const ai = await opened;
+  await ai.waitForFunction(() => window.events?.some(event => event.type === 'script-send'));
+  await ai.evaluate(() => window.fixtureThinking());
+  await setTimeout(3900);
+  await ai.locator('.import-ask').filter({ hasText: 'bleib is asking Claude' }).waitFor();
+  await ai.evaluate(() => {
+    window.fixturePending(JSON.stringify({ format: 'bleib-import', version: 2, source: 'claude', language: 'en',
+      about: [], preferences: [], memories: [{ text: 'I prefer tea.' }, { text: 'I have diabetes.', sensitive: 'health' }] }));
+    window.fixtureIdle();
+  });
+  // Wait for bleib to return to the owner before Marionette enumerates the remaining windows.
+  if (!ai.isClosed()) await ai.waitForEvent('close', { timeout: 12000 });
+  await owner.statuses('/owner.html', result => result.imported);
+  console.log('Firefox Claude import waited for Send, added one memory and held one for Review.');
+}
+
 async function firefoxFixtures() {
   const t = labels['en-US'];
   const before = scans;
@@ -2650,7 +2757,7 @@ async function firefoxFixtures() {
   try {
     const first = await owner.statuses('/owner.html', result => result.ready);
     scans += first.scans;
-    await owner.statuses('/fixture-options.html', status => status === 'consent_granted');
+    await owner.statuses('/fixture-options.html', status => status === 'registered');
     const { value: optionsUrl } = await loaded.driver.call('WebDriver:GetCurrentURL');
     switchFixture = new URL('/fixture-switch.html', optionsUrl);
     const site = await context.newPage();
@@ -2668,7 +2775,7 @@ async function firefoxFixtures() {
     await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
     await sendDraft(captured);
     assert.equal(await captured.locator('.chat-saved').count(), 0);
-    await owner.statuses('/owner.html', result => result.entries === 1);
+    await owner.statuses('/owner.html', result => result.lockedSave && result.entries === 1);
     if (selected === 'firefox-default') {
       await captured.close();
       await firefoxAutomaticDefault(t, loaded.driver, owner);
@@ -2682,6 +2789,7 @@ async function firefoxFixtures() {
     assert.match(receipt.head, /^[a-f0-9]{64}$/u);
     await chat.close();
     await captured.close();
+    await firefoxPopupFill(t, loaded.driver, `${switchFixture.protocol}//${switchFixture.host}`);
     if (selected !== 'firefox-private') {
       await checkEverydayReceipts(async (site, query) => {
         const page = await pageAt(url(fixturePaths[site].chat + query));
@@ -2693,7 +2801,10 @@ async function firefoxFixtures() {
       await firefoxMemoryKeyboard(loaded.driver, owner);
     }
     if (selected === 'firefox-private') await firefoxPrivateAsk(t, loaded.driver, readReceipt);
-    else await firefoxAutomaticDefault(t, loaded.driver, owner);
+    else {
+      await firefoxAutomaticDefault(t, loaded.driver, owner);
+      await firefoxImport(loaded.driver, owner);
+    }
   } finally { owner.close(); }
   if (selected === 'firefox-private') return;
   const authorize = async (page, site) => {
@@ -2771,7 +2882,8 @@ try {
     }
     const popup = await pageAt(base + '/popup.html');
     await popup.getByRole('button', { name: t.open }).waitFor();
-    assert.ok(await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).isVisible(),
+    await stalledPopup(t);
+    assert.equal(await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).count(), 0,
       'the access row remains in the popup');
     for (const site of Object.keys(fixturePaths)) {
       const guide = options.getByRole('heading', { name: t.guide(providerNames[site]) }).locator('..');
@@ -2801,12 +2913,6 @@ try {
       }));
       await screenshot(popup, locale, color, 'popup', 'body');
     }
-    await popup.getByRole('button', { name: locale === 'de-DE' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true }).click();
-    const popupBack = popup.getByRole('button', { name: locale === 'de-DE' ? 'Zurück' : 'Back', exact: true });
-    await popupBack.waitFor();
-    assert.equal(await popupBack.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)', 'popup Back is quiet');
-    for (const color of ['light', 'dark']) await screenshot(popup, locale, color, 'popup-site-access', 'body');
-    await popupBack.click();
     await memoryGuideEdges(t);
     await providerDesignMatrix(t, locale);
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);

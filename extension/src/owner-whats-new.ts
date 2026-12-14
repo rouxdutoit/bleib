@@ -1,27 +1,9 @@
 import { words } from './memory-library-copy';
 import { send } from './messages';
 import type { OwnerView } from './owner-controls';
-import { actions, button, element } from './ui/elements';
-import { listRows, navigationRow, notification, placeholderGroup, rowContent, rowList } from './ui/layout';
+import { element } from './ui/elements';
+import { listRows, navigationRow, placeholderGroup, rowContent, rowList } from './ui/layout';
 import type { WhatsNewEntry } from './whats-new';
-
-// L10: after an update that changes a default or adds something bleib does by itself, the owner window tells it once
-// at the top centre (one BleibCard, decision 10), and Settings → About → What's New keeps every entry.
-type Language = 'en' | 'de';
-
-// `route` is an owner window route such as settings/suggestions.
-export async function showWhatsNew(language: Language, show: (card: HTMLElement) => void, open: (route: string) => void) {
-  const reply = await send({ action: 'whats-new' });
-  if (reply.state !== 'ready') return;
-  const entry = reply.value as WhatsNewEntry;
-  const route = entry.settings;
-  const line = element('p', entry.text[language]);
-  line.dir = 'auto';
-  const settings = route ? [actions(button(words(language, 'Settings', 'Einstellungen'), () => open(route), true))] : [];
-  show(notification(words(language, 'What’s new in bleib', 'Neu in bleib'), line, ...settings));
-  // Retired as soon as it shows, so the popup and other windows never repeat it.
-  await send({ action: 'whats-new-dismiss', id: entry.id });
-}
 
 // Newest first, one group per version under its own heading, as Apple's release notes read: each change in plain text,
 // the version said once. An entry that names a setting opens it.

@@ -1,38 +1,29 @@
+import { saveArrival } from './import-arrival';
 import { reply, type Reply } from './messages';
-import { loadAskPreferences } from './ask-preferences';
+import type { BrowserVault } from './vault-session';
 import { autoReadReply, destination, loginUrl, providers, sites, type Site } from './providers';
 import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
-import { grantSite, providerTextAccess } from './provider-consent';
-import { memorySettingsUrl, isMemorySettings } from './memory-guide';
-import { importGroups, importLimit } from '../../wallet/src/provider-reply';
-import { answerItemText, answerObject } from './import-answer';
+import { providerTextAccess } from './provider-consent';
+import { importGroups, importLimit, parseProviderReply } from '../../wallet/src/provider-reply';
+import { answerJson, answerObject } from './import-answer';
 import { releaseImportClipboard } from './import-clipboard';
-import { emptyMemoryKey, tourKey } from './import-checklist';
+import { isMemorySettings } from './memory-guide';
+import { arrivalKey, tourKey } from './import-checklist';
 import { continueImport, importInterruption, interruptImport, type ImportInterruption } from './import-interruption';
+import { tabMessage } from './serial-queue';
+
+import { occupiedKey } from './import-progress';
 
 const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const stepDuration = 5 * 60_000;
 const otherDuration = 40 * 60_000;
-const asking = ['draft', 'occupied', 'waiting', 'sent', 'checking'];
-// The run (LOOPFIX 6, findings 1–6, 9–11, 24): bleib asks every AI chosen, one after the other ('draft', 'waiting', 'sent', and
-// 'checking' an empty answer's memory switch), then shows each reveal in the bleib window ('review', and 'settings' while
-// that AI's own settings page is in front and its memory goes off), and only then offers practice in the last AI.
-// A copy-only provider opens its paste step as soon as the prompt leaves and continues the queue after review.
-// 'done' keeps what the run found for the summary until the person says Done.
-type Stage = 'draft' | 'occupied' | 'waiting' | 'sent' | 'review' | 'settings' | 'checking' | 'example' | 'practice' | 'export' | 'done';
-// One AI of the run: its tab, and what bleib read there: the answer (handed to the bleib window once), how many lines it
-// holds, or that it was empty, couldn't be read, or skipped; `revealed` once the person decided in its reveal.
-type TourStep = { site: Site; tab?: number; promptId?: string; conversation?: string; answer?: string; count?: number; empty?: boolean; unread?: boolean; skipped?: boolean; revealed?: boolean };
-type SwitchOutcome = 'off' | 'stuck' | 'unsafe' | 'unknown';
-// `queue` holds the AIs still to ask; `steps` every AI of the run in order. `since` is when the current step began and
-// `heard` that the AI's page answered for it, so the bleib window can say a step didn't start. `restore` lists the
-// person's own tabs bleib used, with the address to give back, and `opened` the tabs bleib opened, closed at the end.
+const asking = ['draft', 'occupied', 'waiting', 'sent'];
+type Stage = 'draft' | 'occupied' | 'waiting' | 'sent' | 'unread' | 'example' | 'practice' | 'export';
+type TourStep = { site: Site; tab?: number; promptId?: string; conversation?: string; fresh?: boolean };
 type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string;
-  checklist?: boolean; queue?: Site[]; position?: number; total?: number; answer?: string;
-  interruption?: ImportInterruption; steps?: TourStep[]; since?: number; heard?: boolean; switched?: { site: Site; outcome: SwitchOutcome };
-  restore?: { tab: number; url: string }[]; opened?: number[] };
+  interruption?: ImportInterruption; steps?: TourStep[]; restore?: { tab: number; url: string }[]; opened?: number[] };
 type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
 
 const store = chrome.storage.local;
@@ -41,9 +32,6 @@ const ownerUrl = (route: string) => chrome.runtime.getURL(`owner.html${route ? '
 const origin = (site: Site) => FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin;
 const chat = (site: Site) => origin(site) + providers[site].chat;
 const validSite = (value: unknown): value is Site => sites.includes(value as Site);
-// A practice task the bleib window chose from the person's own memories: one short line, drafted as it is.
-const validExample = (value: unknown): value is string => typeof value === 'string' && value.trim().length >= 3 && value.length <= 120 && !/[\r\n]/u.test(value);
-
 async function storedTour() {
   const { [tourKey]: candidate } = await session.get(tourKey) as { [tourKey]?: Tour };
   return candidate;
@@ -54,7 +42,8 @@ async function getTour() {
   return tour && (tour.expires > Date.now() || importInterruption(tour, Date.now())) ? tour : undefined;
 }
 
-const deadline = (stage: Stage) => Date.now() + (asking.includes(stage) ? stepDuration : otherDuration);
+// Waiting for an answer is bounded by the vault lock and the lifetime of the tab, never by model speed.
+const deadline = (stage: Stage) => stage === 'sent' ? Number.MAX_SAFE_INTEGER : Date.now() + (asking.includes(stage) ? stepDuration : otherDuration);
 const promptOf = (tour: Tour) => tour.steps?.find(step => step.site === tour.site)?.promptId;
 
 async function writeTour(tour: Tour, stage: Stage) {
@@ -89,14 +78,18 @@ export async function openAiTab(site: Site, windowId?: number) {
   return tab.id;
 }
 
-// The tab an AI is asked in: the person's own when one is open (its address is given back at the end), never a second
-// one beside it; otherwise a new tab next to the bleib window, which bleib closes at the end.
+// Reuse a regular chat only when its isolated script can check the draft before navigating.
 async function stepTab(tour: Pick<Tour, 'restore' | 'opened'>, site: Site, owner: chrome.tabs.Tab | undefined, active: boolean) {
   const open = await findAiTab(site, owner?.windowId);
-  if (open?.id !== undefined) {
+  const at = open?.url && destination(open.url);
+  if (open?.id !== undefined && at && !at.hash && providers[site].route.test(at.path)) {
     const known = tour.restore?.some(item => item.tab === open.id) || tour.opened?.includes(open.id);
     return { tab: open.id, restore: known || !open.url ? tour.restore : [...tour.restore ?? [], { tab: open.id, url: open.url }], opened: tour.opened };
   }
+  return newChatTab(tour, owner, active);
+}
+
+async function newChatTab(tour: Pick<Tour, 'restore' | 'opened'>, owner: chrome.tabs.Tab | undefined, active: boolean) {
   const created = await chrome.tabs.create({ url: 'about:blank', active, ...(!FIREFOX && owner?.id !== undefined && { openerTabId: owner.id }),
     windowId: owner?.windowId, index: owner ? owner.index + 1 : undefined });
   return { tab: created.id, restore: tour.restore, opened: created.id === undefined ? tour.opened : [...tour.opened ?? [], created.id] };
@@ -114,17 +107,6 @@ async function giveBackTabs(tour: Tour, keep?: number) {
   for (const tab of tour.opened ?? []) if (tab !== keep) await chrome.tabs.remove(tab).catch(() => {});
 }
 
-function answerLists(text: string) {
-  try {
-    const value = JSON.parse(text) as Record<string, unknown>;
-    return importGroups.map(group => Array.isArray(value[group]) ? (value[group] as unknown[]).filter(item => answerItemText(item, value.version)).length : -1);
-  } catch { return []; }
-}
-// Every list is there and empty: the AI remembers nothing about the person.
-const emptyAnswer = (text: string) => { const lists = answerLists(text); return lists.length > 0 && lists.every(count => count === 0); };
-// How many lines the answer holds, for the bleib window's progress ("214 found").
-const answerCount = (text: string) => answerLists(text).reduce((sum, count) => sum + Math.max(count, 0), 0);
-
 async function tourMove(tour: Tour, stage: Stage, url: string, active = true) {
   await writeTour(stage === 'draft' ? withStep(tour, { promptId: crypto.randomUUID() }) : tour, stage);
   const same = (await chrome.tabs.get(tour.tab)).url === url;
@@ -134,19 +116,28 @@ async function tourMove(tour: Tour, stage: Stage, url: string, active = true) {
 }
 
 // A provider may keep a draft only in the open document, so let its content script check before navigating.
-async function askInTab(tour: Tour, retry = false) {
+async function askInTab(tour: Tour) {
   const tab = await chrome.tabs.get(tour.tab);
   const at = tab.url && destination(tab.url);
   if (!at || at.site !== tour.site || at.hash || !providers[tour.site].route.test(at.path)) return tourMove(tour, 'draft', chat(tour.site));
   await writeTour(withStep(tour, { promptId: crypto.randomUUID() }), 'draft');
   await chrome.tabs.update(tour.tab, { active: true });
-  const reached = await chrome.tabs.sendMessage(tour.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => undefined);
-  // On first use the newly injected script still has to check chat access once this worker call finishes.
-  if (reached?.ok || !retry) return reply('opened');
-  // If the open document has no content script, ask in a new tab without reloading the person's tab.
+  const reached = await tabMessage<{ ok?: boolean }>(tour.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => undefined);
+  if (reached?.ok) return reply('opened');
+  return freshChat(tour, tab);
+}
+
+// Never navigate, restore or close a tab containing the person's own message. A provider may
+// mirror the same draft across tabs, so one fresh tab is the limit.
+async function freshChat(tour: Tour, tab: chrome.tabs.Tab) {
+  if (tour.steps?.find(step => step.site === tour.site)?.fresh) {
+    // The AI mirrors the person's unsent message into every new chat. bleib never clears it; the row says why it stopped.
+    await chrome.storage.session.set({ [occupiedKey]: tour.site });
+    return skipRead({ ...tour, stage: 'occupied' });
+  }
   const fresh = await chrome.tabs.create({ url: 'about:blank', windowId: tab.windowId, index: tab.index + 1 });
   if (fresh.id === undefined) return reply('unavailable');
-  return tourMove({ ...withStep(tour, { tab: fresh.id }), tab: fresh.id,
+  return tourMove({ ...withStep(tour, { tab: fresh.id, fresh: true }), tab: fresh.id,
     restore: tour.restore?.filter(item => item.tab !== tour.tab), opened: [...(tour.opened ?? []).filter(id => id !== tour.tab), fresh.id] },
     'draft', chat(tour.site));
 }
@@ -166,21 +157,12 @@ function updateWaiting(change: (waiting: Waiting) => void) {
   return run;
 }
 
-// The AI's tab was closed before its answer came. With other AIs read or still to ask, that AI is left out and the run
-// goes on; otherwise the bleib window opens Bring your memories on that AI, where Continue opens it again. Never a run
-// waiting on a tab that is gone (founder, loop 5 fail states).
 export async function tourTabClosed(tab: number) {
   const tour = await storedTour();
   if (tour?.owner === tab) { await releaseImportClipboard(); return; }
-  if (!tour || importInterruption(tour, Date.now()) || tour.tab !== tab || !asking.includes(tour.stage)) return;
-  const without = { ...withStep(tour, { skipped: true, tab: undefined }), opened: tour.opened?.filter(item => item !== tab),
-    restore: tour.restore?.filter(item => item.tab !== tab) };
-  if (tour.queue?.length || tour.steps?.some(revealable)) { await nextRead(without); return; }
+  if (!tour || tour.tab !== tab || ![...asking, 'unread'].includes(tour.stage)) return;
   await session.remove(tourKey);
   await releaseImportClipboard();
-  await giveBackTabs(tour, tab);
-  await chrome.tabs.update(tour.owner, { url: ownerUrl('import-paused'), active: true }).catch(() => {});
-  await focusWindowOf(tour.owner);
 }
 
 export function watchExport(delta: chrome.downloads.DownloadDelta) {
@@ -215,23 +197,29 @@ async function requestExport(site: Site, owner: number, language: Tour['language
   return tourMove({ site, stage: 'export', tab: id, owner, language, expires: 0 }, 'export', url);
 }
 
-// Continue on Bring your memories: the tap is the consent for every AI chosen, so bleib turns Chat Access on for each,
-// even where the browser already allows the site, and asks the first one in its own tab.
-async function startRun(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, site: Site, language: Tour['language']) {
-  const queue = Array.isArray(message.queue) ? [...new Set(message.queue.filter(validSite))].filter(item => item !== site) : [];
-  if (!await grantSite(site) || await providerTextAccess(site) !== 'allowed') return reply('consent_required');
-  for (const next of queue) await grantSite(next);
+async function startRun(sender: chrome.runtime.MessageSender, site: Site, language: Tour['language']) {
+  if (await providerTextAccess(site) !== 'allowed') return reply('unavailable');
+  await chrome.storage.session.remove(occupiedKey);
   const previous = await getTour();
-  const tabs = await stepTab({ restore: previous?.restore, opened: previous?.opened }, site, sender.tab, true);
+  if (previous && asking.includes(previous.stage) && !importInterruption(previous, Date.now())) return reply('denied');
+  const tabs = await stepTab({}, site, sender.tab, true);
   if (tabs.tab === undefined || sender.tab?.id === undefined) return reply('unavailable');
   await chrome.windows.update(sender.tab.windowId, { focused: true }).catch(() => {});
-  return askInTab({ site, stage: 'draft', tab: tabs.tab, owner: sender.tab.id, language, expires: 0, checklist: message.checklist === true,
-    queue, position: 1, total: queue.length + 1, steps: [{ site, tab: tabs.tab }, ...queue.map(item => ({ site: item }))],
-    since: Date.now(), restore: tabs.restore, opened: tabs.opened });
+  if (previous && previous.tab !== tabs.tab) void chrome.tabs.sendMessage(previous.tab, { action: 'tour-suspended' }, { frameId: 0 }).catch(() => {});
+  return askInTab({ site, stage: 'draft', tab: tabs.tab, owner: sender.tab.id, language, expires: 0,
+    steps: [{ site, tab: tabs.tab }], restore: tabs.restore, opened: tabs.opened });
 }
 
-export async function handleTour(message: Record<string, unknown>, sender: chrome.runtime.MessageSender,
-  owner: boolean, panel: boolean, unlockedUntil: () => number): Promise<Reply> {
+// Serialize starts and terminal actions so two owner tabs cannot send concurrently or commit a late answer after Stop.
+let transition = Promise.resolve();
+export function handleTour(...args: Parameters<typeof transitionTour>) {
+  const run = transition.then(() => transitionTour(...args));
+  transition = run.then(() => {}, () => {});
+  return run;
+}
+
+async function transitionTour(message: Record<string, unknown>, sender: chrome.runtime.MessageSender,
+  owner: boolean, panel: boolean, vault: BrowserVault): Promise<Reply> {
   const here = sender.tab?.id;
   const action = message.action;
   if ((sender.frameId ?? 0) !== 0) return reply('denied');
@@ -242,7 +230,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     return reply('owner_ok');
   }
   if (action === 'tour-open-export' && panel && validSite(message.site) && (await readWaiting())[message.site]) {
-    await chrome.tabs.create({ url: ownerUrl('export-' + message.site) });
+    await chrome.tabs.create({ url: ownerUrl('download-' + message.site) });
     return reply('opened');
   }
   if (action === 'tour-clear' && owner) {
@@ -264,9 +252,19 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
       else await chrome.tabs.create({ url, active: true, windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined });
       return reply('opened');
     }
-    if (action === 'tour-start') return startRun(message, sender, message.site, language);
+    if (action === 'tour-manual' && typeof message.text === 'string') {
+      const current = await getTour();
+      // A person can paste even when the provider never brings Send back. Don't interrupt a different AI.
+      const result = await saveAnswer(message.site, message.text, language, vault, true);
+      if (result.state === 'opened' && current?.site === message.site && ['sent', 'unread'].includes(current.stage)) {
+        await session.remove(tourKey);
+        void chrome.tabs.sendMessage(current.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => {});
+      }
+      return result;
+    }
+    if (action === 'tour-start') return startRun(sender, message.site, language);
   }
-  // The import checklist offers to switch off each AI's Memory until bleib has seen it off.
+  // Only a verified switch or a manual confirmation updates the provider's status.
   if (action === 'tour-memory-choices' && (owner || panel)) return { state: 'owner_ok', value: (await store.get(choicesKey))[choicesKey] ?? {} };
   if (action === 'tour-memory-off' && !owner && !panel && sender.url) {
     const at = destination(sender.url);
@@ -277,99 +275,43 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   const tour = await getTour();
   if (!tour) return reply('stale');
   if (owner && here !== undefined) {
-    if (here === tour.owner) return ownerStep(tour, message, unlockedUntil);
-    if (action !== 'tour-owner' || !importInterruption(tour, Date.now())) return reply('denied');
+    if (here === tour.owner) return ownerStep(tour, message, vault);
+    if (!['tour-owner', 'tour-resume', 'tour-retry'].includes(String(action)) || !importInterruption(tour, Date.now())) return reply('denied');
     const previous = await chrome.tabs.get(tour.owner).catch(() => undefined);
     if (previous?.url?.split(/[?#]/u, 1)[0] === ownerUrl('')) return reply('denied');
     const adopted = { ...tour, owner: here };
     await session.set({ [tourKey]: adopted });
-    return ownerStep(adopted, message, unlockedUntil);
+    return ownerStep(adopted, message, vault);
   }
-  if (importInterruption(tour, Date.now()) || Date.now() >= unlockedUntil()) return reply('stale');
+  if (importInterruption(tour, Date.now()) || Date.now() >= vault.unlockDeadline()) return reply('stale');
   if (panel || here === undefined || !sender.url || await providerTextAccess(tour.site) !== 'allowed') return reply('denied');
-  return pageStep(tour, message, here, sender);
+  return pageStep(tour, message, here, sender, vault);
 }
 
-// What the bleib window asks of the run: the reveal it shows, its two choices, the step after a verified switch-off,
-// Try Again for a step that didn't start, and Try It or Done at the end.
-async function ownerStep(tour: Tour, message: Record<string, unknown>, unlockedUntil: () => number): Promise<Reply> {
-  const action = message.action;
-  const step = tour.steps?.find(item => item.site === tour.site);
+async function ownerStep(tour: Tour, message: Record<string, unknown>, vault: BrowserVault): Promise<Reply> {
   const interruption = importInterruption(tour, Date.now());
-  if (action === 'tour-owner') {
-    // The answer read from the page stays in the run until the person decides in its reveal (Switch Off or Not Now), so
-    // a redraw or reload of the bleib window shows the same reveal again, never the paste step (real-site P0, 0.9.11).
-    const answer = !interruption && tour.stage === 'review' && autoReadReply[tour.site] ? step?.answer : undefined;
-    return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage, answer, interruption } };
-  }
-  if (action === 'tour-resume' && interruption === 'locked') return resumeTour(tour, unlockedUntil);
-  if (action === 'tour-retry' && (interruption === 'timeout' || interruption === 'ask-again')) return retryTour(tour);
-  if (interruption) return reply('stale');
-  if (action === 'tour-memory' && tour.stage === 'review') {
-    const decided = withStep(tour, { answer: undefined });
-    if (message.later === true) {
-      await recordMemoryChoice(tour.site, 'later');
-      return nextReveal(decided, true);
-    }
-    return switchOff(decided);
-  }
-  if (action === 'tour-skip' && asking.includes(tour.stage)) return skipRead(tour);
-  if (action === 'tour-skip' && tour.stage === 'review') {
-    return nextReveal(withStep(tour, { answer: undefined, count: undefined, unread: undefined, skipped: true }), true);
-  }
-  // Switch Off was verified on the AI's page: the bleib window said so, and the run goes on to the next reveal.
-  if (action === 'tour-next' && tour.stage === 'settings' && tour.switched?.site === tour.site && tour.switched.outcome === 'off') return nextReveal(tour, true);
-  if (action === 'tour-continue' && tour.stage === 'settings' && tour.switched && tour.switched.outcome !== 'off') {
-    await recordMemoryChoice(tour.site, 'later');
-    return nextReveal(tour, true);
-  }
-  if (action === 'tour-retry' && tour.stage === 'draft') {
-    return retryTour(tour);
-  }
-  if (action === 'tour-example-type' && tour.stage === 'review') {
-    await session.set({ [tourKey]: { ...tour, example: validExample(message.example) ? message.example.trim() : undefined } });
-    return reply('owner_ok');
-  }
-  // Try It on the summary brings the last AI forward, where the practice draft waits.
-  if (action === 'tour-practice' && ['example', 'practice'].includes(tour.stage)) {
-    await chrome.tabs.update(tour.tab, { active: true }).catch(() => {});
-    await focusWindowOf(tour.tab);
-    return reply('opened');
-  }
-  if (action === 'tour-finish' && ['example', 'practice', 'done'].includes(tour.stage)) {
-    await session.remove(tourKey);
-    await giveBackTabs(tour);
-    return reply('owner_ok');
-  }
+  if (message.action === 'tour-owner') return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage, interruption } };
+  if (message.action === 'tour-resume' && interruption === 'locked') return resumeTour(tour, vault);
+  if (message.action === 'tour-retry' && interruption) return retryTour(tour);
   return reply('denied');
 }
 
-// What the AI's own page reports: where the run stands for it, its answer, an answer bleib couldn't read, the memory
-// switch as its settings page shows it, and the person's way out.
-async function pageStep(tour: Tour, message: Record<string, unknown>, here: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
+async function pageStep(tour: Tour, message: Record<string, unknown>, here: number, sender: chrome.runtime.MessageSender, vault: BrowserVault): Promise<Reply> {
   const action = message.action;
   const current = (await chrome.tabs.get(here)).url;
   const route = destination(sender.url!);
   const at = current ? destination(current) : undefined;
   if (!route || !at || route.site !== at.site) return reply('denied');
-  if (here !== tour.tab || route.site !== tour.site) return earlierStep(tour, action, here, route.site);
+  if (here !== tour.tab || route.site !== tour.site) return reply('denied');
   const normal = !at.hash && providers[tour.site].route.test(at.path);
   const promptId = promptOf(tour);
   const signIn = /^(?:\/login|\/sign-in|\/auth\/login)\/?$/u.test(at.path);
-  if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || (tour.stage === 'settings' || tour.stage === 'checking') && isMemorySettings(at) || tour.stage === 'export')) {
-    if (!tour.heard) await session.set({ [tourKey]: { ...tour, heard: true } });
-    return { state: 'owner_ok', value: { stage: tour.stage === 'review' && !autoReadReply[tour.site] ? 'unread' : tour.stage,
-      language: tour.language, example: tour.example, promptId, expires: tour.expires } };
+  if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || tour.stage === 'export')) {
+    return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example, promptId,
+      conversation: tour.steps?.find(step => step.site === tour.site)?.conversation, expires: tour.expires } };
   }
-  // The AI's answer, read by bleib from its own conversation: only the bleib-import JSON object, nothing around it, only
-  // after the prompt was sent. It waits in the run until every AI has been asked.
   if (action === 'tour-sent' && normal && tour.stage === 'waiting' && promptId === message.promptId) {
-    if (!autoReadReply[tour.site]) {
-      await openCopyReview(tour);
-      return { state: 'owner_ok', value: deadline('review') };
-    }
-    await writeTour(tour, 'sent');
-    return { state: 'owner_ok', value: deadline('sent') };
+    return { state: 'owner_ok', value: await writeTour(tour, autoReadReply[tour.site] ? 'sent' : 'unread') };
   }
   if (action === 'tour-send-access' && normal && tour.stage === 'waiting' && promptId === message.promptId) return reply('owner_ok');
   if (action === 'tour-conversation' && autoReadReply[tour.site] && normal && tour.stage === 'sent' && promptId === message.promptId &&
@@ -377,36 +319,18 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     await session.set({ [tourKey]: withStep(tour, { conversation: current }) });
     return reply('owner_ok');
   }
-  if (action === 'tour-read-access' && autoReadReply[tour.site] && normal && tour.stage === 'sent' && promptId === message.promptId) return reply('owner_ok');
-  if (action === 'tour-answer' && autoReadReply[tour.site] && normal && tour.stage === 'sent' && promptId === message.promptId && validAnswer(message.text, tour.site)) {
-    return acceptAnswer(tour, message.text);
+  if (normal && promptId && promptId === message.promptId && ['sent', 'unread'].includes(tour.stage)) {
+    if (action === 'tour-open-answer' && tour.stage === 'unread') {
+      await chrome.tabs.update(tour.owner, { url: ownerUrl('add-answer/' + tour.site), active: true });
+      await focusWindowOf(tour.owner);
+      return reply('opened');
+    }
+    if (!autoReadReply[tour.site]) return reply('denied');
+    if (action === 'tour-read-access') return reply('owner_ok');
+    if (action === 'tour-answer' && validAnswer(message.text, tour.site)) return acceptAnswer(tour, message.text, vault, message.keepTab === true);
+    if (action === 'tour-unreadable') return unreadable(tour);
   }
-  // A finished reply without the list: the bleib window asks for it to be pasted when its turn comes; the run goes on.
-  if (action === 'tour-unreadable' && autoReadReply[tour.site] && normal && tour.stage === 'sent' && promptId === message.promptId) return nextRead(withStep(tour, { unread: true }));
-  // The AI's memory switch as its settings page shows it, read with no click after an empty answer; then the next AI.
-  if (action === 'tour-memory-checked' && tour.stage === 'checking' && isMemorySettings(at)) {
-    const state = message.state === 'on' || message.state === 'off' ? message.state : 'unknown';
-    const stored = (await store.get(emptyMemoryKey))[emptyMemoryKey] ?? {};
-    await store.set({ [emptyMemoryKey]: { ...stored, [tour.site]: state } });
-    return nextRead(tour);
-  }
-  // Switch Off, as the AI's settings page did it in view: off brings the bleib window back, which says so; anything else
-  // keeps this tab in front, where the guide points at the switch for the person's own tap.
-  if (action === 'tour-switched' && tour.stage === 'settings' && isMemorySettings(at)) {
-    const outcome = (['off', 'stuck', 'unsafe'] as const).find(item => item === message.outcome) ?? 'unknown';
-    if (outcome === 'off') await recordMemoryChoice(tour.site, 'off');
-    await session.set({ [tourKey]: { ...tour, switched: { site: tour.site, outcome } } });
-    const front = outcome === 'off' ? tour.owner : tour.tab;
-    await chrome.tabs.update(front, { active: true }).catch(() => {});
-    await focusWindowOf(front);
-    return reply('owner_ok');
-  }
-  // The guide's Not Now or Done, where bleib couldn't switch it off itself: the next reveal, in the bleib window.
-  if (action === 'tour-continue' && isMemorySettings(at) && tour.stage === 'settings') {
-    await recordMemoryChoice(tour.site, message.off === true ? 'off' : message.off === false ? 'done' : 'later');
-    return nextReveal(tour);
-  }
-  // Practice is done: the person's tabs come back and the bleib window, where the summary waits, comes forward.
+  // Return from an existing practice session to the wallet.
   if (action === 'tour-skip' && ['example', 'practice'].includes(tour.stage)) {
     await session.remove(tourKey);
     await giveBackTabs(tour);
@@ -414,28 +338,25 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     await focusWindowOf(tour.owner);
     return reply('opened');
   }
-  if (action === 'tour-skip' && asking.includes(tour.stage)) return skipRead(tour);
+  if (action === 'tour-skip' && [...asking, 'unread'].includes(tour.stage) && promptId === message.promptId) return skipRead(tour);
   if (action === 'tour-skip' && tour.stage === 'export') {
     await session.remove(tourKey);
     await chrome.tabs.update(tour.owner, { url: ownerUrl(message.next === true ? 'next-ai' : 'tour-skipped'), active: true });
     return reply('opened');
   }
-  if (normal && promptId === message.promptId && (tour.stage === 'draft' || tour.stage === 'occupied')) {
-    if (action === 'tour-occupied' && tour.stage === 'draft') {
-      await session.set({ [tourKey]: { ...tour, stage: 'occupied' } });
-      return reply('owner_ok');
+  if ((normal || signIn) && promptId === message.promptId && tour.stage === 'draft') {
+    if (action === 'tour-signed-out') {
+      await session.remove(tourKey);
+      return reply('opened');
     }
+    if (action === 'tour-occupied') return freshChat(tour, await chrome.tabs.get(here));
     if (action === 'tour-new-chat' && current === message.href && current !== chat(tour.site)) {
-      // Only save a return address that the content script and browser agree is still open.
-      if (tour.stage === 'occupied' && tour.restore?.some(item => item.tab === here && item.url !== current)) {
-        const restore = tour.restore.map(item => item.tab === here ? { tab: here, url: current! } : item);
-        await session.set({ [tourKey]: { ...tour, restore } });
-      }
       return { state: 'owner_ok', value: chat(tour.site) };
     }
   }
   if (action === 'tour-drafted' && normal && at.path === providers[tour.site].chat && !new URL(current!).search) {
-    const asking = tour.stage === 'draft' || tour.stage === 'occupied';
+    // 'waiting': the same question written again after the AI emptied the box before any Send.
+    const asking = tour.stage === 'draft' || tour.stage === 'occupied' || tour.stage === 'waiting';
     if (asking && promptId === message.promptId) return { state: 'owner_ok', value: await writeTour(tour, 'waiting') };
     if (tour.stage === 'example') return { state: 'owner_ok', value: await writeTour(tour, 'practice') };
     return reply('stale');
@@ -444,32 +365,58 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
   return reply('denied');
 }
 
-function skipRead(tour: Tour) {
-  const skipped = withStep(tour, { skipped: true });
-  if (tour.stage === 'occupied') {
-    // This tab belongs to the person's own message and must survive an import skip.
-    skipped.opened = skipped.opened?.filter(tab => tab !== tour.tab);
-    skipped.restore = skipped.restore?.filter(item => item.tab !== tour.tab);
-  }
-  return nextRead(skipped);
+async function skipRead(tour: Tour) {
+  await session.remove(tourKey);
+  // Stop cancels bleib's work. Leave the AI and any draft the person started untouched.
+  await chrome.tabs.update(tour.owner, { active: true }).catch(() => {});
+  await focusWindowOf(tour.owner);
+  return reply('opened');
 }
 
-async function openCopyReview(tour: Tour, inOwner = false): Promise<Reply> {
-  await writeTour(withStep(tour, { unread: true, answer: undefined, count: undefined, empty: undefined }), 'review');
-  // Leave the provider tab in front so the person can use its own Copy control.
-  if (!inOwner) await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply') });
-  return { state: 'opened', value: 'next-reveal' };
+async function unreadable(tour: Tour) {
+  await writeTour(tour, 'unread');
+  return reply('unreadable');
 }
 
 function validAnswer(text: unknown, site: Site): text is string {
   return typeof text === 'string' && text.length <= importLimit && answerObject(text, site);
 }
 
-async function acceptAnswer(tour: Tour, answer: string) {
-  const empty = emptyAnswer(answer);
-  const read = withStep(tour, { answer, count: answerCount(answer), empty });
-  if (empty) return tourMove(read, 'checking', memorySettingsUrl(tour.site));
-  return nextRead(read);
+async function saveAnswer(site: Site, answer: string, language: Tour['language'], vault: BrowserVault, pasted = false): Promise<Reply> {
+  if (answer.length > importLimit) return reply('invalid');
+  const structured = pasted ? answerJson(answer) : answer;
+  if (structured && !answerObject(structured, site)) return reply('invalid');
+  let parsed;
+  try { parsed = parseProviderReply(structured ?? answer, language, { jsonOnly: Boolean(structured) }); }
+  catch { return reply('invalid'); }
+  // An unsupported object in a nonempty array is not a declaration that the AI knows nothing.
+  const data = structured && JSON.parse(structured);
+  const empty = data && !parsed.facts.length && data.source === site && (data.version === 1 || data.version === 2) &&
+    importGroups.every(group => data[group].length === 0);
+  if (!parsed.facts.length && !empty) return reply('invalid');
+  const arrival = empty ? { saved: 0, review: 0, known: 0 } : await saveArrival(vault, providers[site].name, parsed);
+  if (!arrival) return reply('owner_locked');
+  if (!empty && !arrival.saved && !arrival.review && !arrival.known) return reply('invalid');
+  const key = arrivalKey(site);
+  const previous = (await store.get(key))[key] as { last?: { count: number; at: number } } | undefined;
+  const result = { ...arrival, empty: Boolean(empty), at: Date.now() };
+  // Preserve the last actual addition across repeated, duplicate-only answers.
+  await store.set({ [key]: { ...result, last: arrival.saved ? { count: arrival.saved, at: result.at } : previous?.last } });
+  return { state: 'opened', value: result };
+}
+
+async function acceptAnswer(tour: Tour, answer: string, vault: BrowserVault, keepTab = true) {
+  const result = await saveAnswer(tour.site, answer, tour.language, vault);
+  if (result.state === 'invalid') return unreadable(tour);
+  if (result.state !== 'opened') return result;
+  await session.remove(tourKey);
+  const owner = await chrome.tabs.get(tour.owner).catch(() => undefined);
+  if (owner?.url?.split(/[?#]/u, 1)[0] === ownerUrl('')) {
+    await chrome.tabs.update(tour.owner, { url: ownerUrl('import-done'), active: true });
+    await focusWindowOf(tour.owner);
+  }
+  if (!keepTab) await giveBackTabs(tour);
+  return result;
 }
 
 async function probeStep(step: TourStep | undefined, until: number, language: Tour['language']) {
@@ -481,138 +428,41 @@ async function probeStep(step: TourStep | undefined, until: number, language: To
   try {
     return await Promise.race([
       chrome.tabs.sendMessage(step.tab, { action: 'tour-recover-answer', promptId: step.promptId, until, href: step.conversation, language }, { frameId: 0 })
-        .catch(() => undefined) as Promise<{ answer?: unknown; waiting?: boolean } | undefined>,
+        .catch(() => undefined) as Promise<{ answer?: unknown; waiting?: boolean; working?: boolean } | undefined>,
       new Promise<undefined>(resolve => { timer = setTimeout(resolve, 4500); }),
     ]);
   } finally { clearTimeout(timer); }
 }
 
-async function resumeTour(tour: Tour, unlockedUntil: () => number) {
-  const until = unlockedUntil();
+async function resumeTour(tour: Tour, vault: BrowserVault) {
+  const until = vault.unlockDeadline();
   const step = tour.steps?.find(item => item.site === tour.site);
-  const autoRead = autoReadReply[tour.site];
-  const reread = autoRead && ['waiting', 'sent', 'review'].includes(tour.stage);
-  const [result, steps] = await Promise.all([
-    reread ? probeStep(step, until, tour.language) : undefined,
-    Promise.all(tour.steps?.map(async item => {
-      if (item === step || !revealable(item) || item.unread) return item;
-      const restored = await probeStep(item, until, tour.language);
-      return validAnswer(restored?.answer, item.site) ? { ...item, answer: restored.answer } : { ...item, unread: true };
-    }) ?? []),
-  ]);
-  if (Date.now() >= unlockedUntil()) return reply('owner_locked');
-  const resumed = continueImport({ ...tour, steps }, deadline(tour.stage));
-  if (!autoRead && ['sent', 'review'].includes(tour.stage)) return openCopyReview(resumed, true);
-  if (!reread) return resumeStage(resumed);
-  if (validAnswer(result?.answer, tour.site)) {
-    if (tour.stage === 'review') {
-      await writeTour(withStep(resumed, { answer: result.answer }), 'review');
-      return { state: 'opened', value: 'next-reveal' };
-    }
-    return acceptAnswer(resumed, result.answer);
+  const result = await probeStep(step, until, tour.language);
+  if (Date.now() >= vault.unlockDeadline()) return reply('owner_locked');
+  const resumed = continueImport(tour, deadline(tour.stage));
+  if (validAnswer(result?.answer, tour.site)) return acceptAnswer(resumed, result.answer, vault);
+  if (result?.working || tour.stage === 'waiting' && result?.waiting) {
+    await writeTour(resumed, result.working ? 'sent' : 'waiting');
+    void chrome.tabs.sendMessage(tour.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => {});
+    return reply('opened');
   }
-  if (tour.stage === 'waiting' && result?.waiting) return resumeStage(resumed);
   await session.set({ [tourKey]: { ...tour, interruption: 'ask-again' } });
   return reply('owner_ok');
 }
 
-async function resumeStage(tour: Tour) {
-  if (tour.stage === 'draft') return retryTour(tour);
-  if (tour.stage === 'settings') return tour.switched?.outcome === 'off' ? nextReveal(tour, true) : switchOff(tour);
-  if (tour.stage === 'checking' && !await chrome.tabs.get(tour.tab).catch(() => undefined)) return nextRead(tour);
-  await writeTour(tour, tour.stage);
-  void chrome.tabs.sendMessage(tour.tab, { action: 'tour-refresh' }, { frameId: 0 }).catch(() => {});
-  return reply('opened');
-}
-
 async function retryTour(tour: Tour) {
-  if (!await grantSite(tour.site)) return reply('consent_required');
+  if (await providerTextAccess(tour.site) !== 'allowed') return reply('unavailable');
   const current = await chrome.tabs.get(tour.tab).catch(() => undefined);
   const tabSite = current?.url ? destination(current.url)?.site : undefined;
   const tabs = tabSite === tour.site ? { tab: tour.tab, restore: tour.restore, opened: tour.opened }
     : await stepTab(tour, tour.site, await chrome.tabs.get(tour.owner).catch(() => undefined), true);
   if (tabs.tab === undefined) return reply('unavailable');
-  const next = withStep(continueImport(tour, deadline('draft')),
-    { tab: tabs.tab, conversation: undefined, answer: undefined, count: undefined, unread: undefined, empty: undefined });
-  return askInTab({ ...next, ...tabs, tab: tabs.tab, since: Date.now(), heard: false }, true);
-}
-
-// An AI asked earlier in this run, in its own tab: its card says where its answer went, never "Reading…" while the run
-// is elsewhere.
-function earlierStep(tour: Tour, action: unknown, here: number, site: Site): Reply {
-  const step = tour.steps?.find(item => item.site === site && item.tab === here);
-  if (action !== 'tour-status' || !step || !(step.count !== undefined || step.unread)) return reply('denied');
-  return { state: 'owner_ok', value: { stage: step.unread ? 'unread' : step.empty ? 'empty' : 'read', language: tour.language } };
+  const next = withStep(continueImport(tour, deadline('draft')), { tab: tabs.tab, conversation: undefined });
+  return askInTab({ ...next, ...tabs, tab: tabs.tab });
 }
 
 const withStep = (tour: Tour, change: Partial<TourStep>): Tour =>
   ({ ...tour, steps: tour.steps?.map(item => item.site === tour.site ? { ...item, ...change } : item) });
-
-// The next AI chosen at Start, asked in its own tab (the person's open one, or a new one), so no stop sits between AIs.
-// With every AI asked, the reveals follow in the bleib window.
-async function nextRead(tour: Tour, inOwner = false): Promise<Reply> {
-  const [site, ...queue] = tour.queue ?? [];
-  if (!site) return nextReveal(tour, inOwner);
-  const tabs = await providerTextAccess(site) === 'allowed' ? await stepTab(tour, site, await chrome.tabs.get(tour.owner).catch(() => undefined), true) : undefined;
-  if (tabs?.tab === undefined) return nextRead({ ...tour, queue, steps: tour.steps?.map(item => item.site === site ? { ...item, skipped: true } : item) }, inOwner);
-  const result = await askInTab({ ...tour, site, queue, tab: tabs.tab, restore: tabs.restore, opened: tabs.opened, position: (tour.position ?? 1) + 1,
-    since: Date.now(), heard: false, steps: tour.steps?.map(item => item.site === site ? { ...item, tab: tabs.tab } : item) });
-  return inOwner ? { ...result, value: 'import-run' } : result;
-}
-
-const revealable = (step: TourStep) => !step.revealed && !step.skipped && (step.unread || step.count !== undefined && !step.empty);
-
-// The next reveal in the bleib window, in the order the AIs were asked; with none left, the end of the run.
-async function nextReveal(tour: Tour, inOwner = false): Promise<Reply> {
-  const steps = ['review', 'settings'].includes(tour.stage) ? withStep(tour, { revealed: true }).steps : tour.steps;
-  if (!autoReadReply[tour.site] && tour.queue?.length) return nextRead({ ...tour, steps }, inOwner);
-  const next = steps?.find(revealable);
-  if (!next) return finishRun({ ...tour, steps }, inOwner);
-  await writeTour({ ...tour, steps, site: next.site, tab: next.tab ?? tour.tab, switched: undefined }, 'review');
-  return toOwner(tour, 'import-reply', inOwner, 'next-reveal');
-}
-
-async function toOwner(tour: Tour, route: string, inOwner: boolean, value: string): Promise<Reply> {
-  if (inOwner) return { state: 'opened', value };
-  await chrome.tabs.update(tour.owner, { url: ownerUrl(route), active: true });
-  await focusWindowOf(tour.owner);
-  return reply('opened');
-}
-
-// Switch Off in the reveal is the person's tap (founder, 30 Nov: visible, one tap). bleib brings that AI's own memory
-// settings to the front, in its tab and window, where the page flips the switch in plain view and says so; the bleib
-// window comes back once the page has read it off. Nothing about the AI's settings ever changes out of sight.
-async function switchOff(tour: Tour): Promise<Reply> {
-  let next: Tour = { ...tour, switched: undefined };
-  if (!await chrome.tabs.get(tour.tab).catch(() => undefined)) {
-    const tabs = await stepTab(tour, tour.site, await chrome.tabs.get(tour.owner).catch(() => undefined), true);
-    if (tabs.tab === undefined) return reply('unavailable');
-    next = { ...next, tab: tabs.tab, restore: tabs.restore, opened: tabs.opened };
-  }
-  await tourMove(next, 'settings', memorySettingsUrl(tour.site));
-  await focusWindowOf(next.tab);
-  return { state: 'opened', value: 'switching' };
-}
-
-// Finish at the import summary. Manual adding can still offer its one practice draft in the last AI.
-async function finishRun(tour: Tour, inOwner: boolean): Promise<Reply> {
-  await releaseImportClipboard();
-  const last = [...tour.steps ?? []].reverse().find(item => item.tab !== undefined && !item.skipped);
-  const { importCoachSeenV1 } = await store.get('importCoachSeenV1');
-  const open = last?.tab !== undefined && await chrome.tabs.get(last.tab).then(() => true, () => false);
-  // Practice needs something the person kept; a run where every AI remembered nothing ends with the summary alone.
-  const kept = tour.steps?.some(item => !item.skipped && (item.unread || item.count && !item.empty));
-  const { askBeforeAdding } = await loadAskPreferences();
-  const practice = askBeforeAdding && importCoachSeenV1 !== true && open && kept ? last : undefined;
-  if (practice?.tab !== undefined) {
-    await store.set({ importCoachSeenV1: true });
-    await tourMove({ ...tour, site: practice.site, tab: practice.tab, switched: undefined, queue: [],
-      restore: tour.restore?.filter(item => item.tab === practice.tab), opened: tour.opened?.filter(tab => tab === practice.tab) }, 'example', chat(practice.site), false);
-  } else await writeTour({ ...tour, switched: undefined, queue: [], restore: [], opened: [] }, 'done');
-  // Publish the next stage before closing our tabs, so onRemoved does not treat Skip as an unexpected tab close.
-  await giveBackTabs(tour, practice?.tab);
-  return toOwner(tour, 'import-done', inOwner, 'import-done');
-}
 
 let choiceQueue = Promise.resolve();
 function recordMemoryChoice(site: Site, selection: 'off' | 'done' | 'later') {

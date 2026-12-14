@@ -110,18 +110,45 @@ async function pair(browser, page, base, t, code, client) {
   // The glyph turns into the tick and "Copied" is announced.
   await dialog.locator('.copy-command.done').waitFor();
   await dialog.locator('.copy-announce').getByText(t('Copied', 'Kopiert'), { exact: true }).waitFor();
-  if (client === 'Claude Code') await dialog.getByLabel('Notice repeated working rules', { exact: true }).check();
-  await dialog.getByLabel(t('Connection code', 'Verbindungscode')).fill(code);
-  await dialog.getByRole('button', { name: t('Connect ' + client, client + ' verbinden'), exact: true }).click();
+  assert.equal(await dialog.getByRole('checkbox').count(), 0);
+  assert.equal(await dialog.getByRole('switch').count(), 0);
+  const field = dialog.getByLabel(t('Connection code', 'Verbindungscode'));
+  if (client === 'Cursor') {
+    await field.evaluate((input, value) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', value);
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+    }, code);
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await permissions(), false);
+    await dialog.evaluate(sheet => {
+      const source = document.createElement('textarea');
+      source.dataset.testClipboard = '';
+      sheet.append(source);
+    });
+    const source = dialog.locator('[data-test-clipboard]');
+    await source.fill(code);
+    await source.press('Control+A');
+    await source.press('Control+C');
+    await source.evaluate(input => input.remove());
+    await field.press('Control+V');
+  } else {
+    await field.fill(code);
+    await dialog.getByRole('button', { name: t('Connect ' + client, client + ' verbinden'), exact: true }).click();
+  }
   await delay(650);
   await exec(binary, ['key', '--clearmodifiers', 'Tab', 'Return']);
-  const close = dialog.getByRole('button', { name: t('Close', 'Schließen'), exact: true });
-  await until(async () => !await dialog.isVisible() || await close.isVisible(), 'Native messaging permission did not complete');
-  if (await close.isVisible()) await close.click();
+  await dialog.waitFor({ state: 'hidden' });
   assert.equal(await permissions(), true);
   await apps.getByRole('button', { name: new RegExp(client) }).waitFor();
   // Chrome binds newly granted optional APIs in the next worker context.
   await restartWorker(browser, page, base);
+  if (client === 'Claude Code') {
+    await apps.getByRole('button', { name: new RegExp(client) }).click();
+    await dialog.getByRole('switch', { name: 'Notice repeated working rules', exact: true }).check();
+    await dialog.locator('[data-copy-command]').filter({ hasText: /--learn-rules/u }).waitFor();
+    await page.keyboard.press('Escape');
+  }
 }
 
 async function restartWorker(browser, page, base) {
@@ -238,29 +265,13 @@ async function run(locale) {
 
     assert.equal(state(await ask({ ...ordinary, kinds: ['preferences', 'health', 'work'] })), 'denied');
     assert.equal(state(await ask({ purpose: 'Give me everything', kinds: ['preferences'] })), 'no_match');
-    const first = await ask(ordinary);
-    assert.equal(state(first), 'approval_required');
-    assert.doesNotMatch(JSON.stringify(first), /jasmine/u);
-    assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
-    await popup(browser, worker, base, name);
-    await owner.bringToFront();
-    const askButton = owner.getByRole('button', { name: t('Requests', 'Anfragen'), exact: true });
-    await askButton.press('Enter');
-    const sheet = owner.getByRole('dialog');
-    await sheet.getByText(tea, { exact: true }).first().waitFor();
-    assert.equal(await sheet.getByText('I prefer aisle seats.', { exact: true }).count(), 0);
-    await verifySheet(owner, sheet, browser, worker);
-    await owner.keyboard.press('Escape');
-    await sheet.waitFor({ state: 'hidden' });
-    assert.equal(await askButton.evaluate(node => node === document.activeElement), true);
-    await askButton.click();
-    await sheet.getByRole('button', { name: t('Allow Once', 'Einmal erlauben'), exact: true }).click();
-    await sheet.waitFor({ state: 'hidden' });
-
     const released = await ask(ordinary);
     assert.equal(state(released), 'released');
     assert.deepEqual(released.content, [{ type: 'text', text: tea }]);
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 1);
+    const askButton = owner.getByRole('button', { name: t('Requests', 'Anfragen'), exact: true });
+    assert.equal(await askButton.isVisible(), false);
+    const sheet = owner.getByRole('dialog');
     const receiptId = released.structuredContent.receipt_id;
     const receipt = (await command(owner, { action: 'receipts', id: receiptId })).value.items[0];
     assert.deepEqual([receipt.agent, receipt.content], [name, tea]);
@@ -268,13 +279,7 @@ async function run(locale) {
     await owner.getByText(name, { exact: true }).first().waitFor();
     cases++;
 
-    // One approval was consumed. The next exact request can be allowed by kind.
-    assert.equal(state(await ask(ordinary)), 'approval_required');
-    await askButton.click();
-    // The owner-window MCP approval remains available even though chats no longer offer Always Add.
-    await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).check();
-    await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
-    await sheet.waitFor({ state: 'hidden' });
+    // Everyday requests continue directly after pairing.
     assert.equal(state(await ask(ordinary)), 'released');
     assert.equal(state(await ask({ ...ordinary, purpose: 'Pick a tea for lunch' })), 'released');
     cases++;
@@ -303,6 +308,9 @@ async function run(locale) {
     const uncertain = await ask({ ...ordinary, purpose: 'Select an espresso', question: 'Espresso?' });
     assert.equal(state(uncertain), 'approval_required');
     assert.doesNotMatch(JSON.stringify(uncertain), /I might like espresso/u);
+    const workerOnReview = browser.context.serviceWorkers()[0];
+    await popup(browser, workerOnReview, base, name);
+    await owner.bringToFront();
     await askButton.click();
     await sheet.getByText('I might like espresso.', { exact: true }).first().waitFor();
     assert.equal(await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).count(), 0);
@@ -344,28 +352,21 @@ async function run(locale) {
     assert.equal(state(request), 'approval_required');
     assert.doesNotMatch(JSON.stringify(request), /compact controls|kompakte Bedienelemente/u);
     await owner.goto(base + '/owner.html#approvals/' + request.structuredContent.grant_request_id);
-    await sheet.getByText('- ' + text, { exact: true }).first().waitFor();
-    await sheet.getByLabel(t('Always allow working rules for this app', 'Arbeitsregeln für diese App immer erlauben')).check();
-    await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
-    await sheet.waitFor({ state: 'hidden' });
-
-    const second = new Client({ name, version: '1.0.0' });
-    try {
-      await second.connect(new StdioClientTransport({ ...entry, cwd: workspace, stderr: 'pipe' }));
-      assert.ok(second.getInstructions()?.includes('- ' + text));
-      assert.ok(Buffer.byteLength(second.getInstructions()) <= 2100);
-      const listed = await second.listResources();
-      assert.ok(listed.resources.some(resource => resource.uri === 'bleib://working-rules'));
-      const resource = await second.readResource({ uri: 'bleib://working-rules' });
-      assert.equal(resource.contents[0].text, '- ' + text);
-    } finally { await second.close(); }
+    const decision = owner.locator('.request-card.mcp-approval');
+    await decision.getByText('- ' + text, { exact: true }).first().waitFor();
+    assert.equal(await decision.getByRole('checkbox').count(), 0);
+    await decision.getByRole('button', { name: t('Allow Once', 'Einmal erlauben'), exact: true }).click();
     const delivered = await rules();
     assert.equal(delivered.content[0].text, '- ' + text);
+    const nextRules = await rules();
+    assert.equal(state(nextRules), 'approval_required');
     const ruleReceipt = (await command(owner, { action: 'receipts', id: delivered.structuredContent.receipt_id })).value.items[0];
     assert.equal(ruleReceipt.working_rules.count, 1);
     assert.equal(ruleReceipt.working_rules.tool, name);
     cases++;
     if (tool === 'claude-code' && process.env.BLEIB_CLAUDE_CODE) {
+      await owner.goto(base + '/owner.html#approvals/' + nextRules.structuredContent.grant_request_id);
+      await decision.getByRole('button', { name: t('Allow Once', 'Einmal erlauben'), exact: true }).click();
       await checkClaudeInstructions(process.env.BLEIB_CLAUDE_CODE, workspace, root, entry, text);
       console.log('Claude Code included the approved MCP rules in its offline model request');
       cases++;
@@ -415,8 +416,8 @@ async function run(locale) {
 
     await owner.goto(base + '/owner.html#ais');
     const connected = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('AIs', 'KIs'), exact: true }) });
-    await connected.getByRole('button', { name: new RegExp(name) }).click();
-    await sheet.getByRole('button', { name: t('Disconnect', 'Trennen'), exact: true }).click();
+    const app = connected.locator('.ai-settings-row').filter({ hasText: name });
+    await app.getByRole('button', { name: t('Disconnect', 'Trennen'), exact: true }).click();
     // Journey loop 4 P0-1: Disconnect asks first; a coding tool pairs again, so its alert promises no reconnect.
     await owner.getByRole('alertdialog').getByRole('button', { name: t('Disconnect', 'Trennen'), exact: true }).click();
     await until(async () => state(await ask(ordinary)) === 'denied', 'Revoked app could still ask');

@@ -190,8 +190,8 @@
   /* Bring your memories (founder): Apple spaces the privacy note from the list and the buttons, never a rule. */
   --import-privacy-before: var(--space-4);
   --import-privacy-after: var(--space-5);
-  --import-tile-logo: 2rem;
-  --import-tile-badge: 1.25rem;
+  --import-stop-fill: var(--notice-secondary-fill);
+  --import-stop-ink: var(--notice-secondary-ink);
   --section-gap: var(--space-4);
   --panel-inset: var(--space-6);
   --menu-inset: .375rem;
@@ -265,8 +265,6 @@
   --feedback-preview-slide-curve: cubic-bezier(.45, 0, .25, 1);
   --feedback-preview-delay: 150ms;
   --feedback-preview-context-delay: 510ms;
-  --feedback-preview-caption-height: 2lh;
-  --feedback-preview-segment-fill: var(--cell);
   --chat-ask-height: var(--space-10);
   /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
   --chat-ask-button-height: var(--target-accessory);
@@ -327,7 +325,13 @@
   --notice-x-target: 28px;
   --notice-primary-block: 3px;
   --notice-primary-inline: 12px;
-  --notice-button-edge: var(--notice-secondary);
+  --notice-primary-ink: #ffffff;
+  /* A grey button on the frosted notice: 3.6:1 against the card over a dark page and 4.6:1 over a light one, with
+     6.1:1 for its label, in both themes. */
+  --notice-secondary-fill: #626262;
+  --notice-secondary-ink: #ffffff;
+  --notice-secondary-hover: #555555;
+  --notice-primary-hover-mix: 18%;
   /* TipKit TipView: symmetric 12 px insets, actions as text buttons after a hairline. */
   --notice-action: var(--notice-ink);
   --notice-hairline: color-mix(in srgb, var(--notice-ink) 20%, transparent);
@@ -501,7 +505,6 @@
 
 @media (prefers-color-scheme: dark) {
   :root, :host {
-    --feedback-preview-segment-fill: color-mix(in srgb, var(--fill), var(--ink) 24%);
     --page: #1b1b1b;
     --setup-page: #000000;
     --tray: #232323;
@@ -722,7 +725,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 html:has(> body.popup) { overflow: hidden; }
 .popup main { padding: 0; }
 .popup .card { overflow-wrap: normal; word-break: normal; }
-.popup .popup-module > *, .popup :is(.popup-main, .popup-subview) > * { min-inline-size: 0; max-inline-size: 100%; }
+.popup .popup-module > *, .popup .popup-main > * { min-inline-size: 0; max-inline-size: 100%; }
 .popup .popup-module {
   max-block-size: var(--popup-max-height); overflow: hidden auto; overscroll-behavior: contain;
   padding: var(--space-4); gap: var(--space-3); background: var(--cell); border-radius: var(--radius-group);
@@ -739,20 +742,13 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .module-list { display: grid; gap: var(--button-gap); }
 .module-list > button { justify-content: start; text-align: start; }
-.popup-provider-options { display: grid; gap: var(--action-gap); }
-.popup :is(.module-list, .popup-provider-rows) > .owner-cell {
+.popup .module-list > .owner-cell {
   display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single); padding: var(--space-1) var(--space-2);
   gap: var(--row-gap); border-radius: var(--radius-control); background: transparent; backdrop-filter: none;
   color: var(--ink); font: var(--type-headline); letter-spacing: var(--track-headline); text-align: start;
 }
 .popup .owner-cell strong { font: inherit; letter-spacing: inherit; }
-.popup .popup-provider-rows { display: grid; gap: var(--menu-inset); }
-.popup .popup-provider-rows button[aria-pressed=true] { background: var(--selection-fill); color: var(--selection-ink); }
-.popup .popup-provider-rows .provider-allowed { margin-inline-start: auto; }
-.popup .popup-provider-rows .provider-allowed path { stroke-dashoffset: 0; }
-.popup .popup-provider-options .actions { justify-content: end; }
-.popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
-.popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.popup .popup-main { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
 .popup .popup-header .brand-mark { inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
 .popup .search-field input { min-block-size: var(--target-capsule); }
@@ -782,11 +778,11 @@ html:has(> body.popup) { overflow: hidden; }
 .popup .popup-main > .module-list > .owner-cell > .cell-copy { flex: 1; min-inline-size: 0; display: grid; gap: var(--rule); }
 .popup .popup-main > .module-list > .owner-cell > .chevron { margin-inline-end: 0; }
 /* The week's line is quiet secondary text under the search. */
-.popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.popup .popup-status:empty { display: none; }
-.popup .popup-status:has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
-.popup .popup-status > span { flex: 1; min-inline-size: 0; }
-.popup .popup-status > button { flex: none; min-block-size: var(--target); }
+.popup :is(.popup-status, .popup-protection) { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.popup :is(.popup-status, .popup-protection):empty { display: none; }
+.popup :is(.popup-status, .popup-protection):has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
+.popup :is(.popup-status, .popup-protection) > span { flex: 1; min-inline-size: 0; text-wrap: balance; }
+.popup :is(.popup-status, .popup-protection) > button { flex: none; min-block-size: var(--target); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);
@@ -814,17 +810,17 @@ html:has(> body.popup) { overflow: hidden; }
   anchor-name: --bleib-composer;
   pointer-events: none;
 }
-.surface.chat-tells, .surface:has(> .tour-card), .receipt-popover .popover-panel.chat-receipt-tell {
+.surface.chat-tells, .surface:has(> .tour-card:not(.import-ask)), .receipt-popover .popover-panel.chat-receipt-tell {
   inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) 0 auto;
   margin-inline: auto;
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
   max-block-size: calc(100dvh - 2 * var(--chat-tell-inset));
 }
-.surface:has(> .tour-card) {
+.surface:has(> .tour-card:not(.import-ask)) {
   inset-block-start: max(var(--tour-card-inset), env(safe-area-inset-top));
   max-block-size: calc(100dvh - var(--tour-card-inset) - var(--chat-tell-inset));
 }
-.surface[data-composer-attached]:where(:not(:has(> .tour-card))) {
+.surface[data-composer-attached]:where(:not(:has(> .tour-card:not(.import-ask)))) {
   inset: auto auto calc(var(--composer-bottom) + var(--ask-height));
   inset-inline-start: var(--composer-inline);
   inline-size: var(--composer-width);
@@ -832,7 +828,7 @@ html:has(> body.popup) { overflow: hidden; }
   max-block-size: calc(100dvh - var(--composer-bottom) - var(--ask-height) - var(--chat-anchor-gap));
 }
 @supports (bottom: anchor(top)) {
-  .surface[data-composer-attached]:not([data-dock="below"], :has(> .tour-card)) {
+  .surface[data-composer-attached]:not([data-dock="below"], :has(> .tour-card:not(.import-ask))) {
     position-anchor: --bleib-composer;
     bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap) + var(--ask-height));
   }
@@ -933,16 +929,19 @@ html:has(> body.popup) { overflow: hidden; }
   --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);
   --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
   --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
-  --btn: var(--window-btn); --btn-ink: var(--window-btn-ink); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
-  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
+  --btn: var(--window-btn); --btn-ink: var(--window-btn-ink); --btn2: var(--notice-secondary-fill); --btn2-ink: var(--notice-secondary-ink);
+  --button-plain-hover: var(--notice-control); --button-secondary-hover: var(--notice-secondary-hover);
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
   /* A frosted notice stays light in both themes, where green reaches only 2.65:1 in dark mode: its switch keeps the
      notice's ink with a light knob (apple-spec, Switch). */
   --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
   background: var(--notice-fill); color: var(--notice-ink); backdrop-filter: var(--notice-frost);
 }
+/* The frosted notice stays light in both themes, so its one main action keeps the notice's ink in both: never the
+   window's white capsule with a drawn edge in dark mode (no borders on buttons). */
 :is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card, .private-notice:where(:not([aria-hidden="true"]))) .primary:not(.done) {
-  box-shadow: inset 0 0 0 var(--rule) var(--notice-button-edge);
+  --btn: var(--notice-ink); --btn-ink: var(--notice-primary-ink);
+  --button-primary-hover: color-mix(in srgb, var(--notice-ink), var(--notice-primary-ink) var(--notice-primary-hover-mix));
 }
 :is(.bleib-card:not(:where(.save-offer)), .guidance-tip, .tour-card) .menu-items {
   --ink: var(--window-ink); --label: var(--window-label); --label-2: var(--window-label-2); --muted: var(--window-muted);
@@ -1518,6 +1517,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .private-share.done:disabled { opacity: 1; }
 .private-share.done > .private-share-label { visibility: hidden; }
 .private-share.done > .tick { position: absolute; inline-size: var(--notice-x); block-size: var(--notice-x); }
+.private-notice[data-reconnect] :is(.private-tile, .private-title, .private-share) { grid-row: 1; align-self: center; }
 .private-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
 .private-pills > li { min-inline-size: 0; max-inline-size: 100%; }
 .private-notice .pill { white-space: nowrap; }
@@ -1653,7 +1653,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 .owner .cell-copy { min-inline-size: 0; flex: 1; display: grid; gap: var(--rule); overflow-wrap: anywhere; }
 .owner .cell-copy strong { font: var(--type-callout); letter-spacing: var(--track-callout);  font-weight: var(--weight-semibold); }
 .owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
-.owner .cell-copy .whats-new-line { font: var(--type-callout); letter-spacing: var(--track-callout); }
+.owner .cell-copy .whats-new-line { font: var(--type-callout); letter-spacing: var(--track-callout); text-wrap: pretty; }
 .owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 /* In an inline form row, the label never folds; the value trails, and a long value wraps beside
    it, leading-aligned (System Settings' About rows). */
@@ -1787,8 +1787,7 @@ body.private-window .private-notice { inline-size: min(100%, var(--floating-widt
 :is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
 }
-/* One button size in the popover: a sub-view's decision (Allow Access) is the small push button the
-   lock row uses, 32 px tall. */
+/* The popover footer uses the small controls from the lock row. */
 .popup .footer-actions > :is(button, .action) {
   min-block-size: var(--control-height); padding-block: 0; padding-inline: var(--control-small-inset);
   font: var(--type-control-small); letter-spacing: var(--track-footnote);
@@ -2091,87 +2090,53 @@ dialog > .card > .sheet-actions { flex: none; }
   margin: calc(-2 * var(--focus-width)); padding: calc(2 * var(--focus-width));
 }
 .setup-body > * { flex: none; }
-.setup-body > .setup-notification-preview { align-self: center; margin-inline: 0; }
 /* Restore's two files sit as one group, each chosen name beside its button, so the page fits the panel. */
 .restore-files { display: grid; gap: var(--space-2); }
 .restore-files > .file-picker { display: flex; flex-wrap: wrap; align-items: center; }
+/* Setup Assistant centres its words, so the two file buttons sit centred under them too; a sheet keeps the leading edge. */
+.setup-flow .restore-files { justify-items: center; }
+.setup-flow .restore-files > .file-picker { justify-content: center; }
 .setup-flow:has(.restore-files) .file-notice { text-align: center; }
 /* The primary keeps Setup Assistant's width and grows on one line for a longer German label, never wrapping. */
 :is(.setup-flow, .lock-card) .setup-actions > .primary {
   min-inline-size: min(var(--setup-footer-primary), 100%);
   block-size: var(--button-height); white-space: nowrap;
 }
-/* Migration Assistant's list: checkbox (or the finished tick), the source's symbol, its name; rules start at the name. */
+/* One row per AI, with a fixed place for progress and the committed result. */
+.import-card > p { margin: 0; text-wrap: pretty; }
+.import-card .import-checklist-state > progress { inline-size: 100%; block-size: 100%; }
 .import-checklist { display: grid; }
-.import-checklist-row { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
-.import-checklist-row > .checkbox { flex: 1; min-block-size: var(--row-height-single); }
-@media (forced-colors: none) {
-  .import-checklist-row > .checkbox > input[type=checkbox] {
-    appearance: none; display: grid; place-items: center; padding: 0;
-    border: var(--rule) solid var(--muted); border-radius: var(--space-1); cursor: pointer;
-  }
-  .import-checklist-row > .checkbox > input:checked { background: var(--btn); color: var(--btn-ink); }
-  .import-checklist-row > .checkbox > input:checked::before {
-    content: ""; inline-size: var(--space-2); block-size: calc(var(--space-2) * .75);
-    background: currentColor;
-    clip-path: var(--checkbox-tick-shape);
-  }
+.owner .import-checklist-row.owner-cell { gap: var(--action-gap); padding-inline: 0; }
+.import-checklist-row > button { flex: none; }
+.owner .import-card .import-privacy { margin-block: 0; }
+.import-ask :is(.chat-title-text, .chat-ask-sub) { white-space: normal; text-wrap: pretty; overflow-wrap: anywhere; }
+.import-ask .chat-ask-head .chat-title-text { white-space: normal; }
+.import-ask .chat-ask-button:not(.primary) { background: var(--import-stop-fill); color: var(--import-stop-ink); }
+.import-card button, .import-ask button, .import-ask .primary:not(.done) { border: 0; box-shadow: none; }
+/* The frosted card remains light in both themes. Its primary action uses ink for contrast. */
+.import-ask .chat-ask-button.primary { background: var(--notice-ink); color: var(--import-stop-ink); }
+@media (max-width: 35em) {
+  .import-ask:has(.primary) .chat-ask-actions { grid-column: 2 / 4; grid-row: 3; justify-self: end; }
+  .import-ask:has(.primary) .chat-title { grid-column: 2 / 4; }
 }
-/* A started checklist: the AI's name and its count or state, then one trailing action (Import, Turn Off Memory…). */
-.import-checklist-row > .cell-copy { flex: 1; min-inline-size: 0; }
-.import-checklist-row > :is(button, .action) { flex: none; }
-/* Bring your memories, as Internet Accounts lists accounts: a row unticked is not used and dims; its account state
-   trails ("Signed In" or a small Sign In… button). The privacy line sits above the buttons, as Setup Assistant's. */
-.import-checklist-row.unchosen > :not(.checkbox), .import-checklist-row.unchosen > .checkbox > :not(input) { opacity: var(--dimmed-opacity); }
-.import-checklist-row > :is(.import-account, .import-checklist-trailing) { flex: none; }
-.import-checklist-trailing { display: flex; align-items: center; gap: var(--action-gap); }
-.import-checklist-trailing:empty { display: none; }
 .owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block: var(--import-privacy-before) var(--import-privacy-after); }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
 .owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
 .owner :is(.setup-flow, dialog) .import-privacy-text > p, .owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-/* The standard text link, as Setup Assistant's "See how your data is managed…": the text's own column and type, no
-   underline until hover. */
+/* The standard text link, as Setup Assistant's "See how your data is managed…": the text's own column and type, in
+   the label's ink against the secondary sentence, and never underlined, hovered or not (loop 5), so it reads the same
+   in every state. */
 .owner .import-privacy-link { justify-self: start; margin: 0; padding: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--ink); text-decoration: none; }
-@media (hover: hover) { .owner .import-privacy-link:hover { text-decoration: underline; } }
 .owner .setup-footer-stack { display: grid; gap: var(--import-privacy-after); padding-block-start: var(--import-privacy-before); }
 .owner .setup-footer-stack > .import-privacy { margin: 0; }
 /* In Setup Assistant the privacy line is centred under the step, its glyph above it, as the title and intro are. */
 .owner .setup-flow .setup-footer-stack { padding-block-start: 0; }
 .owner .setup-flow .import-privacy { flex-direction: column; align-items: center; gap: var(--space-1); text-align: center; }
 .owner .setup-flow .import-privacy-text, .owner .setup-flow .import-privacy-link { justify-items: center; justify-self: center; }
-/* Screen 1's AIs as selectable tiles side by side (Setup Assistant's choices): the mark, the name and the account line,
-   a check badge while chosen; a tap anywhere on the tile toggles it. At narrow widths they stack. */
-.import-checklist.import-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
-@media (max-width: 400px) { .import-checklist.import-tiles { grid-template-columns: minmax(0, 1fr); } }
-.owner .import-checklist.import-tiles > * + *::before { content: none; }
-.import-checklist-row.import-tile {
-  position: relative; display: grid; justify-items: center; align-content: center; gap: var(--space-1);
-  padding: var(--space-2); border: var(--rule) solid var(--owner-border); border-radius: var(--radius-control);
-  background: var(--cell); text-align: center;
-}
-.import-checklist-row.import-tile:has(.import-tile-box:checked) { border-color: var(--label); }
-.import-checklist-row.import-tile:has(.import-tile-box:focus-visible) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
-.import-tile-choice { display: grid; justify-items: center; gap: var(--space-1); }
-.import-tile .import-tile-box { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.import-tile-logo { inline-size: var(--import-tile-logo); block-size: var(--import-tile-logo); }
-.import-tile-badge {
-  position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2);
-  inline-size: var(--import-tile-badge); block-size: var(--import-tile-badge); border-radius: var(--radius-round);
-  display: grid; place-items: center; color: var(--accent-on-emphasis); background: var(--accent-emphasis);
-}
-.import-tile-badge > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); }
-.import-tile:not(:has(.import-tile-box:checked)) .import-tile-badge { visibility: hidden; }
-.import-tile > .import-account { position: relative; z-index: 1; min-block-size: var(--button-height); display: grid; place-items: center; }
-/* With no account line the tile is its mark and name, centred: no empty line's height. */
-.import-tile > .import-account:empty { display: none; }
-/* The AI's name on its tile, as a list row names its item. */
-.import-tile-name { font: var(--type-callout); letter-spacing: var(--track-callout); font-weight: var(--weight-semibold); }
-.import-checklist-row.import-tile.unchosen > :is(.import-tile-choice, .import-account) { opacity: var(--dimmed-opacity); }
 .owner .data-plain { display: grid; gap: var(--space-2); margin: 0; }
 .owner .data-plain > dt { font-weight: var(--weight-semibold); }
 .owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }
-.import-checklist-state { display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
+.import-checklist-state { order: -1; display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
 .import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--success-ink); background: var(--success-fill); }
 .owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }
 .dialog-initial-title:focus { outline: none; }
@@ -2803,6 +2768,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 /* Without the split, Back, Edit and the heading fill the top of the window, so the tell comes in at its foot instead
    (Mail's Undo Send on a narrow screen); at 400 px and below it runs the width less 8 px a side. */
+@media (min-width: 45em) and (max-width: 77.999em) {
+  .owner-window > .workspace:has(> .settings-form) > .status-banner {
+    inset: auto var(--window-tell-inset) var(--window-tell-inset) auto;
+    max-inline-size: min(var(--floating-width), calc(100vw - var(--nav-width) - 2 * var(--window-tell-inset)));
+  }
+}
 @media (max-width: 44.999em) {
   .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
     inset: auto 0 var(--window-tell-narrow-inset); margin-inline: auto;
@@ -2836,7 +2807,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   font: var(--type-button); letter-spacing: var(--track-button);
 }
 .review-split .split-back { margin-block-end: var(--space-2); }
-.review-conflict-choice { min-inline-size: 0; border: 0; padding: 0; }
 .memory-comparison {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--comparison-column)), 1fr));
   gap: var(--rule); background: var(--line); border-radius: var(--radius-group); overflow: hidden;
@@ -2933,21 +2903,33 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   /* A long category list scrolls under the toolbar band, which stays. */
   .owner-window > .owner-nav > .owner-nav-heading { position: sticky; inset-block-start: 0; z-index: var(--z-toolbar); background: var(--owner-sidebar); }
   .owner-window > .workspace { grid-row: 1; overflow: auto; padding: 0 0 var(--space-10); }
-  .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog) {
+  .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog, .status-banner) {
     margin-inline: var(--window-gutter);
     max-inline-size: calc(100% - 2 * var(--window-gutter));
   }
+  /* A Settings pane centres its column, so its tell keeps to the trailing margin beside it, wrapping to fit; where that
+     margin is narrower than the tell's minimum it comes in at the trailing foot instead, clear of every row's control. */
+  .owner-window > .workspace:has(> .settings-form) > .status-banner {
+    max-inline-size: calc((100vw - var(--nav-width) - var(--settings-width)) / 2 - 2 * var(--window-tell-inset));
+  }
+  .owner-window > .workspace:has(> .settings-form) > .status-banner :is(.chat-title-text, p) { white-space: normal; text-wrap: balance; }
   .owner-window > .workspace > .owner-toolbar {
     padding-inline: var(--window-gutter);
     margin-block-end: calc(var(--panel-inset) - var(--section-gap));
   }
-  /* Your bleib's column toolbars make the window's band, so its own toolbar keeps only Lock, floating at the band's trailing end. */
+  /* Lock shares the column toolbar until the window has another action to show. */
   .owner-window > .split-workspace { position: relative; }
-  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) {
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]), [data-owner-undo]:not([hidden]))) {
     position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: calc(var(--z-toolbar) + 1);
     margin: 0; padding-inline: 0 var(--window-gutter); background: transparent; border: 0;
   }
-  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) > .detail-heading { display: none; }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]), [data-owner-undo]:not([hidden]))) > .detail-heading { display: none; }
+  /* With Undo or an app request the window's toolbar is its own band above the column toolbars, so a tell drops below
+     both and stays clear of Edit and the column controls. */
+  .owner-window:has(> .split-workspace > .compact-owner-toolbar :is(.mcp-ask, [data-owner-undo]):not([hidden])) .status-banner,
+  body.owner:has(> .owner-window > .split-workspace > .compact-owner-toolbar :is(.mcp-ask, [data-owner-undo]):not([hidden])) > .surface.chat-tells {
+    inset-block-start: calc(2 * var(--toolbar-height) + var(--window-tell-inset));
+  }
   /* The band's own trailing slot keeps Lock's room, one toolbar item and the action gap wide. */
   .owner-window > .split-workspace:has(> .compact-owner-toolbar) :is(.memory-detail-toolbar, .split-view[data-empty] .memory-column-toolbar)::after {
     content: ''; flex: none; inline-size: var(--memory-toolbar-icon-target);
@@ -2969,7 +2951,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner-window .activity-overview > :is(.recent-saves-container, .weekly-summary-container) { padding-inline: var(--space-4); }
   .owner-window .compact-owner-menu { display: block; }
   .owner-window .workspace:has(.split-view.split-has-selection) .memory-toolbar-back { display: inline-flex; }
-  .owner-window .memory-detail-toolbar .split-back { display: none; }
+  .owner-window .memory-detail-toolbar .split-back, .owner-window .memory-detail-toolbar:has(+ .import-card) { display: none; }
 }
 
 .memory-list-header { padding: 0 0 var(--space-2); }
@@ -2996,6 +2978,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
 .owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
+.memory-list-body .empty-state[role=region] {
+  inline-size: min(100%, var(--proof-width)); justify-self: center; justify-items: stretch;
+}
+.memory-list-body .empty-state[role=region] > h2 { color: var(--label); }
+.memory-list-body .empty-state[role=region] .import-privacy { text-align: start; }
+.memory-list-body .empty-state[role=region] > .actions { justify-content: end; }
 .memory-list-body .empty-state > button { justify-self: center; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }
 .memory-detail-heading { display: flex; align-items: baseline; gap: var(--row-gap); }
@@ -3135,13 +3123,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @media (forced-colors: active) {
   :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item { color: CanvasText; }
   :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"],
-  .owner .memory-choice[aria-pressed="true"],
-  .popup .popup-provider-rows button[aria-pressed=true] {
+  .owner .memory-choice[aria-pressed="true"] {
     background: Highlight !important; color: HighlightText !important; forced-color-adjust: none;
   }
   :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] :is(.owner-icon, .secondary, .nav-count),
-  .owner .memory-choice[aria-pressed="true"] :is(.secondary, .owner-icon, .row-symbol),
-  .popup .popup-provider-rows button[aria-pressed=true] * { color: HighlightText !important; }
+  .owner .memory-choice[aria-pressed="true"] :is(.secondary, .owner-icon, .row-symbol) { color: HighlightText !important; }
   :is(button, .action):not(.plain, .owner-cell, .nav-item, .menu-item, .category-pill, .switch-control *),
   .menu-trigger, .search-field input { border: var(--rule) solid ButtonBorder; }
   /* The approved neutral-card pill has no border; in forced colours it needs one to be seen at all. */
@@ -3166,12 +3152,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* A quiet action normally gives its text's inset back with negative margins. In this full-width flex row that put
    Suggest One 4 px beyond the sheet's padded scroll edge. Keep its whole button and focus ring inside the row. */
 .passphrase-hint > button { flex: none; margin-inline: 0; }
-.automatic-setting { display: grid; gap: var(--space-1); }
 .automatic-footnote { margin: 0; }
 
 /* The example reuses the actual automatic notice above its own small draft. */
-.owner dialog.chat-feedback-preview { border: 0; }
-.chat-feedback-preview .sheet-body { gap: var(--space-3); }
 .feedback-preview-stage {
   display: grid; gap: var(--chat-anchor-gap);
   padding: var(--space-3); border-radius: var(--radius-group);
@@ -3202,12 +3185,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   border-radius: var(--radius-round); background: var(--btn); color: var(--btn-ink);
 }
 .feedback-preview-send svg { display: block; inline-size: var(--composer-icon); block-size: var(--composer-icon); fill: currentColor; }
-.chat-feedback-preview .segmented { justify-self: center; align-self: center; }
-.chat-feedback-preview .segmented input:checked + span {
-  background: var(--feedback-preview-segment-fill); color: var(--ink); box-shadow: var(--control-shadow);
-}
-.chat-feedback-preview .feedback-preview-caption { margin: 0; font: var(--type-body); color: var(--label); text-align: center; }
-.chat-feedback-preview .feedback-preview-note { margin: 0; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.feedback-preview-arrival, .feedback-preview-context) {
     animation: preview-feedback-fade var(--feedback-preview-fade) var(--ease) both,
@@ -3224,11 +3201,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   @keyframes preview-feedback-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes preview-feedback-slide { from { translate: 0 var(--feedback-preview-offset); } to { translate: none; } }
 }
-@media (max-width: 27rem) {
-  .chat-feedback-preview .feedback-preview-caption { min-block-size: var(--feedback-preview-caption-height); }
-}
 @media (forced-colors: active) {
-  .owner dialog.chat-feedback-preview { outline: var(--rule) solid CanvasText; }
   .feedback-preview-draft, .feedback-preview-send { border: var(--rule) solid CanvasText; }
-  .chat-feedback-preview .segmented input:checked + span { background: Highlight; color: HighlightText; }
 }

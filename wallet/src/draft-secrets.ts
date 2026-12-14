@@ -4,6 +4,9 @@ import { bip39Prefixes } from './bip39-prefixes.js';
 export type SecretKind = 'token' | 'password' | 'key' | 'iban' | 'card' | 'address' | 'phone' | 'email' | 'tax' | 'insurance';
 export type Finding = { kind: SecretKind; start: number; end: number };
 
+export type ChatCredentialKind = Exclude<SecretKind, 'iban' | 'address' | 'phone' | 'email'>;
+const ordinaryDetails = new Set<SecretKind>(['iban', 'address', 'phone', 'email']);
+
 type Rule = { kind: SecretKind; pattern: RegExp; valid?: (value: string) => boolean };
 export const inspectionLimit = 16_384;
 const examples = /example|placeholder|changeme|your[_-]?(?:api|token|secret|pass)|xxxxx|replace[_-]?me/u;
@@ -139,7 +142,9 @@ function seedPhrases(text: string): Finding[] {
   return findings;
 }
 
-export function inspectDraft(text: string): Finding[] {
+export function inspectDraft(text: string, context: 'chat'): (Finding & { kind: ChatCredentialKind })[];
+export function inspectDraft(text: string): Finding[];
+export function inspectDraft(text: string, context?: 'chat'): Finding[] {
   const bounded = text.slice(0, inspectionLimit);
   const findings = privateKeys(bounded).slice(0, 24);
   if (findings.length === 24) return findings;
@@ -148,14 +153,23 @@ export function inspectDraft(text: string): Finding[] {
     return findings.length === 24;
   };
   for (const { kind, pattern, valid } of rules) {
+    const ordinary = context === 'chat' && ordinaryDetails.has(kind);
+    // A valid IBAN can contain digit groups resembling a card number. Suppress that overlap even in chat.
+    if (ordinary && kind !== 'iban') continue;
+    const bankAccounts: Finding[] = [];
     for (const match of bounded.matchAll(pattern)) {
       const value = match.slice(1).find(part => part !== undefined)!;
       if (valid && !valid(value)) continue;
       const start = match.index + match[0].lastIndexOf(value);
-      if (add({ kind, start, end: start + value.length })) return findings.sort((a, b) => a.start - b.start);
+      const finding = { kind, start, end: start + value.length };
+      if (ordinary) bankAccounts.push(finding);
+      else if (add(finding)) return findings.sort((a, b) => a.start - b.start);
     }
     if (kind === 'iban') {
-      for (const card of cards(bounded)) if (add(card)) return findings.sort((a, b) => a.start - b.start);
+      for (const card of cards(bounded)) {
+        if (bankAccounts.some(account => account.start < card.end && card.start < account.end)) continue;
+        if (add(card)) return findings.sort((a, b) => a.start - b.start);
+      }
     }
   }
   for (const secret of [...awsSecrets(bounded, findings), ...loneAwsSecrets(bounded), ...seedPhrases(bounded)]) if (add(secret)) break;

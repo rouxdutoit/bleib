@@ -16,12 +16,9 @@ import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export { setupActions, setupPanel, setupStep };
 
-// Set when a new bleib is created, so the first unlocked view goes straight to bringing memories in.
-export const firstImportKey = 'bleib-first-import';
-
 export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost' | 'erasing'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
-  kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
+  kitSaved?: boolean; backupAt?: number; syncEnabled?: boolean; passphrase?: boolean; preferPassphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
 function phraseForm(title: string, run: (passphrase: string) => Promise<void>, canSubmit?: () => boolean) {
   const passphrase = newPassphrase();
@@ -32,12 +29,12 @@ function phraseForm(title: string, run: (passphrase: string) => Promise<void>, c
     if (!event.isTrusted || submit.disabled || canSubmit?.() === false) return;
     submit.disabled = true;
     try { await run(passphrase.value); }
-    finally { passphrase.value = ''; submit.disabled = Boolean(canSubmit); }
+    finally { passphrase.value = ''; submit.disabled = canSubmit?.() === false; }
   });
   return { form, submit, passphrase };
 }
 
-function restoreForm(view: OwnerView, back?: HTMLElement) {
+function restoreForm(view: OwnerView, passkeyOffered: boolean, back: HTMLButtonElement) {
   const copy = vaultCopy(view.language);
   const output = alert();
   output.classList.add('file-notice');
@@ -47,6 +44,7 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
   };
   const archive = filePicker(copy.chooseBackup, '.age', changed, undefined, isBackup);
   const kit = filePicker(copy.chooseKit, '.txt', changed, undefined, isKit);
+  let useKey = passkeyOffered;
   async function restore(passphrase: string) {
     const file = archive.file;
     const recovery = kit.file;
@@ -56,26 +54,49 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
     }
     await requestVaultPersistence();
     const [backup, text] = await Promise.all([fileBase64(file).catch(() => undefined), readKit(recovery)]);
-    const reply = backup && text ? await ownerMessage({ action: 'owner-restore', backup, kit: text, passphrase }) : { state: text ? 'backup_format' : 'recovery_kit_format' };
+    if (!backup || !text) { view.report({ state: text ? 'backup_format' : 'recovery_kit_format' }, output); return; }
+    const message = { action: 'owner-restore', backup, kit: text };
+    const reply = useKey ? await registerAndUse(message) : await ownerMessage({ ...message, passphrase });
+    if (reply.state === 'cancelled') { setLines(output, copy.passkeyCancelled); return; }
     if (view.report(reply, output)) await view.reload();
   }
   const filesChosen = () => Boolean(archive.file && kit.file);
-  const { form, submit, passphrase } = phraseForm(copy.restore, restore, filesChosen);
-  function refresh() { submit.disabled = !filesChosen() || passphrase.value.length < passphrase.minLength; }
+  const { form, submit, passphrase } = phraseForm(copy.restore, async value => {
+    method.disabled = archive.choose.disabled = kit.choose.disabled = back.disabled = true;
+    try { await restore(value); }
+    finally {
+      method.disabled = archive.choose.disabled = kit.choose.disabled = false;
+      back.disabled = false;
+    }
+  }, () => filesChosen() && (useKey || passphrase.value.length >= passphrase.minLength));
+  const phrase = field(view.copy.passphrase, passphrase);
+  const method = quietButton('', () => {
+    useKey = !useKey;
+    passphrase.value = '';
+    refresh();
+    if (!useKey) passphrase.focus();
+  });
+  function refresh() {
+    phrase.hidden = useKey;
+    passphrase.disabled = useKey;
+    method.hidden = !passkeyOffered;
+    method.textContent = useKey ? copy.usePassphrase : copy.continuePasskey;
+    submit.textContent = useKey ? copy.continuePasskey : copy.restore;
+    submit.disabled = !filesChosen() || (!useKey && passphrase.value.length < passphrase.minLength);
+  }
   passphrase.addEventListener('input', refresh);
   refresh();
   form.classList.add('restore-form');
-  // Restore sets this browser's passphrase, so it is the one step besides creation that asks for one.
   const files = element('div', '', 'restore-files');
   files.append(archive.root, kit.root);
-  return { form, body: [files, field(view.copy.passphrase, passphrase), output], footer: setupActions(submit, back) };
+  return { form, body: [files, phrase, method, output], footer: setupActions(submit, back) };
 }
 
-export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean) {
+export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean, erase: () => void) {
   const copy = vaultCopy(view.language);
   const panel = setupPanel();
   if (lost) {
-    const restore = restoreForm(view);
+    const restore = restoreForm(view, passkeyOffered, button(view.language === 'de' ? 'Zurücksetzen …' : copy.eraseUnsupported, erase));
     setupStep(panel, view.copy.your, [element('p', copy.lost), ...restore.body], restore.footer, restore.form);
     return panel;
   }
@@ -84,7 +105,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   const back = button(copy.back, () => { open(); panel.querySelector<HTMLElement>('h1')?.focus(); });
   back.classList.add('plain');
   const restore = () => {
-    const form = restoreForm(view, back);
+    const form = restoreForm(view, passkeyOffered, back);
     setupStep(panel, sentenceCase(view.language, copy.restore), [element('p', copy.restoreHelp), ...form.body], form.footer, form.form);
     panel.querySelector<HTMLElement>('.file-picker button')?.focus();
   };
@@ -100,7 +121,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase: value });
       if (!view.report(reply, output)) return false;
-      sessionStorage.setItem(firstImportKey, '1');
+      sessionStorage.setItem('bleib-welcome', '1');
       await view.reload();
       return true;
     };
@@ -205,22 +226,22 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
         return ownerMessage(message);
       });
       if (result.state === 'owner_ok') {
-        sessionStorage.setItem(firstImportKey, '1');
+        sessionStorage.setItem('bleib-welcome', '1');
         return result;
       }
       // A lost reply can follow a committed setup. Resume it before offering the passphrase.
       const status = await ownerMessage({ action: 'vault-status' });
       if ((status.value as VaultStatus | undefined)?.phase === 'ready') await view.reload();
-      else if (result.state !== 'cancelled') choosePhrase(true);
+      else if (result.state !== 'cancelled' && result.state !== 'passkey_no_prf') choosePhrase(true);
       else {
-        // A cancelled or timed-out passkey sheet leaves Try Again and the passphrase, never a stuck step (founder).
-        setLines(output, copy.passkeyCancelled);
+        // Keep retry and the passphrase available when the manager can't complete setup.
+        setLines(output, result.state === 'passkey_no_prf' ? copy.passkey_no_prf : copy.passkeyCancelled);
         const label = passkey.querySelector('.action-label');
         if (label) label.textContent = copy.tryAgain;
       }
       return { state: 'cancelled' };
     } finally { alternatives.trigger.disabled = false; }
-  }, output, view.reload);
+  }, output, () => view.reload());
   const open = () => {
     output.textContent = '';
     if (passkeyOffered) setupStep(panel, copy.setupPasskey, [element('p', copy.passkeyHelp), output], setupActions(passkey, alternatives.root), undefined, true);
@@ -228,11 +249,4 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   };
   open();
   return panel;
-}
-
-export function backupReminder(view: OwnerView, at: number | undefined) {
-  const copy = vaultCopy(view.language);
-  if (!at) return copy.noBackup;
-  const days = Math.max(0, Math.floor((Date.now() - at) / 86_400_000));
-  return copy.backupAgo(days) + (days >= 7 ? '. ' + copy.backupDue : '');
 }

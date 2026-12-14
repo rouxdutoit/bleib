@@ -10,7 +10,7 @@ function isCity(value: string) {
     (cities.has(name) || name === 'the Hague') && !sensitiveTopic(value));
 }
 
-const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|live near|commute from)|i(?: am|'m) based in|my home is in|ich (?:wohne in der nähe von|lebe in der nähe von|wohne in|lebe in|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist in) (.+?)(?: now)?$/iu;
+const home = /^(?:i (?:(?:now |currently )?(?:live|reside) in|live near|commute from)|i(?: am|'m) based in|my home is in|ich (?:(?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?(?:in der nähe von|in)|pendle (?:aus|von))|mein(?:e)? (?:wohnort|zuhause) ist in) (.+?)(?: now)?$/iu;
 const office = /^(?:i work (?:in|remotely from)|my office is in|ich arbeite (?:in|(?:remote|im homeoffice) (?:in|aus|von))|mein büro ist in) (.+)$/iu;
 
 export function citySlot(statement: string): 'location.home' | 'location.office' | undefined {

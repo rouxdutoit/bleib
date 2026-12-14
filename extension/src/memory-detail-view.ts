@@ -272,12 +272,11 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     // Delete's place (decision 3) also holds the whole import this memory came from, so one Delete takes it all.
     const source = entry.origin === 'import' ? entry.source : undefined;
     const displaySource = source && clientDisplayName(source);
-    const discardImport = source && removeImport ? button(words(language, `Remove Everything from ${displaySource}’s Import…`,
-      `Alles aus dem Import von ${displaySource} entfernen …`), () => removeImport(source, () => {
+    const discardImport = source && removeImport ? button(words(language, `Remove Everything from ${displaySource}’s Import`,
+      `Alles aus dem Import von ${displaySource} entfernen`), () => removeImport(source, () => {
       beforeLeave = undefined;
       if (sheet.open) sheet.close();
     })) : undefined;
-    discardImport?.classList.add('destructive');
     const sheet = dialog(view, words(language, 'Edit Memory', 'Erinnerung bearbeiten'), shell => {
       const output = alert();
       const done = button(words(language, 'Done', 'Fertig'), async () => { if (await submit(output)) shell.close(); }, true);

@@ -175,8 +175,9 @@ it('asks each AI to curate grounded portable memories in the person’s language
     const example = JSON.parse(prompt.slice(prompt.indexOf('{')));
     expect(example).toMatchObject({
       format: 'bleib-import', version: 2, source: site, language, about: [], preferences: [],
-      memories: [{ hints: ['breathing', 'Atmung'], source: 'told', since: '2024', sensitive: 'health' }],
+      memories: [{ hints: ['food', 'Essen'], source: 'told', since: '2024' }],
     });
+    expect(example.memories[0]).not.toHaveProperty('sensitive');
     const de = language === 'de';
     expect(prompt).toMatch(de ? /Erfinde nichts/u : /Invent nothing/u);
     expect(prompt).toMatch(de ? /Deutsch und Englisch/u : /English and German/u);

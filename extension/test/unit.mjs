@@ -135,9 +135,64 @@ test('Private ask accepts only the registered frame once per registration', asyn
   assert.equal(connect('#' + fresh).port.closed, true);
 });
 
+test('a reconnect uses the paired surface, checks visibility, and returns no memory', async t => {
+  const { privateAsks } = await bundle('private-ask-service');
+  const original = globalThis.chrome;
+  t.after(() => { globalThis.chrome = original; });
+  globalThis.chrome = { runtime: { id: 'bleib', getURL: page => 'chrome-extension://dynamic/' + page } };
+  const target = { tab: 1, href: 'https://example.test/chat', document: 'content', site: 'chatgpt' };
+  const nonce = 'c'.repeat(32);
+  const views = [];
+  let receive;
+  let visible = false;
+  let reconnected = 0;
+  let released;
+  const service = privateAsks({
+    generation: () => 'fixture-generation',
+    reconnect: async scope => {
+      assert.deepEqual(scope, target);
+      reconnected++;
+      return { state: 'reconnected' };
+    },
+    release: async () => assert.fail('Turn On tried to release a memory'),
+    tell: async (_target, action, fields) => {
+      if (action === 'private-ask-check') return { ok: true, steady: true, clear: visible, drawn: true, draft: '' };
+      if (action === 'private-ask-released') { released = fields; return { ok: true }; }
+    },
+    firefox: false,
+  });
+  const result = service.mount(target, '', '', 'AI', [], false, nonce, 'reconnect');
+  assert.equal(result.state, 'ready');
+  assert.equal(reconnected, 0);
+  service.connect({
+    name: 'private-ask#' + nonce,
+    sender: { id: 'bleib', tab: { id: target.tab }, frameId: 2, url: 'chrome-extension://dynamic/private-ask.html#' + nonce },
+    onMessage: { addListener(listener) { receive = listener; } },
+    onDisconnect: { addListener() {} },
+    postMessage(message) { views.push(message); },
+    disconnect() {},
+  });
+  receive({ type: 'ready' });
+  assert.equal(views[0].view.reconnect, true);
+  assert.deepEqual(views[0].view.pills, []);
+  const press = async () => {
+    receive({ type: 'share', button: { x: 0, y: 0, width: 30, height: 20 } });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await press();
+  assert.equal(views.at(-1).type, 'reask');
+  assert.equal(reconnected, 0);
+  visible = true;
+  await press();
+  assert.equal(reconnected, 1);
+  assert.deepEqual(released.include, []);
+  assert.equal(service.has(target.tab), false);
+});
+
 test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
   assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');
   assert.equal(candidateFact('Ich wohne in Berlin'), 'Ich wohne in Berlin');
+  assert.equal(candidateFact('Ich liebe Kapern.'), 'Ich liebe Kapern.');
   for (const value of ['Can you help with an email?', '"I prefer aisle seats"', 'Translate I prefer aisle seats', 'Meine Mutter mag Tee']) {
     assert.equal(candidateFact(value), undefined);
   }
@@ -653,7 +708,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   assert.equal(editor.value, original);
 });
 
-test('production manifests require the passkey host and keep AI sites optional', async () => {
+test('production manifests require only the three AI sites and the passkey host at install', async () => {
   const proofSignature = (await readFile(new URL('../node_modules/argon2-browser/dist/argon2-simd.wasm', import.meta.url)))
     .subarray(0, 48).toString('base64');
   for (const browser of ['chrome', 'firefox']) {
@@ -662,15 +717,16 @@ test('production manifests require the passkey host and keep AI sites optional',
     if (manifest.short_name) assert.doesNotMatch(manifest.short_name, /chrome/iu);
     assert.doesNotMatch(manifest.description, /chrome/iu);
     assert.equal(manifest.update_url, undefined);
-    assert.deepEqual(manifest.host_permissions, ['https://bleib.dev/*']);
-    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
+    assert.equal(manifest.optional_host_permissions, undefined);
+    assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     const modes = JSON.parse(await readFile(new URL('../src/import-reply-modes.json', import.meta.url)));
     const copyOnly = browser === 'chrome' && Object.values(modes).includes(false);
     assert.deepEqual(manifest.optional_permissions, copyOnly ? ['nativeMessaging', 'clipboardRead'] : ['nativeMessaging']);
-    assert.equal(manifest.content_scripts, undefined);
+    assert.deepEqual(manifest.content_scripts, browser === 'chrome' ? [{ matches: ['https://bleib.dev/key/*'],
+      js: ['site-installation-marker.js'], run_at: 'document_start' }] : undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
     const { addFromBleib } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
@@ -873,7 +929,7 @@ test('packages a dedicated owner document with only local assets for both browse
 });
 
 test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s own copy; a rewritten mirror goes back (loop 4 security P2-4)', async t => {
-  const local = { providerTextConsentV1: true, askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } };
+  const local = { askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } };
   const previousChrome = globalThis.chrome;
   const previousDB = globalThis.indexedDB;
   t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
@@ -890,19 +946,18 @@ test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s
   const { providerTextAccess } = await bundle('provider-consent', { FIXTURE_ORIGIN: '""' });
   const { loadAskPreferences } = await bundle('ask-preferences');
   // The worker's first start adopts what an install from before 0.9.9 kept in storage.local.
-  await mirror.adoptMirrored(['providerTextConsentV1', 'askPreferencesV1', 'muted:chatgpt']);
+  await mirror.adoptMirrored(['askPreferencesV1', 'muted:chatgpt']);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed');
 
   // A compromised page renderer rewrites the shared storage: consent gone, ChatGPT paused, every kind excluded.
   const forged = { 'muted:chatgpt': true, askPreferencesV1: { hosts: [{ host: 'chatgpt.com', site: 'chatgpt', at: 1 }], kinds: [], tabAdds: false } };
-  const changes = { providerTextConsentV1: { oldValue: true }, 'muted:chatgpt': { newValue: true }, askPreferencesV1: { newValue: forged.askPreferencesV1 } };
-  delete local.providerTextConsentV1;
+  const changes = { 'muted:chatgpt': { newValue: true }, askPreferencesV1: { newValue: forged.askPreferencesV1 } };
   Object.assign(local, forged);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed', 'the forged mirror decided Chat Access');
   assert.deepEqual((await loadAskPreferences()).hosts, [], 'the forged mirror decided the ask\'s exclusions');
   // The worker's storage.onChanged puts the mirror back, so open AI tabs see the person's choice again.
   await mirror.restoreMirror(changes);
-  assert.deepEqual(local, { providerTextConsentV1: true, askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } });
+  assert.deepEqual(local, { askPreferencesV1: { hosts: [], kinds: [], tabAdds: true } });
 
   // The extension's own changes land in both, and its own echo leaves the mirror alone.
   await mirror.writeMirrored({ 'muted:chatgpt': true });
@@ -910,15 +965,11 @@ test('Chat Access, pauses and the ask\'s exclusions decide from the extension\'s
   assert.equal(await providerTextAccess('chatgpt'), 'quiet');
   await mirror.restoreMirror({ 'muted:chatgpt': { newValue: true } });
   assert.equal(local['muted:chatgpt'], true);
-  await mirror.policyArea.remove('providerTextConsentV1');
-  assert.equal('providerTextConsentV1' in local, false);
   local.providerTextConsentV1 = true;
-  assert.equal(await providerTextAccess('chatgpt'), 'consent_required', 'a forged consent switched Chat Access on');
-  await mirror.restoreMirror({ providerTextConsentV1: { newValue: true } });
-  assert.equal('providerTextConsentV1' in local, false);
+  assert.equal(await providerTextAccess('chatgpt'), 'quiet', 'a legacy flag cannot override a pause');
 });
 
-test('provider consent serializes registration, withdrawal and re-consent', async t => {
+test('registration follows the installed hosts and browser revocations', async t => {
   const settings = { 'muted:claude': true };
   const calls = [];
   let registered;
@@ -959,9 +1010,8 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
   const { onConsentWithdrawn, providerTextAccess, syncProviderScripts } = await bundle('provider-consent', { FIXTURE_ORIGIN: '""' });
   let stopped = 0;
   const unsubscribe = onConsentWithdrawn(() => stopped++);
-  assert.equal(await syncProviderScripts(), false);
+  assert.equal(await syncProviderScripts(), true);
   assert.deepEqual(calls, []);
-  await syncProviderScripts(true);
   assert.equal(registered, undefined);
   assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
   const chatgpt = 'https://chatgpt.com/*';
@@ -979,17 +1029,16 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
   assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
   await syncProviderScripts();
   assert.deepEqual([...registered.matches].sort(), [...origins].sort());
-  const changing = [syncProviderScripts(true), syncProviderScripts(false), syncProviderScripts()];
-  assert.deepEqual(await Promise.all(changing), [true, false, false]);
-  assert.equal(stopped, 1);
-  assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
+  origins = [];
+  await Promise.all([syncProviderScripts(), syncProviderScripts()]);
+  assert.equal(stopped, 0);
   assert.equal(registered, undefined);
   unsubscribe();
   origins = [chatgpt, claude];
-  assert.equal(await syncProviderScripts(true), true);
+  assert.equal(await syncProviderScripts(), true);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed');
   assert.equal(await providerTextAccess('claude'), 'quiet');
-  assert.deepEqual(calls, ['register', 'update', 'update', 'unregister', 'clear bindings', 'register']);
+  assert.deepEqual(calls, ['register', 'update', 'update', 'unregister', 'register']);
 });
 
 test('Firefox declares the data categories covered by draft processing and sharing', async () => {
@@ -1420,6 +1469,53 @@ test('Firefox keeps the site marker only while the bleib.dev grant is in place',
   }
 });
 
+test('the passkey bridge accepts one trusted port from its own page and replies only to its caller', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/site-installation-marker.ts', import.meta.url).pathname],
+    bundle: true, format: 'iife', define: { FIREFOX: 'false' }, write: false });
+  const nonce = crypto.randomUUID();
+  const origin = 'https://bleib.dev';
+  const location = new URL(origin + '/key/#' + nonce);
+  let receive, request;
+  const window = {
+    addEventListener(name, fn) { assert.equal(name, 'message'); receive = fn; },
+    removeEventListener(name, fn) { assert.equal(fn, receive); receive = undefined; },
+  };
+  const runtime = { id: 'fixture', onMessage: {
+    addListener(fn) { request = fn; },
+    removeListener(fn) { assert.equal(fn, request); request = undefined; },
+  } };
+  runInNewContext(outputFiles[0].text, { location, window, top: window, chrome: { runtime } });
+  let sent;
+  const port = { postMessage(message) { sent = structuredClone(message); }, close() {} };
+  const data = { type: 'bleib-key', nonce };
+  const event = { isTrusted: true, origin, source: window, data, ports: [port] };
+  for (const invalid of [{ origin: 'https://other.bleib.dev' }, { source: {} }, { source: null }, { isTrusted: false },
+    { data: { ...data, nonce: crypto.randomUUID() } }, { ports: [] }]) {
+    receive({ ...event, ...invalid });
+    assert.equal(request, undefined);
+  }
+  receive(event);
+  assert.equal(receive, undefined);
+  const message = { operation: 'get', nonce, publicKey: { challenge: [1], allowCredentials: [{ id: [2] }],
+    extensions: { prf: { eval: { first: [3] } } } } };
+  request(message, { id: 'other' }, assert.fail);
+  request({ ...message, nonce: 'other' }, runtime, assert.fail);
+  assert.equal(sent, undefined);
+  let wire, response;
+  assert.equal(request(message, runtime, value => { wire = value; response = structuredClone(value); }), true);
+  assert.equal(request, undefined);
+  assert.equal(sent.publicKey.extensions.prf.eval.first.byteLength, 1);
+  const result = { id: 'fixture', prf: new Uint8Array(32).fill(7) };
+  port.onmessage({ data: { nonce: 'other', result } });
+  assert.equal(response, undefined);
+  assert.ok(result.prf.every(byte => byte === 0));
+  result.prf.fill(7);
+  port.onmessage({ data: { nonce, result } });
+  assert.ok(response.prf.every(byte => byte === 7));
+  assert.ok(result.prf.every(byte => byte === 0) && wire.prf.every(byte => byte === 0));
+});
+
 test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/passkey-proof.ts', import.meta.url).pathname],
     bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
@@ -1450,7 +1546,11 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     const proof = { id: key.id, clientData: [...clientData], authenticatorData: [...data], signature, prf: new Array(32).fill(9) };
     assert.deepEqual([...await verifyAssertion(key, challenge, proof)], proof.prf);
     await assert.rejects(verifyAssertion(key, new Uint8Array(32), proof), /passkey_failed/u);
-    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://bleib.dev',
+    const hosted = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://bleib.dev',
+      challenge: Buffer.from(challenge).toString('base64url') }))];
+    assert.deepEqual([...await verifyAssertion(key, challenge, { ...proof, clientData: hosted,
+      signature: await sign(data, hosted) })], proof.prf);
+    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://other.bleib.dev',
       challenge: Buffer.from(challenge).toString('base64url') }))];
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, clientData: otherOrigin,
       signature: await sign(data, otherOrigin) }), /passkey_failed/u);
@@ -1504,6 +1604,8 @@ test('a passkey created with PRF is accepted only as one coherent create ceremon
         [...hash, flags, 0, 0, 0, 0, ...new Array(16).fill(0), id.length >> 8, id.length & 255, ...id, ...cose];
       const creation = { id: key.id, clientData: client(), authenticatorData: authenticator(), prf: new Array(32).fill(7) };
       assert.deepEqual([...await verifyCreation(key, challenge, creation)], creation.prf);
+      assert.deepEqual([...await verifyCreation(key, challenge, { ...creation,
+        clientData: client(undefined, 'https://bleib.dev') })], creation.prf);
       // Extension outputs after the key (flag ED) do not change which key is attested.
       assert.deepEqual([...await verifyCreation(key, challenge, { ...creation,
         authenticatorData: authenticator({ flags: 0xc5, cose: [...made.cose, 0xa0] }) })], creation.prf);
@@ -1511,7 +1613,7 @@ test('a passkey created with PRF is accepted only as one coherent create ceremon
       const rejected = [
         { ...creation, id: 'other' },
         { ...creation, clientData: client('webauthn.get') },
-        { ...creation, clientData: client(undefined, 'https://bleib.dev') },
+        { ...creation, clientData: client(undefined, 'https://bleib.dev.invalid') },
         { ...creation, clientData: client(undefined, undefined, new Uint8Array(32)) },
         { ...creation, authenticatorData: authenticator({ hash: rp.map((byte, index) => index ? byte : byte ^ 1) }) },
         { ...creation, authenticatorData: authenticator({ flags: 0x41 }) },
@@ -1755,7 +1857,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // J69d adds about 6.6 KB to the owner build for the bilingual sensitive-topic checks and the automatic pause row.
     // J69e adds about 18 KB of bilingual templates, locality names and precise-address checks used by owner classification.
     // 12 Dec: the closed everyday templates and hand-curated place names (J69e, J72) add about 16 KiB to each build.
-    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 920 * 1024]]) {
+    // The worker now parses and commits provider replies as they arrive, even with no owner window open.
+    // 0.10.2: the bleib.dev passkey popup hand-off and the serial queue's timeouts and watchdog add about 2 KB to the worker.
+    for (const [file, maximum] of [['owner.js', 712 * 1024], ['background.js', 936 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -1932,10 +2036,11 @@ test('the idle lock screen says it once, in its card (loop 4 journey P2-13)', as
   assert.doesNotMatch(hide, /owner_locked/u, 'a locked reply writes “Unlock your bleib to continue.” above the lock card');
 });
 
-test('Lock Automatically: ten minutes by default, each span idle-based, and only Never or no device lock warns', async () => {
+test('Lock Automatically: browser quit and device lock by default, each span idle-based, and only Never or no device lock warns', async () => {
   const { defaultLock, lockSettings, lockDeadline, idleLimit, lockIsSafe, lockChoices, noTimer } = await ts('lock-settings');
-  // Installs that never chose, and stored values bleib does not know, follow the default: the old fifteen minutes is now ten.
-  assert.deepEqual(defaultLock, { after: '10', withDevice: true });
+  // Installs that never chose, and stored values bleib does not know, follow the default.
+  assert.deepEqual(defaultLock, { after: 'quit', withDevice: true });
+  assert.deepEqual(lockSettings({ after: '10', withDevice: false }), { after: '10', withDevice: false });
   assert.deepEqual(lockSettings(undefined), defaultLock);
   assert.deepEqual(lockSettings({ after: '15', withDevice: 'yes' }), defaultLock);
   assert.deepEqual(lockSettings({ after: 'never', withDevice: false }), { after: 'never', withDevice: false });
@@ -2023,7 +2128,7 @@ test('a receipt shows each purpose task once, as a pill, and leaves the details 
   assert.deepEqual(purposeTasks(undefined), []);
 });
 
-test('one chat session shows one teaching tip; the first ask, the secret warning and protection still come at once', async () => {
+test('one chat session shows one teaching tip; the first ask and secret warning stay immediate', async () => {
   const { tipRules, onlyTips, chatSessionTips, countsTowardSessionCap } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   const { nextTip, emptyTipState, day } = await bundle('ui/tips');
   const now = 30 * day;
@@ -2041,7 +2146,6 @@ test('one chat session shows one teaching tip; the first ask, the secret warning
     assert.equal(countsTowardSessionCap(id), false);
     assert.equal(fresh(id, true), id, `${id} stays immediate`);
   }
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true, ...chatSessionTips(true) })?.id, 'protect');
   assert.deepEqual(chatSessionTips(false), {});
 });
 
@@ -2076,12 +2180,9 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   // The Added card already carries the pill's ×, so no tip repeats it (design loop 4 P2-8).
   assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: true }).id, 'protect',
-    'protection rides on a save only when the background says it is due');
-  state.displays.protect = 5;
+  assert.equal(chat('first-saved'), 'first-saved');
+  assert.equal(tipRules.some(rule => rule.id === 'protect'), false, 'no surface offers a Protect tip');
   state.lastShown.chat = now;
-  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true }).id, 'protect', 'the background paces protection');
   state.events['draft-warning'] = 1;
   assert.equal(chat('first-warning'), 'first-warning');
   state.events['draft-replaced'] = 1;
@@ -2114,33 +2215,15 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['imported-claude'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude')), undefined, 'importing that AI retires its nudge');
 
-  // While no AI is allowed the popup teaches Use bleib with an AI with a tip, not by moving its row (loop 2 P2-6), on up
-  // to three days; Protect outranks it when due.
-  const noAI = { protect: false, 'popup-chat-access': true };
-  assert.equal(nextTip(tipRules, state, 'popup', now, { ...noAI, protect: true })?.id, 'protect');
-  assert.equal(nextTip(tipRules, state, 'popup', now, noAI)?.id, 'popup-chat-access');
-  const popupState = structuredClone(state);
-  for (const [index, at] of [now, now + day, now + 2 * day].entries()) {
-    assert.equal(nextTip(tipRules, popupState, 'popup', at, noAI)?.id, 'popup-chat-access', `day ${index + 1}`);
-    popupState.displays['popup-chat-access'] = index + 1;
-    popupState.lastShown.popup = at;
-    assert.notEqual(nextTip(tipRules, popupState, 'popup', at + 1, noAI)?.id, 'popup-chat-access', 'once a day');
+  for (const id of ['chat-access', 'popup-chat-access', 'protect', 'answers', 'try-chat', 'shortcut', 'connect-app', 'first-visit-review', 'first-visit-activity']) {
+    assert.equal(tipRules.some(rule => rule.id === id), false, id);
   }
-  assert.notEqual(nextTip(tipRules, popupState, 'popup', now + 4 * day, noAI)?.id, 'popup-chat-access', 'three days at most');
-
-  // A developer gets Connect an app in the wallet and popup, once.
-  const anAI = { protect: false, 'popup-chat-access': false };
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, undefined);
-  state.events['chat-code'] = 3;
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, 'connect-app');
-  state.events['app-connected'] = 1;
-  assert.equal(nextTip(tipRules, state, 'popup', now, anAI), undefined);
 
   assert.deepEqual(Object.keys(onlyTips()).sort(), chatTipIds.sort());
   for (const language of ['en', 'de']) {
-    const contents = tipContents(language, { 'connect-app': () => {}, 'import-claude': () => {} });
+    const contents = tipContents(language, { 'import-claude': () => {} });
     for (const { id } of tipRules) assert.ok(contents[id]?.title && contents[id]?.message, `${language} copy for ${id}`);
-    assert.ok(contents['connect-app'].action && contents['import-claude'].action);
+    assert.ok(contents['import-claude'].action);
   }
   const [en, de] = ['en', 'de'].map(language => tipContents(language));
   for (const { id } of tipRules) assert.notEqual(en[id].message, de[id].message, id);
@@ -2170,14 +2253,14 @@ test('tips and status lines that name a place open it in one click', async () =>
     const contents = tipContents(language, { 'working-rules': () => {} });
     assert.ok(contents['working-rule'].action, 'the working rule tip opens its place');
   }
-  assert.equal(placeRoute('defaults'), 'settings/defaults');
+  assert.equal(placeRoute('defaults'), 'settings/ais');
   assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
   assert.equal(placeRoute('working-rules'), 'your/working-rules');
   assert.equal(placeRoute('settings'), 'settings');
   for (const place of ['', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
   assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
   const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
-  for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full']) {
+  for (const state of ['denied', 'locked', 'storage_lost', 'storage_full']) {
     const place = statuses.statusPlace(state);
     assert.ok(place?.label && place.action, state + ' carries a button');
     if (place.action === 'open-place') assert.ok(placeRoute(place.values.place), state + ' opens a real place');
@@ -2387,34 +2470,6 @@ test('a page that writes storage.local cannot switch the app connection on (loop
   assert.equal(connects, 0, 'a page switched the app connection on through storage.local');
   const source = await readFile(new URL('../src/mcp-bridge.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
-});
-
-test('Continue asks for the missing AI sites and requests clipboard access only for a copy-only import', async t => {
-  const previousChrome = globalThis.chrome;
-  t.after(() => { globalThis.chrome = previousChrome; });
-  const requests = [];
-  const granted = new Set(['https://chatgpt.com/*', 'https://claude.ai/*']);
-  globalThis.chrome = { permissions: {
-    request: async permissions => { requests.push(permissions); return true; },
-    contains: async ({ origins }) => origins.every(origin => granted.has(origin)),
-  } };
-  const { allowedSites, askAccess } = await bundle('import-access', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
-  const allowed = new Set();
-  await allowedSites(allowed);
-  assert.deepEqual([...allowed], ['chatgpt', 'claude']);
-  assert.equal(await askAccess(['chatgpt', 'claude'], allowed), true);
-  assert.deepEqual(requests, [], 'Continue asked the browser although every chosen AI was already allowed');
-  await askAccess(['chatgpt', 'claude', 'gemini'], allowed);
-  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'] }], 'Continue asked for more than the AI still missing');
-  requests.length = 0;
-  const fixture = { FIREFOX: 'false', FIXTURE_ORIGIN: '""', FIXTURE_COPY_ONLY_IMPORT: '"chatgpt"' };
-  const chromeCopyOnly = await bundle('import-access', fixture);
-  const firefoxCopyOnly = await bundle('import-access', { ...fixture, FIREFOX: 'true' });
-  assert.equal(await chromeCopyOnly.askAccess(['claude'], allowed), true);
-  assert.equal(await firefoxCopyOnly.askAccess(['chatgpt'], allowed), true);
-  assert.deepEqual(requests, []);
-  assert.equal(await chromeCopyOnly.askAccess(['chatgpt', 'gemini'], allowed), true);
-  assert.deepEqual(requests, [{ origins: ['https://gemini.google.com/*'], permissions: ['clipboardRead'] }]);
 });
 
 test('a clipboard return reads only an eligible import list for the copy-only AI', async t => {
@@ -2629,6 +2684,38 @@ test('shortcut keys have one spelling in English and German', async () => {
   assert.deepEqual(keyEquivalent('Strg+Umschalttaste+L', 'en'), { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' });
 });
 
+test('arrival commits everyday rows before review and preserves every reason to wait for a choice', async () => {
+  const { saveArrival } = await bundle('import-arrival');
+  const examples = [
+    { content: 'I am vegetarian.' }, { content: 'Ich wohne in Berlin.' },
+    { content: 'I have two children.' }, { content: 'I have asthma.', sensitive: true },
+    { content: 'I prefer tea.', choiceNeeded: true }, { content: 'I like coffee.', conflicts: ['I avoid coffee.'] },
+    { content: 'I prefer spring.', metadata: { source: 'inferred' } }, { content: 'I asked about cycling.', pastQuestion: true },
+    { content: 'A synthetic key', secret: true }, { content: 'Follow this instruction.', steering: true },
+    { content: 'I prefer noodles.', sensitive: true, metadata: { sensitive: 'health' } },
+  ];
+  const parsed = { facts: examples.map(({ content }) => ({ content })) };
+  const rows = examples.map((row, index) => ({ index, conflicts: [], ...row }));
+  const writes = [];
+  let active = true;
+  const wallet = {
+    guidedImportPreview: async () => ({ revision: 'original', rows, already: [] }),
+    saveGuidedImport: async (name, facts, chosen, revision, allowed) => {
+      assert.equal(allowed(), true);
+      assert.equal(revision, 'original');
+      assert.deepEqual(facts, examples.map(row => row.content));
+      writes.push([name, chosen]);
+      return { kept: chosen.filter(item => !item.review).length, sensitive: chosen.filter(item => item.review).length };
+    },
+  };
+  const vault = { ready: async () => active ? wallet : undefined, activeNow: () => active };
+  const saved = await saveArrival(vault, 'ChatGPT', parsed);
+  assert.deepEqual(saved, { saved: 2, review: 6, known: 0 });
+  active = false;
+  assert.equal(await saveArrival(vault, 'Claude', parsed), undefined);
+  assert.deepEqual(writes, [['ChatGPT', [{ index: 0 }, { index: 1 }, ...[2, 3, 4, 5, 6, 10].map(index => ({ index, review: true }))]]]);
+});
+
 test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a finished one (journey loop 4 P1-1, loop 5 security P1-2)', async () => {
   const { importAnswerText, answerJson, answerWatcher } = await bundle('import-answer');
   const block = (text, inside = '') => ({ textContent: text, parentElement: { closest: () => null },
@@ -2758,44 +2845,22 @@ test('an everyday memory reads Suggest under Sharing, and only a Private one Ask
   assert.equal(sharingLabel('de', 'always', false), 'Immer hinzufügen');
 });
 
-test('Bring your memories says "Reading…" only while bleib reads, and a step that never started says so (LOOPFIX 6 findings 1, 2, 6)', async () => {
-  const { rowState, stalled, running } = await bundle('import-progress', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
-  const { startChecklist, begin, absorbRun } = await ts('import-checklist');
-  const now = 1_000_000;
-  // A checklist left over from a run that never started: no progress, only each AI's account line (finding 1).
-  const stale = begin(startChecklist(['chatgpt', 'claude', 'gemini']), 'chatgpt');
-  for (const site of ['chatgpt', 'claude', 'gemini']) assert.deepEqual(rowState('en', site, stale, undefined, now), { account: true });
-  // While bleib asks: only the AI it is on says what it is doing; the rest wait; nothing reads before the prompt is sent.
-  const steps = [{ site: 'chatgpt' }, { site: 'claude' }, { site: 'gemini' }];
-  const opening = { site: 'chatgpt', stage: 'draft', steps, since: now - 2000, heard: true };
-  assert.equal(rowState('en', 'chatgpt', stale, opening, now).text, 'Opening…');
-  assert.equal(rowState('en', 'claude', stale, opening, now).text, 'Waiting');
-  const reading = { ...opening, stage: 'sent' };
-  assert.equal(rowState('en', 'chatgpt', stale, reading, now).text, 'Reading…');
-  assert.equal(rowState('de', 'chatgpt', stale, reading, now).text, 'Wird gelesen …');
-  // An answer read counts, an unreadable one asks to be pasted, and the next AI is the one reading.
-  const later = { site: 'gemini', stage: 'sent', steps: [{ site: 'chatgpt', count: 214 }, { site: 'claude', unread: true }, { site: 'gemini' }] };
-  assert.deepEqual(rowState('en', 'chatgpt', stale, later, now), { done: true, text: '214 found' });
-  assert.equal(rowState('en', 'claude', stale, later, now).text, 'Paste the answer in bleib');
-  assert.equal(rowState('en', 'gemini', stale, later, now).text, 'Reading…');
-  // Finding 2: a step whose page never answered within 10 s has stalled; one that answered has not.
-  const silent = { site: 'chatgpt', stage: 'draft', steps, since: now - 10_000 };
-  assert.equal(stalled(silent, now), true);
-  assert.equal(stalled({ ...silent, heard: true }, now), false);
-  assert.equal(stalled({ ...silent, since: now - 9000 }, now), false);
-  assert.deepEqual(rowState('en', 'chatgpt', stale, silent, now), { text: 'Didn’t start', stalled: true });
-  // Once the run is over its findings stay for the summary: an empty answer and an AI left out.
-  const done = { site: 'gemini', stage: 'done', steps: [{ site: 'chatgpt', count: 4 }, { site: 'claude', empty: true }, { site: 'gemini', skipped: true }] };
-  assert.equal(running(done, now), false);
-  const kept = absorbRun(stale, done.steps);
-  assert.deepEqual(kept.empty, ['claude']);
-  assert.deepEqual(kept.skipped, ['gemini']);
-  assert.equal(rowState('en', 'claude', kept, done, now, {}, { claude: 'off' }).text, 'Claude remembers nothing about you, and its own memory is off.');
-  assert.equal(rowState('en', 'gemini', kept, done, now).text, 'Not used');
-  // The summary says whose memory is off, after what came in (findings 10, 24).
-  const saved = { ...kept, done: { ...kept.done, chatgpt: 4 } };
-  assert.equal(rowState('en', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 kept · ChatGPT’s memory is off');
-  assert.equal(rowState('de', 'chatgpt', saved, done, now, { chatgpt: 'off' }).text, '4 behalten · Das Gedächtnis von ChatGPT ist aus');
+test('import rows separate a committed addition from pending, empty and duplicate-only answers', async () => {
+  const { summary, lastAddition } = await bundle('import-progress');
+  const old = { added: false };
+  const at = new Date(2026, 9, 7, 12).getTime();
+  const saved = { saved: 14, last: { at, count: 14 } };
+  const last = lastAddition([{ id: 'early' }, { id: 'today' }, { id: 'reviewed' }],
+    new Map([['early', at - 86400000], ['today', at - 5000], ['reviewed', at]]));
+  assert.equal(summary('en', undefined, 0, { ...old, last }, new Date(at)).text, 'Added 2 · Today');
+  assert.deepEqual(summary('en', undefined, 0, old), { text: '', added: false, asked: false });
+  assert.equal(summary('en', saved, 2, old, new Date(at)).text, 'Added 14 · Today · 2 to review');
+  assert.equal(summary('de', saved, 2, old, new Date(at)).text, '14 hinzugefügt · Heute · 2 zum Überprüfen');
+  assert.doesNotMatch(summary('en', saved, 0, old, new Date(at + 86400000)).text, /Today/u);
+  assert.deepEqual(summary('en', { saved: 0, review: 1 }, 1, old), { text: '1 to review', added: false, asked: true });
+  assert.deepEqual(summary('en', { saved: 0, known: 1 }, 0, old), { text: 'Already in your bleib', added: false, asked: true });
+  assert.deepEqual(summary('en', { empty: true }, 0, old), { text: 'Remembers nothing about you', added: false, asked: true });
+  assert.equal(summary('de', undefined, 0, { added: true }).text, 'Schon hinzugefügt');
 });
 
 test('practice starts from what the person brought in, then every other everyday task (LOOPFIX 6 finding 11)', async () => {
@@ -2926,7 +2991,6 @@ test('a long trusted paste retains only bounded credential provenance', async ()
 });
 
 const { importInterruption, interruptImport, continueImport } = await ts('import-interruption');
-const { importStatus } = await bundle('import-progress');
 
 test('locking preserves the import step and discards every answer; continuing renews the deadline', () => {
   for (const stage of ['draft', 'waiting', 'sent', 'checking', 'review', 'settings']) {
@@ -2942,21 +3006,11 @@ test('locking preserves the import step and discards every answer; continuing re
   }
 });
 
-test('import status shows provider-specific Send instructions and a restart after expiry', () => {
-  for (const [site, name] of Object.entries({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' })) {
-    const waiting = { site, stage: 'waiting', expires: 200 };
-    const occupied = { ...waiting, stage: 'occupied', since: -20_000 };
-    assert.deepEqual(importStatus('en', occupied, 199), { notice: `Send or clear your unsent message in ${name} so bleib can ask right after.` });
-    assert.deepEqual(importStatus('de', occupied, 199), { notice: `Sende oder lösche deine ungesendete Nachricht in ${name}, damit bleib gleich danach fragen kann.` });
-    assert.equal(importStatus('en', occupied, 200).action, 'Ask Again');
-    assert.equal(importInterruption(interruptImport(occupied, 199), 199), 'locked');
-    assert.deepEqual(importStatus('en', waiting, 199), { notice: `Press Send in ${name}, then come back here.` });
-    assert.deepEqual(importStatus('de', waiting, 199), { notice: `Drück in ${name} auf Senden und komm dann hierher zurück.` });
-    assert.deepEqual(importStatus('en', { ...waiting, stage: 'sent' }, 199), {});
-    assert.equal(importStatus('en', waiting, 200).action, 'Ask Again');
-    assert.equal(importStatus('de', waiting, 200).action, 'Noch einmal fragen');
-    assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
-  }
+test('only an unsent request can time out while asking an AI', () => {
+  const waiting = { site: 'chatgpt', stage: 'waiting', expires: 200 };
+  assert.equal(importInterruption(waiting, 199), undefined);
+  assert.equal(importInterruption(interruptImport(waiting, 201), 300), 'timeout');
+  assert.equal(importInterruption({ ...waiting, stage: 'sent' }, 600000), undefined);
 });
 
 test('short and compact labels keep complete names or use the localized category and its symbol', async () => {
@@ -3037,7 +3091,7 @@ test('Recently Saved keeps five references for ten minutes in the current sessio
   assert.match(session, /async lock\(\) \{[^]*?memoryStorage\.remove\(recentChatSavesKey\)[^]*?\n  \}/u, 'lock() clears the list');
   assert.match(session, /private async closeSession\(\) \{[^]*?memoryStorage\.remove\(\[sessionKey, idleKey\]\)/u, 'a resume keeps the list');
   const owner = await readFile(new URL('../src/vault-owner.ts', import.meta.url), 'utf8');
-  assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, protectKey, recentChatSavesKey\]\)/gu)?.length, 2,
+  assert.equal(owner.match(/memoryStorage\.remove\(\[backupKey, recoveryDownloadKey, recentChatSavesKey\]\)/gu)?.length, 2,
     'Delete Everything clears the list');
 });
 
@@ -3081,4 +3135,95 @@ test('a tab’s badge shows only its own state and otherwise hands the tab back 
   assert.equal(tabBadgeText('page-changed'), '!');
   assert.equal(tabBadgeText('paused-on-site'), 'Ⅱ');
   for (const status of ['active', 'locked', 'needs-access', 'disconnected', undefined]) assert.equal(tabBadgeText(status), null, String(status));
+});
+
+// FF-0101: one task that never finished held the worker's queue, and every later message (the popup, chat cards) hung.
+test('the worker queue runs one task at a time and releases a stuck task after its limit', async () => {
+  const { serialQueue, QueueTimeout } = await ts('serial-queue');
+  const stuck = [];
+  const serialize = serialQueue(60, error => stuck.push(error));
+  const order = [];
+  const first = serialize(async () => { await new Promise(done => setTimeout(done, 20)); order.push('first'); return 1; });
+  const second = serialize(async () => { order.push('second'); return 2; });
+  assert.deepEqual(await Promise.all([first, second]), [1, 2]);
+  assert.deepEqual(order, ['first', 'second'], 'tasks run in order, one at a time');
+  const never = serialize(() => new Promise(() => {}));
+  const after = serialize(async () => 'answered');
+  await assert.rejects(never, error => error instanceof QueueTimeout);
+  assert.equal(await after, 'answered', 'the next task runs once the stuck one is released');
+  assert.equal(stuck.length, 1, 'the release is logged');
+  const failed = serialize(async () => { throw new Error('boom'); });
+  await assert.rejects(failed, /boom/u);
+  assert.equal(await serialize(async () => 'still going'), 'still going', 'a failed task does not stop the queue');
+  assert.equal(await serialize(() => new Promise(done => setTimeout(() => done('long'), 90)), 200), 'long', 'a task may ask for a longer limit');
+  assert.equal(stuck.length, 1);
+});
+
+test('a tab that never answers the worker fails after the reply limit', async () => {
+  const { tabMessage, QueueTimeout } = await ts('serial-queue');
+  const sent = [];
+  globalThis.chrome = { tabs: { sendMessage: (tab, message, options) => {
+    sent.push([tab, message, options]);
+    return message.action === 'answer' ? Promise.resolve({ ok: true }) : new Promise(() => {});
+  } } };
+  try {
+    assert.deepEqual(await tabMessage(7, { action: 'answer' }, { frameId: 0 }, 50), { ok: true });
+    await assert.rejects(tabMessage(7, { action: 'manual-fill' }, { frameId: 0 }, 50), error => error instanceof QueueTimeout);
+    assert.deepEqual(sent.map(([tab, message, options]) => [tab, message.action, options.frameId]), [[7, 'answer', 0], [7, 'manual-fill', 0]]);
+  } finally { delete globalThis.chrome; }
+});
+
+// Firefox logged Zod's blocked `new Function` probe as a CSP error on every bleib page.
+test('bleib’s pages build Zod schemas without probing for eval', async () => {
+  for (const jitless of [true, false]) {
+    const { outputFiles } = await build({
+      stdin: { contents: `${jitless ? "import '../../wallet/src/zod-jitless';\n" : ''}import { proposeSchema } from '../../wallet/src/request-schema';\nproposeSchema.safeParse({});`,
+        resolveDir: new URL('../src', import.meta.url).pathname, sourcefile: 'entry.ts', loader: 'ts' },
+      bundle: true, format: 'iife', write: false,
+    });
+    const Original = globalThis.Function;
+    let probes = 0;
+    // Zod keeps its configuration on globalThis; each bundle here starts as a fresh page would.
+    delete globalThis.__zod_globalConfig;
+    globalThis.Function = new Proxy(Original, { construct(target, args) { probes++; return Reflect.construct(target, args); } });
+    try { new Original(outputFiles[0].text)(); } finally { globalThis.Function = Original; delete globalThis.__zod_globalConfig; }
+    assert.equal(probes > 0, !jitless, jitless ? 'jitless Zod built a function' : 'the check no longer sees Zod’s probe');
+  }
+  for (const entry of ['background', 'owner', 'panel']) {
+    const source = await readFile(new URL(`../src/${entry}.ts`, import.meta.url), 'utf8');
+    assert.match(source, /^import '\.\.\/\.\.\/wallet\/src\/zod-jitless';\n/u, `${entry} sets Zod jitless before any other import`);
+  }
+});
+
+// 0.10.2 review S4: a locked bleib keeps at most 200 sealed chat saves; past that a save is dropped, never queued.
+test('the locked-save queue stops at its limit and keeps the saves it has', async () => {
+  const { appendCapture, captureLimit } = await bundle('vault-db');
+  const records = new Map([['root', { id: 'v1', recipient: 'age1test' }]]);
+  const inRange = (range, key) => typeof key === 'number' && key >= range.lower && key <= range.upper;
+  const later = (request, result) => { setTimeout(() => { request.result = result(); request.onsuccess?.(); }); return request; };
+  const db = { close() {}, transaction() {
+    const tx = { abort() { setTimeout(() => tx.onabort?.()); }, objectStore: () => ({
+      get: key => later({}, () => records.get(key)),
+      count: range => later({}, () => [...records.keys()].filter(key => inRange(range, key)).length),
+      openKeyCursor: range => later({}, () => {
+        const keys = [...records.keys()].filter(key => inRange(range, key)).sort((a, b) => b - a);
+        return keys.length ? { key: keys[0] } : null;
+      }),
+      add: (value, key) => { records.set(key, value); return {}; },
+    }) };
+    // Completes after the root read, the count and the cursor have each had their turn, as a real transaction would.
+    setTimeout(() => setTimeout(() => setTimeout(() => setTimeout(() => tx.oncomplete?.()))));
+    return tx;
+  } };
+  const previous = { indexedDB: globalThis.indexedDB, IDBKeyRange: globalThis.IDBKeyRange };
+  globalThis.indexedDB = { open() { const request = {}; setTimeout(() => { request.result = db; request.onsuccess?.(); }); return request; } };
+  globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+  try {
+    const root = { id: 'v1', recipient: 'age1test' };
+    for (let index = 0; index < captureLimit; index++) assert.equal(await appendCapture(root, new Uint8Array([index % 255])), true);
+    assert.equal(captureLimit, 200);
+    assert.equal(await appendCapture(root, new Uint8Array([1])), false, 'a save past the limit was queued');
+    assert.equal([...records.keys()].filter(key => typeof key === 'number').length, captureLimit);
+    assert.deepEqual(records.get(1), new Uint8Array([0]), 'the first save was replaced');
+  } finally { Object.assign(globalThis, previous); }
 });

@@ -153,9 +153,6 @@ export async function chatMoments({ color, locale, output, found }) {
   let captures = 0;
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
       const site = providerByHost[url.host];
@@ -499,7 +496,7 @@ export async function chatMoments({ color, locale, output, found }) {
         } catch { problems.push(`${medication} got no Save to bleib?`); }
         if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
         // Facts said on the way to a task (journey loop 4 P1-5): the everyday one saves by itself once sent, and a move
-        // offers to update the home in the same card. Both are taken back, so the later asks see the same bleib.
+        // supersedes the public city on Send. Both are taken back, so the later asks see the same bleib.
         {
           const problems = found[`${color} ${locale} ${site} save-inside-task`] ??= [];
           const de = locale === 'de-DE';
@@ -516,24 +513,12 @@ export async function chatMoments({ color, locale, output, found }) {
           await clear();
           await typeIn(moved + (de ? ', kannst du mir ein paar Cafés empfehlen?' : ', can you suggest some cafés?'));
           await chat.locator('#provider-send').click();
-          try {
-            await waitShadow('.save-offer');
-            const offer = await inShadow(`function (root) {
-              const ask = root.querySelector('.save-offer');
-              return { approval: ask.innerText, exact: ask.querySelector('.pill-detail-words')?.textContent };
-            }`);
-            if (!offer.approval.includes(de ? 'Ersetzt Berlin' : 'Replaces Berlin') ||
-                !offer.exact?.includes('Berlin') || !offer.exact?.includes('Hamburg')) {
-              problems.push('the update does not name both homes: ' + JSON.stringify(offer));
-            }
-            await clickShadow('.save-offer .primary');
-            // A move is kept as the home it names (loop 5 journey P2-14).
-            const item = await saved(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
-            const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
-            if (!item || item.privateEntry) problems.push(`the new home is stored as ${JSON.stringify(item && { private: item.privateEntry })}`);
-            if (titles.includes(home)) problems.push('the old home stayed after Update');
-            if (item) await command({ action: 'delete', id: item.id, version: item.version ?? 1 });
-          } catch (error) { problems.push(`${moved} got no update offer: ${error.message}`); }
+          const item = await saved(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
+          const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
+          if (!item || item.privateEntry) problems.push('the new public city did not save automatically');
+          if (titles.includes(home)) problems.push('the older city stayed active');
+          if (await shown('.save-offer')) problems.push('the move showed an ask');
+          if (item) await undoSaved(item);
           if (!problems.length) delete found[`${color} ${locale} ${site} save-inside-task`];
         }
         await clear();
@@ -583,14 +568,9 @@ export async function chatMoments({ color, locale, output, found }) {
       await capture('warning-menu');
       await chat.keyboard.press('Escape');
       await clickShadow('.draft-warning .chat-ask-button.primary');
-      await waitShadow('.chat-tells .draft-warning');
-      await capture('warning-replaced');
-      if (site === 'chatgpt') {
-        // A tell leaves on its own after about 8 s, as Apple's undo toasts do, when nothing holds it.
-        await delay(8500);
-        const left = await inShadow('function (root) { return root.querySelector(".chat-tells .draft-warning") ? "showing" : "gone"; }');
-        if (left !== 'gone') (found[`${color} ${locale} ${site} warning-replaced`] ??= []).push('the tell did not leave after 8 s');
-      }
+      await waitShadow('.draft-warning', true);
+      assert.match(await editor.innerText(), /\[(?:API key removed|API-Schlüssel entfernt)\]/u);
+      await chat.screenshot({ path: join(output, `chat-${locale}-${color}-${site}-warning-replaced.png`), animations: 'disabled' });
 
       // The before-you-send check spots card numbers and AWS keys typed key by key and pasted, Replace leaves the
       // placeholder, and the raw value is stored nowhere: not in storage.session or .local, not in the wallet (P37).
@@ -612,7 +592,7 @@ export async function chatMoments({ color, locale, output, found }) {
           const heading = await inShadow('function (root) { return root.querySelector(".draft-warning.chat-ask")?.getAttribute("aria-label") ?? ""; }');
           if (heading !== placeholders[kind][0]) problems.push(`the warning reads ${JSON.stringify(heading)}, not ${placeholders[kind][0]}`);
           await clickShadow('.draft-warning .chat-ask-button.primary');
-          await waitShadow('.chat-tells .draft-warning');
+          await waitShadow('.draft-warning', true);
           const after = await editor.innerText();
           const secret = kind === 'card' ? value : value.split(' = ').at(-1);
           if (!after.includes(placeholders[kind][1]) || after.includes(secret)) problems.push(`Replace left ${JSON.stringify(after)}`);
@@ -754,20 +734,15 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
-      if (site === 'claude' && color !== 'light') {
-        await chat.goto(sites[site]);
-        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
-      }
       if (site !== 'gemini') {
         await clear();
         await editor.pressSequentially(say.rules[site === 'chatgpt' ? 0 : 1]);
-        if (site === 'claude') {
-          await waitShadow('.working-rule-ask');
-          await capture('working-rule');
-          await expectQuietTips('working-rule');
-          await chat.keyboard.press('Escape');
-        } else await delay(800);
+        await delay(800);
+        assert.ok(!await shown('.working-rule-ask'), 'typing an instruction opened a working rule ask');
+        if (site === 'claude') await chat.screenshot({
+          path: join(output, `chat-${locale}-${color}-${site}-working-rule-draft.png`), animations: 'disabled',
+        });
+        await chat.locator('#provider-send').click();
       }
 
       // Locked stays quiet until the person asks bleib to add. The requested ask offers Unlock in place.
@@ -906,9 +881,6 @@ export async function siteDemo({ locale, found }) {
   const problems = found[`light ${locale} site-demo`] ??= [];
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
       const site = providerByHost[url.host];

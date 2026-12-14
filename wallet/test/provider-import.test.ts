@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -172,6 +172,27 @@ it('merges structured backup notes without widening provider, owner-only or vali
   });
 });
 
+it('adds every new memory from a large backup in one merge, and none twice', async () => {
+  await withStore(async store => {
+    const entries = [];
+    for (let index = 0; index < 250; index++) {
+      const row = { id: randomUUID(), version: 1, title: `Fixture ${index}`, kind: 'preferences' as const, sensitive: false };
+      const markdown = formatMemory(`Synthetic fixture memory ${index}.`, {}, { ...row, created: '2026-10-01', updated: '2026-10-01' });
+      const file = `${row.id}.1.${randomUUID()}.md.age`;
+      const digest = createHash('sha256').update(markdown).digest('hex');
+      entries.push({ entry: { ...row, file, digest }, markdown });
+    }
+    const backup: BackupContents = { entries, privateKinds: [], receipts: [], rules: [], proposals: [] };
+    const plan = await planBackupMerge(store, backup);
+    expect(plan.rows).toHaveLength(250);
+    expect(plan.omitted).toBe(0);
+    expect(await mergeBackup(store, backup, plan.revision, now)).toHaveLength(250);
+    const again = await planBackupMerge(store, backup);
+    expect(again.rows).toHaveLength(0);
+    expect(again.omitted).toBe(250);
+  });
+});
+
 it('keeps unplaced guided imports private independently of their default category', async () => {
   await withStore(async store => {
     const facts = ['The fixture uses the Quendra variation.', 'I prefer concise answers.'];
@@ -180,5 +201,25 @@ it('keeps unplaced guided imports private independently of their default categor
     const { undo } = await applyGuidedImport(store, 'ChatGPT', facts, [{ index: 0 }, { index: 1 }],
       plan.revision, now, async () => 'unclassified');
     expect(undo.entries.map(({ sensitive, ownerOnly }) => [sensitive, ownerOnly])).toEqual([[true, undefined], [false, undefined]]);
+  });
+});
+
+it('commits guided arrivals with private review and never counts a repeated Claude reply as a save', async () => {
+  await withStore(async store => {
+    const facts = ['I prefer aisle seats.', 'I have asthma.'];
+    const classify = (text: string) => memorySlot(text);
+    const first = await planGuidedImport(store, facts);
+    const { summary } = await applyGuidedImport(store, 'Claude', facts, [{ index: 0 }, { index: 1, review: true }],
+      first.revision, now, classify);
+    expect(summary).toMatchObject({ kept: 1, sensitive: 1 });
+    expect([...store.entries.values()].map(item => item.title)).toEqual([facts[0]]);
+    expect([...store.proposals.values()]).toMatchObject([{ agent: 'Claude', importId: summary.id, content: facts[1] }]);
+    const second = await planGuidedImport(store, facts);
+    const duplicate = await applyGuidedImport(store, 'Claude', facts, [{ index: 1, review: true }], second.revision, now, classify);
+    expect(duplicate.summary).toMatchObject({ kept: 0, sensitive: 0 });
+    expect(store.proposals.size).toBe(1);
+    const kept = await settleImport(store, summary.id, 'keep', now, classify);
+    expect(kept).toMatchObject([{ sensitive: true, title: facts[1] }]);
+    expect(store.proposals.size).toBe(0);
   });
 });

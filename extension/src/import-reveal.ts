@@ -38,7 +38,7 @@ type Reveal = {
   // Lines the person fixed in that list, counted with the rest.
   fixed?: () => RevealItem[];
   bind?: (live: RevealLive) => void;
-  // Leading Not Now, then the one primary: Switch Off {AI}'s Memory.
+  // The secondary action leaves provider settings alone.
   footer: [HTMLButtonElement, HTMLElement];
   // Anything still to decide about this import, such as private memories from a data export, follows the list.
   after?: HTMLElement[];
@@ -46,11 +46,7 @@ type Reveal = {
   undo?: (report: HTMLElement, back: () => void) => Promise<void>;
 };
 
-// The peak of an import (founder, 28 Nov): the sheet itself becomes the reveal, drawn as Apple draws a summary moment
-// (Safari's Privacy Report, Health's highlights): the AI's mark leads the title and the figure says how much it kept,
-// and the founder's line is the headline statement, one sentence per line. The list is
-// the last thing before the footer, which offers switching that AI's Memory off, focused, with Not Now leading. Nothing
-// moves on alone.
+// The total includes saved memories and any additional rows the person selects.
 export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Reveal) {
   const counted = () => [...reveal.items.filter(item => item.counted?.() ?? true), ...reveal.fixed?.() ?? []];
   // A row bleib left out for safety is listed but not counted until it is ticked; the geometry gate reads the mark.
@@ -68,6 +64,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const count = countText();
   const unread = reveal.unread ?? [];
   const line = reveal.staged ? t(view, 'Either button saves your selection.', 'Beide Schaltflächen speichern deine Auswahl.')
+    : reveal.held ? t(view, 'You can remove saved memories in your bleib.', 'Du kannst gespeicherte Erinnerungen in deinem bleib entfernen.')
     : revealLine(view.language, reveal.complete !== false && !unread.length, !counted().length);
   const output = alert();
   const spoken = announcer();
@@ -122,7 +119,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   if (!reveal.staged) shell.addEventListener('cancel', dismiss);
   markCounted();
   // Focus goes to the primary, so the sheet's own title is spoken from the polite status instead. bleib moved it, so it
-  // shows no ring until the keyboard is used (founder item 6), even when the reveal follows an Escape on the last one.
+  // shows no ring until the keyboard is used (founder item 6).
   spoken.say([title, count, line, heldText.textContent].filter(Boolean).join(' '));
   focusQuietly(reveal.footer[1]);
   reveal.bind?.({ undo, refresh() {

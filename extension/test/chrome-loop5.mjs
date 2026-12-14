@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { attachPopup, brandedChrome } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, invokeAddDetails } from './chrome-session.mjs';
 import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
@@ -48,9 +48,6 @@ async function unpacked(build) {
   const path = await mkdtemp(join(tmpdir(), 'bleib-loop5-'));
   if (build.endsWith('.zip')) execFileSync('unzip', ['-q', build, '-d', path]);
   else await cp(build, path, { recursive: true });
-  const manifestPath = join(path, 'manifest.json');
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions ?? []] }));
   return path;
 }
 
@@ -140,7 +137,7 @@ export async function checkImportRead(build) {
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
-    const start = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    const start = s.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
     await start.waitFor({ timeout: 15_000 });
     for (const name of ['ChatGPT', 'Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
     // A ChatGPT tab is already open: the import reuses it and opens no second one (founder, loop 5).
@@ -203,22 +200,12 @@ export async function checkPopupTell(build) {
     await popup.goto(`${s.base}/popup.html`);
     await popup.locator('main#app > *').first().waitFor();
     const field = popup.getByRole('searchbox').first();
-    // 0.9.11 P2: with every AI allowed, no tip asks to choose the AIs, and each AI row carries a tick.
-    await popup.locator('.popup-status').filter({ hasText: /\S/u }).waitFor();
-    assert.equal(await popup.locator('[data-tip="popup-chat-access"]').count(), 0, 'the popup asks to choose AIs while all three are allowed');
-    await popup.getByRole('button', { name: 'Use bleib with an AI', exact: true }).click();
-    const aiRows = popup.locator('.popup-provider-rows > button');
-    await waitFor(async () => await popup.locator('.popup-provider-rows > button[data-allowed] .provider-allowed').count() === 3, 'an allowed AI row has no tick');
-    assert.equal(await aiRows.first().getAttribute('aria-description'), 'Access allowed');
-    await popup.keyboard.press('Escape');
-    // Paused in Chat Access, an AI isn't allowed: no tick, and with none allowed the tip comes back.
+    await field.waitFor();
+    assert.equal(await popup.locator('[data-tip="popup-chat-access"], .popup-provider-rows').count(), 0);
     await setPolicyKeys(s.owner, { 'muted:chatgpt': true, 'muted:claude': true, 'muted:gemini': true });
     await popup.reload();
-    await popup.locator('[data-tip="popup-chat-access"]').waitFor();
-    await popup.getByRole('button', { name: 'Use bleib with an AI', exact: true }).click();
-    await aiRows.first().waitFor();
-    await delay(500);
-    assert.equal(await popup.locator('.popup-provider-rows .provider-allowed').count(), 0, 'a paused AI row carries a tick');
+    await field.waitFor();
+    assert.equal(await popup.locator('[data-tip="popup-chat-access"], .popup-provider-rows').count(), 0);
     await setPolicyKeys(s.owner, { 'muted:chatgpt': undefined, 'muted:claude': undefined, 'muted:gemini': undefined });
     await popup.reload();
     await field.waitFor();
@@ -594,29 +581,14 @@ export async function checkBringSheet(build, locale = 'en-US') {
   const de = locale.startsWith('de');
   const t = (en, german) => de ? german : en;
   try {
-    // 0.9.11 P2: at 390 px Setup Assistant's Bring your memories page has no small scroller inside the panel: the tiles
-    // stack, nothing is clipped, the window scrolls, and Continue and Not Now stack at full width, Continue on top.
     const desk = s.owner.viewportSize();
     await s.owner.setViewportSize({ width: 390, height: 844 });
-    await s.owner.evaluate(() => sessionStorage.setItem('bleib-first-import', '1'));
-    await s.owner.reload();
     const first = s.owner.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
     await first.locator('.import-tile').first().waitFor();
-    const narrow = await first.evaluate(panel => {
-      const body = panel.querySelector('.setup-body');
-      const room = body.getBoundingClientRect();
-      const tiles = [...panel.querySelectorAll('.import-tile')].map(node => node.getBoundingClientRect());
-      return { scroll: body.scrollHeight - body.clientHeight, columns: new Set(tiles.map(box => Math.round(box.left))).size,
-        clipped: tiles.some(box => box.bottom > room.bottom + 0.5 || box.top < room.top - 0.5),
-        footer: [...panel.querySelectorAll('.setup-actions > *')].map(node => {
-          const box = node.getBoundingClientRect();
-          const row = node.parentElement.getBoundingClientRect();
-          return [node.textContent.trim(), Math.round(box.top), Math.abs(box.width - row.width) <= 1];
-        }).sort((a, b) => a[1] - b[1]).map(([label, , full]) => [label, full]),
-        overflow: document.documentElement.scrollWidth > innerWidth };
-    });
-    assert.deepEqual(narrow, { scroll: 0, columns: 1, clipped: false, overflow: false,
-      footer: [[t('Continue', 'Weiter'), true], [t('Not Now', 'Nicht jetzt'), true]] }, 'Bring your memories at 390 px');
+    assert.equal(await first.locator('.import-tile').count(), 3);
+    assert.deepEqual(await first.locator('button.primary').allTextContents(), [t('Continue', 'Weiter')]);
+    assert.equal(await first.getByRole('button', { name: t('Not Now', 'Nicht jetzt') }).count(), 0);
+    assert.equal(await first.evaluate(panel => panel.scrollWidth > panel.clientWidth), false);
     await s.owner.setViewportSize(desk);
     await skipFirstImport(s.owner);
     await giveChatAccess(s.owner);
@@ -674,7 +646,7 @@ export async function checkBringSheet(build, locale = 'en-US') {
     assert.equal(spacing.underline, 'none', 'the data link is underlined');
     assert.equal(spacing.aligned, true, 'the data link is off the text column');
     assert.equal(await row('Gemini').locator('img').getAttribute('data-brand'), 'gemini-color', 'Gemini’s mark is not in its own colours');
-    await sheet.getByText(/^bleib (?:sends one question|stellt jeder KI)/u).waitFor();
+    await sheet.getByText(/^bleib (?:sends one question|stellt jeder ausgewählten KI)/u).waitFor();
     await sheet.getByRole('link', { name: t('How bleib handles your data…', 'So geht bleib mit deinen Daten um …'), exact: true }).click();
     const data = s.owner.getByRole('dialog', { name: t('How bleib handles your data', 'So geht bleib mit deinen Daten um'), exact: true });
     await data.getByText(t('What is sent', 'Was gesendet wird'), { exact: true }).waitFor();
@@ -695,7 +667,7 @@ export async function checkBringSheet(build, locale = 'en-US') {
     await s.owner.setViewportSize(wide);
     await sheet.getByRole('checkbox', { name: 'Gemini', exact: true }).uncheck();
     const proceed = sheet.getByRole('button', { name: t('Continue', 'Weiter'), exact: true });
-    assert.equal(await proceed.isDisabled(), true, 'Continue goes with only a signed-out AI ticked');
+    assert.equal(await proceed.isEnabled(), true, 'the run checks the current account and skips signed-out AIs');
     assert.equal(await sheet.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).evaluate(node => node.classList.contains('plain')), true);
     // Sign In… opens ChatGPT's own sign-in page in the tab already open; signing in turns the row to Signed In.
     await signIn.click();
@@ -704,39 +676,13 @@ export async function checkBringSheet(build, locale = 'en-US') {
     await ai.goto('https://chatgpt.com/');
     await row('ChatGPT').getByText(t('Signed In', 'Angemeldet'), { exact: true }).waitFor({ timeout: 15_000 });
     assert.equal(await proceed.isEnabled(), true, 'Continue stays dimmed once ChatGPT is signed in');
-    // Re-test of 0.9.11, N20: Continue never sits silently. With the browser's prompt left unanswered, the sheet says why
-    // within 10 s and Continue becomes Try Again. The sheet learns the AIs' access as it paints, so the stand-in for an
-    // unanswered prompt is in place before a repaint.
-    await s.owner.evaluate(async () => {
-      const permissions = chrome.permissions;
-      window.bleibRealPermissions = { request: permissions.request.bind(permissions), contains: permissions.contains.bind(permissions) };
+    await s.owner.evaluate(() => {
       window.bleibPermissionRequests = [];
-      permissions.contains = async () => false;
-      permissions.request = request => { window.bleibPermissionRequests.push(request); return new Promise(() => {}); };
-      const seen = (await chrome.storage.session.get('aiSignedInV1')).aiSignedInV1;
-      await chrome.storage.session.set({ aiSignedInV1: { ...seen, repaint: Date.now() } });
+      chrome.permissions.request = async request => { window.bleibPermissionRequests.push(request); return false; };
     });
-    await delay(800);
     await proceed.click();
-    const stalled = t('Your browser hasn’t allowed bleib in ChatGPT yet.', 'Dein Browser hat bleib in ChatGPT noch nicht erlaubt.');
-    await sheet.getByText(stalled, { exact: true }).waitFor({ timeout: 13_000 });
-    const retry = sheet.getByRole('button', { name: t('Try Again', 'Noch einmal versuchen'), exact: true });
-    await retry.waitFor();
-    // The sites are allowed after all (the person answered the prompt): Try Again starts the run, asking nothing more, and
-    // the run never asks for the clipboard.
-    await s.owner.evaluate(async () => {
-      Object.assign(chrome.permissions, window.bleibRealPermissions);
-      const seen = (await chrome.storage.session.get('aiSignedInV1')).aiSignedInV1;
-      await chrome.storage.session.set({ aiSignedInV1: { ...seen, repaint: Date.now() } });
-      window.bleibPermissionRequests = [];
-      const original = chrome.permissions.request;
-      chrome.permissions.request = request => { window.bleibPermissionRequests.push(request); return original(request); };
-    });
-    await delay(800);
-    await retry.click();
-    await waitFor(() => s.owner.url().endsWith('#import-run'), 'Try Again did not start the run');
-    assert.deepEqual(await s.owner.evaluate(() => window.bleibPermissionRequests), [], 'Continue asked the browser although ChatGPT was already allowed');
-    assert.equal(await sheet.getByText(stalled, { exact: true }).count(), 0, 'the stall message stayed once the run started');
+    await sheet.getByRole('button', { name: t('Skip This AI', 'Diese KI überspringen') }).waitFor();
+    assert.deepEqual(await s.owner.evaluate(() => window.bleibPermissionRequests), []);
   } finally { await s.close(); }
 }
 
@@ -862,15 +808,16 @@ export async function checkPasskeyFailStates(build) {
       await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).waitFor();
     } else assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible(), true, 'the passphrase step has no field');
     // 0.9.11 P2: a passkey that is made but can't protect a bleib (a password manager without PRF or hmac-secret, as the
-    // real-site run met) is a failure, not a cancel: Create says so and goes on to the passphrase, never silent.
+    // real-site run met) explains the encryption requirement and offers the passphrase.
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
     await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
       transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     await owner.reload();
     await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 15_000 });
-    await owner.getByText('The passkey wasn’t set up. You can use a passphrase instead.', { exact: true }).waitFor({ timeout: 60_000 });
-    assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible().catch(() => false) ||
-      await owner.getByRole('button', { name: 'Use This Passphrase', exact: true }).isVisible(), true, 'a failed passkey leaves no way on');
+    await owner.getByText('This passkey doesn’t support the encryption bleib needs.', { exact: true }).waitFor();
+    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await owner.getByRole('button', { name: 'Use This Passphrase', exact: true }).waitFor();
   } finally {
     await browser.close();
     await rm(path, { recursive: true, force: true });
@@ -911,9 +858,9 @@ export async function checkImportTabClosed(build) {
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
-    const proceed = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    const proceed = s.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
     await proceed.waitFor();
-    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('dialog').getByRole('checkbox', { name, exact: true }).uncheck();
     let opened = s.context.waitForEvent('page');
     await proceed.click();
     let ai = await opened;
@@ -935,9 +882,9 @@ export async function checkImportVolume(build) {
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
-    const proceed = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    const proceed = s.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
     await proceed.waitFor();
-    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('dialog').getByRole('checkbox', { name, exact: true }).uncheck();
     const opened = s.context.waitForEvent('page');
     await proceed.click();
     const ai = await opened;
@@ -961,11 +908,12 @@ export async function checkImportVolume(build) {
     await showAll.click();
     while (await reveal.locator('.reveal-show-all').count()) await reveal.locator('.reveal-show-all').first().click();
     await waitFor(async () => (await reveal.locator('.import-reveal-row:visible').count()) >= 400, 'Show All did not show the group');
-    const ticked = await reveal.locator('input[type=checkbox]:checked').count();
-    assert.ok(ticked >= 390, `only ${ticked} of 400 rows are ticked`);
+    assert.equal(await reveal.locator('input[type=checkbox]:checked').count(), 0);
+    const saved = (await s.titles()).length;
+    assert.equal(saved, count, 'the count shows memories already committed');
     await reveal.getByRole('button', { name: 'Leave ChatGPT’s Memory On', exact: true }).click();
     await reveal.waitFor({ state: 'detached', timeout: 60_000 });
-    await waitFor(async () => (await s.titles()).length >= ticked, `Not Now did not save the ${ticked} ticked rows`, 60_000);
+    assert.equal((await s.titles()).length, saved);
     return { openMs, savedMs: Math.round(performance.now() - started) };
   } finally { await s.close(); }
 }
@@ -977,9 +925,9 @@ export async function checkEmptyAnswer(build, memory) {
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
-    const proceed = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    const proceed = s.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
     await proceed.waitFor();
-    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('dialog').getByRole('checkbox', { name, exact: true }).uncheck();
     const opened = s.context.waitForEvent('page');
     await proceed.click();
     const ai = await opened;
@@ -990,27 +938,9 @@ export async function checkEmptyAnswer(build, memory) {
     // No reveal; the tab goes to the settings page by itself and back to a chat.
     await ai.waitForURL(/\/settings\/personalization/u, { timeout: 20_000 });
     assert.equal(await s.owner.getByRole('dialog', { name: /kept about you/u }).count(), 0, 'an empty answer opened a reveal');
-    // The summary is a sheet that waits (LOOPFIX 6 finding 24), with what bleib found on ChatGPT's row.
-    const banner = s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
-    await banner.getByText('Your AIs remember nothing about you.', { exact: false }).waitFor({ timeout: 30_000 });
-    const line = { off: 'ChatGPT remembers nothing about you, and its own memory is off.', on: 'ChatGPT remembers nothing yet, but its own memory is still on.',
-      none: 'ChatGPT remembers nothing about you.' }[memory];
-    await banner.getByText(line, { exact: true }).waitFor();
-    assert.equal(await banner.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).count(), memory === 'on' ? 1 : 0);
-    assert.equal(await s.titles().then(list => list.length), 0, 'an empty answer saved something');
-    if (memory === 'on') {
-      // One tap in bleib: bleib switches ChatGPT's memory off on its page and confirms it.
-      // The run gave its ChatGPT tab back when it ended (LOOPFIX 6 finding 24), so Switch Off opens ChatGPT again.
-      await banner.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
-      const settings = await waitFor(() => s.context.pages().find(page => /\/settings\/personalization/u.test(page.url())), 'Switch Off did not open ChatGPT’s settings', 15_000);
-      assert.equal(ai.isClosed(), true, 'the run left its ChatGPT tab open');
-      const toggle = settings.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
-      await waitFor(async () => await toggle.getAttribute('aria-checked') === 'false', 'Switch It Off did not switch it off', 15_000);
-      await waitFor(async () => (await chatCardText(settings)).includes('ChatGPT’s memory is off.'), 'no confirmation in the chat', 10_000);
-      // The confirmation says it all: no guide asking the person to switch off what bleib just switched off.
-      await delay(800);
-      assert.doesNotMatch(await chatCardText(settings), /Switch off ChatGPT’s memory\?/u, 'the memory guide still asks after bleib switched it off');
-    }
+    await waitFor(() => ai.isClosed(), 'empty import left the provider tab open', 30_000);
+    await s.owner.locator('dialog[open]').waitFor({ state: 'detached' });
+    assert.equal((await s.titles()).length, 0, 'an empty answer saved something');
   } finally { await s.close(); }
 }
 
@@ -1022,7 +952,7 @@ export async function checkSwitchOffFails(build) {
     const opened = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'memory-switch-off', site: 'chatgpt' }));
     assert.equal(opened.state, 'opened');
     const ai = await waitFor(() => s.context.pages().find(page => page.url().includes('/settings/personalization')), 'no settings tab', 15_000);
-    await waitFor(async () => (await chatCardText(ai)).includes('Tap this switch to turn ChatGPT’s memory off.'), 'no honest fallback', 15_000);
+    await waitFor(async () => (await chatCardText(ai)).includes('Switch it off here.'), 'no honest fallback', 15_000);
     assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'true');
     assert.ok(await outlineOver(ai, ai.getByRole('switch')), 'the fallback did not point at the switch');
     assert.doesNotMatch(await chatCardText(ai), /memory is off\./u, 'a stuck switch was reported off');
@@ -1054,9 +984,9 @@ async function revealedRun(options) {
   const s = await session(options.build, options);
   await giveChatAccess(s.owner);
   await s.owner.goto(`${s.base}/owner.html#bring`);
-  const start = s.owner.getByRole('button', { name: 'Continue', exact: true });
+  const start = s.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
   await start.waitFor({ timeout: 15_000 });
-  for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+  for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('dialog').getByRole('checkbox', { name, exact: true }).uncheck();
   const opened = s.context.waitForEvent('page');
   await start.click();
   const ai = await opened;
@@ -1082,22 +1012,10 @@ export async function checkTourSwitchOff(build) {
   try {
     await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
     const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
-    await waitFor(async () => (await chatCardText(ai)).includes('Switching off ChatGPT’s memory…'), 'no card while switching', 15_000);
-    assert.match(await frontTab(s), /\/settings\/personalization/u, 'ChatGPT’s settings are not the tab in front while bleib switches');
-    assert.equal(await ai.evaluate(() => document.visibilityState), 'visible');
-    await waitFor(() => outlineOver(ai, toggle), 'the switch was not highlighted before it flipped', 5000);
-    assert.equal(await toggle.getAttribute('aria-checked'), 'true', 'the switch flipped before the person could see it');
-    await waitFor(async () => await toggle.getAttribute('aria-checked') === 'false', 'bleib did not switch it off', 10_000);
-    assert.deepEqual(await ai.evaluate(() => window.switchClicks), [{ visible: 'visible', trusted: false }], 'one click, in view');
-    await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'the page did not say the memory is off', 10_000);
-    assert.match(await frontTab(s), /\/settings\/personalization/u, 'the bleib window came back before the page said it was off');
-    assert.doesNotMatch(await chatCardText(ai), /Switch off ChatGPT’s memory\?/u, 'the plain memory guide covered the tour');
-    // Focus comes back to the bleib window, where the reveal says it too.
+    await waitFor(() => ai.isClosed(), 'the provider tab was not released after the switch', 15_000);
     await waitFor(async () => /\/owner\.html/u.test(await frontTab(s)), 'focus did not return to bleib', 10_000);
-    await reveal.locator('.setup-success').filter({ hasText: 'ChatGPT’s memory is off.' }).waitFor({ timeout: 15_000 });
-    assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('importTourChoicesV1'))).importTourChoicesV1?.chatgpt, 'off', 'bleib did not switch the memory off');
-    // The run carries on by itself: the summary, which waits, offers practice in ChatGPT.
-    await s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true }).getByRole('button', { name: 'Try It in ChatGPT', exact: true }).waitFor({ timeout: 15_000 });
+    assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('importTourChoicesV1'))).importTourChoicesV1?.chatgpt, 'off');
+    assert.equal(await s.owner.locator('dialog[open]').count(), 0);
   } finally { await s.close(); }
 }
 
@@ -1109,24 +1027,24 @@ export async function checkTourSwitchOffFallback(build) {
   try {
     const { s, ai, reveal } = changed;
     await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
-    await waitFor(async () => (await chatCardText(ai)).includes('bleib couldn’t switch off ChatGPT’s memory here.'), 'a changed page got no guide', 20_000);
+    await waitFor(async () => (await chatCardText(ai)).includes('Switch it off here, then choose Done.'), 'a changed page got no guide', 20_000);
     assert.match(await frontTab(s), /\/settings\/personalization/u, 'the guide is not in front');
     assert.deepEqual(await ai.evaluate(() => window.switchClicks), [], 'bleib clicked on a page it didn’t recognise');
     assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'true');
-    await reveal.getByText('bleib couldn’t switch off ChatGPT’s memory. Finish it in ChatGPT.', { exact: true }).waitFor({ timeout: 10_000 });
+    await reveal.waitFor({ state: 'detached' });
   } finally { await changed.s.close(); }
   const stuck = await revealedRun({ build, memory: 'on', stuck: true });
   try {
     const { s, ai } = stuck;
     const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
-    await waitFor(async () => (await chatCardText(ai)).includes('Tap this switch to turn ChatGPT’s memory off.'), 'a stuck switch got no pointer', 20_000);
+    await waitFor(async () => (await chatCardText(ai)).includes('Switch it off here.'), 'a stuck switch got no pointer', 20_000);
     assert.ok(await outlineOver(ai, toggle), 'the guide did not point at the switch');
     assert.match(await frontTab(s), /\/settings\/personalization/u, 'the guide is not in front');
     assert.doesNotMatch(await chatCardText(ai), /memory is off\./u, 'a stuck switch was reported off');
     // The person's own tap: bleib reads it off and carries the run on in the bleib window.
     await toggle.evaluate(node => node.setAttribute('aria-checked', 'false'));
     await waitFor(async () => /\/owner\.html/u.test(await frontTab(s)), 'focus did not return to bleib after the person’s tap', 15_000);
-    await s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true }).getByRole('button', { name: 'Try It in ChatGPT', exact: true }).waitFor({ timeout: 15_000 });
+    assert.equal(await s.owner.locator('dialog[open]').count(), 0);
     assert.equal((await s.owner.evaluate(() => chrome.storage.local.get('importTourChoicesV1'))).importTourChoicesV1?.chatgpt, 'off');
   } finally { await stuck.s.close(); }
 }
@@ -1138,23 +1056,23 @@ export async function checkSignedOutAndHidden(build) {
   try {
     await giveChatAccess(out.owner);
     await out.owner.goto(`${out.base}/owner.html#bring`);
-    const proceed = out.owner.getByRole('button', { name: 'Continue', exact: true });
+    const proceed = out.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
     await proceed.waitFor();
-    for (const name of ['Claude', 'Gemini']) await out.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    for (const name of ['Claude', 'Gemini']) await out.owner.getByRole('dialog').getByRole('checkbox', { name, exact: true }).uncheck();
     const opened = out.context.waitForEvent('page');
     await proceed.click();
     const ai = await opened;
-    await waitFor(async () => (await chatCardText(ai)).includes('Sign in, and bleib will pick up from here.'), 'no sign-in notice on a signed-out page', 20_000);
-    assert.doesNotMatch(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /bleib-import/u, 'bleib typed into a signed-out composer');
-    assert.match(await chatCardText(ai), /Log In/u);
+    await waitFor(() => ai.isClosed(), 'a signed-out AI did not close automatically', 15_000);
+    await out.owner.getByText(/ChatGPT · not signed in/u).first().waitFor();
+    assert.equal((await out.titles()).length, 0);
   } finally { await out.close(); }
   const s = await session(build);
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
-    const proceed = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    const proceed = s.owner.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true });
     await proceed.waitFor();
-    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('dialog').getByRole('checkbox', { name, exact: true }).uncheck();
     const opened = s.context.waitForEvent('page');
     await proceed.click();
     const ai = await opened;
@@ -1446,23 +1364,29 @@ export async function checkChangePassphrase(build) {
 // 0.9.11 P2: Unlock in a chat, with the bleib window already open, uses that window instead of opening a second one;
 // once unlocked there, bleib returns to the chat and the ask shows, and the bleib window stays open.
 export async function checkUnlockReusesWindow(build) {
-  const s = await session(build);
-  try {
-    assert.equal((await s.call({ action: 'new-memory', body: 'I like spicy food.', kind: 'preferences', category: 'food', sensitive: false })).state, 'owner_ok');
-    await giveChatAccess(s.owner);
-    await s.owner.locator('.toolbar-lock').click();
-    const field = s.owner.locator('.lock-card').getByLabel('Passphrase', { exact: true });
-    await field.waitFor();
-    const chat = await chatPage(s.context, 'https://chatgpt.com/?unlock-reuse');
-    await chat.editor.pressSequentially('What should I cook tonight?');
-    const before = s.context.pages().length;
-    await chat.click('button', 'Unlock');
-    await waitFor(() => s.owner.evaluate(() => document.visibilityState === 'visible'), 'the open bleib window did not come forward');
-    await delay(800);
-    assert.equal(s.context.pages().length, before, 'Unlock in the chat opened a second bleib window');
-    await field.fill(phrase);
-    await s.owner.locator('.lock-card').getByRole('button', { name: 'Unlock', exact: true }).click();
-    await waitFor(() => chat.find('button', 'Add'), 'after unlocking, the chat did not get its ask');
-    assert.equal(s.owner.isClosed(), false, 'bleib closed its own window after unlocking');
-  } finally { await s.close(); }
+  for (const passkey of [false, true]) {
+    const s = await session(build, { passkey });
+    try {
+      assert.equal((await s.call({ action: 'new-memory', body: 'I like spicy food.', kind: 'preferences', category: 'food', sensitive: false })).state, 'owner_ok');
+      await giveChatAccess(s.owner);
+      await s.owner.locator('.toolbar-lock').click();
+      await s.owner.locator('.lock-card').waitFor();
+      const destination = s.owner.url();
+      const chat = await chatPage(s.context, 'https://chatgpt.com/?unlock-reuse');
+      await chat.editor.pressSequentially('What should I cook tonight?');
+      const before = s.context.pages().length;
+      await invokeAddDetails(s.owner, chat.page);
+      await chat.click('button', 'Unlock');
+      if (!passkey) {
+        const field = s.owner.locator('.lock-card').getByLabel('Passphrase', { exact: true });
+        await field.fill(phrase);
+        await field.press('Enter');
+      }
+      await s.owner.locator('.owner-nav').waitFor({ timeout: 8000 });
+      assert.equal(s.context.pages().length, before, 'Unlock in the chat opened a second bleib window');
+      assert.equal(s.owner.url(), destination);
+      await waitFor(() => chat.find('button', 'Add'), 'after unlocking, the chat did not get its ask');
+      assert.equal(s.owner.isClosed(), false, 'bleib closed its own window after unlocking');
+    } finally { await s.close(); }
+  }
 }

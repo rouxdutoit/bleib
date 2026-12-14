@@ -1,7 +1,5 @@
 const en = {
   undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not Now',
-  updateTitle: (memory: string, value: string) => `Update “${memory}” → ${value}`, update: 'Update',
-  replaces: (memory: string) => `Replaces ${memory}`,
   add: 'Add', added: 'Added', aboutMe: 'About me',
   shareTitle: 'Add to your message?',
   // The private ask (founder, 30 Nov): one tap on Share is the consent.
@@ -16,7 +14,7 @@ const en = {
   removeSuggestion: (label: string) => `Leave out ${label}`, removeToDismiss: 'Remove to dismiss.',
   privateInBleib: 'Private details need your approval.',
   sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
-  approveWaiting: 'Confirm in the bleib window.', showWindow: 'Show Window',
+  showWindow: 'Show Window',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Some of it was sensitive.'}`,
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,
@@ -25,7 +23,7 @@ const en = {
   undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft.',
   notRemoved: 'Couldn’t take it out. Delete it in the box.', nothingFits: 'Nothing in your bleib fits this yet.',
 
-  review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
+  review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', noPicks: 'Nothing fits', searchBleib: 'Search Your bleib…',
   privatePick: (category: string) => `${category} · Private`,
   search: { search: 'Search Your bleib', clear: 'Clear Search', results: 'Memories', looking: 'Looking…',
     nothing: 'Nothing in your bleib to add here yet.', none: (query: string) => `No memories match “${query}”.`,
@@ -36,13 +34,7 @@ const en = {
   setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
   storage_full: 'Your bleib is out of space.',
-  consentTitle: 'Allow bleib to read your drafts?',
-  consentRead: 'bleib reads your drafts on chatgpt.com, claude.ai, and gemini.google.com to save preferences and find useful details to share.',
-  consentLocal: 'bleib processes the text it reads on this device. bleib reads nothing on these pages until you choose Allow.',
-  consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
-  consentAllow: 'Allow bleib to Read Drafts',
-  consentWithdraw: 'Stop Reading My Drafts',
-  consent_required: 'bleib can’t read drafts yet.', allowAccess: 'Allow Access',
+  consent_required: 'bleib can’t read drafts yet.',
   locked: 'Unlock your bleib and try again.',
   lockedChat: 'bleib is locked.', unlock: 'Unlock',
 
@@ -70,13 +62,11 @@ const en = {
   notHere: 'bleib won’t suggest here anymore.', notKind: (kind: string) => `bleib won’t suggest ${kind} anymore.`,
   pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
   updated: 'bleib was updated.', reload: 'Reload',
-  offFor: (name: string) => `bleib is off for ${name}`, turnOn: 'Turn On', onFor: (name: string) => `bleib is on for ${name}.`,
+  offFor: (name: string) => `bleib is off for ${name}`, turnOn: 'Turn On',
 
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
-  updateTitle: (memory: string, value: string) => `„${memory}“ auf ${value} aktualisieren`, update: 'Aktualisieren',
-  replaces: (memory: string) => `Ersetzt ${memory}`,
   add: 'Hinzufügen', added: 'Hinzugefügt', aboutMe: 'Über mich',
   shareTitle: 'Zu deiner Nachricht hinzufügen?',
   privateAsk: { title: (name: string) => `Mit ${name} teilen?`, share: 'Teilen', needsOk: 'Braucht dein OK', once: 'Nur dieses Mal' },
@@ -88,7 +78,7 @@ const de: typeof en = {
   removeSuggestion: (label: string) => `${label} weglassen`, removeToDismiss: 'Zum Schließen entfernen.',
   privateInBleib: 'Bei privaten Angaben fragt bleib jedes Mal.',
   sharingRules: 'Bei Kontaktdaten, Angaben zu deiner Identität, Anmeldedaten und anderen sensiblen Angaben fragt bleib jedes Mal. „Immer hinzufügen“ schaltet sich nach 90 Tagen ohne Nutzung von selbst aus.',
-  approveWaiting: 'Bestätige im bleib-Fenster.', showWindow: 'Fenster zeigen',
+  showWindow: 'Fenster zeigen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
     : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Darunter war Sensibles.'}`,
   weekly: (count: number) => count === 1 ? 'In deinem bleib wartet eine Erinnerung auf dich.' : `In deinem bleib warten ${count} Erinnerungen auf dich.`,
@@ -97,7 +87,7 @@ const de: typeof en = {
   undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt.',
   notRemoved: 'Ließ sich nicht herausnehmen. Lösch es im Feld.', nothingFits: 'Noch passt nichts in deinem bleib dazu.',
 
-  review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
+  review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', noPicks: 'Nichts passt', searchBleib: 'In deinem bleib suchen …',
   privatePick: (category: string) => `${category} · Privat`,
   search: { search: 'In deinem bleib suchen', clear: 'Suche leeren', results: 'Erinnerungen', looking: 'Wird gesucht …',
     nothing: 'In deinem bleib gibt es hier noch nichts zum Einfügen.', none: (query: string) => `Keine Erinnerung passt zu „${query}“.`,
@@ -108,13 +98,7 @@ const de: typeof en = {
   setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
   storage_lost: 'Öffne dein bleib, um deine Erinnerungen aus einer Sicherung wiederherzustellen.',
   storage_full: 'Dein bleib hat keinen freien Speicher mehr.',
-  consentTitle: 'Darf bleib deine Entwürfe lesen?',
-  consentRead: 'bleib liest deine Entwürfe auf chatgpt.com, claude.ai und gemini.google.com, um Vorlieben zu speichern und passende Angaben zum Teilen zu finden.',
-  consentLocal: 'bleib verarbeitet den gelesenen Text auf diesem Gerät. Erst wenn du zustimmst, liest bleib etwas auf diesen Seiten.',
-  consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
-  consentAllow: 'Lesen von Entwürfen erlauben',
-  consentWithdraw: 'Meine Entwürfe nicht mehr lesen',
-  consent_required: 'bleib darf noch keine Entwürfe lesen.', allowAccess: 'Zugriff erlauben',
+  consent_required: 'bleib darf noch keine Entwürfe lesen.',
   locked: 'Entsperre dein bleib und versuch es noch einmal.',
   lockedChat: 'bleib ist gesperrt.', unlock: 'Entsperren',
 
@@ -142,7 +126,7 @@ const de: typeof en = {
   notHere: 'bleib schlägt hier nichts mehr vor.', notKind: (kind: string) => `bleib schlägt ${kind} nicht mehr vor.`,
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
   updated: 'bleib wurde aktualisiert.', reload: 'Neu laden',
-  offFor: (name: string) => `bleib ist für ${name} ausgeschaltet`, turnOn: 'Einschalten', onFor: (name: string) => `bleib ist für ${name} eingeschaltet.`,
+  offFor: (name: string) => `bleib ist für ${name} aus`, turnOn: 'Einschalten',
 
 };
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
@@ -172,7 +156,6 @@ export async function loadLanguage() {
 
 // A status that names a place carries the one button that goes there, never only directions.
 export function statusPlace(state: string): { label: string; action: string; values?: Record<string, unknown> } | undefined {
-  if (state === 'consent_required') return { label: copy.allowAccess, action: 'open-place', values: { place: 'chatAccess' } };
   if (state === 'denied') return { label: copy.access, action: 'open-place', values: { place: 'ais' } };
   // The popup's weekly line: memories waiting open Review, what AIs saw opens the receipts in Activity.
   if (state === 'review_waiting') return { label: copy.review, action: 'open-place', values: { place: 'review' } };

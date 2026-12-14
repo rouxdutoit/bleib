@@ -1,5 +1,13 @@
 # bleib extension changelog
 
+## 0.10.2 · 14 December 2026
+
+Bring your memories is calmer. Press Ask next to an AI and bleib sends its question in that chat for you, waits for the whole answer, then adds your memories. Private or uncertain details wait in Review. Stop is there the whole time. It works with the new ChatGPT and Gemini pages, never leaves its question behind in the message box, and never clears words you typed or pasted.
+
+Everyday details are added to your chats on their own again on ChatGPT, Claude and Gemini. bleib recognises your account on the new pages and still asks if the account or workspace isn’t clear or changes. A memory with two facts in one sentence, like “I’m vegetarian and I don’t eat mushrooms”, is used when it fits.
+
+Passkeys work with password managers such as Proton Pass and 1Password. Setup, unlock and confirmations open a small window on bleib.dev, where your password manager can answer. Fixed a freeze in Firefox. Fewer interruptions: ChatGPT, Claude and Gemini work from the start, and you save the recovery kit once.
+
 ## 0.10.0 · 4 December 2026
 
 This release includes 0.9.14, which never reached a store.

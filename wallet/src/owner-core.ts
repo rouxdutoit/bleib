@@ -66,7 +66,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('tidy-memories') }),
   z.strictObject({ action: z.literal('tidy-memory'), keys: z.array(digest).min(1).max(100), batch: z.boolean().optional(),
     choice: z.enum(['keep', 'merge', 'newest', 'discard', 'selected']), entry: id.optional() }),
-  z.strictObject({ action: z.literal('undo-tidy'), token }),
+  z.strictObject({ action: z.literal('undo-tidy'), token, remember: z.boolean().optional() }),
   z.strictObject({ action: z.literal('edit'), id, version, title, body, kind: kindSchema, sensitive: z.boolean(), ownerOnly: z.boolean().optional(), category: projectedCategory.nullish() }),
   z.strictObject({ action: z.literal('delete'), id, version }),
   z.strictObject({ action: z.literal('delete-many'), items: z.array(z.strictObject({ id, version })).min(1).max(5000)
@@ -107,6 +107,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('revoke'), target: z.string().max(100) }),
   z.strictObject({ action: z.literal('reconnect'), id }),
   z.strictObject({ action: z.literal('private-kinds') }),
+  z.strictObject({ action: z.literal('set-private-kind'), kind: kindSchema, enabled: z.boolean() }),
   z.strictObject({ action: z.literal('mark-private'), kinds: z.array(kindSchema).max(32) }),
   z.strictObject({ action: z.literal('rules') }),
   z.strictObject({ action: z.literal('preview-rule'), text: z.string().max(500) }),
@@ -123,6 +124,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('receipt-memory-sources') }),
   z.strictObject({ action: z.literal('summary') }),
   z.strictObject({ action: z.literal('memory-changes'), offset }),
+  z.strictObject({ action: z.literal('restore-reviewed-memory'), id }),
   z.strictObject({ action: z.literal('verify-receipts') }),
   z.strictObject({ action: z.literal('export-receipts'), id: receiptId.optional(), path: path.optional(), passphrase }),
   z.strictObject({ action: z.literal('export-all'), path, passphrase }),
@@ -178,7 +180,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'sharing-default': return wallet.sharingDefault(cmd.agent, cmd.kind, cmd.choice, allowed);
     case 'tidy-memories': return wallet.tidyMemories(allowed);
     case 'tidy-memory': return wallet.tidyMemory(cmd.keys, cmd.batch === true, cmd.choice, allowed, cmd.entry);
-    case 'undo-tidy': return wallet.undoTidy(cmd.token, allowed);
+    case 'undo-tidy': return wallet.undoTidy(cmd.token, allowed, cmd.remember);
     case 'edit': return wallet.edit(cmd.id, cmd.version, cmd, allowed);
     case 'delete': return wallet.deleteEntry(cmd.id, cmd.version, allowed);
     case 'delete-many': return wallet.deleteEntries(cmd.items, allowed);
@@ -211,6 +213,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'revoke': return wallet.revoke(cmd.target, allowed);
     case 'reconnect': return wallet.reconnect(cmd.id, allowed);
     case 'private-kinds': return wallet.privateKinds(allowed);
+    case 'set-private-kind': return wallet.setPrivateKind(cmd.kind, cmd.enabled, allowed);
     case 'mark-private': return wallet.markPrivateKinds(cmd.kinds, allowed);
     case 'rules': return wallet.rules(allowed);
     case 'preview-rule': return wallet.previewRule(cmd.text, allowed);
@@ -230,6 +233,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
       return [...new Map(receipts.map(item => [item.agent_id, item.agent])).entries()];
     }
     case 'receipt-memory-sources': return wallet.receiptMemorySources(allowed);
+    case 'restore-reviewed-memory': return wallet.restoreReviewedMemory(cmd.id, allowed);
     case 'memory-changes': return page(await wallet.memoryChanges(allowed), cmd.offset);
     case 'verify-receipts': return wallet.verifyReceipts(allowed);
     default: if (desktopActions) return desktopActions(fresh); else throw new UserError('This action is unavailable.');

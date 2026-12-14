@@ -2,6 +2,7 @@ import { loadAskPreferences, quietOnSite } from './ask-preferences';
 import { providerTextAccess } from './provider-consent';
 import { destination, type Site } from './providers';
 import { pageReportKey, recognitionKey, tabStatus, type PageReport, type Recognition, type TabStatus } from './tab-status';
+import { tabMessage } from './serial-queue';
 
 // L3, worker side: keeps each AI tab's last page report and works out its status on request.
 const session = () => chrome.storage.session;
@@ -61,6 +62,6 @@ export async function pushStatuses(unlocked: boolean) {
     // Disconnecting or reconnecting in bleib changes the tab's account, which only the tab can check: it asks again.
     const status = result?.status === 'active' || result?.status === 'disconnected' ? undefined : result?.status;
     void paintTabBadge(tab, current.url, unlocked);
-    if (result) await chrome.tabs.sendMessage(tab, { action: 'tab-status', status }, { frameId: 0 }).catch(() => {});
+    if (result) await tabMessage(tab, { action: 'tab-status', status }, { frameId: 0 }).catch(() => {});
   }));
 }

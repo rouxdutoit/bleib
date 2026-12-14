@@ -4,8 +4,6 @@ import { randomUUID } from './primitives.js';
 import type { JournalStore } from './journal.js';
 import { formatMemory, splitMarkdown } from './memory.js';
 
-const reviewLimit = 200;
-
 export function backupEntryRestrictions(entry: BackupContents['entries'][number]['entry']) {
   // A per-app Ask from another vault cannot map safely to this vault's recipient IDs.
   const ownerOnly = Object.values(entry.sharing ?? {}).includes('ask') ? true : entry.ownerOnly;
@@ -21,7 +19,7 @@ export async function planBackupMerge(store: JournalStore, contents: BackupConte
   const rows: BackupContents['entries'] = [];
   for (const row of contents.entries) {
     const { entry, markdown } = row;
-    if (rows.length === reviewLimit || entry.supersededBy || entry.workingRule || known.has(entry.id)) continue;
+    if (entry.supersededBy || entry.workingRule || known.has(entry.id)) continue;
     const body = normalize(splitMarkdown(markdown).body);
     if (!body || known.has(body)) continue;
     known.add(body);

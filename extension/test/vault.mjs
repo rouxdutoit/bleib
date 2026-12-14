@@ -14,8 +14,9 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { chooseChatFeedback, skipFirstImport } from './first-import.mjs';
+import { chooseChatFeedback, chooseManualAdding, skipFirstImport } from './first-import.mjs';
 import { chooseOwnPassphrase } from './setup-helpers.mjs';
+import { askPause } from '../src/typing-pause.ts';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'bleib-vault-test-'));
@@ -222,6 +223,8 @@ async function checkRestoreAtZoom(page, notice) {
 async function checkRestoreFiles(page, locale, checkFormats = false) {
   const t = labels[locale];
   await openSetupOption(page, t, t.restore);
+  const phraseOption = page.getByRole('button', { name: t.fallback, exact: true });
+  if (await phraseOption.isVisible()) await phraseOption.click();
   await picture(page, locale, 'restore');
   const pickers = page.locator('.restore-form .file-picker');
   const chooseBackup = page.getByRole('button', { name: t.chooseBackup, exact: true });
@@ -292,6 +295,10 @@ async function finishBackup(page, locale, name, rejectFake = false) {
   const identity = age.parseRecoveryKit(text);
   assert.ok(identity && age.isHybridIdentity(identity), 'The downloaded kit carries a canonical hybrid identity');
   await page.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'vault-status' })).value.kitSaved);
+  // Since 6aeaadd3 the sheet moves on to its backup step once the kit's save is confirmed, and ignores Escape until
+  // then. The vault reports kitSaved a moment before the sheet hears back, so wait for the step (or the sheet closing).
+  await page.waitForFunction(text => { const sheet = document.querySelector('dialog.sheet[open]'); return !sheet || sheet.innerText.includes(text); },
+    locale === 'de-DE' ? 'Wiederherstellungspaket gespeichert' : 'Recovery kit saved');
   await page.keyboard.press('Escape');
   await recovery.waitFor({ state: 'hidden' });
   const status = (await owner(page, { action: 'vault-status' })).value;
@@ -303,7 +310,6 @@ async function finishBackup(page, locale, name, rejectFake = false) {
 }
 
 async function consent(options) {
-  await options.getByRole('button', { name: 'Allow bleib to Read Drafts' }).click();
   await options.getByText('Your bleib is ready.').waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   assert.equal(await options.evaluate(() => new Promise(resolve => {
@@ -327,6 +333,8 @@ async function lowEndCard(browser, page, end) {
   await options.goto(new URL('fixture-options.html', page.url()).href);
   await consent(options);
   await chooseChatFeedback(page, 'full');
+  // This fixture times and exercises the manual Add ask; everyday details are added automatically by default since 11 Dec.
+  await chooseManualAdding(page);
   const chat = await browser.newPage();
   await throttle(browser, chat);
   await chat.addInitScript(() => {
@@ -348,11 +356,14 @@ async function lowEndCard(browser, page, end) {
   await adb.pressSequentially('Plan a weekend in Lisbon');
   await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
   const latency = await chat.evaluate(() => window.cardLatency);
-  assert.ok(Number.isFinite(latency) && latency < 300, `Card took ${latency} ms`);
+  // The ask waits for a typing pause by design (typing-pause.ts askPause, 250 ms since c2517044, after this 300 ms
+  // budget was set); the budget covers bleib's own work after that pause on the throttled low-end page.
+  assert.ok(Number.isFinite(latency) && latency < askPause + 300, `Card took ${latency} ms`);
   const draft = await adb.innerText();
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
   await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
-  assert.match(await adb.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
+  // Claude's composer takes the detail as its own paragraph since ab6c27e3 (11 Dec), so innerText shows a blank line.
+  assert.match(await adb.innerText(), /^About me: .+\n\n?Plan a weekend in Lisbon$/u);
   const receipt = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   assert.match(receipt.purpose, /^Trip planning → /u);
   assert.equal(receipt.browser_site, 'claude');
@@ -625,8 +636,9 @@ async function passkeyFallback(browser, locale, cancel = false) {
   const method = page.getByRole('button', { name: t.passkey, exact: true });
   await method.click();
   if (cancel) {
+    // Since 8b77cbbd (13 Dec) a cancelled passkey says so and its button reads Try Again; the passphrase stays one option away.
     await page.waitForFunction(label => [...document.querySelectorAll('button')].some(control =>
-      control.textContent.includes(label) && !control.hasAttribute('aria-busy')), t.passkey);
+      control.textContent.includes(label) && !control.hasAttribute('aria-busy')), locale === 'de-DE' ? 'Erneut versuchen' : 'Try Again');
     assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
     assert.equal(await rawRoot(page), undefined);
     await picture(page, locale, 'passkey-cancelled');
@@ -638,7 +650,10 @@ async function passkeyFallback(browser, locale, cancel = false) {
     assert.equal(await rawRoot(page), undefined);
     await picture(page, locale, 'passkey-fallback');
   }
-  await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  // Since 99304c81 (29 Nov) the passphrase step suggests one first; this check types its own and confirms it, as onboard does.
+  await chooseOwnPassphrase(page);
+  await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   await skipFirstImport(page);
   assert.equal((await owner(page, { action: 'vault-status' })).value.kitSaved, false);
@@ -771,7 +786,8 @@ async function sensitivePasskeyApproval(page) {
   const exact = await panel.locator('pre').textContent();
   assert.match(exact, /^About me: I have asthma/u);
   await panel.getByRole('button', { name: 'Add', exact: true }).click();
-  await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
+  // Claude's composer takes the added detail as its own paragraph since ab6c27e3 (11 Dec): innerText shows a blank line.
+  await chat.waitForFunction(text => window.events.some(event => event.value?.replace(/\n\n/gu, '\n') === text), exact);
   const [receipt] = (await command(page, { action: 'receipts', offset: 0 })).items;
   assert.equal(receipt.content, exact.split('\n')[0]);
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 1);
@@ -994,104 +1010,57 @@ async function rejectOldRoot(page, locale) {
   } finally { await putRoot(page, original); }
 }
 
-async function protectTicket(browser) {
+async function backupAndExportBoundary(browser) {
   const page = await browser.newPage();
-  await page.goto(new URL('owner.html', (await background(browser)).url()).href);
+  const url = new URL((await background(browser)).url());
+  await page.goto(new URL('owner.html', url).href);
   await page.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
   assert.equal((await owner(page, { action: 'vault-create', passphrase: phrase })).state, 'owner_ok');
-  const { value: { kit, protectTicket } } = await owner(page, { action: 'vault-recovery-kit', passphrase: phrase, protect: true });
-  // The Protect sheet's one-time ticket opens exactly one backup without a second proof, and never another.
-  assert.notEqual((await owner(page, { action: 'owner-file', file: 'export-all', language: 'en', protectTicket })).state, 'owner_ok');
-  const { value: { kit: again, protectTicket: fresh } } = await owner(page, { action: 'vault-recovery-kit', passphrase: phrase, protect: true });
-  assert.equal(again, kit);
-  assert.equal((await owner(page, { action: 'owner-file', file: 'backup', language: 'en', protectTicket: fresh })).state, 'owner_ok');
-  assert.notEqual((await owner(page, { action: 'owner-file', file: 'backup', language: 'en', protectTicket: fresh })).state, 'owner_ok');
+  for (const file of ['export-all', 'export-readable', 'export-receipts']) {
+    assert.notEqual((await owner(page, { action: 'owner-file', file, language: 'en' })).state, 'owner_ok', file);
+  }
+  assert.notEqual((await owner(page, { action: 'vault-recovery-kit' })).state, 'owner_ok');
+  assert.equal((await owner(page, { action: 'owner-file', file: 'backup' })).state, 'owner_ok');
+  await command(page, { action: 'lock' });
+  assert.equal((await owner(page, { action: 'owner-file', file: 'backup' })).state, 'owner_locked');
   cases++;
 }
 
-async function deferredProtection(browser, reason) {
+async function protectToFile(browser) {
   await browser.addInitScript(() => { globalThis.showDirectoryPicker = undefined; });
   const page = await browser.newPage();
   const url = new URL((await background(browser)).url());
   await page.goto(new URL('owner.html', url).href);
   await page.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
   assert.equal((await owner(page, { action: 'vault-create', passphrase: phrase })).state, 'owner_ok');
-  await page.reload();
-  await page.getByRole('navigation').waitFor();
-  const notice = scope => owner(scope, { action: 'needs-protection' });
-  assert.equal((await notice(page)).state, 'quiet');
-  if (reason === 'import') {
-    const result = await command(page, { action: 'import-provider-export', provider: 'ChatGPT',
-      entries: [{ content: 'I prefer window seats.', source: 'memory' }] });
-    assert.equal(result.kept, 1);
-  } else if (reason === 'private') {
-    await command(page, { action: 'new-memory', kind: 'health', sensitive: true, body: 'I have asthma.' });
-  } else {
-    for (const [index, body] of ['I prefer aisle seats.', 'I am vegetarian.', 'I prefer window seats.'].entries()) {
-      await command(page, { action: 'new-memory', kind: 'preferences', sensitive: false, body });
-      if (index < 2) assert.equal((await notice(page)).state, 'quiet');
-    }
-  }
-  assert.deepEqual(await notice(page), { state: 'tip', value: 'passphrase' });
-  // Asking never uses the offer up (loop 2 P1-4, chrome-journey p4); the window records it once its tip is on screen,
-  // which the open library may already have done.
-  assert.match((await owner(page, { action: 'protection-shown' })).state, /^(?:updated|quiet)$/u);
-  assert.equal((await notice(page)).state, 'quiet');
-  cases++;
-  if (reason !== 'third') return;
-
-  const popup = await browser.newPage();
-  await popup.goto(new URL('popup.html', url).href);
-  const popupNotice = () => popup.evaluate(() => chrome.runtime.sendMessage({ action: 'needs-protection' }));
-  const clock = (noticeDays, popupDays) => page.evaluate(async ({ noticeDays, popupDays }) => {
-    const { vaultRecovery } = await chrome.storage.local.get('vaultRecovery');
-    const before = days => Date.now() - days * 86400_000;
-    await chrome.storage.local.set({ vaultRecovery: {
-      ...vaultRecovery, protectionNotice: before(noticeDays),
-      protectionPopup: popupDays === null ? undefined : before(popupDays),
-    } });
-  }, { noticeDays, popupDays });
-  assert.equal((await popupNotice()).state, 'quiet');
-  await clock(2, null);
-  assert.equal((await popupNotice()).state, 'quiet');
-  await clock(7.1, null);
-  assert.equal((await popupNotice()).state, 'tip');
-  await clock(2, 6);
-  assert.equal((await popupNotice()).state, 'quiet');
-  await popup.close();
-  await page.bringToFront();
-  cases++;
-
-  await page.locator('[data-owner-route="settings"]').click();
-  await page.locator('[data-settings-link="backup"]').click();
-  await page.getByRole('button', { name: 'Set Up Protection', exact: true }).click();
+  await page.goto(new URL('owner.html#protect', url).href);
   const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
   const input = sheet.getByLabel('Passphrase', { exact: true });
   await input.fill(phrase);
   await picture(page, 'en-US', 'protection-kit');
   await download(page, 'Save Recovery Kit', join(root, 'protection-kit.txt'), sheet);
-  await sheet.getByText('Recovery kit saved', { exact: true }).first().waitFor();
-  // The kit's proof covers the backup step, so the sheet asks for the passphrase once. The finished button shows the
-  // same words a moment before the sheet moves on, so this waits for the step rather than reading the count at once.
-  await input.waitFor({ state: 'detached', timeout: 5000 });
-  const bytes = await download(page, 'Create Encrypted Backup', join(root, 'protection-backup.age'), sheet);
+  await input.waitFor({ state: 'detached' });
+  const bytes = await download(page, 'Back Up to File', join(root, 'protection-backup.age'), sheet);
   age.requireHybridAgeHeader(bytes);
-  await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
+  await sheet.waitFor({ state: 'detached' });
+  await page.locator('.status-banner').getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
   await picture(page, 'en-US', 'protection-completed');
-  await page.keyboard.press('Escape');
   const status = (await owner(page, { action: 'vault-status' })).value;
   assert.equal(status.kitSaved, true);
   assert.ok(status.backupAt > 0);
-  await clock(8, 8);
-  assert.equal((await notice(page)).state, 'quiet');
   cases++;
 }
+
+const protectionRuns = [
+  ['en-US', 'protect-file', protectToFile],
+  ['en-US', 'backup-export-boundary', backupAndExportBoundary],
+];
 
 async function browserArchive(page, identity, receipt, run) {
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and Recovery', { exact: true }).click();
   const full = join(root, 'browser.age');
-  // warmVault enrolled a passkey. Back Up Now asks for it before the download without opening a passphrase sheet.
+  // Back Up Now downloads directly from the unlocked vault, even when it has a passkey.
   const bytes = await download(page, 'Back Up Now', full);
   age.requireHybridAgeHeader(bytes);
   await page.getByText(/^Last verified /u).waitFor();
@@ -1154,6 +1123,8 @@ async function settingsRecoveryKit(page, identity) {
 async function restore(page, kit, backup, locale = 'de-DE', entries = 2) {
   const t = labels[locale];
   await openSetupOption(page, t, t.restore);
+  const phraseOption = page.getByRole('button', { name: t.fallback, exact: true });
+  if (await phraseOption.isVisible()) await phraseOption.click();
   await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), backup);
   await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await page.locator('.restore-form').getByLabel('Passphrase', { exact: true }).fill(phrase);
@@ -1302,6 +1273,15 @@ async function verify() {
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite }, stdio: 'inherit' });
   age = await import('../../wallet/dist/age.js');
+  if (process.argv.includes('--protection-only')) {
+    for (const [locale, name, run] of protectionRuns) {
+      context = await launch(join(root, name), locale);
+      try { await run(context); }
+      finally { await context.close(); }
+      console.log('PASS ' + name);
+    }
+    return;
+  }
   files = await makeFormatFixtures();
   if (!budgetOnly) for (const locale of Object.keys(labels)) await hybridFormats(locale);
   if (hybridOnly) {
@@ -1403,10 +1383,7 @@ async function verify() {
   await context.close();
 
   const testingProfiles = [
-    ['en-US', 'protection-import', browser => deferredProtection(browser, 'import')],
-    ['en-US', 'protection-private', browser => deferredProtection(browser, 'private')],
-    ['en-US', 'protection-third', browser => deferredProtection(browser, 'third')],
-    ['en-US', 'protect-ticket', protectTicket],
+    ...protectionRuns,
     ['en-US', 'passkey-first-en', async browser => passkeyOwnerActions(await passkeyFirst(browser, 'en-US'))],
     ['de-DE', 'passkey-first-de', browser => passkeyFirst(browser, 'de-DE')],
     ['en-US', 'passkey-no-prf', browser => passkeyFallback(browser, 'en-US')],

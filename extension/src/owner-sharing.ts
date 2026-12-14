@@ -5,20 +5,19 @@ import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
-import { memoryCategory } from '../../wallet/src/memory-assistance';
-import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
+import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-assistance';
 import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
-import { complete } from './ui/button-state';
+import { offerOwnerUndo } from './owner-undo';
 import { focusQuietly } from './ui/focus';
 import { dialog, doneAction, kindChoiceLabel, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { showAlert } from './ui/dialog';
-import { chevron, disclosure, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
-import { desktop, ownerCall, ownerMessage } from './owner-transport';
+import { chevron, disclosure, formGroup, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
-import { providers, sites, type Site } from './providers';
+import { sites, type Site } from './providers';
 
 type Grants = Awaited<ReturnType<Wallet['grants']>>;
 type Tool = Awaited<ReturnType<Wallet['installedClients']>>[number];
@@ -39,7 +38,7 @@ export async function approvals(view: OwnerView, selected?: string, vault?: Vaul
   const list = element('div', '', 'stack');
   const more = element('div');
   stage.append(list, more);
-  await paginate<Approval>(view, more, offset => ({ action: 'approvals', offset }), items => {
+  if (!selected) await paginate<Approval>(view, more, offset => ({ action: 'approvals', offset }), items => {
     if (!items.length) list.append(element('p', copy.approvalEmpty, 'card'));
     for (const item of items) list.append(approvalCard(view, item, vault));
   });
@@ -47,7 +46,9 @@ export async function approvals(view: OwnerView, selected?: string, vault?: Vaul
     const result = await ownerCall({ action: 'approvals', id: selected });
     if (view.report(result)) {
       const item = (result.value as Page<Approval>).items[0];
-      if (item) approvalDialog(view, item, vault);
+      if (item?.mcp) list.append(approvalCard(view, item, vault));
+      else if (item) approvalDialog(view, item, vault);
+      else list.append(element('p', copy.approvalEmpty, 'card'));
     }
   }
 }
@@ -70,8 +71,13 @@ function approvalTitle(view: OwnerView, item: Approval) {
 
 export function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const { copy } = view;
-  if (item.mcp) return bleibCard(copy.share(item.agentName),
-    actions(button(copy.show, () => appApproval(view, item, vault), true)));
+  if (item.mcp) {
+    const card = element('section', '', 'request-card stack mcp-approval');
+    appApproval(view, item, vault, card);
+    markPrivateApproval(card, item);
+    card.prepend(approvalTile(item));
+    return card;
+  }
   const card = section(approvalTitle(view, item), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
     element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),
     actions(button(copy.show, () => approvalDialog(view, item, vault), true)));
@@ -156,8 +162,7 @@ function confirmDisconnect(view: OwnerView, ai: Agent) {
         alertDialog.close();
       });
       disconnect.classList.add('destructive');
-      // A coding tool pairs again with a new code, so only a browser AI promises a reconnect.
-      return { message: ai.browserSite ? copy.disconnectMessage(ai.name) : copy.disconnectAppMessage(ai.name), body: [output],
+      return { message: copy.disconnectAppMessage(ai.name), body: [output],
         cancel: button(copy.cancel, () => alertDialog.close()), actions: [disconnect] };
     });
     shell.classList.add('ai-disconnect');
@@ -165,200 +170,96 @@ function confirmDisconnect(view: OwnerView, ai: Agent) {
   });
 }
 
-// Reconnects an AI and puts its connected row where `row` was. Rows change in place, so the view and its tells stay
-// current (a full reload would retire the tell carrying the Undo).
 async function reconnectRow(view: OwnerView, ai: Agent, paused: boolean, row: HTMLElement) {
-  if (!view.report(await ownerCall({ action: 'reconnect', id: ai.id }))) return;
+  if (!view.report(await ownerCall({ action: 'reconnect', id: ai.id }))) return false;
   const next = AI(view, { ...ai, disconnected: false }, paused);
   const focused = row.contains(document.activeElement);
   row.replaceWith(next);
-  if (focused) next.focus();
-  view.banner(view.copy.reconnected);
+  if (focused) next.querySelector<HTMLElement>('input, button')?.focus();
+  return true;
 }
 
-// A disconnected AI keeps its row, saying so, with the one button that undoes it.
 function disconnectedRow(view: OwnerView, ai: Agent, paused: boolean) {
   const { copy } = view;
   const row = element('div', '', 'ai-settings-row');
-  const reconnect = button(copy.reconnect, () => reconnectRow(view, ai, paused, row));
+  const reconnect = button(copy.reconnect, async () => { await reconnectRow(view, ai, paused, row); });
   row.dataset.disconnected = '';
   return rowContent(row, providerIcon(ai.name, ai.destination.provider), textPair(ai.name, copy.disconnected), reconnect);
-}
-
-// The tell after Disconnect carries the Undo, as Delete's does: the AI's pill, whose × reconnects it.
-function disconnectedTell(view: OwnerView, ai: Agent, paused: boolean, row: HTMLElement) {
-  const { copy } = view;
-  const pill = symbolPill(ai.name);
-  pillRemove(pill, `${copy.undo}: ${ai.name}`, () => reconnectRow(view, ai, paused, row));
-  view.banner(copy.offFor(ai.name), cardPills(pill));
-}
-
-// Add on a Private detail in a chat opens this small window and nothing else: what goes out, quoted
-// exactly, the chat it is for, and the device's own verification. With a passkey it starts at once, as AutoFill asks for
-// Touch ID, and verifying is the Allow; the passphrase is the fallback. Deciding closes the window back to the chat.
-export async function approvalWindow(view: OwnerView, root: HTMLElement, id: string, vault?: VaultStatus) {
-  const { copy } = view;
-  const result = await ownerCall({ action: 'approvals', id });
-  const item = result.state === 'owner_ok' ? (result.value as Page<Approval>).items[0] : undefined;
-  const panel = element('section', '', 'card lock-card approve-card');
-  root.replaceChildren(panel);
-  if (!item || item.mcp) {
-    panel.append(element('p', copy.approvalEmpty));
-    return;
-  }
-  const controller = new AbortController();
-  addEventListener('pagehide', () => controller.abort(), { once: true });
-  // The passkey first and, on a vault that also has a passphrase, Use a Passphrase as the fallback; either one is
-  // accepted.
-  const proof = item.sensitiveKinds.length ? ownerVerification(view, vault, vault?.passkey && !vault.passphrase ? 'passkey' : undefined, controller.signal) : undefined;
-  const output = alert();
-  const heading = element('h1', approvalTitle(view, item));
-  heading.id = `approve-${item.id}`;
-  panel.setAttribute('aria-labelledby', heading.id);
-  const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'secondary');
-  task.dir = 'auto';
-  const quote = element('blockquote', item.content || copy.nothingShared, 'shared-quote');
-  quote.dir = 'auto';
-  const run = (choice: 'once' | 'no') => {
-    const command = { action: 'approve', id: item.id, choice } as const;
-    return choice !== 'no' && proof ? proof.run({ action: 'owner', command }) : ownerCall(command);
-  };
-  // The worker closes this window once the decision is in and brings the chat forward, where the detail goes in by itself.
-  const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output);
-  const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output);
-  deny.classList.remove('primary');
-  deny.classList.add('plain');
-  if (proof) proof.watch(allow);
-  const head = approvalTile(item);
-  head.classList.add('approve-glyph');
-  const footer = actions(deny, allow);
-  footer.classList.add('setup-actions');
-  panel.append(head, heading, task, quote, ...(proof?.controls ?? []), output, footer);
-  document.title = approvalTitle(view, item);
-  // The passkey starts with the window; cancelling it leaves Allow Once to try again. The passphrase field takes focus
-  // once it is on screen and the window has focus, so typing goes straight in.
-  // A window that waited for another one starts nothing by itself: the person reads whose request
-  // it is, then Allow Once asks for the passkey.
-  const waited = location.hash.split('/')[2] === 'next';
-  if (proof?.usesPasskey() && !waited) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
-  else focusWhenShown(() => proof?.passphraseField() ?? allow, controller.signal);
-}
-
-// Turn On in a chat whose AI was disconnected: bleib's own small window asks once, and Turn On reconnects that chat's
-// account; the worker then closes the window and the chat says bleib is on.
-export function reconnectWindow(view: OwnerView, root: HTMLElement, site: Site) {
-  const { copy } = view;
-  const name = providers[site].name;
-  const panel = element('section', '', 'card lock-card approve-card');
-  root.replaceChildren(panel);
-  const heading = element('h1', copy.turnOnTitle(name));
-  heading.id = `reconnect-${site}`;
-  panel.setAttribute('aria-labelledby', heading.id);
-  const head = providerIcon(site);
-  head.classList.add('approve-glyph');
-  const output = alert();
-  const turnOn = doneAction(view, copy.turnOn, copy.reconnected, () => ownerMessage({ action: 'reconnect-confirm', site }), output);
-  const notNow = button(copy.notNow, () => window.close());
-  notNow.classList.add('plain');
-  const footer = actions(notNow, turnOn);
-  footer.classList.add('setup-actions');
-  panel.append(head, heading, element('p', copy.turnOnLine(name), 'secondary'), output, footer);
-  document.title = copy.turnOnTitle(name);
-  focusWhenShown(() => turnOn, new AbortController().signal);
-}
-
-// A new window gets keyboard focus a moment after its first paint, so focusing at once can land nowhere.
-// A button bleib focuses shows no ring until the keyboard is used, as the reveal's primary does.
-function focusWhenShown(target: () => HTMLElement | undefined, signal: AbortSignal) {
-  const place = () => {
-    const field = target();
-    if (!field || document.activeElement === field || document.activeElement && document.activeElement !== document.body) return;
-    if (field instanceof HTMLButtonElement) focusQuietly(field);
-    else field.focus();
-  };
-  requestAnimationFrame(place);
-  addEventListener('focus', place, { once: true, signal });
 }
 
 function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
   const { copy } = view;
   if (ai.disconnected) return disconnectedRow(view, ai, paused);
+  const row = element('div', '', 'ai-settings-row');
+  const glyph = providerIcon(ai.name, ai.destination.provider);
+  const disconnect = button(copy.disconnect, async () => {
+    if (!ai.browserSite) {
+      if (await confirmDisconnect(view, ai)) await view.reload();
+      return;
+    }
+    if (!view.report(await ownerCall({ action: 'revoke', target: ai.id }))) return;
+    const next = disconnectedRow(view, ai, paused);
+    row.replaceWith(next);
+    next.querySelector('button')?.focus({ preventScroll: true });
+    offerOwnerUndo(view, current => reconnectRow(current, ai, paused, next));
+  });
+  if (!ai.browserSite) {
+    return rowContent(row, glyph, textPair(ai.name, destinationLabel(view, ai.destination)), disconnect);
+  }
+
   const automatic = input('', 'checkbox');
   automatic.checked = ai.automatic;
-  // A switch that can't turn on is dimmed with a footnote that says why and what to do, as Apple dims a setting it can't
-  // apply; it never flips and snaps back (LOOPFIX 8).
-  const blocked = !ai.automatic && ai.browserSite ? ai.automaticBlocked : undefined;
-  automatic.disabled = Boolean(blocked) || !ai.browserSite && !ai.introduced && !ai.automatic;
+  const blocked = !ai.automatic ? ai.automaticBlocked : undefined;
+  automatic.disabled = Boolean(blocked);
+  const detail = textPair(ai.name, paused ? copy.paused : copy.automaticChoice);
   const why = element('p', blocked ? copy.automaticBlocked(blocked, ai.name, ai.browserSite) : '', 'secondary automatic-footnote');
   why.hidden = !blocked;
-  let disconnected = false;
-  const status = () => disconnected ? copy.disconnected : paused ? copy.paused : automatic.checked ? copy.automatic : copy.suggests;
-  const badge = element('span', status(), 'secondary');
-  badge.setAttribute('role', 'status');
-  const output = alert();
+  why.id = 'automatic-why-' + ai.id;
+  detail.append(why);
+  const exceptions = categoryDefaults(view, ai);
+  if (exceptions) detail.append(exceptions);
+  automatic.setAttribute('aria-describedby', why.id);
   automatic.addEventListener('change', async event => {
     if (!event.isTrusted) return;
-    automatic.disabled = true;
-    const result = await ownerCall({ action: 'automatic', id: ai.id, enabled: automatic.checked });
-    if (view.report(result, output)) badge.textContent = status();
-    else {
-      automatic.checked = !automatic.checked;
-      if (/^automatic_/u.test(result.state)) {
-        output.replaceChildren();
-        why.textContent = copy.automaticBlocked(result.state, ai.name, ai.browserSite);
-        why.hidden = false;
-        automatic.disabled = true;
-        return;
+    automatic.disabled = disconnect.disabled = true;
+    try {
+      const result = await ownerCall({ action: 'automatic', id: ai.id, enabled: automatic.checked });
+      if (!view.report(result)) {
+        automatic.checked = !automatic.checked;
+        if (/^automatic_/u.test(result.state)) {
+          why.textContent = copy.automaticBlocked(result.state, ai.name, ai.browserSite);
+          why.hidden = false;
+        }
       }
-    }
-    automatic.disabled = false;
+    } finally { automatic.disabled = !why.hidden; disconnect.disabled = false; }
   });
-  automatic.setAttribute('aria-describedby', why.id = 'automatic-why-' + ai.id);
-  const toggle = element('div', '', 'automatic-setting');
-  toggle.append(field(copy.automaticChoice, automatic), why);
-  toggle.hidden = !ai.browserSite;
-  const choice = actions();
-  let sheet: HTMLDialogElement | undefined;
-  // The open sheet shows the AI's state in place; the list follows when the sheet closes.
-  const show = (off: boolean) => {
-    disconnected = off;
-    toggle.hidden = off || !ai.browserSite;
-    badge.textContent = status();
-    choice.replaceChildren(off ? reconnect : disconnect);
-  };
-  // Destructive and quiet, as Apple draws Remove in a sheet: red text, never the black primary.
-  const disconnect = quietButton(copy.disconnect, async () => {
-    if (!await confirmDisconnect(view, ai)) return;
-    show(true);
-    // A coding tool leaves the list; it pairs again with a new code.
-    if (!ai.browserSite) sheet?.close();
-  });
-  disconnect.classList.add('destructive');
-  const reconnect = button(copy.reconnect, async () => {
-    if (view.report(await ownerCall({ action: 'reconnect', id: ai.id }), output)) show(false);
-  });
-  const open = button('', () => {
-    show(false);
-    sheet = dialog(view, ai.name, () => [description([[copy.where, destinationLabel(view, ai.destination)]]),
-      ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []),
-      // Its switch and Disconnect act at once, so the sheet closes with Done, never a Cancel that undoes nothing.
-      toggle, choice, output], view.language === 'de' ? 'Fertig' : 'Done');
-    sheet.addEventListener('close', () => {
-      if (!disconnected) return;
-      if (!ai.browserSite) { void view.reload(); return; }
-      // Back in the list, the row says Disconnected and the tell carries the Undo.
-      const row = disconnectedRow(view, ai, paused);
-      open.replaceWith(row);
-      row.querySelector('button')?.focus({ preventScroll: true });
-      disconnectedTell(view, ai, paused, row);
-    }, { once: true });
-  });
-  open.classList.add('ai-settings-row', 'navigation-row');
-  open.setAttribute('aria-haspopup', 'dialog');
-  // A navigation row (rule 9): how this AI gets your memories, then the chevron that opens its sheet.
-  const accessory = element('span', '', 'row-accessory');
-  accessory.append(badge, chevron());
-  return rowContent(open, providerIcon(ai.name, ai.destination.provider), textPair(ai.name), accessory);
+  return rowContent(row, glyph, detail, actions(switchField(copy.automaticChoice + ' · ' + ai.name, automatic, false), disconnect));
+}
+
+function categoryDefaults(view: OwnerView, ai: Agent) {
+  const de = view.language === 'de';
+  const choices = Object.entries(ai.categoryDefaults ?? {}) as [MemoryCategory, 'ask' | 'always'][];
+  if (!choices.length) return;
+  const list = element('div', '', 'stack');
+  const saved = disclosure(de ? 'Gespeicherte Kategorien' : 'Saved category choices', list);
+  for (const [kind, choice] of choices) {
+    const label = kindLabel(view, kind);
+    const reset = button(de ? 'Zurücksetzen' : 'Reset', async () => {
+      if (!view.report(await ownerCall({ action: 'sharing-default', agent: ai.id, kind, choice: null }))) return;
+      if (ai.categoryDefaults) delete ai.categoryDefaults[kind];
+      row.remove();
+      if (list.childElementCount) saved.querySelector('summary')?.focus();
+      else {
+        saved.closest('.ai-settings-row')?.querySelector('input')?.focus();
+        saved.remove();
+      }
+    });
+    reset.setAttribute('aria-label', de ? `${label} zurücksetzen` : `Reset ${label}`);
+    const status = choice === 'ask' ? (de ? 'Vorschläge' : 'Suggestions') : view.copy.automatic;
+    const row = rowContent(element('div'), null, textPair(label, status), reset);
+    list.append(row);
+  }
+  return saved;
 }
 
 async function pausedSites() {
@@ -397,11 +298,11 @@ export async function ais(view: OwnerView) {
   }
   await alwaysAdd(view);
   await tools(view);
-  await advanced(view, agents);
+  advanced(view, agents);
 }
 
 // A drill-down is a row with a chevron in its own group, as in System Settings, never a loose link.
-function navigationGroup(title: string, symbol: Parameters<typeof ownerIcon>[0], open: () => void) {
+function navigationGroup(title: string, symbol: Parameters<typeof ownerIcon>[0], open: () => void | Promise<void>) {
   const control = rowContent(button('', open), ownerIcon(symbol), textPair(title), chevron());
   control.setAttribute('aria-haspopup', 'dialog');
   const rows = element('div', '', 'group-rows');
@@ -501,27 +402,35 @@ function connectTool(view: OwnerView, tool: Tool) {
   });
 }
 
-async function advanced(view: OwnerView, agents: Grants['agents']) {
+function advanced(view: OwnerView, agents: Grants['agents']) {
   const { copy } = view;
-  const [list, kinds] = await Promise.all([ownerCall({ action: 'rules' }), ownerCall({ action: 'private-kinds' })]);
-  if (!view.report(list) || !view.report(kinds) || !view.stage.isConnected) return;
-  view.stage.append(navigationGroup(copy.advanced, 'settings', () => {
-    dialog(view, copy.advanced, () => [kindSettings(view, kinds.value as Kind[]), ruleSettings(view, list.value as Rule[], agents)]);
+  view.stage.append(navigationGroup(copy.advanced, 'settings', async () => {
+    const [list, kinds] = await Promise.all([ownerCall({ action: 'rules' }), ownerCall({ action: 'private-kinds' })]);
+    if (!view.report(list) || !view.report(kinds) || !view.stage.isConnected) return;
+    dialog(view, copy.advanced, () => [kindSettings(view, kinds.value as Kind[]), ruleSettings(view, list.value as Rule[], agents)], copy.close);
   }));
 }
 
 function kindSettings(view: OwnerView, kinds: Kind[]) {
-  const choices = (Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind => kind !== 'travel' && kind !== 'food') as Kind[];
-  const picked = new Set(kinds);
+  const choices = Object.keys(kindLabels).filter(kind => kind !== 'travel' && kind !== 'food') as Kind[];
   const output = alert();
-  const fields = choices.map(kind => {
+  const group = formGroup(view.copy.privateKinds, choices.map(kind => {
+    const label = kindLabel(view, kind);
     const control = input('', 'checkbox');
-    control.checked = picked.has(kind);
-    control.addEventListener('change', () => { if (control.checked) picked.add(kind); else picked.delete(kind); });
-    return field(kindLabel(view, kind), control, 'checkbox');
-  });
-  return section(view.copy.privateKinds, ...fields, actions(doneAction(view, view.copy.save, view.copy.saved,
-    () => ownerCall({ action: 'mark-private', kinds: [...picked] }), output, () => view.reload())), output);
+    control.checked = kinds.includes(kind);
+    control.addEventListener('change', async event => {
+      if (!event.isTrusted) return;
+      control.disabled = true;
+      try {
+        if (!view.report(await ownerCall({ action: 'set-private-kind', kind, enabled: control.checked }), output)) {
+          control.checked = !control.checked;
+        }
+      } finally { control.disabled = false; }
+    });
+    return [textPair(label), switchField(label, control, false)];
+  }));
+  group.append(output);
+  return group;
 }
 
 function ruleLabel(view: OwnerView, policy: Rule['policy']) {
@@ -555,20 +464,27 @@ function ruleSettings(view: OwnerView, rules: Rule[], agents: Grants['agents']) 
   operation.addEventListener('change', updateFields);
   updateFields();
   const output = alert();
-  const preview = button(copy.rulePreview, async () => {
+  const savedRules = element('div', '', 'stack');
+  for (const item of rules) savedRules.append(savedRule(item));
+  function savedRule(item: Rule) {
+    const remove = quietButton(copy.remove, async () => {
+      if (view.report(await ownerCall({ action: 'remove-rule', id: item.id }), output)) row.remove();
+    });
+    const row = actions(element('span', ruleLabel(view, item.policy)), remove);
+    return row;
+  }
+
+  const save = button(copy.save, async () => {
     const raw = operation.value === 'ai' ? `Only ${who.value} may see ${kind.value}`
       : operation.value === 'budget' ? `Keep ${topic.value} under €${limit.value}`
         : `Never share ${kind.value}${operation.value === 'hosted' ? ' with hosted models' : ''}`;
     const result = await ownerCall({ action: 'preview-rule', text: raw });
     if (!view.report(result, output)) return;
-    const { fingerprint, text, policy } = result.value as { text: string; fingerprint: string; policy: Rule['policy'] };
-    dialog(view, copy.ruleConfirm, shell => [element('p', ruleLabel(view, policy)), actions(doneAction(view, copy.save, copy.saved,
-      () => ownerCall({ action: 'save-rule', text, fingerprint }), undefined, () => {
-        shell.addEventListener('close', () => void view.reload(), { once: true });
-      }))]);
+    const { fingerprint, text } = result.value as { text: string; fingerprint: string };
+    if (!view.report(await ownerCall({ action: 'save-rule', text, fingerprint }), output)) return;
+    const list = await ownerCall({ action: 'rules' });
+    if (view.report(list, output)) savedRules.replaceChildren(...(list.value as Rule[]).map(savedRule));
+    output.textContent = copy.saved;
   }, true);
-  return section(copy.rules, ...rules.map(item => {
-    return actions(element('span', ruleLabel(view, item.policy)), doneAction(view, copy.remove, copy.reviewed,
-      () => ownerCall({ action: 'remove-rule', id: item.id }), output, () => view.reload()));
-  }), field(copy.rule, operation), ...Object.values(fields), actions(preview), output);
+  return section(copy.rules, savedRules, field(copy.rule, operation), ...Object.values(fields), actions(save), output);
 }

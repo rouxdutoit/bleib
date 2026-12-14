@@ -43,9 +43,6 @@ export async function checkChatGptScope(dist) {
   let browser;
   try {
     await cp(dist, path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     browser = await brandedChrome();
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
@@ -154,9 +151,7 @@ export async function checkChatGptScope(dist) {
     await rows.first().waitFor();
     let movable = 0;
     for (let index = 0; index < await rows.count(); index++) {
-      await rows.nth(index).click();
-      const sheet = owner.getByRole('dialog', { name: 'ChatGPT' });
-      const toggle = sheet.getByRole('switch', { name: 'Always add everyday details' });
+      const toggle = rows.nth(index).getByRole('switch', { name: 'Always add everyday details · ChatGPT' });
       await toggle.waitFor();
       const before = await toggle.isChecked();
       if (!await toggle.isDisabled()) {
@@ -166,8 +161,7 @@ export async function checkChatGptScope(dist) {
         await waitFor(async () => await toggle.isChecked() === before && !await toggle.isDisabled(), 'the account switch did not move back');
         movable++;
       }
-      await sheet.getByRole('button', { name: 'Done', exact: true }).click();
-      await sheet.waitFor({ state: 'detached' });
+      assert.equal(await owner.getByRole('dialog').count(), 0);
     }
     assert.ok(movable >= 1, 'no ChatGPT account could change automatic adding');
 

@@ -4,25 +4,9 @@ import { addKeyLabel } from './lock-keys';
 
 // Every tip bleib shows, in priority order per surface. Events are counted locally.
 export const tipRules: TipRule[] = [
-  // Library: the person's own memories. Chat access comes first: without it bleib does nothing in the AIs.
-  { id: 'chat-access', surface: 'library', cooldown: 0 },
-  // The background decides when protection is due (decision 12), so this rule only adds the one-at-a-time lock.
-  { id: 'protect', surface: 'library', maxDisplays: Infinity, cooldown: 0, reminder: true },
-  { id: 'answers', surface: 'library' },
-  { id: 'try-chat', surface: 'library' },
-  { id: 'shortcut', surface: 'library', after: { 'manual-add': 3 }, invalidatedBy: ['shortcut-used'] },
-  // A developer: three drafts in the AIs that look like code. Connecting an app retires it.
-  { id: 'connect-app', surface: 'library', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
-  { id: 'first-visit-review', surface: 'review', after: { 'visit-review': 1 } },
-  { id: 'first-visit-activity', surface: 'activity', after: { 'visit-activity': 1 } },
-  { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0, reminder: true },
-  // Until an AI is allowed, the popup teaches Use bleib with an AI with a tip; the row keeps its place.
-  { id: 'popup-chat-access', surface: 'popup', maxDisplays: 3 },
-  { id: 'connect-app', surface: 'popup', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   // Chat: taught the first time each moment happens there, at bleib's own control. Protection is paced by the
   // background (decision 12: at most one automatic offer a day), so it outranks the moment it rides on. Using one kind
   // of ask retires only that ask's tip (`add-ask-used`, `warning-used`, …), as TipKit invalidates one tip per action.
-  { id: 'protect', surface: 'chat', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'first-warning', surface: 'chat', after: { 'draft-warning': 1 }, invalidatedBy: ['draft-replaced', 'warning-used'], cooldown: 0 },
   // The first ask's tip goes on first use of the ask: Add, a pill's × or Escape.
   { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },
@@ -49,9 +33,8 @@ export function recordImported(name: string) {
 export const chatTipIds = [...new Set(tipRules.filter(rule => rule.surface === 'chat').map(rule => rule.id))];
 
 // A first session would otherwise carry a tip on almost every moment. TipKit caps how often tips
-// show, so one chat session presents at most one teaching tip. The first ask's tip, the secret warning's tip and
-// protection (paced by the background, decision 12) are exempt: they explain something before it matters.
-const sessionExempt = new Set(['first-card', 'first-warning', 'protect']);
+// show, so one chat session presents at most one teaching tip. The first ask and secret warning are exempt.
+const sessionExempt = new Set(['first-card', 'first-warning']);
 export const countsTowardSessionCap = (id: string) => chatTipIds.includes(id) && !sessionExempt.has(id);
 
 // Parameters that hold back every capped chat tip once one has shown in this chat session.
@@ -67,37 +50,12 @@ export function onlyTips(...ids: string[]) {
 type Language = 'en' | 'de';
 type Actions = Partial<Record<string, () => void | Promise<void>>>;
 
-export function tipContents(language: Language, actions: Actions = {}, options: { passphrase?: boolean; shortcut?: string; fillShortcut?: string } = {}) {
+export function tipContents(language: Language, actions: Actions = {}, options: { fillShortcut?: string } = {}) {
   const de = language === 'de';
   const t = (en: string, german: string) => de ? german : en;
   const close = t('Close tip', 'Tipp schließen');
   const action = (id: string, label: string) => actions[id] ? { label, run: actions[id]! } : undefined;
   const contents: Record<string, Omit<TipContent, 'close'>> = {
-    'chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
-      message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
-      action: action('chat-access', t('Choose AIs', 'KIs auswählen')) },
-    // The popup's row Use bleib with an AI is the way in, so this tip points at it and carries no button of its own: one
-    // action is never offered twice.
-    'popup-chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
-      message: t('Choose Use bleib with an AI to pick the AIs where bleib can check your drafts.',
-        'Wähl „bleib mit einer KI nutzen“, um die KIs festzulegen, in denen bleib deine Entwürfe prüfen darf.') },
-    protect: { title: t('Protect your bleib', 'Dein bleib schützen'),
-      message: options.passphrase
-        ? t('The recovery kit gets you back in if you forget your passphrase.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deine Passphrase vergisst.')
-        : t('The recovery kit gets you back in if you lose your passkey.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deinen Passkey verlierst.'),
-      action: action('protect', t('Set Up Protection', 'Schutz einrichten')) },
-    answers: { title: t('How do you like answers?', 'Wie magst du Antworten?'),
-      message: t('Tell bleib once, and every AI gets it right.', 'Sag es bleib einmal, und jede KI macht es richtig.'),
-      action: action('answers', t('Choose', 'Auswählen')) },
-    'try-chat': { title: t('Try it in a chat', 'Probier es im Chat'),
-      message: t('Ask an AI about something you saved.', 'Frag eine KI nach etwas, das du gespeichert hast.'),
-      action: action('try-chat', t('Choose an AI', 'KI auswählen')) },
-    shortcut: { title: t('Add faster', 'Schneller hinzufügen'),
-      message: t(`Press ${options.shortcut ?? 'Ctrl+N'} for a new memory.`, `Drück ${options.shortcut ?? 'Strg+N'} für eine neue Erinnerung.`) },
-    'first-visit-review': { title: t('Keep what’s right', 'Behalte, was stimmt'),
-      message: t('Anything bleib wasn’t sure about waits here for you.', 'Alles, bei dem bleib unsicher war, wartet hier auf dich.') },
-    'first-visit-activity': { title: t('Every share has a receipt', 'Jede Weitergabe hat einen Beleg'),
-      message: t('See what each AI got, and when.', 'Sieh, was jede KI bekommen hat und wann.') },
     'first-card': { title: t('Add it to your message', 'Füg es deiner Nachricht hinzu'),
       // The site can read its own composer, so a tip never says nothing leaves before Send.
       message: t('Remove any detail you don’t want. Once it’s in the box, the site can read it, even before you press Send.',
@@ -122,10 +80,6 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     'use-from-bleib': { title: addFromBleib(language),
       message: t(`Choose what this AI should know. Or press ${options.fillShortcut ?? addKeyLabel(language)}.`,
         `Wähl, was diese KI wissen soll. Oder drück ${options.fillShortcut ?? addKeyLabel(language)}.`) },
-    'connect-app': { title: t('Use bleib in your coding tools', 'Nutze bleib in deinen Coding-Tools'),
-      message: t('Connect Claude Code, Cursor or Codex, and they follow your rules too.',
-        'Verbinde Claude Code, Cursor oder Codex, dann halten auch sie sich an deine Regeln.'),
-      action: action('connect-app', t('Connect an App', 'App verbinden')) },
     ...Object.fromEntries(sites.map(site => {
       const name = providers[site].name;
       return [importTip(site), { title: t(`Bring what ${name} knows`, `Hol, was ${name} weiß`),
@@ -144,8 +98,4 @@ export function addFromBleib(language: Language) {
 
 export function protectionTitle(language: Language) {
   return language === 'de' ? 'Dein bleib schützen' : 'Protect your bleib';
-}
-
-export function shortcutLabel() {
-  return /Mac|iPhone|iPad/u.test(navigator.platform) ? '⌘N' : 'Ctrl+N';
 }

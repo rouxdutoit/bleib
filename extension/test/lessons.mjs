@@ -53,8 +53,8 @@ test('L1: the readable export lists every memory under its category with the pri
   assert.ok(german.includes('_Importiert aus ChatGPT · Hinzugefügt 2026-11-20_'));
 });
 
-test('L1: the JSON export keeps every field, says it is unencrypted, and the files are Blobs for the UI to save', async () => {
-  const { readableFiles, readableJson } = await bundle('readable-export');
+test('L1: the JSON export keeps every field and says it is unencrypted', async () => {
+  const { readableJson } = await bundle('readable-export');
   const json = JSON.parse(readableJson(memories, exportedAt));
   assert.equal(json.format, 'bleib-readable-export');
   assert.equal(json.encrypted, false);
@@ -63,12 +63,7 @@ test('L1: the JSON export keeps every field, says it is unencrypted, and the fil
     ['I’m vegetarian.', 'food', false, 'import'], ['I have asthma.\nMild, since childhood.', 'health', true, 'user'],
     ['I prefer an aisle seat.', 'travel', false, 'chat'],
   ]);
-  const files = readableFiles(memories, ['markdown', 'json'], 'en', exportedAt);
-  assert.deepEqual(files.map(file => [file.name, file.type, file.blob instanceof Blob]), [
-    ['bleib-2026-11-27.md', 'text/markdown', true], ['bleib-2026-11-27.json', 'application/json', true],
-  ]);
-  assert.match(await files[0].blob.text(), /### Food/u);
-  assert.equal(JSON.parse(await files[1].blob.text()).memories.length, 3);
+
 });
 
 test('X09: the readable export carries every receipt with its AI, account, date, sent state, purpose and what was shared', async () => {
@@ -106,13 +101,29 @@ test('L1: the readable export asks the owner proof runner every time and passes 
   const refused = await requestReadableExport(async message => { asked.push(message); return { state: 'proof_failed' }; }, 'en');
   assert.deepEqual(refused, { state: 'proof_failed' });
   assert.deepEqual(asked, [{ action: 'owner-file', file: 'export-readable', language: 'en' }]);
-  const done = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify(memories) } }), 'de', ['json']);
+  const done = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify(memories) } }), 'de', 'json');
   assert.equal(done.state, 'owner_ok');
-  assert.deepEqual(done.files.map(file => file.name), ['bleib-' + new Date().toISOString().slice(0, 10) + '.json']);
+  assert.match(done.file.name, /^bleib-\d{4}-\d{2}-\d{2}\.json$/u);
+  assert.equal(JSON.parse(await done.file.blob.text()).memories.length, 3);
   assert.deepEqual(await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: '{' } }), 'en'), { state: 'request_failed' });
   const both = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify({ memories, receipts }) } }), 'en');
-  assert.match(await both.files[0].blob.text(), /## Receipts\n\n### ChatGPT/u);
-  assert.equal(JSON.parse(await both.files[1].blob.text()).receipts.length, 3);
+  assert.match(both.file.name, /^bleib-\d{4}-\d{2}-\d{2}\.zip$/u);
+  assert.equal(both.file.blob.type, 'application/zip');
+  const bytes = Buffer.from(await both.file.blob.arrayBuffer());
+  const files = new Map();
+  let offset = 0;
+  while (bytes.readUInt32LE(offset) === 0x04034b50) {
+    const size = bytes.readUInt32LE(offset + 18);
+    const nameSize = bytes.readUInt16LE(offset + 26);
+    const name = bytes.toString('utf8', offset + 30, offset + 30 + nameSize);
+    const start = offset + 30 + nameSize + bytes.readUInt16LE(offset + 28);
+    files.set(name, bytes.toString('utf8', start, start + size));
+    offset = start + size;
+  }
+  const base = both.file.name.slice(0, -4);
+  assert.deepEqual([...files.keys()], [base + '.md', base + '.json']);
+  assert.match(files.get(base + '.md'), /## Receipts\n\n### ChatGPT/u);
+  assert.equal(JSON.parse(files.get(base + '.json')).receipts.length, 3);
 });
 
 function memoryArea(initial = {}) {
@@ -260,7 +271,7 @@ test('L3: a disconnected account is checked by its own tab and remembered for th
     return { data, get: async key => Object.fromEntries(keys(key).filter(name => name in data).map(name => [name, data[name]])),
       set: async values => { Object.assign(data, values); }, remove: async key => { for (const name of keys(key)) delete data[name]; } };
   };
-  const local = area({ providerTextConsentV1: true });
+  const local = area({});
   const session = area();
   const sent = [];
   const previous = globalThis.chrome;
@@ -315,7 +326,7 @@ test('P2-16: after an update the new version goes into open tabs of allowed and 
   globalThis.indexedDB = memoryIndexedDB();
   t.after(() => { globalThis.indexedDB = previousDB; });
   const { injectAfterUpdate } = await bundle('provider-consent');
-  const local = { providerTextConsentV1: true, 'muted:claude': true };
+  const local = { 'muted:claude': true };
   const injected = [];
   const tabs = [
     { id: 1, url: 'https://chatgpt.com/c/1' }, { id: 2, url: 'https://chatgpt.com/', incognito: true },
@@ -337,10 +348,9 @@ test('P2-16: after an update the new version goes into open tabs of allowed and 
   assert.deepEqual(injected, [[1, 'content.js'], [6, 'content.js'], [4, 'content.js']],
     'one failed tab does not stop the rest; incognito, discarded and not-allowed AIs are left alone');
   injected.length = 0;
-  delete local.providerTextConsentV1;
-  globalThis.indexedDB = memoryIndexedDB(); // the worker's copy, now saying chat access is off
+  globalThis.chrome.permissions.contains = async () => false;
   await injectAfterUpdate();
-  assert.deepEqual(injected, [], 'nothing goes in with chat access off');
+  assert.deepEqual(injected, [], 'browser revocation blocks injection');
 });
 
 test('L3: the page reporter sends one message when recognition settles, and ignores a composer that only blinks', async () => {
@@ -372,11 +382,11 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   const now = Date.UTC(2026, 10, 27);
   const healthy = {
     access: { chatgpt: 'allowed', claude: 'allowed', gemini: 'consent_required' }, recognition: { chatgpt: { recognised: true } },
-    kitSaved: true, protectionOfferedAt: now - 2 * 86_400_000, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
+    kitSaved: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
   };
   const rows = setupRows(healthy);
   assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
-    ['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'ok', 'allow-ai'], ['page-recognised', 'ok', 'report-page'],
+    ['page-recognised', 'ok', 'report-page'],
     ['recovery-kit', 'ok', 'save-recovery-kit'], ['backup-recent', 'ok', 'back-up-now'], ['lock-timer', 'ok', 'lock-settings'],
   ]);
   // The Locking row carries the person's choice, so its title follows it; Never warns while it is on.
@@ -388,30 +398,26 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
     recognition: { chatgpt: { recognised: false }, gemini: { recognised: false } }, kitSaved: false,
     backupAt: now - 8 * 86_400_000, lock: { after: '10', withDevice: false } });
   assert.deepEqual(troubled.filter(row => row.state === 'warn').map(row => [row.id, row.fix, row.sites]), [
-    ['ai:claude', 'resume-ai', undefined], ['page-recognised', 'report-page', ['chatgpt']],
+    ['page-recognised', 'report-page', ['chatgpt']],
     ['recovery-kit', 'save-recovery-kit', undefined], ['backup-recent', 'back-up-now', undefined], ['lock-timer', 'lock-settings', undefined],
   ]);
   const unchosen = setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } });
-  assert.deepEqual(unchosen.slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  assert.equal(unchosen.some(row => row.id === 'ai-access'), false);
   assert.equal(unchosen.some(row => row.id === 'page-recognised'), false, 'pages are checked only once an AI is allowed');
   assert.equal(setupRows({ ...healthy, backupAt: undefined }).find(row => row.id === 'backup-recent').state, 'warn');
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
   for (const row of troubled) assert.ok(row.fix === 'report-page' || setupFixSection[row.fix], row.fix);
-  // Design loop 4 P2-9: a brand-new bleib has nothing to fix. Its kit and first backup are suggestions until Protect is
-  // offered; a backup that went stale, a paused folder or Never stay real warnings.
-  const dayOne = setupRows({ ...healthy, kitSaved: false, backupAt: undefined, protectionOfferedAt: undefined });
-  assert.deepEqual(dayOne.filter(row => row.state !== 'ok').map(row => [row.id, row.state]),
-    [['recovery-kit', 'suggest'], ['backup-recent', 'suggest']]);
-  // Loop 5 journey P2-2: on the day Protect was offered they are still suggestions; the day after, real warnings.
-  assert.deepEqual(setupRows({ ...healthy, kitSaved: false, backupAt: undefined, protectionOfferedAt: now - 3_600_000 })
-    .filter(row => row.state !== 'ok').map(row => row.state), ['suggest', 'suggest']);
-  assert.equal(setupRows({ ...healthy, protectionOfferedAt: undefined, backupAt: now - 8 * 86_400_000 }).find(row => row.id === 'backup-recent').state, 'warn');
-  assert.equal(setupRows({ ...healthy, protectionOfferedAt: undefined, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent').state, 'warn');
-  assert.equal(setupRows({ ...healthy, kitSaved: false }).find(row => row.id === 'recovery-kit').state, 'warn', 'after Protect was offered');
+  const missing = { ...healthy, kitSaved: false, backupAt: undefined };
+  assert.deepEqual(setupRows(missing).filter(row => row.state === 'warn').map(row => row.id), ['recovery-kit', 'backup-recent']);
+  for (const backupAt of [undefined, now - 8 * 86_400_000]) {
+    const withSync = setupRows({ ...missing, syncEnabled: true, backupAt, folder: { issue: 'permission' } });
+    assert.equal(withSync.some(row => row.id === 'backup-recent'), false);
+    assert.deepEqual(withSync.filter(row => row.state === 'warn').map(row => row.id), ['recovery-kit']);
+  }
   // Journey loop 4 P0-1: a disconnected AI is never "Allowed"; its row is the Reconnect.
   const away = setupRows({ ...healthy, disconnected: ['claude'] });
-  assert.deepEqual(away.slice(0, 2).map(row => [row.id, row.state, row.fix]), [['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'warn', 'reconnect-ai']]);
+  assert.deepEqual(away.slice(0, 1).map(row => [row.id, row.state, row.fix]), [['ai:claude', 'warn', 'reconnect-ai']]);
   assert.equal(setupFixSection['reconnect-ai'], 'settings/ais');
 });
 
@@ -420,12 +426,12 @@ test('L7: a fix from the popup opens its place in the owner window and refuses u
   const opened = [];
   const open = async section => { opened.push(section); return { state: 'opened' }; };
   assert.deepEqual(await runSetupFix('back-up-now', open), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('resume-ai', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('allow-ai', open), { state: 'invalid' });
   assert.deepEqual(await runSetupFix('reconnect-ai', open), { state: 'opened' });
   // Journey loop 4 P2-17: the page report is copied in Setup Check, never a GitHub page.
   assert.deepEqual(await runSetupFix('report-page', open), { state: 'opened' });
   assert.deepEqual(await runSetupFix('https://example.org', open), { state: 'invalid' });
-  assert.deepEqual(opened, ['protect', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
+  assert.deepEqual(opened, ['settings/backup', 'settings/ais', 'settings/setupCheck']);
 });
 
 test('P2-17, loop 5: a page report names the AI host, the step, the check, bleib, the browser and the system, and nothing from the page or the person', async () => {
@@ -457,56 +463,23 @@ test('loop 5: a Cloudflare, Turnstile or Google check page is a challenge, never
   assert.equal(challengePage(page('ChatGPT')), false);
 });
 
-test('L10: an update queues each new default once, a fresh install queues nothing, and dismissing retires it', async () => {
-  const news = await bundle('whats-new');
-  const registry = [
-    { id: 'old', version: '0.9.3', kind: 'new', text: { en: 'New: old.', de: 'Neu: alt.' } },
-    { id: 'tab', version: '0.9.5', kind: 'new', text: { en: 'New: Tab.', de: 'Neu: Tab.' }, settings: 'settings' },
-    { id: 'default', version: '0.10.0', kind: 'default-changed', text: { en: 'Changed.', de: 'Geändert.' } },
-    { id: 'future', version: '0.11.0', kind: 'new', text: { en: 'Later.', de: 'Später.' } },
-  ];
-  assert.equal(news.compareVersions('0.10.0', '0.9.5'), 1);
-  assert.equal(news.compareVersions('0.9.5', '0.9.5.0'), 0);
-  const empty = { queue: [], seen: [] };
-  const fresh = news.afterInstall(empty, 'install', undefined, '0.10.0', registry);
-  assert.deepEqual(fresh, { queue: [], seen: ['old', 'tab', 'default'] });
-  assert.equal(news.nextTell(fresh, registry), undefined);
-  let state = news.afterInstall(empty, 'update', '0.9.4', '0.10.0', registry);
-  assert.deepEqual(state.queue, ['tab', 'default']);
-  assert.equal(news.afterInstall(state, 'update', '0.9.4', '0.10.0', registry).queue.length, 2, 'queued once');
-  assert.equal(news.nextTell(state, registry).id, 'tab');
-  state = news.dismissTell(state, 'tab');
-  assert.equal(news.nextTell(state, registry).id, 'default');
-  state = news.afterInstall(news.dismissTell(state, 'default'), 'update', '0.9.4', '0.11.0', registry);
-  assert.deepEqual(state, { queue: ['future'], seen: ['tab', 'default'] }, 'a seen tell never returns');
-  assert.deepEqual(news.afterInstall(empty, 'chrome_update', '0.9.4', '0.10.0', registry), empty);
-  assert.deepEqual(news.whatsNewList('0.10.0', registry).map(entry => entry.id), ['default', 'tab', 'old']);
-  assert.deepEqual(news.readWhatsNew({ queue: ['tab', 'evil', 'tab'], seen: 'x' }, registry), { queue: ['tab'], seen: [] });
-});
-
 test('L10: the shipped registry names a version and both languages, and a setting is a link, never directions', async () => {
-  const { whatsNew, whatsNewReply, recordInstall, compareVersions } = await bundle('whats-new');
+  const { whatsNew, whatsNewList, compareVersions } = await bundle('whats-new');
   const { placeRoute } = await bundle('bleib-places');
   for (const entry of whatsNew) {
     assert.match(entry.version, /^\d+\.\d+\.\d+$/u);
-    assert.match(entry.text.en, entry.kind === 'new' ? /^New: .+\.$/u : /^Changed: .+\.$/u);
-    assert.match(entry.text.de, entry.kind === 'new' ? /^Neu: .+\.$/u : /^Geändert: .+\.$/u);
+    const [en, de] = { new: ['New', 'Neu'], fixed: ['Fixed', 'Behoben'], 'default-changed': ['Changed', 'Geändert'] }[entry.kind];
+    assert.match(entry.text.en, new RegExp(`^${en}: .+\\.$`, 'u'));
+    assert.match(entry.text.de, new RegExp(`^${de}: .+\\.$`, 'u'));
     assert.doesNotMatch(entry.text.en + entry.text.de, /Change in Settings|Einstellungen/u, entry.id);
-    if (entry.settings) assert.equal(placeRoute(entry.settings.split('/')[1]), entry.settings, entry.id);
+    if (entry.settings) assert.equal(placeRoute(entry.settings.split('/')[1]),
+      entry.settings === 'settings/defaults' ? 'settings/ais' : entry.settings, entry.id);
   }
-  const ids = whatsNew.map(entry => entry.id);
-  const area = memoryArea();
-  await recordInstall('update', '0.9.4', '0.9.5', area);
-  const tell = await whatsNewReply({ action: 'whats-new' }, '0.9.5', area);
-  assert.equal(tell.value.id, ids[0]);
-  assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'nope' }, '0.9.5', area), { state: 'invalid' });
-  for (const id of ids) assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id }, '0.9.5', area), { state: 'updated' });
-  assert.deepEqual(await whatsNewReply({ action: 'whats-new' }, '0.9.5', area), { state: 'quiet' });
-  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id),
+  assert.deepEqual(whatsNewList('0.9.5').map(entry => entry.id),
     whatsNew.filter(entry => entry.version === '0.9.5').map(entry => entry.id));
   // Loop 2 P2-10: every version Settings names has its lines, newest first.
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  const listed = (await whatsNewReply({ action: 'whats-new-list' }, version, area)).value;
+  const listed = whatsNewList(version);
   assert.ok(listed.some(entry => entry.version === '0.9.8'), 'What’s New has no 0.9.8 lines');
   assert.ok(listed.some(entry => entry.version === '0.9.9'), 'What’s New has no 0.9.9 lines');
   assert.deepEqual(listed.map(entry => entry.id), [...whatsNew].filter(entry => compareVersions(entry.version, version) <= 0)

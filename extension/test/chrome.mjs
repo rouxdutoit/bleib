@@ -1,3 +1,4 @@
+import { virtualManager } from './passkey-site.mjs';
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { componentBounds } from './component-bounds.mjs';
@@ -8,7 +9,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
-import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
+import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkAlwaysAddScope, checkStableAutomatic } from './chrome-fin4.mjs';
@@ -428,7 +429,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
   try {
     const version = await browser.protocol.send('Browser.getVersion');
     assert.match(version.product, /^Chrome\//u);
-    await instrumentPasskeysAndFolder(browser.context);
+    await instrumentFolder(browser.context);
     await developerMode(browser.context);
     const id = await browser.install(resolve(dir, 'dist/chrome'));
     const base = 'chrome-extension://' + id;
@@ -459,13 +460,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       ? 'Richte bleib ein, damit dein KI-Gedächtnis auf diesem Gerät bleibt.' : 'Set up bleib to keep your AI memory on this device.');
     await opened.read('window.close()');
     await owner.bringToFront();
-    const cdp = await browser.context.newCDPSession(owner);
-    await cdp.send('WebAuthn.enable');
-    // Light runs create with PRF evaluated during create (one prompt); dark runs keep the hmac-secret fallback (two).
     const prfAtCreate = color === 'light';
-    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
-      transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-      ...prfAtCreate ? { hasPrf: true } : { hasHmacSecret: true }, automaticPresenceSimulation: true } });
+    const manager = await virtualManager(browser.context, { prfAtCreate });
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
     await setupMenu(owner, prefix, i === 1);
@@ -474,15 +470,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
     await skipFirstImport(owner);
-    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1, prfAtCreate);
+    await checkPasskeyMetrics(manager, i === 1, prfAtCreate);
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(health.value.kitSaved, false);
     assert.equal(health.value.backupAt, undefined);
-    const scope = await owner.evaluate(async () => ({
-      origins: (await chrome.permissions.getAll()).origins ?? [],
-      scripts: await chrome.scripting.getRegisteredContentScripts(),
-    }));
-    assert.deepEqual(scope, { origins: ['https://bleib.dev/*'], scripts: [] });
+    await checkFreshGrants(owner);
     await checkStoredPasskey(browser, output, prefix);
     await owner.bringToFront();
     await ownerPictures(owner, prefix, 'setup-complete');
@@ -490,16 +482,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const skip = owner.getByRole('button', { name: i ? 'Nicht jetzt' : 'Not Now', exact: true });
     await skip.waitFor();
     await ownerPictures(owner, prefix, 'ready');
-    await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
-    // The browser-owned site prompt has no driver on a headless display. Stand in for
-    // a person who declines it once, which exercises the "Allow chat access" fallback.
-    await owner.evaluate(() => {
-      const request = chrome.permissions.request;
-      chrome.permissions.request = async () => { chrome.permissions.request = request; return false; };
-    });
-    await owner.getByRole('button', { name: i ? 'Weiter' : 'Continue', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow Chat Access', exact: true }).waitFor();
-    await ownerPictures(owner, prefix, 'site-permission');
+    await owner.getByRole('dialog').getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
     await skip.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     await ownerPictures(owner, prefix, 'owner');
@@ -508,12 +491,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await settingsPanes(owner, locale, prefix);
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
-    const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to Read Drafts', exact: true }).first();
-    await consent.or(panel.getByRole('searchbox')).waitFor();
-    if (await consent.isVisible()) {
-      await consent.click();
-      await panel.getByRole('searchbox').waitFor();
-    }
+    await panel.getByRole('searchbox').waitFor();
     await panel.close();
     await owner.bringToFront();
     const active = await nativePopup(browser, worker, base, prefix + '-popup-ready');
@@ -542,7 +520,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     // Unlock is a real assertion: the key wrapped with the output from create opens with the output from get.
-    assert.equal((await owner.evaluate(() => window.arOptions)).at(-1).operation, 'get');
+    assert.equal(manager.calls.at(-1).operation, 'get');
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
     // Per-site access lives only in Settings → Chat Access, one switch per AI (loop 1 P1-11); nothing is granted yet.
@@ -564,23 +542,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sitePanel.setViewportSize({ width: 344, height: 600 });
     const sites = sitePanel.getByRole('button', { name: i ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true });
     assert.equal(await sitePanel.locator('details, summary').count(), 0);
-    // The site-access subview replaces the main rows with Back in the header (Passwords menu bar), and Escape returns.
-    const back = sitePanel.getByRole('button', { name: i ? 'Zurück' : 'Back', exact: true });
-    await sites.press('Enter');
-    await back.waitFor();
-    assert.equal(await sites.isVisible(), false);
-    await sitePanel.keyboard.press('Escape');
-    await sites.waitFor();
-    assert.ok(await sites.evaluate(node => node === document.activeElement));
-    await sites.click();
-    await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
-    await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow Access', exact: true }).waitFor();
-    assert.equal(await sitePanel.locator('.popup-provider-rows [aria-pressed=true]').innerText(), 'ChatGPT');
-    await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).press('ArrowDown');
-    assert.equal(await sitePanel.locator('.popup-provider-rows :focus').innerText(), 'Claude');
+    await sitePanel.getByRole('searchbox').waitFor();
+    assert.equal(await sites.count(), 0);
     checkPopup(await sitePanel.evaluate(popupMetrics));
     assert.deepEqual(await sitePanel.locator('body').evaluate(componentBounds), []);
-    await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-site-permission.png') });
+    await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-main.png') });
     await sitePanel.close();
     await libraryRepairs(owner, locale, prefix);
     await checkChatSheet(owner, locale, state => ownerPictures(owner, prefix, state));
@@ -594,13 +560,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
 
 await checkPermissionUpgrade(resolve(dir, 'dist/chrome'), output, waitFor);
 await checkWebRPEvaluation(resolve(dir, 'dist/chrome'), output);
-await checkNativeSitePrompts(resolve(dir, 'dist/chrome'), output, waitFor, process.env.BLEIB_NATIVE_PERMISSION_DRIVER);
 if (process.env.BLEIB_CHROME_PERMISSIONS_ONLY === '1') process.exit(0);
 
 // Measured spacing and centring of every key row, toolbar, menu, button and pill, light and dark.
 execFileSync(process.execPath, ['test/chrome-geometry.mjs'], { cwd: dir, stdio: 'inherit',
   env: { ...process.env, BLEIB_SKIP_BUILD: '1', BLEIB_ARTIFACTS: resolve(output, 'geometry') } });
-execFileSync(process.execPath, ['test/import-tour.mjs'], { cwd: dir, stdio: 'inherit',
-  env: { ...process.env, BLEIB_PORT_BASE: process.env.BLEIB_PORT_BASE ?? '65400', BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });
-// The run's reveal survives a redraw or reload of the bleib window (real-site P0, 0.9.11).
-execFileSync(process.execPath, ['test/chrome-import-redraw.mjs'], { cwd: dir, stdio: 'inherit' });
+// Bring your memories, one AI at a time (IMPORT-CALM): the journey's import cases.
+execFileSync(process.execPath, ['test/chrome-journey.mjs', '--only=calmPicker,storyboard,storyboardDe,resultKinds,slow-chatgpt,' +
+  'slow-claude,slow-gemini,pausedReply,claudeArrival,manualAnswer'], { cwd: dir, stdio: 'inherit' });

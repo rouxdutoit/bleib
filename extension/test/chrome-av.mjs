@@ -10,7 +10,7 @@ export async function checkChatSheet(page, locale, photo) {
   const sheet = page.getByRole('dialog', { name: t('Tell bleib', 'Erzähl bleib'), exact: true });
   const draft = sheet.getByRole('textbox');
   const active = control => control.evaluate(node => node === document.activeElement);
-  const done = sheet.getByRole('button', { name: t('Done', 'Fertig'), exact: true });
+  const done = sheet.getByRole('button', { name: t('Close', 'Schließen'), exact: true });
   const send = sheet.getByRole('button', { name: t('Send', 'Senden'), exact: true });
   const note = t('I like jasmine tea.', 'Ich mag Kaffee.');
   const ownerCall = command => page.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
@@ -20,7 +20,7 @@ export async function checkChatSheet(page, locale, photo) {
   await add.press('Control+n');
   await draft.waitFor();
   assert.ok(await active(draft));
-  // Reading order: Done, then the composer's + menu, then the draft.
+  // Reading order: Close, then the composer's + menu, then the draft.
   const more = sheet.locator('.site-composer .menu-trigger');
   await draft.press('Shift+Tab');
   assert.ok(await active(more));
@@ -43,19 +43,15 @@ export async function checkChatSheet(page, locale, photo) {
   await draft.fill(note);
   assert.equal(await send.isEnabled(), true);
   await photo('av-chat-typing');
-  const confirmation = page.getByRole('alertdialog');
   await page.keyboard.press('Escape');
-  await confirmation.getByRole('button', { name: t('Keep Writing', 'Weiterschreiben') }).click();
-  assert.equal(await draft.inputValue(), note);
-  assert.ok(await active(draft));
-  await page.mouse.click(20, 20);
-  await confirmation.getByRole('button', { name: t('Discard', 'Verwerfen'), exact: true }).click();
   await sheet.waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
   assert.ok(await active(add));
   assert.equal(await has(note), false);
-
+  await page.reload();
   await add.click();
-  await draft.fill(note);
+  await page.waitForFunction(value => document.querySelector('.memory-composer textarea')?.value === value, note);
+  await photo('av-restored-draft');
   await send.click();
   const saved = sheet.locator('.chat-saved');
   await saved.waitFor();

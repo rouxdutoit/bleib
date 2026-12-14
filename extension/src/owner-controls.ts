@@ -14,8 +14,10 @@ export interface OwnerView {
   copy: OwnerCopy;
   language: Language;
   stage: HTMLElement;
-  reload(): Promise<void>;
+  reload(message?: string, ...extra: HTMLElement[]): Promise<void>;
+  reloadWithBanner(message: string): Promise<void>;
   locked(message?: string): Promise<void>;
+  clearStatus(): void;
   report(reply: Reply, output?: HTMLElement): boolean;
   banner(message: string, ...extra: HTMLElement[]): void;
 }

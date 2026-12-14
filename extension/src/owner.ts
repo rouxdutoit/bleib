@@ -1,13 +1,14 @@
+import '../../wallet/src/zod-jitless';
 import { languageKey as chatLanguageKey } from './copy';
 import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
-import { offerPasskey } from './passkey';
+import { canRegisterPasskey } from './passkey';
 import { offerNewPassphrase } from './owner-unlock-settings';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
 import { showRecovery } from './vault-recovery-view';
-import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
+import { setupActions, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
 import { actions, button, element, iconButton, setLines } from './ui/elements';
@@ -20,24 +21,25 @@ import { alert, field, progress } from './ui/forms';
 import { showAlert } from './ui/dialog';
 import { pageReport, reportCopy } from './page-report';
 import { review, startOverHere } from './owner-memories';
-import { memories, type LibraryOptions } from './owner-library';
-import { approvalWindow, approvals, reconnectWindow } from './owner-sharing';
+import { clearDesktopDraft } from './memory-composer';
+import { memories } from './owner-library';
+import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
 import { sidebarKeys, sidebarRow, sidebarSection } from './ui/sidebar';
 import { categoryHref, categoryItems, categoryKey, indexEntries, type Category } from './owner-categories';
+import { clearOwnerUndo, ownerUndoControl, ownerUndoShortcut } from './owner-undo';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerToolbar, successTell } from './ui/layout';
 import { importDialog } from './owner-import';
 import { providers, sites, type Site } from './providers';
-import { importAnswer, importDone, importPaused, importPicker } from './owner-import-tour';
+import { addAnswer } from './owner-import-tour';
 import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
 import { duration } from './ui/position';
-import { showWhatsNew } from './owner-whats-new';
 import { commandKey, isPageLockKey, lockTooltip, pageLockKey, type KeyEquivalent } from './lock-keys';
 import { desktopBuild } from './desktop-build';
 import { watchAccent } from './ui/appearance';
@@ -58,6 +60,7 @@ let categoryRows: ReturnType<typeof sidebarSection> | undefined;
 let categoryChoose: ((key: Category) => void) | undefined;
 const categoriesFolded = 'bleib-sidebar-categories-folded';
 let unlocked = false;
+let unlockFromChat: (() => void) | undefined;
 let revision = 0;
 let info: HTMLElement;
 let flash: HTMLElement;
@@ -85,6 +88,7 @@ document.addEventListener('keydown', event => {
 app.addEventListener('keydown', event => {
   if (unlocked && flash?.isConnected && !app.querySelector('dialog[open]') &&
       (current === 'your' || current === 'review') && undoFromKeyboard(event, flash)) return;
+  if (unlocked && !app.querySelector('dialog[open]')) ownerUndoShortcut(event);
   if (unlocked && !event.defaultPrevented && (event.metaKey || event.ctrlKey) && event.key === ',' &&
       !(event.target instanceof Element && event.target.closest('dialog'))) {
     event.preventDefault();
@@ -189,18 +193,6 @@ function focusSettingsRow(pane: SettingsPane) {
   app.querySelector<HTMLElement>(`[data-settings-link="${pane}"]`)?.focus();
 }
 
-// Opened from a chat's Add on a Private detail, the window is only that approval.
-function approveFor() {
-  const [page, target] = location.hash.slice(1).split('/');
-  return !desktop && page === 'approve' && /^[a-f0-9-]{36}$/u.test(target ?? '') ? target : undefined;
-}
-
-// Opened from Turn On in a chat whose AI was disconnected, the window is only that confirmation.
-function reconnectFor() {
-  const [page, target] = location.hash.slice(1).split('/');
-  return !desktop && page === 'reconnect' && sites.includes(target as Site) ? target as Site : undefined;
-}
-
 // Opened from Report a Page Change (a chat, the popup or Setup Check), the window is only the report.
 function reportFor() {
   const [page, list, step] = location.hash.slice(1).split('/');
@@ -284,6 +276,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus, unsupported = false) {
   const recover = (back: () => void) => showRecovery(view, panel, back, recovered);
   const controls = vaultUnlockControls({ language: view.language, report: view.report, unlocked: view.reload, recover,
     forgot: ways => forgotPassphrase(view, ways), compact: Boolean(site) }, panel, head, vault, Boolean(site));
+  unlockFromChat = controls.fromChat;
   // The toolbar popup's Open with Recovery Kit lands here, on the recovery panel (a file chooser would close the popup).
   if (location.hash === '#recover') {
     history.replaceState(history.state, '', '#your');
@@ -334,11 +327,21 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
   const copy = lang === 'de' ? deutsch : english;
   return {
     copy, language: lang, stage,
-    async reload() { if (revision === version) await render(); },
+    async reload(message, ...extra) {
+      if (revision !== version) return;
+      await render();
+      if (message && revision === version + 1 && unlocked) showBanner(message, ...extra);
+    },
+    async reloadWithBanner(message) {
+      if (revision !== version) return;
+      await render();
+      if (unlocked && revision === version + 1) showBanner(message);
+    },
     async locked(message) {
       await hideMemories();
       if (message) showBanner(message);
     },
+    clearStatus() { if (revision === version) info.replaceChildren(); },
     report(reply, output) {
       if (reply.state === 'owner_ok') return true;
       if (revision !== version || reply.state === 'cancelled') return false;
@@ -398,6 +401,7 @@ async function hideMemories(reply?: Reply) {
 }
 
 async function render() {
+  unlockFromChat = undefined;
   libraryShortcuts = undefined;
   lockShortcut = undefined;
   refreshAppAsk = undefined;
@@ -428,7 +432,7 @@ async function render() {
     : lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
-  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor() || reconnectFor() || reportFor()));
+  app.classList.toggle('unlock-window', Boolean(unlockFor() || reportFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
   // Report a Page Change works locked or not: it holds nothing from the vault (founder).
@@ -442,6 +446,8 @@ async function render() {
     return;
   }
   if (!unlocked) {
+    clearOwnerUndo();
+    clearDesktopDraft();
     if (vault?.phase === 'erasing') {
       app.classList.add('lock-screen');
       const retry = button(copy.eraseRetry, () => eraseAndStartOver(view), true);
@@ -452,48 +458,16 @@ async function render() {
       return;
     }
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
-    const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
-    if (revision !== version) return;
+    // The extension page's platform capability probe cannot see managers on the HTTPS page.
+    const passkeyOffered = settingUp && canRegisterPasskey;
     const unsupported = result?.state === 'wallet_format';
     const panel = settingUp
-      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered)
+      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered, () => eraseAndStartOver(view))
       : unlockCard(view, vault, unsupported);
     app.classList.toggle('lock-screen', !settingUp);
     app.replaceChildren(info, flash, panel);
     if (!settingUp) focusLockDefault(panel);
     if (result && result.state !== 'owner_ok' && !unsupported) view.report(result);
-    return;
-  }
-  const reconnecting = reconnectFor();
-  if (reconnecting) {
-    const panel = element('div', '', 'stack');
-    app.classList.add('lock-screen');
-    app.replaceChildren(info, flash, panel);
-    reconnectWindow(view, panel, reconnecting);
-    panel.replaceWith(...panel.childNodes);
-    return;
-  }
-  const approving = approveFor();
-  if (approving) {
-    const panel = element('div', '', 'stack');
-    app.classList.add('lock-screen');
-    app.replaceChildren(info, flash, panel);
-    await approvalWindow(view, panel, approving, vault);
-    panel.replaceWith(...panel.childNodes);
-    return;
-  }
-  // Right after creation, Setup Assistant's last page brings memories in before the wallet opens (founder decision 10).
-  if (!desktop && vault && sessionStorage.getItem(firstImportKey)) {
-    const panel = setupPanel();
-    app.classList.remove('owner-unlocked');
-    app.replaceChildren(info, flash, panel);
-    importPicker({ ...view, stage: panel }, panel, async opened => {
-      sessionStorage.removeItem(firstImportKey);
-      // When Start has opened an AI, the moment waits for the import's own closing line, where it is seen (journey loop 4
-      // P2-3); only a skipped import gets the welcome now.
-      if (!opened) sessionStorage.setItem(welcomeKey, '1');
-      await view.reload();
-    });
     return;
   }
   const lockWallet = async () => {
@@ -558,7 +532,7 @@ async function render() {
     refreshAppAsk = ask.refresh;
     void ask.refresh();
   }
-  toolbar.append(lock);
+  toolbar.append(ownerUndoControl(view), lock);
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
@@ -568,7 +542,6 @@ async function render() {
     sessionStorage.setItem(newPassphraseOffered, '1');
     offerNewPassphrase(view, vault);
   }
-  let welcomed: Promise<void> | undefined;
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
     if (route === 'protect' && vault) {
@@ -580,25 +553,19 @@ async function render() {
       sessionStorage.removeItem(welcomeKey);
       // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success.
       // It is the window's tell (the one success primitive), so it never sits over the empty state.
-      // The library's first tip waits for it, so one card shows at a time (TipKit).
-      if (!document.hidden) welcomed = showBanner(...successTell(vaultCopy(view.language).created));
+      if (!document.hidden) void showBanner(...successTell(vaultCopy(view.language).created));
     }
-    const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
-    if (exportSite) {
-      importDialog(view, exportSite, true);
+    const exportSite = /^(?:export|download)-(.+)$/u.exec(route)?.[1] as Site | undefined;
+    if (exportSite && sites.includes(exportSite)) {
+      importDialog(view, exportSite, true, route.startsWith('download-'));
       history.replaceState(null, '', 'owner.html');
     }
-    if (route === 'import-done') {
+    if (route === 'import-done') history.replaceState(null, '', '#bring');
+    const manual = route.startsWith('add-answer/') && sites.find(site => route === 'add-answer/' + site);
+    if (manual) {
       history.replaceState(null, '', 'owner.html');
-      void importDone(view);
+      addAnswer(view, manual);
     }
-    if (['import-reply', 'bring', 'next-ai', 'import-paused', 'import-run'].includes(route)) {
-      const leave = () => { history.replaceState(null, '', 'owner.html'); };
-      leave();
-      if (route === 'import-reply') void importAnswer(view, leave);
-      else if (route === 'import-paused') importPaused(view);
-      else importPicker(view, undefined, undefined, route === 'next-ai');
-    } else if (unlocked && !exportSite && route !== 'import-done') void importAnswer(view, () => {}, true);
   }
   // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
   // last, so Tab then Space never locks by surprise; the window toolbar still draws first. The
@@ -611,17 +578,7 @@ async function render() {
   }
   switch (current) {
     case 'your': {
-      let nudge: LibraryOptions['nudge'];
-      if (vault) {
-        if ((await ownerMessage({ action: 'consent-status' })).state === 'consent_required') {
-          nudge = { key: 'provider-access', text: vaultCopy(view.language).enable,
-            action: () => { void ownerMessage({ action: 'provider-settings' }); } };
-        } else if (vault.backupAt && Date.now() - vault.backupAt >= 30 * 86_400_000) {
-          nudge = { key: 'backup-' + vault.backupAt, text: view.language === 'de' ?
-            'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
-        }
-      }
-      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
+      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id),
         categories: {
           selected: category,
           show(items, key) {
@@ -633,7 +590,6 @@ async function render() {
           },
           listen(choose) { categoryChoose = choose; },
         },
-        protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined, tipsAfter: welcomed,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }
@@ -716,7 +672,6 @@ async function start() {
       card => live.say(cardSentence(card)));
     document.body.append(tells.region);
     window.addEventListener('pagehide', tells.clear);
-    if (unlocked) void showWhatsNew(language(), tells.show, route => { location.hash = '#' + route; });
     chrome.storage.onChanged.addListener((changes, area) => {
       const update = changes[ruleUpdatesKey]?.newValue as { names?: string[] } | undefined;
       if (area !== 'session' || !unlocked || !update?.names?.length) return;
@@ -733,6 +688,14 @@ async function start() {
       showVaultChange(false);
     });
     window.addEventListener('focus', () => showVaultChange(true));
+    // The worker has focused an existing tab for the chat. Only that tab starts its own unlock.
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const owner = (changes.unlockReturn?.newValue as { owner?: unknown } | undefined)?.owner;
+      if (area !== 'session' || typeof owner !== 'number') return;
+      void chrome.tabs.getCurrent().then(tab => {
+        if (tab?.id === owner && tab.active && !document.querySelector('dialog[open]')) unlockFromChat?.();
+      });
+    });
     // Unlocked elsewhere (the small window a chat's Unlock opens), this window's lock screen opens too, as the
     // keychain unlocks every app that waits on it.
     chrome.storage.onChanged.addListener((changes, area) => {

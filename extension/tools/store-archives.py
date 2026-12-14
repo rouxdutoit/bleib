@@ -39,7 +39,8 @@ ARCHIVES = (
     ('firefox', 'firefox-amo', '.xpi'),
 )
 TOUR_FILES = tuple(f'extension/test/{name}' for name in (
-    'import-tour.mjs', 'fixtures.mjs', 'ay-chat.mjs', 'chrome-dev2.mjs', 'chrome-session.mjs',
+    'chrome-journey.mjs', 'import-calm.mjs', 'composer-receipt-journey.mjs', 'keyed-input-journey.mjs', 'policy-keys.mjs',
+    'fixtures.mjs', 'chrome-session.mjs',
     'component-bounds.mjs', 'design-check.mjs', 'design-tokens.mjs', 'firefox.mjs', 'first-import.mjs',
     'geometry.mjs', 'import-paste.mjs', 'import-reveal.mjs', 'marionette.mjs', 'owner-design-check.mjs',
     'private-ask-helpers.mjs', 'setup-helpers.mjs', 'title-case.mjs', 'firefox-ap-fixture.js',
@@ -48,7 +49,7 @@ TOUR_FILES = tuple(f'extension/test/{name}' for name in (
 
 
 def browser_files(browser):
-    return FILES | ({'site-installation-marker.js'} if browser == 'firefox' else set())
+    return FILES | {'site-installation-marker.js'}
 
 
 def archive_path(label, suffix):
@@ -179,8 +180,9 @@ def check_promises(browser, archive, manifest):
             assert not NETWORK.search(code), f'{name} can reach the network or load remote code'
             assert code.count(b'fetch(') == code.count(b'fetch(chrome.runtime.getURL('), f'{name} fetches something outside the package'
     if chrome:
-        entries = manifest['permissions'] + manifest['optional_permissions'] + manifest['host_permissions'] + manifest['optional_host_permissions']
-        optional = set(manifest['optional_permissions'] + manifest['optional_host_permissions'])
+        optional_hosts = manifest.get('optional_host_permissions', [])
+        entries = manifest['permissions'] + manifest['optional_permissions'] + manifest['host_permissions'] + optional_hosts
+        optional = set(manifest['optional_permissions'] + optional_hosts)
         for document in JUSTIFIED:
             text = document.read_text()
             for entry in entries:
@@ -216,17 +218,19 @@ def check_archives():
                 description = messages['extensionDescription']['message']
                 assert 0 < len(description) <= 132
                 assert 'chrome' not in description.casefold(), locale
-            assert manifest['optional_host_permissions'] == [
-                'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*',
+            # 0.10.2: the three AI sites are granted at install (founder decisions 5 and 13); each can be paused in Settings.
+            assert 'optional_host_permissions' not in manifest
+            assert manifest['host_permissions'] == [
+                'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*',
             ]
-            assert manifest['host_permissions'] == ['https://bleib.dev/*']
             assert ('key' in manifest) == (label == 'chrome-pilot')
             if label == 'chrome-pilot':
                 public_key = Path('assets/chrome-pilot-key.txt').read_text().strip()
                 assert manifest['key'] == public_key
             if browser == 'chrome':
                 assert manifest['externally_connectable'] == {'matches': ['https://bleib.dev/*']}
-                assert 'content_scripts' not in manifest
+                assert manifest['content_scripts'] == [{'matches': ['https://bleib.dev/key/*'],
+                                                        'js': ['site-installation-marker.js'], 'run_at': 'document_start'}]
             if browser == 'firefox':
                 assert 'content_scripts' not in manifest
                 assert 'externally_connectable' not in manifest

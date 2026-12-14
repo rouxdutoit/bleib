@@ -403,20 +403,13 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
           await wait(() => page.evaluate(() => window.enterSubmissions.length === 1), key + ' Enter not submitted');
           assert.equal((await page.evaluate(() => window.enterSubmissions[0])).trusted, true);
           await page.waitForURL(new RegExp(routes[site] + '$', 'u'));
-          const saved = await wait(() => tools.read(measure, '.chat-tells > .chat-saved'), key + ' notification after Enter');
-          anchored(saved, key + ' notification after Enter');
-          assert.ok(saved.frame.top > firstFrame.top + 100, key + ': the fixture did not move its composer to the bottom');
           assert.equal(await editor.innerText(), '');
-          await shot('after-enter-saved');
           // The extension batches provider DOM/route observation for 200 ms. Wait for that transition, rather than
           // typing a second complete message into the same frame as the fixture's synchronous history update.
           await page.waitForTimeout(300);
-          // The existing keyboard route reaches and dismisses the resulting notification, with focus back in the editor.
-          await editor.press('Alt+Shift+ArrowDown');
-          await page.keyboard.press('Escape');
-          // An already-saved tell may offer only its fact-preview button; Escape closes that innermost hint first.
-          if (await tools.read(measure,'.chat-tells > .chat-saved')) await page.keyboard.press('Escape');
-          await wait(async () => !(await tools.read(measure, '.chat-tells > .chat-saved')), key + ' notification failed to dismiss');
+          // AI pages stay quiet after a Send: no routine Saved notification (founder decision 17, cfe11663).
+          assert.ok(!(await tools.read(measure, '.chat-tells > .chat-saved')), key + ': a routine Saved notification after Enter');
+          await shot('after-enter');
           await editor.pressSequentially('What should I cook tonight?');
           const next = await wait(() => tools.read(measure, '.chat-suggestion:not([data-refreshing])'), key + ' next ask').catch(async error => {
             console.log('Next ask failure', await page.evaluate(() => ({href:location.href,text:document.querySelector('[role=textbox]').innerText,events:window.enterSubmissions})),
@@ -425,6 +418,7 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             throw error;
           });
           anchored(next, key + ' bottom ask');
+          assert.ok(next.frame.top > firstFrame.top + 100, key + ': the fixture did not move its composer to the bottom');
           await waitForAdd(tools);
           await editor.press('Alt+Shift+ArrowDown');
           assert.match(await tools.read(`root=>root.activeElement?.className??''`), /share-confirm/u);
@@ -451,8 +445,8 @@ export async function checkComposerPlacement(dist = resolve(dir, 'dist/chrome'))
             await shot('bottom-private');
             results.push({ key, privateAsk });
           }
-          results.push({ key, initial, saved, next, added, receipt: storedReceipt, trustedEnter: true });
-          console.log(key + ': centred ask, trusted Enter → bottom notification, keyboard Add, receipt and Send cleanup passed');
+          results.push({ key, initial, next, added, receipt: storedReceipt, trustedEnter: true });
+          console.log(key + ': centred ask, trusted Enter → quiet bottom composer, keyboard Add, receipt and Send cleanup passed');
           await page.close();
         }
         for (const site of ['fast','help','delayed','compact'].includes(mode) ? [] : process.env.BLEIB_PLACEMENT_SMOKE ? ['chatgpt'] : Object.keys(sites)) {

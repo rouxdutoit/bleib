@@ -12,7 +12,7 @@ import { privateAskPage, privateAskPort, type ButtonBox, type FramePill, type Fr
 export type AskTarget = { tab: number; href: string; document: string; recipient?: string; documentId?: string; site: string };
 type Ask = {
   id: string; generation: string; target: AskTarget; ticket: string; draft: string; provider: string; pills: FramePill[]; state: 'ask' | 'sharing' | 'done';
-  save?: true; rtl: boolean; frameNonce?: string; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
+  save?: true; reconnect?: true; rtl: boolean; frameNonce?: string; frame?: chrome.runtime.Port; window?: { id?: number; tab?: number; port?: chrome.runtime.Port };
 };
 export type AskWords = { index: number; kind: string; slot?: string; text: string; private?: true }[];
 export type Check = { ok: boolean; steady?: boolean; clear?: boolean; drawn?: boolean; draft?: string };
@@ -21,6 +21,7 @@ type Deps = {
   // The wallet's words for a ticket this tab holds.
   words: (target: AskTarget, ticket: string, draft: string) => Promise<AskWords | undefined>;
   // The one way a Private detail is released in a chat: the 'private' choice, run in the worker's queue.
+  reconnect?: (target: AskTarget) => Promise<Reply>;
   release: (target: AskTarget, ticket: string, include: number[], draft: string) => Promise<Reply>;
   // A message to the chat's own content script, answered by it.
   tell: (target: AskTarget, action: string, fields?: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>;
@@ -40,7 +41,7 @@ export function privateAsks(deps: Deps) {
   const post = (port: chrome.runtime.Port | undefined, message: ToFrame) => { try { port?.postMessage(message); } catch { /* gone */ } };
   const current = (ask: Ask) => asks.get(ask.target.tab) === ask && deps.generation() === ask.generation;
   const tell = (ask: Ask, action: string, fields?: Record<string, unknown>) => deps.tell(ask.target, action, { ...fields, id: ask.id });
-  const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills, save: ask.save, rtl: ask.rtl });
+  const view = (ask: Ask) => ({ state: ask.state === 'done' ? 'done' as const : 'ask' as const, provider: ask.provider, pills: ask.pills, save: ask.save, reconnect: ask.reconnect, rtl: ask.rtl });
   const showAll = (ask: Ask) => {
     if (!current(ask)) return;
     for (const port of [ask.frame, ask.window?.port]) post(port, { type: 'view', view: view(ask) });
@@ -66,7 +67,7 @@ export function privateAsks(deps: Deps) {
     return mount(target, ticket, draft, provider, words, message.rtl === true, message.nonce);
   }
 
-  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, rtl: boolean, nonce: unknown, save?: true): Reply {
+  function mount(target: AskTarget, ticket: string, draft: string, provider: string, words: AskWords, rtl: boolean, nonce: unknown, purpose?: 'save' | 'reconnect'): Reply {
     const generation = deps.generation();
     if (!generation) return { state: 'stale' };
     close(target.tab);
@@ -75,7 +76,8 @@ export function privateAsks(deps: Deps) {
       : { index, kind, text, slot });
     const id = crypto.randomUUID();
     const frameNonce = !deps.firefox && validNonce(nonce) ? nonce : undefined;
-    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', frameNonce, save, rtl });
+    asks.set(target.tab, { id, generation, target, ticket, draft, provider, pills, state: 'ask', frameNonce, save: purpose === 'save' ? true : undefined,
+      reconnect: purpose === 'reconnect' ? true : undefined, rtl });
     return { state: 'ready', value: { id, ...(frameNonce && { url: page() }) } };
   }
 
@@ -111,12 +113,14 @@ export function privateAsks(deps: Deps) {
         return;
       }
       const include = ask.pills.map(item => item.index);
-      const outcome = ask.save ? { state: 'confirm_save' } : await deps.release(ask.target, ask.ticket, include, check.draft);
+      const outcome = ask.reconnect ? await deps.reconnect?.(ask.target) : ask.save ? { state: 'confirm_save' }
+        : await deps.release(ask.target, ask.ticket, include, check.draft);
+      if (!outcome) return;
       if (!current(ask)) return;
       const inserted = await tell(ask, 'private-ask-released', { outcome, include });
       if (!current(ask)) return;
       if (ask.save && inserted?.ok !== true) { post(from, { type: 'reask' }); return; }
-      if (ask.save || inserted?.ok !== true) { close(ask.target.tab); return; }
+      if (ask.reconnect || ask.save || inserted?.ok !== true) { close(ask.target.tab); return; }
       ask.state = 'done';
       if (ask.window?.id !== undefined) void chrome.windows.remove(ask.window.id).catch(() => {});
       ask.window = undefined;

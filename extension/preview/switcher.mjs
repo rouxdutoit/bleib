@@ -20,7 +20,6 @@ for (const [site, path] of Object.entries({ ChatGPT: '/chatgpt/', Claude: '/clau
   states[site + ' suggestions'] = [path, 'ready', 'suggestion'];
   states[site + ' added and receipt'] = [path, 'ready', 'added'];
   states[site + ' locked ask'] = [path, 'ready', 'locked'];
-  states[site + ' working rule'] = [path, 'ready', 'rule'];
   states[site + ' save'] = [path, 'ready', 'save'];
   states[site + ' private save'] = [path, 'ready', 'private'];
   states[site + ' import coach'] = [path, 'ready', 'draft'];

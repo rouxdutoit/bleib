@@ -114,7 +114,8 @@ it('removes an imported pack with every rule it brought, in every revision, and 
   await expect(wallet.removeWorkingPack(rule.id, rule.version)).rejects.toThrow('changed');
   const own = (await wallet.memoryIndex())[0]!;
   await expect(wallet.removeWorkingPack(own.id, own.version)).rejects.toThrow('changed');
-  for (const token of removed.tokens) await wallet.undoDeletion(token);
+  expect(removed.tokens).toHaveLength(1);
+  await wallet.undoDeletion(removed.tokens[0]!);
   expect((await wallet.memoryIndex()).map(row => row.title).sort()).toEqual(
     ['Copy: Use simple words.', 'Copy: Use vivid words.', 'Design: Follow the team style.', 'Design: Keep my own style.']);
 });

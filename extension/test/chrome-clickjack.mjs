@@ -6,11 +6,11 @@
 //   decoy leaves the draft untouched;
 // - once the cover is gone, the same click on Add adds, so the guard never blocks a person who can see the ask;
 // - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing, and neither does
-//   rewriting Chat Access consent, a pause or the ask's exclusions there: the worker decides from its own copy and puts
+//   rewriting a pause or the ask's exclusions there: the worker decides from its own copy and puts
 //   the mirror back;
 // - the same guard covers what a press starts beyond the draft: Add on a Private detail, which shares it on that press
 //   alone (founder, 30 Nov), and so also refuses a press made as the ask appears or just after the page moved it, and
-//   Turn On in the composer mark's menu of a disconnected AI.
+//   Turn On in bleib's extension frame from a disconnected AI.
 // - the private ask's Share (checkPrivateClickjack): a fast click, an occluding overlay, opacity 0, a filter and a CSS
 //   transform, a slide under the pointer, a focus the page moved and synthetic events share nothing.
 // node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
@@ -92,9 +92,6 @@ export async function checkClickjacking(dist, manual = true) {
   let browser;
   try {
     await cp(dist, path, { recursive: true });
-    const manifestPath = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
     browser = await brandedChrome();
     await browser.context.route(/^https?:\/\//u, route => {
       const url = new URL(route.request().url());
@@ -270,28 +267,20 @@ export async function checkClickjacking(dist, manual = true) {
     await editor.pressSequentially('Plan a weekend trip to Porto');
     await waitFor(() => control('button', 'Add'), 'a rewritten credential scope silenced the next ask');
 
-    // P2-4, the rest: Chat Access consent, ChatGPT's pause and the ask's exclusions, rewritten in storage.local as a
+    // P2-4, the rest: ChatGPT's pause and the ask's exclusions, rewritten in storage.local as a
     // compromised renderer could, decide nothing, and the worker puts the mirror back for the open tabs.
     const forged = { 'muted:chatgpt': true, askPreferencesV1: { hosts: [{ host: 'chatgpt.com', site: 'chatgpt', at: Date.now() }], kinds: [], tabAdds: false } };
-    await owner.evaluate(async values => {
-      await chrome.storage.local.remove('providerTextConsentV1');
-      await chrome.storage.local.set(values);
-    }, forged);
-    assert.equal((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'consent-status' })))?.state !== 'consent_required', true,
-      'a removed consent in storage.local switched Chat Access off');
+    await owner.evaluate(values => chrome.storage.local.set(values), forged);
     await waitFor(() => owner.evaluate(async () => {
-      const mirror = await chrome.storage.local.get(['providerTextConsentV1', 'muted:chatgpt', 'askPreferencesV1']);
-      return mirror.providerTextConsentV1 === true && !mirror['muted:chatgpt'] && !mirror.askPreferencesV1?.hosts?.length;
-    }), 'the worker left the rewritten consent, pause and exclusions in storage.local');
+      const mirror = await chrome.storage.local.get(['muted:chatgpt', 'askPreferencesV1']);
+      return !mirror['muted:chatgpt'] && !mirror.askPreferencesV1?.hosts?.length;
+    }), 'the worker left the rewritten pause and exclusions in storage.local');
     await chat.goto('https://chatgpt.com/?forged');
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     await editor.pressSequentially('Plan a weekend trip to Madrid');
-    await waitFor(() => control('button', 'Add'), 'a rewritten consent, pause or exclusion silenced the next ask');
+    await waitFor(() => control('button', 'Add'), 'a rewritten pause or exclusion silenced the next ask');
 
-    const reconnectWindows = () => browser.context.pages().filter(page => page.url().includes('#reconnect/'));
-
-    // Turn On in the composer mark's menu of a disconnected ChatGPT acts only while nothing covers it, and only asks:
-    // bleib's own window reconnects (loop 5 security P2-2).
+    // Turn On reconnects from only the paired extension frame after its visibility and settle checks.
     const grants = await call({ action: 'grants' });
     const agent = grants.value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
     if (!manual) {
@@ -316,38 +305,31 @@ export async function checkClickjacking(dist, manual = true) {
       `chrome.runtime.sendMessage({ action: 'reconnect-site', href: location.href, document: crypto.randomUUID() })` });
     await delay(800);
     assert.equal(await disconnected(), true, `the content-script world reconnected ChatGPT: ${JSON.stringify(reconnectForge.result?.value)}`);
-    for (const page of reconnectWindows()) await page.close();
     await editor.click();
     assert.equal(await control('button', 'bleib is off for ChatGPT'), undefined, 'the disconnected composer shows an idle mark');
+    const pageCount = browser.context.pages().length;
     await invokeAddDetails(owner, chat);
-    const turnOn = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the mark has no Turn On'));
-    await cover(turnOn);
-    await delay(400);
-    await chat.mouse.click(turnOn.x, turnOn.y);
-    await delay(1500);
-    assert.equal(reconnectWindows().length, 0, 'a click on the decoy asked to turn bleib on through the covered menu');
-    assert.equal(await disconnected(), true, 'a click on the decoy turned bleib on through the covered menu');
+    const frame = await askFrame(chat);
+    const turnOn = frame.getByRole('button', { name: 'Turn On', exact: true });
+    const confirmPoint = await centreOf(turnOn);
+    if (process.env.BLEIB_ARTIFACTS) await chat.screenshot({
+      path: join(process.env.BLEIB_ARTIFACTS, 'turn-on-frame.png'), animations: 'disabled',
+    });
+    await cover(confirmPoint);
+    await delay(450);
+    await chat.mouse.click(confirmPoint.x, confirmPoint.y);
+    assert.equal(await disconnected(), true, 'the covered confirmation turned bleib on');
     await uncover();
-    await delay(400);
-    if (!await control('menuitem', 'Turn On')) await invokeAddDetails(owner, chat);
-    const visible = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the menu is gone'));
-    const asked = browser.context.waitForEvent('page');
-    await chat.mouse.click(visible.x, visible.y);
-    const confirmWindow = await asked;
-    await confirmWindow.waitForURL(/#reconnect\/chatgpt$/u);
-    assert.equal(await disconnected(), true, 'Turn On in the chat reconnected before bleib’s window was confirmed');
-    const confirm = confirmWindow.getByRole('button', { name: 'Turn On', exact: true });
-    await confirmWindow.getByRole('heading', { name: 'Turn On bleib for ChatGPT?', exact: true }).waitFor();
+    await delay(850);
     const before = !manual ? (await call({ action: 'receipts', offset: 0 })).value.items.length : undefined;
     if (!manual) {
       // The provider restores a draft while bleib is off. Reconnecting cannot establish typing provenance for it.
       await editor.evaluate((node, text) => { node.textContent = text; }, task);
     }
-    const closed = confirmWindow.waitForEvent('close');
-    await confirm.click();
-    await closed;
-    await waitFor(async () => !await disconnected(), 'Turn On in bleib’s window did not reconnect');
-    await waitFor(() => control('StaticText', 'bleib is on for ChatGPT.'), 'the chat did not say bleib is on');
+    await turnOn.click();
+    await waitFor(async () => !await disconnected(), 'Turn On in bleib’s frame did not reconnect');
+    assert.equal(browser.context.pages().length, pageCount, 'Turn On opened a separate window');
+    assert.equal(await control('StaticText', 'bleib is on for ChatGPT.'), undefined, 'Turn On showed a redundant tell');
     if (!manual) {
       await delay(700);
       assert.equal(await editor.innerText(), task, 'Turn On must leave provider-restored text untouched');

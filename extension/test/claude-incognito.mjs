@@ -73,6 +73,8 @@ export async function checkClaudeIncognito(dist = resolve(dir, 'dist/chrome')) {
       if (mode === 'incognito') {
         const add = await waitFor(async () => (await buttons()).find(node => node.name?.value === 'Add'), 'Incognito offered no manual Add');
         assert.equal((await buttons()).some(node => node.name?.value === 'Always Add'), false, 'An unnamed incognito session offered Always Add');
+        // The Add card accepts a press once it has settled in view (privateSettle, 400 ms), as a person would see it.
+        await page.waitForTimeout(600);
         const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: add.backendDOMNodeId });
         await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
         await waitFor(async () => (await editor.innerText()).includes(fact), 'Incognito Add did not insert the exact detail');

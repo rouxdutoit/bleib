@@ -8,25 +8,18 @@ import { successTell, textPair } from './ui/layout';
 import { saveFile } from './vault-files';
 import type { VaultStatus } from './vault-onboarding';
 
-// L1, as Passwords' File → Export All Passwords…: the format and fresh proof, then one Save panel per file (Markdown
-// first). A task with fields is a sheet, as Back Up Automatically and Save Recovery Kit are; the warning that the file
-// is readable by anyone is its caution line.
-const formats: Record<string, ReadableFormat[]> = { both: ['markdown', 'json'], markdown: ['markdown'], json: ['json'] };
-
 function exportSheet(view: OwnerView, vault?: VaultStatus) {
   const t = (en: string, de: string) => words(view.language, en, de);
   dialog(view, t('Export a readable copy', 'Lesbare Kopie exportieren'), shell => {
-    const format = select([['both', t('Markdown and JSON', 'Markdown und JSON')], ['markdown', 'Markdown (.md)'],
+    const format = select([['both', t('Markdown and JSON (.zip)', 'Markdown und JSON (.zip)')], ['markdown', 'Markdown (.md)'],
       ['json', 'JSON (.json)']], 'both');
     const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
     const output = alert();
     const save = button(t('Export…', 'Exportieren …'), async () => {
-      const result = await requestReadableExport(proof.run, view.language, formats[format.value] ?? formats.both!);
-      if (!view.report(result, output) || !result.files) return;
-      for (const file of result.files) {
-        const saved = await saveFile(file.name, file.blob);
-        if (!view.report(saved, output)) return;
-      }
+      const result = await requestReadableExport(proof.run, view.language, format.value as ReadableFormat);
+      if (!view.report(result, output) || !result.file) return;
+      const saved = await saveFile(result.file.name, result.file.blob);
+      if (!view.report(saved, output)) return;
       shell.close();
       // Founder voice (decision 4), suggested in lessons-ui-todo L1; the founder confirms the final line.
       view.banner(...successTell(t('Exported. It’s readable, so keep it somewhere safe.',

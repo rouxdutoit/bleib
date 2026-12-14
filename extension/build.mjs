@@ -50,15 +50,16 @@ async function browser(target, folder, fixtureOrigin = '') {
   const model = !release && target === 'chrome' ? granite : undefined;
   // The components sheet ships only in the developer gallery build and the local preview, never in a store build.
   const gallery = folder === 'ui-dev' || folder === 'preview';
-  const siteMarker = target === 'firefox' && folder !== 'preview';
+  const siteMarker = folder !== 'preview';
   const manifest = {
     manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms'],
     // Passkeys use bleib.dev as their relying party, so its access is granted at install and never prompts mid-ceremony.
-    host_permissions: fixtureOrigin ? [...matches, installationSite] : [installationSite],
-    ...(!fixtureOrigin ? { optional_host_permissions: matches } : {}),
+    host_permissions: [...matches, installationSite],
+    ...(siteMarker && target === 'chrome' ? { content_scripts: [{ matches: ['https://bleib.dev/key/*'],
+      js: ['site-installation-marker.js'], run_at: 'document_start' }] } : {}),
     optional_permissions: ['nativeMessaging', ...(clipboardImport ? ['clipboardRead'] : [])],
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: framedBy(fixtureOrigin ? [fixtureOrigin, ...sites.map(site => site.slice(0, -2))] : sites.map(site => site.slice(0, -2))) },

@@ -13,7 +13,7 @@ Tab enters the named card only when the person moves focus and follows preview, 
 ## States and assistance
 
 - Nothing saves while the person types. As Passwords offers to save after you submit, bleib holds a typed fact until its message is seen to go (the composer empties after Send or Return), then saves it or asks Save to bleib?; a draft that changes or is cleared first drops it (loop 1 P1-7). The background refuses a chat capture that is not marked sent.
-- Clear, low-risk everyday facts can save locally, with one Undo. Do not consider copied/imported or injected text the person’s assertion. Sensitive or uncertain facts use Save to bleib? and no write on dismiss. Keep private status if confirmed.
+- Everyday preferences, plain diets and recognized home cities save from the first sent chat. A new public home city supersedes the older one in history. Recently Saved can undo the save and restore the old city. Do not consider copied/imported or injected text the person’s assertion. Sensitive or uncertain facts use Save to bleib? and no write on dismiss. Keep private status if confirmed.
 - No fact: no card. Busy save: keep controls fixed, Disable Save and show “Saving to bleib…” after the shared delay. Originating draft changed: discard the pending decision. “This didn’t save. Try again.” appears beside Save only while the same ticket and draft are valid. “Removed from your bleib.” after Undo. An Undo error retains the verified Saved state. Locked: no preview, with “Open your bleib to save this.” only after an explicit attempt.
 - Let long content wrap and scroll within the card. Defer to the higher-priority before-send warning or consent. Keep the originating undo reachable until invalidated by navigation, lock, a new save or transaction expiry. Pause dismissal while keyboard focus is inside.
 
@@ -23,4 +23,4 @@ J39 implements [decision 17](00-founder-decisions.md): no Saved card on the page
 
 ## Learned working rules
 
-Use the same compact permission ask for a repeated everyday instruction. Keep the editor focused and leave room for the person's draft and Send button. Show the suggested rule as a labelled editable pill with Save rule and Not now. Escape dismisses the suggestion. After saving, the ask closes and the rule joins Recently Saved, where its Undo is; nothing else appears on the page. The before-you-send warning takes precedence.
+Learn from the person’s own confirmed Sends. Save an explicit durable rule or a repeated everyday instruction quietly. Recently Saved offers Undo and Working Rules is where the person edits it.

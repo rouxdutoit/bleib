@@ -4,9 +4,8 @@ export const lockChoices = ['1', '5', '10', '30', '60', '240', 'quit', 'never'] 
 export type LockAfter = typeof lockChoices[number];
 export type LockSettings = { after: LockAfter; withDevice: boolean };
 
-// The founder's default is ten minutes, with the device lock on. Installs that never chose keep following the default,
-// so the earlier fixed fifteen minutes moves to ten without a stored migration.
-export const defaultLock: LockSettings = { after: '10', withDevice: true };
+// Only an explicit choice starts an idle timer. Existing choices survive updates.
+export const defaultLock: LockSettings = { after: 'quit', withDevice: true };
 
 // Deadlines are stored as JSON, which has no Infinity: "no timer" is the largest exact number instead.
 export const noTimer = Number.MAX_SAFE_INTEGER;

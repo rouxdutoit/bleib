@@ -139,15 +139,10 @@ it('keeps sensitive captures private and limits review reminders to once a week'
   expect((await daemon.wallet.memoryChanges())[0]!.action).toBe('superseded');
 });
 
-// Real-site finding 32: one rule for everyday likes said in a chat. bleib asks once (an everyday Save to bleib?, no lock)
-// and saves the like as everyday; after that it keeps the next like by itself, with Undo. Private things still ask.
-it('asks once about an everyday like, saves it as everyday, then keeps the next one quietly', async () => {
+it('saves everyday likes quietly from the first sent chat, with Undo and a separate Private ask', async () => {
   const offer = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' });
   const aisle = 'I prefer aisle seats on trains.';
-  const asked = await offer(aisle);
-  expect(asked).toMatchObject({ state: 'confirm_save', kind: 'preferences', everyday: true });
-  expect(await daemon.wallet.entries()).toHaveLength(0);
-  const saved = await ipc({ action: 'propose', credential, site: 'chatgpt', note: aisle, capture: 'offer', ticket: asked.ticket });
+  const saved = await offer(aisle);
   expect(saved).toMatchObject({ state: 'saved', kind: 'preferences' });
   expect(saved).not.toHaveProperty('private');
   expect((await daemon.wallet.entries())[0]).toMatchObject({ kind: 'preferences', automaticCapture: true });
@@ -160,10 +155,26 @@ it('asks once about an everyday like, saves it as everyday, then keeps the next 
   expect(health).not.toHaveProperty('everyday');
 });
 
+it('saves and supersedes public home cities quietly, keeping history and Undo', async () => {
+  const offer = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' });
+  const berlin = await offer('Ich wohne in Berlin.');
+  expect(berlin).toMatchObject({ state: 'saved', kind: 'location' });
+  const hamburg = await offer('Ich bin gerade nach Hamburg gezogen.');
+  expect(hamburg).toMatchObject({ state: 'saved', kind: 'location' });
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: hamburg.id, title: 'Ich wohne in Hamburg.' }]);
+  expect((await daemon.wallet.memoryChanges())[0]).toMatchObject({ action: 'superseded', previous: { id: berlin.id } });
+
+  expect(await offer('Ich wohne in der Beispielstraße 12.')).toMatchObject({ state: 'confirm_save' });
+  await daemon.wallet.markPrivateKinds(['location']);
+  expect(await offer('Ich wohne in München.')).toMatchObject({ state: 'confirm_save' });
+  expect(await ipc({ action: 'undo-save', credential, site: 'chatgpt', id: hamburg.id })).toEqual({ state: 'undone' });
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: berlin.id, title: 'Ich wohne in Berlin.' }]);
+});
+
 it('asks before saving a plain family fact when People is Private', async () => {
   const parent = { action: 'propose', credential, site: 'chatgpt', note: 'My parents live in Porto.', capture: 'offer' };
   const pending = await ipc(parent);
-  expect(pending).toMatchObject({ state: 'confirm_save', kind: 'preferences', everyday: true });
+  expect(pending).toMatchObject({ state: 'confirm_save', kind: 'preferences' });
 
   await daemon.wallet.markPrivateKinds(['relationships']);
   const confirmed = await ipc({ ...parent, ticket: pending.ticket });
@@ -604,20 +615,41 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   expect(await wallet.captureOwner('I read the news every morning.')).toMatchObject({ state: 'duplicate' });
 });
 
-it('only keeps the selected entry from the verified conflict', async () => {
+it('keeps the newest ordinary contradiction and records the older entry in history', async () => {
   const { wallet } = daemon;
   const earlier = await wallet.newMemory('I am vegetarian.', 'preferences', false, 'food');
   now += 1000;
   const recent = await wallet.newMemory('I eat fish now.', 'preferences', false, 'food');
   const preview = (await wallet.tidyMemories()).find(item => item.type === 'conflict')!;
+  expect(preview.safe).toBe(true);
   expect(preview.entries.map(item => item.entry.id)).toEqual([recent.id, earlier.id]);
-  await expect(wallet.tidyMemory([preview.key], false, 'selected', undefined, crypto.randomUUID())).rejects.toThrow('changed');
-  await expect(wallet.tidyMemory([preview.key], true, 'selected', undefined, earlier.id)).rejects.toThrow('changed');
+  await expect(wallet.tidyMemory([preview.key], true, 'merge')).rejects.toThrow('changed');
+  const { token } = await wallet.tidyMemory([preview.key], true, 'newest');
+  expect((await wallet.entries()).map(entry => entry.id)).toEqual([recent.id]);
+  expect((await wallet.memoryChanges())[0]).toMatchObject({
+    action: 'superseded', entry: { id: recent.id }, previous: { id: earlier.id }, previousTitle: 'I am vegetarian.',
+  });
+  await wallet.undoTidy(token, undefined, true);
   expect(await wallet.entries()).toHaveLength(2);
-  const { token } = await wallet.tidyMemory([preview.key], false, 'selected', undefined, earlier.id);
-  expect((await wallet.entries()).map(entry => entry.id)).toEqual([earlier.id]);
-  await wallet.undoTidy(token);
+  expect(await wallet.tidyMemories()).toEqual([]);
+  now += 1_000;
+  await wallet.edit(recent.id, 1, { title: 'I eat fish for dinner now.', body: 'I eat fish for dinner now.', kind: 'preferences', sensitive: false, category: 'food' });
+  const updated = (await wallet.tidyMemories()).find(item => item.type === 'conflict')!;
+  const second = await wallet.tidyMemory([updated.key], true, 'newest');
+  now += 11 * 60_000;
+  await expect(wallet.undoTidy(second.token)).rejects.toThrow('can no longer be undone');
+  const [history] = await wallet.memoryChanges();
+  expect(history?.canRestore).toBe(true);
+  await wallet.restoreReviewedMemory(history!.id);
   expect(await wallet.entries()).toHaveLength(2);
+  expect(await wallet.tidyMemories()).toEqual([]);
+  await wallet.setPrivateKind('preferences', true);
+  const seat = await wallet.newMemory('I prefer aisle seats.', 'preferences', false, 'travel');
+  now += 1000;
+  await wallet.newMemory('I prefer window seats.', 'preferences', false, 'travel');
+  const privateConflict = (await wallet.tidyMemories()).find(item => item.entries.some(row => row.entry.id === seat.id))!;
+  expect(privateConflict.safe).toBe(false);
+  await expect(wallet.tidyMemory([privateConflict.key], true, 'newest')).rejects.toThrow('changed');
 });
 
 it('treats travel habits and favourite places as everyday, and keeps precise places private', () => {

@@ -1,13 +1,17 @@
+import { libraryChanged } from './guided-import-view';
 import { words } from './memory-library-copy';
 import { dialog, type OwnerView } from './owner-controls';
 import { isBackup, isKit, readKit } from './owner-proof-view';
 import { ownerCall, ownerMessage } from './owner-transport';
+import { offerOwnerUndo } from './owner-undo';
 import { button, element, setLines } from './ui/elements';
 import { filePicker } from './ui/file-picker';
 import { alert } from './ui/forms';
-import { textPair } from './ui/layout';
+import { formGroup, successTell, textPair } from './ui/layout';
 import { vaultCopy } from './vault-copy';
 import { fileBase64 } from './vault-files';
+
+type RestoreMerge = { id: string; count: number };
 
 function restoreSheet(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
@@ -36,32 +40,47 @@ function restoreSheet(view: OwnerView) {
       const reply = backup && text ? await ownerMessage({ action: 'vault-backup-read', backup, kit: text }) : { state: text ? 'backup_format' : 'recovery_kit_format' };
       open.disabled = false;
       if (!shell.open || !view.report(reply, output)) return;
-      const { titles, omitted, revision } = reply.value as { titles: string[]; omitted: number; revision: string };
+      const { titles, omitted, revision, count = titles.length } = reply.value as { titles: string[]; omitted: number; revision: string; count?: number };
       const footer = shell.querySelector('.sheet-actions');
-      const cancel = footer?.firstElementChild;
-      const done = button(t('Done', 'Fertig'), () => shell.close(), true);
-      const skipped = omitted ? element('p', t(`${omitted} backup entries will be skipped.`,
-        `${omitted} Einträge aus der Sicherung werden übersprungen.`)) : undefined;
+      const cancel = footer?.querySelector('button');
+      // Entries already in this bleib, and older versions of a memory, aren't added twice.
+      const skipped = omitted ? element('p', omitted === 1
+        ? t('One entry is already in your bleib.', 'Ein Eintrag ist schon in deinem bleib.')
+        : t(`${omitted} entries are already in your bleib.`, `${omitted} Einträge sind schon in deinem bleib.`)) : undefined;
       if (!titles.length) {
-        step.replaceChildren(element('p', t('This backup has no memories to add.', 'Diese Sicherung enthält keine Erinnerungen zum Hinzufügen.')),
+        shell.close();
+        view.banner(t('This backup has no memories to add.', 'Diese Sicherung enthält keine Erinnerungen zum Hinzufügen.'),
           ...(skipped ? [skipped] : []));
-        footer?.replaceChildren(done);
         return;
       }
       const list = element('ul', '');
       for (const title of titles) list.append(element('li', title));
+      if (count > titles.length) list.append(element('li', t(`and ${count - titles.length} more`, `und ${count - titles.length} weitere`), 'secondary'));
+      let saving = false;
+      shell.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
       const save = button(t('Add Memories', 'Erinnerungen hinzufügen'), async () => {
-        save.disabled = true;
-        const result = await ownerMessage({ action: 'vault-backup-merge', backup, kit: text, revision });
-        save.disabled = false;
-        if (!shell.open || !view.report(result, output)) return;
-        const { id, count } = result.value as { id: string; count: number };
-        const undo = button(t('Undo', 'Rückgängig'), async () => {
-          if (view.report(await ownerCall({ action: 'undo-import', id }), output)) shell.close();
-        });
-        step.replaceChildren(element('p', t(`Added ${count} memories.`, `${count} Erinnerungen hinzugefügt.`)), output);
-        footer?.replaceChildren(undo, done);
-        shell.addEventListener('close', () => void view.reload(), { once: true });
+        saving = true;
+        if (cancel) cancel.disabled = true;
+        try {
+          const result = await ownerMessage({ action: 'vault-backup-merge', backup, kit: text, revision });
+          if (!shell.open || !view.report(result, output)) return;
+          const { id, count } = result.value as RestoreMerge;
+          // One Undo: the window's own (⌘Z), for the merge token's ten minutes, like every other change.
+          offerOwnerUndo(view, async current => {
+            if (!current.report(await ownerCall({ action: 'undo-import', id }))) return false;
+            libraryChanged();
+            current.banner(...successTell(t('Restore undone.', 'Wiederherstellung rückgängig gemacht.')));
+            return true;
+          });
+          shell.close();
+          libraryChanged();
+          const message = count === 1 ? t('Added one memory.', 'Eine Erinnerung hinzugefügt.')
+            : t(`Added ${count} memories.`, `${count} Erinnerungen hinzugefügt.`);
+          view.banner(...successTell(message));
+        } finally {
+          saving = false;
+          if (cancel) cancel.disabled = false;
+        }
       }, true);
       step.replaceChildren(list, ...(skipped ? [skipped] : []), output);
       footer?.replaceChildren(...(cancel ? [cancel] : []), save);
@@ -73,11 +92,12 @@ function restoreSheet(view: OwnerView) {
   });
 }
 
-// Backup and Recovery's last row says what it does and starts it.
-export function restoreRow(view: OwnerView) {
+export function restoreGroup(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const start = button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => restoreSheet(view));
   start.setAttribute('aria-haspopup', 'dialog');
-  return [textPair(t('Restore memories from a backup', 'Erinnerungen aus einer Sicherung wiederherstellen'),
-    t('Adds what isn’t in your bleib yet.', 'Fügt hinzu, was noch nicht in deinem bleib ist.')), start] as const;
+  return formGroup(t('Restore', 'Wiederherstellen'), [[
+    textPair(t('Restore memories from a backup', 'Erinnerungen aus einer Sicherung wiederherstellen'),
+      t('Adds what isn’t in your bleib yet.', 'Fügt hinzu, was noch nicht in deinem bleib ist.')), start,
+  ]]);
 }

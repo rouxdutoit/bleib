@@ -175,7 +175,7 @@ export async function undoImport(store: Store, id: string, undo: ImportUndo, now
 }
 
 export type GuidedSource = MemoryApp | 'bleib';
-export type GuidedSelection = { index: number; replace?: boolean };
+export type GuidedSelection = { index: number; replace?: boolean; review?: boolean };
 
 function sourceSite(app: unknown): BrowserSite | undefined {
   if (app === 'ChatGPT') return 'chatgpt';
@@ -243,8 +243,22 @@ export async function applyGuidedImport(store: Store, app: GuidedSource, facts: 
   const plan = await planGuidedImport(store, facts, kept, details, now);
   if (plan.revision !== revision) throw new UserError('review_changed');
   const checked = new Map(selected.map(item => [item.index, item]));
-  const rows = plan.rows.filter(row => checked.has(row.index));
-  if (checked.size !== selected.length || rows.length !== checked.size) throw new UserError('review_changed');
+  const chosen = plan.rows.filter(row => checked.has(row.index));
+  if (checked.size !== selected.length || chosen.length !== checked.size) throw new UserError('review_changed');
+  // Commit an arrival's held rows in the same journal transaction as the everyday notes.
+  const id = randomUUID();
+  const proposals: Proposal[] = [];
+  const rows = chosen.filter(row => {
+    if (!checked.get(row.index)?.review) return true;
+    if (app === 'bleib' || row.secret || row.steering) throw new UserError('review_changed');
+    if (![...store.proposals.values()].some(item => item.importId && equivalentAnswer(item.content, row.content))) {
+      proposals.push(reviewDetail(app, row.kind, { content: row.content, source: 'memory' }, id, now));
+    }
+    return false;
+  });
+  if ([...store.proposals.values()].filter(item => item.importId).length + proposals.length > 1200) {
+    throw new UserError('Review your earlier imports before adding more.');
+  }
   const scope = sourceSite(app);
   const selectedSlots = rows.map(row => exclusiveAnswer(row.content));
   // A replacement always has just one winner. Keeping both adds independent entries.
@@ -277,7 +291,7 @@ export async function applyGuidedImport(store: Store, app: GuidedSource, facts: 
       }
     }
   }
-  if (undo.entries.length) await store.commit({ entries: [...undo.entries, ...updates] });
-  return { summary: { id: randomUUID(), found: facts.length, kept: undo.entries.length, sensitive: 0,
+  if (undo.entries.length || proposals.length) await store.commit({ entries: [...undo.entries, ...updates], proposals });
+  return { summary: { id, found: facts.length, kept: undo.entries.length, sensitive: proposals.length,
     merged: facts.length - plan.rows.length }, undo };
 }

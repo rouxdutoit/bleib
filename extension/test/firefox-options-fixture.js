@@ -1,3 +1,3 @@
-chrome.runtime.sendMessage({ action: 'consent-accept' }, result => {
-  history.replaceState({}, '', '?fixture=' + encodeURIComponent(result?.state ?? 'failed'));
+chrome.scripting.getRegisteredContentScripts().then(scripts => {
+  history.replaceState({}, '', '?fixture=' + (scripts.some(script => script.id === 'bleib-providers') ? 'registered' : 'failed'));
 });

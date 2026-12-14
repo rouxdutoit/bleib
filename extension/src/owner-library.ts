@@ -1,4 +1,4 @@
-import { everyAIImported, readChecklist } from './import-checklist';
+import { everyAIImported } from './import-checklist';
 import { sites } from './providers';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { clientDisplayName } from '../../wallet/src/client-names';
@@ -6,16 +6,13 @@ import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { searchField } from './ui/forms';
 import { categoryItems, type Category } from './owner-categories';
-import { recordTipEvent, showTip, tipActionPerformed, visibleTip } from './ui/tips';
-import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
-import { askQuestions } from './onboarding-questions-view';
 import { plusGlyph } from './ui/icons';
 import { backControl, emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
-import { exportReminder, importPicker } from './owner-import-tour';
+import { importCard, exportReminder } from './owner-import-tour';
 import { kindChoiceLabel, kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
-import { desktop, ownerCall, ownerMessage } from './owner-transport';
+import { desktop, ownerCall } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { removeImport, removeMemories } from './memory-bulk-delete';
 import { memorySelection } from './owner-library-select';
@@ -30,13 +27,12 @@ type CategoryList = { selected: Category; show(items: ReturnType<typeof category
   listen(choose: (key: Category) => void): void };
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
   categories: CategoryList;
-  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void>;
-  // A tell on screen (the setup moment) holds the first tip until it has gone: one card at a time.
-  tipsAfter?: Promise<void> };
+  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void } };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
   const t = (en: string, de: string) => words(language, en, de);
+  let bringing = !desktop && location.hash === '#bring';
   const split = splitView(t('Memory list', 'Erinnerungsliste'), t('Memory details', 'Details zur Erinnerung'));
   const header = element('div', '', 'memory-list-header');
   const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'), t('Search', 'Suchen'));
@@ -48,7 +44,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let entries: MemoryIndex[] = [];
   let indexed = false;
   const remind = desktop ? [] : await exportReminder(view);
-  let protection: 'passkey' | 'passphrase' | undefined;
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
   let detailVersion = 0;
@@ -75,17 +70,18 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (!restored && keyboard && selected) updateSelection(selected);
     };
   };
+  let deletingSelection = false;
   const selection = memorySelection(view, {
     shown: () => filtered().map(({ id, version }) => ({ id, version })),
     rows: () => [...list.querySelectorAll<HTMLButtonElement>('.memory-choice')],
     current: () => selected,
     changed: selectionChanged,
-    // One memory goes as Delete takes one, with no alert; more ask once. The index is read again at Delete, so the
-    // selection goes as it is now even if something changed elsewhere meanwhile.
-    remove: count => {
-      const only = count === 1 ? entries.find(entry => entry.id === selection.items()[0]?.id) : undefined;
-      if (only) void removeMemory(view, only, afterSelection);
-      else removeMemories(view, count, async () => { await refreshBehind(); return selection.items(); }, afterSelection);
+    remove: () => {
+      if (deletingSelection) return;
+      const chosen = new Set(selection.items().map(item => item.id));
+      deletingSelection = true;
+      void refreshBehind().then(() => removeMemories(view, entries.filter(item => chosen.has(item.id))
+        .map(({ id, version }) => ({ id, version })), afterSelection)).finally(() => { deletingSelection = false; });
     },
   });
   // A Delete from Select ends Select and keeps the keyboard in the list, so ⌘Z is one key away; its Undo selects the
@@ -101,16 +97,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   newButton.setAttribute('aria-keyshortcuts', 'Meta+N Control+N');
   search.control.setAttribute('aria-keyshortcuts', 'Meta+F Control+F');
   const order = element('div');
-  // Chat access is taught by the top library tip; other nudges are one line of status.
-  const access = options.nudge?.key === 'provider-access' ? options.nudge : undefined;
-  const nudge = localNudge(view, access ? undefined : options.nudge);
-  const tips = element('div', '', 'library-tip');
+  const nudge = localNudge(view, options.nudge);
   const duplicates = nudgeRow(t('Duplicate memories', 'Doppelte Erinnerungen'), button(t('Review', 'Prüfen'), options.review, true));
   duplicates.hidden = true;
   const tools = actions(search.root, order, selection.start, newButton);
   tools.classList.add('memory-column-toolbar');
   let sheet: HTMLDialogElement | undefined;
-  header.append(tools, selection.bar, picker, duplicates, tips, nudge);
+  header.append(tools, selection.bar, picker, duplicates, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -182,7 +175,12 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
     // An empty bleib is one sentence and one way to add (founder item 16): no rail, no selection pane.
-    split.root.toggleAttribute('data-empty', !entries.length);
+    const showImport = bringing || !entries.length && !desktop && !everyAIImported(localStorage, sites);
+    split.root.toggleAttribute('data-empty', !entries.length && !showImport);
+    if (!selected && !selection.isActive() && showImport && !split.detail.querySelector('.import-card')) {
+      split.detail.replaceChildren(element('div', '', 'memory-column-toolbar memory-detail-toolbar'), importCard(view, entries));
+      split.showDetail(true);
+    }
     picker.hidden = !entries.length;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
@@ -215,12 +213,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         search.control.dispatchEvent(new Event('input', { bubbles: true }));
         search.control.focus();
       }));
-      // An empty bleib leads with bringing what the AIs already know (one tap does the most), then adding one by hand;
-      // once every AI is in, Add a Memory is the one thing left.
-      else if (!entries.length && !desktop && !everyAIImported(localStorage, sites)) {
-        const add = button(t('Add a Memory', 'Erinnerung hinzufügen'), compose);
-        placeholder.append(actions(add, button(t('Bring Your Memories', 'Erinnerungen mitnehmen'), () => importPicker(view), true)));
-      } else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
+      else if (!entries.length && showImport) placeholder.replaceChildren(element('p',
+        t('Your memories will appear here.', 'Hier erscheinen deine Erinnerungen.')));
+      else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
       else placeholder.append(button(t('Clear Filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
       listBody.append(placeholder);
       if (!entries.length) listBody.append(...remind);
@@ -255,6 +250,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
   async function back() {
     if (detail && !await detail.canLeave()) return;
+    leaveImport();
     const id = selected;
     clearDetail();
     updateSelection(id);
@@ -274,8 +270,14 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     return reply.value as MemoryDetail;
   }
 
+  function leaveImport() {
+    if (bringing) history.replaceState(null, '', 'owner.html');
+    bringing = false;
+  }
+
   async function select(id: string, focusDetail: boolean, focusRow = false) {
     if (id !== selected && detail && !await detail.canLeave()) return;
+    leaveImport();
     const version = ++detailVersion;
     selected = id;
     sessionStorage.setItem('bleib-selected-memory', id);
@@ -312,8 +314,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, afterDelete(entry.id)) };
     const imported = value.origin === 'import' ? value.source : undefined;
     const displaySource = imported && clientDisplayName(imported);
-    const removeSource = imported ? [{ label: t(`Remove Everything from ${displaySource}’s Import…`, `Alles aus dem Import von ${displaySource} entfernen …`),
-      destructive: true, run: () => removeImport(view, imported, afterSelection) }] : [];
+    const removeSource = imported ? [{ label: t(`Remove Everything from ${displaySource}’s Import`, `Alles aus dem Import von ${displaySource} entfernen`),
+      run: () => removeImport(view, imported, afterSelection) }] : [];
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
       ...(rule.pack ? [] : [edit]), copyValue, {
@@ -357,12 +359,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (accumulated.length === page.items.length && !id) rerender();
     } while (offset !== null);
     indexed = true;
-    // Ask only when the offer can be seen: a sheet on top would use it up unseen.
-    if (options.protect && entries.length && !protection && !document.querySelector('dialog[open]')) {
-      const result = await ownerMessage({ action: 'needs-protection' });
-      if (!stage.isConnected || ticket !== indexVersion) return;
-      if (result.state === 'tip') protection = result.value === 'passphrase' ? 'passphrase' : 'passkey';
-    }
     if (!id && selected) {
       const index = oldOrder.indexOf(selected);
       id = [selected, oldOrder[index + 1], oldOrder[index - 1]].find(candidate => candidate && entries.some(entry => entry.id === candidate));
@@ -370,11 +366,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (id && !entries.some(entry => entry.id === id)) id = undefined;
     if (!id) {
       clearDetail();
-      if (!split.isCompact()) id = filtered()[0]?.id;
+      if (!bringing && !split.isCompact()) id = filtered()[0]?.id;
     }
     rerender();
     if (id) await select(id, reveal);
-    // One band above the list: the chat-access tip outranks everything, then duplicates, then any other tip, then a nudge.
+    // One band above the list: duplicates, then a nudge.
     const titles = entries.map(item => cleanFact(item.title));
     let repeats = false;
     if (new Set(titles).size !== titles.length) {
@@ -384,46 +380,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (await mergeIdenticalCopies(view, found, () => refresh(id, false))) return;
       repeats = found.some(item => item.type === 'duplicate');
     }
-    await libraryTip(repeats);
-    const tipShown = tips.hasChildNodes();
-    duplicates.hidden = !repeats || tipShown;
-    nudge.hidden = repeats || tipShown;
-  }
-
-  // Protect is offered only where the person sees it: never in this tab while they are in the AI's tab, nor during an
-  // import still going on there; the next time this tab shows, it gets its turn.
-  function protectSeen() {
-    const touring = Boolean(readChecklist(localStorage, sites)?.active);
-    if (document.visibilityState === 'visible' && !touring) return true;
-    if (!touring) document.addEventListener('visibilitychange', () => { if (stage.isConnected && document.visibilityState === 'visible') void libraryTip(); }, { once: true });
-    return false;
-  }
-
-  // One tip at a time, chosen by the rules in tip-catalog.ts. The empty state already teaches adding.
-  async function libraryTip(band = false) {
-    if (desktop || !stage.isConnected) return;
-    // Without chat access bleib does nothing in the AIs, so that tip outranks every other one, even when empty.
-    if (!entries.length && !access) return;
-    await options.tipsAfter;
-    if (!stage.isConnected) return;
-    const contents = tipContents(language, {
-      'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
-      'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
-      'connect-app': () => { location.hash = 'ais'; },
-    }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
-    const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
-      // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
-      'chat-access': Boolean(access), protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
-      answers: !band && entries.length > 0,
-      // Try it in a chat retires once bleib has added something in a chat.
-      'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
-      'connect-app': !band,
-    });
-    // The offer counts as made only once its tip is on screen; until then it waits for the next library visit.
-    if (shown && visibleTip() === 'protect') {
-      protection = undefined;
-      await ownerMessage({ action: 'protection-shown' });
-    }
+    duplicates.hidden = !repeats;
+    nudge.hidden = repeats;
   }
 
   function compose() {
@@ -438,7 +396,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   function added(id?: string) {
-    void recordTipEvent('manual-add');
     search.control.value = '';
     search.control.dispatchEvent(new Event('input', { bubbles: true }));
     category = 'all';
@@ -471,7 +428,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       selection.selectAll();
     } else if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
-      void tipActionPerformed('shortcut-used');
       compose();
     }
   });
@@ -493,7 +449,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     indexed = true;
     rerender();
     const first = filtered()[0]?.id;
-    if (!selected && first && !split.isCompact() && !selection.isActive()) await select(first, false);
+    if (!bringing && !selected && first && !split.isCompact() && !selection.isActive()) await select(first, false);
   }
   const behind = () => {
     if (!stage.isConnected) {
@@ -506,7 +462,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const returned = () => { if (!document.hidden && document.querySelector('dialog[open]')) behind(); };
   document.addEventListener('bleib-library-changed', behind);
   document.addEventListener('visibilitychange', returned);
-  const savedSelection = sessionStorage.getItem('bleib-selected-memory');
+  const savedSelection = bringing ? null : sessionStorage.getItem('bleib-selected-memory');
   await refresh(savedSelection ?? undefined, !split.isCompact());
   if (FIXTURE_ORIGIN && /^http:\/\/localhost:\d+$/u.test(FIXTURE_ORIGIN)) Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {
     const entry = entries[0];
@@ -528,9 +484,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
 function localNudge(view: OwnerView, item?: LibraryOptions['nudge']) {
   const area = element('div', '', 'memory-nudge');
-  if (!item || sessionStorage.getItem('bleib-dismissed-' + item.key)) return area;
+  if (!item || localStorage.getItem('bleib-dismissed-' + item.key)) return area;
   const dismiss = button(words(view.language, 'Dismiss', 'Ausblenden'), () => {
-    sessionStorage.setItem('bleib-dismissed-' + item.key, '1');
+    localStorage.setItem('bleib-dismissed-' + item.key, '1');
     area.replaceChildren();
   });
   dismiss.classList.add('plain');

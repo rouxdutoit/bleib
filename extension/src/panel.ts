@@ -1,3 +1,4 @@
+import '../../wallet/src/zod-jitless';
 import { showRecentSaves } from './recent-saves-view';
 import { deutsch, english, kindLabels } from './owner-copy';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
@@ -5,23 +6,21 @@ import { vaultError } from './vault-copy';
 import type { VaultStatus } from './vault-onboarding';
 import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
-import { consentKey, providerTextAccess } from './provider-consent';
+import { providerTextAccess } from './provider-consent';
 import { readMirrored } from './policy-mirror';
 import { appRequestCard, watchAppRequests } from './mcp-view';
-import { siteAccessPopup, type PopupSubview } from './site-access-view';
+
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField, symbolPill } from './ui/forms';
 import { brandLockup } from './ui/brand';
-import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
+import { notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
-import { showTip, visibleTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton, setLines } from './ui/elements';
 import { mark, materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
-import { send } from './messages';
+import { send, type Reply } from './messages';
 import { reportCopy } from './page-report';
 import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
@@ -279,20 +278,43 @@ async function lockedPopup(module: HTMLElement) {
     unlocked: async () => { if (module.isConnected) await popup(true, true); },
     // A file chooser would close the popup, so the recovery kit opens in the bleib window.
     recover: () => { void send({ action: 'unlock-recovery' }).then(result => { if (result.state === 'opened') window.close(); }); },
-  }, module, head, found.state === 'owner_ok' ? found.value as VaultStatus : undefined);
+  }, module, head, found.state === 'owner_ok' ? found.value as VaultStatus : undefined, location.hash === '#local-passkey');
   focusLockDefault(module);
 }
 
-async function addDraftUndo(main: HTMLElement, recent: HTMLElement, output: HTMLElement) {
-  if ((await send({ action: 'draft-undo-status' })).state !== 'undone' || !main.isConnected) return;
-  const undo = button(language === 'de' ? 'Angaben entfernen' : 'Remove added details', async () => {
-    const result = await send({ action: 'draft-undo' });
-    report(output, result.state, result.state === 'undone' ? copy.draftRemoved : copy.notRemoved);
-    undo.remove();
-    output.tabIndex = -1;
-    output.focus();
+// The popup's card and title draw before it asks the worker anything, so it never opens as an empty panel (FF-0101).
+function popupShell() {
+  const title = element('h1', '', 'module-title');
+  title.append(mark(), element('span', 'bleib'));
+  const header = element('div', '', 'popup-header');
+  header.append(title);
+  const module = card(header);
+  module.classList.add('popup-module');
+  app.replaceChildren(module);
+  return { module, header };
+}
+
+// The first answer the popup needs. If the worker is slow to answer, a quiet line offers Try Again; any answer opens the popup.
+function firstAnswer(module: HTMLElement, ask: () => Promise<Reply>, slow = 3000) {
+  return new Promise<Reply>(resolve => {
+    let done = false;
+    const answer = (result: Reply) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const attempt = () => { void ask().then(answer); };
+    const timer = setTimeout(() => {
+      if (done || !module.isConnected) return;
+      const de = language === 'de';
+      const output = element('div', '', 'popup-feedback');
+      output.setAttribute('aria-live', 'polite');
+      output.append(element('p', de ? 'bleib antwortet gerade nicht.' : 'bleib isn’t responding right now.'));
+      module.append(output, actions(button(de ? 'Erneut versuchen' : 'Try Again', attempt)));
+    }, slow);
+    attempt();
   });
-  recent.after(undo);
 }
 
 async function popup(initialized: boolean, unlocked: boolean) {
@@ -300,14 +322,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const de = language === 'de';
   const output = element('div', '', 'popup-feedback');
   output.setAttribute('aria-live', 'polite');
-  const title = element('h1', '', 'module-title');
-  title.append(mark(), element('span', 'bleib'));
-  const header = element('div', '', 'popup-header');
-  header.append(title);
   const list = element('div', '', 'module-list');
-  const module = card(header);
-  module.classList.add('popup-module');
-  app.replaceChildren(module);
+  const { module, header } = popupShell();
   if (!unlocked && initialized) {
     await lockedPopup(module);
     performance.mark('bleib-popup-interactive');
@@ -339,16 +355,12 @@ async function popup(initialized: boolean, unlocked: boolean) {
   void chatFillRow(list, output);
   const search = memorySearch(output);
   const main = element('div', '', 'popup-main');
-  const access = siteAccessPopup(language, popupSubview(module, header, main));
-  list.append(access.row);
   const requests = element('div');
   requests.hidden = true;
-  const summary = element('p', '', 'popup-status');
   const recent = element('div');
-  main.append(requests, recent, search.root, summary, output, list);
+  main.append(requests, recent, search.root, output, list);
   module.append(main);
   void showRecentSaves(recent, language);
-  void addDraftUndo(main, recent, output);
   refreshAppRequest = async () => {
     const request = await appRequestCard(language);
     if (!requests.isConnected) return;
@@ -357,52 +369,16 @@ async function popup(initialized: boolean, unlocked: boolean) {
   };
   void refreshAppRequest();
   void tabStatusRow(main, output);
-  void whatsNewTell(main);
   search.focusForSearch();
   performance.mark('bleib-popup-interactive');
-  const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
-  const site = waiting && sites.find(site => waiting[site]);
-  if (site) {
-    const name = providers[site].name;
-    const label = waiting[site]?.arrived ? (de ? `Dein Export von ${name} ist da.` : `Your ${name} export is here.`) :
-      (de ? `Dein Export von ${name} steht noch aus` : `Waiting for your ${name} export`);
-    const dismiss = button(de ? 'Ausblenden' : 'Dismiss', async () => {
-        if ((await send({ action: 'tour-export-dismiss', site })).state === 'owner_ok') notice.remove();
-      });
-    dismiss.classList.add('plain');
-    const notice = notification(label, actions(dismiss,
-      action('tour-open-export', de ? 'Export hinzufügen' : 'Add Your Export', output, { site }, waiting[site]?.arrived === true)));
-    main.append(notice);
+  // One line while the recovery kit is missing (founder decision 12): the only reminder bleib keeps.
+  const protection = await send({ action: 'needs-protection' });
+  if (protection.state === 'tip' && main.isConnected) {
+    const reminder = element('p', '', 'popup-protection');
+    reminder.append(element('span', de ? 'Wiederherstellungspaket fehlt.' : 'Your recovery kit is missing.'),
+      action('owner-backup', de ? 'Einrichten …' : 'Set Up…', output));
+    list.after(reminder);
   }
-  const protection = site ? undefined : await send({ action: 'needs-protection' });
-  // Until an AI is allowed bleib does nothing in chats; a tip says so and points at Use bleib with an AI, which keeps its place.
-  const noAI = !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed');
-  // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
-  // codes with AIs.
-  if (!site && module.isConnected) {
-    const shown = await showTip(tipRules, 'popup', tipContents(language, {
-      protect: async () => { await send({ action: 'owner-backup' }); },
-      'connect-app': async () => { await send({ action: 'access' }); },
-    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
-    { protect: protection?.state === 'tip', 'popup-chat-access': noAI });
-    // The offer counts as made only once its tip is on screen, as in the window.
-    if (shown && visibleTip() === 'protect') await send({ action: 'protection-shown' });
-  }
-  const result = await send({ action: 'review-status' });
-  if (!module.isConnected) return;
-  if (result.count) weeklyLine(summary, 'review_waiting', copy.weekly(result.count));
-  else if (result.week?.agents) weeklyLine(summary, 'week_shared', copy.week(result.week.agents, result.week.facts, result.week.privacy));
-  else summary.textContent = result.week ? copy.week(0, 0, 'ordinary') : '';
-}
-
-// The weekly line ends in the quiet button for the place it is about: Review, or the receipts in Activity.
-function weeklyLine(summary: HTMLElement, state: string, text: string) {
-  const place = statusPlace(state)!;
-  const open = button(place.label, async () => {
-    if ((await send({ action: place.action, ...place.values })).state === 'opened') window.close();
-  });
-  open.classList.add('plain');
-  summary.replaceChildren(element('span', text), open);
 }
 
 // L3: the active AI tab's status, first under the title like a Control Center module's status line, ending in the
@@ -414,14 +390,10 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
   const de = language === 'de';
   const name = providers[site].name;
   const close = (result: { state: string }) => { if (result.state === 'opened') window.close(); else report(output, result.state); };
-  const allow = button(de ? 'Erlauben …' : 'Allow…', async () => close(await send({ action: 'open-place', place: 'chatAccess' })));
-  // Resume resumes: it lifts "Not on This Site", then turns this AI's chat access back on where the browser still
-  // allows the site (Chat Access switched off pauses it). Only when the browser's own permission is gone does it open
-  // Chat Access, where the browser can be asked.
   const resume = button(de ? 'Fortsetzen' : 'Resume', async () => {
     await send({ action: 'ask-preference-change', change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
     let after = await send({ action: 'popup-tab-status' });
-    if (after.value === 'paused-on-site' && (await send({ action: 'consent-accept', site })).state === 'consent_granted')
+    if (after.value === 'paused-on-site' && (await send({ action: 'provider-resume', site })).state === 'updated')
       after = await send({ action: 'popup-tab-status' });
     if (after.value === 'paused-on-site' || after.value === 'needs-access') close(await send({ action: 'open-place', place: 'chatAccess' }));
     else void tabStatusRow(main, output).then(() => row.remove());
@@ -441,7 +413,6 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
   const states: Record<string, [string, HTMLElement?]> = {
     active: [de ? `Aktiv in ${name}` : `Active on ${name}`],
     'paused-on-site': [de ? `In ${name} pausiert` : `Paused on ${name}`, resume],
-    'needs-access': [de ? `bleib braucht Zugriff auf ${name}` : `bleib needs access to ${name}`, allow],
     disconnected: [de ? `bleib ist für ${name} ausgeschaltet` : `bleib is off for ${name}`, turnOn],
     'page-changed': [de ? `${name} hat seine Seite geändert` : `${name} changed its page`, reportLink],
   };
@@ -452,19 +423,6 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
   const row = rowContent(element('div', '', 'popup-tab-status'), markIcon(), textPair(text), control);
   row.dataset.tabStatus = String(found.value);
   main.prepend(row);
-}
-
-// L10: a new default or automatic behaviour is told once, here or in the bleib window, whichever opens first.
-async function whatsNewTell(main: HTMLElement) {
-  const found = await send({ action: 'whats-new' });
-  const entry = found.state === 'ready' ? found.value as { id: string; text: Record<'en' | 'de', string>; settings?: string } : undefined;
-  if (!entry || !main.isConnected) return;
-  void send({ action: 'whats-new-dismiss', id: entry.id });
-  const place = entry.settings?.split('/')[1];
-  const settings = place ? [actions(button(language === 'de' ? 'Einstellungen' : 'Settings', async () => {
-    if ((await send({ action: 'open-place', place })).state === 'opened') window.close();
-  }))] : [];
-  main.prepend(notification(entry.text[language], ...settings));
 }
 
 // Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry;
@@ -482,38 +440,7 @@ async function chatFillRow(list: HTMLElement, output: HTMLElement) {
   list.prepend(rowContent(fill, null, textPair(label)));
 }
 
-// The site-access subview replaces the popup's main rows and puts a 32 px Back in the header (Passwords menu bar).
-function popupSubview(module: HTMLElement, header: HTMLElement, main: HTMLElement): PopupSubview {
-  const brand = [...header.children];
-  let view: HTMLElement | undefined;
-  let back: (() => void) | undefined;
-  module.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !back || event.defaultPrevented) return;
-    event.preventDefault();
-    back();
-  });
-  return {
-    show(title, content, leave) {
-      back = leave;
-      view?.remove();
-      view = element('div', '', 'popup-subview');
-      view.append(...content);
-      header.replaceChildren(detailHeading(title, { label: language === 'de' ? 'Zurück' : 'Back', run: leave }));
-      main.hidden = true;
-      module.append(view);
-    },
-    hide() {
-      back = undefined;
-      view?.remove();
-      view = undefined;
-      header.replaceChildren(...brand);
-      main.hidden = false;
-    },
-  };
-}
-
 async function options() {
-  // The offline provider fixtures retain their synthetic consent controls; store builds do not include this page.
   const output = status();
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
@@ -529,17 +456,12 @@ async function options() {
     });
     prefs.append(field(providers[site].name, toggle));
   }
-  const withdraw = button(copy.consentWithdraw, async () => {
-    const result = await send({ action: 'consent-withdraw' });
-    if (result.state === 'consent_required') window.location.reload();
-    else setLines(output, copy.unavailable);
-  });
   app.classList.add('stack');
   const title = element('h1');
   title.append(brandLockup());
   app.append(title, element('p', copy.optionsDesc),
     actions(action('wallet', copy.wallet, output, undefined, true)), output,
-    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw),
+    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output)),
     element('p', copy.sharingRules, 'secondary'), ...sites.map(site => memoryGuide(site)));
   const result = await send({ action: 'status' });
   report(output, result.state);
@@ -640,7 +562,7 @@ async function fill() {
 
   const onStorage: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
     if (area === 'session' && changes.vaultUnlock ||
-        area === 'local' && (changes[consentKey] || changes[`muted:${info.site}`])) invalidate();
+        area === 'local' && changes[`muted:${info.site}`]) invalidate();
   };
   const onPermission = ({ origins }: chrome.permissions.Permissions) => {
     if (origins?.includes(providers[info.site as Site].origin + '/*')) invalidate();
@@ -664,35 +586,10 @@ async function openPanel() {
   if (document.body.classList.contains('fill')) return fill();
   if (!document.body.classList.contains('popup') && !FIXTURE_ORIGIN) return;
   const popupPage = document.body.classList.contains('popup');
-  const ready = popupPage ? send({ action: 'setup-status' }) : undefined;
-  const current = await send({ action: 'consent-status' });
-  const state = await ready;
+  const state = popupPage ? await firstAnswer(popupShell().module, () => send({ action: 'setup-status' })) : undefined;
   const initialized = state?.state === 'ready' || state?.state === 'wallet_format';
   const unlocked = state?.state === 'ready' && (state.value as { unlocked?: boolean })?.unlocked === true;
-  const showPanel = () => popupPage ? popup(initialized, unlocked) : FIXTURE_ORIGIN ? options() : undefined;
-  // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone.
-  if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();
-  const output = status();
-  if (current.state !== 'consent_required') setLines(output, copy.unavailable);
-  const allow = button(copy.consentAllow, async () => {
-    const result = await send({ action: 'consent-accept' });
-    if (result.state !== 'consent_granted') {
-      setLines(output, copy.unavailable);
-      return;
-    }
-    app.replaceChildren();
-    await showPanel();
-    if (popupPage && initialized) return;
-    app.querySelector('h1')?.setAttribute('tabindex', '-1');
-    app.querySelector('h1')?.focus();
-  }, true);
-  app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
-    actions(allow, action('wallet', copy.wallet, output)), output));
-  if (popupPage) performance.mark('bleib-popup-interactive');
-  if (!document.body.classList.contains('popup')) {
-    app.classList.add('stack');
-    app.append(...sites.map(site => memoryGuide(site)));
-  }
+  return popupPage ? popup(initialized, unlocked) : options();
 }
 
 void openPanel();
