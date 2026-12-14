@@ -355,7 +355,8 @@ async function pageStep(tour: Tour, message: Record<string, unknown>, here: numb
     }
   }
   if (action === 'tour-drafted' && normal && at.path === providers[tour.site].chat && !new URL(current!).search) {
-    const asking = tour.stage === 'draft' || tour.stage === 'occupied';
+    // 'waiting': the same question written again after the AI emptied the box before any Send.
+    const asking = tour.stage === 'draft' || tour.stage === 'occupied' || tour.stage === 'waiting';
     if (asking && promptId === message.promptId) return { state: 'owner_ok', value: await writeTour(tour, 'waiting') };
     if (tour.stage === 'example') return { state: 'owner_ok', value: await writeTour(tour, 'practice') };
     return reply('stale');

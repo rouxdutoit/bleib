@@ -21,3 +21,13 @@ it('leaves mixed, sensitive or explained lines unfiled', () => {
     expect(automaticSafe({ kind: 'preferences', slot: 'unclassified' }, line), line).toBe(false);
   }
 });
+
+it('reads long runs of spaces in linear time', () => {
+  const started = performance.now();
+  for (const gap of [' ', ' ']) {
+    templateSlot('a' + gap.repeat(4000) + 'x');
+    templateSlot('I’m vegetarian' + gap.repeat(4000) + 'and I don’t eat mushrooms.');
+  }
+  expect(performance.now() - started).toBeLessThan(250);
+  expect(templateSlot('I’m vegetarian   and  I don’t eat mushrooms.')).toBe('food.diet');
+});

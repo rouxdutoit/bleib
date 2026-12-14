@@ -98,7 +98,7 @@ function within(value: unknown, key: string, depth = 3): Record<string, unknown>
 const field = (value: unknown, ...path: string[]) => path.reduce<unknown>((at, name) =>
   at && typeof at === 'object' && !Array.isArray(at) ? (at as Record<string, unknown>)[name] : undefined, value);
 
-let bootstrapCache: { node: HTMLScriptElement; text: string; scope?: { key: string } } | undefined;
+let bootstrapCache: { node: HTMLScriptElement; text: string; scope?: { key: string; cookie?: string } } | undefined;
 
 // ChatGPT, December 2026: the signed-in page embeds its session as JSON. Its session and its sidebar each name the user
 // and account; both must agree and be well formed, and a visible profile control must show the person is signed in.
@@ -113,6 +113,14 @@ function bootstrapScope(root: Document): Evidence | undefined {
     bootstrapCache = { node, text, scope: readBootstrap(text) };
   }
   const key = bootstrapCache.scope?.key;
+  // The data is drawn once, at load. ChatGPT keeps the chosen account or workspace in its _account cookie, which the
+  // data also records (real site, 14 Dec 2026): read again at every check, a switch without a reload means asking.
+  const chosen = bootstrapCache.scope?.cookie;
+  if (chosen !== undefined) {
+    const cookies = (root.cookie ?? '').split(';').map(part => part.trim()).filter(part => part.startsWith('_account='))
+      .map(part => part.slice('_account='.length));
+    if (cookies.length !== 1 || cookies[0] !== chosen) return;
+  }
   return key ? { recipient: key, identity: key, nodes, corroboration: 'bootstrap' } : undefined;
 }
 
@@ -137,7 +145,9 @@ function readBootstrap(text: string) {
       typeof structure !== 'string' || !/^[a-z_-]{1,40}$/u.test(structure)) return;
   if (field(sidebar, 'userId') !== user || field(sidebar, 'accountId') !== account) return;
   // As readProfile keys it: one personal scope per user, a workspace by its account.
-  return { key: sha256(user + '\0' + (structure === 'personal' ? 'personal' : account.toLowerCase())) };
+  const cookie = field(data, 'sessionCookieContext', 'account');
+  return { key: sha256(user + '\0' + (structure === 'personal' ? 'personal' : account.toLowerCase())),
+    cookie: typeof cookie === 'string' && cookie ? cookie : undefined };
 }
 
 // A stored value as Claude writes it: the bare string, or the string as JSON.
@@ -177,7 +187,7 @@ function googleAccount(url: URL, root: Document): Evidence | undefined {
   // Gemini's own menu showing, that one bar label still pairs with it when it names the same address.
   if (nodes.length === 1 && nodes[0]!.getAttribute('gem-open-account-menu') !== null && !nodes[0]!.closest('#gb')) {
     const bar = [...root.querySelectorAll<HTMLElement>(googleBarLabel)].filter(node => !node.closest('[contenteditable="true"], [role="textbox"]'));
-    if (bar.length === 1) nodes.unshift(bar[0]!);
+    if (bar.length === 1 && bar[0] !== nodes[0]) nodes.unshift(bar[0]!);
   }
   const addresses = nodes.map(googleAddress);
   const address = addresses[0];

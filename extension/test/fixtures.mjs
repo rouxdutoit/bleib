@@ -123,10 +123,13 @@ const decemberAccounts = {
   chatgpt: variant => {
     const ids = decemberIds;
     const account = variant === 'workspace' ? ids.workspace : ids.personal;
-    const data = { flags: { sidebar: true }, session: { user: { id: ids.user, name: 'Test Person' },
+    // ChatGPT keeps the chosen account or workspace in its _account cookie and records it in this data (14 Dec 2026).
+    const chosen = variant === 'workspace' ? account : 'personal';
+    const data = { flags: { sidebar: true }, sessionCookieContext: { account: chosen }, session: { user: { id: ids.user, name: 'Test Person' },
       account: { id: account, structure: variant === 'workspace' ? 'workspace' : 'personal', planType: 'plus' } },
     sidebarLayout: { userId: ids.user, accountId: variant === 'mismatch' ? ids.otherAccount : account, pinned: [] } };
-    return `<script id="client-bootstrap" type="application/json">${JSON.stringify(data)}</script>` +
+    return `<script>document.cookie = '_account=${chosen}; path=/';</script>` +
+      `<script id="client-bootstrap" type="application/json">${JSON.stringify(data)}</script>` +
       '<button type="button" class="account" aria-label="Open profile menu" hidden>P</button>' +
       '<button type="button" class="account" aria-label="Open profile menu">P</button>';
   },

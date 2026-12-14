@@ -93,7 +93,8 @@ export function familyFactHasCity(text: string) {
 const clauseBreak = /\s*(?:[.;]|,?\s+(?:and|und))\s+(?=(?:i|i[’']m|i[’']ve|i[’']d|my|ich|mein|meine)\b)/iu;
 const clauseVerb = /\s*,?\s+(and|und)\s+(?=(?:don[’']t|do not|never|also|can[’']t|cannot|prefer|like|love|avoid|eat|drink|use|speak|esse|trinke|mag|bevorzuge|vermeide|nutze|spreche)\b)/iu;
 function compoundSlot(text: string, single: (text: string) => Slot | undefined) {
-  const parts = plainQuotes(text).trim().split(clauseBreak).flatMap(part => {
+  // Runs of spaces are one space first, so the clause patterns can't backtrack on them.
+  const parts = plainQuotes(text).replace(/\s+/gu, ' ').trim().split(clauseBreak).flatMap(part => {
     const verb = clauseVerb.exec(part);
     if (!verb) return [part];
     const subject = verb[1]!.toLowerCase() === 'und' ? 'Ich ' : 'I ';

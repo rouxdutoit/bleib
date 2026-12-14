@@ -21,7 +21,10 @@ type Tour = { stage: string; conversation?: string; language: 'en' | 'de'; examp
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 // The built-in practice task, used only when nothing the person brought in fits a better one.
 // A bleib import question in any version or language: its opening words and its bleib-import example block.
-const ownImportQuestion = (text: string) => /^(?:List lasting details about me|Liste dauerhafte Angaben über mich) /u.test(text) && bleibImportBlock(text);
+// bleib's import question, in any version's wording, and nothing more: it always ends with its example block, so words
+// the person added after it make it theirs.
+const ownImportQuestion = (text: string) => /^(?:List lasting details about me|Liste dauerhafte Angaben über mich) /u.test(text) &&
+  bleibImportBlock(text) && /\}\s*$/u.test(text);
 const fallbackExample = ['Plan a weekend in Lisbon.', 'Plane ein Wochenende in Lissabon.'] as const;
 
 export function importTourContent(controls: HTMLElement, outline: HTMLElement, signal: AbortSignal,
@@ -35,6 +38,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let original: string | undefined;
   // Ask Again can reuse the question bleib wrote while this editor has stayed untouched.
   let stagedDraft: { editor: HTMLElement; text: string; href: string } | undefined;
+  // Message boxes the person typed or pasted into in this page: bleib never clears their text.
+  const touched = new WeakSet<HTMLElement>();
+  // The request bleib has written again once already: a page that keeps emptying the box gets the Press Send card.
+  let rewritten: string | undefined;
   let promptId: string | undefined;
   let conversation: string | undefined;
   let restored = false;
@@ -436,6 +443,15 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (['draft', 'occupied', 'example'].includes(current.stage)) {
       if (!readyChat(site, page, route) || page.state !== 'chat' || !await writeDraft(site, page.editor, route.path)) return;
     }
+    // bleib's question left the box before any Send (a reused tab, the AI redrawing its composer): bleib writes it
+    // again rather than wait in silence. A box the person emptied themselves stays theirs.
+    if (current.stage === 'waiting' && page.state === 'chat' && emptyDraft(page.editor) && !sendTimer && !sendAttempt &&
+        !promptSent && ownSendPrompt === undefined && !touched.has(page.editor) && rewritten !== current.promptId &&
+        readyChat(site, page, route)) {
+      rewritten = current.promptId;
+      current.stage = 'draft';
+      if (!await writeDraft(site, page.editor, route.path)) return;
+    }
     if (current.stage === 'waiting') {
       // Give the unchanged request its authorised Send attempt before asking the person.
       if (page.state === 'chat' && original && draft(page.editor) === original && !sendTimer) pressSend(site);
@@ -454,10 +470,14 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   // ChatGPT keeps a draft unless a person's own press sends it, so bleib's question can come back in the next new chat
   // (real-site run, 14 Dec 2026). With no import running, bleib's own question never stays in the box.
   function clearLeftover() {
-    const page = surface(destination(location.href));
+    const route = destination(location.href);
+    const page = surface(route);
     if (page.state !== 'chat') return;
     const text = draft(page.editor);
-    if (ownImportQuestion(text)) replaceDraftRange(page.editor, text, 0, text.length, '');
+    // Only the exact question the AI kept from bleib's own send, and never in a box the person typed or pasted into
+    // (Copy Message puts the same question on their clipboard).
+    if (touched.has(page.editor) || route?.site === undefined) return;
+    if ([importPrompt(route.site, 'en'), importPrompt(route.site, 'de')].includes(text)) replaceDraftRange(page.editor, text, 0, text.length, '');
   }
 
   async function paint() {
@@ -490,6 +510,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   return {
     paint, sending, suspend, recoverAnswer,
     edited: (editor: HTMLElement) => {
+      touched.add(editor);
       ownSendPrompt = undefined;
       if (stagedDraft?.editor === editor) {
         stagedDraft = undefined;

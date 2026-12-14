@@ -1,7 +1,7 @@
 // The journey reviews' P0 steps replayed in real Chrome on the offline provider fixtures (reviews/journey a, b, c).
 // Each check reproduces the step a person took and fails on the behaviour the review found.
 // node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 65430; harness ports stay in 65000–65535).
-import { slowReply, pausedReply, claudeArrival, calmPicker, manualAnswer, storyboard, resultKinds, decemberReply, leftoverQuestion,
+import { slowReply, pausedReply, claudeArrival, calmPicker, manualAnswer, storyboard, resultKinds, decemberReply, leftoverQuestion, vanishedQuestion, pastedQuestion,
   unsentMessage } from './import-calm.mjs';
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
@@ -1568,6 +1568,7 @@ async function accountSignals({ context, owner, call }, site) {
     chatgpt: {
       'signed out': () => document.querySelectorAll('[aria-label="Open profile menu"]').forEach(node => node.remove()),
       'second bootstrap': () => document.body.append(document.getElementById('client-bootstrap').cloneNode(true)),
+      'another workspace in the cookie': () => { document.cookie = '_account=00000000-0000-4000-8000-0000000c0a99; path=/'; },
       'other user in the sidebar': () => {
         const script = document.getElementById('client-bootstrap');
         const data = JSON.parse(script.textContent);
@@ -1656,7 +1657,8 @@ async function accountSignals({ context, owner, call }, site) {
   }
   // A signal that changes after load stops automatic adding on that page.
   const changes = {
-    chatgpt: () => document.querySelectorAll('[aria-label="Open profile menu"]').forEach(control => control.remove()),
+    // A workspace chosen without a reload: the page's data still names the old one, its cookie the new one.
+    chatgpt: () => { document.cookie = '_account=00000000-0000-4000-8000-0000000c0a99; path=/'; },
     claude: () => {
       document.cookie = 'lastActiveOrg=00000000-0000-4000-8000-0000000d0a02; path=/';
       localStorage.setItem('shell:org', '"00000000-0000-4000-8000-0000000d0a02"');
@@ -1684,6 +1686,8 @@ const checks = {
   ...Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['slow-' + site, { setup: () => ({}), run: session => slowReply(session, site) }])),
   ...Object.fromEntries(['chatgpt', 'gemini'].map(site => ['december-' + site, { setup: () => ({}), run: session => decemberReply(session, site, origin) }])),
   'december-leftover': { setup: () => ({}), run: session => leftoverQuestion(session, origin) },
+  'december-vanished': { setup: () => ({}), run: session => vanishedQuestion(session, origin) },
+  'december-pasted': { setup: () => ({}), run: session => pastedQuestion(session, origin) },
   'december-occupied': { setup: () => ({}), run: session => unsentMessage(session, origin) },
   ...Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['account-' + site, {
     setup: () => ({ real: true, memories: [[draftMemory, 'preferences', 'food']] }), run: session => accountSignals(session, site) }])),

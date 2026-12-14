@@ -80,6 +80,46 @@ export async function leftoverQuestion(session, origin) {
   await owner.locator('.memory-choice').filter({ hasText: 'I prefer tea.' }).waitFor({ timeout: 12000 });
 }
 
+// The AI drew its message box again before bleib's Send (seen in a reused ChatGPT tab, 14 Dec 2026): the question was
+// gone and bleib waited in silence. bleib writes it again and sends it once.
+export async function vanishedQuestion(session, origin) {
+  const { owner, context } = session;
+  await december(context, origin);
+  context.once('page', page => page.addInitScript(() => {
+    let cleared = false;
+    new MutationObserver(() => {
+      const box = document.querySelector('[role="textbox"]');
+      if (cleared || !box?.innerText.startsWith('List lasting details about me')) return;
+      cleared = true;
+      box.replaceChildren();
+      box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  }));
+  const ai = await ask(session, 'chatgpt');
+  await ai.locator(sentTurn.chatgpt).last().filter({ hasText: 'List lasting details about me' }).waitFor();
+  await delay(1500);
+  assert.equal(await ai.locator(sentTurn.chatgpt).filter({ hasText: 'List lasting details about me' }).count(), 1, 'bleib sent its question more than once');
+  await ai.evaluate(text => window.fixtureReply(text), envelope('chatgpt', [{ text: 'I prefer tea.' }]));
+  await owner.locator('.memory-choice').filter({ hasText: 'I prefer tea.' }).waitFor({ timeout: 12000 });
+}
+
+// Copy Message puts bleib's question on the person's clipboard. Pasted into a chat with no import running, alone or with
+// their own words, it is theirs: bleib clears neither.
+export async function pastedQuestion(session, origin) {
+  const { context } = session;
+  await december(context, origin);
+  const chat = await context.newPage();
+  await chat.goto(origin + '/chatgpt/');
+  await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+  const pasted = 'List lasting details about me from the memories and personalization you can see. ' +
+    JSON.stringify({ format: 'bleib-import', version: 2, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] }) + ' Also my work.';
+  await chat.locator('[role="textbox"]').click();
+  await chat.keyboard.insertText(pasted);
+  await delay(2500);
+  assert.equal((await chat.locator('[role="textbox"]').innerText()).trim(), pasted.trim(), 'bleib cleared what the person pasted');
+  await chat.close();
+}
+
 // The person's own unsent message, which Gemini also puts in the fresh chat bleib opens: bleib changes neither box,
 // sends nothing, and the owner's Gemini row says why it stopped.
 export async function unsentMessage(session, origin) {
