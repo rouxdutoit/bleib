@@ -63,10 +63,15 @@ export function importCard(view: OwnerView, entries: { id: string; addedAt?: num
         { last, count: old?.done[site], added: broughtFrom(localStorage, sites, site), empty: old?.empty?.includes(site) }),
         allowed: access[index] === 'allowed', signedOut: seen?.[site] === false };
     });
-    const next = cells.find(cell => !cell.asked && cell.allowed && !cell.signedOut && cell.site !== run?.site);
+    // While an AI is being asked, the line names that AI, not the one after it (0.10.3 storyboard review).
+    const next = cells.find(cell => cell.site === run?.site) ??
+      cells.find(cell => !cell.asked && cell.allowed && !cell.signedOut);
     const name = next?.name ?? t('each AI', 'jede KI');
-    intro.textContent = t(`bleib asks ${name} for everything it remembers about you and adds the answer here.`,
-      `bleib fragt ${name} nach allem, was es über dich weiß, und fügt die Antwort hier hinzu.`);
+    // Say before the first chat that bleib adds to chats on its own, so the first “About me” line is no surprise.
+    intro.textContent = t(`bleib asks ${name} for everything it remembers about you and adds the answer here. ` +
+      'Then bleib adds what fits to your chats, and asks first for anything private.',
+      `bleib fragt ${name} nach allem, was es über dich weiß, und fügt die Antwort hier hinzu. ` +
+      'Danach ergänzt bleib in deinen Chats, was passt, und fragt bei Privatem vorher nach.');
     const focus = rows.contains(document.activeElement) ? document.activeElement?.closest('li')?.dataset.site : undefined;
     rows.replaceChildren(...cells.map(cell => {
       const { site, name, asked, added, signedOut, allowed } = cell;

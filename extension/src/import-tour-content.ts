@@ -296,7 +296,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       return;
     }
     const actions = promptCard(t('bleib couldn’t read this answer.', 'bleib konnte diese Antwort nicht lesen.'),
-      t('Add This Answer reads the last answer on this page again.', 'bleib kann es mit der Antwort oben noch einmal versuchen.'));
+      t('bleib can try again with the answer above.', 'bleib kann es mit der Antwort oben noch einmal versuchen.'));
     if (!actions) return;
     const more = t('More', 'Mehr');
     const menu = menuButton(more, [

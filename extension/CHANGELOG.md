@@ -1,5 +1,9 @@
 # bleib extension changelog
 
+## 0.10.3 · 14 December 2026
+
+Bring your memories now says what happens after the import: bleib adds what fits to your chats and asks first for anything private, so the first “About me” line in a chat is no surprise. While bleib is asking an AI, the line names that AI. When bleib couldn’t read an answer, the card says it can try again with the answer above.
+
 ## 0.10.2 · 14 December 2026
 
 Bring your memories is calmer. Press Ask next to an AI and bleib sends its question in that chat for you, waits for the whole answer, then adds your memories. Private or uncertain details wait in Review. Stop is there the whole time. It works with the new ChatGPT and Gemini pages, never leaves its question behind in the message box, and never clears words you typed or pasted.
