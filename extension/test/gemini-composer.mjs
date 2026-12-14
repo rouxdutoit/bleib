@@ -173,7 +173,8 @@ export async function checkGeminiComposer(dist = resolve(dir, 'dist/chrome')) {
     await page.evaluate(()=>{window.geminiDelay=5;});
     assert.equal(await editor.innerText(),task,'three pill Undos changed the original draft');
     await editor.press('ControlOrMeta+a');await editor.press('Backspace');await editor.pressSequentially('Make me a running plan for a half marathon.');
-    const privateAsk=await askFrame(page);assert.match(await privateAsk.locator('.private-notice').innerText(),/knee surgery/u);await pressShare(page);
+    // A long Private detail shows as its category; its exact words are in the pill's preview and its remove control's name.
+    const privateAsk=await askFrame(page);assert.equal(await privateAsk.locator('.private-notice .pill-remove[aria-label*="knee surgery"]').count(),1,'the ask does not carry the exact Private words');await pressShare(page);
     await waitFor(async()=>/knee surgery/u.test(await editor.innerText()),'Private Share did not commit the exact detail');
     assert.equal((await editor.innerText()).endsWith('\n\nMake me a running plan for a half marathon.'),true);
     assert.equal(await page.evaluate(() => window.events.filter(event => /send$/u.test(event.type)).length), 0, 'the compatibility change pressed Send');
