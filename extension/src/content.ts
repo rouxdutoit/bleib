@@ -160,7 +160,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   type DeletionTrace = { added: Insertion; prefix: string; spans: { part: InsertedPart; start: number; end: number }[] };
   let deletionTrace: DeletionTrace | undefined;
   let deletion: { trace: DeletionTrace; text: string; at: string; selection: { start: number; end: number }; gesture: DeleteGesture } | undefined;
-  let activeOffer: { ticket: string; at: string; restored?: boolean } | undefined;
+  let activeOffer: { ticket: string; at: string; fromDraft: boolean; restored?: boolean } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
   // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
   let adding: { editor: HTMLElement; base: string } | undefined;
@@ -732,6 +732,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           () => recipient !== undefined && recipient === currentRecipient() && typed.read(draft(editor)) !== undefined);
       }
     } else if (route && isMemorySettings(route) && !document.hidden && !tour.blocking() && memoryState(route.site) !== observedMemory) resting();
+    // Providers can cancel keydown and clear the DOM without either input event.
+    // Check on the observer's batched paint. A held card lost its ticket, while
+    // a pick explicitly opened in an empty composer still belongs there.
+    if (next.state === 'chat' && !editing && !adding && (activeOffer?.fromDraft ?? Boolean(attempted)) &&
+        controls.querySelector(':scope > .chat-add') && emptyDraft(next.editor)) {
+      typed = new TypedDraft();
+      startOver();
+      resting();
+    }
     // A chat route without its composer means the page changed, unless a dialog or settings simply cover it.
     if (route && providers[route.site].route.test(route.path) && !document.hidden) {
       if (next.state === 'chat') tabState.observe(true);
@@ -948,7 +957,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     original: string, at: string, recipient: string | undefined, result: Reply,
     waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }, restored = false, retryVersion?: number) {
     const ticket = result.ticket!;
-    activeOffer = { ticket, at, restored };
+    activeOffer = { ticket, at, fromDraft: original.length > 0, restored };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
     const matches = () => !signal.aborted && !muted && (!restored || tabStatus === 'active') && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
