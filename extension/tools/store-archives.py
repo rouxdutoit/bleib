@@ -44,7 +44,7 @@ if FIREFOX_ONLY:
     ARCHIVES = tuple(entry for entry in ARCHIVES if entry[0] == 'firefox')
 TOUR_FILES = tuple(f'extension/test/{name}' for name in (
     'chrome-journey.mjs', 'import-calm.mjs', 'composer-receipt-journey.mjs', 'keyed-input-journey.mjs', 'policy-keys.mjs',
-    'fixtures.mjs', 'chrome-session.mjs',
+    'fixtures.mjs', 'chrome-session.mjs', 'gemini-model-fixture.mjs', 'stale-card-journey.mjs',
     'component-bounds.mjs', 'design-check.mjs', 'design-tokens.mjs', 'firefox.mjs', 'first-import.mjs',
     'geometry.mjs', 'import-paste.mjs', 'import-reveal.mjs', 'marionette.mjs', 'owner-design-check.mjs',
     'private-ask-helpers.mjs', 'setup-helpers.mjs', 'title-case.mjs', 'firefox-ap-fixture.js',

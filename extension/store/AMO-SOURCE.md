@@ -10,6 +10,8 @@ The `idle` permission locks bleib as soon as the device’s screen locks; the pe
 
 ## Build from the source ZIP
 
+Firefox 0.10.4 uses local rules and the packaged picker tables. The Firefox build skips Granite and its runtime. It needs no model files or offscreen permission. The optional Chromium tour below is separate from the Firefox build.
+
 Reproduced on Linux x86-64 using Node.js `24.22.2`, npm `11.19.1` and Python `3.14.4` (standard library only). From the extracted root run:
 
 ```sh
