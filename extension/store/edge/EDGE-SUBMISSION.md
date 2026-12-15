@@ -44,7 +44,7 @@ The `externally_connectable` entry limits the installation and version check to 
 
 ### Remote code
 
-Select **No**. The shared store package contains its executable code, local proof WebAssembly and built-in picker. The optional desktop connector is installed separately by the user.
+Select **No**. The package includes IBM Granite, its tokenizer and scoring files, and the WebAssembly used by ONNX Runtime and Argon2id. The extension loads these files locally. The optional desktop connector is installed separately by the user.
 
 ### Data usage
 
@@ -75,7 +75,7 @@ Before submitting, bring both live pages into line with the disclosures above. I
 
 ## 4. Store listings
 
-Add English and German. Use the descriptions and search terms in [EDGE-EN.md](EDGE-EN.md) and [EDGE-DE.md](EDGE-DE.md). Partner Center gets the name and localized short descriptions from the manifest. The revised descriptions differ from `extension/build.mjs` at this revision; the extension owner must update the strings and rebuild before submission.
+Add English and German. Use the descriptions and search terms in [EDGE-EN.md](EDGE-EN.md) and [EDGE-DE.md](EDGE-DE.md). Partner Center gets the name and localized short descriptions from the manifest. Both short descriptions match the 0.10.4 package.
 
 | Upload | File |
 | --- | --- |
@@ -85,6 +85,8 @@ Add English and German. Use the descriptions and search terms in [EDGE-EN.md](ED
 | Screenshots · 1280 × 800 PNG | Upload numbers 01–04 in order from [English artwork](../art/en/) and [German artwork](../art/de/). The chat views were captured in a signed-in ChatGPT Temporary Chat. |
 
 ## 5. Notes for certification
+
+Smarter suggestions starts on. With bleib unlocked and a supported chat active, an offscreen document runs the packaged Granite model locally, even when the bleib window is closed. Below 8 GB of reported device memory or with **Settings → Suggestions → Smarter suggestions** off, bleib uses its built-in rules. Private details always require Share.
 
 Open bleib from the toolbar. Create your bleib with a passphrase (Use This Passphrase takes the one bleib suggests), save the encrypted backup and recovery kit, and confirm both files. Use **+** in **Your bleib** to add a fictional everyday preference.
 
