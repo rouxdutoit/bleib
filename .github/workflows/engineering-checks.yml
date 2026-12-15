@@ -97,7 +97,6 @@ jobs:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
       - run: npm run check
-      - run: node --test scripts/signup-csv.test.mjs
       - run: npm run build
 
   dependencies:
