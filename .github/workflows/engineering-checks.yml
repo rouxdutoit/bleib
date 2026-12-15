@@ -64,6 +64,15 @@ jobs:
         working-directory: extension
       - run: npm run lint
         working-directory: extension
+      - name: Get Granite cache key and path
+        id: granite
+        run: extension/tools/fetch-granite.sh --cache-info >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.granite.outputs.key }}
+          path: ${{ steps.granite.outputs.path }}
+      - name: Fetch and verify Granite
+        run: extension/tools/fetch-granite.sh
       - run: npm test
         working-directory: extension
       - run: npx --no-install playwright install --with-deps chromium firefox

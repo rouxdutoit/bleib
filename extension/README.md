@@ -51,29 +51,18 @@ Every Chrome build includes IBM Granite Embedding Multilingual R2 97M A (12 laye
 
 With the wallet unlocked and a supported chat active, Chrome starts a worker in an offscreen extension document on devices reporting at least 8 GB of memory. It runs locally even with the bleib window closed. Locking, switching off Smarter suggestions, leaving the last supported chat or five minutes without a model request release the worker. The built-in picker serves drafts during loading and takes over if the worker is unavailable, startup plus first inference exceeds four seconds, or a reply takes over 150 ms.
 
-Fetch the pinned bundle into a cache outside the repository. These commands download the three LFS objects directly.
+From `extension/`, run the same [fetch script](tools/fetch-granite.sh) as CI. It verifies the local cache first. If the bundle is missing or invalid, it fetches the pinned commit from the public `models` branch, downloads the three LFS files from `media.githubusercontent.com` and checks their contents against the pinned manifest.
 
 ```sh
-cache="$HOME/.cache/bleib-codex-tmp/granite"
-commit=aaaada9618297bc73f4b995011379138e0370cf9
-bundle=granite-97m-a-int8-96
-mkdir -p "$cache"
-git init --bare "$cache/models.git"
-git --git-dir="$cache/models.git" fetch --depth=1 https://github.com/rouxdutoit/bleib.git models
-git --git-dir="$cache/models.git" archive "$commit" "$bundle" | tar -x -C "$cache"
-(
-  set -eu
-  cd "$cache/$bundle"
-  for name in onnx/model_dynamic.onnx request-int8.onnx save-int8.onnx; do
-    curl --fail --location --retry 3 \
-      "https://media.githubusercontent.com/media/rouxdutoit/bleib/$commit/$bundle/$name" -o "$name"
-  done
-  sha256sum -c SHA256SUMS
-)
+./tools/fetch-granite.sh
 npm run build
 ```
 
-The build verifies the pinned checksum manifest and all 19 bundle files before packaging. Set `BLEIB_GRANITE_DIR` to use another cache location. Run `npm run test:model` with Chrome Stable or set `BLEIB_CHROME` to Chrome for Testing. After building both packages, run `npm run test:decisions` in `extension/` for the offline wallet harness. It runs the packaged worker in Node with simulated Chrome messaging and uses the Run V negatives when the training commit is available locally.
+The default cache is `~/.cache/bleib-codex-tmp/granite/granite-97m-a-int8-96`. To use another directory, export `BLEIB_GRANITE_DIR` before both commands. The build independently verifies the pinned checksum manifest and all 19 bundle files before packaging.
+
+For the optional Chromium tour from the Firefox source ZIP, run the fetch script from the matching Git checkout. Firefox-only builds do not need Granite.
+
+Run `npm run test:model` with Chrome Stable or set `BLEIB_CHROME` to Chrome for Testing. After building both packages, run `npm run test:decisions` in `extension/` for the offline wallet harness. It runs the packaged worker in Node with simulated Chrome messaging and uses the Run V negatives when the training commit is available locally.
 
 The Chrome package includes IBM attribution and the Apache-2.0 licence in `picker/granite/THIRD-PARTY.md` and `picker/granite/UPSTREAM-LICENSE.txt`, alongside the ONNX Runtime and Hugging Face Tokenizers licences. The wallet filters eligible memories before applying the sealed first and second rank floors of 0.82 and 0.94. A model-only match needs at least 0.94 and one unambiguous, eligible everyday memory to qualify for automatic adding. A lower qualifying match asks. The same account, permission, privacy and receipt checks apply to model and rule matches.
 

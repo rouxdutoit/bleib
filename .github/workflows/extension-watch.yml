@@ -47,6 +47,24 @@ jobs:
         if: steps.enabled.outputs.run == 'true'
         with:
           node-version: '24'
+      - name: Install wallet dependencies for the extension
+        if: steps.enabled.outputs.run == 'true'
+        working-directory: wallet
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: npm ci --no-audit --no-fund
+      - name: Get Granite cache key and path
+        if: steps.enabled.outputs.run == 'true'
+        id: granite
+        run: extension/tools/fetch-granite.sh --cache-info >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.enabled.outputs.run == 'true'
+        with:
+          key: ${{ steps.granite.outputs.key }}
+          path: ${{ steps.granite.outputs.path }}
+      - name: Fetch and verify Granite
+        if: steps.enabled.outputs.run == 'true'
+        run: extension/tools/fetch-granite.sh
       - name: Build the checked-in adapter and install Chromium
         if: steps.enabled.outputs.run == 'true'
         working-directory: extension
