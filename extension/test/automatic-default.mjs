@@ -265,6 +265,12 @@ async function capAndResume(s, locale) {
       assert.equal((await readReceipt(s, added.receipt_id)).insertion, 'unsent', index ? 'distant control' : 'transparent overlay');
     } finally { await page.close(); }
   }
+  // A send resets the account checkpoint. Only ten kept sends exhaust the site budget.
+  for (let index = 0; index < 10; index++) {
+    const { page, added } = await addedDraft(s, locale);
+    try { await sendAndCheck(s, page, added); }
+    finally { await page.close(); }
+  }
   const next = await open(s, 'chatgpt', 1280, 'light');
   const owner = await s.context.newPage();
   try {

@@ -255,3 +255,41 @@ const reviewDrafts: [Language, string, Slot[]][] = [
 it.each(reviewDrafts)('matches the review draft (%s) %s', (language, draft, expected) => {
   expect(taskNeeds(draft, language).map(pick => pick.slot).sort()).toEqual([...expected].sort());
 });
+
+it('matches flight and measurement preferences without accepting a free-text suffix', () => {
+  for (const ending of ['on flights', 'on planes', 'when I fly']) {
+    expect(templateSlot('I prefer window seats ' + ending + '.')).toBe('travel.seat');
+  }
+  for (const join of [', ', ' and ', ', and ']) {
+    expect(templateSlot('I prefer short' + join + 'direct answers.')).toBe('format.length');
+  }
+  expect(templateSlot('I prefer aisle seats on flights because of my injury.')).toBe('health.injury');
+  expect(templateSlot('I like morning flights.')).toBe('travel.departure');
+  expect(templateSlot('Ich mag Abendflüge.')).toBe('travel.departure');
+  for (const text of ['How far is the trail?', 'Wie weit ist es?', 'Convert 12 miles', 'What does it weigh?']) {
+    expect(taskNeeds(text, 'en').map(item => item.slot)).toEqual(['format.units']);
+  }
+  for (const text of ['How far back do written records go?', 'Convert 12 to binary', 'Rechne 42 mal 5']) {
+    expect(taskNeeds(text, 'en').map(item => item.slot)).not.toContain('format.units');
+  }
+  expect(taskNeeds('Plan a day trip from where I live', 'en').map(item => item.slot)).toContain('location.home');
+});
+
+it('respects explicit units and meals for other people even with high model scores', async () => {
+  const store = memoryStore([['I use metric units.', 'preferences'], ['I am vegetarian.', 'preferences']]);
+  for (const [question, slot] of [
+    ['Convert 20 km to miles', 'format.units'], ['Rechne 32 Grad Fahrenheit in Celsius um', 'format.units'],
+    ['Plan dinner for my colleagues', 'food.diet'], ['Plane ein Abendessen für meine Freunde', 'food.diet'],
+  ] as const) {
+    const { projection } = await suggestBrowser(store, { question, purpose: '', kinds: [...kinds] }, Date.now(),
+      { scores: [{ slot, score: 1 }], floors: [0.82, 0.94] });
+    expect(projection.entries).toEqual([]);
+  }
+});
+
+it('does not interpret the German verb for planning as an airplane', async () => {
+  const store = memoryStore([['I prefer aisle seats on planes.', 'preferences']]);
+  const { projection } = await suggestBrowser(store, { question: 'Plane eine Reise nach Wien', purpose: '', kinds: [...kinds] }, Date.now(),
+    { scores: [{ slot: 'travel.seat', score: 1 }], floors: [0.82, 0.94] });
+  expect(projection.entries).toEqual([]);
+});

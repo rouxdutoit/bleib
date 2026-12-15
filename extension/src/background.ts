@@ -1,4 +1,7 @@
 import '../../wallet/src/zod-jitless';
+import { modelReady, modelWarmup, waitForModel, warmModels } from './model-client';
+import { watchModelTabs } from './model-tabs';
+import { modelPreference } from './model-messages';
 import { erasePending, erasePendingKey } from './erase-state';
 import { secretLine } from '../../wallet/src/draft-secrets';
 import { vaultWriter } from './vault-store';
@@ -53,6 +56,24 @@ const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
 const vault = new BrowserVault(() => invalidateReleases(), pauseImportTour, resumeChatSaves);
 const owner = new VaultOwner(vault);
+
+async function warmActiveChat() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const route = tab?.url && !tab.incognito ? destination(tab.url) : undefined;
+  if (route && providers[route.site].route.test(route.path) &&
+      await providerTextAccess(route.site) === 'allowed' && vault.activeNow()) warmModels();
+}
+
+if (GRANITE_ENABLED) {
+  const warm = () => { void warmActiveChat().catch(() => {}); };
+  watchModelTabs(sites.map(sitePattern));
+  chrome.tabs.onActivated.addListener(warm);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes.vaultUnlock?.newValue ||
+        area === 'local' && changes[modelPreference]?.newValue === true) warm();
+  });
+}
+
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
 // `pending`: the profile control may arrive after load. `before` is the tab's earlier account.
 type TabAccount = { document: string; marker?: string; blocked: boolean; pending?: boolean; before?: string };
@@ -115,7 +136,10 @@ async function walletRequest(request: Record<string, unknown>, target: Pick<Targ
   const requestScope = typeof request.requestScope === 'string' ? sha256(generation + request.requestScope) : undefined;
   const parsed = browserCommand.safeParse({ ...request, ...(requestScope && { requestScope }), site: target.site, credential });
   if (!parsed.success || !('site' in parsed.data)) return reply('invalid');
-  return runBrowserCore(wallet, parsed.data);
+  const warmup = GRANITE_ENABLED && request.action === 'quiet' && request.defaultAutomatic &&
+    !request.confirmedOnly && request.offer ? modelWarmup() : undefined;
+  const answer = await runBrowserCore(wallet, parsed.data);
+  return warmup === undefined ? answer : { ...answer, modelWarmup: warmup };
 }
 
 async function walletSearch(query: string, target: Target): Promise<Reply> {
@@ -438,6 +462,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
     const access = await providerTextAccess(site);
     if (access !== 'allowed' && access !== 'quiet') return reply(access);
+    if (GRANITE_ENABLED && message.action === 'account-document' && access === 'allowed' &&
+        sender.tab?.active && providers[site].route.test(destination(href)!.path) && vault.activeNow()) warmModels();
     return trackTabAccount(target, message);
   }
   // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder).
@@ -519,7 +545,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await dismissRestoredDraft(target, draft, kinds as string[]);
       return reply('updated');
     }
+    case 'model-ready':
+      if (!GRANITE_ENABLED || !vault.activeNow()) return reply('changed');
+      return outsideQueue(async () => reply(await waitForModel(message.warmup) ? 'ready' : 'changed'));
     case 'quiet-fill': {
+      if (message.warmup !== undefined && !modelReady(message.warmup)) return reply('changed');
       if (typeof message.request !== 'string') return reply('changed');
       const preferences = await loadAskPreferences();
       if (quietOnSite(preferences, site)) return reply('quiet');
@@ -635,7 +665,12 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     // The import nudge for an AI not yet imported opens the import picker.
     case 'import-start': return await activeChat(target, 'chat-check') ? openWallet('bring') : reply('denied');
     case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
-    case 'vault-activity': return reply(await vault.touch() ? 'ready' : 'locked');
+    case 'vault-activity': {
+      if (!await vault.touch()) return reply('locked');
+      // The first trusted keystroke can arrive well after the idle worker went away.
+      if (GRANITE_ENABLED && sender.tab?.active && await providerTextAccess(site) === 'allowed') warmModels();
+      return reply('ready');
+    }
     case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');
     case 'activity': return openWallet('receipts');
     case 'suggestions': return openWallet('review');

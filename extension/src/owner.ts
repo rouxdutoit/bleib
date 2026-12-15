@@ -3,7 +3,6 @@ import { languageKey as chatLanguageKey } from './copy';
 import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
-import { setModelHostUnlocked } from './model-host';
 import { canRegisterPasskey } from './passkey';
 import { offerNewPassphrase } from './owner-unlock-settings';
 import { focusLockDefault, lockHead, unsupportedLock, vaultUnlockControls } from './vault-lock-view';
@@ -390,7 +389,6 @@ function showBanner(message: string, ...extra: HTMLElement[]) {
 }
 
 async function hideMemories(reply?: Reply) {
-  if (GRANITE_ENABLED) setModelHostUnlocked(false);
   endSession();
   sessionStorage.removeItem('bleib-selected-memory');
   categoryCache = undefined;
@@ -418,7 +416,6 @@ async function render() {
   // Another owner window may have erased bleib while this window was not running.
   if (vault?.phase === 'new' || vault?.phase === 'storage_lost') sessionStorage.removeItem('bleib-selected-memory');
   if (!desktop) unlocked = vault?.unlocked === true;
-  if (GRANITE_ENABLED) setModelHostUnlocked(unlocked && vault?.phase === 'ready');
   document.documentElement.lang = view.language;
   live.node.lang = view.language;
   // The chat's unlock window has done its job once bleib is open; the chat already has its ask back. Opened in a tab
@@ -727,7 +724,6 @@ async function start() {
     for (const lock of app.querySelectorAll<HTMLElement>('.toolbar-lock')) showLockKey(lock);
     await checkLock();
     showVaultChange(true);
-    if (GRANITE_ENABLED && unlocked && app.classList.contains('owner-unlocked')) setModelHostUnlocked(true);
   });
   window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); unlocked = false; app.replaceChildren(); closeDialogs(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void render(); });

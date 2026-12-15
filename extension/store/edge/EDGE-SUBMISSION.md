@@ -1,6 +1,6 @@
 # Microsoft Edge Add-ons submission
 
-Upload [bleib-0.10.3-edge-addons.zip](../../dist/store/bleib-0.10.3-edge-addons.zip). This is a byte-identical copy of the Chrome Web Store MV3 archive; both are listed in `dist/store/SHA256SUMS`. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
+Upload [bleib-0.10.4-edge-addons.zip](../../dist/store/bleib-0.10.4-edge-addons.zip). This is a byte-identical copy of the Chrome Web Store MV3 archive; both are listed in `dist/store/SHA256SUMS`. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
 
 ## 1. Availability
 
@@ -32,6 +32,7 @@ Switch Off belongs to the same purpose: once people's memories are in their wall
 | `downloads` | Saves and checks requested backups, recovery kits and exports. After the user starts a provider export, it recognises the matching completed archive. |
 | `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. The person can switch this off in Settings. Separately, bleib locks itself when the browser quits, or after the idle time the person chooses instead. |
 | `contextMenus` | Adds one **Lock bleib** item to the menu of bleib’s own toolbar icon. bleib adds no items to web pages or other menus. |
+| `offscreen` | Runs the packaged Granite model in a local worker while you use a chat, even with bleib’s window closed. It stops on lock, on idle or when you turn off Smarter suggestions. |
 | `alarms` | Locks bleib when the idle time the person chose runs out, even while no bleib page is open, and removes the unlock key at that moment. Also checks whether an enabled encrypted folder backup is due and schedules local connector retries and request expiry. |
 | `nativeMessaging` (optional) | Connects a local AI app only when requested. The app starts with Ask. The native host relays encrypted messages and the browser wallet applies the sharing rules. |
 | `https://chatgpt.com/*` | Granted at install; the user can switch bleib off for ChatGPT in Settings → Chat Access, and bleib then stays quiet there. Checks user drafts on recognised ChatGPT pages on-device for suggestions, preferences and likely secrets. Can insert eligible everyday details automatically, asks before private details, and guides user-initiated import; after the user taps Switch Off in bleib, brings the AI’s own settings page to the front and, in view, switches off that AI’s memory setting there and re-reads the switch to confirm (on a changed page or a switch that doesn’t move, clicks nothing more and points at the AI’s switch for the user to tap). Never deletes anything there and never changes a setting in a background tab. When the user presses Ask ChatGPT… in bleib, writes bleib’s fixed import question into a ChatGPT chat and presses Send once for them (if ChatGPT doesn’t accept the press, the user presses Send; Stop ends it). Then reads only the `bleib-import` JSON block in the finished reply to that question; never other answers, the user’s own messages or the sidebar. |
@@ -43,7 +44,7 @@ The `externally_connectable` entry limits the installation and version check to 
 
 ### Remote code
 
-Select **No**. The shared store package contains its executable code, local proof WebAssembly and built-in picker. The optional desktop connector is installed separately by the user.
+Select **No**. The package includes IBM Granite, its tokenizer and scoring files, and the WebAssembly used by ONNX Runtime and Argon2id. The extension loads these files locally. The optional desktop connector is installed separately by the user.
 
 ### Data usage
 
@@ -74,7 +75,7 @@ Before submitting, bring both live pages into line with the disclosures above. I
 
 ## 4. Store listings
 
-Add English and German. Use the descriptions and search terms in [EDGE-EN.md](EDGE-EN.md) and [EDGE-DE.md](EDGE-DE.md). Partner Center gets the name and localized short descriptions from the manifest. The revised descriptions differ from `extension/build.mjs` at this revision; the extension owner must update the strings and rebuild before submission.
+Add English and German. Use the descriptions and search terms in [EDGE-EN.md](EDGE-EN.md) and [EDGE-DE.md](EDGE-DE.md). Partner Center gets the name and localized short descriptions from the manifest. Both short descriptions match the 0.10.4 package.
 
 | Upload | File |
 | --- | --- |
@@ -84,6 +85,8 @@ Add English and German. Use the descriptions and search terms in [EDGE-EN.md](ED
 | Screenshots · 1280 × 800 PNG | Upload numbers 01–04 in order from [English artwork](../art/en/) and [German artwork](../art/de/). The chat views were captured in a signed-in ChatGPT Temporary Chat. |
 
 ## 5. Notes for certification
+
+Smarter suggestions starts on. With bleib unlocked and a supported chat active, an offscreen document runs the packaged Granite model locally, even when the bleib window is closed. Below 8 GB of reported device memory or with **Settings → Suggestions → Smarter suggestions** off, bleib uses its built-in rules. Private details always require Share.
 
 Open bleib from the toolbar. Create your bleib with a passphrase (Use This Passphrase takes the one bleib suggests), save the encrypted backup and recovery kit, and confirm both files. Use **+** in **Your bleib** to add a fictional everyday preference.
 

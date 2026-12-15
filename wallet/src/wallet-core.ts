@@ -1164,13 +1164,23 @@ export class WalletCore {
       ({ state: 'picks', ...await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
-  // The account budget resets after its own confirmed send. The site budget spans accounts and sends.
+  // Count a release once if at least one of its automatic details survived to Send.
+  private sentAutomatic(store: Store, receipt: Receipt) {
+    const id = receipt.receipt_id;
+    if (receipt.browser_write && !store.sentBrowserReceipts.has(id)) return false;
+    const kept = store.sentBrowserReceipts.get(id);
+    const removed = store.removedBrowserReceipts.get(id);
+    return receipt.entries.some((_, index) => (!kept || kept.includes(index)) && !removed?.includes(index) &&
+      (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
+        receipt.decisions?.[index]?.mode === 'automatic'));
+  }
+
+  // A confirmed send resets its account checkpoint. The site brake spans sends and accounts.
   private automaticLimitUntil(store: Store, now: number, limit: number, matches: (receipt: Receipt) => boolean, checkpoints: ReadonlySet<string>) {
     for (const receipt of Array.from(store.receipts.values()).reverse()) {
       const expires = Date.parse(receipt.time) + tenMinutes;
       if (checkpoints.has(receipt.hash) || expires <= now) break;
-      if (matches(receipt) && (receipt.browser_share_mode === 'automatic' || !this.options.kindScopedBrowserAutomatic &&
-          receipt.decisions?.some(decision => decision.mode === 'automatic')) && --limit === 0) return expires;
+      if (matches(receipt) && this.sentAutomatic(store, receipt) && --limit === 0) return expires;
     }
     return 0;
   }

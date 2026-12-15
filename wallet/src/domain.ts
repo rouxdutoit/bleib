@@ -86,7 +86,7 @@ export interface Agent {
   browserConsentWithdrawn?: true;
   browserRecipientUnknown?: true;
   browserAutomatic?: boolean;
-  // Receipt chain head at the last confirmed send of a draft holding a bleib receipt.
+  // Account Resume checkpoint. Older wallets also advanced it on each confirmed send.
   browserSendCheckpoint?: string;
   // Receipt chain head when the owner last resumed automatic additions for a paused site.
   browserAutomaticResume?: string;

@@ -720,7 +720,7 @@ test('production manifests require only the three AI sites and the passkey host 
     assert.equal(manifest.optional_host_permissions, undefined);
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
     // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms', ...(browser === 'chrome' ? ['offscreen'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     const modes = JSON.parse(await readFile(new URL('../src/import-reply-modes.json', import.meta.url)));
     const copyOnly = browser === 'chrome' && Object.values(modes).includes(false);
@@ -3226,4 +3226,79 @@ test('the locked-save queue stops at its limit and keeps the saves it has', asyn
     assert.equal([...records.keys()].filter(key => typeof key === 'number').length, captureLimit);
     assert.deepEqual(records.get(1), new Uint8Array([0]), 'the first save was replaced');
   } finally { Object.assign(globalThis, previous); }
+});
+
+test('the offscreen worker survives a presentation pause and expires five minutes after the last request', async t => {
+  const original = { chrome: globalThis.chrome, Worker: globalThis.Worker };
+  const memory = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory');
+  t.after(() => {
+    Object.assign(globalThis, original);
+    if (memory) Object.defineProperty(navigator, 'deviceMemory', memory);
+    else delete navigator.deviceMemory;
+  });
+  const messages = [];
+  let receive, worker;
+  let stops = 0;
+  Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 8 });
+  globalThis.Worker = class {
+    constructor() { worker = this; }
+    addEventListener() {}
+    postMessage({ id }) { this.onmessage({ data: { id, scores: [] } }); }
+    terminate() { stops++; }
+  };
+  globalThis.chrome = { runtime: { getURL: name => name, connect: () => ({
+    postMessage: data => messages.push(data), onMessage: { addListener: fn => { receive = fn; } },
+    onDisconnect: { addListener() {} },
+  }) } };
+  await bundle('model-host');
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  receive({ task: 'warm' });
+  worker.onmessage({ data: { ready: true } });
+  t.mock.timers.tick(25_000);
+  assert.deepEqual(messages, [{ ready: true }, { alive: true }]);
+  receive({ task: 'score', mode: 'request', text: 'Example draft', id: 1 });
+  assert.equal(messages.at(-1).id, 1);
+  t.mock.timers.tick(299_999);
+  assert.equal(stops, 0);
+  t.mock.timers.tick(1);
+  assert.equal(stops, 1);
+  assert.deepEqual(messages.at(-1), { ready: false });
+  const count = messages.length;
+  t.mock.timers.tick(60_000);
+  assert.equal(messages.length, count);
+});
+
+test('a Granite recheck skips an added line or Private ask and never replays a sent or cleared draft', async () => {
+  const { recheckModelDraft } = await ts('model-draft');
+  const draft = 'Which units should I use for these measurements?';
+  const fallback = { state: 'no_match', modelWarmup: 17 };
+  const automatic = { state: 'suggested', ticket: 'new', pills: [{ index: 0 }], automaticIndices: [0] };
+  const never = () => assert.fail('this draft cannot wait for Granite');
+  await recheckModelDraft({ ...fallback, ...automatic }, draft, 'en', never, () => true);
+  await recheckModelDraft({ ...fallback, state: 'suggested', pills: [{ privateDetail: true }] }, draft, 'en', never, () => true);
+  await recheckModelDraft({ state: 'no_match' }, draft, 'en', never, () => true);
+  for (const change of ['sent', 'cleared', 'retyped', 'locked', 'unchanged', 'changed during scoring']) {
+    let version = 1;
+    let text = draft;
+    const calls = [];
+    const result = await recheckModelDraft(fallback, draft, 'en', async (action, data) => {
+      calls.push(action);
+      if (action === 'model-ready') {
+        assert.deepEqual(data, { warmup: 17 });
+        if (change === 'cleared') text = '';
+        if (change === 'sent' || change === 'retyped') version++;
+        return { state: change === 'locked' ? 'changed' : 'ready' };
+      }
+      if (action === 'quiet-fill') {
+        assert.deepEqual(data, { request: draft, language: 'en', warmup: 17 });
+        if (change === 'changed during scoring') version++;
+        return automatic;
+      }
+      assert.deepEqual(data, { ticket: 'new', mode: 'cancel', include: [] });
+      return { state: 'cancelled' };
+    }, () => version === 1 && text === draft);
+    assert.deepEqual(calls, change === 'unchanged' ? ['model-ready', 'quiet-fill'] :
+      change === 'changed during scoring' ? ['model-ready', 'quiet-fill', 'quiet-choice'] : ['model-ready'], change);
+    assert.equal(result, change === 'unchanged' ? automatic : undefined);
+  }
 });

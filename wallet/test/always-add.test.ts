@@ -409,7 +409,7 @@ it('does not re-create a revoked automatic grant in default mode', async () => {
   expect((await wallet.grants()).grants.some(item => item.id === grant)).toBe(false);
 });
 
-it('limits automatic releases within ten minutes per account until a send is confirmed', async () => {
+it('resets the account after each send and caps ten kept automatic sends per site in ten minutes', async () => {
   const credential = await session(account);
   const suggestDefault = (which = credential) => wallet.quietBrowser({
     action: 'quiet', credential: which, site: 'claude', request: draft, language: 'en', defaultAutomatic: true,
@@ -418,45 +418,128 @@ it('limits automatic releases within ten minutes per account until a send is con
     if (offer.state !== 'suggested') throw new Error(offer.state);
     return wallet.pickBrowser({ action: 'pick', site: 'claude', credential: which, ticket: offer.ticket, include: [0], mode });
   };
-  await expect(choose(await suggestDefault())).resolves.toMatchObject({ state: 'released' });
+  const send = async (which = credential) => {
+    const offer = await suggestDefault(which);
+    expect(offer).toMatchObject({ automaticIndices: [0] });
+    const result = await choose(offer, 'automatic', which);
+    expect(result).toMatchObject({ state: 'released' });
+    if (result.state !== 'released') throw new Error(result.state);
+    await wallet.acknowledgeBrowserWrite(result.receipt_id, () => true);
+    expect(await wallet.acknowledgeBrowserSend(result.receipt_id, undefined, () => true)).toBe(true);
+  };
+  await send();
   now += 10 * 60 * 1000 + 1; // One older release does not consume any of the current window.
   const beforeCap = await suggestDefault();
-  let firstReceipt = '';
-  for (let index = 0; index < 5; index++) {
+  const first = await choose(await suggestDefault());
+  if (first.state !== 'released') throw new Error(first.state);
+  const firstReceipt = first.receipt_id;
+  for (let index = 0; index < 16; index++) {
     const offer = await suggestDefault();
     expect(offer).toMatchObject({ automaticIndices: [0] });
     const result = await choose(offer);
     if (result.state !== 'released') throw new Error(result.state);
-    if (!index) firstReceipt = result.receipt_id;
+    await wallet.acknowledgeBrowserWrite(result.receipt_id, () => true);
+    if (index >= 8) {
+      expect(await wallet.acknowledgeBrowserRemoval(result.receipt_id, [0], false, () => true)).toBe(true);
+      // A late send acknowledgment cannot turn a removed detail into a kept one.
+      expect(await wallet.acknowledgeBrowserSend(result.receipt_id, undefined, () => true)).toBe(true);
+    }
   }
+  for (let index = 0; index < 8; index++) await send();
+  const other = await session(otherWorkspace);
+  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [0] });
+  await send(other);
+  await send();
   await expect(choose(beforeCap)).resolves.toEqual({ state: 'ask_required' });
   const manual = await suggestDefault();
   expect(manual).toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ index: 0 }] });
   await expect(choose(manual, 'once')).resolves.toMatchObject({ state: 'released' });
-  const other = await session(otherWorkspace);
-  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [0] });
+  await expect(suggestDefault(other)).resolves.toMatchObject({ automaticIndices: [] });
   await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(false);
   await wallet.acknowledgeBrowserWrite(firstReceipt, () => true);
   await wallet.lock();
   await wallet.unlock(passphrase);
   expect(await suggestDefault()).toMatchObject({ automaticIndices: [] });
   await expect(wallet.acknowledgeBrowserSend(firstReceipt, undefined, () => true)).resolves.toBe(true);
+  expect(await suggestDefault()).toMatchObject({ automaticIndices: [] });
+  await wallet.resumeBrowserAutomatic();
   await expect(suggestDefault()).resolves.toMatchObject({ automaticIndices: [0] });
-  for (let index = 0; index < 5; index++) {
-    await expect(choose(await suggestDefault(other), 'automatic', other)).resolves.toMatchObject({ state: 'released' });
-  }
+  for (let index = 0; index < 10; index++) await send(other);
   const rotated = await session('c'.repeat(32));
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ state: 'suggested', automaticIndices: [] });
   await expect(wallet.browserAutomaticPause()).resolves.toBe(now + 600_000);
   await wallet.resumeBrowserAutomatic();
   await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
-  for (let index = 0; index < 5; index++) {
-    await expect(choose(await suggestDefault(rotated), 'automatic', rotated)).resolves.toMatchObject({ state: 'released' });
-  }
+  for (let index = 0; index < 10; index++) await send(rotated);
   now += 599_999;
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [] });
   now += 1;
   await expect(wallet.browserAutomaticPause()).resolves.toBe(0);
   await expect(suggestDefault(rotated)).resolves.toMatchObject({ automaticIndices: [0] });
+});
+
+it('charges partial sends only for automatic details both kept and still present', async () => {
+  await wallet.newMemory('I am vegetarian.', 'preferences', false, 'food', () => true);
+  const credential = await session(account);
+  const ask = { action: 'quiet', credential, site: 'claude', request: 'Plan a weekend in Lisbon',
+    language: 'en', defaultAutomatic: true } as const;
+  // The first acknowledgement lists only a removed detail. The next ten keep the other detail.
+  for (let index = 0; index <= 10; index++) {
+    const offer = await wallet.quietBrowser(ask);
+    expect(offer).toMatchObject({ automaticIndices: [0, 1] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    const release = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential,
+      ticket: offer.ticket, include: [0, 1], mode: 'automatic' });
+    if (release.state !== 'released') throw new Error(release.state);
+    const id = release.receipt_id;
+    await wallet.acknowledgeBrowserWrite(id, () => true);
+    expect(await wallet.acknowledgeBrowserRemoval(id, [0], false, () => true)).toBe(true);
+    expect(await wallet.acknowledgeBrowserSend(id, [index ? 1 : 0], () => true)).toBe(true);
+  }
+  expect(await wallet.quietBrowser(ask)).toMatchObject({ automaticIndices: [] });
+});
+
+it('uses only high Granite scores for an eligible automatic addition and rechecks permission at release', async () => {
+  const credential = await session(account);
+  const request = 'Which plane seat would suit me?';
+  const ask = { action: 'quiet', credential, site: 'claude', request, language: 'en', defaultAutomatic: true } as const;
+  const pick = (ticket: string) => wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket, include: [0], mode: 'automatic' });
+  // The static picker also returns 0.99 for this slot. Its scores have no Granite calibration.
+  expect(await wallet.quietBrowser(ask)).toMatchObject({ state: 'suggested', automaticIndices: [] });
+  let score = 0.939;
+  model.suggestions = async () => ({ scores: [{ slot: 'travel.seat', score }], floors: [0.82, 0.94] });
+  try {
+    expect(await wallet.quietBrowser(ask)).toMatchObject({ state: 'suggested', automaticIndices: [] });
+    score = 0.94;
+    expect(await wallet.quietBrowser({ ...ask, confirmedOnly: true })).toMatchObject({ automaticIndices: [] });
+    expect(await wallet.quietBrowser({ ...ask, request: 'Translate this plane seat description.' })).toMatchObject({ automaticIndices: [] });
+    const offer = await wallet.quietBrowser(ask);
+    expect(offer).toMatchObject({ state: 'suggested', automaticIndices: [0] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    expect(await pick(offer.ticket)).toMatchObject({ state: 'released', facts: ['I prefer aisle seats.'] });
+    const again = await wallet.quietBrowser(ask);
+    if (again.state !== 'suggested') throw new Error(again.state);
+    const grant = (await wallet.grants()).grants.find(item => item.duration === 'automatic')!;
+    await wallet.revoke(grant.id);
+    expect(await pick(again.ticket)).toMatchObject({ state: 'stale' });
+    expect(await wallet.quietBrowser(ask)).toMatchObject({ automaticIndices: [] });
+  } finally { delete model.suggestions; }
+});
+
+it('requires a fresh Private ask even at the maximum Granite score', async () => {
+  const credential = await session(account);
+  const seat = (await wallet.entries())[0]!;
+  await wallet.edit(seat.id, seat.version, { kind: 'preferences', title: 'I prefer aisle seats',
+    body: 'I prefer aisle seats', sensitive: true, ownerOnly: false });
+  model.suggestions = async () => ({ scores: [{ slot: 'travel.seat', score: 1 }], floors: [0.82, 0.94] });
+  try {
+    const offer = await wallet.quietBrowser({ action: 'quiet', credential, site: 'claude',
+      request: 'Which plane seat would suit me?', language: 'en', defaultAutomatic: true });
+    expect(offer).toMatchObject({ state: 'suggested', automaticIndices: [], pills: [{ privateDetail: true }] });
+    if (offer.state !== 'suggested') throw new Error(offer.state);
+    expect(await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: offer.ticket,
+      include: [0], mode: 'automatic' })).not.toMatchObject({ state: 'released' });
+    expect(await wallet.activityReceipts(undefined, () => true)).toEqual([]);
+  } finally { delete model.suggestions; }
 });

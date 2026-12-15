@@ -10,6 +10,7 @@ import { currentRecipient, matchesChat, observeAccount, type AccountWatch, type 
 import { chatShadow } from './ui/shadow';
 import { clippedHeading, composerAnchor, composerFrame, guideOutline } from './ui/position';
 import { chatTells } from './ui/chat-tells';
+import { recheckModelDraft } from './model-draft';
 import { automaticContext } from './automatic-context';
 import { chatSurface, type ChatSurface } from './chat-surface';
 import { compactPills } from './ui/compact-pills';
@@ -137,6 +138,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let automaticRemovedFromDraft = false;
   // Whether this chat session (this page, until it reloads) already showed a capped teaching tip.
   let attempted = '';
+  // Sending or clearing and retyping exactly the same words still starts a different draft.
+  let draftVersion = 0;
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
   let lockedDraft: { editor: HTMLElement; at: string; recipient?: string; digest: string } | undefined;
@@ -157,7 +160,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   type DeletionTrace = { added: Insertion; prefix: string; spans: { part: InsertedPart; start: number; end: number }[] };
   let deletionTrace: DeletionTrace | undefined;
   let deletion: { trace: DeletionTrace; text: string; at: string; selection: { start: number; end: number }; gesture: DeleteGesture } | undefined;
-  let activeOffer: { ticket: string; at: string; restored?: boolean } | undefined;
+  let activeOffer: { ticket: string; at: string; fromDraft: boolean; restored?: boolean } | undefined;
   // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
   // the Add nor counts as a new draft. bleib's text goes at the start, so later keys never meet it.
   let adding: { editor: HTMLElement; base: string } | undefined;
@@ -492,6 +495,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // to go, when the composer empties after Send or Return.
   function watchSend() {
     if (muted || page.state !== 'chat' || tour.blocking()) return;
+    draftVersion++;
     afterInput.settle();
     const editor = page.editor;
     const text = draft(editor);
@@ -682,6 +686,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      draftVersion++;
       discardKeyedInput();
       // A settings route can change without replacing its document; let the new route check for its own request.
       if (href !== location.href) autoOffAsked = false;
@@ -727,6 +732,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           () => recipient !== undefined && recipient === currentRecipient() && typed.read(draft(editor)) !== undefined);
       }
     } else if (route && isMemorySettings(route) && !document.hidden && !tour.blocking() && memoryState(route.site) !== observedMemory) resting();
+    // Providers can cancel keydown and clear the DOM without either input event.
+    // Check on the observer's batched paint. A held card lost its ticket, while
+    // a pick explicitly opened in an empty composer still belongs there.
+    if (next.state === 'chat' && !editing && !adding && (activeOffer?.fromDraft ?? Boolean(attempted)) &&
+        controls.querySelector(':scope > .chat-add') && emptyDraft(next.editor)) {
+      typed = new TypedDraft();
+      startOver();
+      resting();
+    }
     // A chat route without its composer means the page changed, unless a dialog or settings simply cover it.
     if (route && providers[route.site].route.test(route.path) && !document.hidden) {
       if (next.state === 'chat') tabState.observe(true);
@@ -903,6 +917,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (filled && !(insertion?.editor === editor && original.startsWith(insertion.prefix))) startOver();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
+    const version = ++draftVersion;
     const recipient = currentRecipient();
     const result = await request('quiet-fill', { request: original, language, restored, manual: requested });
     if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at) || recipient !== currentRecipient() ||
@@ -921,13 +936,28 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!restored && requested) walletUnavailable(result.state, () => quietFill(editor, draft(editor), at, requested));
     } else if (result.state === 'denied' && !restored && requested) void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
+    if (GRANITE_ENABLED && !requested && !restored && result.modelWarmup !== undefined) {
+      const current = () => version === draftVersion && attempted === original && !filled && !adding && !editing &&
+        !automaticRemovedFromDraft && !muted && !document.hidden && !tour.blocking() && !privacy.visible() &&
+        !privateSession && activeOffer?.ticket === result.ticket && !shadow.activeElement && sameDraft(editor, original, at) &&
+        recipient === currentRecipient() && stableAccount(recipient) && typed.read(original) === original;
+      void recheckModelDraft(result, original, language, request, current).then(async refreshed => {
+        if (!refreshed) return;
+        if (!current()) {
+          void request('quiet-choice', { ticket: refreshed.ticket, mode: 'cancel', include: [] });
+          return;
+        }
+        if (result.ticket) resting();
+        await offerChoice(route.site, editor, original, at, recipient, refreshed, undefined, false, version);
+      });
+    }
   }
 
   async function offerChoice(site: NonNullable<ReturnType<typeof chatRoute>>['site'], editor: HTMLElement,
     original: string, at: string, recipient: string | undefined, result: Reply,
-    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }, restored = false) {
+    waiting?: { open: () => Promise<void>; placed: (card: HTMLElement) => void }, restored = false, retryVersion?: number) {
     const ticket = result.ticket!;
-    activeOffer = { ticket, at, restored };
+    activeOffer = { ticket, at, fromDraft: original.length > 0, restored };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
     const matches = () => !signal.aborted && !muted && (!restored || tabStatus === 'active') && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
@@ -949,17 +979,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (matches()) { resting(); editor.focus(); }
     };
     const release = async (include: number[], mode: string) => {
-      if (!matches() || activeOffer?.ticket !== ticket) { resting(); return; }
+      const current = () => matches() && activeOffer?.ticket === ticket &&
+        (mode !== 'automatic' || retryVersion === undefined || retryVersion === draftVersion);
+      if (!current()) { resting(); return; }
       afterInput.settle();
       adding = { editor, base: expected };
       try {
         const outcome = await choose(mode, include);
-        if (!matches() || activeOffer?.ticket !== ticket) return;
+        if (!current()) return;
         if (outcome.state !== 'released') return outcome;
         const write = await request('claim-composer-release', {
           writeTicket: outcome.writeTicket, stableAccount: mode === 'automatic' && stableAccount(recipient),
         });
-        if (!matches() || activeOffer?.ticket !== ticket) return;
+        if (!current()) return;
         // What the person typed on meanwhile stays where they typed it; bleib's line goes in before it.
         afterInput.settle();
         expected = draft(editor);
@@ -974,7 +1006,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const drop = outcome?.state === 'released' && await insertChoice(editor, expected, outcome, auto, recipient, true);
       if (!drop) {
         if (activeOffer?.ticket === ticket) resting();
-        if (!signal.aborted && !muted && sameDraft(editor, expected, at) && attempted === original &&
+        if (retryVersion === undefined && !signal.aborted && !muted && sameDraft(editor, expected, at) && attempted === original &&
             (outcome && 'state' in outcome && outcome.state === 'ask_required' || !stableAccount(recipient))) {
           attempted = '';
           await quietFill(editor, expected, at);
@@ -1601,6 +1633,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function onInput(event: Event, settledBeforeInput = false, keyed?: InputEvent) {
     pendingInput = undefined;
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
+    draftVersion++;
     const personal = event.isTrusted || keyed !== undefined;
     if (personal) tour.edited(page.editor);
     // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
@@ -1629,6 +1662,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask.
     if (emptyDraft(page.editor)) {
       startOver();
+      // A held row has already given up its ticket and cleared awaitingDraft.
+      if (controls.querySelector(':scope > .chat-add')) resting();
     }
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
@@ -1677,6 +1712,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function startOver() {
+    draftVersion++;
     automaticRemovedFromDraft = false;
     filled = false;
     attempted = '';
@@ -1881,6 +1917,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   chrome.runtime.onMessage.addListener(onMessage);
 
   const observer = new MutationObserver(records => {
+    // New chat can replace the composer at the same URL. Retire the old ask
+    // and bind the new editor before its first frame or keystroke.
+    if (page.state === 'chat' && !page.editor.isConnected && controls.querySelector(':scope > .chat-add')) {
+      clearTimeout(repaint);
+      repaint = undefined;
+      paint();
+      return;
+    }
     if (records.every(record => record.type === 'characterData' &&
       (page.state !== 'chat' || !page.editor.contains(record.target)))) return;
     repaint ??= setTimeout(() => { repaint = undefined; paint(); }, 200);
@@ -1968,6 +2012,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, { signal });
   // A click on bleib's buttons at the composer keeps the caret in the draft, as AutoFill's list does.
   controls.addEventListener('pointerdown', event => {
+    if (event.isTrusted && !adding) draftVersion++;
     if (event.target instanceof Element && event.target.closest('button') && !event.target.closest('[popover]')) event.preventDefault();
   }, { signal });
   tells.region.addEventListener('pointerdown', event => {
@@ -2013,9 +2058,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       privacy.beforeInput(page.editor, event, text);
       typed.beforeInput(event.inputType, inputPayload(event), text);
       if (keyed) { pendingKey = { key, before: event }; return; }
-      // Gemini's Lexical editor applies the first character itself, without input. A native input cancels this fallback;
-      // otherwise the trusted announcement must explain the entire change, so page-added text never becomes typed.
-      if (event.inputType === 'insertText' && !event.isComposing) {
+      // Some editors apply a trusted edit themselves without input. A native
+      // input cancels the fallback. Only an empty box needs a deletion replay.
+      const erasing = event.inputType.startsWith('delete') || event.inputType === 'historyUndo';
+      if ((erasing || event.inputType === 'insertText') && !event.isComposing) {
         const editor = page.editor;
         const at = href;
         pendingInput = event;
@@ -2023,6 +2069,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (pendingInput !== event || signal.aborted || muted || editing || privacy.mutating() || href !== at ||
               href !== location.href || page.state !== 'chat' || page.editor !== editor || !editor.isConnected) return;
           pendingInput = undefined;
+          if (erasing) {
+            if (emptyDraft(editor)) onInput(event);
+            return;
+          }
+          // The trusted insertion must explain the entire change, including Lexical's first character.
           privacy.input(editor, event);
           if (typed.settleBeforeInput(draft(editor), Date.now())) onInput(event, true);
         });
@@ -2177,6 +2228,14 @@ async function startControls() {
       reload: eligible && navigation?.type === 'reload' });
     accountState = changed ? 'ask_account' : account.state;
     snapshotSent = true;
+    window.addEventListener('pageshow', async event => {
+      if (!event.isTrusted || !event.persisted || changed) return;
+      accountState = 'ask_account';
+      // Another chat may have occupied the tab. Check both the original watch and the tab record.
+      if (!watch.stable()) return;
+      const restored = await accountMessage('account-document', { eligible: true });
+      if (!changed && watch.stable()) accountState = restored.state;
+    }, { signal: active.signal });
     if (changed && !active.signal.aborted) void accountMessage('account-changed');
     else if (settled) void accountSettled();
     // bleib's Language setting, not the browser's, from the first card on (read since the script started, so the

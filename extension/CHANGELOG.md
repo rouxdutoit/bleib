@@ -1,5 +1,11 @@
 # bleib extension changelog
 
+## 0.10.4 · 14 December 2026
+
+Chrome now uses IBM Granite on your device to match everyday details to your draft, even when the bleib window is closed. Smarter suggestions starts on. You can turn it off in Settings → Suggestions. Computers with less memory use the built-in rules. Private details still ask every time.
+
+bleib recognises more flight preferences, starting cities and units of measure. Clearing a draft clears its question, and drafts you never send no longer count toward the automatic limit.
+
 ## 0.10.3 · 14 December 2026
 
 Bring your memories now says what happens after the import: bleib adds what fits to your chats and asks first for anything private, so the first “About me” line in a chat is no surprise. While bleib is asking an AI, the line names that AI. When bleib couldn’t read an answer, the card says it can try again with the answer above. The AI list keeps an even margin on both sides, and the “bleib is asking…” card stays in one place above the chat box while the AI thinks, instead of moving to a corner.

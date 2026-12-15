@@ -8,7 +8,7 @@ import { aboutDetail, aboutLine } from './about-line.js';
 import { browserFacts, browserFactsFit, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
-import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
+import { editOnlyRequest, taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
 import { workingRulesFor } from './working-rule-store.js';
 import { asksAboutHome, lexicalAbstains, lexicalFloor, lexicalRelevance } from './lexical-relevance.js';
 import { pickWorkingRules, ruleFitsTask, workingRulesKind } from './working-rules.js';
@@ -27,6 +27,23 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
   const fitting = (await workingRulesFor(store, now, 'chat', [], Number.MAX_SAFE_INTEGER)).picked.filter(({ text }) => ruleFitsTask(text, question));
   const { picked } = pickWorkingRules(fitting, 'chat', [], 360);
   return picked.slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
+}
+
+const flight = /\b(?:flights?|fligths?|fly|flying|planes|(?:a|the|by|on) plane|plane (?:travel|tickets?|seats?)|airline|fl[uü]g\p{L}*|flieg\p{L}*)\b/iu;
+const flightOnly = /(?: on (?:flights|planes)| when i fly)[.!]?$/iu;
+
+// Explicit constraints take precedence over a category match. A specified output unit
+// needs no preference, and a meal for somebody else doesn't need the owner's diet.
+function irrelevantSlots(question: string) {
+  const skip = new Set<string>();
+  if (/\b(?:in|to|into) (?:degrees? |grad )?(?:celsius|fahrenheit|km|mi|miles?|kilomet(?:er|re)s?|grams?|gramm|pounds?|kg|lbs?|meilen|metric|imperial)\b/iu.test(question)) {
+    skip.add('format.units');
+  }
+  if (/\b(?:for (?:my|our) (?:neighbou?rs?|friends?|co-?workers?|colleagues?|guests?|clients?)|für (?:meine|unsere)\p{L}* (?:nachbar|freund|kolleg|gast|gäste|kund)\p{L}*)\b/iu.test(question) &&
+      !/\b(?:and me|and (?:myself|us)|including me|und (?:mich|uns)|auch für mich)\b/iu.test(question)) {
+    skip.add('food.diet');
+  }
+  return skip;
 }
 
 type Candidate = { entry: Entry; body: string; hints?: string[] };
@@ -62,6 +79,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const available = new Map<Slot, Candidate[]>();
   // Every memory this AI may see, slot or not, for the lexical tier.
   const pool: Candidate[] = [];
+  const outOfScope = irrelevantSlots(question);
   for (const entry of store.entries.values()) {
     if (keptFromAIs(entry) || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const scope = usePins && pins.length < alwaysAddLimit ? pinFor(entry) : undefined;
@@ -78,6 +96,8 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
     const note = await activeMemoryNote(store, entry, now);
     const body = note?.body.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
+    if (outOfScope.has(entry.slot ?? '') ||
+        entry.slot === 'travel.seat' && !flight.test(question) && flightOnly.test(body)) continue;
     const hints = importMetadata(note?.imported.details, now)?.hints;
     pool.push({ entry, body, hints });
     if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot)) continue;
@@ -142,6 +162,16 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const authored = matchedRules.flatMap(rule => available.get(rule.slot)!.map(({ entry }) => entry.id));
   const result = renderSuggestions(candidates, store, ask, pinned, tasks, open, new Set([...open, ...authored]));
   const released = new Set(result.projection.entries.map(ref => ref.id));
+  // Only the pinned local model supplies rank floors. Apply its high floor to both ranks,
+  // after rendering, so a score can never admit free text or bypass a fact's relevance check.
+  if (model && !editOnlyRequest(question)) {
+    for (const pick of modelPicks) {
+      if (!(pick.score >= Math.max(0.94, model.floors[1])) || needed.has(pick.slot)) continue;
+      const { entry, body } = available.get(pick.slot)![0]!;
+      if (!released.has(entry.id) || result.privateEntries.has(entry.id) || !automaticSafe(entry, body)) continue;
+      tasks.set(entry.id, { ...pick, label: ask.language === 'de' ? 'Passender Vorschlag' : 'Smarter suggestion' });
+    }
+  }
   for (const id of tasks.keys()) if (!released.has(id)) tasks.delete(id);
   return { ...addHints(result), pinned, tasks, scored: model ? [] : modelPicks.filter(({ slot }) => available.get(slot)!.some(({ entry }) => released.has(entry.id))) };
 }

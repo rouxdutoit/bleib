@@ -1,5 +1,6 @@
 export const slotLabels = {
   "travel.seat": { en: "seat on a plane or long-distance vehicle", de: "Sitzplatz im Flugzeug oder Fernverkehr" },
+  "travel.departure": { en: "preferred flight time", de: "bevorzugte Flugzeit" },
   "travel.transport": { en: "mode of travel for getting there", de: "Verkehrsmittel für die Anreise" },
   "travel.room": { en: "hotel room features", de: "Zimmermerkmale im Hotel" },
   "travel.sights": { en: "personal interests for tours and sightseeing", de: "Interessen an Sehenswürdigkeiten und Ausflügen" },
@@ -59,7 +60,7 @@ export const slotLabels = {
 export type Slot = keyof typeof slotLabels;
 export type Language = 'en' | 'de';
 export const slots = Object.keys(slotLabels) as Slot[];
-// The shipped model heads use the original slot order and contain no tone or layout outputs.
-export const modelSlots = slots.filter(slot => slot !== 'format.tone' && slot !== 'format.layout' &&
+// The shipped model heads use the original slot order and exclude rule-only slots.
+export const modelSlots = slots.filter(slot => slot !== 'travel.departure' && slot !== 'format.tone' && slot !== 'format.layout' &&
   slot !== 'people.grandparent' && slot !== 'people.in_law');
 export const isSlot = (slot: string): slot is Slot => Object.hasOwn(slotLabels, slot);

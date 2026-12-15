@@ -15,6 +15,7 @@ import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { build } from 'esbuild';
 import { geminiModelScript } from './gemini-model-fixture.mjs';
 import { checkKeyedInput } from './keyed-input-journey.mjs';
+import { checkStaleCard } from './stale-card-journey.mjs';
 import { chooseManualAdding, chooseChatFeedback, skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
@@ -1679,7 +1680,26 @@ async function accountSignals({ context, owner, call }, site) {
   results.push(`${site}: December account signals add the diet detail automatically; ${variants.ask.join(', ')} and a signal changed after load keep bleib asking`);
 }
 
+const keyOnlyClears = {};
+for (const site of ['chatgpt', 'gemini']) for (const action of ['key-delete', 'key-backspace']) {
+  for (const sealed of [true, false]) {
+    keyOnlyClears[`stale-${site}-${action}-${sealed ? 'private' : 'ordinary'}`] = {
+      setup: () => ({ memories: [['I have asthma.', 'health', undefined, true], ['I am vegetarian.', 'preferences', 'food']] }),
+      run: async session => {
+        // The live health prompt uses Granite in automatic mode. A plain diet asks in manual mode.
+        if (sealed) await chooseManualAdding(session.owner, false);
+        await checkStaleCard(session, chat, site, action, [sealed]);
+      },
+    };
+  }
+}
+
 const checks = {
+  ...keyOnlyClears,
+  ...Object.fromEntries([['chatgpt', 'delete'], ['chatgpt', 'swap'], ['chatgpt', 'undo'],
+    ['gemini', 'lexical'], ['gemini', 'delete'], ['gemini', 'swap']].map(([site, action]) => [`stale-${site}-${action}`, {
+    setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }),
+    run: session => checkStaleCard(session, chat, site, action) }])),
   storyboard: { setup: () => ({}), run: storyboard },
   storyboardDe: { setup: () => ({ locale: 'de-DE', color: 'dark' }), run: session => storyboard(session, true) },
   resultKinds: { setup: () => ({}), run: resultKinds },

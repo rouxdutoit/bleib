@@ -10,26 +10,28 @@ The `idle` permission locks bleib as soon as the device’s screen locks; the pe
 
 ## Build from the source ZIP
 
+Firefox 0.10.4 uses local rules and the packaged picker tables. The Firefox build skips Granite and its runtime. It needs no model files or offscreen permission. The optional Chromium tour below is separate from the Firefox build.
+
 Reproduced on Linux x86-64 using Node.js `24.22.2`, npm `11.19.1` and Python `3.14.4` (standard library only). From the extracted root run:
 
 ```sh
 ONNXRUNTIME_NODE_INSTALL=skip npm --prefix wallet ci
 npm --prefix extension ci
-npm --prefix extension run package
-npm --prefix extension run test:package
+npm --prefix extension run package -- --firefox-only
+npm --prefix extension run test:package -- --firefox-only
 ```
 
-The unsigned AMO upload is `extension/dist/store/bleib-0.10.3-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
+The unsigned AMO upload is `extension/dist/store/bleib-0.10.4-firefox-amo.xpi`. Compare it byte-for-byte with the submitted unsigned XPI, for example:
 
 ```sh
-cmp extension/dist/store/bleib-0.10.3-firefox-amo.xpi /path/to/submitted/bleib-0.10.3-firefox-amo.xpi
+cmp extension/dist/store/bleib-0.10.4-firefox-amo.xpi /path/to/submitted/bleib-0.10.4-firefox-amo.xpi
 ```
 
-`npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the Firefox build before the separate BIP-39 licence is added. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` in a Git checkout. Every release archive carries `THIRD-PARTY-NOTICES.txt` and `LICENSE-BIP39.txt`; the source ZIP carries the notices and the licence source at `wallet/docs/LICENSE-BIP39.txt`. `npm run test:package` checks the notices, licences, release contents, the Chrome/Edge byte match and `extension/dist/store/SHA256SUMS`.
+`npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the Firefox build before the separate BIP-39 licence is added. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` in a Git checkout. Every release archive carries `THIRD-PARTY-NOTICES.txt` and `LICENSE-BIP39.txt`; the source ZIP carries the notices and the licence source at `wallet/docs/LICENSE-BIP39.txt`. `npm run test:package` checks the notices, licences, release contents, and `extension/dist/store/SHA256SUMS`.
 
 ## Account-free provider fixtures
 
-The source ZIP includes the synthetic ChatGPT, Claude and Gemini fixtures and the import journey runner and its helpers under `extension/test/`. It excludes screenshots, browser profiles and accounts. After the installation above, use a Chromium binary compatible with the pinned Playwright version and run from the extracted root:
+The source ZIP includes the synthetic ChatGPT, Claude and Gemini fixtures and the import journey runner and its helpers under `extension/test/`. It excludes screenshots, browser profiles and accounts. For the separate Chromium tour, prepare the [pinned Granite bundle](../README.md#chrome-model) and use a Chromium binary compatible with the pinned Playwright version and run from the extracted root:
 
 ```sh
 npm --prefix extension run test:tour
