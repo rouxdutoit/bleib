@@ -138,7 +138,8 @@ def check_source_archive():
     assert Path(NOTICES).read_bytes() == (DIST / 'firefox' / NOTICES).read_bytes(), f'Run npm run package to refresh extension/{NOTICES}'
     script = Path('tools/amo-source.sh').read_text()
     for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets', 'site/public/fonts/OFL.txt',
-                 'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/docs/LICENSE-BIP39.txt', *TOUR_FILES):
+                 'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/docs/LICENSE-BIP39.txt',
+                 'wallet/picker/LICENSE-ONNXRUNTIME', *TOUR_FILES):
         assert name in script, f'amo-source.sh does not include {name}'
     path = DIST / 'store' / f'bleib-{VERSION}-firefox-source.zip'
     if path.exists():
@@ -147,7 +148,7 @@ def check_source_archive():
                          'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt',
                          'extension/src/owner-icons/TRADEMARKS.md',
                          'site/src/assets/fonts/inter-latin-variable.woff2', 'wallet/tools/bundled-licences.mjs',
-                         'wallet/docs/LICENSE-BIP39.txt', *TOUR_FILES):
+                         'wallet/docs/LICENSE-BIP39.txt', 'wallet/picker/LICENSE-ONNXRUNTIME', *TOUR_FILES):
                 assert name in archive.namelist(), f'{path} is missing {name}'
         print(f'Checked source archive: {path}')
 

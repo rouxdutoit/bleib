@@ -23,6 +23,7 @@ git archive --format=zip --output="$out" \
   extension/test/import-reveal.mjs extension/test/marionette.mjs extension/test/owner-design-check.mjs \
   extension/test/private-ask-helpers.mjs extension/test/setup-helpers.mjs extension/test/title-case.mjs \
   extension/test/firefox-ap-fixture.js extension/test/firefox-owner-fixture.js extension/test/firefox-session-fixture.js \
-  wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json wallet/tools/bundled-licences.mjs wallet/docs/LICENSE-BIP39.txt
+  wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json wallet/tools/bundled-licences.mjs \
+  wallet/docs/LICENSE-BIP39.txt wallet/picker/LICENSE-ONNXRUNTIME
 
 printf '%s\n' "$out"
